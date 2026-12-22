@@ -29,6 +29,7 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.ExportAsk
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.links.CopyLinkRow
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.FileDown
@@ -80,6 +81,9 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                 vm.exportList(exported.id, kind)
             }
         }
+        // Copy link, any list's, the Inbox's too (the web's list ⋯).
+        // @feature:views.url-links
+        if (exported != null) CopyLinkRow { ui.headerMenu = null; vm.copyLink(exported.id) }
         // The list's own entries (the web's list ⋯ menu), on a list but the Inbox.
         // @feature:lists.menu
         val list = ui.listShown?.takeIf { !it.inbox && state.spaceId == it.id }

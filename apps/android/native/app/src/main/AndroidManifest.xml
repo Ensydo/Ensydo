@@ -59,6 +59,56 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="app.ensydo.com" android:path="/reset-password" />
             </intent-filter>
+            <!-- Links to views and tasks (views.url-links, the web's routes.ts; LinkOpener): a task's
+                 /t/<code>, a list's /l/, a saved filter's /f/, a tag's /tag/, Settings, and the views
+                 the app has a page for, alone or with /t/<code> (a task open in it). Verified as /join
+                 is, so only the default server's: a self-hosted server's links open in the browser.
+                 Not / nor the web's other pages, which only the browser shows. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.ensydo.com" />
+                <data android:pathPrefix="/t/" />
+                <data android:pathPrefix="/l/" />
+                <data android:pathPrefix="/f/" />
+                <data android:pathPrefix="/tag/" />
+                <data android:path="/settings" />
+                <!-- Only the sections the app has (the core's settings.rs SECTIONS): /settings/plan and the others stay on the web. -->
+                <data android:path="/settings/profile" />
+                <data android:path="/settings/appearance" />
+                <data android:path="/settings/notifications" />
+                <data android:path="/settings/general" />
+                <data android:path="/settings/ai" />
+                <data android:path="/settings/calendars" />
+                <data android:path="/settings/agents" />
+                <data android:path="/settings/templates" />
+                <data android:path="/settings/tags" />
+                <data android:path="/settings/data" />
+                <data android:path="/settings/import" />
+                <data android:path="/settings/privacy" />
+                <data android:path="/settings/yourfeedback" />
+                <data android:path="/settings/help" />
+                <data android:path="/settings/about" />
+                <data android:path="/today" />
+                <data android:pathPrefix="/today/t/" />
+                <data android:path="/upcoming" />
+                <data android:pathPrefix="/upcoming/t/" />
+                <data android:path="/anytime" />
+                <data android:pathPrefix="/anytime/t/" />
+                <data android:path="/someday" />
+                <data android:pathPrefix="/someday/t/" />
+                <data android:path="/routines" />
+                <data android:pathPrefix="/routines/t/" />
+                <data android:path="/calendar" />
+                <data android:pathPrefix="/calendar/t/" />
+                <data android:path="/reminders" />
+                <data android:pathPrefix="/reminders/t/" />
+                <data android:path="/archive" />
+                <data android:pathPrefix="/archive/t/" />
+                <data android:path="/trash" />
+                <data android:pathPrefix="/trash/t/" />
+            </intent-filter>
         </activity>
         <!-- The reminder alarm, its buttons, and what arms it again (reminders/AlarmReceiver.kt). -->
         <receiver android:name=".reminders.AlarmReceiver" android:exported="false">
