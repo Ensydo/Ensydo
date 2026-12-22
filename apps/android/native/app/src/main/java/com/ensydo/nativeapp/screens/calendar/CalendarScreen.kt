@@ -244,8 +244,11 @@ internal fun EventSheet(key: String?, eventOf: @Composable (String) -> ScreenSta
     EnsydoSheet(visible = key != null, onDismiss = onDismiss) {
         val state = key?.let { eventOf(it) }
         if (state is ScreenState.Missing) LaunchedEffect(key) { onDismiss() }
-        if (state is ScreenState.Ready) EventDetails(state.model, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        Spacer(Modifier.height(nav + 12.dp))
+        // An invitation's text can be longer than the screen.
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (state is ScreenState.Ready) EventDetails(state.model, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            Spacer(Modifier.height(nav + 12.dp))
+        }
     }
 }
 
@@ -527,7 +530,7 @@ private fun DayNumber(day: MonthDay, modifier: Modifier) {
             contentAlignment = Alignment.Center,
         ) {
             val ink = when {
-                day.today -> Color.White
+                day.today -> c.background
                 !day.inMonth -> c.subtleForeground
                 else -> c.foreground
             }

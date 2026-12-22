@@ -18,7 +18,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -45,6 +44,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Eye
@@ -170,9 +170,9 @@ private fun LayerRowItem(r: LayerRow, g: LayerGroup, onChange: (LayerChanges) ->
                     Mark(r.mark, if (r.shown) null else c.mutedForeground)
                 }
             }
-            val ink = if (r.shown) c.foreground else c.mutedForeground.copy(alpha = 0.7f)
+            val ink = if (r.shown) c.foreground else c.mutedForeground
             Txt(rowName(r), if (r.mark is LayerMark.Area) Type.rowMedium else Type.row, ink, Modifier.weight(1f))
-            if (!r.shown) Ico(LucidePaths.EyeOff, c.mutedForeground.copy(alpha = 0.7f), 18.dp)
+            if (!r.shown) Ico(LucidePaths.EyeOff, c.mutedForeground, 18.dp)
         }
         if (only != null) {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.popover) {
