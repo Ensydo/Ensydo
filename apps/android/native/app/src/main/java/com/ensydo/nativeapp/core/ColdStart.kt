@@ -9,8 +9,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
-/** What the device keeps for a start: who is signed in, the list that was open and the Inbox's id. */
-class Kept(val session: Session?, val lastSpace: String?, val inbox: String?)
+/**
+ * What the device keeps for a start: who is signed in, the list that was open and the Inbox's id;
+ * [unreadable] when a session is kept but couldn't be read for now (the Keystore failed).
+ */
+class Kept(val session: Session?, val lastSpace: String?, val inbox: String?, val unreadable: Boolean = false)
 
 /**
  * The parts of a cold start that need nothing but the device, begun the moment the activity is
@@ -51,8 +54,10 @@ object ColdStart {
     }
 
     private fun read(c: Context): Kept {
-        val session = runCatching { DeviceKeys(c).session() }.getOrNull()
+        val read = runCatching { DeviceKeys(c).session() }
+        read.exceptionOrNull()?.let { Log.w("Ensydo", "the session couldn't be read for now: ${it::class.simpleName}") }
         val prefs = c.getSharedPreferences("ensydo", 0)
-        return Kept(session, prefs.getString(LAST_SPACE, null), prefs.getString(INBOX, null)).also { StartMarks.mark("session") }
+        return Kept(read.getOrNull(), prefs.getString(LAST_SPACE, null), prefs.getString(INBOX, null), read.isFailure)
+            .also { StartMarks.mark("session") }
     }
 }
