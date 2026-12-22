@@ -179,6 +179,7 @@ fn titled(picks: &Obj, text: &str, from: AddedFrom, edit: Option<DraftEdit>) -> 
                     note: false,
                 },
                 from,
+                notebooks: vec![],
             }),
             list: None,
             now: NOW,
@@ -271,6 +272,7 @@ fn the_titles_list_shows_where_it_goes() {
                 id: "inbox".into(),
                 place: None,
             },
+            notebooks: vec![],
         }),
         list: Some("inbox".into()),
         now: NOW,
@@ -284,4 +286,97 @@ fn the_titles_list_shows_where_it_goes() {
     assert_eq!(build(&view(), &cx(), input("")).goes, None);
     let out = serde_json::to_value(build(&view(), &cx(), input("Mow ~garden"))).unwrap();
     assert_eq!(out["goes"], "garden");
+}
+
+/// Written into a notebook (`~garden`, a notebook on this device), the card turns into a note's
+/// (`NewTaskDraft.svelte`'s `$effect`): its words stay words, no date read from them. Started as
+/// a note, it's one whatever the title.
+#[test]
+fn a_notebook_in_the_title_makes_it_a_note() {
+    let input = |text: &str, note: bool, notebooks: &[&str]| DraftInput {
+        picks: Obj::new(),
+        title: Some(Title {
+            input: QuickAddInput {
+                text: text.into(),
+                ignored: vec![],
+                now: NOW,
+                note,
+            },
+            from: AddedFrom::List {
+                id: "inbox".into(),
+                place: None,
+            },
+            notebooks: notebooks.iter().map(|s| (*s).to_owned()).collect(),
+        }),
+        list: Some("inbox".into()),
+        now: NOW,
+        edit: None,
+    };
+    let d = build(
+        &view(),
+        &cx(),
+        input("Ideas tomorrow ~garden", false, &["garden"]),
+    );
+    assert!(d.note);
+    assert_eq!(d.goes.as_deref(), Some("garden"));
+    assert!(d.card.row.start.is_none(), "a note's words stay words");
+    // Not a notebook on this device: a task, its date read.
+    let d = build(&view(), &cx(), input("Ideas tomorrow ~garden", false, &[]));
+    assert!(!d.note);
+    assert!(d.card.row.start.is_some());
+    assert!(build(&view(), &cx(), input("Ideas", true, &[])).note);
+    assert!(
+        !build(&view(), &cx(), input("", false, &["inbox"])).note,
+        "nothing written yet"
+    );
+    let out = serde_json::to_value(build(
+        &view(),
+        &cx(),
+        input("x ~garden", false, &["garden"]),
+    ))
+    .unwrap();
+    assert_eq!(out["note"], true);
+    let back: DraftInput = serde_json::from_value(json!({
+        "now": NOW,
+        "title": { "input": { "text": "x", "ignored": [], "now": NOW, "note": false }, "from": { "from": "other" } },
+    }))
+    .unwrap();
+    assert!(back.title.unwrap().notebooks.is_empty());
+}
+
+/// German titles reach the card as the add reads them (the screens' language).
+#[test]
+fn a_german_title_shows_its_date_and_list() {
+    let mut cx = cx();
+    cx.language = Language {
+        language: "de".into(),
+        day_first: true,
+    };
+    let d = build(
+        &view(),
+        &cx,
+        DraftInput {
+            picks: Obj::new(),
+            title: Some(Title {
+                input: QuickAddInput {
+                    text: "Rasen mähen morgen #draußen !hoch ~garden".into(),
+                    ignored: vec![],
+                    now: NOW,
+                    note: false,
+                },
+                from: AddedFrom::Other,
+                notebooks: vec![],
+            }),
+            list: None,
+            now: NOW,
+            edit: None,
+        },
+    );
+    assert_eq!(
+        d.card.row.start.as_ref().map(|s| s.date.as_str()),
+        Some("2030-01-02")
+    );
+    assert_eq!(d.card.row.tags, ["draußen"]);
+    assert_eq!(d.card.row.priority, 3);
+    assert_eq!(d.goes.as_deref(), Some("garden"));
 }
