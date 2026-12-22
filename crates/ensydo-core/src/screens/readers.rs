@@ -56,6 +56,11 @@ macro_rules! screen_readers {
                 /// only watches.
                 fn routine_editor($crate::screens::routine_editor::EditorInput),
                     "the routine editor couldn't be read";
+                /// A task as a calendar app takes it (`{"id":…,"now":…}`, Add to calendar):
+                /// the event's title, notes, start and end, and its .ics file and name; none
+                /// for a task without a date.
+                fn task_calendar($crate::screens::task_calendar::CalendarInput),
+                    "the task couldn't be added to a calendar";
             }
         }
     };
