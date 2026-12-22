@@ -5,4 +5,13 @@
     <string name="attach_scan">Scan a document</string>
     <string name="attach_scan_failed">The document scanner didn\'t start</string>
     <string name="attach_camera_failed">The camera didn\'t take a photo</string>
+    <!-- A photo or scan whose upload didn't succeed, kept on this device (no web message: the web keeps none). -->
+    <string name="attachment_kept">Not uploaded yet. It stays on this device until it is.</string>
+    <!-- The web's "Try again" (shared_view_retry) and save. -->
+    <string name="attachment_retry">Try again</string>
+    <string name="save">Save</string>
+    <!-- Discard: the web's editor_discard; its question has no web message. -->
+    <string name="attachment_discard">Discard</string>
+    <string name="attachment_discard_title">Discard %1$s?</string>
+    <string name="attachment_discard_text">It hasn\'t been uploaded, so this deletes it from this device for good.</string>
 </resources>

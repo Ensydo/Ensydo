@@ -5,4 +5,13 @@
     <string name="attach_scan">Dokument scannen</string>
     <string name="attach_scan_failed">Der Dokumentscanner ließ sich nicht starten</string>
     <string name="attach_camera_failed">Die Kamera hat kein Foto aufgenommen</string>
+    <!-- A photo or scan whose upload didn't succeed, kept on this device (no web message: the web keeps none). -->
+    <string name="attachment_kept">Noch nicht hochgeladen. Bleibt auf diesem Gerät, bis es hochgeladen ist.</string>
+    <!-- The web's "Try again" (shared_view_retry) and save. -->
+    <string name="attachment_retry">Nochmal versuchen</string>
+    <string name="save">Speichern</string>
+    <!-- Discard: the web's editor_discard; its question has no web message. -->
+    <string name="attachment_discard">Verwerfen</string>
+    <string name="attachment_discard_title">%1$s verwerfen?</string>
+    <string name="attachment_discard_text">Es wurde nicht hochgeladen und wird damit endgültig von diesem Gerät gelöscht.</string>
 </resources>

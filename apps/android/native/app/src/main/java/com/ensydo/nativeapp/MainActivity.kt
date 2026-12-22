@@ -43,6 +43,10 @@ import com.ensydo.nativeapp.core.StartMarks
 import kotlinx.coroutines.flow.first
 
 class MainActivity : ComponentActivity() {
+    // @feature:attachments.camera-scan
+    /** The attach button's other apps, registered as the activity is made, so their results come back to a new one too. */
+    private val launchers = AttachLaunchers(this) { ViewModelProvider(this)[AppViewModel::class.java].attachments }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         StartMarks.mark("activity")
         // The core's library and the session, beside everything the main thread does from here on.
@@ -94,6 +98,7 @@ class MainActivity : ComponentActivity() {
                 LocalSynced provides (settings ?: SettingsModel()),
                 LocalDev provides (dev ?: DevState()),
                 LocalMakeRoutine provides makeRoutine,
+                LocalAttachLaunchers provides launchers,
             ) {
                 EnsydoTheme(look) {
                     // The cold-start report: the open list is on screen as stored, and a frame has drawn it.

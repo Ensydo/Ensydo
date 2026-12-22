@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardAttachment
+import com.ensydo.nativeapp.core.KeptFile
 import com.ensydo.nativeapp.core.Upload
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
@@ -54,6 +55,36 @@ class CardAttachmentsScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h500dp-night-xxhdpi")
     fun dark() = capture("card-attachments-dark")
+
+    // A photo and a scan whose upload didn't succeed, kept with Try again, Save and Discard; the scan saved to Downloads.
+    // @feature:attachments.camera-scan
+    private fun captureKept(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme(Appearance(animations = AnimationsChoice.Off)) {
+            CardAttachments(
+                attachments.take(1),
+                emptyList(),
+                onOpen = {},
+                onRemove = {},
+                errors = listOf("Attachments need a connection. Try again when you're online."),
+                kept = listOf(
+                    KeptFile("/taken/t1/Photo 2026-10-29 14.05.jpg", "task", "Photo 2026-10-29 14.05.jpg"),
+                    KeptFile("/taken/t2/Scan 2026-10-29 14.07.pdf", "task", "Scan 2026-10-29 14.07.pdf", saved = true),
+                ),
+                onRetry = {},
+                onSave = {},
+                onDiscard = {},
+                modifier = Modifier.fillMaxWidth().background(LocalColors.current.taskCard).padding(12.dp),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h500dp-xxhdpi")
+    fun keptLight() = captureKept("card-attachments-kept-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h500dp-night-xxhdpi")
+    fun keptDark() = captureKept("card-attachments-kept-dark")
 
     // @feature:attachments.add
     @Test
