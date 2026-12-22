@@ -396,6 +396,10 @@ pub fn resolve(
                     s.spaces_read = true;
                     // Rows say their lists' areas, which follow who owns and shares them.
                     s.rows.get_mut().clear();
+                    // The lists the user only watches are the view's: their routines change.
+                    if s.loaded {
+                        s.rebuild(None);
+                    }
                     s.refresh(fx);
                 }
             }
