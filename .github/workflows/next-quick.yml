@@ -83,4 +83,4 @@ jobs:
           touch "$RUNNER_TEMP/no-mermaid.js"
           args=()
           if [ "$MIRROR" = true ]; then args+=(--init-script ../maven-central-mirror.gradle); fi
-          ./gradlew --no-daemon --continue "${args[@]}" --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/no-core" -PmermaidJs="$RUNNER_TEMP/no-mermaid.js" "$TASKS" :app:checkReleaseDuplicateClasses :app:mergeReleaseResources :app:generateReleaseUnitTestConfig
+          ./gradlew --no-daemon --continue "${args[@]}" --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/no-core" -PmermaidJs="$RUNNER_TEMP/no-mermaid.js" "$TASKS" :app:checkReleaseDuplicateClasses :app:mergeReleaseResources :app:generateReleaseUnitTestConfig :app:prepareLibraryDefinitionsRelease
