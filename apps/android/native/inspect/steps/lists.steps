@@ -1,0 +1,65 @@
+# The screens of rows and their sheets: a list, View options, a held row, Today, Upcoming, a list
+# with sections. Run it with --font 2.0 for large text. Then five cold starts (logcat: EnsydoStart).
+shot inbox
+tap view-options
+wait 1000
+shot view-options
+back
+wait 800
+hold "row:Water the plants"
+wait 1000
+shot row-held
+back
+wait 800
+tap nav-browse
+wait 900
+tap ~Today
+wait 1200
+shot today
+swipe 50%,75% 50%,25%
+wait 800
+shot today-scrolled
+tap nav-browse
+wait 900
+tap ~Upcoming
+wait 1200
+shot upcoming
+swipe 50%,75% 50%,25%
+wait 800
+shot upcoming-scrolled
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1200
+shot list
+tap view-options
+wait 1000
+shot list-view-options
+tap view-group
+wait 1000
+shot list-group-choices
+back
+wait 600
+back
+wait 800
+swipe 50%,75% 50%,25%
+wait 800
+shot list-scrolled
+app stop
+app start
+wait 5000
+app stop
+app start
+wait 5000
+app stop
+app start
+wait 5000
+app stop
+app start
+wait 5000
+app stop
+app start
+wait 5000
+shot after-cold-start
