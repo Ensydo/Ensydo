@@ -67,7 +67,7 @@ finish() {
 }
 trap finish EXIT
 
-# 1. Sign in. The first start has no session: the sign-in sheet.
+# 1. Sign in. The first start has no session: the start screen, whose Log in opens the sign-in sheet.
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 sign_in 01-sign-in "Task from the CLI"
 shot 02-list-synced
@@ -179,7 +179,7 @@ if adb shell dumpsys notification --noredact | grep -qF "android.title=String (R
   exit 1
 fi
 
-# 6. Log out from the account sheet (Browse's head): the sign-in sheet comes back. Just after its
+# 6. Log out from the account sheet (Browse's head): the start screen comes back. Just after its
 # cold start the app may still hold changes the server hasn't got: then "Log out anyway?" asks,
 # and Log out there goes on. The reminder's Done left the app's process gone: open it first.
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
@@ -189,7 +189,7 @@ shot 07-account
 tap logout
 for _ in $(seq 1 30); do
   dump > "$OUT/ui.xml"
-  grep -q 'resource-id="signin-email"' "$OUT/ui.xml" && break
+  grep -q 'resource-id="start-login"' "$OUT/ui.xml" && break
   if grep -q 'resource-id="logout-confirm"' "$OUT/ui.xml"; then
     echo "the log-out found changes the server hasn't got: logging out anyway" >&2
     shot 07-logout-anyway
@@ -197,12 +197,13 @@ for _ in $(seq 1 30); do
   fi
   sleep 1
 done
-grep -q 'resource-id="signin-email"' "$OUT/ui.xml" || { echo "no sign-in sheet after logging out" >&2; cp "$OUT/ui.xml" "$OUT/ui-missing.xml"; exit 1; }
+grep -q 'resource-id="start-login"' "$OUT/ui.xml" || { echo "no start screen after logging out" >&2; cp "$OUT/ui.xml" "$OUT/ui-missing.xml"; exit 1; }
 shot 08-logged-out
 
 # @feature:account.sign-up
 # A second account, made in the app: the server's methods, then (this server mails no code) the
 # sign-up itself, and its recovery key shown once.
+open_sign_in
 fill signin-server "$app_server"
 tap signin-mode
 new_email="smoke-new-$(date +%s)-$RANDOM@example.test"
