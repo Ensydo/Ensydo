@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.Join
+import com.ensydo.nativeapp.LinkAsk
 import com.ensydo.nativeapp.R
 
 /** The join form's header (the web's LoginScreen in join mode): who invited, to which server. */
@@ -75,6 +76,45 @@ internal fun JoinSignedInDialog(onDone: () -> Unit, text: Int = R.string.join_si
         confirmButton = {
             TextButton(onClick = onDone, modifier = Modifier.testTag("$tag-done")) {
                 Text(stringResource(R.string.action_done), color = c.foreground)
+            }
+        },
+    )
+}
+
+/**
+ * A link that leads to another server than the app's, asked about before anything goes there (the
+ * web's JoinAskDialog): the server's address whole, and the one the app uses.
+ */
+// @feature:account.sign-up-invite-only
+@Composable
+internal fun LinkAskDialog(ask: LinkAsk, onAnswer: (Boolean) -> Unit) {
+    val c = LocalColors.current
+    val home = LinkAsk.HOME.substringAfter("://")
+    AlertDialog(
+        onDismissRequest = { onAnswer(false) },
+        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("link-ask"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.card),
+        containerColor = c.popover,
+        titleContentColor = c.foreground,
+        textContentColor = c.mutedForeground,
+        title = { Text(stringResource(if (ask.reset) R.string.reset_ask_title else R.string.join_ask_title, ask.host)) },
+        text = {
+            Text(
+                if (ask.reset) {
+                    stringResource(R.string.reset_ask_desc, home)
+                } else {
+                    stringResource(R.string.join_ask_other, home) + " " + stringResource(R.string.join_ask_desc, ask.host)
+                },
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = { onAnswer(false) }, modifier = Modifier.testTag("link-ask-cancel")) {
+                Text(stringResource(R.string.action_cancel), color = c.foreground)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onAnswer(true) }, modifier = Modifier.testTag("link-ask-ok")) {
+                Text(stringResource(R.string.action_continue), color = c.foreground)
             }
         },
     )

@@ -283,6 +283,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
     // (Not while tasks are selected, as the bar: a result picked then would join the selection.)
     val pageSearch = startSearch.takeIf { trial && ready && picked == null }
+    // Signed out: what this account searched for goes with it.
+    LaunchedEffect(state.phase) { if (state.phase == com.ensydo.nativeapp.Phase.SignedOut) search.forget() }
     val searchPick = remember(vm) {
         SearchPick(
             onOpenTask = { t -> openTask(t) },
@@ -927,6 +929,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // An invitation the app was opened with opens its sign-up.
         LaunchedEffect(state.join?.token) { if (state.join != null) ui.sheet = SheetKind.SignIn }
         if (state.joinSignedIn) JoinSignedInDialog(onDone = vm::joinSignedInSeen)
+        state.linkAsk?.let { ask -> LinkAskDialog(ask, onAnswer = vm::answerLink) }
         // @feature:account.forgot-password
         // A reset link the app was opened with opens its steps.
         LaunchedEffect(state.reset?.token) { if (state.reset != null) ui.sheet = SheetKind.SignIn }

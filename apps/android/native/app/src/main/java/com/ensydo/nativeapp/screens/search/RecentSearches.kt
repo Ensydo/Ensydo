@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.search
 
 import android.content.Context
 import androidx.compose.runtime.Immutable
+import com.ensydo.shared.Vault
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,18 +30,31 @@ interface SearchStore {
         /** How many are kept (`RECENT_SEARCHES`). */
         const val MOST = 5
 
-        /** The app's SharedPreferences, as JSON. */
+        /** The app's SharedPreferences, as JSON sealed with this phone's key: the words are what the tasks say. */
         fun prefs(context: Context): SearchStore = object : SearchStore {
-            private val prefs by lazy { context.getSharedPreferences("search", Context.MODE_PRIVATE) }
+            private val prefs by lazy { file(context) }
 
-            override fun load() = read(prefs.getString(KEY, null))
+            override fun load(): List<RecentSearch> {
+                // (The ones an older version kept unsealed go.)
+                prefs.edit().remove(UNSEALED).apply()
+                val sealed = prefs.getString(KEY, null) ?: return emptyList()
+                return read(runCatching { Vault.open(sealed) }.getOrNull())
+            }
 
             override fun save(searches: List<RecentSearch>) {
-                prefs.edit().putString(KEY, write(searches)).apply()
+                if (searches.isEmpty()) return forget(context)
+                val sealed = runCatching { Vault.seal(write(searches)) }.getOrNull() ?: return
+                prefs.edit().putString(KEY, sealed).apply()
             }
         }
 
-        private const val KEY = "recent"
+        /** Drops what's kept (logging out). */
+        fun forget(context: Context) = file(context).edit().remove(KEY).remove(UNSEALED).apply()
+
+        private fun file(context: Context) = context.getSharedPreferences("search", Context.MODE_PRIVATE)
+
+        private const val KEY = "sealed"
+        private const val UNSEALED = "recent"
 
         /** [searches] as JSON. */
         fun write(searches: List<RecentSearch>): String = JSONArray(

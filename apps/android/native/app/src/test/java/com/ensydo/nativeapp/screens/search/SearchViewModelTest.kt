@@ -1,14 +1,19 @@
 package com.ensydo.nativeapp.screens.search
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.shared.Vault
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.crypto.KeyGenerator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -171,5 +176,34 @@ class SearchViewModelTest {
         assertEquals(emptyList<RecentSearch>(), SearchStore.read(null))
         assertEquals(emptyList<RecentSearch>(), SearchStore.read("not json"))
         assertEquals(emptyList<RecentSearch>(), SearchStore.read("""[{"words":"x","chips":[{"kind":"Nope","token":"","name":""}]}]"""))
+    }
+
+    // @feature:search.recent
+    @Test
+    fun theKeptSearchesAreSealedAndGoAtLogout() {
+        Vault.testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.getSharedPreferences("search", Context.MODE_PRIVATE)
+        try {
+            val searches = listOf(RecentSearch(emptyList(), "dentist"))
+            SearchStore.prefs(context).save(searches)
+            assertFalse(file.all.values.any { "dentist" in it.toString() })
+            assertEquals(searches, SearchStore.prefs(context).load())
+
+            val vm = SearchViewModel(Fake(), SearchStore.prefs(context))
+            waitFor { vm.recent.value == searches }
+            vm.type("passport")
+            vm.forget()
+            assertEquals(emptyList<RecentSearch>(), vm.recent.value)
+            assertEquals("", vm.query)
+            waitFor { file.all.isEmpty() }
+
+            // What an older version kept unsealed goes too.
+            file.edit().putString("recent", SearchStore.write(searches)).commit()
+            assertEquals(emptyList<RecentSearch>(), SearchStore.prefs(context).load())
+            assertTrue(file.all.isEmpty())
+        } finally {
+            Vault.testKey = null
+        }
     }
 }

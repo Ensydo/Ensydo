@@ -79,6 +79,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
+import com.ensydo.nativeapp.screens.search.SearchStore
 import uniffi.ensydo_core_uniffi.joinLink
 import uniffi.ensydo_core_uniffi.resetLink
 import java.io.File
@@ -124,6 +125,8 @@ data class UiState(
     val join: Join? = null,
     /** A join link came while an account is signed in: log out first (the web's `join_signed_in`). */
     val joinSignedIn: Boolean = false,
+    /** A link that would take the app to another server than its own: asked first (BaHoIE74). */
+    val linkAsk: LinkAsk? = null,
     /** "Forgot password?" on a server that mails reset links: its form, then "Check your email". */
     val forgot: Forgot? = null,
     /** "Forgot password?" on a server that can't mail: the sheet says to ask its admin. */
@@ -158,6 +161,24 @@ data class Join(
     val host: String get() = server.substringAfter("://")
 
     override fun toString() = "Join($server, expired=$expired)"
+}
+
+/**
+ * A join link, or a [reset] link, that leads to another server than the app's: any page or app can
+ * make one, and a password typed after it goes there. Nothing is sent to [server] before a yes.
+ */
+@Immutable
+data class LinkAsk(val server: String, val reset: Boolean = false) {
+    /** The server's origin without the scheme, whole. */
+    val host: String get() = server.substringAfter("://")
+
+    companion object {
+        /** The server the app signs in to unless another one is typed. */
+        const val HOME = com.ensydo.nativeapp.ui.DEFAULT_SERVER
+
+        /** What to ask for a link to [server]; null: the app's own, nothing to ask. */
+        fun of(server: String, reset: Boolean = false): LinkAsk? = if (server == HOME) null else LinkAsk(server, reset)
+    }
 }
 
 /**
@@ -913,6 +934,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { Notices.clear(app) }
             // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
             runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).apply() }
+            // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
+            runCatching { SearchStore.forget(app) }
         }
         state = UiState(phase = Phase.SignedOut)
     }
@@ -1380,6 +1403,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * A link the app was opened with (`MainActivity`). A join link (`account.sign-up-invite-only`)
      * opens its sign-up once the cold start knows whether an account is signed in; signed in, it
      * says to log out first. A reset link (`account.forgot-password`) opens the reset the same way.
+     * One for another server than the app's asks first ([UiState.linkAsk], [answerLink]).
      * Other links are for later.
      */
     fun openLink(url: String) {
@@ -1394,22 +1418,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 state = state.copy(joinSignedIn = true)
                 return@launch
             }
-            twoStep = null
-            pendingSignUp = null
-            state = state.copy(
-                join = Join(link.server, link.token),
-                signingUp = true,
-                signingIn = true,
-                signInError = null,
-                signUpCodeTo = null,
-                twoStep = false,
-            )
-            val at = now()
-            closeDriver()
-            val d = openCore(link.server, null) ?: return@launch
-            flow = Flow.Invitation
-            d.send { event("account", "invitation").put("now", at).put("token", link.token) }
+            askThen(LinkAsk.of(link.server)) { openJoin(link.server, link.token) }
         }
+    }
+
+    /** What a link does once [UiState.linkAsk] got its yes. */
+    private var linkYes: (suspend () -> Unit)? = null
+
+    private suspend fun askThen(ask: LinkAsk?, go: suspend () -> Unit) {
+        // (A newer link takes the place of one still asked about.)
+        linkYes = if (ask == null) null else go
+        state = state.copy(linkAsk = ask)
+        if (ask == null) go()
+    }
+
+    /** The answer to [UiState.linkAsk]: without a yes the link is dropped, and nothing changed. */
+    fun answerLink(yes: Boolean) {
+        val go = linkYes
+        linkYes = null
+        state = state.copy(linkAsk = null)
+        // (Signed in, or signing in, meanwhile: not under it.)
+        if (yes && go != null && state.session == null && !state.signingIn) viewModelScope.launch { go() }
+    }
+
+    private suspend fun openJoin(server: String, token: String) {
+        twoStep = null
+        pendingSignUp = null
+        state = state.copy(
+            join = Join(server, token),
+            signingUp = true,
+            signingIn = true,
+            signInError = null,
+            signUpCodeTo = null,
+            twoStep = false,
+        )
+        val at = now()
+        closeDriver()
+        val d = openCore(server, null) ?: return
+        flow = Flow.Invitation
+        d.send { event("account", "invitation").put("now", at).put("token", token) }
     }
 
     private fun invitation(note: AccountNote) {
@@ -1653,6 +1700,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             state = state.copy(resetSignedIn = true)
             return
         }
+        askThen(LinkAsk.of(server, reset = true)) { startReset(server, token, email) }
+    }
+
+    private suspend fun startReset(server: String, token: String, email: String) {
         twoStep = null
         pendingSignUp = null
         resetKey = null
