@@ -37,7 +37,6 @@ class MainActivity : BridgeActivity() {
         registerPlugin(DownloadsPlugin::class.java)
         registerPlugin(ShareFilePlugin::class.java)
         registerPlugin(AttachPickerPlugin::class.java)
-        registerPlugin(PredictiveBackPlugin::class.java)
         super.onCreate(savedInstanceState)
         val until = SystemClock.uptimeMillis() + SPLASH_MAX_MS
         var drawn = false

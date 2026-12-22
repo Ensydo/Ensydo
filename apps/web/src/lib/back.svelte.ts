@@ -122,7 +122,7 @@ export function backEntry(close: () => void, late = false, layer = true): () => 
   const drop = () => {
     entry = false;
     removeEventListener('popstate', popped);
-    if (layers.delete(dismiss)) layersChanged?.();
+    layers.delete(dismiss);
   };
   // `closeLayers`: closed, its entry left with the others'.
   const dismiss = () => {
@@ -132,7 +132,6 @@ export function backEntry(close: () => void, late = false, layer = true): () => 
   };
   if (layer) {
     layers.add(dismiss);
-    layersChanged?.();
   }
 
   // Back: our entry is gone. Only then (by popstate): the app rewriting the URL isn't Back.
@@ -242,14 +241,6 @@ export function screenEntry<K extends string>(
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- not read reactively
 const layers = new Set<() => void>();
 
-/** Told when a layer opens or closes (predictive Back: whether Back closes something) */
-let layersChanged: (() => void) | null = null;
-export function watchLayers(fn: (() => void) | null) {
-  layersChanged = fn;
-}
-/** How many layers are open now, with or without a history entry (not menus: Back leaves those) */
-export const openLayers = () => layers.size;
-
 /**
  * Closes every open sheet, dialog and viewer (`closeOnBack`, `backEntry`), for something opened
  * from outside them: a task's link, a notification. Their history entries are left in one go
@@ -269,13 +260,12 @@ export function closeLayers(back = true): Promise<void> {
 /** A layer without a history entry (not on a phone), for `closeLayers`; returns its `leave`. */
 function without(close: () => void): () => void {
   const dismiss = () => {
-    if (layers.delete(dismiss)) layersChanged?.();
+    layers.delete(dismiss);
     close();
   };
   layers.add(dismiss);
-  layersChanged?.();
   return () => {
-    if (layers.delete(dismiss)) layersChanged?.();
+    layers.delete(dismiss);
   };
 }
 

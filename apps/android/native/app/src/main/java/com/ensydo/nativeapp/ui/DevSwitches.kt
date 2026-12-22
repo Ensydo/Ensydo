@@ -80,7 +80,7 @@ object DevSwitches {
         "VGdZPQAR",
     )
 
-    /** Layers and pages follow the back gesture (ui/BackPeek.kt); the web's `predictive-back`. */
+    /** Layers and pages follow the back gesture (ui/BackPeek.kt); the web has none. */
     val PredictiveBack = DevSwitch(
         "predictive-back",
         "Predictive back",

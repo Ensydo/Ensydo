@@ -11,7 +11,6 @@
     "test:coverage": "vitest run",
     "test:device": "tsx test/reliability.ts",
     "test:link-back": "tsx test/app-link-back.ts",
-    "test:predictive-back": "tsx test/predictive-back.ts",
     "test:download-notice": "tsx test/download-notice.ts",
     "test:window-color": "tsx test/window-color.ts",
     "test:large-fonts": "tsx test/large-fonts.ts",
