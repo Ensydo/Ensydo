@@ -1,0 +1,804 @@
+//! Moving a profile on this device only into an account and back (`sync.start`,
+//! `sync.local-tasks-choice`; `features::account::local_move`): a [`Device`] plays the shell, its
+//! store and its server, as `tests/sync.rs`'s `World` does. Only the native apps move a profile
+//! this way (the web has its own, `move.ts`): behind `screens`.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "the helpers outside #[test] fns; a panic fails the test"
+)]
+
+use std::collections::BTreeMap;
+
+use ensydo_core::features::account::api::Failure;
+use ensydo_core::features::account::local_move::LocalCounts;
+use ensydo_core::features::account::{AccountOp, Call as AccountCall, Outcome, Sensitive};
+use ensydo_core::features::sync::Event as SyncEvent;
+use ensydo_core::{Answer, Core, Effect, Event, Input, Request, Secrets, ServerOp, StorageOp};
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::sync::engine::RecordRef;
+use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_types::js::Record;
+use ensydo_types::protocol::{Accepted, PullResponse, PushRequest, PushResponse, ServerRecord};
+use ensydo_types::wire::{decode_wire, encode_wire};
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+const T0: i64 = 1_765_000_000_000;
+const LOCAL: &str = "local-profile";
+const ACCOUNT: &str = "account-user";
+
+fn obj(v: Value) -> Obj {
+    match v {
+        Value::Object(o) => o,
+        _ => Obj::new(),
+    }
+}
+
+/// A device: its core, store and server.
+struct Device {
+    core: Core,
+    user: String,
+    records: BTreeMap<String, LocalRecord>,
+    meta: BTreeMap<String, String>,
+    server: BTreeMap<String, ServerRecord>,
+    seq: u64,
+    /// Every request fails as offline while set.
+    offline: bool,
+    /// A meta key whose writes this store drops (it says they're done).
+    drops: Option<&'static str>,
+    open: Vec<Request>,
+    /// Requests of a call left running ([`Device::start`]): not answered until [`Device::finish`].
+    held: Vec<Request>,
+    outcomes: Vec<(AccountCall, Outcome)>,
+}
+
+impl Device {
+    /// A device whose engine is open as `user`, with `master` as its master key.
+    fn open(user: &str, master: u8, seed: u8) -> Self {
+        let mut d = Self::empty(seed, Some(master));
+        d.user = user.to_owned();
+        d.meta.insert("keyedIds".into(), "2".into());
+        d.open_engine();
+        d
+    }
+
+    fn empty(seed: u8, master: Option<u8>) -> Self {
+        Self {
+            core: Core::with_secrets(Secrets {
+                seed: Zeroizing::new([seed; 32]),
+                master_key: master.map(|m| Zeroizing::new([m; 32])),
+            }),
+            user: String::new(),
+            records: BTreeMap::new(),
+            meta: BTreeMap::new(),
+            server: BTreeMap::new(),
+            seq: 0,
+            offline: false,
+            drops: None,
+            open: Vec::new(),
+            held: Vec::new(),
+            outcomes: Vec::new(),
+        }
+    }
+
+    fn open_engine(&mut self) {
+        let user = self.user.clone();
+        self.step(Event::Sync(SyncEvent::Open {
+            now: T0,
+            user_id: user,
+            before_merge: false,
+        }));
+    }
+
+    fn step(&mut self, event: Event) {
+        self.run(Input::Event(event));
+    }
+
+    /// Starts `event` and leaves it running: its requests wait unanswered.
+    fn start(&mut self, event: Event) {
+        let step = self.core.step(Input::Event(event));
+        let Ok(requests) = step.output else {
+            panic!("refused: {:?}", step.output)
+        };
+        self.held
+            .extend(requests.into_iter().filter(|r| r.id.is_some()));
+        assert!(!self.held.is_empty(), "it ended at once");
+    }
+
+    /// Lets what [`Device::start`] left running go on to its end.
+    fn finish(&mut self) {
+        self.open.append(&mut self.held);
+        self.run_open();
+    }
+
+    fn run(&mut self, input: Input) {
+        let step = self.core.step(input);
+        let Ok(requests) = step.output else {
+            panic!("refused: {:?}", step.output)
+        };
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => self.open.push(r),
+                (None, Effect::Account(AccountOp::Done { call, result })) => {
+                    self.outcomes.push((call.clone(), result.clone()));
+                }
+                (None, _) => {}
+            }
+        }
+        self.run_open();
+    }
+
+    fn run_open(&mut self) {
+        while let Some(r) = (!self.open.is_empty()).then(|| self.open.remove(0)) {
+            let answer = self.carry_out(&r.effect);
+            let step = self.core.step(Input::AnswerAt {
+                id: r.id.unwrap(),
+                now: T0,
+                answer,
+            });
+            let Ok(requests) = step.output else {
+                panic!("refused: {:?}", step.output)
+            };
+            for r in requests {
+                match (&r.id, &r.effect) {
+                    (Some(_), _) => self.open.push(r),
+                    (None, Effect::Account(AccountOp::Done { call, result })) => {
+                        self.outcomes.push((call.clone(), result.clone()));
+                    }
+                    (None, _) => {}
+                }
+            }
+        }
+    }
+
+    /// An account event; its outcome.
+    fn account(&mut self, event: Value) -> Outcome {
+        let mut e = event;
+        e["feature"] = json!("account");
+        e["now"] = json!(T0);
+        self.outcomes.clear();
+        self.step(serde_json::from_value(e).unwrap());
+        assert_eq!(self.outcomes.len(), 1, "{:?}", self.outcomes);
+        self.outcomes.remove(0).1
+    }
+
+    fn sync(&mut self) {
+        self.step(Event::Sync(SyncEvent::Sync { now: T0 }));
+    }
+
+    fn write(&mut self, space: &str, id: &str, fields: Value) {
+        self.step(Event::Sync(SyncEvent::Write {
+            now: T0,
+            record: RecordRef {
+                space_id: space.into(),
+                id: id.into(),
+                key_id: "master".into(),
+            },
+            fields: obj(fields),
+        }));
+    }
+
+    /// The titles of the tasks here.
+    fn titles(&self) -> Vec<String> {
+        let mut t: Vec<String> = self
+            .records
+            .values()
+            .filter_map(|r| {
+                let p = r.payload.as_ref()?;
+                (p["type"] == "item").then(|| p["fields"]["title"].as_str().unwrap().to_owned())
+            })
+            .collect();
+        t.sort();
+        t
+    }
+
+    fn carry_out(&mut self, effect: &Effect) -> Answer {
+        match effect {
+            Effect::Storage(op) => self.store(op),
+            Effect::Compute(op) => ensydo_core::compute(op.clone()),
+            Effect::Server(op) => self.serve(op),
+            other => panic!("not a request: {other:?}"),
+        }
+    }
+
+    fn store(&mut self, op: &StorageOp) -> Answer {
+        let records = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
+            records: self.records.values().filter(|r| f(r)).cloned().collect(),
+        };
+        match op {
+            StorageOp::GetMany { ids } => Answer::Many {
+                records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
+            },
+            StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
+            StorageOp::All | StorageOp::Tagged { .. } | StorageOp::HabitLogs { .. } => {
+                records(&|_| true)
+            }
+            StorageOp::ListRecords => {
+                records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+            }
+            StorageOp::ChildrenOf { .. } => Answer::Records { records: vec![] },
+            StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
+            StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { rows } => {
+                for row in rows {
+                    self.records
+                        .insert(row.record.id.clone(), row.record.clone());
+                }
+                Answer::Put { conflicts: vec![] }
+            }
+            StorageOp::Remove { ids } => {
+                for id in ids {
+                    self.records.remove(id);
+                }
+                Answer::Done
+            }
+            StorageOp::RemoveUnchanged { revs } => {
+                for r in revs {
+                    self.records.remove(&r.id);
+                }
+                Answer::Ids { ids: vec![] }
+            }
+            StorageOp::GetMeta { key } => Answer::Meta {
+                value: self.meta.get(key).cloned(),
+            },
+            StorageOp::SetMeta { key, value } => {
+                if self.drops != Some(key.as_str()) {
+                    self.meta.insert(key.clone(), value.clone());
+                }
+                Answer::Done
+            }
+            StorageOp::SetMetaIf {
+                key,
+                expected,
+                value,
+            } => {
+                if self.meta.get(key) == expected.as_ref() {
+                    self.meta.insert(key.clone(), value.clone());
+                    Answer::Put { conflicts: vec![] }
+                } else {
+                    Answer::Put {
+                        conflicts: vec![key.clone()],
+                    }
+                }
+            }
+            StorageOp::Clear => {
+                self.records.clear();
+                self.meta.clear();
+                Answer::Done
+            }
+            StorageOp::Versions => Answer::Versions {
+                versions: self
+                    .records
+                    .values()
+                    .map(|r| (r.id.clone(), r.rev, r.seq))
+                    .collect(),
+            },
+            StorageOp::Calendars => Answer::Calendars { calendars: vec![] },
+            StorageOp::PutCalendar { .. }
+            | StorageOp::TouchCalendar { .. }
+            | StorageOp::RemoveCalendars { .. } => Answer::Done,
+        }
+    }
+
+    /// The account's server: every push accepted; a pull brings nothing new.
+    fn serve(&mut self, op: &ServerOp) -> Answer {
+        let ServerOp::Fetch { path, body, .. } = op else {
+            panic!("no file transfers here: {op:?}")
+        };
+        if self.offline {
+            return Answer::Failed {
+                message: "offline".into(),
+            };
+        }
+        match path.as_str() {
+            "/sync/pull" => Answer::Response {
+                status: 200,
+                body: encode_wire(&PullResponse {
+                    spaces: vec![
+                        serde_json::from_value(json!({"id": self.user, "kind": "personal", "role": "owner", "members": 1}))
+                            .unwrap(),
+                    ],
+                    records: vec![],
+                    purged: vec![],
+                    cursors: Record(vec![(self.user.clone(), self.seq)]),
+                    more: false,
+                    epoch: Some("e1".into()),
+                    restart: None,
+                    shares: None,
+                    identity: None,
+                    trash: None,
+                })
+                .unwrap(),
+            },
+            "/sync/push" => {
+                let request: PushRequest = decode_wire(body).unwrap();
+                let mut accepted = Vec::new();
+                for r in &request.records {
+                    self.seq += 1;
+                    accepted.push(Accepted {
+                        space_id: r.space_id.clone(),
+                        id: r.id.clone(),
+                        seq: self.seq,
+                    });
+                    self.server.insert(
+                        r.id.clone(),
+                        ServerRecord {
+                            space_id: r.space_id.clone(),
+                            id: r.id.clone(),
+                            key_id: r.key_id.clone(),
+                            seq: self.seq,
+                            ciphertext: r.ciphertext.clone(),
+                            trashed: None,
+                        },
+                    );
+                }
+                Answer::Response {
+                    status: 200,
+                    body: encode_wire(&PushResponse {
+                        accepted,
+                        conflicts: vec![],
+                        purged: vec![],
+                        deleted_spaces: vec![],
+                        refused: None,
+                        full: None,
+                        paused: None,
+                    })
+                    .unwrap(),
+                }
+            }
+            other => panic!("not a sync endpoint: {other}"),
+        }
+    }
+}
+
+/// A local profile as Get started makes it: its key made and kept on this device, its engine open.
+fn local() -> Device {
+    let mut d = Device::empty(1, None);
+    assert_eq!(
+        d.account(json!({"event": "startLocal", "userId": LOCAL})),
+        Outcome::Unlocked { unlocked: true }
+    );
+    d.user = LOCAL.into();
+    d.meta.insert("keyedIds".into(), "2".into());
+    d.open_engine();
+    d
+}
+
+/// A local profile with two tasks and a list, packed: its bundle and counts.
+fn packed() -> (Device, Sensitive, LocalCounts) {
+    let mut d = local();
+    d.write(
+        LOCAL,
+        "t1",
+        json!({"title": "Water the plants", "order": "a0"}),
+    );
+    d.write(LOCAL, "t2", json!({"title": "Call mum", "order": "a1"}));
+    let Outcome::LocalPacked {
+        bundle,
+        counts,
+        user_id,
+    } = d.account(json!({"event": "packLocal"}))
+    else {
+        panic!("not packed")
+    };
+    assert_eq!(user_id, LOCAL);
+    (d, bundle, counts)
+}
+
+/// [`Outcome::LocalAdded`]'s `synced`, `skipped` and `moved`.
+fn added(o: Outcome) -> (bool, u64, Option<String>) {
+    let Outcome::LocalAdded {
+        synced,
+        skipped,
+        moved,
+    } = o
+    else {
+        panic!("not added: {o:?}")
+    };
+    (synced, skipped, moved)
+}
+
+/// `sync.start`: the local profile's data leaves as a bundle, and the store is cleared only for
+/// one that holds all of it.
+// @feature:sync.start
+#[test]
+fn start_syncing_packs_the_profile_and_clears_the_store_only_for_its_whole_bundle() {
+    let (mut d, bundle, counts) = packed();
+    assert_eq!(counts.tasks, 2);
+    assert!(!counts.nothing_made());
+    // The bundle holds no plain title.
+    assert!(!bundle.expose().contains("Water"));
+    // A task written after it was packed: that bundle no longer holds everything.
+    d.write(LOCAL, "t3", json!({"title": "Later", "order": "a2"}));
+    assert_eq!(
+        d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::Failed(Failure::code("changed"))
+    );
+    assert_eq!(d.titles().len(), 3);
+    let Outcome::LocalPacked { bundle, .. } = d.account(json!({"event": "packLocal"})) else {
+        panic!("not packed")
+    };
+    assert_eq!(
+        d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::SignedOut
+    );
+    assert!(d.records.is_empty() && d.meta.is_empty());
+}
+
+/// Into an account (Add, or a new one): the tasks come over, readable under the account's own
+/// key, and the server gets them all.
+// @feature:sync.start
+// @feature:sync.local-tasks-choice
+#[test]
+fn the_local_tasks_go_into_an_account_and_reach_its_server() {
+    let (_, bundle, _) = packed();
+    let mut account = Device::open(ACCOUNT, 0x22, 2);
+    account.write(
+        ACCOUNT,
+        "own",
+        json!({"title": "Account's own", "order": "a0"}),
+    );
+    account.sync();
+    let (synced, skipped, _) = added(
+        account.account(json!({"event": "addLocal", "bundle": bundle.expose(), "join": true})),
+    );
+    assert!(synced);
+    assert_eq!(skipped, 0);
+    assert_eq!(
+        account.titles(),
+        ["Account's own", "Call mum", "Water the plants"]
+    );
+    // All of it on the server, none of it under the profile's id.
+    assert!(account.server.len() >= 3);
+    assert!(account.records.values().all(|r| r.space_id != LOCAL));
+    // Added again (a move cut short): nothing new.
+    let before = account.records.len();
+    assert!(
+        added(
+            account.account(json!({"event": "addLocal", "bundle": bundle.expose(), "join": true}))
+        )
+        .0
+    );
+    assert_eq!(account.records.len(), before);
+}
+
+/// Offline before the account was ever pulled: nothing changes, it says so (the shell asks again).
+// @feature:sync.local-tasks-choice
+#[test]
+fn adding_waits_for_the_whole_account() {
+    let (_, bundle, _) = packed();
+    let mut account = Device::open(ACCOUNT, 0x22, 2);
+    account.offline = true;
+    assert_eq!(
+        account.account(json!({"event": "addLocal", "bundle": bundle.expose(), "join": true})),
+        Outcome::Failed(Failure::code("unreachable"))
+    );
+    assert!(account.titles().is_empty());
+}
+
+/// A sync that gets through, with the account still not all here: not "offline" (the shell
+/// would say so and try again at each sync), its own code, and nothing changes (a1jkqT0O round
+/// 6, L-f).
+// @feature:sync.local-tasks-choice
+#[test]
+fn an_account_not_all_here_after_a_sync_that_got_through_is_not_offline() {
+    let (_, bundle, _) = packed();
+    let mut account = Device::open(ACCOUNT, 0x22, 2);
+    account.drops = Some("pulledAll");
+    assert_eq!(
+        account.account(json!({"event": "addLocal", "bundle": bundle.expose(), "join": true})),
+        Outcome::Failed(Failure::code("not_pulled"))
+    );
+    assert!(account.titles().is_empty());
+    // Once it's all here, it goes in.
+    account.drops = None;
+    let (synced, _, _) = added(
+        account.account(json!({"event": "addLocal", "bundle": bundle.expose(), "join": true})),
+    );
+    assert!(synced);
+    assert_eq!(account.titles(), ["Call mum", "Water the plants"]);
+}
+
+/// Keep using this device only (or Start syncing given up): the profile comes back as it was,
+/// its key kept here, its tasks with it; a store bound to an account is never written over.
+// @feature:sync.local-tasks-choice
+#[test]
+fn the_profile_comes_back_from_its_bundle_but_never_over_another_binding() {
+    let (_, bundle, _) = packed();
+    let mut d = Device::empty(3, None);
+    assert_eq!(
+        d.account(json!({"event": "restoreLocal", "bundle": bundle.expose()})),
+        Outcome::LocalRestored {
+            user_id: LOCAL.into()
+        }
+    );
+    d.user = LOCAL.into();
+    d.open_engine();
+    assert_eq!(
+        added(d.account(json!({"event": "addLocal", "bundle": bundle.expose()}))),
+        (true, 0, None)
+    );
+    assert_eq!(d.titles(), ["Call mum", "Water the plants"]);
+    // The next cold start opens it as a local profile does.
+    let mut again = Device::empty(4, None);
+    again.meta = d.meta.clone();
+    assert_eq!(
+        again.account(json!({"event": "startLocal", "userId": LOCAL})),
+        Outcome::Unlocked { unlocked: true }
+    );
+    // Bound to another already: refused, nothing written.
+    let mut other = Device::empty(5, None);
+    other.account(json!({"event": "startLocal", "userId": "another-profile"}));
+    let kept = other.meta.clone();
+    assert_eq!(
+        other.account(json!({"event": "restoreLocal", "bundle": bundle.expose()})),
+        Outcome::Failed(Failure::code("bound"))
+    );
+    assert_eq!(other.meta, kept);
+}
+
+/// An edit made between the pack and the leave (while the shell kept the bundle) keeps its id:
+/// the leave still fails, and the store keeps the edit (review item 1).
+// @feature:sync.start
+#[test]
+fn an_edit_after_the_pack_keeps_the_store() {
+    let (mut d, bundle, _) = packed();
+    d.write(LOCAL, "t1", json!({"title": "Water the roses"}));
+    assert_eq!(
+        d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::Failed(Failure::code("changed"))
+    );
+    assert_eq!(d.titles(), ["Call mum", "Water the roses"]);
+    // The engine is back: it writes as before, and a new pack leaves.
+    d.write(LOCAL, "t2", json!({"title": "Call dad"}));
+    assert_eq!(d.titles(), ["Call dad", "Water the roses"]);
+    let Outcome::LocalPacked { bundle, .. } = d.account(json!({"event": "packLocal"})) else {
+        panic!("not packed")
+    };
+    assert_eq!(
+        d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::SignedOut
+    );
+}
+
+/// A write still running on the engine when the leave comes: nothing is cleared under it.
+// @feature:sync.start
+#[test]
+fn a_write_still_running_keeps_the_store() {
+    let (mut d, bundle, _) = packed();
+    d.start(Event::Sync(SyncEvent::Write {
+        now: T0,
+        record: RecordRef {
+            space_id: LOCAL.into(),
+            id: "t1".into(),
+            key_id: "master".into(),
+        },
+        fields: obj(json!({"title": "Water the roses"})),
+    }));
+    assert_eq!(
+        d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::Failed(Failure::code("busy"))
+    );
+    d.finish();
+    assert_eq!(d.titles(), ["Call mum", "Water the roses"]);
+    assert_eq!(
+        d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::Failed(Failure::code("changed"))
+    );
+    assert_eq!(d.titles().len(), 2);
+}
+
+/// The bundle can't carry attachments' files: a profile with any isn't packed (review item 9).
+// @feature:sync.start
+#[test]
+fn a_profile_with_attachments_is_not_packed() {
+    let mut d = local();
+    d.write(LOCAL, "t1", json!({"title": "Receipt", "order": "a0"}));
+    let attach = |d: &mut Device, deleted: Value| {
+        let p = d.records.get_mut("t1").unwrap().payload.as_mut().unwrap();
+        p["fields"]["attachments"] = json!({"f1": {"name": "r.pdf", "type": "application/pdf", "size": 3, "key": "k", "addedAt": "2026-01-01T00:00:00.000Z", "deletedAt": deleted}});
+    };
+    attach(&mut d, Value::Null);
+    assert_eq!(
+        d.account(json!({"event": "packLocal"})),
+        Outcome::Failed(Failure::code("files"))
+    );
+    // A removed one's file goes anyway: that one is packed.
+    attach(&mut d, json!("2026-01-02T00:00:00.000Z"));
+    assert!(matches!(
+        d.account(json!({"event": "packLocal"})),
+        Outcome::LocalPacked { .. }
+    ));
+}
+
+/// The bundle with one record that doesn't open.
+fn spoiled(bundle: &Sensitive) -> String {
+    let mut b: Value = serde_json::from_str(bundle.expose()).unwrap();
+    let records = b["records"].as_array_mut().unwrap();
+    let r = records.iter_mut().find(|r| r["i"] == "t1").unwrap();
+    r["c"] = json!("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+    b.to_string()
+}
+
+/// A record left out of an Add is never `synced`, so the shell keeps the only copy (review
+/// item 5): into an account, and back into the profile.
+// @feature:sync.local-tasks-choice
+#[test]
+fn an_add_that_left_records_out_keeps_the_bundle() {
+    let (_, bundle, _) = packed();
+    let spoiled = spoiled(&bundle);
+    let mut account = Device::open(ACCOUNT, 0x22, 2);
+    account.sync();
+    let (synced, skipped, _) =
+        added(account.account(json!({"event": "addLocal", "bundle": spoiled, "join": true})));
+    assert!(!synced);
+    assert!(skipped > 0);
+    assert_eq!(account.titles(), ["Call mum"]);
+
+    let mut d = Device::empty(3, None);
+    d.account(json!({"event": "restoreLocal", "bundle": spoiled}));
+    d.user = LOCAL.into();
+    d.open_engine();
+    let (synced, skipped, _) = added(d.account(json!({"event": "addLocal", "bundle": spoiled})));
+    assert!(!synced);
+    assert!(skipped > 0);
+}
+
+/// A move cut short (before the clear, or after the profile's key came back): the restore keeps
+/// the store bound to the profile as it is, with everything in it (review item 4).
+// @feature:sync.start
+#[test]
+fn the_profile_comes_back_into_its_own_store() {
+    let (mut d, bundle, _) = packed();
+    let kept = (d.meta.clone(), d.records.clone());
+    assert_eq!(
+        d.account(json!({"event": "restoreLocal", "bundle": bundle.expose()})),
+        Outcome::LocalRestored {
+            user_id: LOCAL.into()
+        }
+    );
+    assert_eq!((d.meta.clone(), d.records.clone()), kept);
+    // And restored twice (cut short after the first): the same.
+    let mut e = Device::empty(3, None);
+    e.account(json!({"event": "restoreLocal", "bundle": bundle.expose()}));
+    let meta = e.meta.clone();
+    assert_eq!(
+        e.account(json!({"event": "restoreLocal", "bundle": bundle.expose()})),
+        Outcome::LocalRestored {
+            user_id: LOCAL.into()
+        }
+    );
+    assert_eq!(e.meta, meta);
+}
+
+/// The ids the profile's lists got in an account (its Inbox here) come back with the next Add,
+/// so one after the store was cleared (a forced log-out, a log-in again) merges into the same
+/// lists instead of making them twice (review item 6).
+// @feature:sync.local-tasks-choice
+#[test]
+fn an_add_after_the_store_was_cleared_keeps_the_lists_ids() {
+    let mut d = local();
+    d.step(
+        serde_json::from_value(json!({"feature": "lists", "event": "ensureInbox", "now": T0}))
+            .unwrap(),
+    );
+    d.write(
+        LOCAL,
+        "t1",
+        json!({"title": "Water the plants", "order": "a0"}),
+    );
+    let Outcome::LocalPacked { bundle, .. } = d.account(json!({"event": "packLocal"})) else {
+        panic!("not packed")
+    };
+    let lists = |d: &Device| -> Vec<String> {
+        let mut v: Vec<String> = d
+            .records
+            .values()
+            .filter(|r| r.id == r.space_id && r.space_id != d.user)
+            .map(|r| r.id.clone())
+            .collect();
+        v.sort();
+        v
+    };
+    // A new account takes everything (no join): the Inbox gets an id of the account's.
+    let mut first = Device::open(ACCOUNT, 0x22, 2);
+    first.sync();
+    let (_, _, moved) =
+        added(first.account(json!({"event": "addLocal", "bundle": bundle.expose()})));
+    let moved = moved.unwrap();
+    assert!(!lists(&first).is_empty());
+    // The same account, its store cleared: with what was kept, the same ids.
+    let mut again = Device::open(ACCOUNT, 0x22, 3);
+    again.sync();
+    added(again.account(json!({"event": "addLocal", "bundle": bundle.expose(), "moved": moved})));
+    assert_eq!(lists(&again), lists(&first));
+    // Without it, new ones (what the kept ids prevent).
+    let mut fresh = Device::open(ACCOUNT, 0x22, 4);
+    fresh.sync();
+    added(fresh.account(json!({"event": "addLocal", "bundle": bundle.expose()})));
+    assert_ne!(lists(&fresh), lists(&first));
+    // Another account's kept ids are no use here: left out.
+    let mut other = Device::open("other-user", 0x33, 5);
+    other.sync();
+    added(other.account(json!({"event": "addLocal", "bundle": bundle.expose(), "moved": moved})));
+    assert_ne!(lists(&other), lists(&first));
+}
+
+/// An Add that wrote everything but couldn't push it all: `checkLocal` says when the server has it,
+/// without adding the bundle again (review M1).
+// @feature:sync.local-tasks-choice
+#[test]
+fn whether_the_account_has_an_earlier_add_is_checked_without_the_bundle() {
+    let (_, bundle, _) = packed();
+    let mut account = Device::open(ACCOUNT, 0x22, 2);
+    account.sync();
+    account.offline = true;
+    // Pulled already: it adds, but can't push.
+    let (synced, skipped, _) = added(
+        account.account(json!({"event": "addLocal", "bundle": bundle.expose(), "join": true})),
+    );
+    assert!(!synced);
+    assert_eq!(skipped, 0);
+    let records = account.records.len();
+    assert!(!added(account.account(json!({"event": "checkLocal", "from": LOCAL}))).0);
+    account.offline = false;
+    assert!(added(account.account(json!({"event": "checkLocal", "from": LOCAL}))).0);
+    assert_eq!(account.records.len(), records);
+    assert!(account.server.len() >= 2);
+}
+
+/// An Add that couldn't push, then the store cleared (a forced log-out) and the same account
+/// logged into again: the check never says synced over a store that hasn't the Add, so the
+/// bundle (the only copy of what wasn't pushed) isn't dropped (round 3, H1).
+// @feature:sync.local-tasks-choice
+#[test]
+fn a_check_over_a_cleared_store_is_not_synced() {
+    let (_, bundle, _) = packed();
+    let mut account = Device::open(ACCOUNT, 0x22, 2);
+    account.sync();
+    account.offline = true;
+    let (synced, _, _) = added(
+        account.account(json!({"event": "addLocal", "bundle": bundle.expose(), "join": true})),
+    );
+    assert!(!synced);
+    // Cleared, and logged into again: nothing of the Add here, nothing to push either.
+    let mut again = Device::open(ACCOUNT, 0x22, 3);
+    again.sync();
+    assert_eq!(
+        again.account(json!({"event": "checkLocal", "from": LOCAL})),
+        Outcome::Failed(Failure::code("not_here"))
+    );
+}
+
+/// A profile opened as it is while its kept move can't be read: only a store still bound to it
+/// opens; a cleared one gets no new key over the profile's (round 3, M1).
+// @feature:sync.start
+#[test]
+fn opened_as_it_is_only_over_its_own_store() {
+    let mut cleared = Device::empty(7, None);
+    assert_eq!(
+        cleared.account(json!({"event": "startLocal", "userId": LOCAL, "kept": true})),
+        Outcome::Failed(Failure::code("not_bound"))
+    );
+    assert!(cleared.meta.is_empty());
+    let mut d = local();
+    assert_eq!(
+        d.account(json!({"event": "startLocal", "userId": LOCAL, "kept": true})),
+        Outcome::Unlocked { unlocked: true }
+    );
+}
+
+/// What a profile holds names its lists: their names never reach a log (review L5).
+#[test]
+fn counts_debug_leaves_the_list_names_out() {
+    let counts = LocalCounts {
+        tasks: 1,
+        lists: vec!["Secret garden".into()],
+        habits: 0,
+        other: 0,
+    };
+    assert!(!format!("{counts:?}").contains("Secret"));
+}
