@@ -71,14 +71,16 @@ class ListModelTest {
                 part("pinned", """{"kind":"pinned"}""", listOf(row("p", pinned = true)), 1),
                 part("none", null, listOf(row("n")), 1),
                 part("sec:s1", section("s1", "This week"), listOf(row("a", "s1"), row("a2", "s1", depth = 1), row("b", "s1")), 2),
-                part("sec:s2", section("s2", "Empty"), emptyList(), 0),
+                part("sec:s2", """{"kind":"section","id":"s2","name":"Empty","plus":true}""", emptyList(), 0),
             ),
         )
         assertEquals(listOf("pinned", "none", "sec:s1", "sec:s2"), m.parts.map { it.key })
         assertEquals(listOf("a", "a2", "b"), m.parts[2].rows.map { it.task.id })
         assertEquals(listOf(0, 1, 0), m.parts[2].rows.map { it.depth })
         assertEquals(listOf(1, 1, 2, 0), m.parts.map { it.open })
-        assertEquals(PartHead.Section("s2", "Empty"), m.parts[3].head)
+        // (the core's `plus`: an empty section's heading takes + dragged in)
+        assertEquals(PartHead.Section("s2", "Empty", plus = true), m.parts[3].head)
+        assertEquals(PartHead.Section("s1", "This week"), m.parts[2].head)
         assertNull(m.parts[1].head)
         assertEquals(PartHead.Pinned, m.parts[0].head)
         assertTrue(!m.windowed)

@@ -160,9 +160,13 @@ fun PlusDropLine(drop: PlusDrop?) {
     }
 }
 
-/** The spot a list's heading is, for + dragged onto it: a section's end, Pinned's; no other group's. */
-internal fun plusSpotOf(head: PartHead?): PlusSpot? = when (head) {
-    is PartHead.Section -> PlusSpot.Section(head.id)
+/**
+ * The spot a list's heading is, for + dragged onto it: Pinned's; a section's end where the core
+ * says its heading takes + (it shows no rows) or it's [folded] (a section with rows shown takes +
+ * beside them: added at its end, the task could land far below the heading); no other group's.
+ */
+internal fun plusSpotOf(head: PartHead?, folded: Boolean = false): PlusSpot? = when (head) {
+    is PartHead.Section -> PlusSpot.Section(head.id).takeIf { head.plus || folded }
     PartHead.Pinned -> PlusSpot.Pinned
     else -> null
 }
