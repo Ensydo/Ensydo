@@ -9,6 +9,7 @@ import { tick, press as pressTick } from '#lib/haptics.js';
 import { tips } from '#lib/tips.svelte.js';
 import { navItemAt, type NavLine } from '#lib/nav-bands.js';
 import { letGoSpeed, onSheetRise, settleSheet, track, type DragSamples } from '#lib/sheet.js';
+import { scrollGlide } from '#lib/scroll-glide.js';
 import type { Shape } from '#lib/bar-motion.svelte.js';
 import { DRAG_PX } from './add-drag.svelte.js';
 import type { NavItems } from './items.svelte.js';
@@ -512,7 +513,7 @@ export function navMenu(p: {
   let settling = 0;
   /** Browse settling to half (laid out tall till then): a touch on it is the card's, as at half */
   let halfBound = false;
-  let glideFrame = 0;
+  let stopGlide = () => {};
   /** Browse's lists' scroller: the sidebar column's own, else its box */
   function listsScroller() {
     const box = listsEl;
@@ -540,22 +541,8 @@ export function navMenu(p: {
   }
   /** Browse's lists thrown (let go tall, scrolling them): they glide on and slow down */
   function glide(el: HTMLElement | null, v: number) {
-    cancelAnimationFrame(glideFrame);
-    // (A scroll position, not one of the runtime's animations; and not a motion reduced motion
-    // leaves out: every scroller's throw glides.)
-    if (!el || Math.abs(v) < 0.05) return;
-    const max = el.scrollHeight - el.clientHeight;
-    let at = el.scrollTop;
-    let last = performance.now();
-    const step = (now: number) => {
-      const dt = Math.min(32, now - last);
-      last = now;
-      at = Math.max(0, Math.min(max, at + v * dt));
-      el.scrollTop = at;
-      v *= 0.996 ** dt;
-      if (at > 0 && at < max && Math.abs(v) > 0.02) glideFrame = requestAnimationFrame(step);
-    };
-    glideFrame = requestAnimationFrame(step);
+    stopGlide();
+    if (el && Math.abs(v) >= 0.05) stopGlide = scrollGlide(el, v, { slowing: 0.996, longest: 32 });
   }
   /** Something between the touch and the card is scrolled down (so a pull down scrolls it) */
   function scrolledBack(el: Element | null) {
@@ -588,7 +575,7 @@ export function navMenu(p: {
    */
   function browseHold(s: NonNullable<typeof swipe>) {
     settling++;
-    cancelAnimationFrame(glideFrame);
+    stopGlide();
     const lists = listsScroller();
     const top = lists?.scrollTop ?? 0;
     if (!tall) {
@@ -762,7 +749,7 @@ export function navMenu(p: {
       return;
     }
     // (A touch stops the lists gliding, as a scroller's does.)
-    cancelAnimationFrame(glideFrame);
+    stopGlide();
     swipe = {
       id: t.identifier,
       x: t.clientX,
