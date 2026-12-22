@@ -41,8 +41,65 @@ public struct Undoable: Hashable, Sendable {
   }
 }
 
+/// A change to a task's dates (the core's `when::Edit`).
+public enum WhenEdit: Hashable, Sendable {
+  /// A day of the menu's, `2026-12-22`.
+  case quick(String, evening: Bool)
+  case start(String)
+  /// Nil: no deadline.
+  case deadline(String?)
+  /// `18:00`; nil: all day.
+  case time(String?, ofDeadline: Bool)
+  case someday
+  /// Every date taken away.
+  case clear
+
+  var fields: [String: JSON] {
+    switch self {
+    case .quick(let date, let evening):
+      ["edit": "quick", "date": .string(date), "evening": .bool(evening)]
+    case .start(let date): ["edit": "start", "date": .string(date)]
+    case .deadline(let date): ["edit": "deadline", "date": JSON(date)]
+    case .time(let time, let ofDeadline):
+      ["edit": "time", "which": ofDeadline ? "deadline" : "start", "time": JSON(time)]
+    case .someday: ["edit": "someday"]
+    case .clear: ["edit": "clear"]
+    }
+  }
+}
+
+/// A change to a task's checklist (the core's `checklist` events).
+public enum ChecklistEdit: Hashable, Sendable {
+  /// The notes become a checklist, or go back to notes. Only a checklist takes lines.
+  case mode(Bool)
+  case add(String)
+  case tick(line: String, done: Bool)
+  case edit(line: String, text: String)
+  case delete(line: String)
+
+  var event: String {
+    switch self {
+    case .mode: "mode"
+    case .add: "add"
+    case .tick: "tick"
+    case .edit: "edit"
+    case .delete: "delete"
+    }
+  }
+
+  var fields: [String: JSON] {
+    switch self {
+    case .mode(let on): ["on": .bool(on)]
+    case .add(let text): ["text": .string(text)]
+    case .tick(let line, let done): ["line": .string(line), "done": .bool(done)]
+    case .edit(let line, let text): ["line": .string(line), "text": .string(text)]
+    case .delete(let line): ["line": .string(line)]
+    }
+  }
+}
+
 /// How dates and words are read and told (the core's `screens start`).
-public struct Locality: Sendable {
+public struct Locality: Hashable, Sendable {
   public var zone: String
   public var language: String
   public var dayFirst: Bool
@@ -98,25 +155,56 @@ public final class Session {
   @ObservationIgnored private var browsing: Task<Void, Never>?
   @ObservationIgnored private let keys: any KeyStore
   @ObservationIgnored private let folder: URL
-  @ObservationIgnored private let locality: Locality
+  /// Read again when the app comes back: a flight or the settings change it.
+  @ObservationIgnored private let locality: @Sendable () -> Locality
+  /// What the core was told last, and for whom.
+  @ObservationIgnored private var told: (locality: Locality, me: String)?
   @ObservationIgnored private let clock: @Sendable () -> Date
   @ObservationIgnored private var driver: Driver?
+  private var kept: Profile?
+  @ObservationIgnored private var pending: Pending?
+  /// A sign-in is asking the server.
+  public private(set) var signingIn = false
+  /// How the last sync went: `idle`, `syncing`, `offline`, `error`.
+  public private(set) var syncStatus = "idle"
+  @ObservationIgnored private var poll: SyncPoll?
+  @ObservationIgnored private var pushing: Task<Void, Never>?
+  @ObservationIgnored private var hasInbox = false
+  /// Counts the cores opened: which one a note is from.
+  @ObservationIgnored private var opened = 0
   /// Who waits for a call's end, in the order asked: the core ends calls of a kind in that order.
-  @ObservationIgnored private var waiting: [String: [CheckedContinuation<Note, Never>]] = [:]
+  @ObservationIgnored private var waiting: [String: [Waiter]] = [:]
+  private struct Waiter {
+    let id = UUID()
+    let continuation: CheckedContinuation<Note, Never>
+  }
+  /// Every window asks for the start; the first one does it.
+  @ObservationIgnored private var starting: Task<Void, Never>?
 
   /// The profile's name in `keys`.
   private static let profile = "profile"
+  /// The profile of a sign-in under way, so a start after a crash knows its store is nobody's.
+  private static let unfinished = "unfinished"
 
-  /// What the device keeps of its profile, in the Keychain.
+  /// What the device keeps of its profile, in the Keychain. A field added later must be optional:
+  /// what's kept already is read without it.
   private struct Profile: Codable {
-    /// A random UUID in local mode.
-    let userId: String
+    /// The store's file name, without its ending. Not the user's id: a sign-in needs the store
+    /// before it has one.
+    var store = UUID().uuidString.lowercased()
+    /// A random UUID in local mode, the account's with one.
+    var userId = UUID().uuidString.lowercased()
+    /// The account's server and session; none in local mode.
+    var server: URL?
+    var token: String?
     /// Opens the store.
     let storageKey: String
+    /// Its first start went through. Until then a start does it again: the core keeps what's there.
+    var begun = false
   }
 
   public init(
-    keys: any KeyStore, folder: URL, locality: Locality = .current,
+    keys: any KeyStore, folder: URL, locality: @autoclosure @escaping @Sendable () -> Locality = .current,
     clock: @escaping @Sendable () -> Date = { Date() }
   ) {
     self.keys = keys
@@ -131,10 +219,25 @@ public final class Session {
 
   /// The app started: opens the profile it has, else asks how to begin. No server is waited for.
   public func start() async {
+    let task = starting ?? Task { await self.firstStart() }
+    starting = task
+    await task.value
+  }
+
+  private func firstStart() async {
     guard phase == .opening else { return }
     do {
+      if let left = try keys.read(Self.unfinished) {
+        let mine = try keys.read(Self.profile).map { try JSONDecoder().decode(Profile.self, from: $0) }
+        // The same store in both: it was signed in, and stopped before this was cleared.
+        if let p = try? JSONDecoder().decode(Profile.self, from: left), p.store != mine?.store {
+          remove(p)
+        }
+        try keys.delete(Self.unfinished)
+      }
       guard let kept = try keys.read(Self.profile) else {
-        phase = .welcome
+        // A store without its key: a backup restored to another phone. Said, not passed over.
+        if strays().isEmpty { phase = .welcome } else { phase = .failed(Self.noKey) }
         return
       }
       let profile = try JSONDecoder().decode(Profile.self, from: kept)
@@ -144,72 +247,332 @@ public final class Session {
         phase = .welcome
         return
       }
-      try await open(profile, event: "unlock")
+      try await open(profile)
     } catch {
       close()
       phase = .failed(Self.name(error))
     }
+  }
+
+  /// Why a store on this device can't be read: its key never leaves the phone it was made on.
+  public static let noKey = "no key"
+
+  private func strays() -> [URL] {
+    ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+      .filter { $0.pathExtension == "db" }
+  }
+
+  /// Begins again beside a store that has no key. It isn't deleted, only put aside.
+  public func startOver() {
+    guard phase == .failed(Self.noKey) else { return }
+    for file in strays() {
+      try? FileManager.default.moveItem(at: file, to: file.appendingPathExtension("unreadable"))
+    }
+    phase = .welcome
   }
 
   /// Get started without an account: a profile on this device only.
   public func startLocal() async {
-    guard phase == .welcome else { return }
+    guard phase == .welcome, !signingIn else { return }
     phase = .opening
     do {
-      let profile = Profile(
-        userId: UUID().uuidString.lowercased(), storageKey: try newStorageKey(seed: Self.random32()))
+      let profile = Profile(storageKey: try newStorageKey(seed: Self.random32()))
       // The key first: a store without it could never be opened again.
-      try keys.write(Self.profile, JSONEncoder().encode(profile))
-      try await open(profile, event: "startLocal")
+      try keep(profile)
+      try await open(profile)
     } catch {
       close()
       phase = .failed(Self.name(error))
     }
   }
 
-  private func store(_ profile: Profile) -> URL {
-    folder.appendingPathComponent("\(profile.userId).db")
+  // MARK: With an account
+
+  public enum SignIn: Hashable, Sendable {
+    case signedIn
+    /// The code from the authenticator app comes next (`signIn(code:)`).
+    case twoStep
+    /// The core's word for it: `invalid_credentials`, `unreachable`, …
+    case failed(String)
   }
 
-  private func open(_ profile: Profile, event: String) async throws {
+  /// A sign-in under way: its profile isn't kept before the server said yes.
+  private struct Pending {
+    var profile: Profile
+    let http: Http
+    let email: String
+    var challenge: String?
+  }
+
+  /// Signs in and brings the account's data to this device. The password goes to the core and
+  /// nowhere else; the server gets keys derived from it.
+  public func signIn(server: URL, email: String, password: String) async -> SignIn {
+    await begin("signIn", server, email, password)
+  }
+
+  /// Makes an account on a server that takes sign-ups, and signs in.
+  func signUp(server: URL, email: String, password: String) async -> SignIn {
+    await begin("signUp", server, email, password)
+  }
+
+  private func begin(_ event: String, _ server: URL, _ email: String, _ password: String) async
+    -> SignIn
+  {
+    guard phase == .welcome, !signingIn else { return .failed("busy") }
+    dropPending()
+    signingIn = true
+    defer { signingIn = false }
+    let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
+    do {
+      let profile = Profile(server: server, storageKey: try newStorageKey(seed: Self.random32()))
+      let http = Http(server: server, token: nil)
+      try keys.write(Self.unfinished, JSONEncoder().encode(profile))
+      pending = Pending(profile: profile, http: http, email: email)
+      driver = try await makeDriver(profile, http)
+    } catch {
+      dropPending()
+      return .failed(Self.name(error))
+    }
+    let device = (try? keys.read(Self.device(email))).flatMap { $0 }
+    return await signedIn(
+      run(
+        [
+          "feature": "account", "event": .string(event), "now": now, "email": .string(email),
+          "password": .string(password),
+          "device": JSON(device.map { String(decoding: $0, as: UTF8.self) }),
+        ], call: event))
+  }
+
+  /// The second step: the code, or a backup code.
+  public func signIn(code: String) async -> SignIn {
+    guard let challenge = pending?.challenge, !signingIn else { return .failed("busy") }
+    signingIn = true
+    defer { signingIn = false }
+    return await signedIn(
+      run(
+        [
+          "feature": "account", "event": "twoStep", "now": now, "challenge": .string(challenge),
+          "code": .string(code.filter { !$0.isWhitespace }),
+        ], call: "twoStep"))
+  }
+
+  /// Back to the start: a sign-in waiting for its code is dropped.
+  public func cancelSignIn() { if !signingIn { dropPending() } }
+
+  private func signedIn(_ end: Note) async -> SignIn {
+    guard var p = pending, case .account(_, let result) = end else {
+      dropPending()
+      return .failed("closed")
+    }
+    switch result["outcome"]?.string {
+    case "signedIn":
+      guard let userId = result["userId"]?.string, let token = result["token"]?.string else {
+        dropPending()
+        return .failed("failed")
+      }
+      p.http.token = token
+      p.profile.userId = userId
+      p.profile.token = token
+      p.profile.begun = true
+      do {
+        try keep(p.profile)
+        try? keys.delete(Self.unfinished)
+        // The server's new-device mail is skipped next time. Not worth failing for.
+        if let device = result["device"]?.string {
+          try? keys.write(Self.device(p.email), Data(device.utf8))
+        }
+        pending = nil
+        phase = .opening
+        show(p.profile)
+        try await ready(p.profile, firstSync: true)
+        return .signedIn
+      } catch {
+        close()
+        phase = .failed(Self.name(error))
+        return .failed(Self.name(error))
+      }
+    case "twoStep":
+      pending?.challenge = result["challenge"]?.string
+      return .twoStep
+    default:
+      let code = result["code"]?.string ?? "failed"
+      // A mistyped code can be typed again; anything else starts over.
+      if p.challenge == nil || !Self.codeAgain.contains(code) { dropPending() }
+      return .failed(code)
+    }
+  }
+
+  private static let codeAgain: Set = ["wrong_code", "unreachable"]
+
+  /// Where the login-device token of an email's last sign-in is kept.
+  private static func device(_ email: String) -> String { "device \(email.lowercased())" }
+
+  /// The store of a sign-in that didn't happen goes: nothing is in it.
+  private func dropPending() {
+    guard let p = pending else { return }
+    pending = nil
+    close()
+    remove(p.profile)
+    try? keys.delete(Self.unfinished)
+  }
+
+  /// Signs out and takes the account's data off this device. Changes that haven't reached the
+  /// server stop it, unless `force` drops them: the result says how many (`unsynced`).
+  public func signOut(force: Bool = false) async -> SignOut {
+    guard phase == .open, let profile = kept, profile.server != nil else { return .failed("local") }
+    let end = await run(
+      ["feature": "account", "event": "signOut", "now": now, "force": .bool(force)], call: "signOut")
+    guard case .account(_, let result) = end else { return .failed("closed") }
+    guard result["outcome"]?.string == "signedOut" else {
+      if result["code"]?.string == "unsynced" {
+        return .unsynced(result["count"]?.int.map(Int.init) ?? 1)
+      }
+      return .failed(result["code"]?.string ?? "failed")
+    }
+    close()
+    // The core emptied the store.
+    remove(profile)
+    try? keys.delete(Self.profile)
+    kept = nil
+    phase = .welcome
+    return .signedOut
+  }
+
+  public enum SignOut: Hashable, Sendable {
+    case signedOut
+    case unsynced(Int)
+    case failed(String)
+  }
+
+  /// The account's server; nil in local mode.
+  public var server: URL? { kept?.server }
+
+  /// Syncs now; false when it failed (the next try comes by itself).
+  @discardableResult
+  public func sync() async -> Bool {
+    if case .done(_, nil) = await run(["feature": "sync", "event": "sync", "now": now], call: "sync") {
+      return true
+    }
+    return false
+  }
+
+  /// The app came on screen or left it.
+  public func visible(_ shown: Bool) {
+    if shown { tick() }
+    poll?.show(shown)
+  }
+
+  /// The network came back.
+  public func online() { poll?.run() }
+
+  // MARK: Opening
+
+  private func keep(_ profile: Profile) throws {
+    try keys.write(Self.profile, JSONEncoder().encode(profile))
+    kept = profile
+  }
+
+  private func store(_ profile: Profile) -> URL {
+    folder.appendingPathComponent("\(profile.store).db")
+  }
+
+  private func remove(_ profile: Profile) {
+    // SQLite's own files beside it too.
+    for end in ["", "-wal", "-shm", "-journal"] {
+      try? FileManager.default.removeItem(atPath: store(profile).path + end)
+    }
+  }
+
+  private func makeDriver(_ profile: Profile, _ transport: any Transport) async throws -> Driver {
     let folder = folder
     let file = store(profile).path
     let hub = hub
+    opened += 1
+    let mine = opened
     let onNote: @Sendable (Note) -> Void = { note in
-      Task { @MainActor [weak self] in self?.noted(note) }
+      // What a closed core still says is dropped.
+      Task { @MainActor [weak self] in if self?.opened == mine { self?.noted(note) } }
     }
-    let driver = try await Task.detached(priority: .userInitiated) {
+    return try await Task.detached(priority: .userInitiated) {
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-      let store = try SqliteStore.open(
-        path: file, key: profile.storageKey,
-        seed: Self.random32())
+      let store = try SqliteStore.open(path: file, key: profile.storageKey, seed: Self.random32())
       return Driver(
-        core: try Core.withSeed(seed: Self.random32()), store: store, transport: NoServer(),
+        core: try Core.withSeed(seed: Self.random32()), store: store, transport: transport,
         onScreens: { keys in Task { @MainActor in hub.changed(keys) } }, onNote: onNote)
     }.value
-    self.driver = driver
-    driver.send([
+  }
+
+  private func open(_ profile: Profile) async throws {
+    kept = profile
+    driver = try await makeDriver(
+      profile, profile.server.map { Http(server: $0, token: profile.token) } ?? NoServer())
+    show(profile)
+    let event = profile.begun ? "unlock" : "startLocal"
+    let end = await run(
+      [
+        "feature": "account", "event": .string(event), "now": now, "userId": .string(profile.userId),
+      ], call: event)
+    guard case .account(_, let result) = end, result["unlocked"]?.bool == true else {
+      throw Failure.locked
+    }
+    try await ready(profile, firstSync: false)
+  }
+
+  /// Starts the screens for a profile's user.
+  private func show(_ profile: Profile) {
+    guard let driver else { return }
+    tell(profile.userId)
+    hub.attach(driver)
+    browsing = Task { [browse] in await browse.run() }
+  }
+
+  private func tell(_ me: String) {
+    let locality = locality()
+    told = (locality, me)
+    driver?.send([
       "feature": "screens", "event": "start", "now": now, "zone": .string(locality.zone),
-      "me": .string(profile.userId), "inboxName": .string(locality.inboxName),
+      "me": .string(me), "inboxName": .string(locality.inboxName),
       "language": [
         "language": .string(locality.language), "dayFirst": .bool(locality.dayFirst),
       ],
       "weekStartsOn": .int(locality.weekStartsOn),
     ])
-    hub.attach(driver)
-    browsing = Task { [browse] in await browse.run() }
-    let opened = await run(
-      [
-        "feature": "account", "event": .string(event), "now": now, "userId": .string(profile.userId),
-      ], call: event)
-    guard case .account(_, let result) = opened, result["unlocked"]?.bool == true else {
-      throw Failure.locked
+  }
+
+  /// The core is unlocked: its engine opens, and the app with it. With an account the server is
+  /// waited for only by a first sign-in, which needs it anyway.
+  private func ready(_ profile: Profile, firstSync: Bool) async throws {
+    try await expect(
+      ["feature": "sync", "event": "open", "now": now, "userId": .string(profile.userId)],
+      call: "open")
+    if profile.server != nil {
+      // The account's Inbox comes with a sync; made only once one went through, so there aren't two.
+      let poll = SyncPoll { [weak self] in
+        guard let self, await self.sync() else { return false }
+        await self.ensureInbox()
+        return true
+      }
+      self.poll = poll
+      if firstSync, await sync() { await ensureInbox() }
+      poll.run()
+    } else {
+      // Every start makes sure of it: a first one stopped halfway has none yet.
+      try await expect(["feature": "lists", "event": "ensureInbox", "now": now], call: "lists")
+      await shown { $0.inbox != nil }
     }
-    try await expect(["feature": "sync", "event": "open", "now": now, "userId": .string(profile.userId)], call: "open")
-    // Every start makes sure of it: a first one stopped halfway has none yet.
-    try await expect(["feature": "lists", "event": "ensureInbox", "now": now], call: "lists")
-    await shown { $0.inbox != nil }
+    if !profile.begun {
+      var begun = profile
+      begun.begun = true
+      try keep(begun)
+    }
     phase = .open
+  }
+
+  private func ensureInbox() async {
+    if hasInbox { return }
+    if case .done(_, nil) = await run(
+      ["feature": "lists", "event": "ensureInbox", "now": now], call: "lists")
+    { hasInbox = true }
   }
 
   /// Waits until Browse shows what was just written, for a second at most: until then the core
@@ -241,23 +604,72 @@ public final class Session {
     return Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
   }
 
-  private func close() {
+  func close() {
+    poll?.stop()
+    poll = nil
+    pushing?.cancel()
     browsing?.cancel()
     hub.attach(nil)
     driver?.close()
     driver = nil
+    opened += 1
+    hasInbox = false
+    told = nil
+    // Its answers are dropped from here on, so nobody waits for one.
+    let left = waiting.values.flatMap { $0 }
+    waiting = [:]
+    for w in left { w.continuation.resume(returning: Self.closed) }
   }
 
   // MARK: What the user does
 
-  public func complete(_ ids: [String]) { batch("complete", ids) }
+  /// Done, at once; the screens show it a moment later when a tick is to be seen first.
+  public func complete(_ ids: [String], showing: Duration = .zero) {
+    hub.hold(for: showing)
+    batch("complete", ids)
+  }
   public func reopen(_ ids: [String]) { batch("reopen", ids) }
   public func trash(_ ids: [String]) { batch("trash", ids) }
 
-  private func batch(_ event: String, _ ids: [String]) {
-    driver?.send([
-      "feature": "batch", "event": .string(event), "now": now, "ids": .array(ids.map(JSON.string)),
-    ])
+  public func pin(_ ids: [String]) { batch("pin", ids) }
+  public func duplicate(_ ids: [String]) { batch("duplicate", ids) }
+  public func prioritise(_ ids: [String], _ level: Int) {
+    batch("priority", ids, ["priority": .int(Int64(level))])
+  }
+
+  private func batch(_ event: String, _ ids: [String], _ more: [String: JSON] = [:]) {
+    send("batch", event, more.merging(["ids": .array(ids.map(JSON.string))]) { $1 })
+  }
+
+  /// An event at the time of the tap.
+  private func send(_ feature: String, _ event: String, _ fields: [String: JSON]) {
+    driver?.send(
+      .object(
+        fields.merging(["feature": .string(feature), "event": .string(event), "now": now]) { $1 }))
+  }
+
+  /// A new title; an empty one changes nothing.
+  public func retitle(_ task: TaskRow, _ title: String) {
+    let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !clean.isEmpty, clean != task.title { write(task, ["title": .string(clean)]) }
+  }
+
+  /// The notes, as Markdown.
+  public func note(_ task: TaskRow, _ body: String) { write(task, ["body": .string(body)]) }
+
+  private func write(_ task: TaskRow, _ fields: JSON) {
+    send(
+      "sync", "write",
+      ["record": ["spaceId": .string(task.listId), "id": .string(task.id)], "fields": fields])
+  }
+
+  /// A tap in the When menu; the core works out what it changes.
+  public func when(_ id: String, _ edit: WhenEdit) {
+    send("when", "edit", edit.fields.merging(["id": .string(id)]) { $1 })
+  }
+
+  public func checklist(_ id: String, _ edit: ChecklistEdit) {
+    send("checklist", edit.event, edit.fields.merging(["id": .string(id)]) { $1 })
   }
 
   public func undo(_ done: Undoable) {
@@ -310,16 +722,30 @@ public final class Session {
   }
 
   /// The app came back on screen, or the day turned: dates are told anew.
-  public func tick() { driver?.send(["feature": "screens", "event": "tick", "now": now]) }
+  public func tick() {
+    if let told, told.locality != locality() { tell(told.me) } else {
+      driver?.send(["feature": "screens", "event": "tick", "now": now])
+    }
+  }
 
   // MARK: The core's answers
 
   private func run(_ event: JSON, call: String) async -> Note {
-    guard let driver else { return .done(call: .null, error: "closed") }
+    guard let driver else { return Self.closed }
     return await withCheckedContinuation { continuation in
-      waiting[call, default: []].append(continuation)
-      driver.send(event)
+      let waiter = Waiter(continuation: continuation)
+      waiting[call, default: []].append(waiter)
+      driver.send(event) { Task { @MainActor [weak self] in self?.refused(call, waiter.id) } }
     }
+  }
+
+  private static let closed = Note.done(call: .null, error: "closed")
+
+  /// The core didn't take the event: nothing will answer it.
+  private func refused(_ call: String, _ id: UUID) {
+    guard let i = waiting[call]?.firstIndex(where: { $0.id == id }) else { return }
+    waiting[call]?.remove(at: i).continuation.resume(
+      returning: .done(call: .null, error: "refused"))
   }
 
   private func expect(_ event: JSON, call: String) async throws {
@@ -333,15 +759,24 @@ public final class Session {
       if let error { problem = error } else if let done = Undoable(call: call) { undoable = done }
       answer(name, note)
     case .account(let call, _): answer(call, note)
-    // A server's: with sign-in (docs/architecture/ios.md).
-    case .status, .received, .pushSoon: break
+    case .status(let status, _, _): syncStatus = status
+    // The screens follow by themselves.
+    case .received: break
+    case .pushSoon:
+      guard let poll else { break }
+      // A moment later, so a few taps go in one push.
+      pushing?.cancel()
+      pushing = Task {
+        try? await Task.sleep(for: .milliseconds(800))
+        if !Task.isCancelled { poll.run() }
+      }
     case .warning(let message): log(message)
     }
   }
 
   private func answer(_ call: String, _ note: Note) {
     guard waiting[call]?.isEmpty == false else { return }
-    waiting[call]?.removeFirst().resume(returning: note)
+    waiting[call]?.removeFirst().continuation.resume(returning: note)
   }
 
   private func log(_ message: String) {

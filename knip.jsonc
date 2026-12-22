@@ -35,8 +35,14 @@
     ".": {
       // crates/dev/core-bench.mjs, the core's timings, run by hand; the feature-parity manifest,
       // which packages/release src/features.ts imports by its path at run time; dev/cloud's
-      // agent-state script, run by dev/cloud/init in cloud sessions.
-      "entry": ["dev/*.ts", "dev/cloud/*.mjs", "crates/dev/*.mjs", "features/manifest.ts"],
+      // agent-state script, run by dev/cloud/init in cloud sessions; the iOS app's colours.
+      "entry": [
+        "dev/*.ts",
+        "dev/cloud/*.mjs",
+        "crates/dev/*.mjs",
+        "features/manifest.ts",
+        "apps/ios/scripts/*.ts",
+      ],
     },
     "apps/android": {
       // native/tokens/generate.ts: `pnpm tokens:android` (root), run by ci.yml's `tokens` job too;

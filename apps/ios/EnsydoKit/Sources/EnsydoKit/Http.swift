@@ -30,12 +30,19 @@ public struct NoServer: Transport {
 /// The user's server over HTTPS, with the session's token once there is one.
 public final class Http: Transport {
   private let base: String
-  private let token: String?
+  private let lock = NSLock()
+  private nonisolated(unsafe) var held: String?
   private let session: URLSession
+
+  /// The session's token: none until a sign-in gives it.
+  public var token: String? {
+    get { lock.withLock { held } }
+    set { lock.withLock { held = newValue } }
+  }
 
   public init(server: URL, token: String?) {
     base = server.absoluteString.trimmingCharacters(in: ["/"]) + "/api"
-    self.token = token
+    held = token
     // Nothing of the account on disk outside the store: no cache, no cookies.
     let config = URLSessionConfiguration.ephemeral
     config.timeoutIntervalForRequest = 60
