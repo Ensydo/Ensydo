@@ -6,6 +6,12 @@
 //! completed subtasks show under it, and the area's own completed tasks (`listDone`) in a
 //! Completed section at the end.
 //!
+//! Unlike the web, the area's own open tasks (tasks filed in the area itself, not in one of its
+//! lists) aren't on the page: so the completed subtasks of those count for the chip
+//! (`doneSubtasks` over the area and its lists) but have no parent to show under, and with the
+//! chip inline (`doneSection` off) the area's own completed tasks still come in the Completed
+//! section, where the web shows them among the area's own groups.
+//!
 //! Laid out as a board (`AreaBoardView.svelte`, owXoeCwF): [`build_board`], a column per list
 //! with that list's sections inside.
 
@@ -47,8 +53,9 @@ pub struct AreaScreen {
     pub options: ListOptions,
     /// The Completed chip, as the area's look says (off, inline or section).
     pub done_mode: DoneMode,
-    /// What the chip counts: the completed subtasks of open tasks in its lists, and the area's
-    /// own completed tasks (`listDone`, `doneSubtasks`); the chip shows while it's on or this isn't 0.
+    /// What the chip counts: the completed subtasks of open tasks in the area and its lists, and
+    /// the area's own completed tasks (`listDone`, `doneSubtasks`); the chip shows while it's on
+    /// or this isn't 0.
     pub done_total: u32,
     /// The area's own completed tasks (in the list's order of completed ones) while the chip is
     /// on: the Completed section.
@@ -329,7 +336,14 @@ pub(super) fn build_with(
                     .is_some_and(|p| truthy(p.get("completedAt")))
         })
         .collect();
-    done_total += own.len();
+    // `doneSubtasks` counts the area's own too (`[nav.list, ...sublists]`).
+    let own_under_open = area
+        .done
+        .iter()
+        .filter_map(|t| view.tasks.get(t))
+        .filter(|t| under_open(t))
+        .count();
+    done_total += own.len() + own_under_open;
     let done = if shown {
         own.into_iter()
             .map(|t| ListRow {
