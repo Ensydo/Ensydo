@@ -417,6 +417,9 @@ export function centredPanelLeft(doc: Document): number | null {
   return layoutFor(doc, pane, true)?.panel ?? null;
 }
 
+/** Text that hasn't changed for this long: typing paused (ms) */
+const TYPING_PAUSE_MS = 250;
+
 /** Rounded to 1/100 px, as CSS */
 const px = (v: number) => `${Math.round(v * 100) / 100}px`;
 
@@ -929,8 +932,20 @@ export function wearIslands(doc: Document): () => void {
     (r.attributeName === 'inert'
       ? (r.target as HTMLElement).dataset?.testid === 'detail-panel'
       : (r.target as HTMLElement).hasAttribute?.('data-list-pane'));
+  // Typing: each key changes the text, and laying out reads the page from top to bottom (a list of
+  // hundreds of rows, on every key). The editor may have grown a line, so once it pauses.
+  const typed = (r: MutationRecord) =>
+    !!(r.target instanceof win.Element ? r.target : r.target.parentElement)?.closest(
+      '[contenteditable=true]',
+    );
+  let pause: ReturnType<typeof setTimeout> | undefined;
   const mo = new win.MutationObserver((records) => {
     if (!records.some(ours)) return;
+    if (records.every((r) => !ours(r) || typed(r))) {
+      clearTimeout(pause);
+      pause = setTimeout(schedule, TYPING_PAUSE_MS);
+      return;
+    }
     const pane = doc.querySelector('[data-list-pane]');
     const size = sizeOf(pane);
     if (pane === lastPane && size === lastSize) return schedule();
@@ -963,6 +978,7 @@ export function wearIslands(doc: Document): () => void {
     release();
     ro.disconnect();
     mo.disconnect();
+    clearTimeout(pause);
     unplaceTabs();
     doc.removeEventListener('scroll', onScroll, { capture: true });
     win.removeEventListener('resize', schedule);

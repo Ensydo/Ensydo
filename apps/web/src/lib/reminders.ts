@@ -11,6 +11,7 @@ import {
   type SyncEngine,
 } from '@ensydo/kernel';
 import * as api from './api';
+import { sameReminderTimes } from './reminder-records';
 
 /** Cleared by the engine's restart: a restored server has the dump's schedule (gP07sTwa). */
 const META = META_REMINDERS_UPLOADED;
@@ -47,9 +48,16 @@ export async function uploadReminders(
   const events = withEvents
     ? (await storage.getMeta(META_EVENT_REMINDERS)) || undefined
     : undefined;
-  // Nothing changed since the last upload (the workspace hands over the same array), and it's
-  // recent: what's upcoming moves on with time.
-  if (records === uploaded && events === uploadedEvents && Date.now() - uploadedAt < RECHECK_MS)
+  // Nothing that moves a reminder changed since the last upload, and it's recent: what's upcoming
+  // moves on with time.
+  if (
+    uploaded &&
+    events === uploadedEvents &&
+    Date.now() - uploadedAt < RECHECK_MS &&
+    sameReminderTimes(uploaded, records) &&
+    // (Cleared: the server was restored and has the dump's schedule.)
+    (await storage.getMeta(META))
+  )
     return;
   const key = await engine.reminderKey();
   await rememberReminderKey(storage, key, await engine.oldReminderKey());

@@ -81,6 +81,11 @@ database.
   registers, quadratic in the rows. The rows set `role`, `tabindex` and `aria-*` themselves.
 - **The view is kept up to date change by change** (core's `ViewBuilder`), and what's derived from
   it (reminders, the link index, tags, Today) is recomputed only when its inputs changed.
+- **What follows a pause in typing doesn't grow with the account**: the save, the sync and its
+  housekeeping. Records handed to the kernel are copied into it on the main thread, so a job gets
+  only those it can change (`app/housekeeping-records.ts`), and reminders are worked out again only
+  when a time may have moved (`reminder-records.ts`). `e2e/typing-cost.spec.ts` counts the function
+  calls of typing in a small and a big account.
 - **Records are small** (record format 3: one timestamp per record, defaults left out, deflate
   with a dictionary of the shared JSON skeleton): a typical task is 110–145 bytes of ciphertext.
 - **Pulls come in pages of up to 2,000 records** (`PULL_PAGE_SIZE`) and 4 MiB of ciphertext. The

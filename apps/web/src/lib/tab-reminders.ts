@@ -19,6 +19,7 @@ import {
   reminderNotification,
   streakContext,
 } from './reminder-notification';
+import { sameReminderTimes } from './reminder-records';
 import type { DexieStorage } from './storage';
 import { showNotification } from './tab-notify';
 
@@ -42,6 +43,8 @@ const RECHECK_MS = 60_000;
 export class TabReminders {
   private schedule: { itemId: string; spaceId: string; at: number; fireAt: string }[] = [];
   private records = new Map<string, LocalRecord>();
+  /** What `records` was made from */
+  private shown: LocalRecord[] | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private readonly since = Date.now() - LATE_MS;
   /** The records the schedule was last worked out from, and when */
@@ -66,12 +69,21 @@ export class TabReminders {
     const watchedChanged =
       !!watched && [...watched].sort().join() !== [...this.watched].sort().join();
     if (watched) this.watched = watched;
-    // The same array again (the view's reminderRecords stay while none of them changes): the
-    // schedule is still up to date.
-    if (records === this.last?.records && now - this.last.at < RECHECK_MS && !watchedChanged)
+    // (What a reminder says is read from these when it fires.)
+    if (records !== this.shown) {
+      this.shown = records;
+      this.records = new Map(records.map((r) => [r.id, r]));
+    }
+    // The same ones again (the view's reminderRecords stay while none of them changes), or only a
+    // title or description changed: the schedule is still up to date.
+    if (
+      this.last &&
+      now - this.last.at < RECHECK_MS &&
+      !watchedChanged &&
+      sameReminderTimes(this.last.records, records)
+    )
       return;
     this.last = { records, at: now };
-    this.records = new Map(records.map((r) => [r.id, r]));
     const seen = remindersSeen(records);
     this.schedule = scheduledReminders(
       records,
@@ -95,7 +107,7 @@ export class TabReminders {
   /** This device's event reminders, worked out anew (Calendars): the schedule takes them in. */
   setEvents(events: readonly EventReminder[], now = Date.now()) {
     this.events = events;
-    const records = this.last?.records;
+    const records = this.shown;
     this.last = null;
     if (records) this.update(records, now);
   }
