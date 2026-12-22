@@ -4,6 +4,7 @@
     <string name="calendar_schedule">Agenda</string>
     <string name="calendar_day">Tag</string>
     <string name="calendar_three_days">3 Tage</string>
+    <string name="calendar_week">Woche</string>
     <string name="calendar_month">Monat</string>
     <string name="calendar_jump">Zu einem Datum</string>
     <string name="calendar_go_today">Zu heute</string>
@@ -19,8 +20,29 @@
     <string name="calendar_event_answer_pending">keine Antwort</string>
     <string name="calendar_event_join">Videoanruf beitreten</string>
     <string name="calendar_event_open_link">Link öffnen</string>
+    <string name="calendar_event_join_service">%1$s beitreten</string>
+    <string name="calendar_event_organizer">%1$s (organisiert)</string>
+    <plurals name="calendar_event_guests">
+        <item quantity="one">%1$d Gast</item>
+        <item quantity="other">%1$d Gäste</item>
+    </plurals>
+    <plurals name="calendar_event_more_guests">
+        <item quantity="one">+ %1$d Gast</item>
+        <item quantity="other">+ %1$d Gäste</item>
+    </plurals>
+    <string name="calendar_event_count_yes">%1$d ja</string>
+    <string name="calendar_event_count_no">%1$d nein</string>
+    <string name="calendar_event_count_maybe">%1$d vielleicht</string>
+    <string name="calendar_event_guest_list">Gäste</string>
+    <string name="calendar_event_answer_organizer">organisiert</string>
+    <string name="calendar_event_attachments">Anhänge</string>
+    <string name="calendar_event_make_task">Aufgabe daraus machen</string>
+    <string name="calendar_event_task_made">Aufgabe im Eingang angelegt</string>
+    <string name="calendar_event_add_to_calendar">Zum Kalender hinzufügen</string>
     <!-- What the calendar shows (the web's CalendarLayers, phone sheet) -->
     <string name="calendar_layers">Im Kalender zeigen</string>
+    <string name="calendar_show_completed">Erledigte anzeigen</string>
+    <string name="calendar_show_declined">Abgelehnte anzeigen</string>
     <string name="calendar_lists">Listen</string>
     <string name="calendar_habits">Routinen</string>
     <string name="calendar_calendars">Kalender</string>

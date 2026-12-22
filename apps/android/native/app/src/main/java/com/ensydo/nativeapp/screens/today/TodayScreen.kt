@@ -163,7 +163,7 @@ fun TodayScreen(
         )
         if (routines != null) RoutineLayer(routines, ui, open, { open = it }, local)
     }
-    EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, onDismiss = { openEvent = null })
+    EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, vm::makeEventTask, onDismiss = { openEvent = null })
 }
 
 private const val MINUTE_MS = 60_000L

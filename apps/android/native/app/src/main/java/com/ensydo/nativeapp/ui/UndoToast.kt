@@ -52,6 +52,7 @@ fun undoText(t: UndoToast): String? {
         }
         "pinned" -> stringResource(if (t.unpinned) R.string.batch_unpin else R.string.batch_pin)
         "prioritized" -> stringResource(R.string.batch_priority)
+        "taskMade" -> stringResource(R.string.calendar_event_task_made)
         // Files left behind: one toast on a phone, so the web's separate warning takes the
         // place of its "Task duplicated" (the Undo stays).
         "duplicated" -> when {

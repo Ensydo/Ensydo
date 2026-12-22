@@ -5,6 +5,7 @@
     <string name="calendar_schedule">Schedule</string>
     <string name="calendar_day">Day</string>
     <string name="calendar_three_days">3 days</string>
+    <string name="calendar_week">Week</string>
     <string name="calendar_month">Month</string>
     <string name="calendar_jump">Go to a date</string>
     <string name="calendar_go_today">Go to today</string>
@@ -20,8 +21,29 @@
     <string name="calendar_event_answer_pending">no answer</string>
     <string name="calendar_event_join">Join video call</string>
     <string name="calendar_event_open_link">Open link</string>
+    <string name="calendar_event_join_service">Join %1$s</string>
+    <string name="calendar_event_organizer">%1$s (organizer)</string>
+    <plurals name="calendar_event_guests">
+        <item quantity="one">%1$d guest</item>
+        <item quantity="other">%1$d guests</item>
+    </plurals>
+    <plurals name="calendar_event_more_guests">
+        <item quantity="one">+ %1$d guest</item>
+        <item quantity="other">+ %1$d guests</item>
+    </plurals>
+    <string name="calendar_event_count_yes">%1$d yes</string>
+    <string name="calendar_event_count_no">%1$d no</string>
+    <string name="calendar_event_count_maybe">%1$d maybe</string>
+    <string name="calendar_event_guest_list">Guests</string>
+    <string name="calendar_event_answer_organizer">organizer</string>
+    <string name="calendar_event_attachments">Attachments</string>
+    <string name="calendar_event_make_task">Make a task</string>
+    <string name="calendar_event_task_made">Task added to the Inbox</string>
+    <string name="calendar_event_add_to_calendar">Add to calendar</string>
     <!-- What the calendar shows (the web's CalendarLayers, phone sheet) -->
     <string name="calendar_layers">Show in calendar</string>
+    <string name="calendar_show_completed">Show completed</string>
+    <string name="calendar_show_declined">Show declined</string>
     <string name="calendar_lists">Lists</string>
     <string name="calendar_habits">Routines</string>
     <string name="calendar_calendars">Calendars</string>

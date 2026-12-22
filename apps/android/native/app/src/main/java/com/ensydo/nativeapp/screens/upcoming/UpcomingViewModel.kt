@@ -57,6 +57,9 @@ class UpcomingViewModel(private val screens: ScreenSource) : ViewModel() {
 
     fun releaseEvent(key: String) = events.release(key)
 
+    /** Event [key] made a task in the Inbox. */
+    fun makeEventTask(key: String, untitled: String) = events.makeTask(key, untitled)
+
     private fun read() {
         val json = screens.read(key)?.let(::JSONObject)
         _state.value = try {
