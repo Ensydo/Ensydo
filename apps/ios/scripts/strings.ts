@@ -18,7 +18,7 @@ const plain = (key: string) => key.replaceAll(/%(@|lld)/g, '%');
 const literals = new Set<string>();
 for (const line of code.split('\n')) {
   if (/^\s*\/\//.test(line)) continue;
-  for (const m of line.matchAll(/"((?:\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\\.|[^"\\])*)"/g))
+  for (const m of line.matchAll(/"((?:\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\\[^(]|[^"\\])*)"/g))
     literals.add(
       m[1]!.replaceAll(/\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '%').replaceAll('\\n', '\n'),
     );
