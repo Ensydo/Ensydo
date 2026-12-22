@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -170,6 +171,29 @@ class ListLooksComposeTest : NotesComposeTest() {
         assertEquals(page, at(14.dp, y))
         assertEquals(page, at(14.dp, y + 41.dp))
     }
+
+    /** The name's line fits its heading at 100 % and at a phone's largest text. */
+    private fun nameFits(look: String) {
+        show("list-groups=$look")
+        val row = rule.onNodeWithTag("section-sec:s1").getUnclippedBoundsInRoot()
+        val name = rule.onAllNodesWithTag("heading-name", useUnmergedTree = true).fetchSemanticsNodes()
+            .map { it.boundsInRoot }.first { it.top >= row.top.value && it.bottom <= row.bottom.value + 40f }
+        assertTrue("$name in $row", name.top >= row.top.value && name.bottom <= row.bottom.value)
+    }
+
+    // @feature:sections.manage
+    @Test
+    fun aGroupsNameFitsItsHeading() = nameFits("A")
+
+    // @feature:sections.manage
+    @Test
+    @Config(fontScale = 2f)
+    fun aGroupsNameFitsItsHeadingInLargeText() = nameFits("A")
+
+    // @feature:sections.manage
+    @Test
+    @Config(fontScale = 2f)
+    fun aNameOnItsGroupFitsInLargeText() = nameFits("B")
 
     // @feature:views.options
     @Test
