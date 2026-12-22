@@ -1,0 +1,125 @@
+import Foundation
+import Observation
+
+/// Which screen of the core's a view shows (`ScreenKey` in crates/ensydo-core/src/screens).
+public enum ScreenKey: Hashable, Sendable {
+  case today
+  case browse
+  case list(String)
+
+  public var json: JSON {
+    switch self {
+    case .today: ["screen": "today"]
+    case .browse: ["screen": "browse"]
+    case .list(let id): ["screen": "list", "id": .string(id)]
+    }
+  }
+}
+
+/// A screen as a view reads it.
+public enum Shown<Model: Sendable>: Sendable {
+  /// Not read yet.
+  case loading
+  /// Gone: a list deleted on another device.
+  case missing
+  case model(Model)
+
+  public var model: Model? { if case .model(let m) = self { m } else { nil } }
+}
+
+/// Passes the core's screens on to the views that show them: sends `show` and `hide`, and reads a
+/// screen again when the core says it changed. What a screen holds is the core's business.
+@MainActor
+public final class ScreenHub {
+  private var driver: Driver?
+  private var watchers: [String: [UUID: () -> Void]] = [:]
+
+  public init() {}
+
+  /// A core opened (its screens started): the screens on show are asked of it. Nil when it closed.
+  func attach(_ driver: Driver?) {
+    self.driver = driver
+    for (key, readers) in watchers {
+      send("show", key)
+      for read in readers.values { read() }
+    }
+  }
+
+  func changed(_ keys: [JSON]) {
+    for key in Set(keys.map(\.text)) { for read in (watchers[key] ?? [:]).values { read() } }
+  }
+
+  func watch(_ key: String, _ read: @escaping () -> Void) -> UUID {
+    let id = UUID()
+    if watchers[key] == nil { send("show", key) }
+    watchers[key, default: [:]][id] = read
+    read()
+    return id
+  }
+
+  func unwatch(_ key: String, _ id: UUID) {
+    watchers[key]?[id] = nil
+    if watchers[key]?.isEmpty == true {
+      watchers[key] = nil
+      send("hide", key)
+    }
+  }
+
+  func reader(_ key: String) -> (@Sendable () -> String?)? {
+    guard let driver else { return nil }
+    return { driver.screen(key) }
+  }
+
+  private func send(_ event: String, _ key: String) {
+    guard let key = try? JSON(text: key) else { return }
+    driver?.send(["feature": "screens", "event": .string(event), "key": key])
+  }
+}
+
+/// One screen of the core's, kept up to date while a view shows it: `run()` in the view's `.task`.
+/// Read and decoded off the main thread; changes that arrive meanwhile are read once, after.
+@MainActor
+@Observable
+public final class ScreenModel<Model: Decodable & Sendable> {
+  public private(set) var shown: Shown<Model> = .loading
+
+  @ObservationIgnored private let key: String
+  @ObservationIgnored private let hub: ScreenHub
+
+  public init(_ key: ScreenKey, _ hub: ScreenHub) {
+    self.key = key.json.text
+    self.hub = hub
+  }
+
+  public func run() async {
+    // The newest signal is enough: a read takes the screen as it is then.
+    let (signals, signal) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+    let id = hub.watch(key) { signal.yield() }
+    defer { hub.unwatch(key, id) }
+    for await _ in signals {
+      guard let read = hub.reader(key) else { continue }
+      let next = await Self.decode(read)
+      if let next { shown = next }
+    }
+  }
+
+  nonisolated private static func decode(_ read: @escaping @Sendable () -> String?) async -> Shown<Model>? {
+    await Task.detached(priority: .userInitiated) { Self.parse(read()) }.value
+  }
+
+  /// Nil keeps what's shown: the core has nothing yet, or something this build can't read.
+  nonisolated static func parse(_ text: String?) -> Shown<Model>? {
+    guard let text else { return nil }
+    switch RawJSON.field(text, "screen") {
+    case #""loading""#: return nil
+    case #""missing""#: return .missing
+    default:
+      do {
+        return .model(try JSONDecoder().decode(Model.self, from: Data(text.utf8)))
+      } catch {
+        assertionFailure("a screen didn't decode: \(error)")
+        return nil
+      }
+    }
+  }
+}
