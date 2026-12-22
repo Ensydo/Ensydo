@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -207,6 +209,12 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, look: Sheet
         // the smoke finds the sheet's fields by their tags.
         Column(Modifier.imePadding().semantics { testTagsAsResourceId = true }, content = content)
     }
+}
+
+/** A form in a sheet: it scrolls when it's taller than the room above the keyboard. */
+@Composable
+internal fun ColumnScope.SheetForm(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
 }
 
 /** The floating sheets' shadow (float-up by default) drawn under a rounded rect of [radius]. */

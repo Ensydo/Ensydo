@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Signing in: the web's words (messages/en.json). -->
+<resources>
+    <string name="login_server">Server</string>
+    <string name="login_password">Password</string>
+    <string name="login_invalid">Wrong email or password. Check both, or reset your password.</string>
+    <string name="two_step_login_expired">That took too long. Sign in with your password again.</string>
+    <string name="login_tagline">Tasks only you can read.</string>
+    <string name="login_title">Log in</string>
+    <string name="session_expired">You were logged out. Log in again to continue.</string>
+    <string name="two_step_login_title">Enter the code</string>
+    <string name="two_step_login_sub">Open your authenticator app and type the 6-digit code for Ensydo.</string>
+</resources>

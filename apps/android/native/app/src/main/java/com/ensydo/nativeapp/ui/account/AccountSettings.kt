@@ -42,6 +42,7 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -201,10 +202,10 @@ fun AccountSettingsSection(
     }
 
     EnsydoSheet(visible = confirming, onDismiss = { confirming = false }) {
-        ConfirmEmailBody(state, email, onSendCode, onConfirmEmail, onCancel = { confirming = false })
+        SheetForm { ConfirmEmailBody(state, email, onSendCode, onConfirmEmail, onCancel = { confirming = false }) }
     }
     EnsydoSheet(visible = changing, onDismiss = { changing = false }) {
-        ChangePasswordBody(state, onChangePassword, onCancel = { changing = false })
+        SheetForm { ChangePasswordBody(state, onChangePassword, onCancel = { changing = false }) }
     }
     if (deleteSheet != null) {
         EnsydoSheet(visible = deleting, onDismiss = { if (!state.deleteBusy) deleting = false }) {
