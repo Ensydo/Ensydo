@@ -1544,3 +1544,37 @@ with_db!(
         assert_eq!(hash, "reset");
     }
 );
+
+with_db!(an_admin_mails_a_join_invitation, async |url: String| {
+    let w = world(&url, &[]);
+    let session = {
+        let db = w.pool.get().await.unwrap();
+        let admin = ensydo_server::auth::create_password_user(
+            &**db,
+            &w.state.data_key,
+            "admin@example.com",
+            "hash",
+            None,
+            true,
+            None,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        db.execute("update users set role = 'admin' where id = $1", &[&admin])
+            .await
+            .unwrap();
+        let token = ensydo_server::auth::create_session(&**db, admin, None, false, None, true)
+            .await
+            .unwrap();
+        [("authorization", format!("Bearer {token}"))]
+    };
+    let body = json!({ "email": "new@example.com" });
+    let call = w.call("POST", "/api/admin/invitations", Some(body), &session);
+    let a = tokio::time::timeout(Duration::from_secs(5), call)
+        .await
+        .expect("an answer");
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    assert_eq!(a.json()["emailed"], json!(true));
+    w.mails_to("new@example.com", 1).await;
+});

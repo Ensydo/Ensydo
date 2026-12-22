@@ -812,12 +812,13 @@ async fn sweep_one(
 /// # Errors
 /// The database or the mail fails.
 pub async fn welcome_mail(
-    db: &impl GenericClient,
+    pool: &Pool,
     billing: &BillingConfig,
     to: SweepTo<'_>,
     user: Uuid,
     started: Started,
 ) -> Result<(), ApiError> {
+    let db = pool.get().await?;
     let fresh = db
         .query_opt(
             "insert into trial_steps (grant_id, step) values ($1, 'welcome')
@@ -837,6 +838,8 @@ pub async fn welcome_mail(
     else {
         return Ok(());
     };
+    // The mail server may take its time.
+    drop(db);
     let sealed: Option<Vec<u8>> = row.try_get("email_enc")?;
     let Some(email) = sealed
         .map(|s| to.key.open_email(&s))

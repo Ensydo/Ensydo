@@ -134,6 +134,8 @@ async fn mail_invitation(
     else {
         return Ok(());
     };
+    // The mail server may take its time.
+    drop(db);
     let sealed: Option<Vec<u8>> = row.try_get("email")?;
     let locale: String = row.try_get("locale")?;
     let Some(email) = lists::open_email(&state.data_key, sealed.as_deref())? else {

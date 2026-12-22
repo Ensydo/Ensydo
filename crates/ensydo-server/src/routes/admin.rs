@@ -266,6 +266,7 @@ async fn invite(
         body.free_plan == Some(true) && state.config.billing.is_some(),
     )
     .await?;
+    drop(db);
     let link = admin::join_link(&state.config.app_url, &made.token);
     let mut emailed = false;
     if let Some(mail) = state.mail.clone()
