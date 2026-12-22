@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class TodayEventHoldTest {
     private class Fake : ScreenSource {
-        val watching = mutableSetOf<String>()
+        val watching: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         val models = mutableMapOf<String, String>()
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
@@ -41,6 +41,8 @@ class TodayEventHoldTest {
         val other = Route.Calendar.eventKeyOf("home/other")
         fake.models[lunch] = event
         val vm = TodayViewModel(fake)
+        // Today's key is watched from the view model's thread (its look decides the key).
+        runBlocking { withTimeout(5_000) { while (Route.Today.coreKey !in fake.watching) kotlinx.coroutines.delay(10) } }
         val held = vm.holdEvent("home/lunch")
         val ready = runBlocking { withTimeout(5_000) { held.first { it is ScreenState.Ready } } } as ScreenState.Ready
         assertEquals("home/lunch", ready.model.key)

@@ -29,7 +29,7 @@ class UpcomingScreenshotTest {
     private fun capture(name: String, model: UpcomingModel = sampleUpcoming, now: Long = 0) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                UpcomingContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> }, now = now)
+                UpcomingContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> }, now = now, onView = {})
             }
         }
     }
@@ -69,4 +69,15 @@ class UpcomingScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun eventsDark() = capture("upcoming-events-dark", withEvents, noon)
+
+    // Grouped by list (View options, 4jaNp1Lu), completed tasks in their section: the chip above.
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun byListLight() = capture("upcoming-by-list-light", sampleUpcomingByList)
+
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun byListDark() = capture("upcoming-by-list-dark", sampleUpcomingByList)
 }

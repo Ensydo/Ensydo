@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
@@ -54,6 +55,11 @@ import com.ensydo.nativeapp.screens.calendar.ScheduleDayView
 import com.ensydo.nativeapp.screens.calendar.heldEvent
 import com.ensydo.nativeapp.screens.calendar.minuteClock
 import com.ensydo.nativeapp.screens.list.HeadingRow
+import com.ensydo.nativeapp.screens.list.DoneChipBar
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListOptions
+import com.ensydo.nativeapp.screens.smart.SmartViewCard
+import com.ensydo.nativeapp.ui.HeaderMenu
 import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
@@ -106,7 +112,15 @@ fun UpcomingScreen(
 ) {
     val state by vm.state.collectAsState()
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
-    UpcomingContent(state, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it })
+    Box(Modifier.fillMaxSize()) {
+        UpcomingContent(
+            state, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },
+            onView = { ui.headerMenu = HeaderMenu.View },
+            onCycleDone = vm::cycleDone,
+        )
+        // View options (4jaNp1Lu): Upcoming's sort and grouping, kept on this device.
+        SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView)
+    }
     EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, vm::makeEventTask, onDismiss = { openEvent = null })
 }
 
@@ -130,6 +144,10 @@ fun UpcomingContent(
     onOpenEvent: (String) -> Unit = {},
     /** A task let go on another group: the core's batch `dropDay` value for it ([UpcomingModel.drops]). */
     onDropDay: ((id: String, day: Any) -> Unit)? = null,
+    /** The header's View button (View options); null: none. */
+    onView: (() -> Unit)? = null,
+    /** The Completed chip's tap. */
+    onCycleDone: () -> Unit = {},
 ) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.red500)
@@ -251,6 +269,7 @@ fun UpcomingContent(
             listState,
             Modifier.testTag(Route.Upcoming.tag).onGloballyPositioned { listTop = it.positionInRoot().y },
             flat = headerLook(),
+            onView = onView,
             section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
             onSection = { sectionsOpen = true },
             sectionMenu = {
@@ -265,6 +284,10 @@ fun UpcomingContent(
             },
         ) {
             if (model != null) {
+                // The Completed chip (the web's filter bar above the Schedule), while it has anything to say.
+                if (model.doneChip) {
+                    item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
+                }
                 schedule(model.events, now, onOpenEvent, groups)
                 upcoming(model, ui, onOpenTask, onCheck, groups)
             } else if (state is ScreenState.Loading) {
@@ -359,7 +382,15 @@ private fun LazyListScope.upcoming(
                 onCheck = onCheck,
                 modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
             ) {
-                TaskRowView(task = row.task, ui = ui, onOpen = { onOpenTask(row.task) }, onCheck = onCheck, showList = true)
+                TaskRowView(
+                    task = row.task,
+                    ui = ui,
+                    onOpen = { onOpenTask(row.task) },
+                    onCheck = onCheck,
+                    // Each row says its list, unless the group's heading names it (SmartView.svelte).
+                    showList = model.options.group != "list" || h == PartHead.Completed,
+                    lines = model.options.lines,
+                )
             } }
         }
     }
@@ -371,8 +402,8 @@ private val ROW_HEIGHT = 44.dp
 /** The room above a heading (the web's mt-5). */
 private val SECTION_GAP = 20.dp
 
-/** The items above the first part: the page's header, the Schedule's, and the empty state when there is one. */
-private fun itemsAbove(model: UpcomingModel) = 1 + scheduleItems(model.events) + if (model.empty) 1 else 0
+/** The items above the first part: the page's header, the Completed chip, the Schedule's, and the empty state when there is one. */
+private fun itemsAbove(model: UpcomingModel) = 1 + (if (model.doneChip) 1 else 0) + scheduleItems(model.events) + if (model.empty) 1 else 0
 
 /** Calls [on] with each part and the list index of its heading (or first row), as [upcoming] lays the items out. */
 private inline fun walk(model: UpcomingModel, on: (ListPart, Int) -> Unit) {
@@ -426,6 +457,21 @@ internal val sampleUpcoming = UpcomingModel(
         ListPart("later", PartHead.Group("later", null, 0, 0, null, null), rows("Book the summer trip"), 1),
     ),
     doneCount = 0,
+)
+
+private fun listHead(name: String) = PartHead.Group("list", null, 0, 0, null, name)
+
+/** Upcoming grouped by list (View options, 4jaNp1Lu), its completed tasks in their section, for the screenshot test. */
+internal val sampleUpcomingByList = UpcomingModel(
+    today = "2026-12-16",
+    parts = listOf(
+        ListPart("pinned", PartHead.Pinned, rows("Renew the passport"), 1),
+        ListPart("list:work", listHead("Work"), rows("Send the invoice", "Review the release notes"), 2),
+        ListPart("list:home", listHead("Home"), rows("Call the dentist", "Water the plants"), 2),
+        ListPart("done", PartHead.Completed, listOf(PartRow(TaskRow("done0", "Book the summer trip", true, "home"), 0)), 1),
+    ),
+    doneCount = 1,
+    options = ListOptions("list", "due", "asc", DoneMode.Section, listOf("none", "list", "due", "priority", "tag"), listOf("manual", "due", "priority", "title", "changed")),
 )
 
 @Preview(name = "Light", widthDp = 412, heightDp = 915, showBackground = true)

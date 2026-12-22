@@ -55,6 +55,7 @@ import com.ensydo.nativeapp.ui.lucide.FolderTree
 import com.ensydo.nativeapp.ui.lucide.GripVertical
 import com.ensydo.nativeapp.ui.lucide.History
 import com.ensydo.nativeapp.ui.lucide.Minus
+import com.ensydo.nativeapp.ui.lucide.Rows2
 import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.TextAlignStart
@@ -67,7 +68,10 @@ import com.ensydo.nativeapp.ui.tokens.Radii
  * `inline`): Sort (with its direction once it isn't Manual), Group, then More: Title lines and
  * the Description switch; last, how the list stands against this device's defaults, with Reset
  * and Use for new lists. Everything shown is the core's [options]; a choice is the core's
- * applied view with that one part changed ([onView]).
+ * applied view with that one part changed ([onView]). A smart view's ([smart]: Today, Upcoming,
+ * Anytime, Someday) has no Use for new lists and no defaults line while the core names no change
+ * (as the web's), no Description (its rows have none to show), and on Today the Overdue place
+ * ([overdue]: top, under the routines, bottom).
  */
 // @feature:views.options
 @Composable
@@ -82,6 +86,8 @@ internal fun ViewOptionsCard(
     columnWidth: Int? = null,
     onColumnWidth: ((Int) -> Unit)? = null,
     onColumnWidthDrag: (Int) -> Unit = {},
+    smart: Boolean = false,
+    overdue: Boolean = false,
 ) {
     val o = options
     var more by remember { mutableStateOf(moreOpen) }
@@ -127,6 +133,19 @@ internal fun ViewOptionsCard(
                     ) { onView(o.view.copy(group = it)) }
                 }
             }
+            if (overdue) {
+                // @feature:views.options
+                Field(stringResource(R.string.view_overdue)) {
+                    Pick(
+                        stringResource(R.string.view_overdue),
+                        OVERDUE_PLACES,
+                        o.view.overdue ?: OVERDUE_DEFAULT,
+                        "view-overdue",
+                        { overdueLabel(it) },
+                        ::overdueIcon,
+                    ) { onView(o.view.copy(overdue = it.takeIf { p -> p != OVERDUE_DEFAULT })) }
+                }
+            }
             MoreToggle(more) { more = !more }
             if (more) {
                 Field(stringResource(R.string.view_title_lines)) {
@@ -138,7 +157,7 @@ internal fun ViewOptionsCard(
                         label = { if (it == "0") all else it },
                     ) { onView(o.view.copy(lines = it.toInt())) }
                 }
-                DescriptionSwitch(o.notes) { onView(o.view.copy(notes = it)) }
+                if (!smart) DescriptionSwitch(o.notes) { onView(o.view.copy(notes = it)) }
                 if (board) {
                     // @feature:board.completed-column
                     Field(stringResource(R.string.board_done)) {
@@ -156,9 +175,28 @@ internal fun ViewOptionsCard(
                 }
             }
         }
-        DefaultsLine(o, onReset, onUseForNew)
+        if (!smart) DefaultsLine(o, onReset, onUseForNew) else if (o.changed.isNotEmpty()) DefaultsLine(o, onReset, null)
     }
 }
+
+/** Today's Overdue places, as the web offers them; unset is under the routines ([OVERDUE_DEFAULT]). */
+private val OVERDUE_PLACES = listOf("top", "default", "bottom")
+private const val OVERDUE_DEFAULT = "default"
+
+private fun overdueIcon(place: String): List<String> = when (place) {
+    "top" -> LucidePaths.ArrowUpNarrowWide
+    "bottom" -> LucidePaths.ArrowDownWideNarrow
+    else -> LucidePaths.Rows2
+}
+
+@Composable
+private fun overdueLabel(place: String): String = stringResource(
+    when (place) {
+        "top" -> R.string.view_overdue_top
+        "bottom" -> R.string.view_overdue_bottom
+        else -> R.string.view_overdue_default
+    },
+)
 
 /** A board's columns, all as wide (the web's View options › Column width slider, xzcBUHPB). */
 // @feature:board.column-width
@@ -311,7 +349,7 @@ private fun DescriptionSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
  * core's [ListOptions.changed], named) with Reset and Use for new lists.
  */
 @Composable
-private fun DefaultsLine(o: ListOptions, onReset: (ViewConfig?) -> Unit, onUseForNew: (ViewConfig) -> Unit) {
+private fun DefaultsLine(o: ListOptions, onReset: (ViewConfig?) -> Unit, onUseForNew: ((ViewConfig) -> Unit)?) {
     val c = LocalColors.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(start = 12.dp, end = 6.dp, bottom = 2.dp).testTag("view-defaults"),
@@ -325,7 +363,7 @@ private fun DefaultsLine(o: ListOptions, onReset: (ViewConfig?) -> Unit, onUseFo
         val names = o.changed.mapNotNull { changeLabel(it) }.joinToString(", ")
         Txt(stringResource(R.string.view_changed, names), Type.xs, c.mutedForeground, Modifier.weight(1f), maxLines = 3)
         LineButton(stringResource(R.string.view_reset), c.foreground, "view-reset") { onReset(o.reset) }
-        LineButton(stringResource(R.string.view_use_for_new), c.primaryText, "view-use-for-new") { onUseForNew(o.view) }
+        if (onUseForNew != null) LineButton(stringResource(R.string.view_use_for_new), c.primaryText, "view-use-for-new") { onUseForNew(o.view) }
     }
 }
 
@@ -398,6 +436,8 @@ internal fun groupLabel(g: String): String = stringResource(
         "none" -> R.string.group_none
         "due" -> R.string.group_due
         "priority" -> R.string.group_priority
+        "list" -> R.string.group_list
+        "changed" -> R.string.group_changed
         else -> R.string.group_tag
     },
 )

@@ -37,6 +37,9 @@ class ViewPageScreenshotTest {
                     rememberLazyListState(),
                     {},
                     { _, _ -> },
+                    // Anytime's and Someday's View button and Completed chip (4jaNp1Lu); a tag's view has neither.
+                    onView = kind?.let { {} },
+                    onCycleDone = kind?.let { {} },
                 )
             }
         }

@@ -9,7 +9,8 @@ import org.json.JSONObject
  * lines, 0 for all), [notes] (the description under the title) and [cards] (a board's) are left
  * out of the JSON while unset, so the core's fallbacks apply. [done] (a board's Completed column)
  * is kept as the core wrote it and written back untouched: the phone has no board yet, but a
- * choice made here mustn't drop one made on the web.
+ * choice made here mustn't drop one made on the web. [overdue] is Today's Overdue place (`top`,
+ * `bottom`; unset: under the routines), left out while unset.
  */
 @Immutable
 data class ViewConfig(
@@ -20,18 +21,21 @@ data class ViewConfig(
     val notes: Boolean? = null,
     val cards: Boolean? = null,
     val done: String? = null,
+    val overdue: String? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().put("group", group).put("sort", sort).put("dir", dir).also { o ->
         lines?.let { o.put("lines", it) }
         notes?.let { o.put("notes", it) }
         cards?.let { o.put("cards", it) }
         done?.let { o.put("done", it) }
+        overdue?.let { o.put("overdue", it) }
     }
 
     companion object {
         private val GROUPS = setOf("none", "section", "due", "priority", "tag", "list", "changed")
         private val SORTS = setOf("manual", "due", "priority", "title", "changed")
         private val DIRS = setOf("asc", "desc")
+        private val OVERDUE = setOf("top", "bottom")
 
         /**
          * Null for a missing config or one with a group, sort or direction the core doesn't know
@@ -52,6 +56,7 @@ data class ViewConfig(
                 notes = o.opt("notes") as? Boolean,
                 cards = o.opt("cards") as? Boolean,
                 done = o.opt("done") as? String,
+                overdue = (o.opt("overdue") as? String)?.takeIf { it in OVERDUE },
             )
         }
     }

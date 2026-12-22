@@ -6,6 +6,11 @@ import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.calendar.CalendarEventModel
 import com.ensydo.nativeapp.screens.calendar.EventTime
 import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListModel
+import com.ensydo.nativeapp.screens.list.ListOptions
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.view.groupKeyOf
 import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.titleLinks
 import com.ensydo.nativeapp.ui.ListGlyph
@@ -72,8 +77,12 @@ data class TodayEvents(
     }
 }
 
-/** Which of Today's sections; its heading comes from the app's strings. */
-enum class TodaySection { Pinned, Overdue, List, Evening, Done }
+/**
+ * Which of Today's sections; its heading comes from the app's strings. [Group] is a group of
+ * another grouping than by list (a day, a priority, a tag; the core's `GroupKey`), headed as a
+ * view's group, or not at all for grouping none.
+ */
+enum class TodaySection { Pinned, Overdue, List, Group, Evening, Done }
 
 /** One of Today's sections: its kind, the list's name for [TodaySection.List], its rows. */
 @Immutable
@@ -88,7 +97,12 @@ data class TodayGroup(
     val inbox: Boolean = false,
     /** Read by windows: where its first row is among the core's items (`screens/window.rs`); -1 when read whole. */
     val at: Int = -1,
-)
+    /** A [TodaySection.Group]'s heading, as a view's group's; null: none (grouping none). */
+    val head: PartHead? = null,
+) {
+    /** It has a heading (all but a group of grouping none). */
+    val headed: Boolean get() = section != TodaySection.Group || head != null
+}
 
 /**
  * A group's rows of Today read by windows: [size] rows, of which those from [lo] are [read]; the
@@ -117,10 +131,12 @@ class TodayRows(override val size: Int, private val lo: Int, private val read: L
 
 /**
  * Today as the core publishes it (crates/ensydo-core/src/screens/today.rs `Today`), in the order
- * the web shows it: pinned, overdue, the day's tasks by list, this evening, completed. Empty
- * sections are left out here, as the core leaves them empty. Above them, as the web: the
- * calendars' events of the day ([events], the Schedule), then the routines due today ([routines],
- * still to do first, each with its list's name).
+ * the core gives: pinned, overdue, the day's tasks by list (or by this device's grouping,
+ * [options]), this evening, completed; overdue after this evening when View options put it at the
+ * bottom. Empty sections are left out here, as the core leaves them empty. Above them, as the
+ * web: the calendars' events of the day ([events], the Schedule), then the routines due today
+ * ([routines], still to do first, each with its list's name); with Overdue on top, the pinned
+ * and overdue groups go above the routines ([aboveRoutines]).
  */
 @Immutable
 data class TodayModel(
@@ -133,6 +149,10 @@ data class TodayModel(
     val events: TodayEvents = TodayEvents(),
     /** Read by windows: how many items the core has (headings and rows); -1 when read whole. */
     val count: Int = -1,
+    /** View options as they apply (the core's `ListOptions`). */
+    val options: ListOptions = DEFAULT_OPTIONS,
+    /** The tasks completed today: what the Completed chip counts. */
+    val doneCount: Int = 0,
 ) {
     val windowed: Boolean get() = count >= 0
 
@@ -141,36 +161,42 @@ data class TodayModel(
 
     val empty: Boolean get() = routines.isEmpty() && groups.none { it.section != TodaySection.Done }
 
-    /** Empty, and something was ticked off today (the core's Done section has rows): all done, not just empty. */
-    val allDone: Boolean get() = empty && groups.any { it.section == TodaySection.Done }
+    /** Empty, and something was ticked off today (the core's `done`, whether shown or not): all done, not just empty. */
+    val allDone: Boolean get() = empty && doneCount > 0
+
+    /**
+     * How many of [groups] go above the routines: with View options' Overdue on top, those up to
+     * Overdue (pinned tasks even above it, the web's SmartView `overdueFirst`); else none.
+     */
+    val aboveRoutines: Int get() =
+        if (options.view.overdue == "top") groups.indexOfFirst { it.section == TodaySection.Overdue } + 1 else 0
+
+    /** The Completed chip shows: there are completed tasks, or it's on. */
+    val doneChip: Boolean get() = doneCount > 0 || options.doneMode != DoneMode.Off
 
     companion object {
+        /** Today's options before the core sent any (its defaults: by list, by date). */
+        private val DEFAULT_OPTIONS = ListOptions("list", "due", "asc", DoneMode.Off, emptyList(), emptyList())
+
         fun parse(json: JSONObject): TodayModel {
             val linked = linkedTasks(json)
-            if (json.has("items")) return windowed(json, linked)
-            val groups = buildList {
-                fun add(key: String, section: TodaySection, name: String?, rows: JSONArray?, list: JSONObject? = null) {
-                    val parsed = rows(rows, linked)
-                    if (parsed.isNotEmpty()) {
-                        add(
-                            TodayGroup(
-                                key, section, name, parsed,
-                                icon = list?.optJSONObject("icon")?.let(::listGlyph),
-                                color = list?.takeIf { !it.isNull("color") }?.optString("color")?.ifEmpty { null },
-                                inbox = list?.optBoolean("inbox") == true,
-                            ),
-                        )
-                    }
+            val options = json.optJSONObject("options")?.let(ListModel::optionsOf) ?: DEFAULT_OPTIONS
+            if (json.has("items")) return windowed(json, options, linked)
+            val groups = buildList<TodayGroup> {
+                fun put(group: TodayGroup) {
+                    if (group.rows.isNotEmpty()) add(group)
                 }
-                add("pinned", TodaySection.Pinned, null, json.optJSONArray("pinned"))
-                add("overdue", TodaySection.Overdue, null, json.optJSONArray("overdue"))
+                put(TodayGroup("pinned", TodaySection.Pinned, null, rows(json.optJSONArray("pinned"), linked)))
+                val overdue = TodayGroup("overdue", TodaySection.Overdue, null, rows(json.optJSONArray("overdue"), linked))
+                // Overdue at the bottom: after this evening, as the core's items have it.
+                val bottom = options.view.overdue == "bottom"
+                if (!bottom) put(overdue)
                 val lists = json.optJSONArray("groups") ?: JSONArray()
-                for (i in 0 until lists.length()) {
-                    val g = lists.getJSONObject(i)
-                    add("list:" + g.getString("listId"), TodaySection.List, g.getString("name"), g.optJSONArray("rows"), g)
-                }
-                add("evening", TodaySection.Evening, null, json.optJSONArray("evening"))
-                add("done", TodaySection.Done, null, json.optJSONArray("done"))
+                for (i in 0 until lists.length()) put(group(lists.getJSONObject(i), linked))
+                put(TodayGroup("evening", TodaySection.Evening, null, rows(json.optJSONArray("evening"), linked)))
+                if (bottom) put(overdue)
+                // The Completed section, as the core's windows have it: only while the chip puts it there.
+                if (options.doneMode == DoneMode.Section) put(TodayGroup("done", TodaySection.Done, null, rows(json.optJSONArray("done"), linked)))
             }
             // isNull: missing or null.
             val next = if (json.isNull("nextDayAt")) null else json.getLong("nextDayAt")
@@ -180,7 +206,39 @@ data class TodayModel(
                 next,
                 ListRoutine.parseAll(json.optJSONArray("routines")),
                 TodayEvents.parse(json.optJSONObject("events")),
+                options = options,
+                doneCount = json.optJSONArray("done")?.length() ?: 0,
             )
+        }
+
+        /**
+         * One of the core's `TodayGroup`s: a list's (its `list` set: headed by the list) or another
+         * grouping's, keyed by its `GroupKey`. (A model from before View options came to Today has
+         * the list's fields on the group itself.)
+         */
+        private fun group(g: JSONObject, linked: Map<String, LinkedTask>): TodayGroup {
+            val rows = rows(g.optJSONArray("rows"), linked)
+            val key = g.optJSONObject("key")
+            val list = if (key == null) g else g.optJSONObject("list")
+            if (list != null) return listGroup(list, rows)
+            return keyGroup(requireNotNull(key), null, rows)
+        }
+
+        /** A list's group, headed by its name, icon and colour. */
+        private fun listGroup(list: JSONObject, rows: List<TaskRow>, at: Int = -1) = TodayGroup(
+            "list:" + list.getString("listId"), TodaySection.List, list.getString("name"), rows,
+            icon = list.optJSONObject("icon")?.let(::listGlyph),
+            color = list.takeIf { !it.isNull("color") }?.optString("color")?.ifEmpty { null },
+            inbox = list.optBoolean("inbox"),
+            at = at,
+        )
+
+        /** A group by its `GroupKey` (pinned's too), headed as a view's group: none for `all`. */
+        private fun keyGroup(key: JSONObject, listName: String?, rows: List<TaskRow>, at: Int = -1): TodayGroup {
+            val head = ListModel.groupHead(key)
+            if (head == PartHead.Pinned) return TodayGroup("pinned", TodaySection.Pinned, null, rows, at = at)
+            val named = if (head is PartHead.Group && head.kind == "list") head.copy(listName = listName.orEmpty()) else head
+            return TodayGroup(groupKeyOf(key), TodaySection.Group, null, rows, at = at, head = named)
         }
 
         /**
@@ -188,11 +246,11 @@ data class TodayModel(
          * with the window's rows read and placeholders for the others. Costs the window and the
          * parts, however many tasks Today has.
          */
-        private fun windowed(json: JSONObject, linked: Map<String, LinkedTask>): TodayModel {
+        private fun windowed(json: JSONObject, options: ListOptions, linked: Map<String, LinkedTask>): TodayModel {
             val from = json.getInt("from")
             val items = json.getJSONArray("items")
             val ps = json.getJSONArray("parts")
-            val groups = (0 until ps.length()).mapNotNull { i ->
+            val groups = (0 until ps.length()).map { i ->
                 val p = ps.getJSONObject(i)
                 val at = p.getInt("at")
                 val size = p.getInt("rows")
@@ -200,18 +258,19 @@ data class TodayModel(
                 val hi = minOf(at + size, from + items.length())
                 val read = (lo until hi).map { TaskRow.parse(items.getJSONObject(it - from).getJSONObject("task"), linked) }
                 val rows = TodayRows(size, (lo - at).coerceAtLeast(0), read)
-                val h = p.optJSONObject("head") ?: return@mapNotNull null
-                val list = h.optJSONObject("todayList")
+                val h = p.optJSONObject("head")
+                val group = h?.optJSONObject("group")
+                val list = h?.optJSONObject("todayList")
                 when {
-                    h.has("group") -> TodayGroup("pinned", TodaySection.Pinned, null, rows, at = at)
-                    h.has("done") -> TodayGroup("done", TodaySection.Done, null, rows, at = at)
-                    list != null -> TodayGroup(
-                        "list:" + list.getString("listId"), TodaySection.List, list.getString("name"), rows,
-                        icon = list.optJSONObject("icon")?.let(::listGlyph),
-                        color = list.takeIf { !it.isNull("color") }?.optString("color")?.ifEmpty { null },
-                        inbox = list.optBoolean("inbox"),
-                        at = at,
+                    h == null -> TodayGroup("rows:$i", TodaySection.Group, null, rows, at = at)
+                    group != null -> keyGroup(
+                        group.getJSONObject("key"),
+                        if (group.isNull("listName")) null else group.optString("listName"),
+                        rows,
+                        at,
                     )
+                    h.has("done") -> TodayGroup("done", TodaySection.Done, null, rows, at = at)
+                    list != null -> listGroup(list, rows, at)
                     h.optJSONObject("heading")?.optString("name") == "evening" -> TodayGroup("evening", TodaySection.Evening, null, rows, at = at)
                     else -> TodayGroup("overdue", TodaySection.Overdue, null, rows, at = at)
                 }
@@ -224,6 +283,8 @@ data class TodayModel(
                 ListRoutine.parseAll(json.optJSONArray("routines")),
                 TodayEvents.parse(json.optJSONObject("events")),
                 json.getInt("count"),
+                options,
+                json.optInt("doneCount"),
             )
         }
 
