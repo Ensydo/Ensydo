@@ -1,0 +1,43 @@
+{
+  "screen": "invitations",
+  "invitations": [
+    {
+      "shareId": "s1",
+      "spaceId": "l1",
+      "list": null,
+      "kind": "list",
+      "name": "Bob Builder",
+      "email": "bob@example.com",
+      "shownEmail": "bob@example.com",
+      "avatar": {
+        "picture": null,
+        "color": "teal",
+        "letters": "BB"
+      },
+      "fingerprint": "9234 2a00 b7b7 38e5 542e f9c6 06eb 586d",
+      "keyChanged": false,
+      "canAccept": false,
+      "opensRoutines": false
+    },
+    {
+      "shareId": "s2",
+      "spaceId": "l2",
+      "list": null,
+      "kind": "watch",
+      "name": "carol.miller",
+      "email": "carol.miller@example.com",
+      "shownEmail": "carol.miller@example.com",
+      "avatar": {
+        "picture": null,
+        "color": "green",
+        "letters": "CM"
+      },
+      "fingerprint": "9234 2a00 b7b7 38e5 542e f9c6 06eb 586d",
+      "keyChanged": false,
+      "canAccept": false,
+      "opensRoutines": true
+    }
+  ],
+  "askName": true,
+  "nameGuess": "Alice"
+}

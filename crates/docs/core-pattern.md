@@ -1115,7 +1115,7 @@ the sharing flows they need the open engine; each ends with one
 `account.rs` and `sharing.rs`, which do the work: inviting a person by account (`Invite`: sync,
 find the user, refuse a member, check the key, trust on first use, `inviteToList`) or by email
 (`InviteByEmail`, `WithdrawInvite`), `Members`, `SetRole`, `Remove`, `MakeOwner`, `Leave`,
-`ReceiveShares`, `Accept`, `Decline`, `RegisterIdentity` and `Refresh` (`SharingState.#sync`'s
+`ReceiveShares`, `Accept`, `Decline`, `RegisterIdentity`, `UpdateProfile` and `Refresh` (`SharingState.#sync`'s
 steps the kernel has, in its order; the first that fails ends it, as in the web). The sources of
 each are in the module's docs. Unlike the account flows they need the open engine: the task
 waits for an `Open` in progress and ends with `failed`/`not_open` when there is none. Each ends
@@ -1156,6 +1156,27 @@ with one `Effect::Sharing(SharingOp::Done { call, result })`.
   (the web's `load()`). `State::members(list)` keeps the last `Members` outcome for the members
   screen; a successful `Invite`, `InviteByEmail`, `WithdrawInvite`, `SetRole`, `Remove`,
   `MakeOwner` or `Leave` drops the list's entry, and the screen asks `Members` again.
+- **Invitations on screen** (m6z6i52m): while `{"screen":"invitations"}` is shown
+  (`screens/invitations.rs`; the shell shows it only with an account) the core sends
+  `ReceiveShares` itself, the first time it's shown and after each sync that reached the server,
+  and keeps the invitations it brought; an accepted or declined one goes at once and the server is
+  asked again. Its rows are `InvitationBanner.svelte`'s (who by their profile's name, the list, to
+  watch or a routine's, a changed key, one that can't be opened), with `askName` while the user's
+  own profile has no name (`NamePrompt.svelte`) and `nameGuess` (`guessName`). Each row carries
+  the sender's `fingerprint` and the list (`spaceId`) as shown; Accept sends both back
+  (`expectedFingerprint`, `spaceId`) and fails with `key_changed` if the share's keys changed
+  since, `share_gone` if it's for another list now. The screen's `ReceiveShares` carry an `ask`
+  generation (given back in the call), which a `Start` for another account moves on: an answer
+  still on its way for the last account is dropped, never shown to the next one.
+- **The user's own profile** is the record of the `profile` space they own among the stored
+  spaces (Settings' `profile`; none, and no `askName`, until that record is here, as the web's
+  `!!profile`). `UpdateProfile { changes }` (`name`, `initials`, `color`, `avatar`; trimmed as
+  the web saves them) writes it with the kernel's `update_profile` in that space; without the
+  space or its key on this device it fails with `no_profile` rather than mint a second key. The
+  web's `updateProfile` is the same kernel function. Making the profile space
+  (`POST /profile/space`) and sending its key to the people the user shares lists with (the
+  web's `Profiles.sync`) aren't in the core yet, so an account only ever used on Android has no
+  profile: no name prompt, and Settings' name stays off.
 - Ids in request paths go through `encode_uri_component`.
 - **Not in yet:** groups, read-only view links, share requests (a server without user
   discovery: `GET /shares` returns them and `get_shares` maps them, but `ReceiveShares` doesn't
