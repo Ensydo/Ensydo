@@ -188,7 +188,7 @@ fn routines_screens_want_the_people_of_chores_taking_turns() {
             .into_iter()
             .collect::<Vec<_>>()
     };
-    assert!(wanted(ScreenKey::Today).is_empty());
+    assert!(wanted(ScreenKey::today()).is_empty());
     assert_eq!(
         wanted(ScreenKey::Routines {
             look: super::routines_page::RoutinesLook::default()

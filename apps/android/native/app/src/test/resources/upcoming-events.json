@@ -1,8 +1,46 @@
 {
   "screen": "upcoming",
   "today": "2026-12-15",
+  "options": {
+    "group": "due",
+    "sort": "due",
+    "dir": "asc",
+    "dirApplies": true,
+    "doneMode": "off",
+    "groupings": [
+      "none",
+      "list",
+      "due",
+      "priority",
+      "tag"
+    ],
+    "sortings": [
+      "manual",
+      "due",
+      "priority",
+      "title",
+      "changed"
+    ],
+    "lines": 2,
+    "lineChoices": [
+      1,
+      2,
+      3,
+      4,
+      0
+    ],
+    "notes": false,
+    "view": {
+      "group": "due",
+      "sort": "due",
+      "dir": "asc"
+    },
+    "changed": [],
+    "columnWidth": 320
+  },
   "pinned": [],
   "groups": [],
+  "parts": [],
   "done": [],
   "events": {
     "days": [

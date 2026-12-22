@@ -110,7 +110,7 @@ fn inbox() -> LocalRecord {
 }
 
 fn today() -> ScreenKey {
-    ScreenKey::Today
+    ScreenKey::today()
 }
 
 /// The tasks Today shows.

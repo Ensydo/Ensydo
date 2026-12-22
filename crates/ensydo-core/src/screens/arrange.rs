@@ -76,6 +76,17 @@ pub enum DoneColumn {
     Hidden,
 }
 
+/// Where Today shows its Overdue group (`ListView['overdue']`); unset: under the routines, above
+/// the day's tasks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OverduePlace {
+    /// Above everything, the routines too.
+    Top,
+    /// After the day's tasks and This Evening.
+    Bottom,
+}
+
 /// A view's grouping and sorting (`arrange.ts` `ViewConfig`; what a list record's `view` keeps).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,6 +126,13 @@ pub struct ViewConfig {
         deserialize_with = "lenient"
     )]
     pub cards: Option<bool>,
+    /// Today only: where its Overdue group goes (under the routines when unset).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub overdue: Option<OverduePlace>,
 }
 
 /// A value of a shape this version doesn't know reads as unset.
@@ -136,6 +154,7 @@ impl ViewConfig {
         lines: None,
         notes: None,
         cards: None,
+        overdue: None,
     };
 
     /// A record's `view` field, `None` when it isn't one (absent, or from a newer app).
@@ -156,6 +175,7 @@ impl ViewConfig {
             lines: pick(o, "lines"),
             notes: pick(o, "notes"),
             cards: pick(o, "cards"),
+            overdue: pick(o, "overdue"),
         })
     }
 }
@@ -424,6 +444,16 @@ impl<'v> Sorter<'v> {
 
     /// Where `a` goes against `b`.
     pub(super) fn cmp(&self, a: &Keys<'_>, b: &Keys<'_>) -> Ordering {
+        self.cmp_tie(a, b, || Ordering::Equal)
+    }
+
+    /// [`Self::cmp`] with ties broken by `tie` before the manual order (`sortTasks`' `tie`).
+    pub(super) fn cmp_tie(
+        &self,
+        a: &Keys<'_>,
+        b: &Keys<'_>,
+        tie: impl FnOnce() -> Ordering,
+    ) -> Ordering {
         let manual = |a: &Keys<'_>, b: &Keys<'_>| {
             a.list
                 .cmp(&b.list)
@@ -454,7 +484,7 @@ impl<'v> Sorter<'v> {
         } else {
             o
         };
-        o.then_with(|| manual(a, b))
+        o.then_with(tie).then_with(|| manual(a, b))
     }
 }
 
@@ -465,6 +495,24 @@ pub fn sort_tasks(view: &ViewData, tasks: &mut [&Obj], sort: Sorting, dir: Dir, 
     let keys: Vec<Keys<'_>> = tasks.iter().map(|t| sorter.keys(t)).collect();
     let mut order: Vec<(&Obj, &Keys<'_>)> = tasks.iter().copied().zip(keys.iter()).collect();
     order.sort_by(|&(_, a), &(_, b)| sorter.cmp(a, b));
+    let sorted: Vec<&Obj> = order.into_iter().map(|(t, _)| t).collect();
+    tasks.copy_from_slice(&sorted);
+}
+
+/// `sortTasks(tasks, sort, dir, lists, null, tie)`: [`sort_tasks`] with ties broken by `tie`
+/// before the manual order.
+pub fn sort_tasks_tie(
+    view: &ViewData,
+    tasks: &mut [&Obj],
+    sort: Sorting,
+    dir: Dir,
+    today: &str,
+    tie: &dyn Fn(&Obj, &Obj) -> Ordering,
+) {
+    let sorter = Sorter::new(view, sort, dir, today);
+    let keys: Vec<Keys<'_>> = tasks.iter().map(|t| sorter.keys(t)).collect();
+    let mut order: Vec<(&Obj, &Keys<'_>)> = tasks.iter().copied().zip(keys.iter()).collect();
+    order.sort_by(|&(ta, a), &(tb, b)| sorter.cmp_tie(a, b, || tie(ta, tb)));
     let sorted: Vec<&Obj> = order.into_iter().map(|(t, _)| t).collect();
     tasks.copy_from_slice(&sorted);
 }
@@ -639,6 +687,7 @@ mod tests {
                 lines: Some(3),
                 notes: Some(true),
                 cards: None,
+                overdue: None,
             })
         );
     }

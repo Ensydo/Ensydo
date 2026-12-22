@@ -137,7 +137,7 @@ fn today_and_upcoming_show_the_events_the_web_shows() {
         let (id, StorageOp::All) = storage_ask(&out) else {
             panic!("{name}: {out:?}")
         };
-        for key in [ScreenKey::Today, ScreenKey::Upcoming, ScreenKey::Alarms] {
+        for key in [ScreenKey::today(), ScreenKey::upcoming(), ScreenKey::Alarms] {
             core.update(Event::Screens(screens::Event::Show { key }));
         }
         let out = core
@@ -170,7 +170,7 @@ fn today_and_upcoming_show_the_events_the_web_shows() {
                 .any(|r| matches!(r.effect, Effect::Calendar(_)) && r.id.is_some()),
             "{name}: {out:?}"
         );
-        let Some(Screen::Today(today)) = core.screen(&ScreenKey::Today) else {
+        let Some(Screen::Today(today)) = core.screen(&ScreenKey::today()) else {
             panic!("{name}")
         };
         let got = serde_json::to_value(&today.events).unwrap();
@@ -178,7 +178,7 @@ fn today_and_upcoming_show_the_events_the_web_shows() {
             assert_eq!(got[part], case["events"][part], "{name}: {part}");
         }
         // Upcoming: the week by day, each day's events seen from it (`ScheduleBlock` with 7 days).
-        let Some(Screen::Upcoming(upcoming)) = core.screen(&ScreenKey::Upcoming) else {
+        let Some(Screen::Upcoming(upcoming)) = core.screen(&ScreenKey::upcoming()) else {
             panic!("{name}")
         };
         let got = serde_json::to_value(&upcoming.events.days).unwrap();
