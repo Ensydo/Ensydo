@@ -23,6 +23,7 @@ import com.ensydo.nativeapp.screens.routines.dayLabel
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.outlinedButtonColors
 
 /** "09:00–09:30", "All day", "until Tuesday" (the web's `eventTime`), from what the core worked out. */
 @Composable
@@ -81,7 +82,7 @@ internal fun EventDetails(e: CalendarEventModel, modifier: Modifier = Modifier) 
         e.location?.let { Txt(it, Type.body, c.foreground, Modifier.testTag("event-location"), maxLines = 4) }
         e.description?.let { Txt(it, Type.body, c.foreground, Modifier.testTag("event-description"), maxLines = Int.MAX_VALUE) }
         e.url?.let { link ->
-            OutlinedButton({ uri.openUri(link) }, Modifier.fillMaxWidth().testTag("event-link")) {
+            OutlinedButton({ uri.openUri(link) }, Modifier.fillMaxWidth().testTag("event-link"), colors = outlinedButtonColors()) {
                 Text(stringResource(R.string.calendar_event_open_link))
             }
         }

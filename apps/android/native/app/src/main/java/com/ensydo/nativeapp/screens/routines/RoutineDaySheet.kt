@@ -23,7 +23,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,12 +53,15 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.User
+import com.ensydo.nativeapp.ui.outlinedButtonColors
 import com.ensydo.nativeapp.ui.tap
+import java.text.DecimalFormatSymbols
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as JTextStyle
@@ -149,7 +151,7 @@ private fun Slip(d: RoutineDayModel, c: EnsydoColors, onLog: () -> Unit, onCance
     Txt(note, Type.body, c.mutedForeground, Modifier.testTag("routine-slip-note"))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onLog, Modifier.fillMaxWidth().testTag("routine-slip-log")) { Text(stringResource(R.string.routine_card_slip_log)) }
-        OutlinedButton(onCancel, Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_cancel)) }
+        OutlinedButton(onCancel, Modifier.fillMaxWidth(), colors = outlinedButtonColors()) { Text(stringResource(R.string.action_cancel)) }
     }
 }
 
@@ -301,15 +303,22 @@ private fun Amount(d: RoutineDayModel, onTap: (Tap) -> Unit) {
     }
 }
 
+/** The amount typed, null when it isn't one: "1,5" where the language writes it so ([comma]), never "1,000" as 1. */
+internal fun amountOf(typed: String, comma: Boolean): Double? =
+    typed.trim().let { if (comma) it.replace(',', '.') else it }.toDoubleOrNull()
+
 /** "Amount [  20 ] pages": what's typed goes in on Done or leaving the field. */
 @Composable
 private fun AmountField(d: RoutineDayModel, onTap: (Tap) -> Unit) {
     val c = LocalColors.current
+    val locale = LocalConfiguration.current.locales[0]
+    val comma = remember(locale) { DecimalFormatSymbols.getInstance(locale).decimalSeparator == ',' }
+    fun shown(n: Double) = num(n).let { if (comma) it.replace('.', ',') else it }
     // What's typed; back to the day's amount whenever that changes.
-    var typed by remember(d.amount) { mutableStateOf(num(d.amount)) }
+    var typed by remember(d.amount) { mutableStateOf(shown(d.amount)) }
     val apply = {
-        val n = typed.trim().toDoubleOrNull()
-        if (n != null && n.isFinite() && n != d.amount) onTap(Taps.set(n)) else typed = num(d.amount)
+        val n = amountOf(typed, comma)
+        if (n != null && n.isFinite() && n != d.amount) onTap(Taps.set(n)) else typed = shown(d.amount)
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Txt(stringResource(R.string.routine_card_amount), Type.xs, c.mutedForeground)
@@ -328,7 +337,7 @@ private fun AmountField(d: RoutineDayModel, onTap: (Tap) -> Unit) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { apply() }),
         )
-        Txt(unitWord(d.unit, typed.toDoubleOrNull() ?: 0.0), Type.xs, c.mutedForeground)
+        Txt(unitWord(d.unit, amountOf(typed, comma) ?: 0.0), Type.xs, c.mutedForeground)
     }
 }
 
