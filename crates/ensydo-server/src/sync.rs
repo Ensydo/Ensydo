@@ -27,6 +27,8 @@ pub mod limits {
     pub const RECORDS: u64 = 250_000;
     /// What those records' ciphertexts may add up to.
     pub const RECORD_BYTES: u64 = 1024 * MB;
+    /// Markers of deleted records those lists may keep; past it new records wait on the device.
+    pub const MARKERS: u64 = 1_000_000;
     /// Lists an account may own.
     pub const LISTS: u64 = 1000;
     /// Records an account may push per [`WRITE_WINDOW`].
@@ -897,13 +899,16 @@ async fn pull_page(
 }
 
 /// quotas.ts `RecordQuota`: the record quota, checked on push. An account's usage is the sum of
-/// its owned spaces' counters (`space_usage`, migration 065: kept by a trigger in the writing
+/// its owned spaces' counters (`space_usage`, migrations 065 and 066: kept by a trigger in the writing
 /// transaction, recounted now and then by `jobs::reconcile_usage`), never a scan of its records.
 /// A measurement is still kept in memory and pushes are added to it, so a push of many records
-/// reads it once; it's read again after a while and on every push once near the limit.
+/// reads it once; it's read again after a while and on every push once near the limit. The markers
+/// deleted records leave have a limit of their own, which only new records stop at: deleting and
+/// editing always go. They're only measured, so a purge shows at the next reading.
 pub struct RecordQuota {
     records: u64,
     bytes: u64,
+    markers: u64,
     usage: Mutex<BTreeMap<Uuid, Usage>>,
 }
 
@@ -911,6 +916,7 @@ pub struct RecordQuota {
 struct Usage {
     records: i64,
     bytes: i64,
+    markers: i64,
     at: Instant,
 }
 
@@ -943,17 +949,18 @@ fn limit_f64(n: u64) -> f64 {
 
 impl Default for RecordQuota {
     fn default() -> Self {
-        Self::new(limits::RECORDS, limits::RECORD_BYTES)
+        Self::new(limits::RECORDS, limits::RECORD_BYTES, limits::MARKERS)
     }
 }
 
 impl RecordQuota {
-    /// A quota of `records` and `bytes` per owner.
+    /// A quota of `records`, their `bytes` and deleted ones' `markers` per owner.
     #[must_use]
-    pub fn new(records: u64, bytes: u64) -> Self {
+    pub fn new(records: u64, bytes: u64, markers: u64) -> Self {
         Self {
             records,
             bytes,
+            markers,
             usage: Mutex::new(BTreeMap::new()),
         }
     }
@@ -974,6 +981,7 @@ impl RecordQuota {
             return Ok(true);
         }
         let (max_records, max_bytes) = (limit_f64(self.records), limit_f64(self.bytes));
+        let max_markers = limit_f64(self.markers);
         let now = Instant::now();
         let known = self
             .usage
@@ -984,6 +992,7 @@ impl RecordQuota {
         let stale = known.is_none_or(|u| {
             as_f64(u.records + add.records) > max_records * NEAR
                 || as_f64(u.bytes + add.bytes) > max_bytes * NEAR
+                || as_f64(u.markers) > max_markers * NEAR
                 || now.duration_since(u.at) > FRESH
         });
         let mut u = match known {
@@ -992,7 +1001,8 @@ impl RecordQuota {
                 let row = db
                     .query_one(
                         "select coalesce(sum(u.records), 0)::bigint as records,
-                           coalesce(sum(u.bytes), 0)::bigint as bytes
+                           coalesce(sum(u.bytes), 0)::bigint as bytes,
+                           coalesce(sum(u.markers), 0)::bigint as markers
                          from space_members m join space_usage u on u.space_id = m.space_id
                          where m.user_id = $1 and m.role = 'owner'",
                         &[&owner],
@@ -1001,12 +1011,14 @@ impl RecordQuota {
                 Usage {
                     records: row.try_get::<_, i64>("records")? + unwritten.records,
                     bytes: row.try_get::<_, i64>("bytes")? + unwritten.bytes,
+                    markers: row.try_get("markers")?,
                     at: now,
                 }
             }
         };
         let headroom = if add.records > 0 { 1.0 } else { EDIT_HEADROOM };
-        let refused = (add.records > 0 && as_f64(u.records + add.records) > max_records)
+        let refused = (add.records > 0
+            && (as_f64(u.records + add.records) > max_records || as_f64(u.markers) >= max_markers))
             || (add.bytes > 0 && as_f64(u.bytes + add.bytes) > max_bytes * headroom);
         if !refused {
             u.records += add.records;

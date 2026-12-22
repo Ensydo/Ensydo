@@ -143,6 +143,14 @@ impl Db {
         row.map_or((0, 0), |r| (r.get(0), r.get(1)))
     }
 
+    async fn markers(&self, space: Uuid) -> i64 {
+        self.int(
+            "select coalesce(sum(markers), 0)::bigint from space_usage where space_id = $1",
+            &[&space],
+        )
+        .await
+    }
+
     async fn finish(self) {
         self.pool.close();
         admin_exec(
@@ -380,9 +388,23 @@ async fn counters_follow_every_write_and_the_reconcile_repairs_drift() {
     )
     .await;
     assert_eq!(db.usage(s).await, (1, 120));
+    assert_eq!(db.markers(s).await, 1);
+    // The marker written again (an old backup), and gone once more.
+    db.exec(
+        "update records set ciphertext = $3, key_id = 'k' where space_id = $1 and id = $2",
+        &[&s, &r2, &vec![0_u8; 5]],
+    )
+    .await;
+    assert_eq!((db.usage(s).await, db.markers(s).await), ((2, 125), 0));
+    db.exec(
+        "update records set ciphertext = null, key_id = null where space_id = $1 and id = $2",
+        &[&s, &r2],
+    )
+    .await;
+    assert_eq!(db.markers(s).await, 1);
     db.exec("delete from records where space_id = $1", &[&s])
         .await;
-    assert_eq!(db.usage(s).await, (0, 0));
+    assert_eq!((db.usage(s).await, db.markers(s).await), ((0, 0), 0));
     // A space deleted with its records: its counter goes along.
     db.record(s, r1, 3, 10, None).await;
     db.exec("delete from spaces where id = $1", &[&s]).await;
@@ -407,9 +429,23 @@ async fn counters_follow_every_write_and_the_reconcile_repairs_drift() {
     .await;
     db.exec("delete from space_usage where space_id = $1", &[&u])
         .await;
-    assert_eq!(jobs::reconcile_usage(&db.pool).await.unwrap(), 2);
+    // One whose only drift is its markers.
+    let v = db.space("list", owner, 0).await;
+    db.exec(
+        "insert into records (space_id, id, seq) values ($1, $2, 1)",
+        &[&v, &new_id()],
+    )
+    .await;
+    assert_eq!((db.usage(v).await, db.markers(v).await), ((0, 0), 1));
+    db.exec(
+        "update space_usage set markers = 7 where space_id = $1",
+        &[&v],
+    )
+    .await;
+    assert_eq!(jobs::reconcile_usage(&db.pool).await.unwrap(), 3);
     assert_eq!(db.usage(t).await, (1, 30));
     assert_eq!(db.usage(u).await, (1, 5));
+    assert_eq!(db.markers(v).await, 1);
     assert_eq!(jobs::reconcile_usage(&db.pool).await.unwrap(), 0);
     db.finish().await;
 }
@@ -444,11 +480,55 @@ async fn the_record_quota_reads_the_owners_counters() {
     let conn = db.pool.get().await.unwrap();
     // Room for 3: 2 owned, so one more fits and the next in the same push (the first not
     // written yet) doesn't.
-    let quota = RecordQuota::new(3, 1_000_000);
+    let quota = RecordQuota::new(3, 1_000_000, 1_000);
     assert!(quota.allows(&**conn, owner, one, none).await.unwrap());
     assert!(!quota.allows(&**conn, owner, one, one).await.unwrap());
     // The other one owns 5: over a quota of 3 already.
     assert!(!quota.allows(&**conn, other, one, none).await.unwrap());
+    drop(conn);
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn new_records_wait_once_the_owner_keeps_too_many_markers() {
+    let Some(db) = Db::new().await else { return };
+    let owner = db.user("markers@example.com").await;
+    let mine = db.space("personal", owner, 0).await;
+    let list = db.space("list", owner, 0).await;
+    for space in [mine, list] {
+        db.exec(
+            "insert into records (space_id, id, seq) values ($1, $2, 1)",
+            &[&space, &new_id()],
+        )
+        .await;
+    }
+    let one = Growth {
+        records: 1,
+        bytes: 10,
+    };
+    let edit = Growth {
+        records: 0,
+        bytes: 10,
+    };
+    let none = Growth::default();
+    let conn = db.pool.get().await.unwrap();
+    // Two markers over both spaces: at a limit of 2 nothing new, but edits go.
+    let quota = RecordQuota::new(1_000, 1_000_000, 2);
+    assert!(!quota.allows(&**conn, owner, one, none).await.unwrap());
+    assert!(quota.allows(&**conn, owner, edit, none).await.unwrap());
+    // Below it new ones go too.
+    let quota = RecordQuota::new(1_000, 1_000_000, 3);
+    assert!(quota.allows(&**conn, owner, one, none).await.unwrap());
+    // Read again when near: a marker more counts at the next push, and a deleted list's go.
+    db.exec(
+        "insert into records (space_id, id, seq) values ($1, $2, 2)",
+        &[&list, &new_id()],
+    )
+    .await;
+    let quota = RecordQuota::new(1_000, 1_000_000, 3);
+    assert!(!quota.allows(&**conn, owner, one, none).await.unwrap());
+    db.exec("delete from spaces where id = $1", &[&list]).await;
+    assert!(quota.allows(&**conn, owner, one, none).await.unwrap());
     drop(conn);
     db.finish().await;
 }
