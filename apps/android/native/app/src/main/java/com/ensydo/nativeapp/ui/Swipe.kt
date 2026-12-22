@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import androidx.compose.runtime.Stable
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.AnimationSpec
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -147,7 +152,51 @@ class RowDrag(
     val end: (Boolean) -> Unit,
     /** Moves a row one place up (true) or down, for TalkBack, which can't drag; null: it has nowhere to go. */
     val step: (String, Boolean) -> (() -> Unit)? = { _, _ -> null },
+    /** Takes the row from the finger to its place once it's let go; null: it's there at once. */
+    val glide: RowGlide? = null,
+    /** After [end]: how far the row then stands from its place in the list (in the gap made for it); null: it has left the page. */
+    val rest: () -> Float? = { null },
 )
+
+/** A let-go row's way from the finger to where it stands ([RowDrag.glide]), drawn still lifted and sinking. */
+@Stable
+class RowGlide(private val scope: CoroutineScope, private val spec: () -> AnimationSpec<Float>) {
+    /** The task on its way. */
+    var id by mutableStateOf<String?>(null)
+        private set
+
+    /** How much of the way is left, from 1 to 0. */
+    var left by mutableFloatStateOf(0f)
+        private set
+    private var from by mutableFloatStateOf(0f)
+    private var job: Job? = null
+
+    /** How far the row is from where it's going. */
+    val y: Float get() = from * left
+
+    fun start(task: String, distance: Float) {
+        job?.cancel()
+        id = task
+        from = distance
+        left = 1f
+        job = scope.launch {
+            animate(1f, 0f, animationSpec = spec()) { v, _ -> left = v }
+            id = null
+        }
+    }
+
+    fun stop() {
+        job?.cancel()
+        id = null
+    }
+}
+
+@Composable
+fun rememberRowGlide(): RowGlide {
+    val scope = rememberCoroutineScope()
+    val motion = rememberUpdatedState(LocalMotion.current)
+    return remember { RowGlide(scope) { motion.value.tween(EnsydoTokens.duration.move, easing = Ease.Out) } }
+}
 
 val LocalRowDrag = compositionLocalOf<RowDrag?> { null }
 
@@ -253,6 +302,8 @@ fun SwipeRow(
     // Lifted for a drag: where the row's layout is in the root and where the finger is; the row is
     // drawn under the finger (read in the layer only, so a move recomposes nothing).
     var lifted by remember { mutableStateOf(false) }
+    // Or let go and on its way to its place ([RowGlide]): it still looks lifted.
+    val up by remember(task.id) { derivedStateOf { lifted || drag.value?.glide?.id == task.id } }
     var top by remember { mutableFloatStateOf(0f) }
     var left by remember { mutableFloatStateOf(0f) }
     var finger by remember { mutableFloatStateOf(0f) }
@@ -274,7 +325,7 @@ fun SwipeRow(
     val item = LocalRowGround.current
     val ground = item?.let {
         val round = animateFloatAsState(
-            if (lifted || selected) 1f else if (moved) Edge.Open.outer else 0f,
+            if (up || selected) 1f else if (moved) Edge.Open.outer else 0f,
             motion.tween(EnsydoTokens.duration.move, easing = Ease.Out),
             label = "groundRound",
         )
@@ -283,11 +334,17 @@ fun SwipeRow(
 
     Box(
         modifier
-            .zIndex(if (lifted) 1f else 0f)
+            .zIndex(if (up) 1f else 0f)
             .fillMaxWidth()
             .then(if (item != null) Modifier.padding(bottom = item.look.gap) else Modifier)
             .onGloballyPositioned { it.positionInRoot().let { p -> top = p.y; left = p.x } }
             .pointerInput(ui, inset, item != null) {
+                // Lets the lifted row go: from under the finger to where the page puts it.
+                fun letGo(of: RowDrag, dropped: Boolean) {
+                    val at = finger - grip - top
+                    of.end(dropped)
+                    of.rest()?.let { rest -> of.glide?.start(task.id, at - rest) }
+                }
                 val maxTrigger = 110.dp.toPx()
                 val slop = 10.dp.toPx()
                 val checkZone = (inset + CHECK_ZONE + if (item != null) GROUP_MARGIN + GROUP_PAD - 8.dp else 0.dp).toPx()
@@ -330,6 +387,7 @@ fun SwipeRow(
                                 lifting = takes
                                 grip = down.position.y
                                 finger = top + grip
+                                takes.glide?.stop()
                                 lifted = true
                                 takes.start(task.id)
                                 takes.move(Offset(left + down.position.x, finger))
@@ -353,7 +411,7 @@ fun SwipeRow(
                                 onto.move(Offset(left + change.position.x, finger))
                                 if (!change.pressed) {
                                     lifting = null
-                                    onto.end(dragged && !cancelled)
+                                    letGo(onto, dragged && !cancelled)
                                     // Let go still: the hold's selection.
                                     if (!dragged && !cancelled) hold.value?.invoke(task.id)
                                     break
@@ -396,7 +454,7 @@ fun SwipeRow(
                         }
                     } } finally {
                         // Cancelled while lifted: nothing dropped.
-                        lifting?.end(false)
+                        lifting?.let { letGo(it, false) }
                         pin?.release()
                         lifted = false
                     }
@@ -438,8 +496,9 @@ fun SwipeRow(
                 .graphicsLayer {
                     translationX = offset()
                     // Lifted: under the finger, a little larger, on the raised surface's colour.
-                    translationY = if (lifted) finger - grip - top else 0f
-                    val lift = if (lifted) LIFT_SCALE else 1f
+                    val glide = drag.value?.glide
+                    translationY = if (lifted) finger - grip - top else if (up && glide != null) glide.y else 0f
+                    val lift = if (lifted) LIFT_SCALE else if (up && glide != null) 1f + (LIFT_SCALE - 1f) * glide.left else 1f
                     scaleX = lift
                     scaleY = lift
                 }
@@ -448,15 +507,15 @@ fun SwipeRow(
                         // Always on its ground: the group's colour, stronger when selected or lifted.
                         // (On an unbroken surface a selected row lies on it, so the surface isn't cut round its corners.)
                         Modifier
-                            .then(if (item.look.line && selected && !lifted && !moved) Modifier.groundFill(item, item.tint.fill) else Modifier)
-                            .groundFill(ground, if (lifted || selected) ground.tint.strong else ground.tint.fill, shadow = if (lifted) c.shadowFloat else null)
-                            .groundLine(ground, inset) { lifted || selected || moved }
-                    } else if (moved || selected || lifted) {
+                            .then(if (item.look.line && selected && !up && !moved) Modifier.groundFill(item, item.tint.fill) else Modifier)
+                            .groundFill(ground, if (up || selected) ground.tint.strong else ground.tint.fill, shadow = if (up) c.shadowFloat else null)
+                            .groundLine(ground, inset) { up || selected || moved }
+                    } else if (moved || selected || up) {
                         // The page's colour under the moved row (the highlight's when selected), rounded like its highlight.
                         Modifier.drawBehind {
                             val side = 8.dp.toPx()
                             drawRoundRect(
-                                if (lifted) c.popover else if (selected) c.accent else c.background,
+                                if (up) c.popover else if (selected) c.accent else c.background,
                                 topLeft = Offset(side, 0f),
                                 size = Size(size.width - 2 * side, size.height),
                                 cornerRadius = CornerRadius(EnsydoTokens.radius.row.toPx()),
@@ -467,7 +526,7 @@ fun SwipeRow(
                     },
                 ),
         ) { CompositionLocalProvider(
-            LocalColors provides if (ground != null && (lifted || selected)) ground.tint.strongColors else c,
+            LocalColors provides if (ground != null && (up || selected)) ground.tint.strongColors else c,
             LocalRowShift provides offset,
             LocalRowGround provides ground,
             LocalRowActions provides actions,

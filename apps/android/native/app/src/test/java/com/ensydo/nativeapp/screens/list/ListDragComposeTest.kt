@@ -97,7 +97,10 @@ class ListDragComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         fun top(tag: String) = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top.value
         rule.mainClock.autoAdvance = false
+        // The row itself goes from the finger to its new place and never back to its old one.
+        val path = mutableListOf(top("task-n1"))
         rule.onNodeWithTag("task-n1").performTouchInput { up() }
+        path += top("task-n1")
         val (id, slot) = drops.single()
         val was = listOf("section-sec:s1", "task-a1", "task-a2").associateWith { top(it) }
         repeat(40) { frame ->
@@ -115,7 +118,17 @@ class ListDragComposeTest : NotesComposeTest() {
             }
             rule.mainClock.advanceTimeByFrame()
             for ((tag, y) in was) assertEquals("$tag in frame $frame", y, top(tag), 1f)
+            path += top("task-n1")
         }
+        val end = path.last()
+        path.zipWithNext().forEachIndexed { frame, (a, b) ->
+            assertTrue("nearer its place in frame $frame: $path", kotlin.math.abs(b - end) <= kotlin.math.abs(a - end) + 1f)
+        }
+        // (Its old place is on the other side of the gap from the finger.)
+        val between = minOf(path.first(), end) - 1f..maxOf(path.first(), end) + 1f
+        path.forEachIndexed { frame, y -> assertTrue("on its way in frame $frame: $path", y in between) }
+        // It glides there, rather than being there at once.
+        assertTrue("$path", kotlin.math.abs(path[1] - end) > 2f)
     }
 
     /**

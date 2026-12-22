@@ -76,7 +76,10 @@ class UpcomingDragTest : NotesComposeTest() {
         assertEquals(under.value, top("task-c").value, 1f)
 
         rule.mainClock.autoAdvance = false
+        // The row goes from the finger to its new place, never back to its old day.
+        val path = mutableListOf(top("task-a").value)
         rule.onNodeWithTag("task-a").performTouchInput { up() }
+        path += top("task-a").value
         assertEquals(listOf("a" to """{"on":"2026-12-18"}"""), drops)
         val was = listOf("section-day:2026-12-18", "task-c", "section-day:2026-12-19").associateWith { top(it).value }
         repeat(40) { frame ->
@@ -84,7 +87,12 @@ class UpcomingDragTest : NotesComposeTest() {
             if (frame == 4) shown = model(day("2026-12-17", 1, "b"), day("2026-12-18", 2, "a", "c"), day("2026-12-19", 3, "d"))
             rule.mainClock.advanceTimeByFrame()
             for ((tag, y) in was) assertEquals("$tag in frame $frame", y, top(tag).value, 1f)
+            path += top("task-a").value
         }
+        val end = path.last()
+        path.zipWithNext().forEach { (a, b) -> assertTrue("$path", kotlin.math.abs(b - end) <= kotlin.math.abs(a - end) + 1f) }
+        val between = minOf(path.first(), end) - 1f..maxOf(path.first(), end) + 1f
+        assertTrue("$path", path.all { it in between })
     }
 
     // As on the web, let go over its own day it stays there.
@@ -105,13 +113,16 @@ class UpcomingDragTest : NotesComposeTest() {
     @Test
     fun aDropWithNoAnswerGoesBack() {
         show()
+        val own = top("task-a")
         val heading = top("section-day:2026-12-18")
         drag("task-a", (heading - top("task-a")).value + 50f)
         rule.onNodeWithTag("task-a").performTouchInput { up() }
         rule.waitForIdle()
         assertTrue("it waits for the answer", top("section-day:2026-12-18") < heading - 20.dp)
+        assertTrue("so does the row, in the gap under the day", top("task-a") > top("section-day:2026-12-18"))
         rule.mainClock.advanceTimeBy(2000)
         rule.waitForIdle()
         assertEquals(heading.value, top("section-day:2026-12-18").value, 1f)
+        assertEquals(own.value, top("task-a").value, 1f)
     }
 }
