@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import com.ensydo.nativeapp.screens.list.ListLook
+import com.ensydo.nativeapp.screens.smart.lookKey
 import org.json.JSONObject
 
 /**
@@ -24,14 +26,22 @@ sealed interface Route {
         override val tag = "route-inbox"
     }
 
+    /** Today; [coreKey] without a look, [keyOf] with this device's (screens/smart `SmartLookStore`). */
     data object Today : Top {
         override val coreKey = """{"screen":"today"}"""
         override val tag = "route-today"
+
+        /** The core's key for Today shown as [look] (`ScreenKey::Today`; the look omitted while empty). */
+        fun keyOf(look: ListLook): String = lookKey(JSONObject().put("screen", "today"), look)
     }
 
+    /** Upcoming; [coreKey] without a look, [keyOf] with this device's. */
     data object Upcoming : Top {
         override val coreKey = """{"screen":"upcoming"}"""
         override val tag = "route-upcoming"
+
+        /** The core's key for Upcoming shown as [look] (`ScreenKey::Upcoming`; the look omitted while empty). */
+        fun keyOf(look: ListLook): String = lookKey(JSONObject().put("screen", "upcoming"), look)
     }
 
     data object Routines : Top {
@@ -151,6 +161,9 @@ sealed interface Route {
     data class View(val kind: ViewKind) : Top {
         override val coreKey get() = """{"screen":"view","view":{"kind":"${kind.key}"}}"""
         override val tag get() = "route-${kind.key}"
+
+        /** The core's key for the view shown as [look] (the look omitted while empty). */
+        fun keyOf(look: ListLook): String = lookKey(JSONObject().put("screen", "view").put("view", JSONObject().put("kind", kind.key)), look)
     }
 
     /**

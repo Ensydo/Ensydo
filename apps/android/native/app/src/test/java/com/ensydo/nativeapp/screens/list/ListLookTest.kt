@@ -112,4 +112,15 @@ class ListLookTest {
         assertFalse(look.has("view"))
         assertEquals(ListLook(defaultView = defaults), ListLook.fromJson(look))
     }
+
+    // @feature:views.options
+    @Test
+    fun todaysOverduePlaceRoundTripsAndIsLeftOutWhileUnset() {
+        val bottom = ViewConfig("list", "due", "asc", overdue = "bottom")
+        assertEquals(bottom, ViewConfig.fromJson(JSONObject(bottom.toJson().toString())))
+        assertEquals("top", ViewConfig.fromJson(JSONObject("""{"group":"list","sort":"due","dir":"asc","overdue":"top"}"""))!!.overdue)
+        // Unset (under the routines) isn't written; a place the core doesn't know reads as unset.
+        assertFalse(ViewConfig("list", "due", "asc").toJson().has("overdue"))
+        assertNull(ViewConfig.fromJson(JSONObject("""{"group":"list","sort":"due","dir":"asc","overdue":"middle"}"""))!!.overdue)
+    }
 }

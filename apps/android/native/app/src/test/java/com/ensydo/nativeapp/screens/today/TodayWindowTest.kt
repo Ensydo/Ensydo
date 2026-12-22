@@ -71,12 +71,42 @@ class TodayWindowTest {
             ),
             count = 15,
         )
-        val heads = todayHeadings(model, routinesFolded = false, now = 0)
+        val layout = todayLayout(model, routinesFolded = false, now = 0)
         // The page's head is item 0; overdue's heading 1, its rows 2..4; the list's heading 5, its rows 6..15.
-        assertEquals(mapOf("overdue" to 1, "list:l" to 5), heads)
-        assertEquals(1..2, coreRange(model, heads, 0, 3))
-        assertEquals(3..7, coreRange(model, heads, 4, 8))
-        assertNull(coreRange(model, heads, 0, 1))
+        assertEquals(mapOf("overdue" to 1, "list:l" to 5), layout.heads)
+        assertEquals(1..2, coreRange(model, layout, 0, 3))
+        assertEquals(3..7, coreRange(model, layout, 4, 8))
+        assertNull(coreRange(model, layout, 0, 1))
+    }
+
+    /**
+     * Grouped by none (no heading), with the Completed chip and Overdue on top of the routines
+     * (View options, 4jaNp1Lu): the rows still map to the core's items.
+     */
+    @Test
+    fun aHeadlessGroupAndTheChipKeepTheRowsOnTheirItems() {
+        fun rows(n: Int) = TodayRows(n, 0, emptyList())
+        val model = TodayModel(
+            "2026-12-15",
+            listOf(
+                TodayGroup("overdue", TodaySection.Overdue, null, rows(2), at = 1),
+                TodayGroup("all", TodaySection.Group, null, rows(4), at = 3),
+            ),
+            routines = com.ensydo.nativeapp.screens.routines.sampleTodayRoutines,
+            count = 7,
+            options = com.ensydo.nativeapp.screens.list.ListOptions(
+                "none", "due", "asc", com.ensydo.nativeapp.screens.list.DoneMode.Off, emptyList(), emptyList(),
+                view = com.ensydo.nativeapp.screens.list.ViewConfig("none", "due", "asc", overdue = "top"),
+            ),
+            doneCount = 2,
+        )
+        val n = model.routines.size
+        val layout = todayLayout(model, routinesFolded = false, now = 0)
+        // Header 0, chip 1, overdue's heading 2 and rows 3..4 above the routines (5..5+n), then the group's rows, headless.
+        assertEquals(mapOf("overdue" to 2, "routines" to 5), layout.heads)
+        assertEquals(mapOf("overdue" to 3, "all" to 6 + n), layout.rowsAt)
+        assertEquals(listOf("overdue", "routines"), layout.order)
+        assertEquals(1..4, coreRange(model, layout, 0, 6 + n + 1))
     }
 
     @Test

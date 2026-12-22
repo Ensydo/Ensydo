@@ -184,4 +184,65 @@ class UpcomingModelTest {
         assertEquals("none", drag.drops["noDate"])
         assertNull(drag.drops["pinned"])
     }
+
+    /** Upcoming's View options as the core writes them (a view's `ListOptions`). */
+    private fun options(group: String, done: String = "off") =
+        """{"group":"$group","sort":"due","dir":"asc","dirApplies":true,"doneMode":"$done","groupings":["none","list","due","priority","tag"],""" +
+            """"sortings":["manual","due","priority","title","changed"],"view":{"group":"$group","sort":"due","dir":"asc"},"changed":[]}"""
+
+    /** Grouped otherwise than by date (View options, 4jaNp1Lu): the core's `parts`, a view's groups. */
+    // @feature:views.sort-group
+    @Test
+    fun readsTheGroupsOfAnotherGrouping() {
+        val json = JSONObject(
+            """{"screen":"upcoming","today":"2026-12-16","options":${options("list")},"pinned":[${row("p")}],"groups":[],"empty":[],"parts":[""" +
+                """{"key":{"kind":"list","id":"w"},"listName":"Work","rows":[${row("a")},${row("b")}]},""" +
+                """{"key":{"kind":"list","id":"h"},"listName":"Home","rows":[${row("c")}]}],"done":[${row("d", true)}]}""",
+        )
+        val model = UpcomingModel.parse(json)
+        assertEquals("list", model.options.group)
+        assertEquals(listOf("pinned", "list:w", "list:h"), model.parts.map { it.key })
+        assertEquals("Work", (model.parts[1].head as PartHead.Group).listName)
+        assertEquals(2, model.parts[1].open)
+        // Completed, the chip off: counted, not shown; no day takes a drop.
+        assertEquals(1, model.doneCount)
+        assertTrue(model.doneChip)
+        assertTrue(model.drops.isEmpty())
+        // Grouping none: one group without a heading.
+        val none = UpcomingModel.parse(
+            JSONObject("""{"today":"2026-12-16","options":${options("none")},"groups":[],"parts":[{"key":{"kind":"all"},"listName":null,"rows":[${row("a")}]}],"done":[]}"""),
+        )
+        assertEquals(listOf("all"), none.parts.map { it.key })
+        assertNull(none.parts.single().head)
+        assertFalse(none.doneChip)
+    }
+
+    /** The Completed chip's section: the completed tasks under Completed at the end, whole and by windows. */
+    // @feature:views.completed-toggle
+    @Test
+    fun completedTasksInTheirSectionAtTheEnd() {
+        val whole = UpcomingModel.parse(
+            JSONObject(
+                """{"today":"2026-12-16","options":${options("due", "section")},"pinned":[],"groups":[""" +
+                    """{"kind":"day","date":"2026-12-17","days":1,"rows":[${row("a")}]}],"done":[${row("d", true)}]}""",
+            ),
+        )
+        assertEquals(listOf("day:2026-12-17", "done"), whole.parts.map { it.key })
+        assertEquals(PartHead.Completed, whole.parts.last().head)
+        assertFalse(whole.empty)
+
+        val items = """[{"group":{"key":{"kind":"priority","priority":3},"listName":null}},{"task":${row("a")}},{"done":{"count":1}},{"task":${row("d", true)}}]"""
+        val windowed = UpcomingModel.parse(
+            JSONObject(
+                """{"screen":"upcoming","today":"2026-12-16","options":${options("priority", "section")},"count":4,"doneCount":1,"from":0,"parts":[""" +
+                    """{"head":{"group":{"key":{"kind":"priority","priority":3},"listName":null}},"at":1,"rows":1,"open":1},""" +
+                    """{"head":{"done":{"count":1}},"at":3,"rows":1,"open":0}],"items":$items}""",
+            ),
+        )
+        assertEquals(listOf("priority:3", "done"), windowed.parts.map { it.key })
+        assertEquals(PartHead.Group("priority", null, 0, 3, null, null), windowed.parts[0].head)
+        assertEquals(PartHead.Completed, windowed.parts[1].head)
+        assertEquals(1, windowed.parts[1].open)
+        assertEquals("Task d", windowed.parts[1].rows.single().task.title)
+    }
 }

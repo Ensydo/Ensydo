@@ -2,11 +2,15 @@ package com.ensydo.nativeapp.screens.view
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.smart.KeptLook
+import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
+import com.ensydo.nativeapp.screens.smart.SmartView
 
 /** The view routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.viewRoutes() {
@@ -14,13 +18,17 @@ fun RouteScope.viewRoutes() {
     // @feature:views.someday
     on<Route.View> { route ->
         ViewPageScreen(
-            vm = viewModel { ViewPageViewModel(vm.screens, route.coreKey) },
+            // Its look (View options, the Completed chip) is kept on this device (4jaNp1Lu).
+            vm = LocalContext.current.let { context ->
+                viewModel { ViewPageViewModel(vm.screens, route::keyOf, KeptLook(PrefsSmartLookStore(context), SmartView.of(route.kind))) }
+            },
             head = viewHead(route.kind),
             empty = viewEmpty(route.kind),
             tag = route.tag,
             ui = ui,
             onOpenTask = onOpenTask,
             onCheck = onCheck,
+            smart = true,
         )
     }
     // A saved filter's page, with its description under its title (GiCPzQ4c).

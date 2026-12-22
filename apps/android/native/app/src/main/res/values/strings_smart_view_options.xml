@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Smart views' View options (Today, Upcoming, Anytime, Someday): the web's messages of the same name. -->
+<resources>
+    <string name="group_list">List</string>
+    <string name="group_changed">Last changed</string>
+    <string name="view_overdue">Overdue</string>
+    <string name="view_overdue_top">Top, above routines</string>
+    <string name="view_overdue_default">After routines</string>
+    <string name="view_overdue_bottom">Bottom</string>
+</resources>

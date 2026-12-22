@@ -172,6 +172,33 @@ internal fun FilterBar(
     }
 }
 
+/**
+ * A smart view's filter bar (Today, Upcoming, Anytime, Someday; `TagFilterBar.svelte` there): the
+ * Completed chip alone, [count] completed tasks, round off, inline, section ([onCycleDone]). The
+ * page shows it while there are completed tasks or it's on (the models' `doneChip`).
+ */
+// @feature:views.completed-toggle
+@Composable
+internal fun DoneChipBar(count: Int, mode: DoneMode, onCycleDone: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .testTag("filter-bar"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Chip(
+            stringResource(R.string.view_completed),
+            mode != DoneMode.Off,
+            "filter-completed",
+            onCycleDone,
+            count = count,
+            icon = { ChipIcon(if (mode == DoneMode.Section) LucidePaths.ArrowDownToLine else LucidePaths.CircleCheck, mode != DoneMode.Off) },
+        )
+    }
+}
+
 /** "work +2": the first chosen option and how many more. */
 private fun more(label: String, more: Int) = if (more > 0) "$label +$more" else label
 

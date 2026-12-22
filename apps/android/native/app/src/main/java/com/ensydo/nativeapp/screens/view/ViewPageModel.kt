@@ -48,6 +48,9 @@ data class ViewPageModel(
     /** No open task to show (a Completed section alone doesn't count). */
     val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() }
 
+    /** The Completed chip shows: offered, and there are completed tasks or it's on. */
+    val doneChip: Boolean get() = offersDone && (doneCount > 0 || options.doneMode != DoneMode.Off)
+
     companion object {
         fun parse(json: JSONObject): ViewPageModel {
             val view = json.getJSONObject("view")
@@ -67,7 +70,7 @@ data class ViewPageModel(
                     val g = groups.getJSONObject(i)
                     val key = g.getJSONObject("key")
                     val rows = rows(g.optJSONArray("rows"), linked)
-                    add(ListPart(keyOf(key), head(key, g), rows, rows.count { !it.task.done }))
+                    add(ListPart(groupKeyOf(key), groupHeadOf(key, g), rows, rows.count { !it.task.done }))
                 }
                 // The Completed section, as the core's windows have it: only while the chip puts it there.
                 if (options.doneMode == DoneMode.Section) {
@@ -108,7 +111,7 @@ data class ViewPageModel(
                 when {
                     group != null -> {
                         val key = group.getJSONObject("key")
-                        ListPart(keyOf(key), head(key, group), rows, p.getInt("open"), at)
+                        ListPart(groupKeyOf(key), groupHeadOf(key, group), rows, p.getInt("open"), at)
                     }
                     // The Completed heading counts what it holds, as a list's does.
                     done != null -> ListPart(DONE, PartHead.Completed, rows, done.optInt("count"), at)
@@ -120,27 +123,27 @@ data class ViewPageModel(
 
         private const val DONE = "done"
 
-        /** A group's heading from the core's `GroupKey` (none for `all`); a list's names its list. */
-        private fun head(key: JSONObject, group: JSONObject): PartHead? {
-            val h = ListModel.groupHead(key)
-            val listName = if (group.isNull("listName")) null else group.optString("listName")
-            return if (h is PartHead.Group && h.kind == "list") h.copy(listName = listName.orEmpty()) else h
-        }
-
-        /** A group's stable key: its kind, and what tells it from the others of its kind. */
-        private fun keyOf(key: JSONObject): String {
-            val kind = key.getString("kind")
-            val which = when (kind) {
-                "day" -> key.optString("date")
-                "priority" -> key.optInt("priority").toString()
-                "tag" -> key.optString("tag")
-                "list" -> key.optString("id")
-                else -> return kind
-            }
-            return "$kind:$which"
-        }
-
         private fun rows(a: JSONArray?, linked: Map<String, LinkedTask>): List<PartRow> =
             if (a == null) emptyList() else (0 until a.length()).map { PartRow(TaskRow.parse(a.getJSONObject(it), linked), 0) }
     }
+}
+
+/** A group's stable key, from the core's `GroupKey`: its kind, and what tells it from the others of its kind. */
+fun groupKeyOf(key: JSONObject): String {
+    val kind = key.getString("kind")
+    val which = when (kind) {
+        "day" -> key.optString("date")
+        "priority" -> key.optInt("priority").toString()
+        "tag" -> key.optString("tag")
+        "list" -> key.optString("id")
+        else -> return kind
+    }
+    return "$kind:$which"
+}
+
+/** A group's heading from the core's `GroupKey` (none for `all`); a list's names its list ([group]'s `listName`). */
+internal fun groupHeadOf(key: JSONObject, group: JSONObject): PartHead? {
+    val h = ListModel.groupHead(key)
+    val listName = if (group.isNull("listName")) null else group.optString("listName")
+    return if (h is PartHead.Group && h.kind == "list") h.copy(listName = listName.orEmpty()) else h
 }

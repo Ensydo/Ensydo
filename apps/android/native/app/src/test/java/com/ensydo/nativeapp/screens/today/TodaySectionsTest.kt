@@ -21,14 +21,14 @@ class TodaySectionsTest {
     @Test
     fun theHeadingsFollowTheHeaderTheRoutinesAndEachGroupsRows() {
         val heads = todayHeadings(m, routinesFolded = false, now = 0L)
-        // No events: the header, then the routines' heading and rows, then each group's heading and rows.
-        assertEquals(1, heads["routines"])
-        var i = 2 + m.routines.size
+        // No events: the header, the Completed chip, then the routines' heading and rows, then each group's heading and rows.
+        assertEquals(2, heads["routines"])
+        var i = 3 + m.routines.size
         for (g in m.groups) {
             assertEquals(g.key, i, heads[g.key])
             i += 1 + g.rows.size
         }
         // Folded, the routines are their heading alone.
-        assertEquals(2, todayHeadings(m, routinesFolded = true, now = 0L)[m.groups.first().key])
+        assertEquals(3, todayHeadings(m, routinesFolded = true, now = 0L)[m.groups.first().key])
     }
 }
