@@ -37,6 +37,14 @@ sealed interface SyncNote {
 
     data object PushSoon : SyncNote
 
+    /** This device's first sync (the core's `firstSync`): [on] while it's on its way, with the records [pulled] so far. */
+    @Immutable
+    data class FirstSync(val on: Boolean, val pulled: Long) : SyncNote
+
+    /** A sync that got through left lists out at their owner's storage limit (the core's `leftOut`): [code] says whose. */
+    @Immutable
+    data class LeftOut(val code: String) : SyncNote
+
     /** A call (`open`, `sync`, `write`, `add`) ended with an error: the engine's, no content. */
     @Immutable
     data class Failed(val call: String, val error: String, val undid: Long? = null) : SyncNote
@@ -704,6 +712,8 @@ class Driver(
                 }
             }
             "pushSoon" -> SyncNote.PushSoon
+            "firstSync" -> SyncNote.FirstSync(op.optBoolean("on"), op.optLong("pulled"))
+            "leftOut" -> SyncNote.LeftOut(op.optString("code"))
             "warn" -> SyncNote.Warn(op.optString("message"))
             else -> SyncNote.Other
         }
@@ -761,6 +771,8 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
         }
     }
     "pushSoon" -> SyncNote.PushSoon
+    "firstSync" -> SyncNote.FirstSync(op.optBoolean("on"), op.optLong("pulled"))
+    "leftOut" -> SyncNote.LeftOut(op.optString("code"))
     "warn" -> SyncNote.Warn(op.optString("message"))
     else -> SyncNote.Other
 }

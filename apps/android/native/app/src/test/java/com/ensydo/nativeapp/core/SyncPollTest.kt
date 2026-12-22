@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.core
 
 import com.ensydo.nativeapp.core.SyncPoll.Companion.BACKOFF_MS
+import com.ensydo.nativeapp.core.SyncPoll.Companion.CATCH_UP_SPREAD_MS
+import com.ensydo.nativeapp.core.SyncPoll.Companion.STALE_MS
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -9,19 +11,21 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** The web's sync-poll.test.ts, for the cases without its event stream. */
+/** The web's sync-poll.test.ts. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SyncPollTest {
-    private class Setup(scope: TestScope) {
+    private class Setup(scope: TestScope, random: Double = 0.5) {
         var ok = true
         var syncs = 0
+        var reconnects = 0
         val poll = SyncPoll(scope, {
             syncs++
             ok
-        }, random = { 0.5 })
+        }, reconnect = { reconnects++ }, random = { random }, now = { scope.testScheduler.currentTime + 1 })
     }
 
     private fun TestScope.after(ms: Long) {
@@ -133,6 +137,131 @@ class SyncPollTest {
         poll.run()
         runCurrent()
         assertEquals(BACKOFF_MS[0] / 2, poll.delay)
+        poll.stop()
+    }
+
+    @Test
+    fun pollsNothingWhileTheStreamIsUpAndPinging() = runTest {
+        val s = Setup(this)
+        s.poll.heard("ready")
+        runCurrent()
+        // The catch-up on connecting.
+        assertEquals(1, s.syncs)
+        repeat(40) {
+            after(25_000)
+            s.poll.heard("ping")
+        }
+        assertEquals(1, s.syncs)
+        s.poll.stop()
+    }
+
+    @Test
+    fun syncsOnEverySyncEventAndOnceMoreForOneThatCameWhileItRan() = runTest {
+        val s = Setup(this)
+        s.poll.heard("ready")
+        s.poll.heard("sync")
+        s.poll.heard("sync")
+        runCurrent()
+        assertEquals(2, s.syncs)
+        s.poll.heard("sync")
+        runCurrent()
+        assertEquals(3, s.syncs)
+        s.poll.stop()
+    }
+
+    @Test
+    fun pollsWithAGrowingPauseWhileTheStreamIsDownAndStopsOnceItIsBack() = runTest {
+        val s = Setup(this)
+        s.poll.heard("ready")
+        runCurrent()
+        s.poll.down()
+        assertEquals(BACKOFF_MS[0], s.poll.delay)
+        after(BACKOFF_MS[0])
+        assertEquals(2, s.syncs)
+        assertEquals(BACKOFF_MS[1], s.poll.delay)
+        after(BACKOFF_MS[1])
+        assertEquals(3, s.syncs)
+        assertEquals(BACKOFF_MS[2], s.poll.delay)
+        after(BACKOFF_MS[2])
+        assertEquals(4, s.syncs)
+        // Capped at the last step.
+        assertEquals(BACKOFF_MS[2], s.poll.delay)
+        // Reconnected (after a long cut): it catches up once, then no more polls.
+        s.poll.heard("ready")
+        runCurrent()
+        assertEquals(5, s.syncs)
+        assertEquals(STALE_MS, s.poll.delay)
+        s.poll.stop()
+    }
+
+    @Test
+    fun takesASilentStreamForDeadReconnectsItAndPollsUntilItIsHeardAgain() = runTest {
+        val s = Setup(this)
+        s.poll.heard("ready")
+        runCurrent()
+        after(STALE_MS)
+        assertEquals(1, s.reconnects)
+        assertFalse(s.poll.live)
+        assertEquals(2, s.syncs)
+        after(BACKOFF_MS[0])
+        assertEquals(3, s.syncs)
+        s.poll.stop()
+    }
+
+    @Test
+    fun afterAShortCutItCatchesUpAtARandomMomentWithinTheSpreadNotAtOnce() = runTest {
+        val s = Setup(this, random = 0.25)
+        s.poll.heard("ready")
+        runCurrent()
+        after(20_000)
+        s.poll.heard("ping")
+        s.poll.down()
+        after(5_000)
+        s.poll.heard("ready")
+        runCurrent()
+        assertEquals(1, s.syncs)
+        assertEquals(CATCH_UP_SPREAD_MS / 4, s.poll.delay)
+        after(CATCH_UP_SPREAD_MS / 4)
+        assertEquals(2, s.syncs)
+        s.poll.stop()
+    }
+
+    @Test
+    fun offScreenTheClosedStreamIsNotPolledAndShownAgainItSyncsAtOnce() = runTest {
+        val s = Setup(this)
+        s.poll.heard("ready")
+        runCurrent()
+        s.poll.down()
+        s.poll.visible(false)
+        assertNull(s.poll.delay)
+        after(10 * 60_000)
+        assertEquals(1, s.syncs)
+        s.poll.visible(true)
+        runCurrent()
+        assertEquals(2, s.syncs)
+        s.poll.stop()
+    }
+
+    @Test
+    fun backOnlineItSyncsAndReconnectsAStreamGoneQuiet() = runTest {
+        var t = 1L
+        var reconnects = 0
+        var syncs = 0
+        val poll = SyncPoll(this, {
+            syncs++
+            true
+        }, reconnect = { reconnects++ }, random = { 0.5 }, now = { t })
+        poll.heard("ready")
+        runCurrent()
+        poll.online()
+        runCurrent()
+        assertEquals(2, syncs)
+        assertEquals(0, reconnects)
+        // The clock moved on while the phone slept (no timer ran).
+        t += STALE_MS
+        poll.online()
+        runCurrent()
+        assertEquals(1, reconnects)
         poll.stop()
     }
 }
