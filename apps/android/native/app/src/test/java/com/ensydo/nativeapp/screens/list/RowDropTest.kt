@@ -88,4 +88,41 @@ class RowDropTest {
     fun aListReadByWindowsLiftsToo() {
         assertTrue(canDrag(model().copy(count = 40), "none", "a"))
     }
+
+    // TalkBack's Move up and Move down: past a top-level row with its subtasks, then into the next part that takes drops.
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aStepGoesPastARowThenIntoThePartBeside() {
+        val m = model()
+        assertEquals(DropSlot("none", null, 0, end = true), dropStep(m, "a", up = false))
+        assertEquals(DropSlot("none", "a", 0), dropStep(m, "b", up = true))
+        assertEquals(DropSlot("sec:s", null, 0), dropStep(m, "b", up = false))
+        assertEquals(DropSlot("none", null, 0, end = true), dropStep(m, "x", up = true))
+        assertEquals(DropSlot("sec:s", null, 0, end = true), dropStep(m, "x", up = false))
+        assertEquals(DropSlot("sec:e", null, 0), dropStep(m, "y", up = false))
+        // Nothing before the first; a subtask, a pinned task and another grouping don't move.
+        assertEquals(null, dropStep(m, "a", up = true))
+        assertEquals(null, dropStep(m, "a1", up = false))
+        assertEquals(null, dropStep(m, "p", up = false))
+        assertEquals(null, dropStep(model(group = "priority"), "a", up = false))
+    }
+
+    // @feature:tasks.drag-reorder
+    @Test
+    fun sortedByTitleAStepOnlyChangesTheSection() {
+        val m = model(sort = "title")
+        assertEquals(DropSlot("sec:s", null, 0), dropStep(m, "a", up = false))
+        assertEquals(DropSlot("none", null, 0), dropStep(m, "y", up = true))
+    }
+
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aStepWaitsForRowsNotReadYet() {
+        val rows = WindowRows(10, 4, listOf(row("e"), row("f"), row("g")))
+        val m = model().copy(parts = listOf(ListPart("none", null, rows, 10)))
+        assertEquals(null, dropStep(m, "e", up = true))
+        assertEquals(DropSlot("none", "g", 0), dropStep(m, "e", up = false))
+        assertEquals(null, dropStep(m, "f", up = false))
+        assertEquals(DropSlot("none", "f", 0), dropStep(m, "g", up = true))
+    }
 }

@@ -24,6 +24,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.area.AreaContent
 import com.ensydo.nativeapp.screens.area.sampleArea
+import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.ListContent
 import com.ensydo.nativeapp.screens.list.SectionActions
 import com.ensydo.nativeapp.screens.list.sampleDoneList
@@ -97,6 +98,28 @@ class ListsAccessibilityTest : NotesComposeTest() {
         val folded = node("section-sec:s2")
         rule.runOnIdle { folded.at(SemanticsActions.Expand)!!.action!!() }
         assertEquals(listOf("s1", "s2"), folds)
+    }
+
+    /** TalkBack can't drag: a row offers a step up and down, which is the drop a drag there makes. */
+    // @feature:tasks.drag-reorder
+    @Test
+    fun `a row moves up and down`() {
+        val drops = ArrayList<Pair<String, DropSlot>>()
+        show {
+            ListContent(
+                ScreenState.Ready(sampleDoneList), emptySet(), remember { Chrome() }, PageHead("Work", LucidePaths.List, LocalColors.current.violet500), "route-list", rememberLazyListState(),
+                {}, { _, _ -> }, {}, {}, {}, {}, {}, onDrop = { id, slot -> drops += id to slot },
+            )
+        }
+        val part = sampleDoneList.parts.first { it.key == "sec:s1" }
+        val top = part.rows.filter { it.depth == 0 }.map { it.task.id }
+        val last = node("task-${top.last()}").at(SemanticsActions.CustomActions)!!
+        rule.runOnIdle { last.first { it.label == "Move up" }.action() }
+        assertEquals(listOf(top.last() to DropSlot("sec:s1", top[top.lastIndex - 1], 0)), drops)
+        assertTrue(last.any { it.label == "Move down" })
+        // A subtask stays under its task.
+        val sub = part.rows.first { it.depth > 0 }.task.id
+        assertTrue(node("task-$sub").at(SemanticsActions.CustomActions).orEmpty().none { it.label.startsWith("Move") })
     }
 
     @Test
