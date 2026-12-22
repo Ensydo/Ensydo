@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.settings
 
+import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +20,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,11 +67,13 @@ enum class SettingsLink {
  * Settings › About (AboutPage.svelte): Ensydo and its [version] first, where to find more (the
  * website, its guide, the source code, the apps, the Play listing), then the open-source licenses
  * on a page of their own. Not the web's "Built with" (the web's tools; this app's are among the
- * licenses).
+ * licenses). Five taps on the version show or hide Developer ([onDeveloper], VersionLabel.svelte).
  */
-internal fun LazyListScope.about(version: String, onLink: (SettingsLink) -> Unit) {
+internal fun LazyListScope.about(version: String, onLink: (SettingsLink) -> Unit, onDeveloper: () -> Unit = {}) {
     item(key = "about-app", contentType = "about") {
         val c = LocalColors.current
+        val developer by rememberUpdatedState(onDeveloper)
+        val taps = remember { VersionTaps { developer() } }
         // @feature:settings.about
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp).testTag("about-app"),
@@ -85,7 +90,7 @@ internal fun LazyListScope.about(version: String, onLink: (SettingsLink) -> Unit
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Txt("Ensydo", Type.sheetTitle, c.foreground)
-                    Txt(version, Type.row, c.mutedForeground, Modifier.testTag("about-version"))
+                    Txt(version, Type.row, c.mutedForeground, Modifier.tap(role = null) { taps.tap(SystemClock.uptimeMillis()) }.testTag("about-version"))
                 }
                 Txt(stringResource(R.string.about_tagline), Type.row.copy(fontWeight = FontWeights.fontMedium), c.foreground, maxLines = 2)
                 Txt(stringResource(R.string.about_lede), Type.row, c.mutedForeground, maxLines = 4)
