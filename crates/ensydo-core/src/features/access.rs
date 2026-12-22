@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::ago::{Ago, ago};
-use crate::boundary::Effect;
+use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::account::api::{Api, Failure};
 use crate::features::account::devices::{DeviceName, device_name};
@@ -360,6 +360,12 @@ pub enum AccessOp {
 pub fn update(sharing: &sharing::State, host: &mut Host, event: Event, fx: &mut Effects<'_>) {
     host.set_now(event.now());
     let call = event.call();
+    // These change the agent's record, which holds its master key: until it's pushed, only this
+    // device has it.
+    let writes = matches!(
+        event,
+        Event::AddAgent { .. } | Event::RenameAgent { .. } | Event::RemoveAgent { .. }
+    );
     let bridge = host.bridge();
     let flows = sharing.flows();
     host.spawn_with_engine(move |engine| async move {
@@ -369,7 +375,12 @@ pub fn update(sharing: &sharing::State, host: &mut Host, event: Event, fx: &mut 
                 .await
                 .unwrap_or_else(Outcome::Failed),
         };
+        // Failed too: the record may be written and only the server's part be missing.
+        let push = writes && result != Outcome::Failed(Failure::code("not_open"));
         bridge.tell(Effect::Access(AccessOp::Done { call, result }));
+        if push {
+            bridge.tell(Effect::Sync(SyncOp::PushSoon));
+        }
     });
     host.run_tasks(fx);
 }
