@@ -80,6 +80,72 @@ class NotesDraftTest {
         assertEquals(listOf("a", "ab"), saved)
     }
 
+    // Another device goes back to a text this one saved a while ago.
+    // @feature:tasks.description
+    @Test
+    fun aTextSavedHereEarlierIsNewsOnceItsEchoesAreThrough() {
+        draft.typed("ticked")
+        draft.flush()
+        draft.typed("one")
+        draft.flush()
+        draft.take("ticked")
+        assertEquals("a late echo", "one", draft.latest)
+        draft.take("one")
+        draft.take("ticked")
+        assertEquals("ticked", draft.latest)
+        assertEquals("ticked", draft.shown)
+    }
+
+    // The core may only tell the last of several saves.
+    // @feature:tasks.description
+    @Test
+    fun aSkippedEchoIsNotWaitedFor() {
+        for (md in listOf("a", "ab", "abc")) {
+            draft.typed(md)
+            draft.flush()
+        }
+        draft.take("abc")
+        draft.take("a")
+        assertEquals("a", draft.latest)
+    }
+
+    // Turned off, the checklist's lines are only in the core's answer: what's typed before it comes must not be saved over it.
+    // @feature:tasks.checklist-mode
+    @Test
+    fun whatIsTypedAfterTheChecklistsToggleIsNotSavedOverItsAnswer() {
+        val note = NotesDraft().apply { take("shop", true); writing = true }
+        assertEquals("shop", note.handOver())
+        note.typed("shop!")
+        assertEquals(null, note.flush())
+        note.take("shop\n- [ ] milk", false)
+        assertEquals("shop\n- [ ] milk", note.latest)
+        assertEquals("shop\n- [ ] milk", note.shown)
+        assertEquals(null, note.pending)
+        // The note is written in as before.
+        note.typed("shop\n- [ ] milk!")
+        assertEquals("shop\n- [ ] milk!", note.flush())
+    }
+
+    // @feature:tasks.checklist-mode
+    @Test
+    fun aToggleThatIsNeverAnsweredDoesNotKeepWhatIsTyped() {
+        draft.handOver()
+        draft.typed("one!")
+        draft.unanswered()
+        assertEquals("one!", draft.flush())
+    }
+
+    // @feature:tasks.checklist-mode
+    @Test
+    fun aPageLeftRightAfterTheToggleSavesNothingOverItsAnswer() {
+        val saved = mutableListOf<String>()
+        draft.handOver()
+        draft.typed("one!")
+        draft.leave { saved += it }
+        draft.typed("one!!")
+        assertEquals(emptyList<String>(), saved)
+    }
+
     // Turned into a checklist, the note may be what it was before the lines were typed.
     // @feature:tasks.checklist-mode
     @Test

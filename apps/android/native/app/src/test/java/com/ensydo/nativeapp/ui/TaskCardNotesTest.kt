@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -148,6 +149,47 @@ class TaskCardNotesTest : NotesComposeTest() {
                 onDone = {}, onCheckOff = {}, onUncheck = {},
             )
         }
+    }
+
+    // Turned off, a checklist's lines go into the notes and are deleted: a keystroke the editor hasn't
+    // answered yet travels with the toggle, and is never saved over the core's answer.
+    // @feature:tasks.checklist-mode
+    @Test
+    fun aKeystrokeStillOnItsWayGoesWithTheChecklistsToggle() {
+        val answer = java.util.concurrent.CountDownLatch(1)
+        val slow = object : NotesCore by core {
+            override fun edit(doc: String, caret: String, edit: String): String {
+                answer.await()
+                return core.edit(doc, caret, edit)
+            }
+        }
+        val taps = mutableListOf<ChecklistTap>()
+        var on by mutableStateOf(true)
+        rule.setContent {
+            EnsydoTheme {
+                TaskCardOverlay(
+                    req = CardRequest(task, CardOrigin.None),
+                    listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {}, onRename = { _, _ -> },
+                    body = stored, onBody = { t, md -> written += t.id to md }, notesCore = slow,
+                    checklist = CardChecklist(on = on, allowed = true),
+                    onChecklist = { _, tap -> taps += tap },
+                    onDone = {}, onCheckOff = {}, onUncheck = {},
+                )
+            }
+        }
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("notes-row-0").performTextInput("a")
+        rule.onNodeWithTag("checklist-toggle").performClick()
+        rule.waitForIdle()
+        assertTrue("it waits for the keystroke: $taps", taps.isEmpty())
+        answer.countDown()
+        await { taps.isNotEmpty() }
+        assertEquals(listOf<ChecklistTap>(ChecklistTap.Mode(on = false, body = "md1")), taps)
+        on = false
+        stored = "md1 with its lines"
+        await { rule.mainClock.advanceTimeByFrame(); shows("md1 with its lines") }
+        repeat(8) { rule.mainClock.advanceTimeBy(100); rule.waitForIdle(); Thread.sleep(10) }
+        assertEquals(emptyList<Pair<String, String>>(), written)
     }
 
     private fun shows(words: String) = text("notes-row-0").removePrefix(SENTINEL.toString()) == words
