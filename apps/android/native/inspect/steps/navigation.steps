@@ -21,9 +21,7 @@ wait 1200
 tap dev-bar-trial
 wait 800
 shot switch
-back
-wait 900
-back
+tap nav-slot-0
 wait 1200
 shot inbox
 tap nav-slot-1
