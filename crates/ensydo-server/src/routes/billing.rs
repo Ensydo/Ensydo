@@ -301,14 +301,13 @@ async fn start_trial(state: &AppRef, user: Uuid, body: TrialBody) -> Result<Resp
         let Some(billing) = mail_state.config.billing.as_ref() else {
             return Ok(());
         };
-        let db = mail_state.pool.get().await?;
         let to = SweepTo {
             mail: mail_state.mail.as_ref(),
             app_url: &mail_state.config.app_url,
             files: mail_state.files.as_deref(),
             key: &mail_state.data_key,
         };
-        trial::welcome_mail(&**db, billing, to, user, started).await
+        trial::welcome_mail(&mail_state.pool, billing, to, user, started).await
     });
     // The account's devices: sync starts.
     notify(state, user);

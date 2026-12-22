@@ -464,16 +464,17 @@ async fn write_limited(
 /// `not_found` for someone outside the list or a file that isn't there; the disk or database
 /// fails.
 pub async fn get_file(
-    db: &impl GenericClient,
+    pool: &Pool,
     files: &Files,
     space: Uuid,
     id: Uuid,
     user: Uuid,
 ) -> Result<StoredFile, ApiError> {
-    if role_in(db, space, user).await?.is_none() {
+    let role = role_in(&**pool.get().await?, space, user).await?;
+    if role.is_none() {
         return Err(not_found());
     }
-    get_list_file(db, files, space, id).await
+    get_list_file(pool, files, space, id).await
 }
 
 /// `getListFile`: a list's file, for whoever may read the list (a member, or its read-only link).
@@ -481,12 +482,14 @@ pub async fn get_file(
 /// # Errors
 /// As [`get_file`].
 pub async fn get_list_file(
-    db: &impl GenericClient,
+    pool: &Pool,
     files: &Files,
     space: Uuid,
     id: Uuid,
 ) -> Result<StoredFile, ApiError> {
-    if !exists(db, space, id).await? {
+    // No connection is held while the store answers.
+    let there = exists(&**pool.get().await?, space, id).await?;
+    if !there {
         return Err(not_found());
     }
     files.store.get(space, id).await?.ok_or_else(not_found)
@@ -545,13 +548,14 @@ pub async fn missing_files(
 /// # Errors
 /// `no_access` for anyone else; the disk or database fails.
 pub async fn delete_file(
-    db: &impl GenericClient,
+    pool: &Pool,
     files: &Files,
     space: Uuid,
     id: Uuid,
     user: Uuid,
 ) -> Result<(), ApiError> {
-    if !writes(role_in(db, space, user).await?.as_deref()) {
+    let db = pool.get().await?;
+    if !writes(role_in(&**db, space, user).await?.as_deref()) {
         return Err(no_access());
     }
     db.execute(
@@ -559,6 +563,7 @@ pub async fn delete_file(
         &[&space, &id],
     )
     .await?;
+    drop(db);
     files.store.delete(space, id).await
 }
 
