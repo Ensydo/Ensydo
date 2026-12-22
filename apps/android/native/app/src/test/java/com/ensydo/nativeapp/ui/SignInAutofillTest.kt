@@ -47,4 +47,18 @@ class SignInAutofillTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { Column { TwoStepBody(UiState(), onSubmit = {}, onBack = {}) } } }
         assertNull(kind("signin-code"))
     }
+
+    // @feature:account.login
+    @Test
+    fun theEyeShowsThePasswordAndHidesItAgain() {
+        rule.setContent { EnsydoTheme { Column { SignInBody(UiState()) { _, _, _ -> } } } }
+        rule.onNodeWithTag("signin-password").performTextInput("secret words")
+        fun shown() = rule.onNodeWithTag("signin-password").fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.EditableText)?.text
+        assertEquals("•".repeat(12), shown())
+        rule.onNodeWithTag("signin-password-show").performTouchInput { click() }
+        assertEquals("secret words", shown())
+        rule.onNodeWithTag("signin-password-show").performTouchInput { click() }
+        assertEquals("•".repeat(12), shown())
+    }
 }

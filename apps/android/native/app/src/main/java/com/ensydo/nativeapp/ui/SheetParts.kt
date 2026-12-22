@@ -14,6 +14,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -36,6 +40,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.lucide.Eye
+import com.ensydo.nativeapp.ui.lucide.EyeOff
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
@@ -80,6 +86,9 @@ internal fun SheetField(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalColors.current
+    // A password shows what's typed on request (the web's PasswordInput): a typo can be seen.
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val end = trailing ?: if (secret) ({ ShowSecret(shown, tag) { shown = !shown } }) else null
     Box(modifier.padding(horizontal = inset, vertical = 5.dp)) {
         BasicTextField(
             value = value,
@@ -93,7 +102,7 @@ internal fun SheetField(
                 capitalization = capitals,
             ),
             keyboardActions = if (onDone == null) KeyboardActions.Default else KeyboardActions(onDone = { onDone() }),
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(tag)
@@ -108,7 +117,7 @@ internal fun SheetField(
                             .then(
                                 RoundedCornerShape(EnsydoTokens.radius.control).let { if (outlined) Modifier.border(1.dp, c.outline, it) else Modifier.background(c.fillQuiet, it) },
                             )
-                            .padding(start = 12.dp, end = if (trailing == null) 12.dp else 0.dp),
+                            .padding(start = 12.dp, end = if (end == null) 12.dp else 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (leading != null) Ico(leading, c.mutedForeground, 16.dp, modifier = Modifier.padding(end = 10.dp))
@@ -116,12 +125,28 @@ internal fun SheetField(
                             if (placeholder != null && value.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground, maxLines = 1)
                             field()
                         }
-                        trailing?.invoke()
+                        end?.invoke()
                     }
                 }
             },
         )
     }
+}
+
+/** A password field's eye (`<tag>-show`): shows or hides what's typed. */
+@Composable
+private fun ShowSecret(shown: Boolean, tag: String, onToggle: () -> Unit) {
+    val label = stringResource(if (shown) R.string.password_hide else R.string.password_show)
+    Box(
+        Modifier
+            .size(ControlsTouch.control)
+            .tap(onClick = onToggle)
+            .testTag("$tag-show")
+            .semantics {
+                contentDescription = label
+            },
+        contentAlignment = Alignment.Center,
+    ) { Ico(if (shown) LucidePaths.EyeOff else LucidePaths.Eye, LocalColors.current.mutedForeground, 16.dp) }
 }
 
 /** A search box: the app's field with the magnifier, and an X that clears it while it holds text (`tag-clear`). */

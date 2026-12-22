@@ -51,6 +51,7 @@ import com.ensydo.nativeapp.ui.lucide.Globe
 import com.ensydo.nativeapp.ui.lucide.LogOut
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Settings
+import com.ensydo.nativeapp.ui.lucide.SunMoon
 import com.ensydo.nativeapp.ui.lucide.Smartphone
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
@@ -235,7 +236,10 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
         }
         if (LocalDensity.current.fontScale >= LARGE_FONT) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Txt(stringResource(R.string.settings_theme), Type.row, c.foreground)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Ico(LucidePaths.SunMoon, c.mutedForeground, 18.dp)
+                    Txt(stringResource(R.string.settings_theme), Type.row, c.foreground)
+                }
                 pick()
             }
         } else {
@@ -244,6 +248,8 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // The web's AccountCard: the sun-moon, muted in the sheet.
+                Ico(LucidePaths.SunMoon, c.mutedForeground, 18.dp)
                 Txt(stringResource(R.string.settings_theme), Type.row, c.foreground)
                 Box(Modifier.weight(1f)) { pick() }
             }
@@ -255,7 +261,7 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions) {
         MenuRow(LucidePaths.Globe, stringResource(R.string.app_menu_site), tag = "app-menu-site", onClick = actions.onSite)
         // @feature:account.logout
         if (!view.local) GroupGap()
-        if (!view.local) MenuRow(LucidePaths.LogOut, stringResource(R.string.action_logout), tag = "logout", ink = c.mutedForeground, onClick = actions.onLogout)
+        if (!view.local) MenuRow(LucidePaths.LogOut, stringResource(R.string.action_logout), tag = "logout", onClick = actions.onLogout)
     }
 }
 
