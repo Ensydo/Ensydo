@@ -80,7 +80,9 @@ import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.NotesDraft
 import com.ensydo.nativeapp.notes.NotesEditor
+import com.ensydo.nativeapp.notes.SaveNotes
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.PageLoading
@@ -622,45 +624,31 @@ private fun <T : Any> rememberLast(value: T?): T? {
  * A list's description (ListDescription, GiCPzQ4c), under its title: shown when it has one, as on
  * the web's phone, or once ⋮'s Add description opened it ([describe] changed: it takes the focus).
  * Written as the card writes a task's notes: once typing pauses and when the page goes, and the
- * core's echo of a write doesn't reopen it over what was typed since.
+ * core's echo of a write, or another device's change, doesn't reopen it over what's typed ([NotesDraft]).
  */
 @Composable
 internal fun ListNotes(id: String, description: String, describe: Long, onDescribe: (String) -> Unit, core: NotesCore) {
     // The nonce when the page came: only a later pick opens it.
     val first = remember(id) { describe }
     val opened = describe != first
-    val save by rememberUpdatedState(onDescribe)
-    var pending by remember(id) { mutableStateOf<String?>(null) }
-    val saved = remember(id) { HashSet<String>() }
-    val shown = remember(id) { arrayOf(description) }
-    if (description !in saved) shown[0] = description
-    fun flush() {
-        val md = pending ?: return
-        pending = null
-        saved.add(md)
-        save(md)
-    }
-    LaunchedEffect(pending) {
-        if (pending != null) {
-            delay(NOTES_SAVE_DELAY_MS)
-            flush()
-        }
-    }
-    DisposableEffect(id) { onDispose { flush() } }
-    if (shown[0].isBlank() && !opened && saved.isEmpty()) return
+    val notes = remember(id) { NotesDraft() }
+    notes.take(description)
+    SaveNotes(notes, onDescribe)
+    val shown = notes.shown ?: ""
+    if (shown.isBlank() && !opened && !notes.wrote) return
     key(id, describe) {
+        remember { notes.reopen() }
         NotesEditor(
-            markdown = shown[0],
-            onChange = { pending = it },
+            markdown = notes.shown ?: "",
+            revision = notes.revision,
+            onChange = notes::typed,
+            onWriting = { notes.writing = it },
             core = core,
             autofocus = opened,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("list-notes"),
         )
     }
 }
-
-/** The web's editor waits 300 ms (as the card's notes do). */
-private const val NOTES_SAVE_DELAY_MS = 300L
 
 private fun LazyListScope.list(
     model: ListModel,

@@ -88,9 +88,10 @@ class NotesEditorState(
     }
 
     /** The note changed from outside (not by an edit here): reads it anew unless it is what this editor already has. */
-    fun reload(markdown: String) {
-        // (A reload of what this editor has reported lately is an echo, late or not.)
-        if (markdown in known) return
+    fun reload(markdown: String, exactly: Boolean = false) {
+        // (A reload of what this editor has reported lately is an echo, late or not; [exactly]: the
+        // owner knows its echoes, and an older text of this editor's is news too.)
+        if (if (exactly) markdown == known.last() else markdown in known) return
         known.clear()
         known.add(markdown)
         lastPath = null

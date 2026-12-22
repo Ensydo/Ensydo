@@ -48,7 +48,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
@@ -108,7 +107,9 @@ import com.ensydo.nativeapp.notes.NoteLink
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.NoteLinkMenu
 import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.NotesDraft
 import com.ensydo.nativeapp.notes.NotesEditor
+import com.ensydo.nativeapp.notes.SaveNotes
 import com.ensydo.nativeapp.notes.NotesModel
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.notes.editTitle
@@ -181,7 +182,6 @@ private const val BOX_X = 12f
 private const val TITLE_X = 42f
 
 /** How long typing in the notes pauses before they're written (the web's editor: 300 ms). */
-private const val NOTES_SAVE_DELAY_MS = 300L
 
 /** How long a confirmed new task's card waits for its id, then for its row, before it goes back into the + instead. */
 private const val ADDED_WAIT_MS = 250L
@@ -501,7 +501,7 @@ fun TaskCardOverlay(
     val draftOpen = remember { mutableStateListOf<DraftLine>() }
     val draftDone = remember { mutableStateListOf<DraftLine>() }
     var draftCount by remember { mutableIntStateOf(0) }
-    // The notes editor's wait for what's typed in it to reach [latestBody] (it answers off the main thread).
+    // The notes editor's wait for what's typed in it to reach [NotesDraft.latest] (it answers off the main thread).
     val notesSettled = remember { arrayOfNulls<suspend () -> Unit>(1) }
 
     val ime = WindowInsets.ime
@@ -512,41 +512,21 @@ fun TaskCardOverlay(
     val barBottom = Bar.bottom()
     val barTop = barBottom + Bar.top(LocalBarShape.current)
 
-    // The notes are written once typing pauses (the web's editor waits 300 ms) and when the card
-    // closes or leaves the screen, so the last change is never lost and a keystroke isn't a record.
-    var pendingBody by remember { mutableStateOf<String?>(null) }
-    // What this card has written: the core's task screen echoes each of them back, however late,
-    // and an echo must not reopen the note over what was typed since. Only another change reaches the editor.
-    val savedBodies = remember { HashSet<String>() }
-    val shownBody = remember { arrayOfNulls<String>(1) }
-    // What the editor holds now (the last typed, else the core's), for the checklist toggle to split or join.
-    val latestBody = remember { arrayOfNulls<String>(1) }
-    if (!isNew && body != null && body !in savedBodies && shownBody[0] != body) {
-        shownBody[0] = body
-        latestBody[0] = body
-    }
-    fun flushBody() {
-        val b = pendingBody ?: return
-        pendingBody = null
-        savedBodies.add(b)
-        if (task != null) onBody(task, b)
-    }
-    LaunchedEffect(pendingBody) {
-        if (pendingBody != null) {
-            delay(NOTES_SAVE_DELAY_MS)
-            flushBody()
-        }
-    }
-    DisposableEffect(Unit) { onDispose { flushBody() } }
+    // The notes as they're written: saved once typing pauses and when the card closes or leaves the
+    // screen, and a change from another device waits until they're no longer written in.
+    val notes = remember { NotesDraft() }
+    if (!isNew && body != null) notes.take(body, checklist.on)
+    val saveNotes = { md: String -> if (task != null) onBody(task, md) }
+    SaveNotes(notes, saveNotes)
 
     // A new task is added; an existing one keeps a changed title (an emptied one keeps its old).
     fun commit() {
-        flushBody()
+        notes.flush()?.let(saveNotes)
         val t = title.trim()
         if (t.isEmpty()) return
         if (task == null) {
             // Its notes and checklist come along (NewTaskDraft.svelte's `submit`).
-            val draft = NewTaskDraft(latestBody[0] ?: "", draftMode, draftOpen + draftDone)
+            val draft = NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)
             onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty(), draft) ?: onSave(t)
         } else if (t != task.title) {
             onRename(task, t)
@@ -847,11 +827,10 @@ fun TaskCardOverlay(
                     title = title,
                     onTitle = { title = it },
                     // A new task's notes start empty, as the web's draft's.
-                    body = if (isNew) "" else shownBody[0],
-                    onBody = {
-                        pendingBody = it
-                        latestBody[0] = it
-                    },
+                    body = if (isNew) "" else notes.shown,
+                    onBody = notes::typed,
+                    onWriting = { notes.writing = it },
+                    notesRevision = notes.revision,
                     isNote = task?.kind == "note",
                     notesCore = notesCore,
                     onNotesSettle = { notesSettled[0] = it },
@@ -920,10 +899,7 @@ fun TaskCardOverlay(
                                 // The notes as typed travel with the toggle, so the split or the join starts
                                 // from them (the web's edit.flush()), and the core's answer is shown, even
                                 // when it's a text this card wrote before (the web's edit.wrote()).
-                                val md = latestBody[0] ?: shownBody[0] ?: ""
-                                pendingBody = null
-                                savedBodies.clear()
-                                onChecklist(task, tap.copy(body = md))
+                                onChecklist(task, tap.copy(body = notes.handOver()))
                             } else {
                                 onChecklist(task, tap)
                             }
@@ -1041,6 +1017,8 @@ private fun CardContent(
     isNote: Boolean,
     notesCore: NotesCore,
     onNotesSettle: (suspend () -> Unit) -> Unit,
+    onWriting: (Boolean) -> Unit,
+    notesRevision: Int,
     links: NoteLinkContext,
     facts: CardFacts,
     done: Boolean,
@@ -1212,6 +1190,8 @@ private fun CardContent(
                             markdown = body,
                             onChange = onBody,
                             onSettle = onNotesSettle,
+                            onWriting = onWriting,
+                            revision = notesRevision,
                             core = notesCore,
                             links = links,
                             // Notes write their own; a task's notes are its description (the web's words for each).

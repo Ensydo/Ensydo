@@ -114,18 +114,45 @@ fun NotesEditor(
     autofocus: Boolean = false,
     /** Given the wait for the edits typed so far to reach [onChange] ([NotesEditorState.settled]). */
     onSettle: ((suspend () -> Unit) -> Unit)? = null,
+    /** Hears true once it has the focus, and false once it lost it and [onChange] has heard all that was typed. */
+    onWriting: (Boolean) -> Unit = {},
+    /** Counts the changes from elsewhere ([NotesDraft.revision]): only a new one replaces what the editor holds. Null: any new [markdown] it hasn't reported does. */
+    revision: Int? = null,
 ) {
     val change by rememberUpdatedState(onChange)
     val state = remember(core) { NotesEditorState(core, markdown, { change(it) }) }
     if (onSettle != null) LaunchedEffect(state) { onSettle(state::settled) }
     DisposableEffect(state) { onDispose { state.close() } }
-    LaunchedEffect(markdown) { state.reload(markdown) }
+    LaunchedEffect(revision ?: markdown) { state.reload(markdown, exactly = revision != null) }
+    val writing by rememberUpdatedState(onWriting)
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(state, focused) {
+        if (focused) return@LaunchedEffect
+        state.settled()
+        if (!focused) writing(false)
+    }
     val model by state.model.collectAsState()
     model?.let {
         val clipboard = LocalClipboard.current
         val scope = rememberCoroutineScope()
         NotesEditorContent(
-            it, { it.seq == state.latest }, state::send, modifier, links,
+            it, { it.seq == state.latest },
+            { path, op, basis ->
+                state.send(path, op, basis)
+                // An edit without the focus (a box ticked) is being written too until the core has answered.
+                if (!focused) {
+                    writing(true)
+                    scope.launch {
+                        state.settled()
+                        if (!focused) writing(false)
+                    }
+                }
+            },
+            modifier.onFocusChanged { f ->
+                focused = f.hasFocus
+                if (f.hasFocus) writing(true)
+            },
+            links,
             onHistory = { redo -> if (redo) state.redo() else state.undo() },
             autofocus = autofocus,
             placeholder = placeholder,
