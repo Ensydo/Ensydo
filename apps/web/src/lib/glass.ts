@@ -12,6 +12,7 @@
  */
 
 import { onSettle } from '#lib/layout-settle.js';
+import { found } from '#lib/found.js';
 import { readThenWrite } from '#lib/frame-batch.js';
 import { ROWS_REST_MS, onlyRows } from '#lib/row-mutations.js';
 
@@ -27,6 +28,11 @@ const VIEW_SCROLLERS = [
 /** What sticks at a view's top, in its scroller (not inside a task open in place) */
 const STICKY =
   ':is([data-sticky-heading], [data-sticky-top], .sticky.top-0):not([data-place-card] *, .scroll-edge)';
+/** The attributes STICKY asks about: the element's own, and of what it's in */
+const STICKY_BY = {
+  own: ['data-sticky-heading', 'data-sticky-top', 'class'],
+  around: ['data-place-card'],
+};
 
 /**
  * How far a scroller's view starts below its top: under the glass header the scroller runs up
@@ -161,6 +167,14 @@ export function wearGlass(doc: Document): () => void {
    * stuck, how far the glass reaches down, whether it's drawn at all. A scroll of the view needs
    * only this (a list gliding to make a new card's room: every frame of it; 4yqDa6nV).
    */
+  let sticky: { of: HTMLElement; found: ReturnType<typeof found<HTMLElement>> } | null = null;
+  const stickyIn = (scroller: HTMLElement) => {
+    if (sticky?.of !== scroller) {
+      sticky?.found.stop();
+      sticky = { of: scroller, found: found(scroller, STICKY, STICKY_BY) };
+    }
+    return sticky.found.all();
+  };
   const scrolledPart = (): (() => void) => {
     if (!view) return () => {};
     const { pane, scroller, k, line, pull } = view;
@@ -169,36 +183,35 @@ export function wearGlass(doc: Document): () => void {
     let top = 0;
     // All read, then all written: a write before the next heading's read forced a layout for each
     // (lmpxz4Nw).
-    const found: { s: HTMLElement; st: ReturnType<typeof stuckAt> }[] = [];
+    const at: { s: HTMLElement; st: ReturnType<typeof stuckAt> }[] = [];
     if (scroller) {
       top = scroller.scrollTop;
       scrolled = top > 0.5;
-      const sticky = scroller.querySelectorAll<HTMLElement>(STICKY);
       // A heading (or the strip, the pinned filters) stuck under the glass, or pushed up by the
       // next one: the glass reaches down under it. It lies on the glass
       // (over it, crisp), so what of it has gone above where it sticks is cut off there, as it
       // slides under the header; else it showed crisp over the header.
-      for (const s of sticky) {
+      for (const s of stickyIn(scroller)) {
         const r = s.getBoundingClientRect();
-        const at = parseFloat(win.getComputedStyle(s).top) || 0;
-        const st = stuckAt({ top: r.top / k, bottom: r.bottom / k, at }, line, scrolled);
-        found.push({ s, st });
+        const own = parseFloat(win.getComputedStyle(s).top) || 0;
+        const st = stuckAt({ top: r.top / k, bottom: r.bottom / k, at: own }, line, scrolled);
+        at.push({ s, st });
         if (st.stuck) stuckBottom = Math.max(stuckBottom, st.below);
       }
     }
     return () =>
-      writeScrolled(pane, scroller, found, pull + stuckBottom, scrolled, stuckBottom !== 0, top);
+      writeScrolled(pane, scroller, at, pull + stuckBottom, scrolled, stuckBottom !== 0, top);
   };
   const writeScrolled = (
     pane: HTMLElement,
     scroller: HTMLElement | null,
-    found: { s: HTMLElement; st: ReturnType<typeof stuckAt> }[],
+    at: { s: HTMLElement; st: ReturnType<typeof stuckAt> }[],
     under: number,
     scrolled: boolean,
     stuck: boolean,
     top: number,
   ) => {
-    for (const { s, st } of found) {
+    for (const { s, st } of at) {
       if (st.cut > 0) {
         put(s, 'clip-path', `inset(${px(st.cut)} 0 0 0)`);
         cut.add(s);
@@ -433,6 +446,7 @@ export function wearGlass(doc: Document): () => void {
     ro.disconnect();
     kick.disconnect();
     mo.disconnect();
+    sticky?.found.stop();
     doc.removeEventListener('scroll', onScroll, { capture: true });
     win.removeEventListener('resize', schedule);
     for (const el of marked) {
