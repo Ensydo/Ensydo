@@ -189,6 +189,22 @@ sealed interface AccountNote {
     /** `changePassword`: the password changed (the server logged the other devices out). */
     data object PasswordChanged : AccountNote
 
+    /** `newRecoveryKey`: the new key, to show until it's typed in again; never logged nor kept. */
+    class NewRecoveryKey(val key: String) : AccountNote {
+        override fun toString() = "NewRecoveryKey"
+    }
+
+    /** `saveRecoveryKey`: the new key replaced the old one. */
+    data object RecoveryKeySaved : AccountNote
+
+    /** `checkRecoveryKey`: whether the key typed is the account's. */
+    @Immutable
+    data class RecoveryKeyChecked(val right: Boolean) : AccountNote
+
+    /** `recoveryCheckDue`, `recoveryCheckLater`: whether the recovery key check asks now. */
+    @Immutable
+    data class RecoveryCheck(val due: Boolean) : AccountNote
+
     /** `emailStatus`: whether the account's address is confirmed. */
     @Immutable
     data class EmailStatus(val verified: Boolean) : AccountNote
@@ -871,6 +887,10 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     "resetMailed" -> AccountNote.ResetMailed
     "resetCheck" -> AccountNote.ResetCheck(result.optString("step"), result.optBoolean("twoStep"), result.optInt("passkeys"))
     "passwordChanged" -> AccountNote.PasswordChanged
+    "recoveryKey" -> AccountNote.NewRecoveryKey(result.getString("recoveryKey"))
+    "recoveryKeySaved" -> AccountNote.RecoveryKeySaved
+    "recoveryKeyChecked" -> AccountNote.RecoveryKeyChecked(result.getBoolean("right"))
+    "recoveryCheck" -> AccountNote.RecoveryCheck(result.getBoolean("due"))
     "emailStatus" -> AccountNote.EmailStatus(result.getBoolean("verified"))
     "emailConfirmed" -> AccountNote.EmailConfirmed
     "reminderEmails" -> AccountNote.ReminderEmails(com.ensydo.nativeapp.screens.settings.ReminderEmails.parse(result))

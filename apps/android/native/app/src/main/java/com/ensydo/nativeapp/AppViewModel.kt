@@ -79,6 +79,9 @@ import com.ensydo.nativeapp.ui.account.TwoStepFlows
 import com.ensydo.nativeapp.ui.account.PasskeyAction
 import com.ensydo.nativeapp.ui.account.PasskeyEnd
 import com.ensydo.nativeapp.ui.account.PasskeyFlows
+import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
+import com.ensydo.nativeapp.ui.account.RecoveryCheckActions
+import com.ensydo.nativeapp.ui.account.RecoveryCheckState
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -204,6 +207,8 @@ data class UiState(
     val revoked: Revoked? = null,
     /** Settings › Account: the email's confirmation and the password change. */
     val accountSettings: AccountSettingsState = AccountSettingsState(),
+    /** The recovery key check: its offer and its dialog. */
+    val recoveryCheck: RecoveryCheckState = RecoveryCheckState(),
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && pagePainted
@@ -1179,6 +1184,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** Settings › Profile: this account's safety code (`safetyCode`). */
         data object SafetyCode : Flow
 
+        /** Settings: a new recovery key for the password (`newRecoveryKey`). */
+        data object NewRecoveryKey : Flow
+
+        /** Settings: the new recovery key typed in again, saved (`saveRecoveryKey`). */
+        data object SaveRecoveryKey : Flow
+
+        /** The recovery key check's answer (`checkRecoveryKey`). */
+        data object CheckRecoveryKey : Flow
+
+        /** The recovery key check's schedule (`recoveryCheckDue`, `recoveryCheckLater`). */
+        data object RecoveryCheck : Flow
+
         /** Settings › Account: deleting the account (`deleteAccount`). */
         data object DeleteAccount : Flow
 
@@ -1238,6 +1255,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             Flow.RevokeSession, Flow.RevokeOthers -> sessionsRevoked(note)
             Flow.Instance -> instanceInfo(note)
             Flow.SafetyCode -> safetyCodeShown(note)
+            Flow.NewRecoveryKey -> recoveryKeyMade(note)
+            Flow.SaveRecoveryKey -> recoveryKeySaved(note)
+            Flow.CheckRecoveryKey -> recoveryKeyChecked(note)
+            Flow.RecoveryCheck -> recoveryCheckDue(note)
             Flow.DeleteAccount -> accountDeleted(note)
             is Flow.TwoStep -> twoStepSettings.done(f.action, note)
             is Flow.Passkey -> passkeySettings.done(f.action, note)
@@ -1421,6 +1442,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         accountSettingsAsked = false
         twoStepSettings.reset()
         passkeySettings.reset()
+        recoveryCheckAsked = false
         closeDriver(
             then = if (!local) null else {
                 {
@@ -1751,6 +1773,112 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /**
+     * Settings' New key: the current password, checked by the server and against the key blob
+     * (`newRecoveryKey`); the core answers with the new key to show.
+     */
+    // @feature:backup.recovery-key-new
+    fun newRecoveryKey(current: String) {
+        val email = state.session?.email ?: return
+        if (state.accountSettings.recovery.busy) return
+        accountFlow(Flow.NewRecoveryKey, { it.copy(recovery = NewRecoveryKeyState(busy = true)) }) { at ->
+            event("account", "newRecoveryKey").put("now", at).put("email", email).put("current", current)
+        }
+    }
+
+    private fun recoveryKeyMade(note: AccountNote) = account {
+        if (note is AccountNote.NewRecoveryKey) {
+            it.copy(recovery = NewRecoveryKeyState(key = RecoveryKey(note.key)))
+        } else {
+            Log.w(TAG, "a new recovery key failed: ${failure(note)}")
+            it.copy(recovery = NewRecoveryKeyState(error = failure(note)))
+        }
+    }
+
+    /** The new key typed in again: the core saves it if it's the same (`saveRecoveryKey`). */
+    // @feature:backup.recovery-key-new
+    fun saveRecoveryKey(typed: String) {
+        if (state.accountSettings.recovery.key == null || state.accountSettings.recovery.busy) return
+        accountFlow(Flow.SaveRecoveryKey, { it.copy(recovery = it.recovery.copy(busy = true, error = null)) }) { at ->
+            event("account", "saveRecoveryKey").put("now", at).put("typed", typed)
+        }
+    }
+
+    private fun recoveryKeySaved(note: AccountNote) = account {
+        when {
+            note is AccountNote.RecoveryKeySaved -> NewRecoveryKeyState(saved = true).let { r -> it.copy(recovery = r) }
+            // The blob changed elsewhere: this key is gone, the form starts over.
+            (note as? AccountNote.Failed)?.code == "keys_changed" -> it.copy(recovery = NewRecoveryKeyState(error = "keys_changed"))
+            else -> it.copy(recovery = it.recovery.copy(busy = false, error = failure(note)))
+        }
+    }
+
+    /** The new key's form closed: the key leaves memory. */
+    fun recoveryKeyClosed() = account { if (it.recovery.busy) it else it.copy(recovery = NewRecoveryKeyState()) }
+
+    /** Once a start, after the first sync: whether the recovery key check asks now (`showRecoveryCheck`). */
+    private var recoveryCheckAsked = false
+
+    // @feature:backup.recovery-key-check
+    private fun askRecoveryCheck() {
+        if (recoveryCheckAsked) return
+        recoveryCheckAsked = true
+        accountFlow(Flow.RecoveryCheck, { it }) { at -> event("account", "recoveryCheckDue").put("now", at) }
+    }
+
+    private fun recoveryCheckDue(note: AccountNote) {
+        val due = (note as? AccountNote.RecoveryCheck)?.due == true
+        state = state.copy(recoveryCheck = state.recoveryCheck.copy(offered = due))
+    }
+
+    /** The offer's Check it: the dialog opens. */
+    fun recoveryCheckOpen() {
+        state = state.copy(recoveryCheck = RecoveryCheckState(dialog = true))
+    }
+
+    /** Not now, ✕, or I can't find it: asks again in a week (`recoveryCheckLater`). */
+    // @feature:backup.recovery-key-check
+    fun recoveryCheckLater() {
+        state = state.copy(recoveryCheck = RecoveryCheckState(closed = true))
+        accountFlow(Flow.RecoveryCheck, { it }) { at -> event("account", "recoveryCheckLater").put("now", at) }
+    }
+
+    /** The dialog's Check: the key typed, checked on this device against the recovery slot. */
+    // @feature:backup.recovery-key-check
+    fun checkRecoveryKey(typed: String) {
+        if (state.recoveryCheck.busy) return
+        state = state.copy(recoveryCheck = state.recoveryCheck.copy(busy = true, error = null))
+        accountFlow(Flow.CheckRecoveryKey, { it }) { at -> event("account", "checkRecoveryKey").put("now", at).put("typed", typed) }
+    }
+
+    private fun recoveryKeyChecked(note: AccountNote) {
+        val r = state.recoveryCheck
+        state = state.copy(
+            recoveryCheck = when {
+                note is AccountNote.RecoveryKeyChecked && note.right -> RecoveryCheckState(ok = true)
+                note is AccountNote.RecoveryKeyChecked -> r.copy(busy = false, error = "wrong")
+                else -> r.copy(busy = false, error = "failed")
+            },
+        )
+    }
+
+    /** The check's offer and dialog, wired to this view model; I can't find it opens where a new key is made. */
+    fun recoveryCheckActions() = RecoveryCheckActions(
+        onCheck = ::recoveryCheckOpen,
+        onLost = {
+            recoveryCheckLater()
+            nav.go(Route.SettingsPage("privacy"))
+        },
+        onLater = ::recoveryCheckLater,
+        onSubmit = ::checkRecoveryKey,
+        onDone = ::recoveryCheckDone,
+    )
+
+    /** The dialog closed, or its note was shown. */
+    fun recoveryCheckDone() {
+        state = state.copy(recoveryCheck = RecoveryCheckState())
+    }
+
     /** A form of Settings › Account opened: the last answer's message goes. */
     fun accountFormOpened() = account { it.copy(emailError = null, passwordError = null, passwordChanged = false, emailConfirmed = false, deleteError = null) }
 
@@ -1851,6 +1979,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         syncDone(true)
                         uploadReminders()
                         syncedOnce.value = true
+                        askRecoveryCheck()
                     }
                     is SyncNote.Checkin -> screens.checkin(note.call)
                     // A new list, area or saved filter opens once it's written, as the web shows it

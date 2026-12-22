@@ -82,6 +82,8 @@ data class AccountSettingsState(
     val deleteError: String? = null,
     /** Settings › Notifications' reminder emails (`reminderEmails`); null until the core said. */
     val reminderEmails: com.ensydo.nativeapp.screens.settings.ReminderEmails? = null,
+    /** Settings' new recovery key. */
+    val recovery: NewRecoveryKeyState = NewRecoveryKeyState(),
 )
 
 /**
@@ -114,6 +116,8 @@ fun AccountSettingsSection(
     onLogOutOthers: () -> Unit = {},
     /** The privacy note opened: the server is asked about itself. */
     onPrivacyOpened: () -> Unit = {},
+    /** The recovery key's New key (null: no recovery key group). */
+    recovery: RecoveryKeyActionsVm? = null,
     /** Delete account's form, in its sheet (null: no Delete account); `close` closes the sheet. */
     deleteSheet: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
     /** Two-step sign-in's row of the Sign-in group ([TwoStepRow]); null: none. */
@@ -186,6 +190,9 @@ fun AccountSettingsSection(
         }
         // @feature:account.passkeys
         passkeys?.invoke(Modifier.padding(top = 24.dp))
+        // The ways back in after signing in (PrivacyPage.svelte: KeySettings before the devices).
+        // @feature:backup.recovery-key-new
+        if (recovery != null) RecoveryKeyGroup(state.recovery, email, recovery, Modifier.padding(top = 24.dp))
         // @feature:account.logout-others
         DevicesGroup(state, onLogOutDevice, onLogOutOthers, Modifier.padding(top = 24.dp))
         // @feature:account.privacy-note

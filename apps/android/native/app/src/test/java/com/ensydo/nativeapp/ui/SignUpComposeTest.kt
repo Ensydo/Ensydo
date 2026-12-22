@@ -82,7 +82,7 @@ class SignUpComposeTest : NotesComposeTest() {
     @Test
     fun theRecoveryKeyShowsOnceUntilSaved() {
         val key = RecoveryKey("ABCD-EFGH-IJKL-MNOP")
-        rule.setContent { EnsydoTheme { Column { RecoveryKeyBody(key, onDone = { taps += "done" }) } } }
+        rule.setContent { EnsydoTheme { Column { RecoveryKeyBody(key, "a@example.com", onDone = { taps += "done" }) } } }
         rule.onNodeWithText("ABCD-EFGH-IJKL-MNOP").assertIsDisplayed()
         rule.onNodeWithTag("rk-copy").performClick()
         rule.onNodeWithText("Copied").assertIsDisplayed()
