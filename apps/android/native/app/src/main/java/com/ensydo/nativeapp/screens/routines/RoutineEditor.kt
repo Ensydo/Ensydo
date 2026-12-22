@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
+import com.ensydo.nativeapp.ui.ChoiceChip
+import com.ensydo.nativeapp.ui.PickedCheck
 import com.ensydo.nativeapp.ui.Switch
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Lock
@@ -35,7 +38,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +61,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -67,7 +71,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.ui.Choice
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.BellPlus
-import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.X
@@ -224,6 +227,7 @@ private fun ColumnScope.Main(
             name,
             onName,
             tag = "routine-editor-name",
+            capitals = KeyboardCapitalization.Sentences,
             modifier = Modifier.weight(1f),
             placeholder = stringResource(R.string.habit_name_placeholder),
         )
@@ -235,6 +239,7 @@ private fun ColumnScope.Main(
         { onDescription(it.replace('\n', ' ').take(model.descriptionMax)) },
         tag = "routine-editor-description",
         ime = ImeAction.Done,
+        capitals = KeyboardCapitalization.Sentences,
     )
     // The rest keeps the page's margin (the fields have their own).
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Rest(model, change, open) }
@@ -310,9 +315,9 @@ private fun whoLabel(who: WhoPanel): String = when (who.mode) {
 @Composable
 private fun personName(p: DayPerson): String = if (p.you) stringResource(R.string.habit_you) else p.name.ifEmpty { stringResource(R.string.untitled) }
 
-/** A choice on a page: a leading mark, its label, what's beside it, a check when it's the one picked (stock M3 menu row). */
+/** A choice on a page: a leading mark (null: none, the label starts at the edge), its label, what's beside it, a check when it's the one picked (stock M3 menu row). */
 @Composable
-private fun PickRow(label: String, on: Boolean, tag: String, leading: @Composable () -> Unit, beside: @Composable () -> Unit = {}, onClick: () -> Unit) {
+private fun PickRow(label: String, on: Boolean, tag: String, leading: (@Composable () -> Unit)? = null, beside: @Composable () -> Unit = {}, onClick: () -> Unit) {
     val c = LocalColors.current
     DropdownMenuItem(
         text = { Txt(label, Type.row, c.foreground) },
@@ -322,7 +327,7 @@ private fun PickRow(label: String, on: Boolean, tag: String, leading: @Composabl
         trailingIcon = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 beside()
-                if (on) Ico(LucidePaths.Check, c.primaryText, 16.dp)
+                if (on) PickedCheck()
             }
         },
         contentPadding = ROW_INSET,
@@ -359,7 +364,7 @@ private fun Lists(model: RoutineEditorModel, pick: (EditorChange) -> Unit) {
 private fun Categories(model: RoutineEditorModel, pick: (EditorChange) -> Unit) {
     val c = LocalColors.current
     Column(Modifier.testTag("routine-editor-categories")) {
-        PickRow(stringResource(R.string.habit_category_none), model.categories.none { it.on }, "routine-editor-category-none", leading = {}) {
+        PickRow(stringResource(R.string.habit_category_none), model.categories.none { it.on }, "routine-editor-category-none") {
             pick(EditorChanges.category(null))
         }
         model.categories.forEach { k ->
@@ -383,7 +388,7 @@ private fun Who(who: WhoPanel, change: (EditorChange) -> Unit) {
     val c = LocalColors.current
     Column(Modifier.testTag("routine-editor-who-modes")) {
         listOf("anyone" to R.string.who_anyone, "turns" to R.string.who_turns, "one" to R.string.who_one).forEach { (mode, label) ->
-            PickRow(stringResource(label), who.mode == mode, "routine-editor-who-$mode", leading = {}) {
+            PickRow(stringResource(label), who.mode == mode, "routine-editor-who-$mode") {
                 if (who.mode != mode) change(EditorChanges.who(mode))
             }
         }
@@ -396,7 +401,7 @@ private fun Who(who: WhoPanel, change: (EditorChange) -> Unit) {
             if (who.mode == "turns") {
                 val label = stringResource(R.string.who_in_turns, name)
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(ROW_INSET),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -417,7 +422,7 @@ private fun Who(who: WhoPanel, change: (EditorChange) -> Unit) {
         }
     }
     if (who.mode == "turns") {
-        Txt(stringResource(R.string.who_turns_hint), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 12.dp), maxLines = 3)
+        Txt(stringResource(R.string.who_turns_hint), Type.xs, c.mutedForeground, Modifier.padding(ROW_INSET), maxLines = 3)
     }
 }
 
@@ -472,8 +477,9 @@ private fun Reminders(model: RoutineEditorModel, change: (EditorChange) -> Unit,
         model.draft.reminders.forEach { time ->
             val label = timeLabel(time)
             val remove = stringResource(R.string.habit_remove_reminder, label)
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Ico(LucidePaths.Bell, c.mutedForeground, 18.dp)
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // (24 dp, the menu row's slot: the bell and the time over Add a reminder's.)
+                Box(Modifier.width(24.dp)) { Ico(LucidePaths.Bell, c.mutedForeground, 18.dp) }
                 Txt(label, Type.row, c.foreground, Modifier.weight(1f))
                 IconButton(
                     onClick = { change(EditorChanges.removeReminder(time)) },
@@ -490,7 +496,7 @@ private fun Reminders(model: RoutineEditorModel, change: (EditorChange) -> Unit,
             contentPadding = ROW_INSET,
         )
     }
-    Txt(stringResource(R.string.habit_reminders_hint), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 12.dp), maxLines = 3)
+    Txt(stringResource(R.string.habit_reminders_hint), Type.xs, c.mutedForeground, Modifier.padding(ROW_INSET), maxLines = 3)
 }
 
 /** A page row's words start where the fields' labels do. */
@@ -499,22 +505,22 @@ private val ROW_INSET = PaddingValues(horizontal = 4.dp)
 /** A label over chips or a choice, as the fields' labels sit. */
 private val LABEL = Modifier.padding(start = 4.dp)
 
-/** A row that opens a page: its label, what's picked, a chevron (stock M3 menu row). */
+/**
+ * A row that opens a page: its label, what's picked, a chevron. Our own, not M3's menu row: that
+ * one gives a long value its whole width first and cuts the label; here the value is cut.
+ */
 @Composable
 private fun PageRow(label: String, value: String, tag: String, onClick: () -> Unit) {
     val c = LocalColors.current
-    DropdownMenuItem(
-        text = { Txt(label, Type.row, c.foreground) },
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().testTag(tag),
-        trailingIcon = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Txt(value, Type.row, c.mutedForeground)
-                Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
-            }
-        },
-        contentPadding = ROW_INSET,
-    )
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(ROW_INSET),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Txt(label, Type.row, c.foreground)
+        Txt(value, Type.row, c.mutedForeground, Modifier.weight(1f).padding(start = 8.dp), align = TextAlign.End)
+        Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
+    }
 }
 
 @Composable
@@ -540,7 +546,7 @@ private fun Often(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
                 text = { Txt(p.says?.let { oftenLabel(it) } ?: stringResource(R.string.repeat_custom), Type.row, c.foreground) },
                 onClick = { change(EditorChanges.preset(p.id)) },
                 modifier = Modifier.fillMaxWidth().testTag("routine-editor-preset-${p.id}").semantics { selected = p.on },
-                trailingIcon = { if (p.on) Ico(LucidePaths.Check, c.primaryText, 16.dp) },
+                trailingIcon = { if (p.on) PickedCheck() },
                 contentPadding = ROW_INSET,
             )
         }
@@ -590,9 +596,10 @@ private fun Amount(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
     val d = model.draft
     Field(stringResource(R.string.amount_target), d.target, 1, model.maxTarget, "routine-editor-target") { change(EditorChanges.target(it)) }
     Txt(stringResource(R.string.amount_unit), Type.label, c.mutedForeground, LABEL)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // (No gap between the rows: a chip's touch target already leaves 12 dp.)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         model.units.forEach { u ->
-            Toggle(unitWord(u, d.target.toDouble()), u == d.amountUnit, "routine-editor-unit-$u") { change(EditorChanges.amountUnit(u)) }
+            ChoiceChip(unitWord(u, d.target.toDouble()), u == d.amountUnit, "routine-editor-unit-$u") { change(EditorChanges.amountUnit(u)) }
         }
     }
     // An own word (empty while a unit above is picked): what's typed goes to the core when it's done or left.
@@ -607,19 +614,6 @@ private fun Amount(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
     Field(stringResource(R.string.amount_step), d.step, 1, model.maxStep, "routine-editor-step") { change(EditorChanges.step(it)) }
 }
 
-/** A chip that's on or off (stock M3 FilterChip): a unit, a weekday. */
-@Composable
-private fun Toggle(label: String, on: Boolean, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val c = LocalColors.current
-    FilterChip(
-        selected = on,
-        onClick = onClick,
-        label = { Txt(label, Type.row, if (on) c.foreground else c.mutedForeground) },
-        modifier = modifier.testTag(tag).semantics { selected = on },
-        shape = RoundedCornerShape(EnsydoTokens.radius.control),
-    )
-}
-
 /** On days: a button a weekday, in the order the core gave. */
 @Composable
 private fun Days(days: List<DayPick>, onDay: (Int) -> Unit) {
@@ -628,7 +622,7 @@ private fun Days(days: List<DayPick>, onDay: (Int) -> Unit) {
         days.forEach { p ->
             // (0 = Sunday; java.time counts Monday 1 … Sunday 7.)
             val name = DayOfWeek.of(if (p.day == 0) 7 else p.day).getDisplayName(JTextStyle.NARROW_STANDALONE, locale)
-            Toggle(name, p.on, "routine-editor-day-${p.day}", Modifier.weight(1f)) { onDay(p.day) }
+            ChoiceChip(name, p.on, "routine-editor-day-${p.day}", Modifier.weight(1f)) { onDay(p.day) }
         }
     }
 }
@@ -718,7 +712,7 @@ private fun Select(label: String, options: List<String>, on: String, tag: String
                         if (o != on) onPick(o)
                     },
                     modifier = Modifier.testTag("$tag-$o"),
-                    trailingIcon = { if (o == on) Ico(LucidePaths.Check, c.primaryText, 16.dp) },
+                    trailingIcon = { if (o == on) PickedCheck() },
                 )
             }
         }

@@ -251,4 +251,14 @@ class RoutinesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun compactViewDark() = view("routines-compact-dark", RoutinesView.Compact)
+
+    // @feature:habits.slips
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun slipLight() = day("routine-slip-light", DaySheet.Slip, sampleDay.copy(kind = "avoid", slipEnds = 9.0))
+
+    // @feature:habits.page
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun largeText() = page("routines-large")
 }

@@ -127,4 +127,19 @@ class RoutineEditorScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun whoDark() = editor("routine-editor-who-dark", 3, EditorPage.Who, "placeEditors")
+
+    // @feature:habits.create
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun mainGermanLargeText() = editor("routine-editor-de-large", 2, EditorPage.Main, "lookEditors")
+
+    // @feature:habits.goals
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun oftenGermanLargeText() = editor("routine-editor-often-de-large", 2, EditorPage.Often)
+
+    // @feature:habits.reminders
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun timeLargeText() = editor("routine-editor-time-large", 2, EditorPage.Time, "lookEditors")
 }
