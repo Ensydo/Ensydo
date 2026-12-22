@@ -102,7 +102,8 @@ logging or reading them, and only for calendars the user agreed to
   folded keys, which the core has no view option for. Its Settings › Calendars
   (`screens/settings/CalendarsScreen.kt`) adds, changes (name, colour, Show, In Today,
   notifications from a stock M3 menu, all-day events, link), refreshes and removes (Undo)
-  calendars. Event reminders fire through the task reminders' pipeline (`AlarmsModel` parses
+  calendars, and below them sets the planning hours Plan mode looks within (`PlanHours.kt`, the
+  settings record's `planHours` through the core's `settings` `update`). Event reminders fire through the task reminders' pipeline (`AlarmsModel` parses
   `events`, `EventNotices` shows them: the title, `eventLine`, the calendar's name; no Done or
   Snooze, a tap opens the app), so they fire with the app closed.
   The native app's calendar is the phone's Month, a core screen per month (`calendar_page.rs`,

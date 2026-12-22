@@ -47,6 +47,24 @@ class SettingsModelTest {
         )
     }
 
+    /** Plan mode's hours as the record keeps them: seven days, Sunday first, a day off null. */
+    // @feature:calendar.plan-hours
+    @Test
+    fun readsThePlanningHours() {
+        val hours = """[{"from":"09:00","to":"17:30"},null,{"from":"08:00","to":"21:00"},{"from":"08:00","to":"21:00"},""" +
+            """{"from":"08:00","to":"21:00"},{"from":"08:00","to":"21:00"},{"from":"00:00","to":"24:00"}]"""
+        val days = PlanHours.parse(org.json.JSONArray(hours))
+        assertEquals(PlanDay("09:00", "17:30"), days[0])
+        assertEquals(null, days[1])
+        assertEquals(PlanDay("00:00", "24:00"), days[6])
+        // Written back as it was read.
+        assertEquals(org.json.JSONArray(hours).toString(), PlanHours.toJson(days).toString())
+        // Not seven days: the fallback.
+        assertEquals(PlanHours.DEFAULT, PlanHours.parse(org.json.JSONArray("[]")))
+        assertEquals(49, PlanHours.TIMES.size)
+        assertEquals("24:00", PlanHours.TIMES.last())
+    }
+
     /** Before the core has published: the core's fallbacks (settings.rs `fallbacks`). */
     // @feature:settings.theme
     @Test
