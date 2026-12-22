@@ -2651,7 +2651,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val kept = ColdStart.kept(app)
                 kept to kept.session?.let { openEarly(it, kept.inbox) }
             }
-            if (opened == null) state = state.copy(phase = Phase.SignedOut) else started(kept, opened)
+            when {
+                opened != null -> started(kept, opened)
+                // Kept but not readable for now (the Keystore failed): it may be a local profile,
+                // whose tasks are nowhere else, so no log-in or sign-up over it; Get started tries
+                // it again (DeviceKeys.localProfile opens whatever is kept, never a new one over it).
+                kept.unreadable -> state = state.copy(phase = Phase.SignedOut, signInError = "device", keptLocal = true)
+                else -> state = state.copy(phase = Phase.SignedOut)
+            }
         }
     }
 
