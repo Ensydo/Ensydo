@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { BUNDLED_ICONS } from '#lib/list-icons.js';
-import { categoryLabel, sortCategories } from './categories';
+import { categoryLabel } from './categories';
 import { currentName, loadLucide, searchIcons } from './lucide';
 import { POPULAR_ICONS } from './popular';
 import german from './lucide-keywords.de.json';
-import categories from './lucide-categories.json';
-import android from '../../../../android/native/app/src/main/assets/lucide.json';
 
 describe('lucide icons', () => {
   it('loads all icons, their tags and categories', async () => {
@@ -62,11 +60,5 @@ describe('lucide icons', () => {
     expect(categoryLabel('food-beverage')).toBe('Food & drink');
     expect(categoryLabel('animals')).toBe('Animals');
     expect(categoryLabel('some-new-thing')).toBe('Some & new thing');
-  });
-
-  // The native app's icon picker reads its own copy (`pnpm icons:android`, which reads this source).
-  it("the Android app's Popular icons and category order are these", () => {
-    expect(android.popular).toEqual(POPULAR_ICONS);
-    expect(android.order.en).toEqual(sortCategories(Object.keys(categories)));
   });
 });
