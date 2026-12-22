@@ -33,6 +33,19 @@ class Chrome {
     /** The bar place whose picker shows ([BarCard.Places]). */
     var slotPicking by mutableStateOf(0)
     var holdMenu by mutableStateOf(false)
+
+    /** + held's Section: a new section at the end of the list on screen, its name to type; null where the list can't get one (`canAddSection`). */
+    var addSection by mutableStateOf<(() -> Unit)?>(null)
+
+    /** + dragged into the list: where its task would go while it's over the rows (null: nowhere). */
+    var plusDrop by mutableStateOf<PlusDrop?>(null)
+
+    /** + can be dragged into the rows on screen (a list's): [onPlusDrop] opens a new task's card there. */
+    var plusDrops = false
+    var onPlusDrop: (Beside) -> Unit = {}
+
+    /** + held's Ask: what it will be, until Settings › Assist. */
+    var askSoon by mutableStateOf(false)
     var searchLifted by mutableStateOf(false)
     var sheet by mutableStateOf<SheetKind?>(null)
     var card by mutableStateOf<CardRequest?>(null)

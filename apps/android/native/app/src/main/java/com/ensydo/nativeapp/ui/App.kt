@@ -96,6 +96,8 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.lucide.Inbox
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.ensydo.nativeapp.screens.RouteScope
@@ -365,15 +367,22 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             h - (barBottom + Bar.plusRise(shape) + Bar.plus(shape) / 2).value * px,
         )
 
-        fun newTask() {
+        fun newTask(note: Boolean = false) {
             ui.barCard = null
             ui.cardTaskId = null
             // @feature:board.add-card
-            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), section = ui.boardSection)
+            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), section = ui.boardSection, note = note)
         }
 
         ui.openRoutineEditor = vm.routineEditor::open
-        ui.newTask = ::newTask
+        ui.newTask = { newTask() }
+        // @feature:tasks.add-drag-plus
+        ui.plusDrops = route == Route.Inbox || route is Route.List
+        ui.onPlusDrop = { beside ->
+            ui.barCard = null
+            ui.cardTaskId = null
+            ui.card = CardRequest(null, CardOrigin.None, beside = beside)
+        }
         // @feature:calendar.add-task
         ui.newTaskAt = { spot ->
             ui.barCard = null
@@ -551,7 +560,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onHoldPick = { k ->
                         when {
                             k == "add:routine" -> vm.routineEditor.open(RoutineEditing.New())
-                            // The other kinds of item are tasks for now.
+                            // @feature:tasks.add-hold-menu
+                            k == "add:note" -> newTask(note = true)
+                            // (As the list's board adds one: at the list's end, its name to type.)
+                            k == "add:section" -> ui.addSection?.invoke()
+                            k == "add:ask" -> ui.askSoon = true
                             k.startsWith("add:") -> newTask()
                         }
                     },
@@ -644,7 +657,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val card = rememberCard(vm, req.task?.id)
                 // A new task's picks (dates, tags, priority, assignee), the core's until ✓ adds them:
                 // on the app's scope, so taps still queued when ✓ closes the card are answered first.
-                val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at), scope) else null }
+                val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at, req.beside), scope, note = req.note) else null }
                 DisposableEffect(picks) { onDispose { picks?.close() } }
                 val body = card?.body
                 // The When picker over the card, and the page it opened on.
@@ -669,22 +682,39 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 TaskCardOverlay(
                     req = req,
                     startMore = req.more,
-                    listName = state.browse?.name(cardList) ?: stringResource(R.string.list_inbox),
+                    // (A new task's `~list` in its title: where it goes.)
+                    listName = state.browse?.name(picks?.goes ?: cardList) ?: stringResource(R.string.list_inbox),
                     sectionName = card?.section,
-                    inInbox = cardList == null || cardList == state.inboxId || cardList == state.session?.userId,
+                    inInbox = (picks?.goes ?: cardList).let { it == null || it == state.inboxId || it == state.session?.userId },
                     rowRect = { id -> ui.rowBounds[id] },
                     rowLines = { id -> ui.rowLines[id] ?: 2 },
                     onSave = { title -> vm.addTask(title, req.section, req.at) },
                     quickMarks = { text, kept ->
                         picks?.retitle(text, kept)
-                        vm.quickMarks(text, kept)
+                        vm.quickMarks(text, kept, req.note)
                     },
                     onSaveNew = { title, kept, draft ->
                         if (picks == null) {
-                            vm.addTask(title, req.section, req.at, kept, draft)
+                            vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside)
                         } else {
                             // (In the app's scope: the task is added even if the card goes first.)
-                            scope.launch { vm.addTask(title, req.section, req.at, kept, draft.copy(picks = picks.settled())) }.join()
+                            scope.launch { vm.addTask(title, req.section, req.at, kept, draft.copy(picks = picks.settled()), req.note, req.beside) }.join()
+                        }
+                    },
+                    // @feature:tasks.add-again
+                    // Shift+Enter: in a list (not a note's card, a view or the calendar, as on the web), the
+                    // next card follows once the core has added this one, for a task right below it.
+                    onAddAgain = if (req.note || req.at != null || !(route == Route.Inbox || route is Route.List)) {
+                        null
+                    } else {
+                        { title, kept, draft ->
+                            scope.launch {
+                                val added = async(start = CoroutineStart.UNDISPATCHED) { vm.addEnds.next() }
+                                vm.addTask(title, req.section, null, kept, draft.copy(picks = picks?.settled() ?: draft.picks), beside = req.beside)
+                                val id = added.await()
+                                // (Still this card: else it was closed or another opened meanwhile.)
+                                if (ui.card?.nonce == req.nonce) ui.card = id?.let { CardRequest(null, CardOrigin.None, section = req.section, beside = Beside(it, before = false)) }
+                            }
                         }
                     },
                     awaitAdded = { vm.addEnds.next() },
@@ -903,6 +933,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ArrangeSheet(ui.sheet == SheetKind.Arrange, state.browse, vm) { ui.sheet = null }
         // @feature:share.invitations
         invitations?.let { InvitationSheets(it) }
+        AskSoonSheet(ui.askSoon) { ui.askSoon = false }
 
         // An area's ⋯ (from its heading in Browse), from Browse's model: one that went closes it.
         // @feature:areas.manage

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="header_add">Hinzufügen</string>
+    <string name="add_hold_ask_soon">„Fragen“ beantwortet Fragen zu deinen Aufgaben und macht aus dem, was du schreibst, Aufgaben, mit einem KI-Modell deiner Wahl. Kommt mit Einstellungen › Assistenz.</string>
+</resources>
