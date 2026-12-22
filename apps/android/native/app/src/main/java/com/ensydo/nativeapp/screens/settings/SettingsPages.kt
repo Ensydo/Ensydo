@@ -39,6 +39,8 @@ class SettingsPageArgs(
     /** Signed in: the reminder emails (Notifications), and turning them on or off. */
     val emails: ReminderEmails? = null,
     val onEmails: (Boolean) -> Unit = {},
+    /** Saves the user's name (Settings › Profile); null: no account to keep it in. */
+    val onProfileName: ((String) -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
@@ -58,5 +60,6 @@ val settingsPages: Map<String, SettingsPage> = mapOf(
     "help" to helpPage,
     "notifications" to notificationsPage,
     "privacy" to privacyPage,
+    "profile" to profilePage,
     "tags" to tagsPage,
 )

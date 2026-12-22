@@ -48,7 +48,8 @@ export const FEATURES: Feature[] = [
   { id: 'account.menu', title: 'Account menu with sync status, Sync now, theme switch, Get the apps, Help, Log out', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.passkeys', title: 'Add, list and remove passkeys; choose whether a passkey also unlocks', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.privacy-note', title: 'Read what the server can and cannot see (privacy note at sign-up, login and Settings)', web: 'done', android: 'done' },
-  { id: 'account.profile', title: 'Edit my profile name, picture or letters, and colour shown to people I share with', web: 'done', android: 'gap:m6z6i52m' },
+  // Android (m6z6i52m): Settings › Profile sets the name (the core's sharing `updateProfile`) only of a profile the web made: nothing in the core or Android makes the profile space (`POST /profile/space`, the web's `Profiles.sync`) or sends its key to list members, so an account only used on Android has none and the field stays off. The picture, the letters and the colour aren't on Android yet, nor is the fingerprint the web shows there.
+  { id: 'account.profile', title: 'Edit my profile name, picture or letters, and colour shown to people I share with', web: 'done', android: 'partial:m6z6i52m' },
   // Android: the password only (two-step's changes ask it); the passkey's re-check comes with passkeys (TwoStepActions.passkey).
   { id: 'account.reauth', title: 'Asked again for the password or a passkey before sensitive changes', web: 'done', android: 'partial:m6z6i52m' },
   { id: 'account.reset-recovery-key', title: 'After a reset, unlock the data with the recovery key or a passkey', web: 'done', android: 'partial:m6z6i52m' },
@@ -285,14 +286,15 @@ export const FEATURES: Feature[] = [
   { id: 'share.area', title: 'Share a whole area', web: 'done', android: 'done' },
   { id: 'share.assign', title: 'Assign tasks to members; Assigned to me collects them', web: 'done', android: 'done' },
   { id: 'share.groups', title: 'Share with everyone in a group of family or friends', web: 'done', android: 'gap:m6z6i52m' },
-  { id: 'share.invitations', title: 'See invitations as a banner and in the sidebar, accept or decline', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'share.invitations', title: 'See invitations as a banner and in the sidebar, accept or decline', web: 'done', android: 'done' },
   // Android (m6z6i52m): accepting and declining is share.invitations. The core's instance info has no invite mode or discovery yet, so the no-account text is always the email one, an invitation by email always reads "Invited · waiting for them to join" and suggestions show whatever the discovery setting; contacts are matched by address only (the core's contacts carry no names); an unconfirmed email is told, not confirmed in the sheet (the web's ConfirmEmail).
   { id: 'share.invite', title: 'Share a list or area by email; invited people accept or decline', web: 'done', android: 'partial:m6z6i52m' },
   { id: 'share.invite-by-email', title: 'Email an invitation link to someone without an account', web: 'done', android: 'partial:m6z6i52m' },
   { id: 'share.leave', title: 'Leave a shared list', web: 'done', android: 'done' },
   { id: 'share.live', title: 'Changes by others appear live', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'share.members', title: 'Owner removes members or hands over ownership; members leave a list', web: 'done', android: 'done' },
-  { id: 'share.name-prompt', title: 'Asked for a name before accepting an invitation if I have none', web: 'done', android: 'gap:m6z6i52m' },
+  // Android (m6z6i52m): asked only when the account has a profile the web made: the core and Android don't make the profile space (`POST /profile/space`, the web's `Profiles.sync`), so an account only used on Android is never asked (see account.profile).
+  { id: 'share.name-prompt', title: 'Asked for a name before accepting an invitation if I have none', web: 'done', android: 'partial:m6z6i52m' },
   { id: 'share.routines', title: 'Share routines with people', web: 'done', android: 'done' },
   { id: 'share.security-code', title: 'Compare security codes and get warned when a person\'s key changes', web: 'done', android: 'done' },
   { id: 'share.trust-new-key', title: 'Trust a changed key and invite anyway', web: 'done', android: 'done' },

@@ -58,6 +58,8 @@ data class SettingsModel(
     val tags: List<TagSetting> = emptyList(),
     /** Plan mode's planning hours, Sunday first, null for a day off (the record's `planHours`). */
     val planHours: List<PlanDay?> = PlanHours.DEFAULT,
+    /** The user's own name (Settings › Profile: the core's `profile`), empty for none; null: their profile isn't on this device yet. */
+    val profileName: String? = null,
 ) {
     companion object {
         fun parse(json: JSONObject): SettingsModel {
@@ -93,6 +95,7 @@ data class SettingsModel(
                 },
                 tags = parseTagSettings(json),
                 planHours = PlanHours.parse(p.optJSONArray("planHours")),
+                profileName = json.optJSONObject("profile")?.let { if (it.isNull("name")) null else it.getString("name") },
             )
         }
     }

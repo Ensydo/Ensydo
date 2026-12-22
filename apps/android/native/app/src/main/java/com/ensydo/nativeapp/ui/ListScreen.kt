@@ -3,6 +3,8 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.semantics.heading
+import com.ensydo.nativeapp.screens.invitations.InvitationBanner
+import com.ensydo.nativeapp.screens.invitations.LocalInvitations
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.R
 import androidx.compose.ui.res.stringResource
@@ -299,6 +301,7 @@ fun Page(
                 )
             }
             Spacer(Modifier.height(8.dp))
+            LocalInvitations.current?.let { InvitationBanner(it, Modifier.padding(bottom = 8.dp)) }
         }
     }
     val rows: @Composable () -> Unit = {
