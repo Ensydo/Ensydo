@@ -69,7 +69,10 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   app, with the app closed, offline, after a reboot and across time-zone changes: the core's
   `alarms` screen, sealed on the phone and armed through `Alarms` in `:shared` (one exact alarm).
   Done, Snooze 15 min and Tomorrow morning on the notification write through the core without
-  opening the app (within one broadcast's time: about 10 s, else the next sync pushes it). The
+  opening the app (within one broadcast's time: about 10 s, else the next sync pushes it). A tap
+  is kept on disk first (`PendingActions`) and the next alarm armed from the kept alarms at once,
+  so a process killed seconds after it loses neither; a WorkManager job (`ReminderWork`) or the
+  app's next start writes what a killed run left (x9r0Vqk6). The
   emulator smoke run fires one with the app's process gone and taps its Done. The permission
   (Android 13 on) is asked once, with why first (`NotifyExplain`, "Turn on reminders"), when the
   phone first has a reminder to fire; a task's Reminders page says when they can't show here, with
