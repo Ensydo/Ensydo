@@ -85,6 +85,7 @@ import com.ensydo.nativeapp.ui.lucide.EllipsisVertical
 import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Settings2
 import com.ensydo.nativeapp.ui.tokens.TextSizes
 import kotlin.math.hypot
@@ -181,6 +182,8 @@ fun Page(
     val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
+    val onSearch = LocalPageSearch.current
+    val searchLabel = stringResource(R.string.view_search)
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -256,6 +259,7 @@ fun Page(
                                 .graphicsLayer { alpha = if (pillT > 0f) 0f else 1f },
                             Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) text = AnnotatedString(head.title) },
                         )
+                        if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
                         if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "view-options", if (pill) null else viewMenu, onView)
                         HeaderButton(LucidePaths.EllipsisVertical, "More", "more") { ui.headerMenu = HeaderMenu.More }
                     }
@@ -324,6 +328,7 @@ fun Page(
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
+                    if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "pill-page-search", onClick = onSearch)
                     if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "pill-view-options", if (pill) viewMenu else null, onView)
                     HeaderButton(LucidePaths.EllipsisVertical, "More", "pill-more") { ui.headerMenu = HeaderMenu.More }
                 }

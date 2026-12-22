@@ -1,0 +1,115 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The bar trial: three fixed places and Browse, the + beside them with its tap and hold. */
+class BarTrialComposeTest : NotesComposeTest() {
+    private val opened = mutableListOf<String>()
+    private val picked = mutableListOf<String>()
+    private var tasks = 0
+    private val ui = Chrome()
+
+    private fun show(fixed: Boolean = true) = rule.setContent {
+        EnsydoTheme {
+            CompositionLocalProvider(LocalBarShape provides BarShape.Beside) {
+                Box(Modifier.fillMaxSize()) {
+                    val scope = rememberCoroutineScope()
+                    BarLayer(
+                        ui = ui,
+                        cards = remember { BarCardState(scope) },
+                        current = 0,
+                        barAlpha = 1f,
+                        barSink = 0f,
+                        onPlace = { _, choice -> opened += choice.value },
+                        onSearchAgain = {},
+                        onNewTask = { tasks++ },
+                        onHoldPick = { picked += it },
+                        browse = {},
+                        search = {},
+                        places = BarTrial.PLACES,
+                        fixed = fixed,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    // @feature:views.phone-bar
+    @Test
+    fun fourPlacesWithThePlusBesideThem() {
+        show()
+        val slots = listOf("nav-slot-0", "nav-slot-1", "nav-slot-2", "nav-browse").map(::bounds)
+        slots.zipWithNext { a, b -> assertTrue("in a row", a.center.x < b.center.x) }
+        val plus = bounds("new-task")
+        assertTrue("right of Browse", plus.left > slots.last().right)
+        assertEquals("level with the pill", slots.last().center.y, plus.center.y, 2f)
+        rule.onNodeWithTag("nav-search").assertDoesNotExist()
+        for (i in 0..2) rule.onNodeWithTag("nav-slot-$i").performClick()
+        assertEquals(listOf("inbox", "today", "upcoming"), opened)
+        rule.onNodeWithTag("nav-browse").performClick()
+        assertEquals(BarCard.Browse, ui.barCard)
+    }
+
+    @Test
+    fun aFixedPlaceHeldOpensNoPickerAndStillOpens() {
+        show()
+        rule.onNodeWithTag("nav-slot-1").performTouchInput {
+            down(center)
+            advanceEventTime(900)
+            move()
+        }
+        rule.waitForIdle()
+        assertNull(ui.barCard)
+        rule.onNodeWithTag("nav-slot-1").performTouchInput { up() }
+        assertEquals(listOf("today"), opened)
+    }
+
+    /** (What the test above would see if places held still opened their picker.) */
+    @Test
+    fun aChosenPlaceHeldOpensItsPicker() {
+        show(fixed = false)
+        rule.onNodeWithTag("nav-slot-1").performTouchInput {
+            down(center)
+            advanceEventTime(900)
+            move()
+        }
+        rule.waitForIdle()
+        assertEquals(BarCard.Places, ui.barCard)
+    }
+
+    // @feature:tasks.add @feature:tasks.add-hold-menu
+    @Test
+    fun thePlusTappedMakesATaskAndHeldPicksFromItsMenu() {
+        show()
+        rule.onNodeWithTag("new-task").performClick()
+        assertEquals(1, tasks)
+        rule.onNodeWithTag("new-task").performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(600)
+        rule.waitForIdle()
+        assertTrue(ui.holdMenu)
+        val row = ui.picks.rects.getValue("add:routine")
+        val origin = bounds("new-task").topLeft
+        rule.onNodeWithTag("new-task").performTouchInput { moveTo(Offset(row.center.x, row.center.y) - origin) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("new-task").performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(listOf("add:routine"), picked)
+        assertEquals(1, tasks)
+    }
+}

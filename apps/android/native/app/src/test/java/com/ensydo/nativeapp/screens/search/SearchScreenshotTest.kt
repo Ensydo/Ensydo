@@ -124,6 +124,35 @@ class SearchScreenshotTest {
         }
     }
 
+    private fun lifted(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                FloatSearchContent(
+                    "",
+                    recent,
+                    emptyList(),
+                    pick,
+                    onType = {},
+                    onPick = { "" },
+                    onUnpick = {},
+                    onRemember = {},
+                    onClose = {},
+                    animate = false,
+                    searches = searches,
+                )
+            }
+        }
+    }
+
+    // The bar trial: no Search place, so the lifted field shows the recent ones.
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun liftedRecentLight() = lifted("search-lifted-recent-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun liftedRecentDark() = lifted("search-lifted-recent-dark")
+
     // @feature:search.recent
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")

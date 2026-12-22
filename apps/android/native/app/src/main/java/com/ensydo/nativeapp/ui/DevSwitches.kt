@@ -30,7 +30,14 @@ data class DevSwitch(val name: String, val label: String, val desc: String, val 
  * it with its `devOn` checks (its stored value is ignored then).
  */
 object DevSwitches {
-    val all: List<DevSwitch> = listOf()
+    val BarTrial = DevSwitch(
+        "bar-trial",
+        "New bottom bar",
+        "Inbox, Today, Upcoming and Browse for everyone, the + beside the bar, search in every page's header",
+        "6mdGTUh4",
+    )
+
+    val all: List<DevSwitch> = listOf(BarTrial)
 }
 
 /**
