@@ -31,6 +31,16 @@ import {
 import { inboxIdOf, hotListFromStorage } from '../tasks';
 import { startUpload } from '../uploads.svelte';
 
+/** A task to show */
+export interface Focus {
+  listId: string;
+  taskId: string;
+  /** The caret goes to its title's end */
+  title?: boolean;
+  /** A link to the app just made it (`Shared.fromLink`): says so, with Undo */
+  fromLink?: boolean;
+}
+
 /**
  * What outside the app asks it to do once it is unlocked: show a task (a reminder or push
  * notification was tapped), a view or a new task's draft (the Android app's widget and quick
@@ -39,7 +49,7 @@ import { startUpload } from '../uploads.svelte';
  */
 export class Launch {
   /** A task to show, e.g. one just created from shared content (`title`: its title to edit). */
-  focus = $state<{ listId: string; taskId: string; title?: boolean } | null>(null);
+  focus = $state<Focus | null>(null);
   /** A task to show once it's in local storage (the notification may open the app first). */
   pendingFocus: string | null = null;
   /** A reminder email's link: its token and fire time, shown as its task once that's here. */
@@ -177,7 +187,11 @@ export class Launch {
     if (!shared || !engine) return;
     clearShare();
     // Open, with the caret at its title's end: shared, it's often to be put in other words.
-    this.focus = { ...(await this.newInboxTask(engine, sharedTask(shared))), title: true };
+    this.focus = {
+      ...(await this.newInboxTask(engine, sharedTask(shared))),
+      title: true,
+      ...(shared.fromLink ? { fromLink: true } : {}),
+    };
     this.changed();
   }
 

@@ -78,8 +78,30 @@ describe('content shared into the app', () => {
     );
     expect(shared?.spaceId).toBe(inbox);
     expect(launch.focus).toMatchObject({ listId: inbox, taskId: shared!.id });
+    // The Android share sheet: the user's own doing, nothing to say.
+    expect(launch.focus?.fromLink).toBeUndefined();
     // After what the Inbox shows, a task just ticked off too
     expect(shared?.payload?.type === 'item' && shared.payload.fields.order > done).toBe(true);
+  });
+});
+
+describe('content that came through a /share link', () => {
+  it('is saved as one, so the app says so with Undo (osTSPFyK)', async () => {
+    const e = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: offline,
+      userId: '00000000-0000-4000-8000-000000000001',
+      masterKey: await generateKey(),
+    });
+    await createList(e, { name: 'Inbox', order: orderBetween(null, null), inbox: true });
+    const launch = new Launch(
+      () => e,
+      () => {},
+      () => e.storage.all() as Promise<LocalRecord[]>,
+    );
+    stashShare(new URLSearchParams({ text: 'Buy oat milk' }), true);
+    await launch.saveShared();
+    expect(launch.focus).toMatchObject({ title: true, fromLink: true });
   });
 });
 

@@ -1424,6 +1424,7 @@
   "toast_unnested": "No longer a subtask of \"{parent}\"",
   "subtasks_away_in": "in {section}",
   "subtasks_away_loose": "without a section",
+  "share_saved": "Shared text saved to the Inbox",
   "undo_make_task": "Make it a task",
   "comments": "Comments",
   "comments_show": "Show comments ({count})",

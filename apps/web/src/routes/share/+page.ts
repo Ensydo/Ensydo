@@ -6,6 +6,6 @@ import type { PageLoad } from './$types';
 // as a task once unlocked, and drop it from the URL. The service worker answers this navigation
 // from its cache, so the shared content never reaches the server.
 export const load: PageLoad = ({ url }) => {
-  stashShare(url.searchParams);
+  stashShare(url.searchParams, true);
   redirect(307, '/');
 };
