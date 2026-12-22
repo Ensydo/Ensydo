@@ -41,4 +41,5 @@
     <string name="section_move_up">Move up</string>
     <string name="section_move_down">Move down</string>
     <string name="delete_section">Delete section</string>
+    <string name="signed_out_tasks">Log in to see your tasks</string>
 </resources>

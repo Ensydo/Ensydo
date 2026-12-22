@@ -72,6 +72,27 @@ class ViewPageScreenTest {
         assertEquals(listOf(sampleTagView.parts[0].rows[0].task.id), opened)
     }
 
+    /** [sampleTagView] with its first task in the list Work, grouped by [group]. */
+    private fun inWork(group: String): ViewPageModel {
+        val all = sampleTagView.parts[0]
+        val first = all.rows[0].copy(task = all.rows[0].task.copy(listName = "Work"))
+        return sampleTagView.copy(options = sampleTagView.options.copy(group = group), parts = listOf(all.copy(rows = listOf(first))))
+    }
+
+    // @feature:tags.view
+    @Test
+    fun aRowSaysItsList() {
+        show(inWork("none"))
+        compose.onNodeWithText("Work", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    // @feature:tags.view
+    @Test
+    fun groupedByListTheRowsDontRepeatIt() {
+        show(inWork("list"))
+        compose.onNodeWithText("Work", useUnmergedTree = true).assertDoesNotExist()
+    }
+
     // @feature:tags.view
     @Test
     fun saysSoWhenNoOpenTaskHasTheTag() {
