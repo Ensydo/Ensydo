@@ -3,7 +3,7 @@
  * assets, served at https://localhost with no headers of ours), so the
  * policy rides in index.html as a `<meta>`, the first element of `<head>`. It is the desktop app's
  * (apps/desktop/src/serve.ts: the bundle's own scripts and index.html's inline ones by hash,
- * fetches and images to any server, since the user picks it) without `frame-ancestors`, which a
+ * fetches to any server, since the user picks it) without `frame-ancestors`, which a
  * meta can't set. Capacitor's bridge isn't affected: WebView ≥ 111 adds it as a document-start
  * script, outside the page's policy.
  *

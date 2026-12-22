@@ -65,4 +65,17 @@ describe('the login redirect on 127.0.0.1', () => {
     a.close();
     b.close();
   });
+
+  it('survives a request whose address is none', async () => {
+    const arrived: string[] = [];
+    const login = await listenForLogin('mine', (url) => arrived.push(url));
+    const base = `http://127.0.0.1:${login.port}`;
+    try {
+      expect((await fetch(`${base}//`)).status).toBe(404);
+      expect((await fetch(`${base}${LOGIN_PATH}?code=c0de&state=mine`)).status).toBe(200);
+      expect(arrived).toHaveLength(1);
+    } finally {
+      login.close();
+    }
+  });
 });
