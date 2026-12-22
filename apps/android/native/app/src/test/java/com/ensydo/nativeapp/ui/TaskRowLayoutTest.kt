@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.RowWhen
@@ -72,4 +75,14 @@ class TaskRowLayoutTest : NotesComposeTest() {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 2f)
     fun andWithTheLargest() = checkboxIsLevel()
+
+    /** A list's name has room for the same words at large text (eTJgNVCf: "Wohnung…" with half the line empty). */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 2f)
+    fun aListNameIsNotCutAtTheLargest() {
+        show(TaskRow("t1", "Book the flights", false, "l1", listName = "Wohnungssuche"))
+        val lines = ArrayList<TextLayoutResult>()
+        rule.onNodeWithTag("row-list", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(lines) }
+        assertEquals("Wohnungssuche".length, lines.single().getLineEnd(0, visibleEnd = true))
+    }
 }
