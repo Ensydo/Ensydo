@@ -20,6 +20,8 @@
     "apps/web/static/icons/icon-maskable-512.png": "8bb584d9e5b5c7e4b34ab3ba233b1740de202a488a71aa01adc5cbcbec0e2cc0",
     "apps/web/static/icons/apple-touch-icon.png": "8b6a900258d41aae83a5583aa238e6a95bd1ce94f1cbd2aacee3f79d711f2aee",
     "apps/site/public/apple-touch-icon.png": "8b6a900258d41aae83a5583aa238e6a95bd1ce94f1cbd2aacee3f79d711f2aee",
+    "apps/ios/Ensydo/Assets.xcassets/AppIcon.appiconset/icon.png": "1c10890d706957d5f2677d7963fb82fef5e34edeeacfac99e43d9a02bf93db92",
+    "apps/ios/Ensydo/Assets.xcassets/Mark.imageset/mark.png": "42449fc37dd5fbb750216930956264a2fae6d2a76ff5265ea53c81c0a3867243",
     "apps/web/static/icons/mark-64.png": "31d3327b427726bd2b1400ef6b178eb5e06e6cce8d4228793707919fe80132f4",
     "apps/web/static/icons/badge-96.png": "b4faf9e2f91712b4c1053eaf3dd4ab23a6757d1ecc4277806fa9eefbbc942f3c",
     "crates/ensydo-server/assets/mail-icon.png": "587d7821c5bb3bf0d1e640b289557c60a523bd1db08085090d4ef5cb47b60b2f",
