@@ -10,6 +10,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
+use super::keyring::MayWrite;
 use super::{
     EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, Rescued, Result, SyncEngine,
     meta, parse_key_id, space_key_id,
@@ -43,6 +44,25 @@ fn space_kind_name(kind: SpaceKind) -> &'static str {
         SpaceKind::Personal => "personal",
         SpaceKind::List => "list",
         SpaceKind::Profile => "profile",
+    }
+}
+
+/// Whether the server's version `r` is under an older version of its list's key than the copy
+/// here, `cur` (9RlP1tPL). No app of ours writes that: a device without the newer key can't
+/// merge the server's copy, so its push conflicts until it has the key, and then goes out under
+/// it. A copy with unsent changes may name a newer key than the server's copy ever had (`write`
+/// gives it the newest), so another member's edit under the older one still merges with it; not
+/// into a member record, which says who gets the list's next key.
+fn under_older_key(cur: &LocalRecord, r: &ServerRecord) -> bool {
+    let Some(payload) = &cur.payload else {
+        return false;
+    };
+    if cur.space_id != r.space_id || (cur.dirty && kind(payload) != "member") {
+        return false;
+    }
+    match (parse_key_id(&cur.key_id), parse_key_id(&r.key_id)) {
+        (Some((held_in, held)), Some((space, version))) => held_in == space && version < held,
+        _ => false,
     }
 }
 
@@ -94,54 +114,55 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // By ID, as `received`: a retried call for one record must not clear another's error.
         let mut failed: IndexMap<String, EngineError> = IndexMap::new();
         let ids: Vec<String> = ready.keys().cloned().collect();
+        let may_write = self.may_write().await?;
         // (Before the merge reads what's stored: what's written meanwhile is merged with.)
         let held = Cell::new(0_i64);
         self.hold_for_merge(&held).await?;
         {
-            let mut merge = |cur: Option<LocalRecord>,
-                             id: &str|
-             -> Result<Option<LocalRecord>, Abort> {
-                let Some((r, payload)) = ready.get(id) else {
-                    return Ok(None);
-                };
-                // (Called again for a record when its write is retried, or done again: the last
-                // counts.)
-                purged.shift_remove(id);
-                received.shift_remove(id);
-                failed.shift_remove(id);
-                // Purged here since this pull's records came (receive looked for queued purges
-                // before)
-                if cur.is_none() && self.st().purged_here.contains(id) {
-                    purged.insert(id.to_owned());
-                    return Ok(None);
-                }
-                let (next, fresh) = match self.merge_incoming(cur.as_ref(), r, payload.as_ref()) {
-                    Ok(Some(next)) => next,
-                    Ok(None) => return Ok(None),
-                    Err(e) => {
-                        failed.insert(id.to_owned(), e);
-                        return Err(Abort);
+            let mut merge =
+                |cur: Option<LocalRecord>, id: &str| -> Result<Option<LocalRecord>, Abort> {
+                    let Some((r, payload)) = ready.get(id) else {
+                        return Ok(None);
+                    };
+                    // (Called again for a record when its write is retried, or done again: the last
+                    // counts.)
+                    purged.shift_remove(id);
+                    received.shift_remove(id);
+                    failed.shift_remove(id);
+                    // Purged here since this pull's records came (receive looked for queued purges
+                    // before)
+                    if cur.is_none() && self.st().purged_here.contains(id) {
+                        purged.insert(id.to_owned());
+                        return Ok(None);
                     }
+                    let (next, fresh) =
+                        match self.merge_incoming(cur.as_ref(), r, payload.as_ref(), &may_write) {
+                            Ok(Some(next)) => next,
+                            Ok(None) => return Ok(None),
+                            Err(e) => {
+                                failed.insert(id.to_owned(), e);
+                                return Err(Abort);
+                            }
+                        };
+                    if fresh && let Some(after) = &next.payload {
+                        received.insert(
+                            id.to_owned(),
+                            Received {
+                                space_id: next.space_id.clone(),
+                                id: id.to_owned(),
+                                // Not what another space held under the same ID (a squatted one, see
+                                // mergeIncoming).
+                                before: cur
+                                    .as_ref()
+                                    .filter(|c| c.space_id == next.space_id)
+                                    .and_then(|c| c.payload.clone()),
+                                after: after.clone(),
+                                seq: Some(r.seq),
+                            },
+                        );
+                    }
+                    Ok(Some(next))
                 };
-                if fresh && let Some(after) = &next.payload {
-                    received.insert(
-                        id.to_owned(),
-                        Received {
-                            space_id: next.space_id.clone(),
-                            id: id.to_owned(),
-                            // Not what another space held under the same ID (a squatted one, see
-                            // mergeIncoming).
-                            before: cur
-                                .as_ref()
-                                .filter(|c| c.space_id == next.space_id)
-                                .and_then(|c| c.payload.clone()),
-                            after: after.clone(),
-                            seq: Some(r.seq),
-                        },
-                    );
-                }
-                Ok(Some(next))
-            };
             // Many at once (a pulled page): in steps, so the app's main thread isn't held for the
             // whole page (a0A0osC8: ~200 ms frames per page on a phone catching up). (Each step
             // reads what's stored again as it writes: modifyInSteps.)
@@ -665,6 +686,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         cur: Option<&LocalRecord>,
         r: &ServerRecord,
         payload: Option<&Obj>,
+        may_write: &MayWrite,
     ) -> Result<Option<(LocalRecord, bool)>> {
         let personal = self.personal_space();
         if r.space_id != personal
@@ -726,6 +748,26 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 )),
                 _ => None,
             });
+        }
+        if let Some(c) = cur
+            && under_older_key(c, r)
+        {
+            self.shell.warn(&format!(
+                "record {} came back under an older key of its list, keeping the copy here",
+                r.id
+            ));
+            // The copy here goes out again on top of it, where this user may write.
+            let writes = may_write.can(&r.space_id);
+            return Ok(Some((
+                LocalRecord {
+                    seq: r.seq,
+                    dirty: c.dirty || writes,
+                    rev: c.rev + u64::from(writes),
+                    pending: None,
+                    ..c.clone()
+                },
+                false,
+            )));
         }
         let Some(payload) = payload else {
             return Ok(Some(match cur {

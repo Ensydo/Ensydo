@@ -844,6 +844,39 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(marked.len())
     }
 
+    /// Has the next sync push these records of a list again under its newest key, whatever they
+    /// were under, unsent changes included ([`Self::reencrypt`] is for a whole list, once every
+    /// member holds that key).
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn reencrypt_records(&self, space_id: &str, ids: &[String]) -> Result<()> {
+        let Some(key_id) = self.current_key_id(space_id).await? else {
+            return Ok(());
+        };
+        let newest = parse_key_id(&key_id).map_or(0, |(_, v)| v);
+        if ids.is_empty() || !self.key_on_server(&key_id).await? {
+            return Ok(());
+        }
+        self.storage
+            .modify(ids, &mut |cur, _| {
+                Ok(cur.and_then(|cur| {
+                    let older =
+                        parse_key_id(&cur.key_id).is_some_and(|(s, v)| s == space_id && v < newest);
+                    (older && cur.space_id == space_id && cur.payload.is_some()).then(|| {
+                        LocalRecord {
+                            key_id: key_id.clone(),
+                            dirty: true,
+                            rev: cur.rev + 1,
+                            ..cur
+                        }
+                    })
+                }))
+            })
+            .await?;
+        Ok(())
+    }
+
     /// `keyReplaced`: the server had another key under a key record's ID than this device (both
     /// made the same version before syncing): this device now uses the server's. What it wrote
     /// under that key ID goes out again, encrypted with the new key (the plaintext is here), so
