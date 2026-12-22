@@ -116,6 +116,7 @@ fun CalendarScreen(
     headerStart: @Composable RowScope.() -> Unit = {},
     /** False: the host keeps the status bar's room, so the header doesn't add it. */
     statusInset: Boolean = true,
+    onRoutine: (id: String, date: String, ring: Boolean) -> Unit = { _, _, _ -> },
 ) {
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
     // The view chosen last (kept on the device); nothing is drawn until it's read.
@@ -156,6 +157,7 @@ fun CalendarScreen(
         headerStart = headerStart,
         statusInset = statusInset,
         onCheck = vm::setDone,
+        onRoutine = onRoutine,
     )
 }
 
@@ -250,11 +252,13 @@ fun CalendarContent(
     statusInset: Boolean = true,
     /** A task's checkbox in the Schedule: its id and whether it's now done. */
     onCheck: (String, Boolean) -> Unit = { _, _ -> },
+    /** A routine tapped in a day's ring list: its id, the day, and whether it's a chore's ring tap. */
+    onRoutine: (id: String, date: String, ring: Boolean) -> Unit = { _, _, _ -> },
 ) {
     // The event whose details are open, and whether the layers' sheet is (kept across a rotation).
     var event by rememberSaveable { mutableStateOf<String?>(null) }
     var layers by rememberSaveable { mutableStateOf(false) }
-    CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck) {
+    CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck, LocalRoutineTap provides onRoutine) {
         CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, headerStart, statusInset) { layers = true }
     }
     EventSheet(event, eventOf, onMakeTask) { event = null }

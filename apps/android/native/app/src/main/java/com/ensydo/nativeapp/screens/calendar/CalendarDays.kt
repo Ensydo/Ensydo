@@ -143,7 +143,7 @@ internal fun DaysGrid(
     val scroll = rememberScrollState(with(density) { (HOUR * (opensAt / 60f) - 10.dp).roundToPx().coerceAtLeast(0) })
     Column(modifier.fillMaxSize().testTag("calendar-days")) {
         Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = EDGE)) {
-            for (day in model.days) DayHead(day, Modifier.weight(1f))
+            for (day in model.days) DayHead(day, model.routines, Modifier.weight(1f))
         }
         AllDay(model)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -236,7 +236,7 @@ private fun NowLine(now: () -> LocalTime, modifier: Modifier) {
 }
 
 @Composable
-private fun DayHead(day: DaysDay, modifier: Modifier) {
+private fun DayHead(day: DaysDay, routines: List<RingRoutine>, modifier: Modifier) {
     val c = LocalColors.current
     Column(modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Txt(weekdayName(day.weekday), Type.micro, if (day.today) c.today else c.mutedForeground)
@@ -246,6 +246,8 @@ private fun DayHead(day: DaysDay, modifier: Modifier) {
         ) {
             Txt(day.day.toString(), Type.rowMedium, if (day.today) c.background else c.foreground)
         }
+        // @feature:calendar.routine-rings
+        RingBeside(day.ring, routines, day.date, day.today)
     }
 }
 
@@ -453,12 +455,16 @@ internal fun Schedule(model: CalendarDaysModel, bottom: Dp, modifier: Modifier =
         for (day in model.days) {
             item(key = day.date) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = if (timed) 8.dp else 4.dp, vertical = 8.dp)) {
-                    Txt(
-                        LocalDate.parse(day.date).format(heading).replaceFirstChar { it.titlecase(locale) },
-                        Type.section,
-                        if (day.today) c.today else c.foreground,
-                        Modifier.padding(start = 8.dp, bottom = 6.dp).testTag("calendar-schedule-day"),
-                    )
+                    Row(Modifier.padding(start = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Txt(
+                            LocalDate.parse(day.date).format(heading).replaceFirstChar { it.titlecase(locale) },
+                            Type.section,
+                            if (day.today) c.today else c.foreground,
+                            Modifier.weight(1f).testTag("calendar-schedule-day"),
+                        )
+                        // @feature:calendar.routine-rings
+                        RingBeside(day.ring, model.routines, day.date, day.today)
+                    }
                     val empty = day.spans.isEmpty() && day.untimed.isEmpty() && day.blocks.isEmpty()
                     if (empty) Txt(stringResource(R.string.calendar_nothing), Type.meta, c.subtleForeground, Modifier.padding(start = 12.dp))
                     // A little air between the rows: their colours don't run into each other.

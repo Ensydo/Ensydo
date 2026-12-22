@@ -37,6 +37,7 @@ pub mod calendar_days;
 pub mod calendar_event;
 pub mod calendar_layers;
 pub mod calendar_page;
+pub mod calendar_rings;
 pub mod calendars;
 pub mod colors;
 mod cx;
