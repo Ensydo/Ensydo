@@ -427,6 +427,13 @@ pub enum PartHead {
         first: bool,
         /// It's the list's last: no Move down.
         last: bool,
+        /// Its heading takes the + dragged into the list (`drop-room.svelte.ts` `measureSpots`):
+        /// the section shows no rows, so a task added to it shows right under the heading. A
+        /// section with rows takes it beside them ([`ListRow::plus`]): its heading doesn't, as a
+        /// task added there lands at the section's end, maybe far below. Folded (the shell's
+        /// fold), any section's heading takes it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        plus: bool,
     },
     /// A group of a grouping other than by section.
     Group {
@@ -937,6 +944,7 @@ fn parts_of(
                 name: s.name.clone(),
                 first: i == 0,
                 last: i + 1 == n,
+                plus: rows.is_empty(),
             };
             out.push(part(format!("sec:{}", s.id), Some(head), rows));
         }
