@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Developer is English only, as on the web. -->
+    <string name="settings_developer" translatable="false">Developer</string>
+</resources>

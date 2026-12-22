@@ -62,6 +62,9 @@ import com.ensydo.nativeapp.ui.AppearanceStore
 import com.ensydo.nativeapp.ui.Choice
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DensityChoice
+import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.DevStore
+import com.ensydo.nativeapp.ui.DevSwitch
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LanguageStore
@@ -112,8 +115,10 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onLink: (SettingsLink) -> Unit,
     onDeleteLocal: () -> Unit = {},
+    dev: DevStore? = null,
     account: (@Composable () -> Unit)? = null,
 ) {
+    val developer = dev?.state?.collectAsState()?.value
     val look by store.state.collectAsState()
     val settings by synced.state.collectAsState()
     val spoken = language?.state?.collectAsState()?.value
@@ -168,6 +173,9 @@ fun SettingsScreen(
         onResetTips = synced::resetTips,
         onDeleteLocal = onDeleteLocal,
         account = account,
+        dev = developer ?: DevState(),
+        onDevSwitch = { s, on -> dev?.set(s, on) },
+        onDeveloper = { dev?.toggleShown() },
     )
 }
 
@@ -201,6 +209,10 @@ fun SettingsContent(
     onLink: (SettingsLink) -> Unit = {},
     onResetTips: () -> Unit = {},
     onDeleteLocal: () -> Unit = {},
+    /** Settings › Developer: this device's switches, a switch flipped, and it shown or hidden (About's version). */
+    dev: DevState = DevState(),
+    onDevSwitch: (DevSwitch, Boolean) -> Unit = { _, _ -> },
+    onDeveloper: () -> Unit = {},
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
@@ -213,7 +225,8 @@ fun SettingsContent(
             "general" -> general(language, onLanguage, synced, onSync)
             "data" -> data(onDeleteLocal)
             "help" -> help(synced, onSync, onResetTips, onLink)
-            "about" -> about(version, onLink)
+            "about" -> about(version, onLink, onDeveloper)
+            "developer" -> developer(dev, onDevSwitch)
             // Privacy & security (PrivacyPage.svelte) holds the account: how you sign in, passkeys,
             // the devices signed in, the password.
             "privacy" -> {
