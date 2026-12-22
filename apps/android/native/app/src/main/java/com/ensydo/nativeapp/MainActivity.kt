@@ -41,6 +41,7 @@ import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
 import com.ensydo.nativeapp.ui.isDark
+import com.ensydo.nativeapp.ui.isUndoKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -160,6 +161,7 @@ class MainActivity : ComponentActivity() {
             ViewModelProvider(this)[AppViewModel::class.java].moveKey.tryEmit(Unit)
             return true
         }
+        if (isUndoKey(keyCode, event) && ViewModelProvider(this)[AppViewModel::class.java].undoLatest()) return true
         return super.onKeyDown(keyCode, event)
     }
 

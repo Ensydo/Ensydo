@@ -326,6 +326,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Ctrl+Z: the toast's Undo while one is up (a note has none); false when there's nothing to undo. */
+    fun undoLatest(): Boolean {
+        val t = _undo.value?.takeUnless { it.note } ?: return false
+        undo(t)
+        return true
+    }
+
     /** The Undo sent and not answered yet: put back on screen if it fails. */
     @Volatile
     private var undoing: UndoToast? = null
