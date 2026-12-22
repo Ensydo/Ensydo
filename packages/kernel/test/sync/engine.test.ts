@@ -4323,6 +4323,122 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       });
   });
 
+  it('a move the app is closed in the middle of never leaves part of a task in the other list (mpSMH99I)', async () => {
+    /** Storage whose writes stop for good after `left` more: the app closed */
+    class Cut extends MemoryStorage {
+      left = Infinity;
+      private async write<T>(done: () => Promise<T>): Promise<T> {
+        return this.left-- > 0 ? done() : new Promise<T>(() => {});
+      }
+      override modify(...args: Parameters<MemoryStorage['modify']>) {
+        return this.write(() => super.modify(...args));
+      }
+      override remove(...args: Parameters<MemoryStorage['remove']>) {
+        return this.write(() => super.remove(...args));
+      }
+      override removeUnchanged(...args: Parameters<MemoryStorage['removeUnchanged']>) {
+        return this.write(() => super.removeUnchanged(...args));
+      }
+      override setMeta(...args: Parameters<MemoryStorage['setMeta']>) {
+        return this.write(() => super.setMeta(...args));
+      }
+      override updateMeta(...args: Parameters<MemoryStorage['updateMeta']>) {
+        return this.write(() => super.updateMeta(...args));
+      }
+    }
+    const CLOSED = Symbol('closed');
+    let cuts = 0;
+    let both = 0;
+    for (let writes = 0; ; writes++) {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const storage = new Cut();
+      const start = () =>
+        SyncEngine.create({
+          storage,
+          transport: server.transport(),
+          userId,
+          masterKey,
+          historyHoldMs: 0,
+        });
+      const a = await start();
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await createComment(a, x, { body: 'on x', author: userId });
+      const kid = await createItem(a, from, { title: 'kid', order: 'a0', parent: x });
+      await createComment(a, kid, { body: 'on the kid', author: userId });
+      await a.sync();
+
+      storage.left = writes;
+      const move = moveTree(a, x, to);
+      const closed = new Promise<typeof CLOSED>((done) => {
+        const look = () => (storage.left < 0 ? done(CLOSED) : setTimeout(look, 1));
+        look();
+      });
+      const cut = (await Promise.race([move, closed])) === CLOSED;
+      storage.left = Infinity;
+
+      // All of it or nothing, on the next start and on another device.
+      const b = await start();
+      await b.sync();
+      const other = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: server.transport(),
+        userId,
+        masterKey,
+      });
+      await other.sync();
+      for (const engine of [b, other]) {
+        const where = `cut after ${writes} writes`;
+        const all = (await contents(engine)) as unknown[][];
+        const count = (list: string) => all.filter((r) => r[1] === list).length;
+        expect([0, 4], where).toContain(count(from));
+        expect([0, 4], where).toContain(count(to));
+        expect(count(from) + count(to), where).toBeGreaterThanOrEqual(4);
+        if (engine === b && count(from) && count(to)) both++;
+        if (!cut) expect([count(from), count(to)]).toEqual([0, 4]);
+      }
+      if (!cut) break;
+      cuts++;
+    }
+    expect(cuts).toBeGreaterThan(3);
+    // Whole in both lists only between the copies' write and the purge's: a few small writes (and
+    // the caller's own, `moved`), with no server in between.
+    expect(both).toBeLessThanOrEqual(6);
+  });
+
+  it('a move whose write fails halfway leaves the task where it was', async () => {
+    class Failing extends MemoryStorage {
+      /** The write from now on that fails: 1 for the next */
+      fail = 0;
+      override async modify(...args: Parameters<MemoryStorage['modify']>) {
+        if (this.fail && !--this.fail) throw new Error('disk full');
+        return super.modify(...args);
+      }
+    }
+    for (const fail of [1, 2]) {
+      const storage = new Failing();
+      const a = await SyncEngine.create({
+        storage,
+        transport: new FakeServer().transport(),
+        userId,
+        masterKey: await generateKey(),
+      });
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await createComment(a, x, { body: 'on x', author: userId });
+      await createItem(a, from, { title: 'kid', order: 'a0', parent: x });
+      await a.sync();
+      const before = await contents(a);
+      storage.fail = fail;
+      await expect(moveTree(a, x, to)).rejects.toThrow('disk full');
+      expect(storage.fail).toBe(0);
+      expect(await contents(a), `write ${fail}`).toEqual(before);
+    }
+  });
+
   it('brings comments and subtasks added meanwhile over, and edits of moved comments', async () => {
     const { engines, from, to } = await devices();
     const [a, b] = engines as [SyncEngine, SyncEngine];

@@ -141,9 +141,10 @@ export declare function trashTree(engine: SyncEngine, id: string): Promise<strin
  * makes copies with new IDs (`moveItem`), so the subtasks are pointed at their parent's copy.
  * `moved` is called with each task's ID before and after. Returns the task's new ID.
  *
- * The old records are purged once all of them are copied, so no subtask is ever left without its
- * parent meanwhile (which repo/moved.ts would take for one a move left behind); if a copy fails,
- * the copies made so far are purged instead and the tree stays where it was.
+ * All copies are written in one go, once their files are copied, and the old records are purged
+ * right after `moved`, so no subtask is ever left without its parent meanwhile (which
+ * repo/moved.ts would take for one a move left behind). If a step fails, the copies are purged
+ * instead and the tree stays where it was.
  */
 export declare function moveTree(
   engine: SyncEngine,
