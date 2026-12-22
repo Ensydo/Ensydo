@@ -87,15 +87,16 @@ fn inline_text(text: &str, nest: usize, nbsp: bool) -> Vec<Node> {
     }
     let escaped: Vec<String> = text.split('\n').map(escape_line).collect();
     let escaped = escaped.join("\n");
-    let mut reader = Reader::new(&escaped, nest + 1);
+    let mut reader = Reader::with(&escaped, nest + 1, options() - Options::ENABLE_TABLES);
     reader.nbsp = nbsp;
-    let first = reader.blocks().into_iter().next();
-    match first {
+    reader.tables = false;
+    let mut blocks = reader.blocks();
+    match blocks.pop() {
         Some(Blk {
             kind: Kind::Paragraph,
             nodes,
             ..
-        }) => nodes
+        }) if blocks.is_empty() => nodes
             .into_iter()
             .next()
             .map(|n| n.content)
@@ -285,11 +286,17 @@ struct Reader<'a> {
     indent: Option<usize>,
     /// Whether a paragraph of only `&nbsp;` is an empty one.
     nbsp: bool,
+    /// Whether a table can start in a paragraph (not in inline text).
+    tables: bool,
 }
 
 impl<'a> Reader<'a> {
     fn new(src: &'a str, nest: usize) -> Self {
-        let mut iter = Parser::new_ext(src, options()).into_offset_iter();
+        Self::with(src, nest, options())
+    }
+
+    fn with(src: &'a str, nest: usize, options: Options) -> Self {
+        let mut iter = Parser::new_ext(src, options).into_offset_iter();
         let mut events = vec![];
         for item in iter.by_ref() {
             events.push(item);
@@ -309,6 +316,7 @@ impl<'a> Reader<'a> {
             nest,
             indent: Some(0),
             nbsp: true,
+            tables: true,
         }
     }
 
@@ -454,7 +462,7 @@ impl<'a> Reader<'a> {
         let full_end = range.end;
         // A table interrupts a paragraph in `marked` even as a lazy line, where pulldown reads
         // it as more text.
-        let table = table_start(self.src, &range);
+        let table = table_start(self.src, &range).filter(|_| self.tables);
         if let Some(at) = table {
             let mut cut = events.partition_point(|(_, r)| r.start < at);
             while cut > 0
@@ -657,6 +665,10 @@ impl<'a> Reader<'a> {
             let node = Node::new("paragraph").with_content(vec![Node::text(line, vec![])]);
             let at = first.raw_start..first.raw_start + line.len();
             lead.push(self.blk(Kind::Paragraph, vec![node], &at));
+            let end = first.end;
+            // What is under the marker is read on its own.
+            let below = (first.raw_start + line.len() + 1).min(end);
+            lead.extend(self.relex(below, end));
             items.remove(0);
         }
         if items.is_empty() {
@@ -879,6 +891,7 @@ impl<'a> Reader<'a> {
         if content.first().is_none_or(|n| n.kind != "paragraph") {
             content.insert(0, Node::new("paragraph"));
         }
+        lists::tidy_item(&mut content);
         let node = match checked {
             Some(on) => Node::new("taskItem")
                 .with_attr("checked", Value::from(on))
@@ -993,6 +1006,8 @@ impl<'a> Reader<'a> {
                 lists::claim(self.src, blk.start, self.nest)
             };
             let Some(region) = region else {
+                // (A checklist takes lines that `pulldown-cmark` reads as blocks of their own.)
+                covered = covered.max(blk.end);
                 out.push(blk);
                 continue;
             };

@@ -6,7 +6,7 @@
  * The examples are in markdown-schema.test.ts. Runs: @ensydo/test-support/fuzz.
  */
 import { fuzz } from '@ensydo/test-support/fuzz';
-import { getSchema } from '@tiptap/core';
+import { getSchema, type JSONContent } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -36,28 +36,79 @@ const span = fc.oneof(
 );
 const text = fc.array(span, { minLength: 1, maxLength: 4 }).map((s) => s.join(' '));
 
-/**
- * A description: blocks with an empty line between them, as the editor writes them. (Not yet a
- * line right under a list item, a quote or a line of text, nor lists in lists: the parser reads
- * those as other blocks than the editor wrote, EAlziNGt.)
- */
 const items = (start: (i: number) => string) =>
   fc
     .array(text, { minLength: 1, maxLength: 3 })
     .map((ts) => ts.map((t, i) => `${start(i)}${t}`).join('\n'));
+const bullets = items(() => '- ');
+const numbers = items((i) => `${i + 1}. `);
+const checks = items((i) => (i % 2 ? '- [x] ' : '- [ ] '));
+const code = fc.constantFrom('```\ncode <x>\n```', '```ts\na\n  b\n```');
+/** Every line of `s` indented by `n` */
+const indented = (s: string, n: number) => s.replace(/^(?=.)/gm, ' '.repeat(n));
+/** Under a list item: more text, a list, code or a quote, as far in as its text or a bit less */
+const under = fc
+  .tuple(
+    fc.constantFrom(['- ', 2], ['1. ', 3], ['1. ', 2], ['- [ ] ', 2], ['10. ', 4], ['10. ', 3]),
+    text,
+    fc.constantFrom('\n', '\n\n'),
+    fc.oneof(
+      text,
+      bullets,
+      numbers,
+      checks,
+      code,
+      text.map((t) => `> ${t}`),
+    ),
+    fc.option(text, { nil: undefined }),
+  )
+  .map(
+    ([[mark, n], t, gap, inside, next]) =>
+      `${mark}${t}${gap}${indented(inside, n as number)}${next === undefined ? '' : `\n${mark}${next}`}`,
+  );
 const block = fc.oneof(
   text,
   text.map((t) => `# ${t}`),
   text.map((t) => `### ${t}`),
-  items(() => '- '),
-  items((i) => `${i + 1}. `),
-  items((i) => (i % 2 ? '- [x] ' : '- [ ] ')),
+  fc.tuple(text, text).map((ts) => `${ts.join('\n')}\n---`),
+  bullets,
+  numbers,
+  checks,
+  under,
   text.map((t) => `> ${t}`),
+  fc.oneof(bullets, numbers, under).map((l) => l.replace(/^/gm, '> ')),
   fc.constant('---'),
-  fc.constant('```\ncode <x>\n```'),
+  code,
+  code.map((c) => indented(c, 1)),
   fc.constant('| A | B |\n| --- | --- |\n| 1 | 2 |'),
 );
+/** A description: blocks with an empty line between them, as the editor writes them */
 const description = fc.array(block, { minLength: 1, maxLength: 6 }).map((b) => b.join('\n\n'));
+/** Any description: blocks right under each other as well, and empty items */
+const anything = fc
+  .array(
+    fc.tuple(
+      fc.oneof({ weight: 6, arbitrary: block }, fc.constantFrom('- 1.', '-', '1.', '- ')),
+      fc.constantFrom('\n\n', '\n'),
+    ),
+    { minLength: 1, maxLength: 6 },
+  )
+  .map((b) =>
+    b
+      .map(([md, gap]) => md + gap)
+      .join('')
+      .trimEnd(),
+  );
+/** Its words, in order of the alphabet */
+const words = (md: string) =>
+  (md.match(/[\p{L}\p{N}😀]+/gu) ?? []).filter((w) => !/^(\d+|nbsp|amp|lt|gt)$/.test(w)).sort();
+
+/** The text of its code blocks that isn't one the generators made */
+const brokenCode = (node: JSONContent): string[] => {
+  const text = (node.content ?? []).map((n) => n.text ?? '').join('');
+  if (node.type === 'codeBlock') return ['code <x>', 'a\n  b'].includes(text) ? [] : [text];
+  return (node.content ?? []).flatMap(brokenCode);
+};
 
 describe("the editor's Markdown, any description", () => {
   it('settles after one edit: written again, it stays the same', () => {
@@ -65,6 +116,24 @@ describe("the editor's Markdown, any description", () => {
       fc.property(description, (md) => {
         const once = written(md);
         expect(written(once), JSON.stringify({ md, once })).toBe(once);
+        // (Python and YAML mean something by their spaces. Not for code one space in under a
+        // checkbox: aGYplQqw.)
+        const known = /- \[.\][^]*\n\n ```/.test(md);
+        for (const out of known ? [] : [md, once])
+          expect(brokenCode(manager.parse(out)), JSON.stringify({ md, out })).toEqual([]);
+      }),
+      fuzz(100),
+    );
+  });
+
+  // (Code under a list in a numbered item was gone after two edits, EAlziNGt.)
+  it('is one the editor can hold, and no edit loses a word of it', () => {
+    fc.assert(
+      fc.property(anything, (md) => {
+        const once = written(md);
+        expect(words(once), JSON.stringify({ md, once })).toEqual(words(md));
+        const twice = written(once);
+        expect(words(twice), JSON.stringify({ md, once, twice })).toEqual(words(md));
       }),
       fuzz(100),
     );
