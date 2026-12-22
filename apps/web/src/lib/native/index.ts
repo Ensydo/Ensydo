@@ -226,7 +226,7 @@ export async function startNative(app: typeof App) {
   // STEP_TIMEOUT_MS), and one after the other they held up the start for each.
   const [, , launched] = await Promise.all([
     step('native open', takeOpen),
-    // Saved as a task once the app is unlocked (like the Web Share Target).
+    // Saved as a task once the app is unlocked.
     step('take shared', takeShared),
     step('launch url', async () => CapApp?.getLaunchUrl()),
   ]);

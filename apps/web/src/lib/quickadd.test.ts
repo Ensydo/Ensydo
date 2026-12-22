@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseQuickAdd, reading } from './quickadd';
+import { parseMarks, parseQuickAdd, reading, wordsToKeep } from './quickadd';
 
 describe('how the app reads dates', () => {
   it('takes the day first everywhere but where the month comes first', () => {
@@ -20,5 +20,25 @@ describe('how the app reads dates', () => {
     expect(parseQuickAdd('dentist 10/12', now, reading('en', 'en-GB')).when?.date).toBe(
       '2026-12-10',
     );
+  });
+});
+
+// osTSPFyK
+describe("a shared page's title", () => {
+  const lists = [{ id: 'l1', name: 'Team' }];
+  it.each([
+    '[Release](https://blog.example.com/2026/12/24/post)',
+    '[Meeting notes Friday 5pm](https://example.com/x)',
+    '[Fix it ~Team {fri}](https://github.com/a/b)',
+    'Tomorrow, tomorrow and every monday',
+  ])('stays as it is: %s', (title) => {
+    const words = wordsToKeep(title, lists);
+    expect(words.length).toBeGreaterThan(0);
+    const read = parseQuickAdd(title, undefined, undefined, lists, words);
+    expect([read?.when ?? null, read?.repeat ?? null]).toEqual([null, null]);
+    const marks = parseMarks(title, lists, words);
+    expect(marks.rest.trim()).toBe(title);
+    expect(marks).toMatchObject({ tags: [], priority: 0, deadline: null });
+    expect(marks.listId ?? null).toBeNull();
   });
 });

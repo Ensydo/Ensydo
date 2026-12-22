@@ -53,6 +53,7 @@ describe("the app's first start", () => {
   function deps(over: Partial<FirstStartDeps> = {}) {
     let kept: string | null = null;
     const d: FirstStartDeps = {
+      ours: (server) => server === SERVER,
       referrer: () => Promise.resolve(referrerOf(invite)),
       claim: vi.fn(() => Promise.resolve('the-token')),
       claimed: { get: () => kept, set: (h) => (kept = h) },
@@ -69,6 +70,28 @@ describe("the app's first start", () => {
     expect(d.claim).toHaveBeenCalledWith(SERVER, HANDLE);
     expect(await firstStart(d)).toBeNull();
     expect(d.claim).toHaveBeenCalledTimes(1);
+  });
+
+  it("only asks about another server than the app's, and calls nothing there (BaHoIE74)", async () => {
+    const other = 'https://tasks.example.net';
+    const d = deps({
+      referrer: async () => referrerOf(playLink({ kind: 'invite', server: other, handle: HANDLE })),
+    });
+    const got = await firstStart(d);
+    expect(got).toMatchObject({ ask: { kind: 'invite', server: other, handle: HANDLE } });
+    expect(d.claim).not.toHaveBeenCalled();
+    // No answer yet: asked again at the next start. Declined: not again.
+    expect(await firstStart(d)).toMatchObject({ ask: { server: other } });
+    if (got && 'ask' in got) got.declined();
+    expect(await firstStart(d)).toBeNull();
+
+    const b = deps({
+      referrer: async () => referrerOf(playLink({ kind: 'browser', server: other })),
+    });
+    const login = await firstStart(b);
+    expect(login).toMatchObject({ ask: { kind: 'browser', server: other } });
+    if (login && 'ask' in login) login.declined();
+    expect(await firstStart(b)).toBeNull();
   });
 
   it('starts normally when the handle is used or expired, and asks no more', async () => {

@@ -39,14 +39,14 @@ import { LocalMode } from './app/local-mode.svelte';
 import { SyncLoop } from './app/sync-loop.svelte';
 import type { PasskeyUnlock } from './passkeys';
 import { forgetLink, keepLink, parseLink, type LinkRequest } from './device-link';
-import { JOIN_KEY, parseJoinLink } from './join-link';
+import { JOIN_KEY, parseJoinLink, sameServer, type JoinAsk } from './join-link';
 import { forgetHandoff, type HandoffRequest } from './app-handoff';
 import { m } from './i18n';
 import { native, type OpenRequest } from './native/bridge';
 import type { QuickDraft } from './new-task';
 import type { SharedFiles } from './share';
 import { forgetWake } from './native/wake';
-import { isBundled, reloadPage, setServerUrl } from './native/platform';
+import { DEFAULT_SERVER, isBundled, reloadPage, serverUrl, setServerUrl } from './native/platform';
 import { storePending } from './unsaved';
 import { withReauth } from './reauth.svelte';
 import { saveToken } from './native/vault';
@@ -234,7 +234,8 @@ class App {
   /**
    * The app opened with an invitation (lib/join-link.ts): signed out, the login screen signs up
    * with it on the invitation's server; in local mode too, its tasks moving into the new account
-   * (joinLocal). With an account it has no use here. False if the URL isn't one.
+   * (joinLocal). With an account it has no use here. Going to another server than the app's, or
+   * moving the local tasks, waits for a yes (askJoin). False if the URL isn't one.
    */
   openedJoin(url: string) {
     const join = parseJoinLink(url);
@@ -245,19 +246,49 @@ class App {
       feedback.note(m.join_signed_in());
       return true;
     }
-    this.keepJoinToken(join.token);
-    setServerUrl(join.server);
-    if (me?.local) {
-      this.joinLocal();
-      return true;
-    }
-    this.message = null;
-    this.screen = 'login';
+    const go = () => {
+      this.keepJoinToken(join.token);
+      setServerUrl(join.server);
+      if ((this.me ?? knownMe())?.local) {
+        this.joinLocal();
+        return;
+      }
+      this.message = null;
+      this.screen = 'login';
+    };
+    if (me?.local || !sameServer(join.server, this.currentServer))
+      this.askJoin({ server: join.server, yes: go });
+    else go();
     return true;
   }
   /**
-   * An invitation opened in local mode (ZOF216ix: a note pointing to Settings › Start syncing
-   * wasn't enough): its account is made at once, Start syncing's login opening on it (the
+   * An invitation (or a Play install's link) that would take the app to another server or move
+   * the local tasks: JoinAskDialog asks. Until its yes nothing is kept, switched or moved.
+   */
+  pendingJoin = $state.raw<JoinAsk | null>(null);
+  askJoin(join: JoinAsk) {
+    this.pendingJoin = join;
+  }
+  /** The server the app uses: the one picked, else the one it was built for ('' for neither). */
+  get currentServer(): string {
+    return serverUrl() || DEFAULT_SERVER;
+  }
+  answerJoin(yes: boolean) {
+    const join = this.pendingJoin;
+    this.pendingJoin = null;
+    if (!join) return;
+    if (!yes) {
+      join.no?.();
+      return;
+    }
+    // Signed in while it asked: the account's server stays.
+    const me = this.me ?? knownMe();
+    if (me && !me.local) feedback.note(m.join_signed_in());
+    else join.yes();
+  }
+  /**
+   * An invitation opened in local mode and said yes to (ZOF216ix: a note pointing to Settings ›
+   * Start syncing wasn't enough): its account is made at once, Start syncing's login opening on it (the
    * invitation's form), once the local profile is open (start); Back there calls the move off.
    */
   joinLocal() {
@@ -553,7 +584,7 @@ class App {
   /** A notification, the widget or quick add asked to show something (native/index.ts). */
   openNative = (req: OpenRequest) => this.launch.openNative(req);
   inboxId = () => this.launch.inboxId();
-  /** Saves content shared to the app (Android share sheet), like the Web Share Target. */
+  /** Saves content shared to the app (Android share sheet); a link's (Web Share Target) opens to be added. */
   async shared() {
     if (this.engine) await this.launch.saveShared();
   }

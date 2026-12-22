@@ -150,7 +150,8 @@ export class Launch {
   }
 
   /**
-   * Saves content shared from another app (Web Share Target, Android share sheet) as an Inbox task.
+   * Saves content shared from another app (Android share sheet) as an Inbox task; what came
+   * through a link (Web Share Target) opens as a new task to add.
    * `early`: only into an Inbox this device has already, else it waits (a first sync cut short may
    * not have brought the Inbox yet, and a new one would be a second).
    */
@@ -176,6 +177,10 @@ export class Launch {
     const shared = peekShare();
     if (!shared || !engine) return;
     clearShare();
+    if (shared.ask) {
+      this.draft = { ...sharedTask(shared), fromLink: true };
+      return;
+    }
     // Open, with the caret at its title's end: shared, it's often to be put in other words.
     this.focus = { ...(await this.newInboxTask(engine, sharedTask(shared))), title: true };
     this.changed();
