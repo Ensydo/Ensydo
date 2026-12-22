@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Passkeys: signing in, Settings › Account › Passkeys, a reset opened with one (m6z6i52m). The web's messages of the same name. -->
+<resources>
+    <string name="settings_passkeys">Passkeys</string>
+    <string name="settings_passkeys_desc_password">Log in with your fingerprint, face or screen lock. On a new device it also unlocks your tasks, so you won\'t need your password there. Your password and recovery key keep working.</string>
+    <string name="passkeys_add">Add a passkey</string>
+    <string name="passkeys_adding">Waiting for your passkey…</string>
+    <string name="passkeys_none">No passkeys yet.</string>
+    <string name="passkeys_unlocks">Signs in and unlocks</string>
+    <string name="passkeys_signs_in">Signs in only</string>
+    <string name="passkeys_enable_unlock">Unlock with it too</string>
+    <string name="passkeys_no_prf">This passkey can\'t unlock: its password manager or browser doesn\'t support that (PRF). It still signs you in.</string>
+    <string name="passkeys_added">Passkey added. It signs you in and unlocks your data.</string>
+    <string name="passkeys_added_signin_password">Passkey added. It signs you in; your password still unlocks your data, since this passkey can\'t (no PRF support).</string>
+    <string name="passkeys_times">Added %1$s · last used %2$s</string>
+    <string name="passkeys_times_unused">Added %1$s · not used yet</string>
+    <string name="passkeys_generic">Passkey</string>
+    <string name="passkeys_remove">Remove</string>
+    <string name="passkeys_remove_title">Remove this passkey?</string>
+    <string name="passkeys_remove_desc">It can no longer sign you in or unlock your data here. Also delete it in %1$s, or it keeps being offered.</string>
+    <string name="passkeys_remove_desc_generic">It can no longer sign you in or unlock your data here. Also delete it in your password manager, or it keeps being offered.</string>
+    <string name="passkeys_load_failed">Couldn\'t load your passkeys. Are you offline?</string>
+    <string name="passkeys_failed">That didn\'t work. Try again?</string>
+    <string name="passkeys_exists">This password manager or key already has a passkey for your account.</string>
+    <string name="passkeys_unknown">That passkey isn\'t known here any more (removed, or from another account). Delete it in your password manager.</string>
+    <string name="passkeys_none_here">No passkey for Ensydo on this device.</string>
+    <string name="passkeys_too_many">Too many attempts. Wait a few minutes.</string>
+    <string name="login_passkey">Log in with a passkey</string>
+    <string name="pass_passkey_cant_password">That passkey can\'t unlock. Use your password.</string>
+    <string name="pass_passkey_wrong">That passkey doesn\'t unlock this account.</string>
+    <string name="reset_use_passkey">Use a passkey instead</string>
+    <string name="reset_passkey_cant">That passkey can\'t unlock. Use your recovery key.</string>
+    <string name="reauth_passkey">Use a passkey</string>
+    <string name="reauth_passkey_failed">That passkey didn\'t work. Try again?</string>
+</resources>

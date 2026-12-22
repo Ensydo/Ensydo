@@ -107,7 +107,8 @@ sealed interface AccountNote {
     /**
      * Signed in (or up) and unlocked: keep [token] as the session, and [device] for this email's
      * next sign-in. A sign-up's keys came with [recoveryKey], to show once and never keep. A
-     * password reset says what else it ended ([revoked]).
+     * password reset says what else it ended ([revoked]). A passkey's sign-in names the account's
+     * [email] (the user typed none).
      */
     class SignedIn(
         val userId: String,
@@ -115,6 +116,7 @@ sealed interface AccountNote {
         val device: String?,
         val recoveryKey: String? = null,
         val revoked: Revoked? = null,
+        val email: String? = null,
     ) : AccountNote {
         override fun toString() = "SignedIn"
     }
@@ -147,7 +149,7 @@ sealed interface AccountNote {
      * `code`); [twoStep]: the reset needs the authenticator's code too (starting over as well).
      */
     @Immutable
-    data class ResetCheck(val step: String, val twoStep: Boolean) : AccountNote
+    data class ResetCheck(val step: String, val twoStep: Boolean, val passkeys: Int = 0) : AccountNote
 
     /** The cold start's unlock: whether the master key opened. */
     @Immutable
@@ -205,6 +207,10 @@ sealed interface AccountNote {
     class TwoStepSettings(val end: com.ensydo.nativeapp.ui.account.TwoStepEnd) : AccountNote {
         override fun toString() = "TwoStepSettings($end)"
     }
+
+    /** Passkeys' ends (`passkeys`, `passkeyAdded`, `passkeyUnlock`, `passkeyRemoved`, `resetPasskeyOpened`). */
+    @Immutable
+    data class Passkeys(val end: com.ensydo.nativeapp.ui.account.PasskeyEnd) : AccountNote
 
     data object Other : AccountNote
 }
@@ -268,6 +274,8 @@ class Driver(
     private val transfers: Transfers? = null,
     /** Whether the device has a network now (the web's `navigator.onLine`): without, a calendar's fetch answers `offline`. */
     private val online: () -> Boolean = { true },
+    /** The `passkey` effect's ceremonies (Credential Manager); none: each answers `failed`. */
+    private val passkeys: PasskeyCeremony? = null,
 ) : CoreReaders {
     /** The transfers' file work (reads in order, appends, discards), one at a time. */
     private val filing: ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "ensydo-files").apply { isDaemon = true } }
@@ -461,11 +469,29 @@ class Driver(
                     } catch (e: Exception) {
                         queue.add(Call(null) { core.resolve(id, failed("compute: ${e::class.simpleName}"), ByteArray(0)) })
                     }
+                    kind == "passkey" -> passkey(id, JSONObject(effect))
                     // `beforeMerge` (only asked when Open said so; this app doesn't): go ahead.
                     kind == "sync" -> queue.add(Call(id) { core.resolve(id, ANSWER_DONE, ByteArray(0)) })
                     else -> queue.add(Call(null) { core.resolve(id, failed("unknown effect $kind"), ByteArray(0)) })
                 }
             }
+        }
+    }
+
+    /** A passkey ceremony ([PasskeyCeremony]); its answer goes back on the core's thread. */
+    private fun passkey(id: UInt, op: JSONObject) {
+        val answer = { json: String ->
+            try {
+                thread.execute { step(Call(id) { core.resolve(id, json, ByteArray(0)) }) }
+            } catch (_: RejectedExecutionException) {
+                // Closed meanwhile: the core is gone, there's nothing left to answer.
+            }
+        }
+        val ceremony = passkeys ?: return answer(failed("no passkeys"))
+        try {
+            ceremony.run(withRpId(op, http.host), answer)
+        } catch (e: Exception) {
+            answer(failed("passkey: ${e::class.simpleName}"))
         }
     }
 
@@ -806,6 +832,7 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
         result.optString("recoveryKey").ifEmpty { null },
         result.optJSONObject("revoked")?.let { Revoked(it.optInt("apiKeys"), it.optInt("agents"), it.optInt("passkeys")) },
     )
+    "passkeySignedIn" -> AccountNote.SignedIn(result.getString("userId"), result.getString("token"), null, email = result.getString("email"))
     "methods" -> AccountNote.Methods(
         result.optBoolean("signup"),
         result.optBoolean("inviteOnly"),
@@ -825,7 +852,7 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     "deleted" -> AccountNote.Deleted
     "safetyCode" -> AccountNote.SafetyCode(result.getString("code"))
     "resetMailed" -> AccountNote.ResetMailed
-    "resetCheck" -> AccountNote.ResetCheck(result.optString("step"), result.optBoolean("twoStep"))
+    "resetCheck" -> AccountNote.ResetCheck(result.optString("step"), result.optBoolean("twoStep"), result.optInt("passkeys"))
     "passwordChanged" -> AccountNote.PasswordChanged
     "emailStatus" -> AccountNote.EmailStatus(result.getBoolean("verified"))
     "emailConfirmed" -> AccountNote.EmailConfirmed
@@ -839,6 +866,8 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
         if (result.has("count")) result.optInt("count") else null,
         result.optString("step").ifEmpty { null },
     )
+    in com.ensydo.nativeapp.ui.account.PasskeyEnd.OUTCOMES ->
+        AccountNote.Passkeys(com.ensydo.nativeapp.ui.account.PasskeyEnd.parse(result))
     in com.ensydo.nativeapp.ui.account.TwoStepEnd.OUTCOMES ->
         AccountNote.TwoStepSettings(com.ensydo.nativeapp.ui.account.TwoStepEnd.parse(result))
     else -> AccountNote.Other

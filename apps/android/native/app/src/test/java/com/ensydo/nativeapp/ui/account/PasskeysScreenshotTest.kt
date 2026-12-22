@@ -1,0 +1,71 @@
+package com.ensydo.nativeapp.ui.account
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.screens.search.Ago
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.SignInBody
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Passkeys at the phone's 412 dp: the sign-in sheet with "Log in with a passkey" (light, dark)
+ * and Settings › Account with its Passkeys group (light, dark).
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PasskeysScreenshotTest {
+    private fun capture(name: String, sheet: Boolean, body: @Composable ColumnScope.() -> Unit) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = LocalColors.current
+            Column(Modifier.fillMaxWidth().background(if (sheet) c.popover else c.background).padding(vertical = 8.dp)) { body() }
+        }
+    }
+
+    private val rows = listOf(
+        PasskeyRow("cred-1", "Google Password Manager", true, Ago(40, Ago.Unit.Day), true, Ago(3, Ago.Unit.Hour)),
+        PasskeyRow("cred-2", "1Password", false, Ago(2, Ago.Unit.Day), false, null),
+    )
+
+    @Composable
+    private fun Section(state: PasskeysState) {
+        AccountSettingsSection(
+            AccountSettingsState(emailVerified = true),
+            "a@example.com",
+            {}, {}, {}, {}, { _, _ -> },
+            passkeys = { PasskeysGroup(state, PasskeysActions(), it) },
+        )
+    }
+
+    // @feature:account.login-passkey
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun signInLight() = capture("passkey-signin-light", sheet = true) { SignInBody(UiState(), onPasskey = {}) { _, _, _ -> } }
+
+    // @feature:account.login-passkey
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun signInDark() = capture("passkey-signin-dark", sheet = true) { SignInBody(UiState(), onPasskey = {}) { _, _, _ -> } }
+
+    // @feature:account.passkeys
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun settingsLight() = capture("passkeys-light", sheet = false) { Section(PasskeysState(rows = rows, notice = PasskeyNotice.Added)) }
+
+    // @feature:account.passkeys
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun settingsDark() = capture("passkeys-dark", sheet = false) { Section(PasskeysState(rows = rows)) }
+}
