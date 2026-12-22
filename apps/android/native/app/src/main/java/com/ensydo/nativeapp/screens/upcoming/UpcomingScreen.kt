@@ -107,7 +107,7 @@ fun UpcomingScreen(
     val state by vm.state.collectAsState()
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
     UpcomingContent(state, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it })
-    EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, onDismiss = { openEvent = null })
+    EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, vm::makeEventTask, onDismiss = { openEvent = null })
 }
 
 /**

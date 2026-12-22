@@ -2,14 +2,17 @@ package com.ensydo.nativeapp.screens.calendar
 
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.CalendarSpot
@@ -49,6 +52,7 @@ class CalendarDragTest {
     private val resizes = mutableListOf<Pair<String, Int>>()
     private val adds = mutableListOf<CalendarSpot>()
     private val opens = mutableListOf<com.ensydo.nativeapp.TaskRow>()
+    private val made = mutableListOf<Pair<String, String>>()
     private val lunch = CalendarEventModel.parse(JSONObject(javaClass.getResource("/calendar-event.json")!!.readText()))
 
     private fun show() = compose.setContent {
@@ -65,6 +69,7 @@ class CalendarDragTest {
                 onAdd = { adds += it },
                 onOpen = { opens += it },
                 eventOf = { key -> if (key == lunch.key) ScreenState.Ready(lunch) else ScreenState.Missing },
+                onMakeTask = { key, untitled -> made += key to untitled },
             )
         }
     }
@@ -179,5 +184,25 @@ class CalendarDragTest {
         compose.onNodeWithTag("event-details", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("event-facts", useUnmergedTree = true).assertTextEquals("Team · Read-only · Tentative")
         compose.onNodeWithTag("event-link", useUnmergedTree = true).assertExists()
+    }
+
+    // @feature:calendar.events
+    @Test
+    fun anEventsGuestsUnfoldAndItBecomesATask() {
+        show()
+        compose.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText(lunch.title))).onFirst()
+            .performTouchInput { click(center) }
+        compose.waitForIdle()
+        // Who's invited, folded: the organizer, one more and the answers.
+        compose.onNodeWithTag("event-guests", useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithTag("event-guest", useUnmergedTree = true).assertCountEquals(0)
+        compose.onNodeWithTag("event-guests", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("event-guest", useUnmergedTree = true).assertCountEquals(2)
+        compose.onNodeWithTag("event-attachment", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("event-make-task", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(lunch.key to "Untitled"), made)
+        compose.onNodeWithTag("event-details", useUnmergedTree = true).assertDoesNotExist()
     }
 }

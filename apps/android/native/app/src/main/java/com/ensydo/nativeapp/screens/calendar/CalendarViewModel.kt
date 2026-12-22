@@ -27,7 +27,26 @@ import org.json.JSONObject
  * does for one key, each month is watched while a page shows it, and read and parsed off the main
  * thread on each change; a month no page shows any more stops being watched, so the core drops it.
  */
-class CalendarViewModel(private val screens: ScreenSource) : ViewModel() {
+class CalendarViewModel(
+    private val screens: ScreenSource,
+    private val store: CalendarRangeStore = CalendarRangeStore.None,
+) : ViewModel() {
+    private val _range = MutableStateFlow<CalendarRange?>(null)
+
+    /** The view chosen last on this device (the web's `ensydo:calendar-phone-range`); null until read. */
+    val range: StateFlow<CalendarRange?> = _range.asStateFlow()
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { _range.compareAndSet(null, store.range() ?: CalendarRange.Month) }
+    }
+
+    /** The view picked in the view menu: kept for the next time the calendar opens. */
+    // @feature:calendar.views
+    fun choose(range: CalendarRange) {
+        _range.value = range
+        viewModelScope.launch(Dispatchers.IO) { store.save(range) }
+    }
+
     private class Held(val watch: AutoCloseable, val job: Job, val tick: Job, val state: StateFlow<ScreenState<*>>) {
         var users = 0
     }
@@ -69,6 +88,13 @@ class CalendarViewModel(private val screens: ScreenSource) : ViewModel() {
     }
 
     /** Task [id] let go on [date]: its top at [minute] from midnight (unsnapped), or all day. */
+    /** Event [key] made a task in the Inbox (`calendar.makeTask`; the core's toast offers its Undo). */
+    // @feature:calendar.events
+    fun makeTask(key: String, untitled: String) = screens.send {
+        JSONObject().put("feature", "calendar").put("event", "makeTask").put("now", System.currentTimeMillis())
+            .put("key", key).put("untitled", untitled)
+    }
+
     fun move(id: String, date: String, minute: Int?) = screens.send {
         JSONObject().put("feature", "calendar").put("event", "move").put("now", System.currentTimeMillis())
             .put("id", id).put("date", date).put("minute", minute ?: JSONObject.NULL)
@@ -136,5 +162,35 @@ class CalendarViewModel(private val screens: ScreenSource) : ViewModel() {
 
         /** A moment after the day ends, so the core's clock is surely past it. */
         const val TICK_LATE_MS = 1_000L
+    }
+}
+
+/** Where the calendar's view is kept between launches (this device only, as the web's). */
+interface CalendarRangeStore {
+    /** The view kept, or null for none (the first time: Month). */
+    fun range(): CalendarRange?
+
+    fun save(range: CalendarRange)
+
+    /** Keeps nothing (a test, a preview). */
+    object None : CalendarRangeStore {
+        override fun range(): CalendarRange? = null
+
+        override fun save(range: CalendarRange) = Unit
+    }
+
+    companion object {
+        /** The app's SharedPreferences (read and written off the main thread). */
+        fun prefs(context: android.content.Context): CalendarRangeStore = object : CalendarRangeStore {
+            private val prefs by lazy { context.getSharedPreferences("calendar", android.content.Context.MODE_PRIVATE) }
+
+            override fun range() = prefs.getString(KEY, null)?.let { tag -> CalendarRange.entries.firstOrNull { it.tag == tag } }
+
+            override fun save(range: CalendarRange) {
+                prefs.edit().putString(KEY, range.tag).apply()
+            }
+        }
+
+        private const val KEY = "range"
     }
 }

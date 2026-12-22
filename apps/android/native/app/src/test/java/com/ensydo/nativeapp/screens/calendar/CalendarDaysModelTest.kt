@@ -43,5 +43,12 @@ class CalendarDaysModelTest {
         assertEquals("Team" to "violet", e.calendar to e.color)
         assertTrue(e.tentative && e.joinUrl == null && e.answer == null)
         assertEquals("https://example.com/lunch", e.url)
+        assertTrue(e.locationUrl!!.startsWith("https://www.openstreetmap.org/search?query=Caf"))
+        assertEquals(EventGuest("Sam", "mailto:sam@example.com", "yes", true), e.organizer)
+        assertEquals(listOf("Kim"), e.guests.map { it.name })
+        assertEquals(Triple(1, 0, 1), Triple(e.yes, e.no, e.maybe))
+        assertEquals(listOf(null, "https://example.com/menu"), e.description.map { it.href })
+        assertEquals(listOf(EventAttachment("menu.pdf", "https://example.com/menu.pdf")), e.attachments)
+        assertEquals(AddToCalendar("Lunch with Sam", false, 1797332400000, 1797336000000, "Café Luna, Main Street 4", "Table for two. Menu: https://example.com/menu", "https://example.com/lunch"), e.add)
     }
 }

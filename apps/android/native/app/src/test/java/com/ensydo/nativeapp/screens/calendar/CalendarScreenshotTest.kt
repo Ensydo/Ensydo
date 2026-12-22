@@ -74,7 +74,7 @@ class CalendarScreenshotTest {
             val c = com.ensydo.nativeapp.ui.LocalColors.current
             androidx.compose.foundation.layout.Box(
                 androidx.compose.ui.Modifier.background(c.popover).padding(horizontal = 20.dp, vertical = 16.dp),
-            ) { EventDetails(lunch) }
+            ) { EventDetails(lunch, onMakeTask = {}) }
         }
     }
 

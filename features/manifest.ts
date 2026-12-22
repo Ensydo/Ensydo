@@ -107,7 +107,7 @@ export const FEATURES: Feature[] = [
   { id: 'board.open-card', title: 'Open a card in a floating card, side panel or inside the column', web: 'done', android: 'done' },
   { id: 'calendar.add-task', title: 'Click an hour or day to add a task there; drag to set duration', web: 'done', android: 'partial:1GSQVFon' },
   { id: 'calendar.drag-move', title: 'Drag a task to another hour or day, resize it', web: 'done', android: 'partial:1GSQVFon' },
-  { id: 'calendar.events', title: 'See event details from other calendars in a card or sheet', web: 'done', android: 'partial:1GSQVFon' },
+  { id: 'calendar.events', title: 'See event details from other calendars in a card or sheet', web: 'done', android: 'done' },
   { id: 'calendar.go-to-date', title: 'Go to a date and back to today', web: 'done', android: 'done' },
   { id: 'calendar.layers', title: 'Choose which lists, deadlines, routines and calendars show', web: 'done', android: 'partial:1GSQVFon' },
   { id: 'calendar.plan-hours', title: 'Set the planning hours Plan looks within', web: 'done', android: 'done' },
