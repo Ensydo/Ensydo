@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** Browse's head band: search, Routines, the calendar and the Reminders bell open their places, above the lists. */
+/** Browse's head: search, Routines, the calendar and the Reminders bell open their places, above the lists. */
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class BrowseSheetComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
