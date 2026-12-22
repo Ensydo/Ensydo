@@ -25,6 +25,7 @@ import com.ensydo.nativeapp.ui.DevSwitch
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -32,6 +33,7 @@ import org.junit.Test
 class SettingsDeveloperTest : NotesComposeTest() {
     private val prefs = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("dev-test", Context.MODE_PRIVATE)
     private val look = DevSwitch("look", "A look", "What it does.", "XKgLxCEo")
+    private val looks = DevSwitch("looks", "Looks", "A: one. B: two.", "XKgLxCEo", options = listOf("A", "B"))
     private val other = DevSwitch("other", "Another", "What it does.", "XKgLxCEo")
 
     @Test
@@ -42,9 +44,9 @@ class SettingsDeveloperTest : NotesComposeTest() {
         await { store.state.value != null }
         assertEquals(DevState(), store.state.value)
         store.toggleShown()
-        store.set(look, true)
-        store.set(other, true)
-        store.set(other, false)
+        store.update { it.with(look, true) }
+        store.update { it.with(other, true) }
+        store.update { it.with(other, false) }
         assertEquals("at once", DevState(shown = true, on = setOf("look")), store.state.value)
         await { prefs.getStringSet(DevStore.ON, null) == setOf("look") }
         val next = DevStore { prefs }
@@ -59,12 +61,35 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 val dev = store.state.collectAsState().value ?: DevState()
-                LazyColumn { developer(dev, store::set, listOf(look, other)) }
+                LazyColumn { developer(dev, store::update, listOf(look, other, looks)) }
             }
         }
         rule.onNodeWithTag("dev-look").assertIsOff().performClick()
         rule.onNodeWithTag("dev-look").assertIsOn()
         rule.onNodeWithTag("dev-other").assertIsOff()
+    }
+
+    @Test
+    fun aSwitchBetweenLooksPicksOneAndGoesOff() {
+        val store = DevStore { prefs }
+        rule.setContent {
+            EnsydoTheme {
+                val dev = store.state.collectAsState().value ?: DevState()
+                LazyColumn { developer(dev, store::update, listOf(looks)) }
+            }
+        }
+        rule.onNodeWithTag("dev-looks-B").performClick()
+        rule.runOnIdle { assertEquals(DevState(on = setOf("looks=B")), store.state.value) }
+        rule.onNodeWithTag("dev-looks-A").performClick()
+        rule.runOnIdle { assertEquals("A", store.state.value?.pick(looks)) }
+        rule.onNodeWithTag("dev-looks-Off").performClick()
+        rule.runOnIdle { assertEquals(DevState(), store.state.value) }
+    }
+
+    @Test
+    fun anOptionThatIsGoneIsOff() {
+        assertNull(DevState(on = setOf("looks=Z")).pick(looks))
+        assertFalse(DevState(on = setOf("looks=Z")).isOn(looks))
     }
 
     @Test
