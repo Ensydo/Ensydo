@@ -110,9 +110,9 @@ class AreaMenus(val actions: AreaActions) {
  */
 // @feature:areas.manage
 @Composable
-fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -> Unit = {}, icon: ListGlyph? = null, color: String? = null, legacy: Boolean = false, onMenu: (() -> Unit)?) {
+fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -> Unit = {}, icon: ListGlyph? = null, color: String? = null, legacy: Boolean = false, look: TreeLook.Heading = TreeLook.Heading.Quiet, onMenu: (() -> Unit)?) {
     val c = LocalColors.current
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = look.above), verticalAlignment = Alignment.CenterVertically) {
         PressBox(
             onClick = onOpen,
             modifier = Modifier.weight(1f).height(36.dp).testTag("area:$id"),
@@ -127,7 +127,7 @@ fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -
                     if (legacy) ListMark(false, color, icon, size = 16.dp) else AreaMark(color, icon)
                     Spacer(Modifier.width(8.dp))
                 }
-                Txt(name, Type.label, if (current) c.foreground else c.mutedForeground, Modifier.weight(1f, fill = false))
+                Txt(name, look.type, if (current || look.ink) c.foreground else c.mutedForeground, Modifier.weight(1f, fill = false))
                 Spacer(Modifier.width(4.dp))
                 Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
             }
