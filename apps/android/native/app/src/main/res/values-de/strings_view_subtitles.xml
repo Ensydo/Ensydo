@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a page is, under its title (views.ts viewSubtitles). -->
+<resources>
+    <string name="view_upcoming_subtitle">Was ansteht, Tag für Tag</string>
+    <string name="view_history_subtitle">Was du erledigt, weggelegt oder gelöscht hast</string>
+</resources>
