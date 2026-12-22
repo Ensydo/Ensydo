@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.ui.lucide.ChevronDown
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
@@ -372,6 +377,8 @@ fun TaskCardOverlay(
     /** The list it's in (or goes to), as Browse names it, and whether that's the Inbox. */
     listName: String,
     inInbox: Boolean,
+    /** Its section's name, small under the list's; null: in none. */
+    sectionName: String? = null,
     rowRect: (String) -> Rect?,
     /** After how many lines its row cuts the title (0: never). */
     rowLines: (String) -> Int = { 2 },
@@ -822,6 +829,7 @@ fun TaskCardOverlay(
                     geo = geo,
                     isNew = isNew,
                     listName = listName,
+                    sectionName = sectionName,
                     inInbox = inInbox,
                     title = title,
                     onTitle = { title = it },
@@ -1010,6 +1018,7 @@ private fun CardContent(
     geo: CardGeo,
     isNew: Boolean,
     listName: String,
+    sectionName: String?,
     inInbox: Boolean,
     title: String,
     onTitle: (String) -> Unit,
@@ -1063,6 +1072,9 @@ private fun CardContent(
     val focusManager = LocalFocusManager.current
     val bodyAlpha = Modifier.graphicsLayer { alpha = geo.body }
     val moreLabel = stringResource(R.string.more)
+    val saveLabel = stringResource(R.string.action_save)
+    val checkLabel = stringResource(if (done) R.string.mark_not_done else R.string.mark_done)
+    val jump = remember(scroll) { CommentsJump { scroll.value } }
     val full by remember(geo) { derivedStateOf { geo.m > 0f } }
     Column(
         Modifier
@@ -1100,7 +1112,12 @@ private fun CardContent(
                         .width((TITLE_X - BOX_X).dp)
                         // The title line's height, so the note is 16 below a one-line title.
                         .height(TITLE_LINE.dp)
-                        .tap(onClick = onCheck)
+                        .tap(role = Role.Checkbox, onClick = onCheck)
+                        .testTag("card-check")
+                        .semantics {
+                            contentDescription = checkLabel
+                            toggleableState = ToggleableState(done)
+                        }
                         .padding(top = (BOX_TOP - TITLE_TOP).dp),
                     contentAlignment = Alignment.TopStart,
                 ) {
@@ -1183,7 +1200,7 @@ private fun CardContent(
             // Its files, 16 under the subtasks (the web's TaskAttachments after them).
             attachments?.invoke(bodyAlpha.padding(top = 16.dp))
             // Its comments, 24 under the rest (the web's mt-6).
-            comments?.invoke(bodyAlpha.padding(start = 2.dp, top = 24.dp))
+            comments?.let { CompositionLocalProvider(LocalCommentsJump provides jump) { it(bodyAlpha.padding(start = 2.dp, top = 24.dp)) } }
             // (The web's chips sit 11.5 under the note.)
             Spacer(Modifier.height(if (facts.isEmpty) 14.dp else 11.5.dp))
         }
@@ -1197,6 +1214,7 @@ private fun CardContent(
                 onTags = onTags,
                 onAssignee = onAssignee,
                 onPriority = onPriorityChip,
+                onComments = comments?.let { { jump.asked++ } },
             )
         }
         // The band (TaskDetailFooter): 60 tall in its own shade out to the card's edges, the
@@ -1240,7 +1258,16 @@ private fun CardContent(
                         ListMark(inbox = inInbox, color = null, size = 18.dp, mono = c.foreground)
                     }
                     Spacer(Modifier.width(10.dp))
-                    Txt(listName, Type.row, c.foreground, Modifier.weight(1f, fill = false).padding(end = 8.dp))
+                    Column(Modifier.weight(1f, fill = false).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Txt(listName, Type.row, c.foreground, Modifier.weight(1f, fill = false))
+                            // It opens Move to (a new task's place doesn't).
+                            if (placeMenu != null) Ico(LucidePaths.ChevronDown, c.foreground.copy(alpha = 0.6f), 14.dp, modifier = Modifier.testTag("card-place-more"))
+                        }
+                        if (sectionName != null) {
+                            Txt(sectionName.ifBlank { stringResource(R.string.untitled) }, Type.micro, c.mutedForeground, Modifier.testTag("card-section"))
+                        }
+                    }
                 }
                 placeMenu?.invoke(placing, { placing = false }) { send ->
                     placing = false
@@ -1248,7 +1275,7 @@ private fun CardContent(
                 }
             }
             if (dates != null) {
-                WhenButtons(dates, onWhen, Modifier.padding(end = 8.dp))
+                WhenButtons(dates, onWhen)
             }
             if (checklist.allowed) {
                 ChecklistToggle(checklist.on, {
@@ -1256,7 +1283,7 @@ private fun CardContent(
                     focusManager.clearFocus()
                     focusChecklist = it
                     onChecklist(ChecklistTap.Mode(it))
-                }, Modifier.padding(end = 8.dp))
+                })
             }
             attachButton?.invoke()
             if (onMore != null) {
@@ -1271,14 +1298,15 @@ private fun CardContent(
                 ) {
                     Ico(LucidePaths.Ellipsis, c.mutedForeground, 22.dp)
                 }
-                Spacer(Modifier.width(6.dp))
             }
+            // The buttons side by side, ✓ a little apart from them (the web's `data-quick-actions`).
+            Spacer(Modifier.width(8.dp))
             PressBox(
                 onClick = onSave,
                 modifier = Modifier
                     .size(42.dp)
                     .testTag("new-task-save")
-                    .semantics { contentDescription = "Save" },
+                    .semantics { contentDescription = saveLabel },
                 shape = CircleShape,
                 fill = c.primary,
                 pressed = Ok.mix(Color.Black, c.primary, 0.12f),
@@ -1436,7 +1464,7 @@ private fun TitleField(
                 .testTag(if (isNew) "new-task-input" else "card-title"),
             decorationBox = { inner ->
                 Box {
-                    if (title.isEmpty()) Txt("New task", Type.cardTitle, c.mutedForeground)
+                    if (title.isEmpty()) Txt(stringResource(R.string.new_task), Type.cardTitle, c.mutedForeground)
                     inner()
                 }
             },

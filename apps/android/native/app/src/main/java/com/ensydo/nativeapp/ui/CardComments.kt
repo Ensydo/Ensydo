@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -16,6 +18,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -23,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -72,6 +76,22 @@ fun CardCommentsSection(
     // The ones new when the card opened keep their dot while it's open, after they're marked read
     // (the web's `fresh`).
     var fresh by remember(taskId) { mutableStateOf(emptySet<String>()) }
+    // The comments chip: to the first new one, once; else (or when it's in view already) to the
+    // field, to write in (the web's `reveal`).
+    val jump = LocalCommentsJump.current
+    val firstNew = remember(taskId) { BringIntoViewRequester() }
+    var shownNew by remember(taskId) { mutableStateOf(false) }
+    var write by remember(taskId) { mutableStateOf(0) }
+    LaunchedEffect(jump.asked) {
+        if (jump.asked == 0) return@LaunchedEffect
+        val from = jump.at()
+        if (fresh.isNotEmpty() && !shownNew) {
+            shownNew = true
+            firstNew.bringIntoView()
+            if (jump.at() != from) return@LaunchedEffect
+        }
+        write++
+    }
     val read by rememberUpdatedState(actions.onRead)
     // @feature:comments.unread
     LaunchedEffect(comments.readUpTo) {
@@ -86,10 +106,25 @@ fun CardCommentsSection(
             c.mutedForeground,
             Modifier.testTag("comments-heading"),
         )
-        comments.comments.forEach { key(it.id) { CommentRow(it, it.id in fresh || it.unread, actions, notesCore) } }
-        Composer(taskId, draft, actions, notesCore, reply = comments.comments.isNotEmpty())
+        val first = comments.comments.firstOrNull { it.id in fresh }?.id
+        comments.comments.forEach {
+            key(it.id) {
+                Box(if (it.id == first) Modifier.bringIntoViewRequester(firstNew) else Modifier) {
+                    CommentRow(it, it.id in fresh || it.unread, actions, notesCore)
+                }
+            }
+        }
+        Composer(taskId, draft, actions, notesCore, reply = comments.comments.isNotEmpty(), write = write)
     }
 }
+
+/** Taps on the card's comments chip, and where the card is scrolled to. */
+@Stable
+class CommentsJump(val at: () -> Int = { 0 }) {
+    var asked by mutableStateOf(0)
+}
+
+val LocalCommentsJump = staticCompositionLocalOf { CommentsJump() }
 
 // @feature:comments.reply-edit-delete
 @Composable
@@ -174,11 +209,13 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
 /** The field to write a comment in, its draft kept as it's typed, and its send button once it has words. */
 // @feature:comments.draft
 @Composable
-private fun Composer(taskId: String, draft: String, actions: CommentActions, notesCore: NotesCore, reply: Boolean) {
+private fun Composer(taskId: String, draft: String, actions: CommentActions, notesCore: NotesCore, reply: Boolean, write: Int) {
     val c = LocalColors.current
     // A new field for each task and after each send: the editor doesn't reload a text it had before
     // (its "" from when it opened).
     var sent by remember(taskId) { mutableStateOf(0) }
+    // The jump the last send came after: the new field takes no focus of its own.
+    var written by remember(taskId) { mutableStateOf(0) }
     val send = stringResource(R.string.comment_send)
     Row(
         Modifier
@@ -189,12 +226,13 @@ private fun Composer(taskId: String, draft: String, actions: CommentActions, not
         verticalAlignment = Alignment.Bottom,
     ) {
         val placeholder = stringResource(if (reply) R.string.comment_reply else R.string.comment_placeholder)
-        key(taskId, sent) {
+        key(taskId, sent, write) {
             NotesEditor(
                 markdown = draft,
                 onChange = actions.onDraft,
                 core = notesCore,
                 placeholder = placeholder,
+                autofocus = write > written,
                 modifier = Modifier.weight(1f).padding(vertical = 4.dp).testTag("comment-field"),
             )
         }
@@ -205,6 +243,7 @@ private fun Composer(taskId: String, draft: String, actions: CommentActions, not
                 .background(if (ready) c.primary else c.fillQuiet, CircleShape)
                 .tap(enabled = ready) {
                     actions.onSend(draft)
+                    written = write
                     sent++
                 }
                 .semantics { contentDescription = send }

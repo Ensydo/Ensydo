@@ -44,7 +44,7 @@ private fun IconButton(icon: List<String>, label: String, tag: String, onClick: 
     val c = LocalColors.current
     PressBox(
         onClick = onClick,
-        modifier = Modifier.size(40.dp).testTag(tag).semantics { contentDescription = label },
+        modifier = Modifier.size(width = 40.dp, height = 44.dp).testTag(tag).semantics { contentDescription = label },
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
-    ) { Ico(icon, c.mutedForeground, 20.dp) }
+    ) { Ico(icon, c.mutedForeground, 22.dp) }
 }

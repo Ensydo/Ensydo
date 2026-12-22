@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -61,6 +64,8 @@ fun CardChips(
     onAssignee: (() -> Unit)? = null,
     /** The priority chip: the priority picker. */
     onPriority: (() -> Unit)? = null,
+    /** The comments chip: to the first new one, else to the field to write in (the web's `jumpToComments`). */
+    onComments: (() -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val words = currentRowWords()
@@ -109,7 +114,7 @@ fun CardChips(
         if (facts.comments > 0) {
             // Tinted while some are new.
             val fg = if (facts.unread) c.primaryText else c.mutedForeground
-            Chip(if (facts.unread) c.primary.copy(alpha = 0.12f) else c.fillQuiet, "comments-jump") {
+            Chip(if (facts.unread) c.primary.copy(alpha = 0.12f) else c.fillQuiet, "comments-jump", onComments, stringResource(R.string.comments_show, facts.comments)) {
                 Ico(LucidePaths.MessageSquare, fg, icon, fillAlpha = if (facts.unread) 1f else 0f)
                 Txt(facts.comments.toString(), Type.body, if (facts.unread) c.primaryText else c.foreground)
             }
@@ -125,22 +130,29 @@ private fun FlowRowScope.WhenParts(w: WhenChip, fg: Color, words: RowWords, icon
     val start = w.start
     when {
         start != null || w.someday -> {
-            Ico(if (start == null) LucidePaths.Sofa else LucidePaths.CalendarDays, fg, icon)
-            Txt(start?.let { words.span(it, w.ends, w.lastDay) } ?: stringResource(R.string.view_someday), Type.body, fg, maxLines = 2)
+            val said = start?.let { words.span(it, w.ends, w.lastDay) } ?: stringResource(R.string.view_someday)
+            Said(if (start == null) LucidePaths.Sofa else LucidePaths.CalendarDays, said, fg, icon)
             w.deadline?.let { d ->
                 Txt("→", Type.body, c.mutedForeground)
-                Ico(LucidePaths.Hourglass, fg, icon)
-                Txt(words.deadline(d, w.left), Type.body, fg, maxLines = 2)
+                Said(LucidePaths.Hourglass, words.deadline(d, w.left), fg, icon, "deadline")
             }
         }
         w.deadline != null -> {
-            Ico(LucidePaths.Hourglass, fg, icon)
             val said = words.deadline(w.deadline, w.left)
-            Txt(if (w.dueBy) stringResource(R.string.due_by, said) else said, Type.body, fg, maxLines = 2)
+            Said(LucidePaths.Hourglass, if (w.dueBy) stringResource(R.string.due_by, said) else said, fg, icon)
         }
     }
     if (w.repeat) Ico(LucidePaths.RefreshCw, fg, icon)
     if (w.bell) Ico(LucidePaths.Bell, fg, icon)
+}
+
+/** An icon and its words, which stay on one line together when the chip's parts wrap. */
+@Composable
+private fun Said(glyph: List<String>, said: String, fg: Color, icon: Dp, tag: String = "start") {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Ico(glyph, fg, icon, modifier = Modifier.testTag("when-glyph-$tag"))
+        Txt(said, Type.body, fg, Modifier.weight(1f, fill = false).testTag("when-words-$tag"), maxLines = 2)
+    }
 }
 
 /**
@@ -149,7 +161,7 @@ private fun FlowRowScope.WhenParts(w: WhenChip, fg: Color, words: RowWords, icon
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, content: @Composable FlowRowScope.() -> Unit) {
+private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, label: String? = null, content: @Composable FlowRowScope.() -> Unit) {
     val shape = RoundedCornerShape(Radii.radiusPill)
     FlowRow(
         Modifier
@@ -157,7 +169,8 @@ private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, content:
             .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier)
             .background(bg, shape)
             .padding(horizontal = 13.dp, vertical = 5.dp)
-            .testTag(tag),
+            .testTag(tag)
+            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         itemVerticalAlignment = Alignment.CenterVertically,
