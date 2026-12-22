@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Turning reminders on (reminders/NotifyAsk.kt): the web's messages of the same name (apps/web/messages/en.json). -->
+<resources>
+    <string name="notifications_off">Notifications are off on this device.</string>
+    <string name="turn_on">Turn on</string>
+    <string name="start_step_reminders">Turn on reminders</string>
+    <string name="start_step_reminders_desc">Due tasks reach you, even with Ensydo closed.</string>
+    <string name="start_step_reminders_go">Allow notifications</string>
+    <string name="start_skip">Skip</string>
+</resources>

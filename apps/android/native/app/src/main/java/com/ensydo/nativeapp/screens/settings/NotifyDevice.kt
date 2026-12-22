@@ -6,10 +6,12 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ensydo.nativeapp.reminders.DeviceHealth
+import com.ensydo.nativeapp.reminders.Health
+import com.ensydo.nativeapp.reminders.HealthFix
 import com.ensydo.nativeapp.reminders.Notices
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,10 @@ data class DeviceNotify(
     val asks: Boolean = false,
     /** The last test notification couldn't show. */
     val testFailed: Boolean = false,
+    /** On this phone: what keeps reminders from coming on time; null until read. */
+    val health: DeviceHealth? = null,
+    /** The test reminder was asked for: it comes in a minute. */
+    val testSent: Boolean = false,
 )
 
 /**
@@ -45,7 +51,8 @@ class NotifyDevice(private val app: Application) : AndroidViewModel(app) {
             val on = runCatching { app.getSystemService(NotificationManager::class.java).areNotificationsEnabled() }.getOrDefault(false)
             val asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            _state.update { it.copy(allowed = on, asks = asks, testFailed = it.testFailed && !on) }
+            val health = runCatching { Health.read(app) }.getOrNull()
+            _state.update { it.copy(allowed = on, asks = asks, testFailed = it.testFailed && !on, health = health) }
         }
     }
 
@@ -57,8 +64,15 @@ class NotifyDevice(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The system's notification settings for the app, where they're turned on or off. */
-    fun systemSettings(): Intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-        .putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    /** The test reminder, in a minute, through an alarm as a reminder comes. */
+    // @feature:reminders.device-health
+    fun testLater() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { Health.testLater(app) }
+            _state.update { it.copy(testSent = true) }
+        }
+    }
+
+    /** The system's page that fixes [what]. */
+    fun fix(what: HealthFix): List<Intent> = Health.fix(app, what)
 }

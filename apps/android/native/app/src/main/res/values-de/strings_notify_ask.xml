@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notifications_off">Benachrichtigungen sind auf diesem Gerät aus.</string>
+    <string name="turn_on">Einschalten</string>
+    <string name="start_step_reminders">Schalte Erinnerungen ein</string>
+    <string name="start_step_reminders_desc">Fällige Aufgaben erreichen dich, auch wenn Ensydo zu ist.</string>
+    <string name="start_step_reminders_go">Benachrichtigungen erlauben</string>
+    <string name="start_skip">Überspringen</string>
+</resources>
