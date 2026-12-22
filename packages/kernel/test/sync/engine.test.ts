@@ -458,7 +458,7 @@ describe('SyncEngine', () => {
         ...inner,
         push: async (req) => {
           tries++;
-          if (req.records.some((r) => bad.has(r.id))) {
+          if ([...req.records, ...req.purges].some((r) => bad.has(r.id))) {
             refusals++;
             throw new HttpError(400, 'invalid push');
           }
@@ -529,6 +529,54 @@ describe('SyncEngine', () => {
       const [last] = await refuse(1);
       await engine.sync();
       expect((await storage.get(last!))!.dirty).toBe(true);
+    });
+
+    it('a purge it refuses doesn’t stop the others, nor a list’s deletion, nor new changes', async () => {
+      const bad = new Set<string>();
+      const { server, storage, engine, time, tries } = await refusing(bad);
+      const list = await createList(engine, { name: 'L', order: 'a' });
+      const gone = await createList(engine, { name: 'Gone', order: 'b' });
+      const ids: string[] = [];
+      for (let i = 0; i < 9; i++)
+        ids.push(await createItem(engine, list, { title: `t${i}`, order: `a${i}` }));
+      await engine.sync();
+      const there = (id: string) => server.records.has(`${list}/${id}`);
+      const refused = ids[4]!;
+      bad.add(refused);
+      await engine.purge(ids);
+      await purgeList(engine, gone);
+      const added = await createItem(engine, list, { title: 'new', order: 'b' });
+      await engine.sync();
+      expect(ids.filter((id) => server.records.get(`${list}/${id}`)!.ciphertext)).toEqual([
+        refused,
+      ]);
+      expect(server.records.has(`${gone}/${gone}`)).toBe(false);
+      expect(there(added)).toBe(true);
+      // Still queued, but not tried again on every sync.
+      expect(await storage.getMeta('purges')).toContain(refused);
+      const before = tries();
+      await engine.sync();
+      expect(tries()).toBe(before);
+
+      bad.clear();
+      time.ahead = 61 * 60 * 1000;
+      await engine.sync();
+      expect(server.records.get(`${list}/${refused}`)!.ciphertext).toBeNull();
+    });
+
+    it('a server that refuses every purge fails the sync, and they stay queued', async () => {
+      const bad = new Set<string>();
+      const { storage, engine } = await refusing(bad);
+      const list = await createList(engine, { name: 'L', order: 'a' });
+      const ids: string[] = [];
+      for (let i = 0; i < 20; i++)
+        ids.push(await createItem(engine, list, { title: `t${i}`, order: `a${i}` }));
+      await engine.sync();
+      for (const id of ids) bad.add(id);
+      await engine.purge(ids);
+      await expect(engine.sync()).rejects.toMatchObject({ status: 400 });
+      const queued = await storage.getMeta('purges');
+      for (const id of ids) expect(queued).toContain(id);
     });
 
     it('a server that refuses everything fails the sync', async () => {
