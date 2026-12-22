@@ -36,7 +36,7 @@ class RoutinesScreenshotTest {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 // With the category headings' ⋯ and Add category, as the app has them.
-                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, categories = remember { CategoryMenus {} }) {}
+                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, onLayers = {}, categories = remember { CategoryMenus {} }) {}
             }
         }
     }
@@ -144,6 +144,28 @@ class RoutinesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun monthDark() = month("routine-month-dark")
+
+    /** The Layers sheet on the core's sample (Home hidden, Avoid off), as [details]. */
+    // @feature:habits.sidebar
+    private fun layers(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = LocalColors.current
+            Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
+                val r = EnsydoTokens.radius.sheet
+                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp, bottom = 24.dp)) {
+                    RoutineLayers(sampleLayers, {}, {})
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun layersLight() = layers("routine-layers-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun layersDark() = layers("routine-layers-dark")
 
     /** The ⋯ menu's sheet, as [details]. */
     private fun menu(name: String) = captureRoboImage("screenshots/$name.png") {

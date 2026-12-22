@@ -39,6 +39,12 @@ sealed interface CheckinEnd {
      */
     data class Moved(val id: String, val moved: String, val name: String, val listName: String?, val toast: Boolean) : CheckinEnd
 
+    /**
+     * Routine [id] was left ([watched]: "You stopped watching Read", else "You left Read"): its
+     * details close (`list-actions.svelte.ts` `confirmLeave`).
+     */
+    data class Left(val id: String, val name: String, val watched: Boolean) : CheckinEnd
+
     /** Category [id] was added: its heading opens its name to type. */
     data class CategoryAdded(val id: String) : CheckinEnd
 
@@ -47,7 +53,7 @@ sealed interface CheckinEnd {
 
     companion object {
         /**
-         * The core's `{"call":"checkin","id","date","outcome":…}` or `{"call":"routineSet","id","set","name","undo"?}`, `{"call":"routineMoved",…}`
+         * The core's `{"call":"checkin","id","date","outcome":…}` or `{"call":"routineSet","id","set","name","undo"?}`, `{"call":"routineMoved",…}`, `{"call":"routineLeft",…}`
          * (with `"error"` when it failed: the shell adds the call's error); null when there's nothing to show.
          */
         fun parse(call: String): CheckinEnd? = try {
@@ -55,6 +61,10 @@ sealed interface CheckinEnd {
             if (c.has("error")) return Failed
             if (c.optString("call") == "routineSet") return set(c)
             if (c.optString("call") == "routineCategory") return category(c)
+            // Leave's or Stop watching's end (one that wasn't left: nothing to say).
+            if (c.optString("call") == "routineLeft") {
+                return if (c.optBoolean("left")) Left(c.getString("id"), c.optString("name"), c.optBoolean("watched")) else null
+            }
             if (c.optString("call") == "routineMoved") {
                 val listName = if (c.isNull("listName")) null else c.getString("listName")
                 return Moved(c.getString("id"), c.getString("moved"), c.optString("name"), listName, c.optBoolean("toast"))

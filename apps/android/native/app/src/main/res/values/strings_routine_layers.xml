@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Which routines the Routines page shows, and leaving one (the web's messages). -->
+    <string name="habits_shown_title">Show on the page</string>
+    <string name="routines_today_only">Relevant today</string>
+    <string name="routines_group_categories">Categories</string>
+    <string name="routines_group_lists">Lists</string>
+    <string name="routines_no_category">No category</string>
+    <string name="show_row_hide">Hide</string>
+    <string name="show_row_show">Show</string>
+    <string name="calendar_show_all">Show all</string>
+    <string name="show_row_solo">Solo %1$s</string>
+    <string name="routine_unwatch">Stop watching</string>
+    <string name="unwatch_title">Stop watching “%1$s”?</string>
+    <string name="unwatch_desc">It goes from your Routines page. %1$s can invite you again.</string>
+    <string name="unwatch_desc_owner">It goes from your Routines page. Its owner can invite you again.</string>
+    <string name="routine_unwatched">You stopped watching %1$s</string>
+    <string name="routine_leave">Leave routine</string>
+    <string name="leave_title">Leave “%1$s”?</string>
+    <string name="share_left_name">You left %1$s</string>
+</resources>
