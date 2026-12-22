@@ -11,6 +11,7 @@ import javax.crypto.KeyGenerator
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import com.ensydo.nativeapp.ui.ListGlyph
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -164,6 +165,23 @@ class SearchViewModelTest {
         vm.restore(run)
         assertEquals(listOf(travel), vm.filters.value)
         assertEquals("passport", vm.query)
+    }
+
+    /** A list's icon isn't kept with a search: picked again from the offer, it's the same search. */
+    // @feature:search.recent
+    @Test
+    fun aSearchInAListIsKeptOnceWithAndWithoutItsIcon() {
+        val vm = SearchViewModel(Fake())
+        val plain = FilterOption(FilterKind.List, "in:l1", "Trip")
+        repeat(2) {
+            vm.clear()
+            vm.pick(plain.copy(mark = HitMark(ListGlyph.Emoji("🧳"), null, inbox = false)))
+            vm.remember()
+        }
+        assertEquals(listOf(RecentSearch(listOf(plain), "")), vm.recent.value)
+        vm.restore(vm.recent.value.single())
+        vm.remember()
+        assertEquals(1, vm.recent.value.size)
     }
 
     // @feature:views.jump-to-recent

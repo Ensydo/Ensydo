@@ -15,6 +15,7 @@ import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.lucide.ListChecks
+import com.ensydo.nativeapp.ui.lucideGlyph
 import com.ensydo.nativeapp.ui.SearchCardContent
 import com.ensydo.nativeapp.ui.SearchPick
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -64,7 +65,7 @@ class SearchScreenshotTest {
             Hit(task("d", "Bills", done = true), emptyList(), Context(Source.File("water-bill.pdf"), "water-bill.pdf", listOf(Mark(0, 5))), 0),
         ),
         hiddenTasks = 0,
-        lists = listOf(ListHit("l1", "Garden", "Watering")),
+        lists = listOf(ListHit("l1", "Garden", "Watering", HitMark(lucideGlyph("sprout"), "green", inbox = false))),
         tags = listOf("water"),
         hiddenTags = 0,
         recent = false,
@@ -112,8 +113,8 @@ class SearchScreenshotTest {
         filters = listOf(FilterOption(FilterKind.Tag, "#travel", "travel")),
         typing = FilterKind.List,
         options = listOf(
-            FilterOption(FilterKind.List, "in:l1", "Trip to Lisbon"),
-            FilterOption(FilterKind.List, "in:l2", "Travel gear"),
+            FilterOption(FilterKind.List, "in:l1", "Trip to Lisbon", mark = HitMark(lucideGlyph("plane"), "blue", inbox = false)),
+            FilterOption(FilterKind.List, "in:l2", "Travel gear", mark = HitMark(lucideGlyph("list"), null, inbox = false)),
         ),
     )
 
