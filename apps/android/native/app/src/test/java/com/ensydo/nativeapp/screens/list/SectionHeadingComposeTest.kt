@@ -25,8 +25,8 @@ class SectionHeadingComposeTest : NotesComposeTest() {
     fun theHeadingsLineSitsOnTheNamesBaseline() {
         rule.setContent { EnsydoTheme { PartHeadingRow(PartHead.Section("s", "Later"), folded = false, onTap = null) } }
         rule.onNodeWithText("Later").assertIsDisplayed()
-        val name = rule.onNodeWithTag("heading-name").getBoundsInRoot()
-        val line = rule.onNodeWithTag("heading-line").getBoundsInRoot()
+        val name = rule.onNodeWithTag("heading-name", useUnmergedTree = true).getBoundsInRoot()
+        val line = rule.onNodeWithTag("heading-line", useUnmergedTree = true).getBoundsInRoot()
         val middle = (name.top + name.bottom) / 2
         assertTrue("the line's bottom is under the name's middle: $line vs $name", line.bottom > middle + 2.dp)
         assertTrue("and above the name's bottom (the baseline, not the box): $line vs $name", line.bottom < name.bottom)

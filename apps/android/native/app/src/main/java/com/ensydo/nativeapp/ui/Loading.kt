@@ -9,7 +9,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
 
 /**
  * A page still waiting for the core's first frame (SMWFkjgF): a stock M3 spinner where its rows
@@ -19,7 +23,8 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun PageLoading(modifier: Modifier = Modifier) {
     val c = LocalColors.current
-    Box(modifier.fillMaxWidth().padding(top = 48.dp).testTag("page-loading"), contentAlignment = Alignment.TopCenter) {
+    val label = stringResource(R.string.loading)
+    Box(modifier.fillMaxWidth().padding(top = 48.dp).semantics { contentDescription = label }.testTag("page-loading"), contentAlignment = Alignment.TopCenter) {
         if (LocalMotion.current.reduced) {
             CircularProgressIndicator({ 0.25f }, Modifier.size(28.dp), color = c.primary, trackColor = c.border, strokeWidth = 3.dp)
         } else {
