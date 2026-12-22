@@ -423,7 +423,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   createHabitCategory: { pending: 'cF33YnGC', feature: 'habits.categories' },
   createItem: { pending: 'cF33YnGC', feature: 'tasks.add' },
   createList: { pending: 'mRBdsDZS', feature: 'lists.create' },
-  createListFrom: { pending: 'hkuvXXNi', feature: 'tasks.templates' },
+  createListFrom: { core: ['lists::Create'] },
   createSection: { pending: 'YAFjltcK', feature: 'sections.manage' },
   createTemplate: { pending: 'FBi7xRUQ', feature: 'settings.templates' },
   deleteComment: { pending: 'cF33YnGC', feature: 'comments.reply-edit-delete' },

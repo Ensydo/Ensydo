@@ -163,6 +163,20 @@ pub struct FilterEntry {
     pub name: String,
 }
 
+/// A template a new list can be made from (New list's Template, `ListEditor.svelte`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TemplateEntry {
+    /// Its id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Its icon as stored (`lucide:house`, `emoji:🏡`); `None` for the default.
+    pub icon: Option<String>,
+    /// Its list's colour as stored; `None` for none.
+    pub color: Option<String>,
+}
+
 /// An area (`areas.ts` `AreaGroup`) and its lists.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -242,6 +256,10 @@ pub struct Browse {
     /// A new list's colour (`freshColor`): the first of the palette's colours the user's lists
     /// and habits have the fewest of (the web picks one of those at random).
     pub fresh_color: String,
+    /// The templates New list offers, in order: picking one takes its icon and colour, unless
+    /// others were chosen already.
+    #[serde(default)]
+    pub templates: Vec<TemplateEntry>,
 }
 
 /// `freshColor`: of the palette's colours, the first whose hue `used` has the fewest times (a
@@ -504,6 +522,23 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
             .collect(),
         areas,
         headings: shows_areas(&groups),
+        templates: view
+            .templates
+            .iter()
+            .map(|t| {
+                let stored = |v: Option<&Value>| {
+                    v.and_then(Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_owned)
+                };
+                TemplateEntry {
+                    id: text(t, "id"),
+                    name: text(t, "name"),
+                    icon: stored(t.get("icon")),
+                    color: stored(t.get("content").and_then(|c| c.get("color"))),
+                }
+            })
+            .collect(),
         fresh_color: fresh_color(
             view.lists
                 .iter()
