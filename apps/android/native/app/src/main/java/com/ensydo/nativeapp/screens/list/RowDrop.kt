@@ -70,6 +70,40 @@ fun dropSlots(model: ListModel, folded: Set<String>, from: String, items: List<L
     return out
 }
 
+/**
+ * One step [up] or down for the row of [id], as TalkBack moves it (it can't drag): past the next
+ * top-level row of its part where that has every place, else into the part before or after. Null
+ * when there's nowhere to go, or the rows beside it in a long list aren't read yet.
+ */
+fun dropStep(model: ListModel, id: String, up: Boolean): DropSlot? {
+    val at = model.parts.indexOfFirst { canDrag(model, it.key, id) }
+    if (at < 0) return null
+    val part = model.parts[at]
+    val manual = model.options.sort == "manual"
+    if (manual || model.options.sort == "due" || model.options.sort == "priority") {
+        val rows = part.rows
+        // The next top-level row from [i] on; past the rows' end when there's none, null when it isn't read.
+        fun top(i: Int, by: Int): Int? {
+            var k = i + by
+            while (k in rows.indices) {
+                val row = rows[k]
+                if (row.placeholder) return null
+                if (row.depth == 0) return k
+                k += by
+            }
+            return k
+        }
+        val next = top(rows.indexOfTask(id), if (up) -1 else 1) ?: return null
+        if (next in rows.indices) {
+            if (up) return DropSlot(part.key, rows[next].task.id, 0)
+            val after = top(next, 1) ?: return null
+            return if (after in rows.indices) DropSlot(part.key, rows[after].task.id, 0) else DropSlot(part.key, null, 0, end = true)
+        }
+    }
+    val beside = (if (up) model.parts.subList(0, at).asReversed() else model.parts.drop(at + 1)).firstOrNull { takesDrop(model, it.key) } ?: return null
+    return DropSlot(beside.key, null, 0, end = up && manual)
+}
+
 /** The slot nearest to [y] (the finger, in the list's offset space). */
 fun nearestSlot(slots: List<DropSlot>, y: Int): DropSlot? = slots.minByOrNull { kotlin.math.abs(it.y - y) }
 

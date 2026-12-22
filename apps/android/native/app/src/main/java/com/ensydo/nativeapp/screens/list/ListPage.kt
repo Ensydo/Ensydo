@@ -438,6 +438,7 @@ fun ListContent(
                         clearLift()
                     }
                 },
+                step = { id, up -> shownModel?.let { dropStep(it, id, up) }?.let { s -> { drop?.invoke(id, s) } } },
             )
         }
     }
