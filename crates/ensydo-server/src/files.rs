@@ -23,6 +23,12 @@ use crate::config::FilesConfig;
 use crate::error::ApiError;
 use crate::storage::{Store, StoredFile, partial_of, remove};
 
+/// How many files without an item [`clean_up_files`] looks up at a time.
+const CLEANUP_BATCH: i64 = 500;
+
+/// How long the cleanup waits for the store to delete one file: its row is locked meanwhile.
+const CLEANUP_DELETE_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// quotas.ts `DEFAULT_LIMITS.files`: files one account's lists may hold.
 pub const DEFAULT_MAX_FILES: u64 = 20_000;
 /// quotas.ts `DEFAULT_LIMITS.lists`.
@@ -302,11 +308,20 @@ async fn add_row(db: &mut Object, files: &Files, f: NewFile) -> Result<bool, Api
 
 /// `recordStored`: records a stored file (`add_row`). When it can't be, the stored file goes
 /// again, unless another upload or copy of the same file was recorded meanwhile.
-async fn record_stored(db: &mut Object, files: &Files, f: NewFile) -> Result<bool, ApiError> {
-    match add_row(db, files, f).await {
+async fn record_stored(pool: &Pool, files: &Files, f: NewFile) -> Result<bool, ApiError> {
+    // The file is stored: a busy pool gets more than one chance, or it would lie there unrecorded
+    // until the app sends it again.
+    let mut db = pool.get().await;
+    for _ in 0..2 {
+        if db.is_err() {
+            db = pool.get().await;
+        }
+    }
+    let mut db = db?;
+    match add_row(&mut db, files, f).await {
         Ok(added) => Ok(added),
         Err(err) => {
-            if !exists(&***db, f.space, f.id).await? {
+            if !exists(&**db, f.space, f.id).await? {
                 files.store.delete(f.space, f.id).await?;
             }
             Err(err)
@@ -381,16 +396,8 @@ pub async fn put_file(pool: &Pool, files: &Files, req: Upload, body: Body) -> Re
         user: req.user,
         size,
     };
-    // The file is stored: a busy pool gets more than one chance, or it would lie there unrecorded
-    // until the app sends it again.
-    let mut db = pool.get().await;
-    for _ in 0..2 {
-        if db.is_err() {
-            db = pool.get().await;
-        }
-    }
     // Another upload of this ID was recorded meanwhile: its row stays, and so does the file.
-    if !record_stored(&mut db?, files, file).await? {
+    if !record_stored(pool, files, file).await? {
         return Err(refused(StatusCode::CONFLICT, "exists"));
     }
     Ok(())
@@ -565,13 +572,14 @@ pub struct Copy {
 /// `copyFileTo`: copies a file for another item: a task moved to another list (same ID), or a
 /// duplicate (a new ID), so every task has a file of its own to delete. The user must be able to
 /// read the source and write the target. Copying again is a no-op, but for a row whose item is
-/// gone: that one moves to the new item.
+/// gone: that one moves to the new item. No database connection is held while the store copies.
 ///
 /// # Errors
 /// `not_found` for a source the user can't read or that isn't there, `no_access`, `quota`; the
 /// disk or database fails.
-pub async fn copy_file_to(db: &mut Object, files: &Files, req: Copy) -> Result<(), ApiError> {
-    if role_in(&***db, req.from, req.user).await?.is_none() {
+pub async fn copy_file_to(pool: &Pool, files: &Files, req: Copy) -> Result<(), ApiError> {
+    let db = pool.get().await?;
+    if role_in(&**db, req.from, req.user).await?.is_none() {
         return Err(not_found());
     }
     let Some(src) = db
@@ -584,7 +592,7 @@ pub async fn copy_file_to(db: &mut Object, files: &Files, req: Copy) -> Result<(
         return Err(not_found());
     };
     let size = u64::try_from(src.try_get::<_, i64>("size")?).unwrap_or(0);
-    may_add(&***db, req.space, req.user).await?;
+    may_add(&**db, req.space, req.user).await?;
     // There already: a task moved away and back (Undo) finds the row of its first record, which
     // the move purges. The row follows the new item, with a new day's grace for its record to be
     // pushed (the cleanup), or the cleanup deletes the file under it. A copy from another list
@@ -603,11 +611,23 @@ pub async fn copy_file_to(db: &mut Object, files: &Files, req: Copy) -> Result<(
             &[&req.space, &req.id, &req.item, &back],
         )
         .await?;
-    if moved.is_some() || exists(&***db, req.space, req.id).await? {
+    if moved.is_some() {
+        drop(db);
+        // The cleanup may have deleted the file and not got to its row (a stop, a lost answer):
+        // copied again, the row never points at a file that isn't there. A source that's gone
+        // leaves the one here as it is.
+        files
+            .store
+            .copy((req.from, req.source), (req.space, req.id))
+            .await?;
         return Ok(());
     }
-    let holder = quota_holder(&***db, req.space, req.user).await?;
-    check_quota(&***db, files, holder, size).await?;
+    if exists(&**db, req.space, req.id).await? {
+        return Ok(());
+    }
+    let holder = quota_holder(&**db, req.space, req.user).await?;
+    check_quota(&**db, files, holder, size).await?;
+    drop(db);
     // Copied first, then recorded: a row never points at a file that isn't there.
     if !files
         .store
@@ -624,50 +644,88 @@ pub async fn copy_file_to(db: &mut Object, files: &Files, req: Copy) -> Result<(
         user: req.user,
         size,
     };
-    record_stored(db, files, file).await?;
+    record_stored(pool, files, file).await?;
     Ok(())
 }
 
 /// `cleanUpFiles`: deletes files whose item is gone (purged, its list deleted, or never pushed
-/// within `grace_hours`). How many.
+/// within `grace_hours`). How many. One the store fails to delete keeps its row, so the next
+/// run tries it again; the others go meanwhile.
 ///
 /// # Errors
-/// The disk or database fails.
+/// The database fails.
 pub async fn clean_up_files(
-    db: &impl GenericClient,
+    db: &mut Object,
     files: &Files,
     grace_hours: i32,
 ) -> Result<usize, ApiError> {
-    let orphans = db
-        .query(
-            "delete from files f
-             where f.created_at < now() - make_interval(hours => $1)
-               and not exists (
-                 select 1 from records r
-                 where r.space_id = f.space_id and r.id = f.item_id and r.ciphertext is not null)
-             returning space_id, id",
-            &[&grace_hours],
-        )
-        .await?;
-    for row in &orphans {
-        files
-            .store
-            .delete(row.try_get("space_id")?, row.try_get("id")?)
+    let mut deleted = 0;
+    // Past the last one looked at, so those that fail don't come up again in this run.
+    let mut after = (Uuid::nil(), Uuid::nil());
+    loop {
+        let orphans = db
+            .query(
+                "select f.space_id, f.id from files f
+                 where (f.space_id, f.id) > ($2, $3)
+                   and f.created_at < now() - make_interval(hours => $1)
+                   and not exists (
+                     select 1 from records r
+                     where r.space_id = f.space_id and r.id = f.item_id
+                       and r.ciphertext is not null)
+                 order by f.space_id, f.id limit $4",
+                &[&grace_hours, &after.0, &after.1, &CLEANUP_BATCH],
+            )
             .await?;
+        for row in &orphans {
+            after = (row.try_get("space_id")?, row.try_get("id")?);
+            // The row goes in a transaction that ends once the file is gone: a move back or an
+            // Undo that takes the row meanwhile (copy_file_to) waits, and then copies anew.
+            let tx = db.transaction().await?;
+            let gone = tx
+                .execute(
+                    "delete from files f
+                     where f.space_id = $2 and f.id = $3
+                       and f.created_at < now() - make_interval(hours => $1)
+                       and not exists (
+                         select 1 from records r
+                         where r.space_id = f.space_id and r.id = f.item_id
+                           and r.ciphertext is not null)",
+                    &[&grace_hours, &after.0, &after.1],
+                )
+                .await?;
+            if gone == 0 {
+                continue;
+            }
+            let delete = files.store.delete(after.0, after.1);
+            match tokio::time::timeout(CLEANUP_DELETE_TIMEOUT, delete).await {
+                Ok(Ok(())) => {}
+                Ok(Err(err)) => {
+                    tracing::warn!("deleting a stored file failed, tried again next time: {err}");
+                    continue;
+                }
+                Err(_) => {
+                    tracing::warn!("deleting a stored file took too long, tried again next time");
+                    continue;
+                }
+            }
+            tx.commit().await?;
+            deleted += 1;
+        }
+        if i64::try_from(orphans.len()).map_or(true, |n| n < CLEANUP_BATCH) {
+            return Ok(deleted);
+        }
     }
-    Ok(orphans.len())
 }
 
 /// `deleteStoredFiles`: removes stored files of a list whose rows are gone already (a trial's
-/// server copy, trial.rs).
-///
-/// # Errors
-/// The disk fails.
-pub async fn delete_stored_files(files: &Files, space: Uuid, ids: &[Uuid]) -> Result<(), ApiError> {
+/// server copy, trial.rs). A failure is only logged, so the others still go: nothing finds it
+/// again (no row), so it's for the admin.
+pub async fn delete_stored_files(files: &Files, space: Uuid, ids: &[Uuid]) {
     for id in ids {
-        files.store.delete(space, *id).await?;
+        if let Err(err) = files.store.delete(space, *id).await {
+            tracing::warn!("deleting a stored file failed: {err}");
+        }
     }
-    Ok(())
 }
 
 /// `startFileCleanup`: runs the cleanup every hour, one process at a time.
@@ -677,8 +735,8 @@ pub fn start_file_cleanup(pool: Pool, files: Arc<Files>) {
         loop {
             every.tick().await;
             let run = crate::db::exclusive(&pool, crate::db::locks::FILE_CLEANUP, || async {
-                let db = pool.get().await.map_err(|e| e.to_string())?;
-                clean_up_files(&**db, &files, 24)
+                let mut db = pool.get().await.map_err(|e| e.to_string())?;
+                clean_up_files(&mut db, &files, 24)
                     .await
                     .map_err(|e| e.to_string())
             })

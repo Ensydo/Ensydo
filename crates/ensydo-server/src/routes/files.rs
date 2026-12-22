@@ -168,8 +168,7 @@ async fn copy_file(
     };
     paused(&state, copy.user, space).await?;
     let cfg = files_on(&state)?;
-    let mut db = state.pool.get().await?;
-    files::copy_file_to(&mut db, cfg, copy).await?;
+    files::copy_file_to(&state.pool, cfg, copy).await?;
     Ok(no_content())
 }
 
