@@ -585,12 +585,22 @@ async function plusInPlace(page: Page, late: number) {
     const w = window as unknown as { rows_: [number, number][]; rowsOn_: boolean };
     w.rows_ = [];
     w.rowsOn_ = true;
-    requestAnimationFrame(function look() {
-      if (!w.rowsOn_) return;
+    // As drawn (as `recordSheet`): after the frame's callbacks, the list's own scroll step among
+    // them. Read in one of them, the list was a frame behind the keyboard.
+    const tick = document.createElement('div');
+    tick.style.cssText = 'position:fixed;top:0;left:0;height:1px;width:1px;visibility:hidden';
+    document.documentElement.append(tick);
+    const ro = new ResizeObserver(() => {
+      if (!w.rowsOn_) return ro.disconnect();
       const r = [...document.querySelectorAll('main [data-testid=task-title]')].at(-1);
       const kb = document.querySelector('[data-stage-keyboard]')?.getBoundingClientRect().top;
       if (r)
         w.rows_.push([Math.round(r.getBoundingClientRect().top), Math.round(kb ?? innerHeight)]);
+    });
+    ro.observe(tick);
+    requestAnimationFrame(function look() {
+      if (!w.rowsOn_) return tick.remove();
+      tick.style.width = tick.style.width === '1px' ? '2px' : '1px';
       requestAnimationFrame(look);
     });
   });
@@ -613,12 +623,18 @@ async function plusInPlace(page: Page, late: number) {
   const up = Math.min(...rows.map(([y]) => y));
   expect(up, `the list made the card's room: ${shownRows}`).toBeLessThan(before - 100);
   expect(rows.at(-1)![0], `back where it was: ${shownRows}`).toBeCloseTo(before, -1);
-  // Coming back down with the keyboard: not in one step (it went all the way down in one frame)
-  // and done when the keyboard is, give or take the stage keyboard's own uneven frames (it waited
-  // half a second after the keyboard had gone).
-  const steps = rows.slice(1).map(([y], i) => Math.abs(y - rows[i]![0]));
-  expect(Math.max(...steps), `moved in one frame: ${shownRows}`).toBeLessThan((before - up) / 2);
   const upAt = rows.findIndex(([, kb]) => kb === KEYBOARD_TOP);
+  // Making the room: not in one step.
+  const steps = rows.slice(1, upAt + 1).map(([y], i) => Math.abs(y - rows[i]![0]));
+  expect(Math.max(...steps), `moved in one frame: ${shownRows}`).toBeLessThan((before - up) / 2);
+  // Coming back down with the keyboard, at its pace in every frame: not before it (the room dropped
+  // as the card closed) nor after it (half a second after it had gone). Not judged by the step: a
+  // busy runner draws few frames, and then the keyboard's own steps are as large.
+  const off = rows.slice(upAt + 1).filter(([y, kb]) => {
+    const list = along(y, up, rows.at(-1)![0]);
+    return Math.abs(list - along(kb, KEYBOARD_TOP, VIEWPORTS.phone.height)) > 0.15;
+  });
+  expect(off, `off the keyboard's pace: ${shownRows}`).toEqual([]);
   const gone = rows.findIndex(([, kb], i) => i > upAt && kb === VIEWPORTS.phone.height);
   expect(gone, `the keyboard went: ${shownRows}`).toBeGreaterThan(upAt);
   const down = rows[Math.min(rows.length - 1, gone + 3)]![0];
