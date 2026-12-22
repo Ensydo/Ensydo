@@ -1,0 +1,62 @@
+# The screens and sheets the tour leaves out (in English: it taps Upcoming by name).
+tap nav-slot-1
+wait 1200
+shot today
+tap nav-browse
+wait 800
+tap Upcoming
+wait 1200
+shot upcoming
+tap nav-search
+wait 1200
+shot search
+tap search-field
+wait 900
+type "web"
+wait 1200
+shot search-results
+tap search-close
+wait 900
+# A list's View card, its menu and a held row.
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1000
+tap view-options
+wait 800
+shot view-card
+back
+wait 600
+tap more
+wait 800
+shot list-menu
+back
+wait 600
+hold "row:Page 1: proofread" 700
+wait 900
+shot selected
+back
+wait 700
+# A routine: made, listed, opened.
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap browse-routines
+wait 1200
+tap new-task
+wait 1200
+shot routine-new
+fill routine-editor-name "Read twenty pages"
+wait 600
+shot routine-new-keyboard
+back
+wait 700
+tap routine-editor-save
+wait 1200
+shot routines
+tap routine-name
+wait 1200
+shot routine-details
