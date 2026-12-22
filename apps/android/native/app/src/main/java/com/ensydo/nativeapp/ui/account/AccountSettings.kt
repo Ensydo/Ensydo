@@ -122,6 +122,8 @@ fun AccountSettingsSection(
     onPrivacyOpened: () -> Unit = {},
     /** Delete account's form, in its sheet (null: no Delete account); `close` closes the sheet. */
     deleteSheet: (@Composable ColumnScope.(close: () -> Unit) -> Unit)? = null,
+    /** Two-step sign-in's row of the Sign-in group ([TwoStepRow]); null: none. */
+    twoStep: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val shown by rememberUpdatedState(onShown)
@@ -181,6 +183,11 @@ fun AccountSettingsSection(
                 },
             ) {
                 if (state.passwordChanged) Done(stringResource(R.string.settings_password_changed), "settings-password-done")
+            }
+            // @feature:account.two-step
+            if (twoStep != null) {
+                Rule()
+                twoStep()
             }
         }
         // @feature:account.logout-others
@@ -338,12 +345,12 @@ internal fun ColumnScope.ConfirmEmailBody(
 }
 
 @Composable
-private fun FormError(text: String, tag: String) {
+internal fun FormError(text: String, tag: String) {
     Txt(text, Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag(tag), maxLines = 3)
 }
 
 @Composable
-private fun ColumnScope.Cancel(busy: Boolean, tag: String, onCancel: () -> Unit) {
+internal fun ColumnScope.Cancel(busy: Boolean, tag: String, onCancel: () -> Unit) {
     Txt(
         stringResource(R.string.action_cancel),
         Type.row,
@@ -368,7 +375,7 @@ private fun Done(text: String, tag: String) {
  * ([details]), its action as a small outlined button at the end.
  */
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     title: String,
     desc: String,
     tag: String,

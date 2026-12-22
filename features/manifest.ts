@@ -49,13 +49,15 @@ export const FEATURES: Feature[] = [
   { id: 'account.passkeys', title: 'Add, list and remove passkeys; choose whether a passkey also unlocks', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.privacy-note', title: 'Read what the server can and cannot see (privacy note at sign-up, login and Settings)', web: 'done', android: 'done' },
   { id: 'account.profile', title: 'Edit my profile name, picture or letters, and colour shown to people I share with', web: 'done', android: 'gap:m6z6i52m' },
-  { id: 'account.reauth', title: 'Asked again for the password or a passkey before sensitive changes', web: 'done', android: 'gap:m6z6i52m' },
+  // Android: the password only (two-step's changes ask it); the passkey's re-check comes with passkeys (TwoStepActions.passkey).
+  { id: 'account.reauth', title: 'Asked again for the password or a passkey before sensitive changes', web: 'done', android: 'partial:m6z6i52m' },
   { id: 'account.reset-recovery-key', title: 'After a reset, unlock the data with the recovery key or a passkey', web: 'done', android: 'partial:m6z6i52m' },
   { id: 'account.safety-code', title: 'See my safety code so people I share with can verify it is me', web: 'done', android: 'done' },
   { id: 'account.sign-up', title: 'Create an account with email and password, confirmed by a 6-digit code emailed to you', web: 'done', android: 'done' },
   { id: 'account.sign-up-invite-only', title: 'Sign up on an invite-only server through an invitation link', web: 'done', android: 'done' },
   { id: 'account.start-over', title: 'Delete my data and start over when password, recovery key and passkeys are all lost', web: 'done', android: 'done' },
-  { id: 'account.two-step', title: 'Set up, manage and turn off two-factor authentication with an authenticator app and backup codes', web: 'done', android: 'gap:m6z6i52m' },
+  // Android: the secret opens the authenticator app on the phone (otpauth link) or is typed; no QR code, which is for another device's camera.
+  { id: 'account.two-step', title: 'Set up, manage and turn off two-factor authentication with an authenticator app and backup codes', web: 'done', android: 'done' },
   { id: 'account.unlock-other-device', title: 'Unlock a new device by scanning a QR code or opening a link on an unlocked device', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.unlock-passkey', title: 'Unlock the data with a passkey that supports unlocking', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'account.unlock-password', title: 'Unlock the data on a new device with the password', web: 'done', android: 'done' },

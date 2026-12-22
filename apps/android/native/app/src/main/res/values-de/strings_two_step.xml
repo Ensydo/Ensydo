@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="two_step">Zwei-Faktor-Authentifizierung</string>
+    <string name="two_step_desc">Nach dem Passwort zusätzlich ein 6-stelliger Code aus einer Authenticator-App auf deinem Handy. Passkeys brauchen das nicht: sie sind schon zwei Faktoren.</string>
+    <string name="two_step_method">Authenticator-App</string>
+    <string name="two_step_off">Aus</string>
+    <string name="two_step_on_badge">An</string>
+    <string name="two_step_set_up">Einrichten</string>
+    <string name="two_step_manage">Verwalten</string>
+    <string name="two_step_open_app">In der Authenticator-App öffnen</string>
+    <string name="two_step_or_type">Oder gib diesen Schlüssel dort ein:</string>
+    <string name="two_step_copy">Kopieren</string>
+    <string name="two_step_copied">Kopiert</string>
+    <string name="two_step_first_code">Der Code, den sie gerade zeigt</string>
+    <string name="two_step_turn_on">Einschalten</string>
+    <string name="two_step_wrong_code">Der Code passt nicht. Prüfe, ob die Uhrzeit deines Handys stimmt, und nimm den neuesten Code.</string>
+    <string name="two_step_codes_title">Zwei-Faktor-Authentifizierung ist an</string>
+    <string name="two_step_codes_desc">Bewahre diese Ersatzcodes sicher auf, getrennt vom Handy. Jeder funktioniert einmal statt eines Codes, falls du das Handy verlierst. Sie werden nur jetzt gezeigt.</string>
+    <string name="two_step_copy_codes">Codes kopieren</string>
+    <string name="two_step_codes_kept">Hab ich aufbewahrt</string>
+    <plurals name="two_step_on_desc">
+        <item quantity="one">Seit %1$s · noch %2$d Ersatzcode</item>
+        <item quantity="other">Seit %1$s · noch %2$d Ersatzcodes</item>
+    </plurals>
+    <string name="two_step_new_codes">Neue Ersatzcodes</string>
+    <string name="two_step_turn_off">Ausschalten</string>
+    <string name="two_step_off_confirm">Zwei-Faktor-Authentifizierung ausschalten? Dann reicht wieder dein Passwort allein.</string>
+</resources>
