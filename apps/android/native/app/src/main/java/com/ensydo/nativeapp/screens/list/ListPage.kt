@@ -756,6 +756,7 @@ private fun LazyListScope.list(
                     // View options: the title's lines and the description's start, as the core says.
                     lines = model.options.lines,
                     description = row.description,
+                    plus = row.plus,
                     // Subtasks sit under their parent, indented (in a group: the row's content only).
                     modifier = if (groups == null) Modifier.padding(start = INDENT * row.depth) else Modifier,
                     depth = if (groups == null) 0 else row.depth,

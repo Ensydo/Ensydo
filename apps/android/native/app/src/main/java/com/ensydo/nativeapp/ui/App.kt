@@ -96,8 +96,6 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.lucide.Inbox
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.ensydo.nativeapp.screens.RouteScope
@@ -377,12 +375,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.openRoutineEditor = vm.routineEditor::open
         ui.newTask = { newTask() }
         // @feature:tasks.add-drag-plus
-        ui.plusDrops = route == Route.Inbox || route is Route.List
-        ui.onPlusDrop = { beside ->
-            ui.barCard = null
-            ui.cardTaskId = null
-            ui.card = CardRequest(null, CardOrigin.None, beside = beside)
-        }
+        ui.plusDropsOn(route)
         // @feature:calendar.add-task
         ui.newTaskAt = { spot ->
             ui.barCard = null
@@ -702,21 +695,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         }
                     },
                     // @feature:tasks.add-again
-                    // Shift+Enter: in a list (not a note's card, a view or the calendar, as on the web), the
-                    // next card follows once the core has added this one, for a task right below it.
-                    onAddAgain = if (req.note || req.at != null || !(route == Route.Inbox || route is Route.List)) {
-                        null
-                    } else {
-                        { title, kept, draft ->
-                            scope.launch {
-                                val added = async(start = CoroutineStart.UNDISPATCHED) { vm.addEnds.next() }
-                                vm.addTask(title, req.section, null, kept, draft.copy(picks = picks?.settled() ?: draft.picks), beside = req.beside)
-                                val id = added.await()
-                                // (Still this card: else it was closed or another opened meanwhile.)
-                                if (ui.card?.nonce == req.nonce) ui.card = id?.let { CardRequest(null, CardOrigin.None, section = req.section, beside = Beside(it, before = false)) }
-                            }
-                        }
-                    },
+                    onAddAgain = vm.addAgain(ui, req, route == Route.Inbox || route is Route.List, scope, picks),
                     awaitAdded = { vm.addEnds.next() },
                     onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
                     body = body,
