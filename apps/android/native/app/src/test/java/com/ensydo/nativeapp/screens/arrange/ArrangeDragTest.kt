@@ -1,9 +1,12 @@
 package com.ensydo.nativeapp.screens.arrange
 
 import com.ensydo.nativeapp.core.BrowseArea
+import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.Movable
 import com.ensydo.nativeapp.core.Reach
+import com.ensydo.nativeapp.core.ShareAsk
+import com.ensydo.nativeapp.ui.arrangeMove
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -64,15 +67,31 @@ class ArrangeDragTest {
         assertEquals(ArrangeMove.List("loose", "home", 2), d.end(groups))
     }
 
-    // A drop that would change who sees the list (the core's `asks`) isn't taken yet.
+    // A drop that changes who sees the list (the core's `asks`) is taken: the move asks first.
     // @feature:views.phone-arrange
+    // @feature:areas.share-confirm
     @Test
-    fun anAreaTheCoreSaysWouldAskFirstTakesNothing() {
+    fun aDropIntoASharedAreaIsTakenAndAsksFirst() {
         val asking = listOf(home.copy(lists = listOf(BrowsePlace("garden", "garden", 0, 0, asks = listOf("work")), place("chores"))), work, shared)
         val d = ArrangeDrag()
         d.startList("garden", asking)
         d.move(170f, asking, spans(d))
-        assertNull(d.end(asking))
+        assertEquals(ArrangeMove.List("garden", "work", 2), d.end(asking))
+        val browse = BrowseModel(null, asking, true)
+        assertEquals(ShareAsk.Share, arrangeMove(browse, "garden", "work", 2)?.ask)
+        assertEquals("Work", arrangeMove(browse, "garden", "work", 2)?.areaName)
+        // Among its own area's lists it asks nothing.
+        assertNull(arrangeMove(browse, "garden", "home", 1)?.ask)
+    }
+
+    // The user's own list shared through its shared area: a drop elsewhere asks whether it stays shared.
+    // @feature:areas.share-confirm
+    @Test
+    fun aListLeavingTheSharedAreaThatSharesItAsksFirst() {
+        val club = BrowseArea("club", "Club", false, listOf(BrowsePlace("chess", "Chess", 0, 0, leaves = "club")), mine = true)
+        val browse = BrowseModel(null, listOf(home, club), true)
+        assertEquals(ShareAsk.Unshare("Club"), arrangeMove(browse, "chess", "home", 0)?.ask)
+        assertNull(arrangeMove(browse, "chess", "club", 0)?.ask)
     }
 
     // @feature:views.phone-arrange

@@ -25,9 +25,40 @@ data class BrowsePlace(
     val sections: List<BrowseSection> = emptyList(),
     /** Where Arrange may drag it from its area (the core's `reach`, area-drag's `mayGo`). */
     val reach: Reach = Reach.Own,
-    /** The shared areas it may not be dropped into yet (the move would ask who sees it first). */
+    /** The shared areas a drop into shares it with their people: asked first ([ShareAsk.Share]). */
     val asks: List<String> = emptyList(),
-)
+    /** The shared area that shares this list of the user's: a drop elsewhere asks first ([ShareAsk.Unshare]). */
+    val leaves: String? = null,
+) {
+    /**
+     * What a drop into area [to] asks first (the core's [asks] and [leaves], AreaMoveDialog), the
+     * names from [areas]; null: nothing, it just moves.
+     */
+    fun askInto(to: BrowseArea, areas: List<BrowseArea>): ShareAsk? = when {
+        to.id != null && to.id in asks -> ShareAsk.Share
+        leaves != null && to.id != leaves -> ShareAsk.Unshare(areas.firstOrNull { it.id == leaves }?.name.orEmpty())
+        else -> null
+    }
+}
+
+/** What a list's move into or out of a shared area asks first (the core's `AreaAsk`). */
+@Immutable
+sealed interface ShareAsk {
+    /** Into an area shared with others: "Share … ?". */
+    data object Share : ShareAsk
+
+    /** Out of the shared area [area] (its name) that shares it: "Stop sharing … ?". */
+    data class Unshare(val area: String) : ShareAsk
+
+    companion object {
+        /** The core's `ask` object, null for none. */
+        fun of(json: JSONObject?): ShareAsk? = when (json?.optString("kind")) {
+            "share" -> Share
+            "unshare" -> Unshare(json.optString("area"))
+            else -> null
+        }
+    }
+}
 
 /** Where a list may be dragged to from its area; always among its own area's lists. */
 enum class Reach {
@@ -42,14 +73,14 @@ enum class Reach {
     ;
 
     /**
-     * It may go from area [from] into area [to]; never where a drop would ask who sees it ([asks]),
-     * nor someone else's into the unmade "Personal" (the core would put it back in Shared with you).
+     * It may go from area [from] into area [to] (a drop that changes who sees it asks first), but
+     * not someone else's into the unmade "Personal" (the core would put it back in Shared with you).
      */
-    fun mayGo(from: BrowseArea, to: BrowseArea, asks: List<String>): Boolean = from === to || ((to.id == null || to.id !in asks) && when (this) {
+    fun mayGo(from: BrowseArea, to: BrowseArea): Boolean = from === to || when (this) {
         Own -> !to.shared
         Others -> to.id != null || to.shared
         Stays -> false
-    })
+    }
 }
 
 /** How far each list is, in percent by its id (the core's `ListProgress`), for the pies in Browse. */
@@ -182,6 +213,7 @@ data class BrowseModel(
                     else -> Reach.Own
                 },
                 p.optJSONArray("asks")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+                p.text("leaves"),
             )
         }
 

@@ -102,7 +102,7 @@ internal class ArrangeDrag {
         val shown = shown(groups)
         val head = shown.firstOrNull { (g, _) -> spans["h:${g.key}"]?.let { y in it.top..it.bottom } == true }?.first
         val area = head ?: shown.firstOrNull { (g, ls) -> spanOf(g.key, ls, spans)?.let { y in it.top..it.bottom } == true }?.first ?: return
-        if (!list.reach.mayGo(from, area, list.asks)) return
+        if (!list.reach.mayGo(from, area)) return
         val rest = order.mapValues { (_, ids) -> ids.filter { it != id } }
         val there = rest[area.key].orEmpty()
         val at = if (head != null) there.size else there.count { x -> spans["l:$x"]?.let { it.center < y } == true }
@@ -162,6 +162,6 @@ internal fun arrangeStep(key: String, up: Boolean, groups: List<BrowseArea>): Ar
     val at = from.lists.indexOfFirst { it.id == id }
     if (at + by in from.lists.indices) return ArrangeMove.List(id, from.id, at + by)
     val list = from.lists[at]
-    val next = (if (up) groups.take(g).asReversed() else groups.drop(g + 1)).firstOrNull { list.reach.mayGo(from, it, list.asks) } ?: return null
+    val next = (if (up) groups.take(g).asReversed() else groups.drop(g + 1)).firstOrNull { list.reach.mayGo(from, it) } ?: return null
     return ArrangeMove.List(id, next.id, if (up) next.lists.size else 0)
 }

@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp
 
+import com.ensydo.nativeapp.ui.AreaMove
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.CardCalendar
 import com.ensydo.nativeapp.ui.ChecklistTap
@@ -2484,13 +2485,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * A list's Move to area: after the lists right inside [area] (the core's `moveToArea`); Arrange's
      * drag gives [to], its index among the lists shown there now, and null [area] for no area.
      */
-    fun moveToArea(id: String, area: String?, to: Int? = null) {
+    fun moveToArea(id: String, area: String?, to: Int? = null, stop: Boolean = false) {
         if (unlockedAs == null) return
         val at = now()
         driver?.send {
             event("lists", "moveToArea").put("now", at).put("id", id).put("area", area ?: JSONObject.NULL)
-                .put("to", to ?: JSONObject.NULL)
+                .put("to", to ?: JSONObject.NULL).put("stop", stop)
         }
+    }
+
+    /** A list's move waiting for its answer, while its question is up (ui/AreaMoveDialog.kt). */
+    private val _areaMove = MutableStateFlow<AreaMove?>(null)
+    val areaMove: StateFlow<AreaMove?> = _areaMove.asStateFlow()
+
+    /** A list's move into or out of an area: asked first when the core says it changes who sees it ([AreaMove.ask]). */
+    fun moveToArea(move: AreaMove) {
+        if (move.ask == null) moveToArea(move.list, move.area, move.to) else _areaMove.value = move
+    }
+
+    /** The answer to [areaMove]: go ahead (sharing it, or keeping it shared), [stop] sharing it, or not ([go] false). */
+    fun answerAreaMove(go: Boolean, stop: Boolean = false) {
+        val move = _areaMove.value ?: return
+        _areaMove.value = null
+        if (go) moveToArea(move.list, move.area, move.to, stop)
     }
 
     /** Pins a task, or unpins it when it's pinned (its card's ⋯): the core's batch `pin`. */
