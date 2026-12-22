@@ -702,6 +702,11 @@ pub enum Waiting {
         /// Which start ([`Event::Start`]) it's for.
         generation: u32,
     },
+    /// Every record's version, after a sync: what moved is read again.
+    Versions {
+        /// Which start it's for.
+        generation: u32,
+    },
     /// Records that changed.
     Reread {
         /// Which start it's for.
@@ -769,12 +774,13 @@ pub struct Screens {
     /// The error the failed first read left, which is over when a later one works.
     load_error: Option<ViewError>,
     /// A sync ended while the first read was on its way, which may have missed what it removed:
-    /// every record is read again after it.
+    /// every record's version is compared after it.
     behind: bool,
-    /// Reads of every record after a sync ([`Screens::reload`]) not answered yet: until they
-    /// are, the records are the ones from before the sync.
-    loads_open: u32,
-    /// A reminder upload asked while [`Screens::loads_open`]: sent once they're in, so the
+    /// Reads of the records not answered yet: the first, and after a sync the versions
+    /// ([`Screens::reload`]) and what moved ([`Screens::reread`]). Until they are, the records
+    /// may be the ones from before the sync.
+    reads_open: u32,
+    /// A reminder upload asked while [`Screens::reads_open`]: sent once they're in, so the
     /// server isn't told a schedule from before the sync (its time, ms).
     upload_at: Option<i64>,
     /// The zone as the start named it (`cx`'s, by name: what [`kept`] compares).

@@ -175,6 +175,13 @@ impl World {
             },
             StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
             StorageOp::All | StorageOp::Tagged { .. } => records(&|_| true),
+            StorageOp::Versions => Answer::Versions {
+                versions: self
+                    .records
+                    .values()
+                    .map(|r| (r.id.clone(), r.rev, r.seq))
+                    .collect(),
+            },
             StorageOp::ListRecords => {
                 records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
             }
