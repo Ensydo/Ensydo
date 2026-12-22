@@ -20,6 +20,8 @@
 
 pub mod api;
 #[cfg(feature = "screens")]
+mod backup;
+#[cfg(feature = "screens")]
 pub mod device_link;
 #[cfg(feature = "screens")]
 pub mod devices;
@@ -358,6 +360,67 @@ pub enum Event {
     RecoveryCheckLater {
         /// The time.
         now: i64,
+    },
+    /// A new recovery key for this local profile (`newLocalRecoveryKey`: turning on backups, or
+    /// replacing the key shown before), kept until it's typed in again
+    /// ([`Event::SaveRecoveryKey`], which keeps it on this device); the outcome holds it, to show.
+    #[cfg(feature = "screens")]
+    LocalRecoveryKey {
+        /// The time.
+        now: i64,
+    },
+    /// Whether this local profile's recovery key is known ([`Outcome::BackupState`]): its
+    /// backups need it.
+    #[cfg(feature = "screens")]
+    BackupState {
+        /// The time.
+        now: i64,
+    },
+    /// Writes a backup's manifest and records into the shell's files `manifest` and `records`
+    /// (replacing them), for the shell to zip in that order (`backup.json`, `records.msgpack`).
+    /// The recovery slot is the local profile's (`local`: `no_recovery_key` until its key is
+    /// known), else the account's key blob's.
+    #[cfg(feature = "screens")]
+    WriteBackup {
+        /// The time.
+        now: i64,
+        /// A local profile.
+        #[serde(default)]
+        local: bool,
+        /// The manifest's file.
+        manifest: String,
+        /// The records' file.
+        records: String,
+    },
+    /// Local mode's first start from a backup whose entries the shell unzipped into `manifest`
+    /// and `records` (`restoreLocal`): the backup's master key, opened with `recovery_key`,
+    /// becomes the new profile's, kept on this device. Then the engine opens and
+    /// [`Event::RestoreBackup`] puts the records in, before anything else is made.
+    #[cfg(feature = "screens")]
+    OpenBackup {
+        /// The time.
+        now: i64,
+        /// The new profile's user id, a random UUID the shell made and keeps.
+        user_id: String,
+        /// The manifest's file.
+        manifest: String,
+        /// The records' file.
+        records: String,
+        /// The backup's recovery key.
+        recovery_key: Password,
+    },
+    /// Merges a backup's records into this profile's data (`restoreInto`); only a backup of the
+    /// same keys (`other_keys`).
+    #[cfg(feature = "screens")]
+    RestoreBackup {
+        /// The time.
+        now: i64,
+        /// The manifest's file.
+        manifest: String,
+        /// The records' file.
+        records: String,
+        /// The backup's recovery key.
+        recovery_key: Password,
     },
     /// What the server offers (`GET /api/auth/methods`, the web's `getAuthMethods`): open sign-up,
     /// sign-up by invitation only, password reset by email.
@@ -734,7 +797,12 @@ impl Event {
             | Self::SaveRecoveryKey { now, .. }
             | Self::CheckRecoveryKey { now, .. }
             | Self::RecoveryCheckDue { now }
-            | Self::RecoveryCheckLater { now } => *now,
+            | Self::RecoveryCheckLater { now }
+            | Self::LocalRecoveryKey { now }
+            | Self::BackupState { now }
+            | Self::WriteBackup { now, .. }
+            | Self::OpenBackup { now, .. }
+            | Self::RestoreBackup { now, .. } => *now,
         }
     }
 
@@ -772,6 +840,16 @@ impl Event {
             Self::RecoveryCheckDue { .. } => Call::RecoveryCheckDue,
             #[cfg(feature = "screens")]
             Self::RecoveryCheckLater { .. } => Call::RecoveryCheckLater,
+            #[cfg(feature = "screens")]
+            Self::LocalRecoveryKey { .. } => Call::LocalRecoveryKey,
+            #[cfg(feature = "screens")]
+            Self::BackupState { .. } => Call::BackupState,
+            #[cfg(feature = "screens")]
+            Self::WriteBackup { .. } => Call::WriteBackup,
+            #[cfg(feature = "screens")]
+            Self::OpenBackup { .. } => Call::OpenBackup,
+            #[cfg(feature = "screens")]
+            Self::RestoreBackup { .. } => Call::RestoreBackup,
             Self::Methods { .. } => Call::Methods,
             Self::SignUpCode { .. } => Call::SignUpCode,
             Self::Invitation { .. } => Call::Invitation,
@@ -894,6 +972,21 @@ pub enum Call {
     /// [`Event::RecoveryCheckLater`]
     #[cfg(feature = "screens")]
     RecoveryCheckLater,
+    /// [`Event::LocalRecoveryKey`]
+    #[cfg(feature = "screens")]
+    LocalRecoveryKey,
+    /// [`Event::BackupState`]
+    #[cfg(feature = "screens")]
+    BackupState,
+    /// [`Event::WriteBackup`]
+    #[cfg(feature = "screens")]
+    WriteBackup,
+    /// [`Event::OpenBackup`]
+    #[cfg(feature = "screens")]
+    OpenBackup,
+    /// [`Event::RestoreBackup`]
+    #[cfg(feature = "screens")]
+    RestoreBackup,
     /// [`Event::Methods`]
     Methods,
     /// [`Event::SignUpCode`]
@@ -1193,6 +1286,34 @@ pub enum Outcome {
     RecoveryCheck {
         /// Whether to.
         due: bool,
+    },
+    /// [`Event::BackupState`]: whether the local profile's recovery key is known.
+    #[cfg(feature = "screens")]
+    BackupState {
+        /// Whether it is.
+        recovery_known: bool,
+    },
+    /// [`Event::WriteBackup`]: the entries are written.
+    #[cfg(feature = "screens")]
+    BackupWritten {
+        /// The records in it.
+        records: usize,
+        /// Records left out (no key on this device yet).
+        skipped: usize,
+    },
+    /// [`Event::OpenBackup`]: the profile is set up with the backup's keys; open the engine and
+    /// restore it.
+    #[cfg(feature = "screens")]
+    BackupOpened,
+    /// [`Event::RestoreBackup`]: what it did.
+    #[cfg(feature = "screens")]
+    Restored {
+        /// Records that changed or came new.
+        restored: usize,
+        /// Records already here as in the backup.
+        unchanged: usize,
+        /// Records left out.
+        skipped: usize,
     },
     /// [`Event::Methods`]: what the server offers.
     Methods {
@@ -1583,6 +1704,32 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
         Event::RecoveryCheckDue { .. } => recovery::recovery_check_due(ctx).await,
         #[cfg(feature = "screens")]
         Event::RecoveryCheckLater { .. } => recovery::recovery_check_later(ctx).await,
+        #[cfg(feature = "screens")]
+        Event::LocalRecoveryKey { .. } => backup::local_recovery_key(ctx).await,
+        #[cfg(feature = "screens")]
+        Event::BackupState { .. } => backup::backup_state(ctx).await,
+        #[cfg(feature = "screens")]
+        Event::WriteBackup {
+            local,
+            manifest,
+            records,
+            ..
+        } => backup::write_backup(ctx, local, &manifest, &records).await,
+        #[cfg(feature = "screens")]
+        Event::OpenBackup {
+            user_id,
+            manifest,
+            records,
+            recovery_key,
+            ..
+        } => backup::open_backup(ctx, &user_id, &manifest, &records, &recovery_key).await,
+        #[cfg(feature = "screens")]
+        Event::RestoreBackup {
+            manifest,
+            records,
+            recovery_key,
+            ..
+        } => backup::restore_backup(ctx, &manifest, &records, &recovery_key).await,
         Event::Methods { .. } => {
             let json = ctx.api.ok(Method::Get, "/auth/methods", None).await?;
             let flag = |k: &str| json.get(k).and_then(Value::as_bool).unwrap_or(false);

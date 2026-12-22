@@ -31,13 +31,14 @@ use crate::features::sync::{Call as SyncCall, Engine};
 /// A new recovery key's slot, waiting to be saved, with the blob as it was checked: if another
 /// device changes the blob meanwhile, the user starts over (`newRecoveryKey`'s `checked`).
 pub(super) struct NewRecovery {
-    checked: KeysResponse,
-    slot: RecoverySlot,
+    /// `None`: a local profile's key, kept on this device ([`super::backup`]).
+    pub(super) checked: Option<KeysResponse>,
+    pub(super) slot: RecoverySlot,
 }
 
 /// Whether `opened` is the master key in memory (`isMasterKey`), compared in constant time;
 /// `locked` without one.
-fn is_master_key(ctx: &Ctx, opened: &[u8]) -> Result<bool, Failure> {
+pub(super) fn is_master_key(ctx: &Ctx, opened: &[u8]) -> Result<bool, Failure> {
     let master = ctx.master_key.borrow();
     let master = master.as_ref().ok_or_else(|| Failure::code("locked"))?;
     Ok(memcmp(master.as_slice(), opened))
@@ -104,7 +105,7 @@ pub(super) async fn new_recovery_key(
             .map_err(|e| key_failure(&e))?
     };
     *ctx.recovery.borrow_mut() = Some(NewRecovery {
-        checked: stored,
+        checked: Some(stored),
         slot,
     });
     Ok(Outcome::RecoveryKey {
@@ -129,6 +130,14 @@ pub(super) async fn save_recovery_key(ctx: &mut Ctx, typed: &Password) -> Result
         }
         Err(e) => return Err(key_failure(&e)),
     }
+    let Some(checked) = checked else {
+        // A local profile's: kept on this device, where its backups find it.
+        super::backup::keep_local_recovery(ctx, &slot).await?;
+        ctx.recovery.borrow_mut().take();
+        let now = ctx.now;
+        change_seen(ctx, |seen| Some(recovery_check::made_new(seen, now))).await;
+        return Ok(Outcome::RecoveryKeySaved);
+    };
     match replace_recovery_slot(&ctx.api, &checked, slot).await {
         Ok(Some(_)) => {}
         // Another device changed the keys since they were checked: the old key still works.
@@ -154,8 +163,12 @@ pub(super) async fn check_recovery_key(
     typed: &Password,
 ) -> Result<Outcome, Failure> {
     is_master_key(ctx, &[])?;
-    let stored = stored_keys(ctx).await?;
-    let right = match unwrap_recovery_slot(&stored.blob.recovery, typed.0.as_str()) {
+    // A local profile's slot is on this device; an account's in its key blob.
+    let slot = match super::backup::local_recovery(ctx).await? {
+        Some(slot) => slot,
+        None => stored_keys(ctx).await?.blob.recovery,
+    };
+    let right = match unwrap_recovery_slot(&slot, typed.0.as_str()) {
         Ok(opened) => is_master_key(ctx, &opened)?,
         Err(KeyError::WrongRecoveryKey) => false,
         Err(e) => return Err(key_failure(&e)),
@@ -191,7 +204,7 @@ pub(super) async fn recovery_check_later(ctx: &mut Ctx) -> Result<Outcome, Failu
 /// Changes the synced `tipsSeen` (`synced.tipsSeen.current = …`) when `change` gives a new one,
 /// and tells the screens and the sync, as the settings' own write does. Best effort, as the web's:
 /// a failure is a warning, never the flow's.
-async fn change_seen(ctx: &Ctx, change: impl FnOnce(&Seen) -> Option<Seen>) {
+pub(super) async fn change_seen(ctx: &Ctx, change: impl FnOnce(&Seen) -> Option<Seen>) {
     let Some(engine) = open_engine(ctx).await else {
         return;
     };
