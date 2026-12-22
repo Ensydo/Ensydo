@@ -41,6 +41,8 @@ data class UndoToast(
     val day: DateFact? = null,
     /** The priority a drop took from its neighbour (`droppedPriority`). */
     val level: Int = 0,
+    /** A drop on Today (kind `droppedToday`, with [day] when it's on today now): into This Evening (true), out of it (false), neither (null). */
+    val evening: Boolean? = null,
     /** The call whose Undo it is: `batch`, `lists` (a list's Archive or Delete), or `files` (an attachment's Remove, undone by its `restore`). */
     val call: String = "batch",
     /** A deleted comment's or removed calendar's id, or a deleted checklist line's task: its Undo restores it ([call]'s `restore`), the shell's own toast. */
@@ -84,6 +86,7 @@ data class UndoToast(
                 inside = t.optBoolean("inside"),
                 day = t.optJSONObject("day")?.let(TaskRow::date),
                 level = t.optInt("level"),
+                evening = if (t.has("evening") && !t.isNull("evening")) t.getBoolean("evening") else null,
                 show = t.optString("of"),
                 left = t.optJSONArray("left")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
             )

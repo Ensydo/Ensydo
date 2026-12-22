@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.today
 
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.list.LaidOut
 import com.ensydo.nativeapp.screens.calendar.EventTime
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -213,5 +214,30 @@ class TodayModelTest {
         assertEquals("due", model.options.group)
         assertEquals(1, model.doneCount)
         assertEquals(listOf("Task p", "Task o", "Task a", "Task b", "Task e", "Task d"), model.groups.map { it.rows.single().title })
+    }
+
+    /** A drag shows the lists without tasks and This Evening where the core puts them, each with its `drop`. */
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aDragShowsTheEmptyGroupsWithTheirDrops() {
+        val json = JSONObject(
+            """{"today":"2026-12-16","options":${options(done = "section")},"pinned":[],"overdue":[${row("o", "w")}],""" +
+                """"groups":[{"key":{"kind":"list","id":"w"},"list":{"listId":"w","name":"Work","inbox":false},"rows":[${row("a", "w")}],"drop":{"list":"w"}}],""" +
+                """"evening":[],"done":[${row("d", "w", true)}],"routines":[],""" +
+                """"empty":[{"list":{"listId":"i","name":"Inbox","inbox":true},"drop":{"list":"i"},"before":1},""" +
+                """{"list":null,"drop":"evening","before":2}]}""",
+        )
+        val model = TodayModel.parse(json)
+        assertEquals(listOf("overdue", "list:w", "done"), model.groups.map { it.key })
+        val drag = model.dragging()
+        assertEquals(listOf("overdue", "list:i", "list:w", "evening", "done"), drag.groups.map { it.key })
+        assertTrue(drag.groups[1].inbox && drag.groups[1].rows.isEmpty())
+        assertEquals("""{"list":"i"}""", drag.drops["list:i"].toString())
+        assertEquals("""{"list":"w"}""", drag.drops["list:w"].toString())
+        assertEquals("evening", drag.drops["evening"])
+        // Slots under every heading that takes a drop but the one it came from: not Overdue's, nor Completed's.
+        val items = drag.groups.mapIndexed { i, g -> LaidOut("head:" + g.key, i * 100, i * 100 + 40) }
+        assertEquals(listOf("list:i", "evening"), todaySlots(drag, "list:w", items).map { it.part })
+        assertEquals(listOf("list:i", "list:w", "evening"), todaySlots(drag, "overdue", items).map { it.part })
     }
 }
