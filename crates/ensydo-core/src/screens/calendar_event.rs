@@ -14,6 +14,7 @@ use super::Cx;
 use super::calendars::{self, Calendars};
 use super::event_text::{
     DescPart, description_parts, description_text, event_href, join_service, location_href,
+    parts_text,
 };
 use super::row::days_between;
 use super::zone::Tz;
@@ -303,7 +304,10 @@ pub(super) fn build(s: &Calendars, view: &ViewData, cx: &Cx, key: &str) -> Optio
         (When::Ms(s), When::Ms(e)) => (*s as i64, *e as i64),
         _ => return None,
     };
-    let text = description_text(o.description.as_deref(), o.join_url.as_deref());
+    // Parsed once: the card's parts, and Add to calendar's text from them.
+    let description =
+        description_parts(o.description.as_deref(), o.join_url.as_deref()).unwrap_or_default();
+    let text = parts_text(&description);
     let add = AddToCalendar {
         title: o.title.clone(),
         all_day: o.all_day,
@@ -331,8 +335,7 @@ pub(super) fn build(s: &Calendars, view: &ViewData, cx: &Cx, key: &str) -> Optio
         organizer,
         guests,
         answers,
-        description: description_parts(o.description.as_deref(), o.join_url.as_deref())
-            .unwrap_or_default(),
+        description,
         attachments,
         add,
         url: o
