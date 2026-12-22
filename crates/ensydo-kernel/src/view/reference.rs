@@ -657,7 +657,11 @@ fn task_of(r: &Record, payload: &Obj, f: &Obj) -> Option<Obj> {
     t.insert("duration".into(), or_null(f, "duration"));
     t.insert("evening".into(), unless_note("evening", false.into()));
     t.insert("priority".into(), or(f, "priority", 0.into()));
-    t.insert("tags".into(), or(f, "tags", Value::Array(Vec::new())));
+    t.insert("tags".into(), {
+        let tags = or(f, "tags", Value::Array(Vec::new()));
+        let unique = tags.as_array().and_then(|t| crate::tags::unique_tags(t));
+        unique.map_or(tags, Value::Array)
+    });
     t.insert("section".into(), or_null(f, "section"));
     t.insert("parent".into(), or_null(f, "parent"));
     t.insert("touched".into(), max_t(payload).unwrap_or_default().into());

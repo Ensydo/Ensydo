@@ -20,6 +20,7 @@ use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use crate::tags::unique_tags;
 use crate::task_tree::{TreeTask, shown_parent, subtasks_of};
 use ensydo_types::payload::PAYLOAD_SCHEMA;
 
@@ -47,6 +48,19 @@ pub fn split_end(values: &Obj) -> Obj {
     out.insert("repeat".into(), repeat.map_or(Value::Null, Value::Object));
     if !values.contains_key("repeatEnd") {
         out.insert("repeatEnd".into(), end.map_or(Value::Null, Value::Object));
+    }
+    out
+}
+
+/// The values given for an item as they're stored: its repeat's end apart ([`split_end`]), each
+/// tag once ([`unique_tags`]).
+#[must_use]
+pub fn stored_values(values: &Obj) -> Obj {
+    let mut out = split_end(values);
+    if let Some(tags) = out.get("tags").and_then(Value::as_array)
+        && let Some(tags) = unique_tags(tags)
+    {
+        out.insert("tags".into(), Value::Array(tags));
     }
     out
 }
@@ -106,7 +120,7 @@ pub fn item_payload(me: &str, values: &Obj, t: &str) -> Obj {
     let mut p = Obj::new();
     p.insert("type".into(), json!("item"));
     p.insert("schema".into(), json!(PAYLOAD_SCHEMA));
-    p.extend(fresh(&authored_by(me, &split_end(values)), t, "item"));
+    p.extend(fresh(&authored_by(me, &stored_values(values)), t, "item"));
     p
 }
 
@@ -123,7 +137,7 @@ pub async fn update_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     if changes.contains_key("section") {
         update_items(engine, vec![(id.to_owned(), changes)], true).await
     } else {
-        update_fields(engine, "item", id, split_end(&changes)).await
+        update_fields(engine, "item", id, stored_values(&changes)).await
     }
 }
 
@@ -144,7 +158,7 @@ pub async fn update_items<St: StorageAdapter, T: Transport, Sh: Shell>(
     };
     let updates = updates
         .into_iter()
-        .map(|(id, changes)| (id, split_end(&changes)))
+        .map(|(id, changes)| (id, stored_values(&changes)))
         .collect();
     update_fields_many(engine, "item", updates).await
 }
@@ -1209,7 +1223,10 @@ async fn copy_one<St: StorageAdapter, T: Transport, Sh: Shell>(
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{AlongTask, authored_by, copied_fields, item_changes, split_end, subtasks_along};
+    use super::{
+        AlongTask, authored_by, copied_fields, item_changes, split_end, stored_values,
+        subtasks_along,
+    };
     use crate::merge::Obj;
 
     fn obj(v: Value) -> Obj {
@@ -1217,6 +1234,15 @@ mod tests {
             Value::Object(o) => o,
             _ => Obj::new(),
         }
+    }
+
+    #[test]
+    fn a_tag_given_twice_is_stored_once() {
+        let given = obj(json!({ "tags": ["home", "a/b", "HOME"], "title": "x" }));
+        assert_eq!(
+            Value::Object(stored_values(&given)),
+            json!({ "tags": ["home", "a/b"], "title": "x" })
+        );
     }
 
     #[test]

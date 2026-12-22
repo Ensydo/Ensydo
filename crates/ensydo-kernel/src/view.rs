@@ -15,6 +15,7 @@ use crate::links::{LinkSource, LinkTask};
 use crate::merge::max_t;
 use crate::repeat::join_repeat;
 use crate::schema::is_personal_only;
+use crate::tags::unique_tags;
 use crate::task_tree::shown_parent;
 
 /// `view.ts` `cmp` ([`cmp_text`]): strings by UTF-16 code units, before anything that isn't one
@@ -403,6 +404,10 @@ fn task_of(
             "attachments" => Some(Value::Array(attachments_of(
                 f.get("attachments").and_then(Value::as_object),
             ))),
+            "tags" => stored().map(|v| {
+                let unique = v.as_array().and_then(|tags| unique_tags(tags));
+                unique.map_or(v, Value::Array)
+            }),
             k if note && NOT_IN_NOTES.contains(&k) => None,
             _ => stored(),
         };
@@ -1288,6 +1293,27 @@ mod unit {
             inbox_id_of(&[list("b", "a1", false), list("a", "a0", true)]),
             Some("a".into())
         );
+    }
+
+    /// A tag twice broke what the app keys by tag (KY8VfA9K).
+    #[test]
+    fn a_task_has_each_tag_once() {
+        let fields = json!({ "kind": "task", "title": "x", "order": "a0",
+            "tags": ["home", "work", "home", "Work"] });
+        let task = rec(
+            "t",
+            "l",
+            &json!({ "type": "item", "t": "00000000100aa", "fields": fields }),
+        );
+        let watched = IndexMap::new();
+        let options = ViewOptions {
+            inbox_name: "Inbox",
+            me: None,
+            watched: &watched,
+        };
+        let view = project([task], &options);
+        let tags = view.tasks.get("t").and_then(|t| t.get("tags"));
+        assert_eq!(tags, Some(&json!(["home", "work"])));
     }
 
     #[test]
