@@ -113,7 +113,14 @@ logging or reading them, and only for calendars the user agreed to
   day up to today their `routineDayState`s with how many are done and count); the shell draws it
   under the date or beside Schedule's heading, lists the routines in a stock M3 menu and checks
   one in with the routine's `checkin` (`day`, a chore today `ring`), the asks and toasts the
-  routines' layer as on Today.
+  routines' layer as on Today. Plan mode (`calendar_plan.rs`) is the web's phone one: each day
+  from today carries its `plan` (minutes booked by timed items not marked free, the free
+  stretches of 45 min or more within its planning hours, from the next half hour today, and
+  `soon` for Schedule's first three days), the run its `planMovesAt` (the next half hour, a
+  `tick` then); `{"screen":"calendarPlan"}` is To schedule (the shown lists' overdue tasks, then
+  those without a date and not Someday, by priority then title, 200 at most, and the count). The
+  shell keeps Plan on, the task picked and the free stretch tapped, and places with the
+  `calendar` `move` event at the half hour tapped, a day's head for all day.
 - **Calendar view** (`/calendar`, `CalendarPage.svelte`; layout maths in `#lib/calendar-layout.ts`):
   a tool next to Tasks and Habits (the sidebar's head on desktop, the tool switcher on phones). Desktop:
   Day, Week or Month (remembered per device), the hours at 48 px each, scrolled to just before

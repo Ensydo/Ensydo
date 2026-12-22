@@ -32,6 +32,8 @@ data class DaysDay(
     val blocks: List<DayBlock>,
     /** Its routines' ring (today and before, while a routine shows), over [CalendarDaysModel.routines]. */
     val ring: DayRing? = null,
+    /** Plan mode's booked hours and free stretches (today and after). */
+    val plan: DayPlan? = null,
 )
 
 /**
@@ -44,6 +46,8 @@ data class CalendarDaysModel(
     val next: String,
     val today: String,
     val nextDayAt: Long?,
+    /** When today's free stretches next move (epoch ms): a `tick` then too. */
+    val planMovesAt: Long? = null,
     /** The bars over the run's days, as the month's per week. */
     val bars: List<MonthBar>,
     val days: List<DaysDay>,
@@ -57,6 +61,7 @@ data class CalendarDaysModel(
             next = json.getString("next"),
             today = json.getString("today"),
             nextDayAt = if (json.has("nextDayAt") && !json.isNull("nextDayAt")) json.getLong("nextDayAt") else null,
+            planMovesAt = if (json.has("planMovesAt") && !json.isNull("planMovesAt")) json.getLong("planMovesAt") else null,
             bars = json.getJSONArray("bars").objects().map(::barOf),
             days = json.getJSONArray("days").objects().map { d ->
                 DaysDay(
@@ -77,6 +82,7 @@ data class CalendarDaysModel(
                         )
                     },
                     ring = DayRing.of(d),
+                    plan = DayPlan.of(d),
                 )
             },
             routines = RingRoutine.listOf(json),

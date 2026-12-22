@@ -5,6 +5,7 @@
   "next": "2026-12-17",
   "today": "2026-12-15",
   "nextDayAt": 1797375600000,
+  "planMovesAt": 1797334200000,
   "bars": [],
   "days": [
     {
@@ -106,7 +107,17 @@
           "column": 0,
           "columns": 1
         }
-      ]
+      ],
+      "plan": {
+        "booked": 90,
+        "gaps": [
+          {
+            "start": 780,
+            "end": 1260
+          }
+        ],
+        "soon": true
+      }
     },
     {
       "date": "2026-12-16",
@@ -134,7 +145,21 @@
           "column": 0,
           "columns": 1
         }
-      ]
+      ],
+      "plan": {
+        "booked": 30,
+        "gaps": [
+          {
+            "start": 480,
+            "end": 540
+          },
+          {
+            "start": 570,
+            "end": 1260
+          }
+        ],
+        "soon": true
+      }
     }
   ]
 }
