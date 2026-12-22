@@ -110,6 +110,6 @@ class RoutineMenuTest : NotesComposeTest() {
             CheckinEnd.parse("""{"call":"routineLeft","id":"h","name":"Read","watched":true,"left":true}"""),
         )
         assertNull(CheckinEnd.parse("""{"call":"routineLeft","id":"h","name":"","watched":false,"left":false}"""))
-        assertEquals(CheckinEnd.Failed, CheckinEnd.parse("""{"call":"routineLeft","id":"h","name":"Read","watched":true,"left":false,"error":"x"}"""))
+        assertEquals(CheckinEnd.LeaveFailed, CheckinEnd.parse("""{"call":"routineLeft","id":"h","name":"Read","watched":true,"left":false,"error":"unreachable"}"""))
     }
 }

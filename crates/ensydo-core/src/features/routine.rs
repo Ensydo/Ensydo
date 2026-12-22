@@ -1324,6 +1324,12 @@ fn leave(
             }
         };
         let left = matches!(outcome, sharing::Outcome::Left);
+        // Why not, as the sharing flow said (`unreachable`, …): the shell words it.
+        let error = match outcome {
+            sharing::Outcome::Left => None,
+            sharing::Outcome::Failed(f) => Some(f.code),
+            _ => Some("failed".to_owned()),
+        };
         let mut out = vec![Effect::Sync(SyncOp::Done {
             call: Call::RoutineLeft {
                 id,
@@ -1331,7 +1337,7 @@ fn leave(
                 watched,
                 left,
             },
-            error: (!left).then(|| "the list wasn't left".to_owned()),
+            error,
         })];
         if left {
             out.push(Effect::Sync(SyncOp::PushSoon));

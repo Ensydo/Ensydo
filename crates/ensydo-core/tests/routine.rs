@@ -4798,6 +4798,26 @@ fn leave_routine_takes_the_user_out_of_a_list_made_for_it_they_dont_own() {
 
 // @feature:habits.watch
 #[test]
+fn a_leave_that_fails_says_why() {
+    let mut w = watching();
+    // (Its details are open: its ⋯ has Stop watching.)
+    assert_eq!(w.archived("w"), Some(false));
+    w.server = Some(Server {
+        offline: true,
+        ..Server::default()
+    });
+    let calls = w.routine(RoutineEvent::Leave {
+        id: "w".into(),
+        now: NOW,
+    });
+    assert!(
+        matches!(&calls[..], [(Call::RoutineLeft { left: false, .. }, Some(e))] if e == "unreachable"),
+        "{calls:?}"
+    );
+}
+
+// @feature:habits.watch
+#[test]
 fn leave_refuses_a_routine_of_the_users_own() {
     let mut w = World::new(&[("h", plain())]);
     let calls = w.routine(RoutineEvent::Leave {
