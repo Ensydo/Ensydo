@@ -546,11 +546,15 @@ object Reminders {
     fun done(c: Context, itemId: String, occ: String?) {
         val o = occ ?: currentOcc(c, itemId)
         dismiss(c, itemId)
-        dropLocal(c, itemId)
         val qid = UUID.randomUUID().toString()
         val q = Store.entry("done", itemId).put("occ", o).put("qid", qid)
+        // The mark and the queue entry first, and with them the alarm for what comes next (enqueue
+        // arms it before anything else): the process may be killed seconds after the tap
+        // (x9r0Vqk6), and a repeating task's next reminder mustn't wait for a background run.
         markDone(c, itemId, o, qid)
         Store.enqueue(c, q)
+        // Its snoozes go after: the mark already keeps them from firing (entries).
+        dropLocal(c, itemId)
     }
 
     /**
