@@ -46,6 +46,17 @@ class DropShiftsTest {
     }
 
     @Test
+    fun theLetGoRowRestsInTheGap() {
+        // The gap the others left: below, it ends at the slot's line; above, it starts there.
+        assertEquals(88, dropRest(rows, from = 1, top = 44, h = 44, slotY = 176))
+        assertEquals(-132, dropRest(rows, from = 3, top = 132, h = 44, slotY = 0))
+        // Where it was, and past the last row.
+        assertEquals(0, dropRest(rows, from = 1, top = 44, h = 44, slotY = 44))
+        assertEquals(0, dropRest(rows, from = 1, top = 44, h = 44, slotY = 88))
+        assertEquals(132, dropRest(rows, from = 1, top = 44, h = 44, slotY = 220))
+    }
+
+    @Test
     fun theGapNearestTheFingerIsMeasuredAtItsCentre() {
         // r1 (44..88) lifted. A line below it opens its gap above the line, one above it below the line.
         val slots = listOf(0, 44, 88, 132, 176).map { DropSlot("none", null, it) }

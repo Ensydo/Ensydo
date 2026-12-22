@@ -125,7 +125,7 @@ data class Shown(val key: Any, val index: Int, val top: Int)
  * the slot is below, down when it's above. Items not in the map stay.
  */
 fun dropShifts(items: List<Shown>, from: Int, h: Int, slotY: Int): Map<Any, Int> {
-    val to = items.firstOrNull { it.top >= slotY - 1 }?.index ?: ((items.lastOrNull()?.index ?: from) + 1)
+    val to = itemAtSlot(items, slotY)?.index ?: ((items.lastOrNull()?.index ?: from) + 1)
     return buildMap {
         for (s in items) {
             when (s.index) {
@@ -134,4 +134,17 @@ fun dropShifts(items: List<Shown>, from: Int, h: Int, slotY: Int): Map<Any, Int>
             }
         }
     }
+}
+
+/** The item right after the slot's line at [slotY]; null: none on screen. */
+private fun itemAtSlot(items: List<Shown>, slotY: Int): Shown? = items.firstOrNull { it.top >= slotY - 1 }
+
+/**
+ * How far the let-go row (item [from], its [top] and height [h]) is from its place to the gap the
+ * others made for it ([dropShifts]): it waits there for the new order.
+ */
+fun dropRest(items: List<Shown>, from: Int, top: Int, h: Int, slotY: Int): Int {
+    val to = itemAtSlot(items, slotY)
+    val line = to?.top ?: slotY
+    return if (to != null && to.index <= from) line - top else line - h - top
 }
