@@ -11,9 +11,12 @@ const keyboard = (a: Page, up: boolean) =>
 
 /**
  * Its bottom where it rests: once it has grown out of the + it was tapped on (icAxsGKK: while it
- * grows it's drawn from the +'s box, its place already the one it rests in)
+ * grows it's drawn from the +'s box, its place already the one it rests in). Shown first: until
+ * it's placed it's in the page hidden at the top, the + not taken over yet, and on a busy runner
+ * that was measured, or the first frames of the grow.
  */
 const cardBottom = async (a: Page) => {
+  await expect(a.getByTestId('new-task-card')).toBeVisible();
   await expect(a.locator('[data-plus-ghost]')).toHaveCount(0);
   const b = (await a.getByTestId('new-task-card').boundingBox())!;
   return b.y + b.height;
@@ -58,6 +61,9 @@ test(
     // First time: the keyboard comes up a moment later; the card then sits on it.
     await a.getByTestId('fab-add').click();
     await expect(card).toHaveAttribute('data-floating');
+    // (Drawn at the screen's bottom before the keyboard comes: on a busy runner the page had
+    // resized first, and the card opened right on it.)
+    await expect.poll(() => cardBottom(a)).toBeGreaterThan(H - 40);
     // (Every frame's place of its bottom as it glides there: no jump.)
     await a.evaluate(() => {
       const w = window as unknown as { frames_: [number, number][] };
