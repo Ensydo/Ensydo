@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.RowArea
+import com.ensydo.nativeapp.RowMark
 import com.ensydo.nativeapp.TaskRow as Task
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
@@ -72,6 +74,7 @@ import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.MessageSquare
 import com.ensydo.nativeapp.ui.lucide.MessageSquareDot
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
+import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.TextAlignStart
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -384,7 +387,9 @@ private sealed interface Detail {
     /** A date: its icons, its words, its colour and weight. */
     data class When(val icons: List<List<String>>, val trailing: List<String>?, val text: String, val color: Color, val strong: Boolean) : Detail
     data class Progress(val done: Int, val total: Int) : Detail
-    data class ListName(val name: String) : Detail
+    /** Its list: its icon and its name (null: untitled), after its area's where the core says one ([listLabel]). */
+    data class InList(val name: String?, val area: RowArea?, val mark: RowMark?) : Detail
+    data class InSection(val name: String) : Detail
     data class Tags(val first: String, val more: Int, val color: String?) : Detail
     /** The marks at the end: icons only. */
     data class Marks(val comments: Int, val unread: Int, val attachments: Boolean, val notes: Boolean) : Detail
@@ -414,12 +419,22 @@ private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: Ensydo
         out += Detail.When(icons, if (w.deadline) LucidePaths.Hourglass else null, text, color, w.tone != "plain")
     }
     task.progress?.takeIf { it.total > 0 }?.let { out += Detail.Progress(it.done, it.total) }
-    if (showList && !task.listName.isNullOrEmpty()) out += Detail.ListName(task.listName)
+    if (showList && (task.listName != null || task.listMark != null)) out += Detail.InList(task.listName, task.area, task.listMark)
+    task.sectionName?.let { out += Detail.InSection(it) }
     task.tags.firstOrNull()?.let { out += Detail.Tags(it, task.tags.size - 1, task.tagColor) }
     // (The notes' mark says it has a description: not while it shows.)
     val marks = Detail.Marks(task.comments, task.unread, task.attachments > 0, task.hasNotes && !described)
     if (marks.comments > 0 || marks.unread > 0 || marks.attachments || marks.notes) out += marks
     return out
+}
+
+/** A list's name, after its area's where that isn't obvious: "Personal › Groceries" (areas.svelte.ts `areaLabel`). */
+@Composable
+private fun listLabel(name: String?, area: RowArea?): String {
+    val list = area?.listName ?: name ?: stringResource(R.string.untitled)
+    if (area == null) return list
+    val place = area.name ?: stringResource(if (area.shared) R.string.area_shared_with_you else R.string.area_default)
+    return "$place › $list"
 }
 
 /** What TalkBack reads in place of a mark (as text, so it's read in the row's order, after the title). */
@@ -442,7 +457,7 @@ private fun RowDetails(items: List<Detail>) {
     // How wide a list's or tag's name gets: more with larger text, as it's the same words.
     val nameRoom = 128.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val meta = Type.rowMeta.copy(fontFeatureSettings = "tnum", lineHeight = Type.rowTitle.lineHeight)
-    DetailsLine(gives = { items[it] is Detail.ListName || items[it] is Detail.Tags }) {
+    DetailsLine(gives = { items[it] is Detail.InList || items[it] is Detail.InSection || items[it] is Detail.Tags }) {
         for (item in items) {
             when (item) {
                 is Detail.When -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -468,7 +483,22 @@ private fun RowDetails(items: List<Detail>) {
                     Spacer(Modifier.width(2.dp))
                     Txt("${item.done}/${item.total}", meta, quiet)
                 }
-                is Detail.ListName -> Txt(item.name, meta, quiet, Modifier.widthIn(max = nameRoom).testTag("row-list"))
+                is Detail.InList -> Row(Modifier.widthIn(max = nameRoom).testTag("row-list"), verticalAlignment = Alignment.CenterVertically) {
+                    item.mark?.let {
+                        // (An emoji is text: TalkBack would read it before the name.)
+                        Box(Modifier.clearAndSetSemantics {}) { ListMark(it.inbox, it.color, it.glyph, size = 12.dp) }
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Txt(listLabel(item.name, item.area), meta, quiet, Modifier.weight(1f, fill = false))
+                }
+                is Detail.InSection -> Row(
+                    Modifier.widthIn(max = nameRoom).testTag("row-section").then(said(stringResource(R.string.task_in_section, item.name.ifEmpty { stringResource(R.string.untitled) }))),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Ico(LucidePaths.Rows3, quiet.copy(alpha = c.detailIcon), 12.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Txt(item.name.ifEmpty { stringResource(R.string.untitled) }, meta, quiet, Modifier.weight(1f, fill = false))
+                }
                 is Detail.Tags -> Row(Modifier.testTag("row-tags"), verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.size(6.dp)) { drawCircle(item.color?.let(c::tint) ?: quiet) }
                     Spacer(Modifier.width(4.dp))
@@ -511,7 +541,7 @@ private fun RowDetails(items: List<Detail>) {
 
 /**
  * Parts in a line, 10 dp apart and at least 22 dp tall. When they don't all fit, those that give
- * way (the list's name, the tags) get shorter, as the web's `min-w-0` parts; the dates, counts and
+ * way (the list, the section, the tags) get shorter, as the web's `min-w-0` parts; the dates, counts and
  * marks keep their width.
  */
 @Composable
@@ -523,11 +553,15 @@ private fun DetailsLine(gives: (Int) -> Boolean, content: @Composable () -> Unit
         measurables.forEachIndexed { i, m ->
             if (!gives(i)) placed[i] = m.measure(Constraints(maxWidth = room.coerceAtLeast(0))).also { room -= it.width }
         }
-        // Each gets half of what's left, or all the other one doesn't need (at most two give way).
+        // What's left is shared evenly, and what a short one doesn't need goes to the others.
         val wants = IntArray(measurables.size) { if (gives(it)) measurables[it].maxIntrinsicWidth(Constraints.Infinity) else 0 }
-        measurables.forEachIndexed { i, m ->
-            if (gives(i)) placed[i] = m.measure(Constraints(maxWidth = maxOf(room / 2, room - (wants.sum() - wants[i]), 0)))
+        val givers = measurables.indices.count(gives)
+        var share = room.coerceAtLeast(0) / maxOf(givers, 1)
+        repeat(givers) {
+            val long = wants.count { it > share }
+            if (long > 0) share = maxOf(share, (room - wants.sumOf { if (it > share) 0 else it }) / long)
         }
+        measurables.forEachIndexed { i, m -> if (gives(i)) placed[i] = m.measure(Constraints(maxWidth = share)) }
         val parts = placed.filterNotNull()
         val height = maxOf(22.dp.roundToPx(), parts.maxOfOrNull { it.height } ?: 0)
         layout((parts.sumOf { it.width } + gap * (parts.size - 1)).coerceIn(0, constraints.maxWidth), height) {

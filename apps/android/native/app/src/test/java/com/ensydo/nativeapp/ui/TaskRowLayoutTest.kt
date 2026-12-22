@@ -6,15 +6,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.DateFact
+import com.ensydo.nativeapp.RowArea
+import com.ensydo.nativeapp.RowMark
 import com.ensydo.nativeapp.RowWhen
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.lucide.Inbox
+import com.ensydo.nativeapp.ui.lucide.List
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,7 +87,30 @@ class TaskRowLayoutTest : NotesComposeTest() {
     fun aListNameIsNotCutAtTheLargest() {
         show(TaskRow("t1", "Book the flights", false, "l1", listName = "Wohnungssuche"))
         val lines = ArrayList<TextLayoutResult>()
-        rule.onNodeWithTag("row-list", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(lines) }
+        rule.onNodeWithText("Wohnungssuche", useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(lines) }
         assertEquals("Wohnungssuche".length, lines.single().getLineEnd(0, visibleEnd = true))
+    }
+
+    /** Its list with its icon and area, and its section, in the web's order; three long names share the line. */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun aRowSaysItsListAreaAndSection() {
+        val mark = RowMark(ListGlyph.Lucide(LucidePaths.Inbox), "green", false)
+        show(full.copy(listName = "Beds", listMark = mark, area = RowArea("Garden"), sectionName = "Everything for the spring"))
+        rule.onNodeWithText("Garden › Beds", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("row-section", useUnmergedTree = true).assertTextEquals("In section Everything for the spring")
+        val parts = listOf("row-list", "row-section", "row-tags", "row-marks").map(::at)
+        parts.zipWithNext { a, b -> assertTrue("in order, nothing overlaps", a.right <= b.left) }
+        assertTrue("inside the row", parts.last().right <= at("task-t1").right)
+        assertTrue("each still shows", parts.all { it.width > 30f * rule.density.density })
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun theAppsOwnAreasAndUntitledNamesAreWorded() {
+        val mark = RowMark(ListGlyph.Lucide(LucidePaths.List), null, false)
+        show(TaskRow("t1", "Dig", false, "l1", listMark = mark, area = RowArea(null, shared = true), sectionName = ""))
+        rule.onNodeWithText("Shared with you › Untitled", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("row-section", useUnmergedTree = true).assertTextEquals("In section Untitled")
     }
 }

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.TitleLink
 import com.ensydo.nativeapp.screens.titleLinks
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -35,6 +37,18 @@ data class RowWhen(
 @Immutable
 data class Progress(val done: Int, val total: Int)
 
+/** The icon and colour of a row's list (the core's `ListMark`). */
+@Immutable
+data class RowMark(val glyph: ListGlyph, val color: String?, val inbox: Boolean)
+
+/**
+ * The area a row's list is in, said before the list (the core's `RowArea`): [name], or for the two
+ * the app names itself null, and [shared] says which ("Shared with you", else the first area).
+ * [listName]: the list as it's said after the area, when that isn't the row's own.
+ */
+@Immutable
+data class RowArea(val name: String?, val shared: Boolean = false, val listName: String? = null)
+
 /**
  * A task as a row shows it: the core's row (`crates/ensydo-core/src/screens/row.rs` `TaskRow`),
  * facts only; the row words and colours them. The open list's legacy view (`ViewItem`) has only
@@ -47,6 +61,12 @@ data class TaskRow(
     val done: Boolean,
     val listId: String? = null,
     val listName: String? = null,
+    /** Its list's icon and colour; null where the core doesn't give them. */
+    val listMark: RowMark? = null,
+    /** The area to say before its list; null where it's obvious. */
+    val area: RowArea? = null,
+    /** Its section's name (empty: untitled), on pages not grouped by section. */
+    val sectionName: String? = null,
     /** `task` or `note`. */
     val kind: String = "task",
     /** Completed as won't do. */
@@ -87,6 +107,12 @@ data class TaskRow(
             done = r.getBoolean("done"),
             listId = r.text("listId"),
             listName = r.text("listName"),
+            listMark = r.optJSONObject("listMark")?.let { RowMark(listGlyph(it.getJSONObject("icon")), it.text("color"), it.optBoolean("inbox")) },
+            area = r.optJSONObject("area")?.let {
+                RowArea(if (it.optString("kind") == "named") it.optString("name") else null, it.optString("kind") == "sharedWithYou", it.text("listName"))
+            },
+            // (Empty is an untitled one.)
+            sectionName = if (r.isNull("sectionName")) null else r.optString("sectionName"),
             kind = r.text("kind") ?: "task",
             cancelled = r.optBoolean("cancelled"),
             hasNotes = r.optBoolean("hasNotes"),

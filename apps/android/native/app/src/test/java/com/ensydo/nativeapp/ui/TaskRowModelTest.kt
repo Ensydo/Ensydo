@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.ui
 
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.Progress
+import com.ensydo.nativeapp.RowArea
+import com.ensydo.nativeapp.RowMark
 import com.ensydo.nativeapp.RowWhen
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.ui.lucide.Inbox
@@ -38,6 +40,22 @@ class TaskRowModelTest {
             ),
             TaskRow.parse(json),
         )
+    }
+
+    /** Where a task lives, as the core's row says it (the shapes of `row.rs` `ListMark`, `RowArea`). */
+    @Test
+    fun parsesWhereATaskLives() {
+        fun row(more: String) = TaskRow.parse(JSONObject("""{"id":"t1","title":"Dig","done":false,"listId":"l1","listName":"Beds"$more}"""))
+        assertEquals(TaskRow("t1", "Dig", false, "l1", "Beds"), row(""))
+        val mark = row(""","listMark":{"icon":{"kind":"emoji","emoji":"🌱"},"color":"green","inbox":false}""").listMark
+        assertEquals(RowMark(ListGlyph.Emoji("🌱"), "green", false), mark)
+        assertEquals(RowMark(ListGlyph.Lucide(LucidePaths.Inbox), null, true), row(""","listMark":{"icon":{"kind":"lucide","name":"inbox"},"color":null,"inbox":true}""").listMark)
+        assertEquals(RowArea("Garden", listName = "Beds > Roses"), row(""","area":{"kind":"named","name":"Garden","listName":"Beds > Roses"}""").area)
+        assertEquals(RowArea(null, shared = true), row(""","area":{"kind":"sharedWithYou"}""").area)
+        assertEquals(RowArea(null), row(""","area":{"kind":"default"}""").area)
+        assertEquals("Spring", row(""","sectionName":"Spring"""").sectionName)
+        assertEquals("", row(""","sectionName":""""").sectionName)
+        assertEquals(null, row("").sectionName)
     }
 
     @Test
