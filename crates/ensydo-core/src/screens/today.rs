@@ -17,13 +17,15 @@ use serde_json::{Map, Value, json};
 
 use super::Cx;
 use super::arrange::{
-    Dir, GroupKey, Grouping, SORTINGS, Sorting, ViewConfig, arrange, sort_tasks, sort_tasks_tie,
+    Dir, GroupKey, Grouping, OverduePlace, SORTINGS, Sorting, ViewConfig, arrange, sort_tasks,
+    sort_tasks_tie,
 };
 use super::browse::ListIcon;
 use super::list::{DoneMode, ListLook, ListOptions, text};
 use super::routines::{self, RoutineRow};
 use super::row::{Rows, TaskRow, list_name};
 use super::views::VIEW_GROUPINGS;
+use crate::features::batch::TodayDrop;
 
 /// The list a group of Today's is, for its heading (grouped by list).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,6 +53,24 @@ pub struct TodayGroup {
     pub list: Option<TodayList>,
     /// Its tasks.
     pub rows: Vec<TaskRow>,
+    /// What a task let go on it gets (batch `dropToday`): a list's group its list; `None`, other
+    /// groupings' groups (they take no drop yet).
+    pub drop: Option<TodayDrop>,
+}
+
+/// A group of Today without tasks, shown while a task is dragged so it can be dropped there
+/// (`groupSlots` with This Evening, `withEmptyGroups`): a shown list's, or This Evening.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmptyGroup {
+    /// The list, for its heading; `None`: This Evening.
+    pub list: Option<TodayList>,
+    /// What a task let go on it gets (batch `dropToday`).
+    pub drop: TodayDrop,
+    /// It goes before the part at `before`, the parts being those Today shows (Pinned, Overdue,
+    /// the day's groups, This Evening, Overdue at the bottom, each when it has tasks; not
+    /// Completed): after the last one when that's how many there are.
+    pub before: u32,
 }
 
 /// What Today shows.
@@ -81,6 +101,10 @@ pub struct Today {
     /// The external calendars' events of the day (those with `inToday`).
     #[serde(default)]
     pub events: super::calendars::TodayEvents,
+    /// The groups a drag shows besides the others: grouped by list, every shown list without
+    /// tasks today; This Evening when it has none. Each with where it goes.
+    #[serde(default)]
+    pub empty: Vec<EmptyGroup>,
 }
 
 /// `{ date: today, time: null }`.
@@ -186,6 +210,36 @@ fn day_of(cx: &Cx, iso: &str) -> String {
     cx.tz.local_date(ms)
 }
 
+/// The part of Today an open task in it shows in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Part {
+    /// Pinned (before the others).
+    Pinned,
+    /// Overdue.
+    Overdue,
+    /// This Evening.
+    Evening,
+    /// Its list's group.
+    Day,
+}
+
+/// Which part of Today task `t` shows in on `today`: Pinned, then Overdue, then This Evening,
+/// else its list's group (`arrangeToday`).
+pub(crate) fn part_of(t: &Obj, today: &str) -> Part {
+    if truthy(t.get("pinnedAt")) {
+        Part::Pinned
+    } else if overdue_task(t, today) {
+        Part::Overdue
+    } else if is_evening(
+        &json!({ "evening": t.get("evening"), "start": t.get("start") }),
+        today,
+    ) {
+        Part::Evening
+    } else {
+        Part::Day
+    }
+}
+
 /// Today's model: `tasks.ts` `todayTasks` and `todayDone` (collected from every shown list as
 /// `picks.ts` does), arranged as `arrange.ts` `arrangeToday` does with this device's View options
 /// (`look`), and the routines due today. `people`: a list's people for turns
@@ -286,22 +340,15 @@ pub(super) fn arrange_today<'a>(
     config: ViewConfig,
     today: &str,
 ) -> TodayParts<'a> {
-    let pinned_now = |t: &Obj| truthy(t.get("pinnedAt"));
     let mut late: Vec<&Obj> = Vec::new();
     let mut day: Vec<&Obj> = Vec::new();
     let mut evening: Vec<&Obj> = Vec::new();
     for t in tasks.iter().copied() {
-        if pinned_now(t) {
-            day.push(t);
-        } else if overdue_task(t, today) {
-            late.push(t);
-        } else if is_evening(
-            &json!({ "evening": t.get("evening"), "start": t.get("start") }),
-            today,
-        ) {
-            evening.push(t);
-        } else {
-            day.push(t);
+        match part_of(t, today) {
+            // `arrange` puts the pinned ones first.
+            Part::Pinned | Part::Day => day.push(t),
+            Part::Overdue => late.push(t),
+            Part::Evening => evening.push(t),
         }
     }
     let mut groups = arrange(view, &day, config, today);
@@ -367,16 +414,20 @@ pub(super) fn build_from(
     let groups = parts
         .groups
         .iter()
-        .map(|(key, ts)| TodayGroup {
-            list: match key {
+        .map(|(key, ts)| {
+            let list = match key {
                 GroupKey::List { id } => Some(today_list(view, id)),
                 _ => None,
-            },
-            key: key.clone(),
-            rows: rows(ts),
+            };
+            TodayGroup {
+                drop: list.as_ref().map(|l| TodayDrop::List(l.list_id.clone())),
+                list,
+                key: key.clone(),
+                rows: rows(ts),
+            }
         })
         .collect();
-    Today {
+    let mut out = Today {
         today: cx.today.clone(),
         next_day_at: cx.tz.next_midnight(cx.now),
         options: ListOptions::of(
@@ -393,7 +444,10 @@ pub(super) fn build_from(
         routines: routines::today_routines(view, cx, people),
         // The screens add them: they're kept beside the view.
         events: super::calendars::TodayEvents::default(),
-    }
+        empty: Vec::new(),
+    };
+    out.empty = empty_groups(view, config, &out);
+    out
 }
 
 /// List `id` as a heading of Today's.
@@ -408,4 +462,70 @@ fn today_list(view: &ViewData, id: &str) -> TodayList {
         color: stored("color"),
         inbox,
     }
+}
+
+/// The empty groups a drag shows ([`Today::empty`]): the web's `withEmptyGroups` with
+/// `groupSlots` (grouped by list: every shown list, in the lists' order; then This Evening), put
+/// in among the parts Today shows.
+fn empty_groups(view: &ViewData, config: ViewConfig, t: &Today) -> Vec<EmptyGroup> {
+    let mut slots: Vec<TodayDrop> = Vec::new();
+    if matches!(config.group, Grouping::List) {
+        slots.extend(view.lists.iter().map(|id| TodayDrop::List(id.clone())));
+    }
+    slots.push(TodayDrop::Evening);
+    // The parts Today shows, in order (as `today_segments` has them, without Completed), each
+    // with the slot it is.
+    let at_bottom = t.options.view.overdue == Some(OverduePlace::Bottom);
+    let evening = TodayDrop::Evening;
+    let mut parts: Vec<(bool, Option<&TodayDrop>)> = vec![
+        (!t.pinned.is_empty(), None),
+        (!at_bottom && !t.overdue.is_empty(), None),
+    ];
+    parts.extend(
+        t.groups
+            .iter()
+            .map(|g| (!g.rows.is_empty(), g.drop.as_ref())),
+    );
+    // The slots left after the last one shown go where This Evening goes: before an Overdue at
+    // the bottom.
+    let tail = parts.iter().filter(|p| p.0).count();
+    parts.push((!t.evening.is_empty(), Some(&evening)));
+    parts.push((at_bottom && !t.overdue.is_empty(), None));
+    let parts: Vec<Option<&TodayDrop>> = parts
+        .into_iter()
+        .filter_map(|(shown, slot)| shown.then_some(slot))
+        .collect();
+    let have = |s: &TodayDrop| parts.contains(&Some(s));
+    let empty = |s: &TodayDrop, at: usize| EmptyGroup {
+        list: match s {
+            TodayDrop::List(id) => Some(today_list(view, id)),
+            TodayDrop::Evening => None,
+        },
+        drop: s.clone(),
+        before: before(at),
+    };
+    let mut out = Vec::new();
+    let mut next = 0;
+    for (shown, p) in parts.iter().enumerate() {
+        let Some(at) = p.and_then(|p| slots.iter().position(|s| s == p)) else {
+            continue;
+        };
+        for s in slots.get(next..at).unwrap_or_default() {
+            if !have(s) {
+                out.push(empty(s, shown));
+            }
+        }
+        next = next.max(at + 1);
+    }
+    for s in slots.get(next..).unwrap_or_default() {
+        if !have(s) {
+            out.push(empty(s, tail));
+        }
+    }
+    out
+}
+
+/// A part's index as [`EmptyGroup::before`] has it.
+fn before(at: usize) -> u32 {
+    u32::try_from(at).unwrap_or(u32::MAX)
 }
