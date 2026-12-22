@@ -102,7 +102,8 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   rows' padding (`LocalRowDensity`, `RowDensity`), and Animations Off (or the system's Remove
   animations) makes the durations through `LocalMotion` 0. Not yet through `LocalMotion`: the stock
   M3 components' own motion (sheets, dialogs, segmented buttons).
-- Predictive back (`ui/BackPeek.kt`, 8Etc6fBo): under the back gesture the open card, the search and
+- Predictive back (`ui/BackPeek.kt`, 8Etc6fBo; off by default: `DevSwitches.PredictiveBack`, without it
+  Back only closes): under the back gesture the open card, the search and
   a header card shrink to 90 % and move away from the edge swiped (`PeekBack`, `Modifier.peekBack`);
   let go they close from there, taken back they return. With reduced motion they only close.
   A page does the same over the page below it (`ui/PageStack.kt`), which is really drawn there and

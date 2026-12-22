@@ -78,7 +78,15 @@ object DevSwitches {
         "VGdZPQAR",
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, LocalMode)
+    /** Layers and pages follow the back gesture (ui/BackPeek.kt); the web's `predictive-back`. */
+    val PredictiveBack = DevSwitch(
+        "predictive-back",
+        "Predictive back",
+        "While you swipe back, the open card, search and pages shrink under your finger and show what's below.",
+        "8Etc6fBo",
+    )
+
+    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, PredictiveBack, LocalMode)
 }
 
 /**

@@ -4,6 +4,7 @@ import android.view.View
 import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -36,13 +37,13 @@ class CardMotionTest : NotesComposeTest() {
     private lateinit var activity: ComponentActivity
     private lateinit var root: View
 
-    private fun show(origin: CardOrigin = CardOrigin.Row(row), motion: Motion = Motion(), task: TaskRow = this.task, rowLines: Int = 2) {
+    private fun show(origin: CardOrigin = CardOrigin.Row(row), motion: Motion = Motion(), task: TaskRow = this.task, rowLines: Int = 2, follows: Boolean = true) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             root = LocalView.current
             activity = root.context as ComponentActivity
             EnsydoTheme {
-                CompositionLocalProvider(LocalMotion provides motion) {
+                CompositionLocalProvider(LocalMotion provides motion, LocalDev provides DevState().with(DevSwitches.PredictiveBack, follows)) {
                     if (done.isEmpty()) {
                         TaskCardOverlay(
                             req = CardRequest(if (origin is CardOrigin.Plus) null else task, origin),
@@ -219,6 +220,22 @@ class CardMotionTest : NotesComposeTest() {
     @Test
     fun withReducedMotionTheBackGestureOnlyCloses() {
         show(motion = Motion(reduced = true))
+        onlyCloses()
+        step(100)
+        assertEquals(listOf<String?>("t1"), done)
+    }
+
+    // @feature:tasks.open-details
+    @Test
+    fun withTheSwitchOffTheBackGestureOnlyCloses() {
+        show(follows = false)
+        onlyCloses()
+        step()
+        closesOntoItsRow()
+    }
+
+    /** The gesture held moves nothing; let go, Back is on its way. */
+    private fun onlyCloses() {
         step(900)
         val rest = drawn()
         startGesture()
@@ -226,8 +243,6 @@ class CardMotionTest : NotesComposeTest() {
         step()
         assertEquals(rest, drawn())
         back()
-        step(100)
-        assertEquals(listOf<String?>("t1"), done)
     }
 
     // @feature:tasks.open-details
@@ -242,6 +257,11 @@ class CardMotionTest : NotesComposeTest() {
         step(32)
         assertEquals(22, rule.onNodeWithTag("card-title-row", useUnmergedTree = true).fetchSemanticsNode().size.height)
     }
+
+    /** With predictive back on (a developer switch). */
+    @Composable
+    private fun Following(content: @Composable () -> Unit) =
+        CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.PredictiveBack, true)) { EnsydoTheme(content = content) }
 
     /** Swiped up and settled at full screen. */
     private fun showFull() {
@@ -309,7 +329,7 @@ class CardMotionTest : NotesComposeTest() {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             activity = LocalView.current.context as ComponentActivity
-            EnsydoTheme { HeaderCard(open = true, onDismiss = { closed++ }) { Column(Modifier.testTag("inside")) { Txt("Rename", Type.row, LocalColors.current.foreground) } } }
+            Following { HeaderCard(open = true, onDismiss = { closed++ }) { Column(Modifier.testTag("inside")) { Txt("Rename", Type.row, LocalColors.current.foreground) } } }
         }
         step(400)
         val rest = drawn("inside")
@@ -332,7 +352,7 @@ class CardMotionTest : NotesComposeTest() {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             activity = LocalView.current.context as ComponentActivity
-            EnsydoTheme {
+            Following {
                 FloatSearchContent("", null, emptyList(), SearchPick({}, {}), onType = {}, onPick = { "" }, onUnpick = {}, onRemember = {}, onClose = { closed++ }, animate = false)
             }
         }
