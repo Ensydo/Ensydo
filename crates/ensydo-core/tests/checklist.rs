@@ -607,3 +607,47 @@ fn add_after_a_line_puts_the_new_one_right_below_it() {
     assert_eq!(wrote(&w.checklist(add)), vec!["t1".to_owned()]);
     assert_eq!(texts(&w), vec!["a", "b", "c"]);
 }
+
+/// Lines typed faster than each is stored stay in the order typed: each add starts from what the
+/// one before it wrote, whichever of their storage requests is answered first.
+#[test]
+fn lines_added_back_to_back_keep_their_order() {
+    for last_first in [false, true] {
+        let mut w = world(&json!({ "checklistMode": true }));
+        for text in ["milk", "eggs", "bread"] {
+            w.event(Event::Checklist(ChecklistEvent::Add {
+                now: NOON,
+                id: "t1".into(),
+                text: text.into(),
+                after: None,
+            }));
+        }
+        w.settle_from(last_first);
+        let texts: Vec<String> = lines(&w).into_iter().map(|(t, _)| t).collect();
+        assert_eq!(texts, ["milk", "eggs", "bread"], "last first: {last_first}");
+    }
+}
+
+/// A date and then a time, tapped before the date is stored: the time goes on the new date.
+#[test]
+fn dates_edited_back_to_back_are_all_kept() {
+    for last_first in [false, true] {
+        let mut w = world(&json!({ "start": { "date": "2026-12-20", "time": null } }));
+        for edit in [
+            json!({ "edit": "start", "date": "2026-12-24" }),
+            json!({ "edit": "time", "which": "start", "time": "09:00" }),
+        ] {
+            let mut e = json!({ "event": "edit", "now": NOON, "id": "t1" });
+            e.as_object_mut()
+                .unwrap()
+                .extend(edit.as_object().unwrap().clone());
+            w.event(Event::When(serde_json::from_value(e).unwrap()));
+        }
+        w.settle_from(last_first);
+        assert_eq!(
+            w.fields("t1")["start"],
+            json!({ "date": "2026-12-24", "time": "09:00" }),
+            "last first: {last_first}"
+        );
+    }
+}

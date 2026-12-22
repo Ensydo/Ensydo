@@ -22,7 +22,6 @@
 //! on the server, the changes to its own list's people and the invitations, through the sharing
 //! feature's own flows ([`sharing::Flows`]); done tells [`Call::RoutineShared`].
 
-use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -35,7 +34,6 @@ use ensydo_kernel::repo::habits::{
 };
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::lists::{create_list, delete_list};
-use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_types::protocol::SpaceRole;
 use serde::{Deserialize, Serialize};
@@ -545,60 +543,9 @@ pub enum Outcome {
     Nothing,
 }
 
-/// The feature's state: the last check-in's gate, shut until it's written or has failed.
-#[derive(Default)]
-pub struct Checkins {
-    last: RefCell<Option<Gate>>,
-}
-
-impl std::fmt::Debug for Checkins {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Checkins")
-            .field(
-                "waiting",
-                &self.last.borrow().as_ref().is_some_and(Gate::is_shut),
-            )
-            .finish()
-    }
-}
-
-impl Checkins {
-    /// The next turn in the queue: taken now, in the order the events came in.
-    pub(crate) fn turn(&self) -> Turn {
-        let mine = Gate::default();
-        mine.shut();
-        let before = self.last.replace(Some(mine.clone()));
-        Turn {
-            _over: Over(mine),
-            before,
-        }
-    }
-}
-
-/// A check-in's place in the queue (a reminder's Done on a routine takes one too): wait for the
-/// one before it, and the next one goes on once this is dropped, however it ends.
-pub(crate) struct Turn {
-    _over: Over,
-    before: Option<Gate>,
-}
-
-impl Turn {
-    /// Waits until the check-in before it is written or has failed.
-    pub(crate) async fn wait(&self) {
-        if let Some(before) = &self.before {
-            before.wait().await;
-        }
-    }
-}
-
-/// Opens a check-in's gate when it's over, however it ends.
-struct Over(Gate);
-
-impl Drop for Over {
-    fn drop(&mut self) {
-        self.0.open();
-    }
-}
+/// The feature's state: the queue the check-ins and the other routine changes take turns in (a
+/// reminder's Done on a routine takes one too).
+pub type Checkins = sync::turns::Turns;
 
 /// What a check-in runs with, read from the screens when it comes in.
 struct Inputs {
