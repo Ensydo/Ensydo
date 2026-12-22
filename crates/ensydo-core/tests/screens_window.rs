@@ -314,8 +314,8 @@ fn a_window_asked_before_the_screen_is_shown_is_its_first_read() {
 /// (zQK6zDIE), the others (Browse) don't.
 #[test]
 fn other_screens_read_whole() {
-    let mut core = shown(&[ScreenKey::Today, ScreenKey::Browse]);
-    let v = json_of(&core, &ScreenKey::Today);
+    let mut core = shown(&[ScreenKey::today(), ScreenKey::Browse]);
+    let v = json_of(&core, &ScreenKey::today());
     assert_eq!(v["screen"], "today");
     assert!(v.get("items").is_none());
     assert_eq!(core.screens().whole_reads(), 1);
@@ -365,7 +365,7 @@ fn upcoming_records() -> Vec<LocalRecord> {
 
 #[test]
 fn upcoming_reads_by_windows_its_days_among_its_rows() {
-    let key = ScreenKey::Upcoming;
+    let key = ScreenKey::upcoming();
     let mut core = shown_of(std::slice::from_ref(&key), None, upcoming_records());
     // Until the shell asks for a window, the whole model.
     let whole = json_of(&core, &key);
@@ -570,10 +570,16 @@ fn today_records() -> Vec<LocalRecord> {
 }
 
 /// Today reads by windows (zQK6zDIE): its pinned, overdue, lists', evening and completed tasks
-/// under their headings, its routines and events in the head.
+/// (with the Completed chip on Section) under their headings, its routines and events in the
+/// head.
 #[test]
 fn today_reads_by_windows_its_parts_among_its_rows() {
-    let key = ScreenKey::Today;
+    let key = ScreenKey::Today {
+        look: screens::list::ListLook {
+            show_done: Some(true),
+            ..Default::default()
+        },
+    };
     let mut core = shown_of(std::slice::from_ref(&key), Some((0, 100)), today_records());
     let v = json_of(&core, &key);
     assert_eq!(v["screen"], "today");
@@ -617,6 +623,55 @@ fn today_reads_by_windows_its_parts_among_its_rows() {
     assert_eq!(
         items(&json_of(&core, &key)),
         ["task t04", "todayList L", "task t05"]
+    );
+}
+
+/// Today as View options arrange it (4jaNp1Lu): without the Completed chip no completed
+/// section; grouped by priority, its groups under a view's headings; Overdue at the bottom after
+/// the evening.
+#[test]
+fn today_by_its_view_options_reads_by_windows() {
+    let plain = ScreenKey::today();
+    let by_priority = ScreenKey::Today {
+        look: serde_json::from_value(json!({
+            "view": { "group": "priority", "sort": "title", "dir": "desc", "overdue": "bottom" }
+        }))
+        .unwrap(),
+    };
+    let core = shown_of(
+        &[plain.clone(), by_priority.clone()],
+        Some((0, 100)),
+        today_records(),
+    );
+    let v = json_of(&core, &plain);
+    assert_eq!(v["options"]["doneMode"], "off");
+    assert_eq!(v["options"]["group"], "list");
+    assert!(!items(&v).iter().any(|i| i.starts_with("done")));
+    assert_eq!(
+        (v["count"].as_u64(), v["doneCount"].as_u64()),
+        (Some(15), Some(2))
+    );
+    let v = json_of(&core, &by_priority);
+    assert_eq!(v["options"]["view"]["overdue"], "bottom");
+    assert_eq!(
+        items(&v),
+        [
+            "group pinned",
+            "task t00",
+            "task t01",
+            "group priority",
+            "task t08",
+            "task t07",
+            "task t06",
+            "task t05",
+            "heading evening",
+            "task t09",
+            "task t10",
+            "heading overdue",
+            "task t04",
+            "task t03",
+            "task t02",
+        ]
     );
 }
 

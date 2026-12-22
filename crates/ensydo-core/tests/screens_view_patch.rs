@@ -88,6 +88,7 @@ fn keys() -> Vec<ScreenKey> {
             lines: None,
             notes: None,
             cards: None,
+            overdue: None,
         }),
         ..ListLook::default()
     };
@@ -134,7 +135,7 @@ fn keys() -> Vec<ScreenKey> {
             ViewKind::Someday,
             done(by(Grouping::None, Sorting::Manual, Dir::Asc), true),
         ),
-        ScreenKey::Upcoming,
+        ScreenKey::upcoming(),
         // Search keeps each task's folded text between computes: a changed task's goes.
         ScreenKey::Search { query: "t3".into() },
         ScreenKey::Search {

@@ -128,7 +128,7 @@ fn loaded(records: Vec<LocalRecord>) -> (Core, f64) {
         .resolve(id(&out, false), Answer::Meta { value: None })
         .unwrap();
     for key in [
-        ScreenKey::Today,
+        ScreenKey::today(),
         ScreenKey::List {
             id: "list0".into(),
             look: screens::list::ListLook::default(),

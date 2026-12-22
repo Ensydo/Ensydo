@@ -29,6 +29,7 @@ pub const NOTES_CONFIG: ViewConfig = ViewConfig {
     lines: None,
     notes: None,
     cards: None,
+    overdue: None,
 };
 
 /// `groupings('notes')`: dates are a task's.

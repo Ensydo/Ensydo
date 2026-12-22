@@ -63,13 +63,11 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.calendars.wake_at = None;
             let changed = s.calendars_step(fx);
             // Today's and Upcoming's events turn past as the clock moves.
-            let event_ended = matches!(
-                s.shown.get(&ScreenKey::Today),
-                Some(Screen::Today(t)) if t.events.next_change_at.is_some_and(|at| at <= now_ms)
-            ) || matches!(
-                s.shown.get(&ScreenKey::Upcoming),
-                Some(Screen::Upcoming(u)) if u.events.next_change_at.is_some_and(|at| at <= now_ms)
-            );
+            let event_ended = s.shown.values().any(|v| match v {
+                Screen::Today(t) => t.events.next_change_at.is_some_and(|at| at <= now_ms),
+                Screen::Upcoming(u) => u.events.next_change_at.is_some_and(|at| at <= now_ms),
+                _ => false,
+            });
             // A reminder comes due, or a missed one leaves the week.
             let reminder_moved = s.shown.values().any(|v| {
                 matches!(v, Screen::Reminders(r) if r.next_change_at.is_some_and(|at| at <= now))
@@ -107,6 +105,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.unannounced.insert(key);
                 return;
             }
+            if let ScreenKey::Today { look } = &key {
+                s.today_look.clone_from(look);
+            }
             let screen = s.compute(&key);
             let spaces = needs_spaces(&key);
             if s.shown.get(&key) != Some(&screen) {
@@ -136,13 +137,13 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let Some(cx) = s.cx.as_ref().filter(|_| s.loaded) else {
                 return;
             };
-            // Today too when it isn't shown: the screen a start most wants at once.
-            let today =
-                (!s.shown.contains_key(&ScreenKey::Today)).then(|| s.compute(&ScreenKey::Today));
-            let shown = s
-                .shown
-                .iter()
-                .chain(today.as_ref().map(|t| (&ScreenKey::Today, t)));
+            // Today too when it isn't shown (as it was shown last): the screen a start most
+            // wants at once.
+            let key = ScreenKey::Today {
+                look: s.today_look.clone(),
+            };
+            let today = (!s.shown.keys().any(ScreenKey::is_today)).then(|| s.compute(&key));
+            let shown = s.shown.iter().chain(today.as_ref().map(|t| (&key, t)));
             if let Some(value) = kept::write(cx, &s.zone, shown) {
                 fx.ask(
                     Effect::Storage(StorageOp::SetMeta {

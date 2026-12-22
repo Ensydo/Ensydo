@@ -10,14 +10,17 @@
 //!   (`{"task":{…TaskRow}}`), then, with completed tasks in their section, its heading
 //!   (`{"done":{"count"}}`) and rows (`{"task":…}`);
 //! - Upcoming: its pinned tasks under a pinned group's heading, then each group's heading
-//!   (`{"day":{"kind","date","days"}}`) and rows (`{"task":…}`). Its completed tasks aren't
-//!   items (the web shows them only with the Completed chip): `doneCount` counts them. Its
-//!   week's events are in the head (`events`).
+//!   (by date `{"day":{"kind","date","days"}}`, else a view's `{"group":{"key","listName"}}`)
+//!   and rows (`{"task":…}`). Its completed tasks are items only with the Completed chip on
+//!   Section (`{"done":{"count"}}`, as a view's); `doneCount` counts them. Its week's events are
+//!   in the head (`events`).
 //! - an area's page: each of its lists' heading (`{"sublist":{"id","name","icon","color","open"}}`)
 //!   and rows (`{"row":{…ListRow}}`).
 //! - Today: its pinned tasks under a pinned group's heading, its overdue ones under
-//!   `{"heading":{"name":"overdue"}}`, each list's under `{"todayList":{"listId","name","icon",
-//!   "color","inbox"}}`, this evening's under `{"heading":{"name":"evening"}}` and those completed
+//!   `{"heading":{"name":"overdue"}}` (after the evening when View options put Overdue at the
+//!   bottom), the day's groups (a list's under `{"todayList":{"listId","name","icon","color",
+//!   "inbox"}}`, another grouping's under `{"group":{"key","listName"}}`), this evening's under
+//!   `{"heading":{"name":"evening"}}` and, with the Completed chip on Section, those completed
 //!   today under `{"done":{"count"}}`, each row a `{"task":…}`. Its routines and events stay in
 //!   the head (zQK6zDIE).
 //! - Notes: each group's heading (`{"group":{"key","listName"}}`) and its notes
@@ -32,7 +35,7 @@ use serde_json::Value;
 
 use super::Screen;
 use super::area::{AreaPart, AreaScreen};
-use super::arrange::GroupKey;
+use super::arrange::{GroupKey, OverduePlace};
 use super::browse::ListIcon;
 use super::list::{DoneMode, ListRow, ListScreen, PartHead};
 use super::notes::{NoteRow, NotesScreen};
@@ -87,7 +90,7 @@ pub enum Item<'a> {
         /// Which.
         name: &'static str,
     },
-    /// Today's list's heading ([`super::today::ListGroup`] without its rows).
+    /// Today's list's heading ([`super::today::TodayList`]).
     TodayList {
         /// The list's id.
         list_id: &'a str,
@@ -266,6 +269,19 @@ fn upcoming_segments(u: &Upcoming) -> Vec<Seg<'_>> {
         };
         out.push(Seg::new(Some(head), Rows::Tasks(&g.rows)));
     }
+    for g in &u.parts {
+        let head = Item::Group {
+            key: &g.key,
+            list_name: g.list_name.as_deref(),
+        };
+        out.push(Seg::new(Some(head), Rows::Tasks(&g.rows)));
+    }
+    if u.options.done_mode == DoneMode::Section {
+        let head = Item::Done {
+            count: u.done.len(),
+        };
+        out.push(Seg::new(Some(head), Rows::Tasks(&u.done)));
+    }
     out
 }
 
@@ -276,6 +292,8 @@ fn today_segments<'a>(t: &'a Today) -> Vec<Seg<'a>> {
             out.push(Seg::new(Some(head), Rows::Plain(rows)));
         }
     };
+    let overdue = Item::Heading { name: "overdue" };
+    let at_bottom = t.options.view.overdue == Some(OverduePlace::Bottom);
     part(
         Item::Group {
             key: &PINNED,
@@ -283,24 +301,37 @@ fn today_segments<'a>(t: &'a Today) -> Vec<Seg<'a>> {
         },
         &t.pinned,
     );
-    part(Item::Heading { name: "overdue" }, &t.overdue);
+    if !at_bottom {
+        part(overdue, &t.overdue);
+    }
     for g in &t.groups {
-        let head = Item::TodayList {
-            list_id: &g.list_id,
-            name: &g.name,
-            icon: &g.icon,
-            color: g.color.as_deref(),
-            inbox: g.inbox,
+        let head = match &g.list {
+            Some(l) => Item::TodayList {
+                list_id: &l.list_id,
+                name: &l.name,
+                icon: &l.icon,
+                color: l.color.as_deref(),
+                inbox: l.inbox,
+            },
+            None => Item::Group {
+                key: &g.key,
+                list_name: None,
+            },
         };
         part(head, &g.rows);
     }
     part(Item::Heading { name: "evening" }, &t.evening);
-    part(
-        Item::Done {
-            count: t.done.len(),
-        },
-        &t.done,
-    );
+    if at_bottom {
+        part(overdue, &t.overdue);
+    }
+    if t.options.done_mode == DoneMode::Section {
+        part(
+            Item::Done {
+                count: t.done.len(),
+            },
+            &t.done,
+        );
+    }
     out
 }
 
@@ -437,8 +468,10 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
         })),
         Screen::Upcoming(u) => Screen::Upcoming(Box::new(Upcoming {
             today: u.today.clone(),
+            options: u.options.clone(),
             pinned: Vec::new(),
             groups: Vec::new(),
+            parts: Vec::new(),
             done: Vec::new(),
             events: u.events.clone(),
             empty: u.empty.clone(),
@@ -453,6 +486,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
         Screen::Today(t) => Screen::Today(Box::new(Today {
             today: t.today.clone(),
             next_day_at: t.next_day_at,
+            options: t.options.clone(),
             pinned: Vec::new(),
             overdue: Vec::new(),
             groups: Vec::new(),

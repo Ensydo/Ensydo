@@ -154,7 +154,7 @@ fn asked(requests: &[Request]) -> (u32, StorageOp) {
 fn shown() -> Vec<ScreenKey> {
     let look = screens::list::ListLook::default;
     vec![
-        ScreenKey::Today,
+        ScreenKey::today(),
         ScreenKey::List {
             id: "list0".into(),
             look: look(),
@@ -167,7 +167,7 @@ fn shown() -> Vec<ScreenKey> {
             id: "list1".into(),
             look: look(),
         },
-        ScreenKey::Upcoming,
+        ScreenKey::upcoming(),
         ScreenKey::Browse,
         ScreenKey::Archive,
         ScreenKey::Trash,

@@ -148,7 +148,7 @@ fn a_screen_shown_before_the_load_is_loading_then_filled() {
     assert_eq!(core.screen(&task_key("a")), Some(&Screen::Loading));
     let core = loaded();
     assert_eq!(title(&core, "a").as_deref(), Some("Call"));
-    assert_eq!(core.screen(&ScreenKey::Today), None);
+    assert_eq!(core.screen(&ScreenKey::today()), None);
 }
 
 #[test]
@@ -164,7 +164,7 @@ fn a_missing_task_is_missing() {
 fn changed_records_are_read_again_and_only_changed_screens_told() {
     let mut core = loaded();
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Today,
+        key: ScreenKey::today(),
     }));
     let out = core.update(ev(screens::Event::Changed {
         ids: vec!["a".into()],
@@ -295,9 +295,9 @@ fn a_failed_load_shows_the_error_and_a_wrong_answer_is_refused() {
 fn the_day_turning_over_works_today_out_again() {
     let mut core = loaded();
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Today,
+        key: ScreenKey::today(),
     }));
-    let Some(Screen::Today(today)) = core.screen(&ScreenKey::Today) else {
+    let Some(Screen::Today(today)) = core.screen(&ScreenKey::today()) else {
         panic!()
     };
     assert_eq!(today.today, "2026-12-15");
@@ -307,8 +307,8 @@ fn the_day_turning_over_works_today_out_again() {
     let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
     assert!(told(&out).is_empty());
     let out = core.update(ev(screens::Event::Tick { now: next }));
-    assert!(told(&out).contains(&ScreenKey::Today));
-    let Some(Screen::Today(today)) = core.screen(&ScreenKey::Today) else {
+    assert!(told(&out).contains(&ScreenKey::today()));
+    let Some(Screen::Today(today)) = core.screen(&ScreenKey::today()) else {
         panic!()
     };
     assert_eq!(today.today, "2026-12-16");
@@ -361,7 +361,7 @@ fn the_json_shapes_shells_switch_on() {
         })
     );
     let effect = Effect::Screens {
-        changed: vec![ScreenKey::Today],
+        changed: vec![ScreenKey::today()],
     };
     assert_eq!(
         serde_json::to_value(&effect).unwrap(),
@@ -469,7 +469,7 @@ fn task_on(id: &str, title: &str, date: &str, rev: u64) -> LocalRecord {
 
 /// The ids Today shows, in its order.
 fn in_today(core: &Core) -> Vec<String> {
-    let Some(Screen::Today(t)) = core.screen(&ScreenKey::Today) else {
+    let Some(Screen::Today(t)) = core.screen(&ScreenKey::today()) else {
         panic!("no Today")
     };
     let groups = t.groups.iter().flat_map(|g| &g.rows);
@@ -505,7 +505,7 @@ fn change(core: &mut Core, record: LocalRecord) -> Vec<Request> {
 fn the_task_in_the_card_stays_in_today_until_the_card_closes() {
     let mut core = loaded();
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Today,
+        key: ScreenKey::today(),
     }));
     assert_eq!(in_today(&core), ["a"]);
     core.update(ev(screens::Event::CardTask {
@@ -514,7 +514,7 @@ fn the_task_in_the_card_stays_in_today_until_the_card_closes() {
     // Moved to tomorrow while the card is open: still there, with its new title.
     change(&mut core, task_on("a", "Call Bo", "2026-12-16", 2));
     assert_eq!(in_today(&core), ["a"]);
-    let Some(Screen::Today(t)) = core.screen(&ScreenKey::Today) else {
+    let Some(Screen::Today(t)) = core.screen(&ScreenKey::today()) else {
         panic!("no Today")
     };
     let row = t
@@ -526,7 +526,7 @@ fn the_task_in_the_card_stays_in_today_until_the_card_closes() {
     assert_eq!(row.map(|r| r.title.as_str()), Some("Call Bo"));
     // The card closes: it leaves.
     let out = core.update(ev(screens::Event::CardTask { id: None }));
-    assert!(told(&out).contains(&ScreenKey::Today));
+    assert!(told(&out).contains(&ScreenKey::today()));
     assert!(in_today(&core).is_empty());
 
     // Completed while the card is open: not held.
@@ -595,29 +595,42 @@ fn a_note_made_a_task_in_its_card_stays_in_notes_until_the_card_closes() {
     assert_eq!(shown(&core).len(), 2);
 }
 
-/// The ids Upcoming shows, in its order, and the title of `id` there.
-fn in_upcoming(core: &Core, id: &str) -> (Vec<String>, Option<String>) {
-    let Some(Screen::Upcoming(u)) = core.screen(&ScreenKey::Upcoming) else {
+/// The ids Upcoming shows as `key`, in its order, and the title of `id` there.
+fn in_upcoming_as(core: &Core, key: &ScreenKey, id: &str) -> (Vec<String>, Option<String>) {
+    let Some(Screen::Upcoming(u)) = core.screen(key) else {
         panic!("no Upcoming")
     };
     let rows: Vec<_> = u
         .pinned
         .iter()
         .chain(u.groups.iter().flat_map(|g| &g.rows))
+        .chain(u.parts.iter().flat_map(|g| &g.rows))
         .collect();
     let title = rows.iter().find(|r| r.id == id).map(|r| r.title.clone());
     (rows.iter().map(|r| r.id.clone()).collect(), title)
 }
 
 /// A held task changed again once it no longer belongs (dZMelzwY): Upcoming, which works out
-/// only the changes that concern it, still shows it up to date, and lets it go when it's done.
+/// only the changes that concern it, still shows it up to date, and lets it go when it's done;
+/// grouped by date or, by View options, otherwise (4jaNp1Lu).
 #[test]
 fn a_held_task_changed_again_stays_up_to_date_in_upcoming_and_leaves_when_done() {
+    let by_priority = ScreenKey::Upcoming {
+        look: serde_json::from_value(
+            json!({ "view": { "group": "priority", "sort": "title", "dir": "asc" } }),
+        )
+        .unwrap(),
+    };
+    for key in [ScreenKey::upcoming(), by_priority] {
+        held_in_upcoming(&key);
+    }
+}
+
+fn held_in_upcoming(key: &ScreenKey) {
+    let in_upcoming = |core: &Core, id: &str| in_upcoming_as(core, key, id);
     let mut core = loaded();
     change(&mut core, task_on("a", "Call", "2026-12-17", 2));
-    core.update(ev(screens::Event::Show {
-        key: ScreenKey::Upcoming,
-    }));
+    core.update(ev(screens::Event::Show { key: key.clone() }));
     assert_eq!(in_upcoming(&core, "a").0, ["a"]);
     core.update(ev(screens::Event::CardTask {
         id: Some("a".into()),
@@ -648,7 +661,7 @@ fn a_held_task_changed_again_stays_up_to_date_in_upcoming_and_leaves_when_done()
 fn today_follows_changes_days_and_reloads() {
     let mut core = loaded();
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Today,
+        key: ScreenKey::today(),
     }));
     assert_eq!(in_today(&core), ["a"]);
 
@@ -675,13 +688,13 @@ fn today_follows_changes_days_and_reloads() {
     // The next day (the day after NOON, in Berlin), while Today isn't shown: shown again, it
     // picks for the day it is.
     core.update(ev(screens::Event::Hide {
-        key: ScreenKey::Today,
+        key: ScreenKey::today(),
     }));
     core.update(ev(screens::Event::Tick {
         now: NOON + 24 * HOUR,
     }));
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Today,
+        key: ScreenKey::today(),
     }));
     assert_eq!(in_today(&core), ["a"]);
 
@@ -749,14 +762,14 @@ fn a_start_shows_the_kept_screens_until_every_record_is_read() {
         panic!("{out:?}")
     };
     let out = core.update(ev(screens::Event::Show {
-        key: ScreenKey::Today,
+        key: ScreenKey::today(),
     }));
-    assert_eq!(told(&out), vec![ScreenKey::Today]);
+    assert_eq!(told(&out), vec![ScreenKey::today()]);
     assert!(matches!(
-        core.screen(&ScreenKey::Today),
+        core.screen(&ScreenKey::today()),
         Some(Screen::Today(_))
     ));
-    let today = core.screen(&ScreenKey::Today).cloned();
+    let today = core.screen(&ScreenKey::today()).cloned();
     // Read as kept: nothing is told again. Changed since: what it changed is.
     let out = core
         .resolve(
@@ -767,7 +780,7 @@ fn a_start_shows_the_kept_screens_until_every_record_is_read() {
         )
         .unwrap();
     assert!(told(&out).is_empty(), "{out:?}");
-    assert_eq!(core.screen(&ScreenKey::Today).cloned(), today);
+    assert_eq!(core.screen(&ScreenKey::today()).cloned(), today);
 
     let mut core = Core::new();
     let out = started_with(&mut core, NOON, Some(kept()));

@@ -23,7 +23,7 @@ pub(super) const KEY: &str = "keptScreens";
 /// The kept models' shape: raise it when a model's meaning changes in a way that still reads
 /// (a field with a default, a value that now means something else), so the last run's aren't
 /// shown.
-const SHAPE: u32 = 1;
+const SHAPE: u32 = 2;
 
 /// A model over this many bytes of JSON isn't kept.
 const MAX_BYTES: usize = 256 * 1024;

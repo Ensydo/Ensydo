@@ -4,6 +4,7 @@
 
 use ensydo_core::screens::Cx;
 use ensydo_core::screens::browse::ListIcon;
+use ensydo_core::screens::list::ListLook;
 use ensydo_core::screens::row::TaskRow;
 use ensydo_core::screens::today::{Today, build};
 use ensydo_core::screens::zone::Tz;
@@ -72,7 +73,7 @@ fn today_of(records: Vec<Record>) -> Today {
         week_start: 1,
         email: None,
     };
-    build(&view, &cx, &|_| None)
+    build(&view, &cx, &|_| None, &ListLook::default())
 }
 
 fn titles(rows: &[TaskRow]) -> Vec<&str> {
@@ -254,9 +255,13 @@ fn groups_follow_the_lists_order_and_sort_by_date_then_priority() {
     ));
     r.push(task("i1", "inbox", &json!({ "start": day(TODAY) })));
     let t = today_of(r);
-    let ids: Vec<&str> = t.groups.iter().map(|g| g.list_id.as_str()).collect();
+    let ids: Vec<&str> = t
+        .groups
+        .iter()
+        .map(|g| g.list.as_ref().unwrap().list_id.as_str())
+        .collect();
     assert_eq!(ids, ["inbox", "home", "work"]);
-    assert_eq!(t.groups[1].name, "home");
+    assert_eq!(t.groups[1].list.as_ref().unwrap().name, "home");
     assert_eq!(titles(&t.groups[1].rows), ["h_pri", "h_dead"]);
 }
 
@@ -285,10 +290,17 @@ fn a_lists_group_carries_its_icon_and_colour_for_its_heading() {
     r.push(task("a1", "agents", &json!({ "start": day(TODAY) })));
     r.push(task("i1", "inbox", &json!({ "start": day(TODAY) })));
     let t = today_of(r);
-    let agents = t.groups.iter().find(|g| g.list_id == "agents").unwrap();
+    let list = |id: &str| {
+        t.groups
+            .iter()
+            .filter_map(|g| g.list.as_ref())
+            .find(|l| l.list_id == id)
+            .unwrap()
+    };
+    let agents = list("agents");
     assert_eq!(agents.icon, ListIcon::Lucide { name: "bot".into() });
     assert_eq!(agents.color.as_deref(), Some("violet"));
-    let inbox = t.groups.iter().find(|g| g.list_id == "inbox").unwrap();
+    let inbox = list("inbox");
     assert_eq!(
         inbox.icon,
         ListIcon::Lucide {

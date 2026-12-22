@@ -1,11 +1,11 @@
-//! The views that collect tasks from every list: Anytime, Someday and a saved filter
+//! The views that collect tasks from every list: Anytime, Someday, Assigned and a saved filter
 //! (`apps/web` `model.svelte.ts` `smartTasks`, `viewDone`, `smartShown`, `smartGroups` and
 //! `doneMode`; the TS core's `tasks.ts` `anytimeTasks`, `somedayTasks`, `doneTasks`,
 //! `filters.ts` `filterTasks`; `arrange.ts` `arrange`). Laid out as View options say, as a list.
 
 use ensydo_kernel::filters::matches_filter;
 use ensydo_kernel::js::truthy;
-use ensydo_kernel::tasks::{Obj, in_someday, newest_done, tagged_within};
+use ensydo_kernel::tasks::{Obj, assigned_to, in_someday, newest_done, tagged_within};
 use std::collections::BTreeSet;
 
 use ensydo_kernel::view::{ListOut, ViewData};
@@ -29,6 +29,11 @@ pub enum ViewKind {
     Anytime,
     /// Someday: the tasks put off.
     Someday,
+    /// Assigned: the open tasks assigned to me (`assignedTasks`). The web also asks whether I'm
+    /// a member of the task's list (`isMember`): that only leaves out an assignee left on a task
+    /// moved out of a shared list before moves dropped them (tgNZbCa8), which the core doesn't
+    /// know lists' members to tell; Browse's Assigned count doesn't either.
+    Assigned,
     /// A saved filter.
     Filter {
         /// Its id.
@@ -43,7 +48,8 @@ pub enum ViewKind {
 }
 
 impl ViewKind {
-    /// `defaultConfig(view)`: by list in the dragged order; a filter ungrouped by date.
+    /// `defaultConfig(view)`: by list in the dragged order; Assigned by list and date; a filter
+    /// ungrouped by date.
     #[must_use]
     pub fn default_config(&self) -> ViewConfig {
         match self {
@@ -55,6 +61,17 @@ impl ViewKind {
                 lines: None,
                 notes: None,
                 cards: None,
+                overdue: None,
+            },
+            Self::Assigned => ViewConfig {
+                group: Grouping::List,
+                sort: Sorting::Due,
+                dir: Dir::Asc,
+                done: None,
+                lines: None,
+                notes: None,
+                cards: None,
+                overdue: None,
             },
             Self::Filter { .. } | Self::Tag { .. } => ViewConfig {
                 group: Grouping::None,
@@ -64,6 +81,7 @@ impl ViewKind {
                 lines: None,
                 notes: None,
                 cards: None,
+                overdue: None,
             },
         }
     }
@@ -131,6 +149,7 @@ pub(super) fn concerns(view: &ViewData, cx: &Cx, kind: &ViewKind, t: &Obj) -> bo
                         .is_none_or(|d| d <= today))
         }
         ViewKind::Someday => in_someday(t, today),
+        ViewKind::Assigned => cx.me.as_deref().is_some_and(|me| assigned_to(t, me)),
         ViewKind::Tag { tag } => tagged_within(t, tag),
         ViewKind::Filter { .. } => {
             // (No rules is no rules: every open task, as `rules_of` reads it.)
@@ -252,6 +271,7 @@ impl<'a> Pick<'a> {
                         .is_none_or(|d| d <= self.today)
             }
             ViewKind::Someday => in_someday(t, self.today),
+            ViewKind::Assigned => self.me.is_some_and(|me| assigned_to(t, me)),
             ViewKind::Tag { tag } => tagged_within(t, tag),
             ViewKind::Filter { .. } => self
                 .rules
@@ -266,6 +286,7 @@ impl<'a> Pick<'a> {
             && match self.kind {
                 ViewKind::Anytime => true,
                 ViewKind::Someday => in_someday(t, self.today),
+                ViewKind::Assigned => self.me.is_some_and(|me| assigned_to(t, me)),
                 ViewKind::Tag { tag } => tagged_within(t, tag),
                 ViewKind::Filter { .. } => self
                     .done_rules

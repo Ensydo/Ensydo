@@ -128,7 +128,7 @@ pub(super) fn wanted_people(
             _ => None,
         })
         .collect();
-    let today = shown.contains_key(&ScreenKey::Today);
+    let today = shown.keys().any(ScreenKey::is_today);
     if me.is_some() && (page || today || !details.is_empty()) {
         let all = view.habits.iter().chain(&view.archived_habits);
         out.extend(all.filter_map(|h| {

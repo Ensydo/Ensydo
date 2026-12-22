@@ -224,7 +224,12 @@ pub enum Event {
 )]
 pub enum ScreenKey {
     /// Today.
-    Today,
+    Today {
+        /// This device's View options and Completed chip for it (the web's
+        /// `ensydo:view-config` and `ensydo:view-done` for `today`), as a view's.
+        #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
+        look: list::ListLook,
+    },
     /// A list.
     List {
         /// Its id.
@@ -254,7 +259,11 @@ pub enum ScreenKey {
         id: String,
     },
     /// Upcoming.
-    Upcoming,
+    Upcoming {
+        /// This device's View options and Completed chip for it, as Today's.
+        #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
+        look: list::ListLook,
+    },
     /// Browse: the places to go (smart views, lists by area, saved filters).
     Browse,
     /// The phone bar's four places and its place picker ([`bar`]).
@@ -437,6 +446,30 @@ pub enum ScreenKey {
     },
 }
 
+impl ScreenKey {
+    /// Today as it shows until this device chooses View options for it.
+    #[must_use]
+    pub fn today() -> Self {
+        Self::Today {
+            look: list::ListLook::default(),
+        }
+    }
+
+    /// Upcoming as it shows until this device chooses View options for it.
+    #[must_use]
+    pub fn upcoming() -> Self {
+        Self::Upcoming {
+            look: list::ListLook::default(),
+        }
+    }
+
+    /// Whether it's Today, shown as any look.
+    #[must_use]
+    pub const fn is_today(&self) -> bool {
+        matches!(self, Self::Today { .. })
+    }
+}
+
 /// A screen that keeps what it picks from each list ([`views::ViewPicks`]).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Picker {
@@ -451,7 +484,7 @@ enum Picker {
 impl Picker {
     fn of(key: &ScreenKey) -> Option<Self> {
         match key {
-            ScreenKey::Upcoming => Some(Self::Upcoming),
+            ScreenKey::Upcoming { .. } => Some(Self::Upcoming),
             ScreenKey::View { view, .. } => Some(Self::View(view.clone())),
             ScreenKey::Calendar { month } => Some(Self::Calendar(month.clone())),
             ScreenKey::CalendarDays { from, count } => {
@@ -669,6 +702,8 @@ pub struct Screens {
     /// start and day they were picked for: Today doesn't walk every task on each change.
     today_picks: BTreeMap<String, (Vec<String>, Vec<String>)>,
     today_picked: Option<(u32, String)>,
+    /// Today's look as it was shown last: what Keep keeps when Today isn't shown.
+    today_look: list::ListLook,
     /// What each shown view ([`ScreenKey::View`]) and Upcoming take from each list, by the
     /// screen and the list, as [`Screens::today_picks`] for Today.
     view_picks: BTreeMap<(Picker, String), views::ViewPicks>,
@@ -714,7 +749,7 @@ impl Screens {
             routines::list_people(&data.members, cx.me.as_deref())
         };
         match key {
-            ScreenKey::Today => {
+            ScreenKey::Today { look } => {
                 // (Picked by `refresh_telling` beforehand; a list not picked is walked here, and
                 // every list when the picks are of another start or day: Today shown again.)
                 let current = self.today_picked.as_ref().is_some_and(|(generation, day)| {
@@ -733,7 +768,7 @@ impl Screens {
                     picks.open.extend(open.iter().cloned());
                     picks.done.extend(done.iter().cloned());
                 }
-                let mut t = today::build_from(v, cx, &people, &picks);
+                let mut t = today::build_from(v, cx, &people, &picks, look);
                 t.events = calendars::today(&self.calendars, v, cx);
                 Screen::Today(Box::new(t))
             }
@@ -882,10 +917,10 @@ impl Screens {
                 };
                 Screen::Task(Box::new(t))
             }),
-            ScreenKey::Upcoming => {
+            ScreenKey::Upcoming { look } => {
                 let picks = self.picks(&Picker::Upcoming, v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
-                let mut u = upcoming::build_from(&rows, v, cx, &picks);
+                let mut u = upcoming::build_from(&rows, v, cx, &picks, look);
                 u.events = calendars::upcoming(&self.calendars, v, cx);
                 Screen::Upcoming(Box::new(u))
             }
@@ -1003,7 +1038,7 @@ impl Screens {
                         .is_some_and(|l| lists.iter().any(|x| x == l))
                 })
             }
-            ScreenKey::Upcoming => any(&|t| upcoming::concerns(cx, t)),
+            ScreenKey::Upcoming { .. } => any(&|t| upcoming::concerns(cx, t)),
             // (The bar's places are Browse's: Assigned shows with a task assigned to me.)
             ScreenKey::Browse | ScreenKey::Bar { .. } => any(&|t| browse::concerns(cx, t)),
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
