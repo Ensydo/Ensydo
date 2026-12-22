@@ -9,14 +9,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_kernel::filters::{NOBODY, Pick, assignee_matches};
-use ensydo_kernel::js::{cmp_utf16, truthy};
-use ensydo_kernel::tags::{filter_tags, has_tag_within, matches_tag_filter, tag_key};
+use ensydo_kernel::js::cmp_utf16;
+use ensydo_kernel::tags::{has_tag_within, matches_tag_filter, tag_key};
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::list::text;
+use super::list_chips::Chips;
 use super::members::{Avatar, auto_tag_color, person_of};
 
 /// A chip's choice of one option: taken in, or left out (`AssigneePick`).
@@ -267,11 +268,19 @@ pub fn filters_of(
     filterable: &[&Obj],
     routines: usize,
 ) -> ListFilters {
-    // Types: open ones only, as the web counts `model.filterable`.
-    let open: Vec<&&Obj> = filterable
-        .iter()
-        .filter(|t| !truthy(t.get("completedAt")))
-        .collect();
+    // Types and Tags: open ones only, as the web counts `model.filterable`.
+    let chips = Chips::of(filterable.iter().copied());
+    options_of(view, me, filter, &chips, routines)
+}
+
+/// [`filters_of`] with the tasks counted.
+pub(super) fn options_of(
+    view: &ViewData,
+    me: Option<&str>,
+    filter: &ListFilter,
+    chips: &Chips,
+    routines: usize,
+) -> ListFilters {
     let kinds: Vec<KindOption> = KINDS
         .iter()
         .map(|k| KindOption {
@@ -279,9 +288,7 @@ pub fn filters_of(
             count: count(if *k == "habit" {
                 routines
             } else {
-                open.iter()
-                    .filter(|t| text(t, "kind").as_deref().unwrap_or("task") == *k)
-                    .count()
+                chips.kind(k)
             }),
             hidden: filter.hidden_kinds.contains(*k),
         })
@@ -312,16 +319,8 @@ pub fn filters_of(
     };
 
     // Assigned to: who the tasks are assigned to, and the chosen ones.
-    let mut found: BTreeSet<String> = BTreeSet::new();
-    let mut nobody = false;
-    for t in filterable {
-        match text(t, "assignee").filter(|a| !a.is_empty()) {
-            Some(a) => {
-                found.insert(a);
-            }
-            None => nobody = true,
-        }
-    }
+    let mut found: BTreeSet<String> = chips.assignees().cloned().collect();
+    let mut nobody = chips.nobody();
     for id in filter.assignees.keys() {
         if id == NOBODY {
             nobody = true;
@@ -365,29 +364,23 @@ pub fn filters_of(
     let assignees_chip = chip_pick(assignees.iter().map(|a| a.pick.is_some()));
 
     // Tags: every tag of the open tasks (and those inside), then the chosen ones without tasks.
-    let task_tags: Vec<Vec<String>> = open.iter().map(|t| tags_of(t)).collect();
-    let collate = |a: &str, b: &str| cmp_utf16(&a.to_lowercase(), &b.to_lowercase());
-    let mut tags: Vec<TagOption> = filter_tags(&task_tags, &collate)
-        .into_iter()
-        .map(|(tag, n)| {
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "a count of tasks"
-            )]
-            let count = n as u32;
+    let mut tags: Vec<(String, TagOption)> = chips
+        .tags()
+        .map(|(key, tag, n)| {
             // A chosen tag is matched by its key (`tagPick`) and offered as it was chosen, so
             // the shell's next choice replaces it.
-            let key = tag_key(&tag);
             let chosen = filter.tags.iter().find(|(k, _)| tag_key(k) == key);
-            TagOption {
-                color: auto_tag_color(&key).to_owned(),
+            let option = TagOption {
+                color: auto_tag_color(key).to_owned(),
                 pick: chosen.map(|(_, p)| *p),
-                tag: chosen.map_or(tag, |(k, _)| k.clone()),
-                count,
-            }
+                tag: chosen.map_or(tag, |(k, _)| k.as_str()).to_owned(),
+                count: count(n),
+            };
+            (tag.to_lowercase(), option)
         })
         .collect();
+    tags.sort_by(|(a, _), (b, _)| cmp_utf16(a, b));
+    let mut tags: Vec<TagOption> = tags.into_iter().map(|(_, o)| o).collect();
     for (tag, pick) in &filter.tags {
         if !tags.iter().any(|o| tag_key(&o.tag) == tag_key(tag)) {
             tags.push(TagOption {

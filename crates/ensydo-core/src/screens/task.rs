@@ -2,6 +2,7 @@
 
 use ensydo_kernel::dates::{add_days, days_from_civil};
 use ensydo_kernel::js::truthy;
+use ensydo_kernel::links::LinkIndex;
 use ensydo_kernel::reminders::reminder_at;
 use ensydo_kernel::repeat::{Rule, anchored, next_due, next_occurrence};
 use ensydo_kernel::tasks::Obj;
@@ -636,9 +637,14 @@ fn reminder_choices(t: &Obj, key: &str, due: Option<&Value>, cx: &Cx) -> Reminde
 }
 
 /// The tasks the `title`'s and the `body`'s links point to, which the view has
-/// (`task-links.svelte.ts` `find`).
+/// (`task-links.svelte.ts` `find`), found in `index`: a new one reads every task.
 #[cfg(feature = "markdown")]
-fn linked_tasks(view: &ViewData, title: &str, body: &str) -> Vec<LinkedTask> {
+fn linked_tasks(
+    view: &ViewData,
+    index: &mut LinkIndex,
+    title: &str,
+    body: &str,
+) -> Vec<LinkedTask> {
     let mut codes = crate::markdown::title_task_codes(title);
     for code in crate::markdown::task_codes(body) {
         if !codes.contains(&code) {
@@ -648,7 +654,6 @@ fn linked_tasks(view: &ViewData, title: &str, body: &str) -> Vec<LinkedTask> {
     if codes.is_empty() {
         return Vec::new();
     }
-    let mut index = ensydo_kernel::links::LinkIndex::new();
     codes
         .into_iter()
         .filter_map(|code| {
@@ -675,7 +680,12 @@ pub(super) fn linked_task(view: &ViewData, code: &str, id: &str) -> Option<Linke
 
 /// (Only the native notes editor draws chips: the Markdown is read with its feature.)
 #[cfg(not(feature = "markdown"))]
-fn linked_tasks(_view: &ViewData, _title: &str, _body: &str) -> Vec<LinkedTask> {
+fn linked_tasks(
+    _view: &ViewData,
+    _index: &mut LinkIndex,
+    _title: &str,
+    _body: &str,
+) -> Vec<LinkedTask> {
     Vec::new()
 }
 
@@ -1003,13 +1013,29 @@ fn days_between(a: &str, b: &str) -> i64 {
 /// Without a start the repeat's next dates count from today (`nextLine`'s default).
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx, id: &str) -> Option<TaskCard> {
-    view.tasks.get(id).map(|t| card_of(view, cx, id, t))
+    build_with(view, cx, id, &mut LinkIndex::new())
+}
+
+/// [`build`], the tasks it links to found in `index` (the screens' own, kept up to date: a new one
+/// reads every task for each change to an open task with a link in it, zQK6zDIE).
+pub(super) fn build_with(
+    view: &ViewData,
+    cx: &Cx,
+    id: &str,
+    index: &mut LinkIndex,
+) -> Option<TaskCard> {
+    let t = view.tasks.get(id)?;
+    Some(card_with(view, cx, id, t, index))
 }
 
 /// The card of task `t` (as the view has it), under id `id`: [`build`]'s, and a new task's card
 /// before it's added ([`super::draft_card`]), whose `id` is in no view.
 #[must_use]
 pub fn card_of(view: &ViewData, cx: &Cx, id: &str, t: &Obj) -> TaskCard {
+    card_with(view, cx, id, t, &mut LinkIndex::new())
+}
+
+fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex) -> TaskCard {
     let row = |t: &Obj| task_row(view, t, &cx.today, cx.me.as_deref());
     let repeat = t.get("repeat").filter(|v| truthy(Some(v))).cloned();
     let start_date = t
@@ -1115,7 +1141,7 @@ pub fn card_of(view: &ViewData, cx: &Cx, id: &str, t: &Obj) -> TaskCard {
         section,
         sections,
         row: row(t),
-        linked: linked_tasks(view, &text(t, "title").unwrap_or_default(), &body),
+        linked: linked_tasks(view, index, &text(t, "title").unwrap_or_default(), &body),
         body,
         checklist: check_items(t, false),
         checklist_done: check_items(t, true),

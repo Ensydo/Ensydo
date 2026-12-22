@@ -1656,7 +1656,7 @@ jobs:
         run: cargo test --locked --release -p ensydo-kernel --test view_scale
       - name: The native screens' scale check
         working-directory: crates
-        run: cargo test --locked --release -p ensydo-core --features screens --test screens_scale
+        run: cargo test --locked --release -p ensydo-core --features screens,markdown --test screens_scale
 
   # The Android emulator's layer checks (dev/android-smoke.sh: card-frames and keyboard-card in
   # Brave on the emulator). GitHub's Linux runners have /dev/kvm;
