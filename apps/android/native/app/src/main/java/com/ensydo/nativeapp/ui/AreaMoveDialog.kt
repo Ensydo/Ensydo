@@ -9,6 +9,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -19,7 +23,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.BrowseModel
+import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.core.ShareAsk
+import com.ensydo.nativeapp.screens.share.ListShareHost
 
 /**
  * A list's move into or out of an area ([area] null: no area; [to] its index among the lists shown
@@ -93,6 +99,61 @@ fun AreaMoveDialog(move: AreaMove, onAnswer: (go: Boolean, stop: Boolean) -> Uni
                     TextButton(onClick = { onAnswer(true, true) }, modifier = Modifier.testTag("area-move-stop")) {
                         Text(stringResource(R.string.area_unshare_confirm), color = c.destructive)
                     }
+                }
+            }
+        },
+    )
+}
+
+/**
+ * A Stop sharing that failed: list [list] (named [name]) moved, but its people still have it;
+ * [stillIn]: some are still in a list inside it (the core's `still_in_lists`), else the server
+ * wasn't reached.
+ */
+@Immutable
+data class UnshareFailed(val list: String, val name: String, val stillIn: Boolean = false)
+
+/**
+ * Says a Stop sharing failed ([failed]) and offers the list's Share sheet, where its people can be
+ * removed one by one; [onGone] once it's closed or the sheet opens. The sheet stays until closed.
+ */
+// @feature:areas.share-confirm
+@Composable
+fun UnshareFailedHost(failed: UnshareFailed?, screens: ScreenSource, server: String?, onGone: () -> Unit) {
+    var sharing by remember { mutableStateOf<UnshareFailed?>(null) }
+    failed?.let { f ->
+        UnshareFailedDialog(f, onShare = {
+            sharing = f
+            onGone()
+        }, onDismiss = onGone)
+    }
+    ListShareHost(sharing?.list, sharing?.name.orEmpty(), screens, server) { sharing = null }
+}
+
+/** The note itself: what happened, OK, and Share… to remove them there. */
+@OptIn(ExperimentalComposeUiApi::class, ExperimentalLayoutApi::class)
+@Composable
+fun UnshareFailedDialog(failed: UnshareFailed, onShare: () -> Unit, onDismiss: () -> Unit) {
+    val c = LocalColors.current
+    val list = failed.name.ifEmpty { stringResource(R.string.untitled) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
+        modifier = Modifier.padding(horizontal = 24.dp).semantics { testTagsAsResourceId = true }.testTag("unshare-failed-dialog"),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        shape = RoundedCornerShape(EnsydoTokens.radius.card),
+        containerColor = c.popover,
+        titleContentColor = c.foreground,
+        textContentColor = c.mutedForeground,
+        title = { Text(stringResource(R.string.area_unshare_failed_title, list)) },
+        text = { Text(stringResource(if (failed.stillIn) R.string.area_unshare_failed_still_in else R.string.area_unshare_failed_body)) },
+        confirmButton = {
+            FlowRow(horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss, modifier = Modifier.testTag("unshare-failed-ok")) {
+                    Text(stringResource(R.string.area_unshare_failed_close), color = c.foreground)
+                }
+                TextButton(onClick = onShare, modifier = Modifier.testTag("unshare-failed-share")) {
+                    Text(stringResource(R.string.share_list), color = c.primary)
                 }
             }
         },

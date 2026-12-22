@@ -85,6 +85,13 @@ sealed interface SyncNote {
     /** A list's Export failed (the core's `export` on a Done with an error): no file. */
     data object ExportFailed : SyncNote
 
+    /**
+     * A move's Stop sharing of list [list] failed (the core's `unshare` on a Done with an error):
+     * it moved but its people stay; [error] the core's code (`still_in_lists`, `unreachable`, …).
+     */
+    @Immutable
+    data class UnshareFailed(val list: String, val error: String) : SyncNote
+
     /** Another call (`open`, `reminder`, …) ended without an error; an Undo's names its number ([undid]). */
     @Immutable
     data class Ended(val call: String, val undid: Long? = null) : SyncNote
@@ -700,6 +707,8 @@ class Driver(
                 when {
                     // A routine's write that failed: its screen says so (the web's `change_not_saved`).
                     error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
+                    error != null && call == "lists" && op.getJSONObject("call").optString("unshare").isNotEmpty() ->
+                        SyncNote.UnshareFailed(op.getJSONObject("call").getString("unshare"), error)
                     error != null -> SyncNote.Failed(call, error, undid)
                     call == "add" -> op.getJSONObject("call").let { c -> if (c.isNull("id")) SyncNote.WriteDone else SyncNote.Added(c.getString("id")) }
                     call == "write" -> SyncNote.WriteDone
@@ -757,6 +766,9 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
             // An Export's every end names it: one that failed says so.
             error != null && call == "lists" && op.getJSONObject("call").optString("export").isNotEmpty() -> SyncNote.ExportFailed
+            // A Stop sharing that failed: the list moved, its people stay.
+            error != null && call == "lists" && op.getJSONObject("call").optString("unshare").isNotEmpty() ->
+                SyncNote.UnshareFailed(op.getJSONObject("call").getString("unshare"), error)
             error != null -> SyncNote.Failed(call, error, undid)
             call == "add" -> op.getJSONObject("call").let { c -> if (c.isNull("id")) SyncNote.WriteDone else SyncNote.Added(c.getString("id")) }
             call == "write" -> SyncNote.WriteDone

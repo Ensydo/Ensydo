@@ -888,6 +888,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:lists.export
         // @feature:areas.share-confirm
         vm.areaMove.collectAsState().value?.let { AreaMoveDialog(it) { go, stop -> vm.answerAreaMove(go, stop) } }
+        UnshareFailedHost(vm.unshareFailed.collectAsState().value, vm.screens, state.session?.server, vm::unshareFailedSeen)
         val exportAsk by vm.exportAsk.collectAsState()
         ExportSaver(exportAsk, onAsked = vm::exportAsked, onPicked = vm::saveExport)
         // @feature:account.forgot-password
