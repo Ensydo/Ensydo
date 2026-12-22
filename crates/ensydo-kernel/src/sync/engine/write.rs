@@ -16,6 +16,7 @@ use crate::history::{
 use crate::hlc::Hlc;
 use crate::js::stringify;
 use crate::merge::{Obj, max_t, normalize, payloads_equal};
+use crate::schema::is_personal_only;
 use crate::sync::gate::{self, Gate, Lock};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
@@ -25,34 +26,6 @@ use crate::sync::trash_mark::trash_flipped;
 /// `newDeviceId` (`ids.rs`), from the shell's random bytes.
 fn new_device_id(shell: &impl Shell) -> String {
     crate::ids::new_device_id(&mut ShellRandom(shell))
-}
-
-/// `PERSONAL_ONLY` / `isPersonalOnly`: types that belong in the personal space only.
-fn is_personal_only(kind: &str) -> bool {
-    matches!(
-        kind,
-        "key"
-            | "settings"
-            | "contact"
-            | "agent"
-            | "placement"
-            | "owner"
-            | "invited"
-            | "expected"
-            | "viewLink"
-            | "read"
-            | "follow"
-            | "seen"
-            | "looked"
-            | "reminderSeen"
-            | "device"
-            | "notify"
-            | "habitPrefs"
-            | "habitCategory"
-            | "calendar"
-            | "filter"
-            | "template"
-    )
 }
 
 fn kind_of(p: &Obj) -> &str {
