@@ -110,7 +110,7 @@ fn decode_entities(s: &str) -> String {
                 "gt" => Some('>'),
                 "quot" => Some('"'),
                 "apos" => Some('\''),
-                "nbsp" => Some('\u{a0}'),
+                "nbsp" => Some(' '),
                 _ => None,
             }
         } else {
@@ -339,16 +339,17 @@ fn href_of(attrs: &str) -> Option<String> {
             continue;
         };
         let rest = rest.trim_start();
-        let value = if let Some(q) = rest.strip_prefix('"') {
-            q.find('"').map(|e| cut(q, 0, e))
-        } else if let Some(q) = rest.strip_prefix('\'') {
-            q.find('\'').map(|e| cut(q, 0, e))
-        } else {
+        // `"…"`, `'…'`, or else the run up to a space (an unclosed quote is in it, as in JS).
+        let quoted = ['"', '\''].into_iter().find_map(|q| {
+            let inner = rest.strip_prefix(q)?;
+            inner.find(q).map(|e| cut(inner, 0, e))
+        });
+        let value = quoted.or_else(|| {
             let n = rest
                 .find(|c: char| c.is_whitespace() || c == '>')
                 .unwrap_or(rest.len());
             (n > 0).then(|| cut(rest, 0, n))
-        };
+        });
         if let Some(v) = value {
             return Some(decode_entities(v));
         }
@@ -840,9 +841,9 @@ fn encode_component(s: &str) -> String {
 pub fn location_href(location: Option<&str>, geo: Option<(f64, f64)>) -> Option<String> {
     let text = location.map(str::trim).filter(|t| !t.is_empty());
     if let Some(t) = text
-        && (strip_prefix_ci(t, "http://").is_some()
-            || strip_prefix_ci(t, "https://").is_some()
-            || strip_prefix_ci(t, "www.").is_some())
+        && ["http://", "https://", "www."]
+            .into_iter()
+            .any(|p| strip_prefix_ci(t, p).is_some_and(|rest| !rest.is_empty()))
         && !t.contains(char::is_whitespace)
     {
         return event_href(t);
@@ -1052,6 +1053,39 @@ mod tests {
             Some("https://www.openstreetmap.org/search?query=Main%20St%201")
         );
         assert_eq!(location_href(None, None), None);
+    }
+
+    #[test]
+    fn a_bare_scheme_as_location_is_a_map_search() {
+        assert_eq!(
+            location_href(Some("https://"), None).as_deref(),
+            Some("https://www.openstreetmap.org/search?query=https%3A%2F%2F")
+        );
+        assert_eq!(
+            location_href(Some("www."), None).as_deref(),
+            Some("https://www.openstreetmap.org/search?query=www.")
+        );
+    }
+
+    #[test]
+    fn nbsp_is_a_plain_space() {
+        assert_eq!(description_text(Some("<b>a&nbsp;b</b>"), None), "a b");
+    }
+
+    #[test]
+    fn an_unclosed_href_quote_takes_the_run_not_a_later_href() {
+        // JS: `"([^"]*)"` fails, `([^\s>]+)` takes `"oops` (no link); never the later href.
+        assert_eq!(
+            description_parts(
+                Some("<p>x <a href=\"oops href='https://evil.example/'>click</a></p>"),
+                None
+            ),
+            Some(vec![t("x click")])
+        );
+        assert_eq!(
+            description_parts(Some("<a href='https://a.example/x>go</a>"), None),
+            Some(vec![t("go")])
+        );
     }
 
     /// Text that once took seconds a run (an address tried again at every word boundary).
