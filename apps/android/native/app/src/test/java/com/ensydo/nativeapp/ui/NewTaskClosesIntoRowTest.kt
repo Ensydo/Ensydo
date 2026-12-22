@@ -6,10 +6,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.notes.FakeNotesCore
+import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.AddEnds
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
 
 /**
  * A new task's card, confirmed with ✓, closes into the task's row in its list, as an open task's
@@ -23,7 +25,7 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
     private val ends = AddEnds()
 
     /** [late]: an earlier add, still running, ends just before this one (its row on screen too). */
-    private fun show(row: Rect?, late: Boolean = false) = rule.setContent {
+    private fun show(row: Rect?, late: Boolean = false, core: NotesCore = FakeNotesCore()) = rule.setContent {
         EnsydoTheme {
             TaskCardOverlay(
                 req = CardRequest(null, CardOrigin.Plus(Offset(360f, 800f))),
@@ -40,7 +42,7 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
                 },
                 awaitAdded = { ends.next() },
                 onRename = { _, _ -> },
-                notesCore = FakeNotesCore(),
+                notesCore = core,
                 onDone = { done += it },
                 onCheckOff = {},
                 onUncheck = {},
@@ -69,6 +71,35 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
         show(Rect(0f, 300f, 400f, 344f))
         addIt()
         assertEquals(listOf("Buy milk"), saved)
+        assertEquals(listOf<String?>("n1"), done)
+    }
+
+    // The add waits for the notes, however long they take: the wait for its row starts after it.
+    // @feature:tasks.add
+    @Test
+    fun slowNotesDoNotSendItBackIntoThePlus() {
+        val ready = CountDownLatch(1)
+        val fake = FakeNotesCore()
+        show(
+            Rect(0f, 300f, 400f, 344f),
+            core = object : NotesCore by fake {
+                override fun open(markdown: String): String {
+                    ready.await()
+                    return fake.open(markdown)
+                }
+            },
+        )
+        rule.waitForIdle()
+        rule.onNodeWithTag("new-task-input").performTextInput("Buy milk")
+        rule.onNodeWithTag("new-task-save").performClick()
+        repeat(10) {
+            rule.mainClock.advanceTimeBy(100)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        }
+        assertEquals(emptyList<String>(), saved)
+        ready.countDown()
+        await { saved.isNotEmpty() }
+        await { rule.mainClock.advanceTimeBy(100); done.isNotEmpty() }
         assertEquals(listOf<String?>("n1"), done)
     }
 
