@@ -31,7 +31,7 @@ class SyncNoteTest {
     fun aFailedStopSharingIsKnownAsItsList() {
         val json = """{"op":"done","call":{"call":"lists","unshare":"l1","ids":["l1"]},"error":"still_in_lists"}"""
         assertEquals(SyncNote.UnshareFailed("l1", "still_in_lists"), read(json))
-        assertEquals(SyncNote.UnshareFailed("l1", "still_in_lists"), Driver.syncNote(JSONObject(json)))
+        assertEquals(SyncNote.UnshareFailed("l1", "still_in_lists"), syncNote(JSONObject(json)))
         // One that went through is any lists call's end.
         assertEquals(SyncNote.Ended("lists"), read("""{"op":"done","call":{"call":"lists","unshare":"l1","ids":["l1"]},"error":null}"""))
     }
@@ -63,5 +63,13 @@ class SyncNoteTest {
     fun anAddCarriesTheNewTasksId() {
         assertEquals(SyncNote.Added("n1"), read("""{"op":"done","call":{"call":"add","id":"n1"},"error":null}"""))
         assertEquals(SyncNote.WriteDone, read("""{"op":"done","call":{"call":"add","id":null},"error":null}"""))
+    }
+
+    // One parser for what the app runs and what's tested: a status's limit code and a routine category's end read here too.
+    @Test
+    fun aStatusCarriesItsCodeAndARoutineCategoryGoesToTheRoutines() {
+        assertEquals(SyncNote.Status("idle", null, "storage_full"), read("""{"op":"status","status":"idle","code":"storage_full"}"""))
+        val c = read("""{"op":"done","call":{"call":"routineCategory","ids":[]},"error":null}""")
+        assertEquals(true, c is SyncNote.Checkin)
     }
 }
