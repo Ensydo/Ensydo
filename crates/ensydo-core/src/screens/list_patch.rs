@@ -21,11 +21,13 @@ use serde_json::Value;
 
 use super::arrange::{Grouping, Sorting};
 use super::list::{DoneMode, ListPart, ListRow, ListScreen};
+use super::list_chips::Chips;
 use super::row::{Row, Rows};
+use super::state::Change;
 
 /// What patching a list's model needs besides the model: worked out with each layout
 /// ([`tally`]) and kept up to date by each patch.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Tally {
     /// Top-level tasks (not notes) completed, for the progress.
     finished: usize,
@@ -34,6 +36,32 @@ pub(super) struct Tally {
     /// Every open and completed task has an order, and every completed one its time: the
     /// layout's comparisons are a total order.
     ordered: bool,
+    /// What the filter chips count of its open tasks.
+    pub(super) chips: Chips,
+}
+
+impl Tally {
+    /// The chips' counts of list `id`, its tasks changed as `read` says.
+    pub(super) fn count(&mut self, read: &[Change], view: &ViewData, id: &str) {
+        let open = |t: &&Obj| str_of(t, "listId") == Some(id) && bucket(t) == Some(false);
+        let told = read.iter().all(|c| {
+            let was = c.was.as_ref().filter(open);
+            self.chips.change(was, c.now.as_ref().filter(open))
+        });
+        if !told {
+            self.chips = chips(view, id);
+        }
+    }
+}
+
+/// List `id`'s open tasks, counted for the filter chips.
+fn chips(view: &ViewData, id: &str) -> Chips {
+    let open = view.all_lists.get(id).map(|l| l.open.as_slice());
+    Chips::of(
+        open.unwrap_or_default()
+            .iter()
+            .filter_map(|t| view.tasks.get(t)),
+    )
 }
 
 fn str_of<'a>(t: &'a Obj, key: &str) -> Option<&'a str> {
@@ -57,6 +85,7 @@ pub(super) fn tally(view: &ViewData, id: &str) -> Option<Tally> {
         finished: 0,
         total: 0,
         ordered: true,
+        chips: chips(view, id),
     };
     for (done, ids) in [(false, &list.open), (true, &list.done)] {
         for t in ids.iter().filter_map(|t| view.tasks.get(t)) {

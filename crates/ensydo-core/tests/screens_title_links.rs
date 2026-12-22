@@ -236,3 +236,34 @@ fn a_change_to_a_linked_task_tells_the_screen_whose_chips_name_it() {
         json!("Book the ferry")
     );
 }
+
+/// The card finds the task a link is to in the index the screens keep (zQK6zDIE), which follows a
+/// task that comes and goes while the card is open.
+#[test]
+fn an_open_cards_links_follow_a_task_that_comes_and_goes() {
+    let card = ScreenKey::Task { id: "taskA".into() };
+    let mut core = loaded_with(std::slice::from_ref(&card));
+    let mut change = |id: &str, to: Option<LocalRecord>| -> Vec<String> {
+        let ids = vec![id.to_owned()];
+        let (asked, _) = asked(&core.update(Event::Screens(screens::Event::Changed { ids })));
+        core.resolve(asked, Answer::Many { records: vec![to] })
+            .unwrap();
+        read(&core, &card)["linked"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|l| l["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let task = |id: &str, title: &str| {
+        let fields = json!({ "kind": "task", "order": "b4", "title": title });
+        Some(record(id, "list0", "item", &fields, 2))
+    };
+    // A link to a task that isn't there yet.
+    let links = task("taskA", "See https://app.ensydo.com/t/Br4ndN3w");
+    assert!(change("taskA", links).is_empty());
+    let new = task("taskBr4ndN3w", "New");
+    assert_eq!(change("taskBr4ndN3w", new.clone()), ["taskBr4ndN3w"]);
+    assert!(change("taskBr4ndN3w", None).is_empty());
+    assert_eq!(change("taskBr4ndN3w", new), ["taskBr4ndN3w"]);
+}
