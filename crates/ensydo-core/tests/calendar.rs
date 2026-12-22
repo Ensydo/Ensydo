@@ -871,3 +871,96 @@ fn the_json_shapes_settings_sends() {
 fn wrote_nothing(notes: &[SyncOp]) -> bool {
     notes.is_empty() || wrote(notes).is_empty()
 }
+
+// @feature:calendar.events
+#[test]
+fn an_event_becomes_a_task_at_the_end_of_the_inbox() {
+    let feed = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a\r\nSUMMARY:Standup\r\nLOCATION:Room 4\r\nDESCRIPTION:<p>See <a href=\"https://docs.example/plan\">the plan</a></p>\r\nDTSTART:20261216T090000Z\r\nDTEND:20261216T091500Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b\r\nDTSTART;VALUE=DATE:20261218\r\nDTEND;VALUE=DATE:20261219\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+    let records = [
+        record(
+            "cal",
+            "u1",
+            "calendar",
+            &json!({ "name": "Home", "color": "green", "order": "a0", "hidden": false, "inToday": true,
+                     "source": { "kind": "ics", "url": "https://cal.example/home.ics" },
+                     "notify": "off", "viaServer": true, "deletedAt": null }),
+        ),
+        record(
+            "u1",
+            "u1",
+            "list",
+            &json!({ "name": "Inbox", "inbox": true, "order": "a0" }),
+        ),
+        record(
+            "old",
+            "u1",
+            "item",
+            &json!({ "title": "Old", "list": "u1", "order": "a5", "body": "", "deletedAt": null }),
+        ),
+    ];
+    let start =
+        json!({ "zone": "Europe/Berlin", "language": { "language": "en", "dayFirst": true } });
+    let mut w = World::new("u1", NOON, &records, &json!(10), Some(&start));
+    w.feeds
+        .insert("https://cal.example/home.ics".into(), fetched(feed));
+    w.screens(ScreensEvent::RefreshCalendars {
+        id: Some("cal".into()),
+    });
+    let make = |key: &str| CalendarEvent::MakeTask {
+        now: NOON,
+        key: key.into(),
+        untitled: "Untitled".into(),
+    };
+    // At its time in Berlin, its 15 minutes, its place and what it says with its link.
+    let notes = w.calendar(make("cal/a"));
+    let ids = wrote(&notes);
+    let [id] = &ids[..] else { panic!("{ids:?}") };
+    // Its toast says so, with an Undo.
+    let Some(SyncOp::Done {
+        call: Call::Batch {
+            undo: Some(undo), ..
+        },
+        ..
+    }) = notes.first()
+    else {
+        panic!("no Undo: {notes:?}")
+    };
+    assert_eq!(
+        serde_json::to_value(&undo.toast).unwrap(),
+        json!({ "kind": "taskMade" })
+    );
+    let undo = undo.undo;
+    let f = w.fields(id);
+    assert_eq!(f["title"], "Standup");
+    assert_eq!(w.records[id].space_id, "u1");
+    assert_eq!(f["start"], json!({ "date": "2026-12-16", "time": "10:00" }));
+    assert_eq!(f["duration"], 15);
+    assert_eq!(
+        f["body"],
+        "Room 4\n\nSee [the plan](https://docs.example/plan)"
+    );
+    assert!(f["order"].as_str().unwrap() > "a5", "{f}");
+    // All day: its day, no time or length; untitled in the shell's word.
+    let ids = wrote(&w.calendar(make("cal/b")));
+    let f = w.fields(&ids[0]);
+    assert_eq!(
+        (&f["title"], &f["start"], &f["duration"]),
+        (
+            &json!("Untitled"),
+            &json!({ "date": "2026-12-18", "time": null }),
+            &Value::Null
+        )
+    );
+    // An event that isn't there writes nothing.
+    assert!(w.calendar(make("cal/zzz")).is_empty());
+    // The Undo takes the first one out again.
+    w.notes.clear();
+    w.event(Event::Batch(
+        serde_json::from_value(
+            json!({ "feature": "batch", "event": "undo", "now": NOON, "undo": undo }),
+        )
+        .unwrap(),
+    ));
+    w.settle();
+    assert!(!w.records.contains_key(id.as_str()), "still there");
+}

@@ -242,7 +242,9 @@ impl Core {
             #[cfg(feature = "screens")]
             Event::When(e) => when::update(&self.screens, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
-            Event::Calendar(e) => calendar::update(&mut self.sync, e, &mut fx),
+            Event::Calendar(e) => {
+                calendar::update(&self.batches, &self.screens, &mut self.sync, e, &mut fx);
+            }
             #[cfg(feature = "screens")]
             Event::Checklist(e) => checklist::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]

@@ -16,7 +16,7 @@ use ensydo_kernel::event_reminders::event_notify_of;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::repo::calendars::create_calendar;
-use ensydo_kernel::repo::items::{item_changes, update_item};
+use ensydo_kernel::repo::items::{create_item, item_changes, update_item};
 use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
 };
@@ -27,8 +27,10 @@ use serde_json::{Value, json};
 
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
+use crate::features::batch::{Batches, Toast, UndoKeeper};
 use crate::features::sync::{self, Call, Engine};
 use crate::features::when::as_viewed;
+use crate::screens::Screens;
 use crate::screens::calendar_layers::{Changes, calendars_after, hidden_after};
 use crate::screens::calendar_page::SNAP;
 use crate::screens::calendars::CalendarWrite;
@@ -99,6 +101,18 @@ pub enum Event {
         now: i64,
         /// The calendar.
         id: String,
+    },
+    /// Make a task of event `key` (its details' button, the web's `Calendars.makeTask`): a task
+    /// at the end of the Inbox with its title, day and time, length, and where, the call or its
+    /// link and what it says in its notes ([`crate::screens::calendar_event::task_of`]). Ends in
+    /// [`SyncOp::Done`] for [`Call::Batch`] with the new task's id.
+    MakeTask {
+        /// The time (ms).
+        now: i64,
+        /// The event, as the calendar page and the event screen name it.
+        key: String,
+        /// The shell's word for a task without a title.
+        untitled: String,
     },
 }
 
@@ -207,6 +221,7 @@ pub fn changes(task: &Obj, event: &Event) -> Option<Obj> {
             json!({ "duration": duration })
         }
         Event::Layers { .. }
+        | Event::MakeTask { .. }
         | Event::Update { .. }
         | Event::Remove { .. }
         | Event::Restore { .. } => return None,
@@ -218,9 +233,25 @@ pub fn changes(task: &Obj, event: &Event) -> Option<Obj> {
 }
 
 /// Handles an [`Event`]: starts the write on the engine.
-pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
+pub fn update(
+    batches: &Batches,
+    screens: &Screens,
+    host: &mut sync::Host,
+    event: Event,
+    fx: &mut Effects<'_>,
+) {
     match event {
         Event::Layers { now, changes } => return layers(host, now, changes, fx),
+        Event::MakeTask {
+            now,
+            ref key,
+            ref untitled,
+        } => {
+            if let Some((list, values)) = screens.event_task(now, key, untitled) {
+                make_task(host, now, list, values, batches.keeper(), fx);
+            }
+            return;
+        }
         Event::Update { now, id, changes } => {
             return write(
                 host,
@@ -298,6 +329,45 @@ async fn run(engine: &Rc<Engine>, id: &str, event: &Event) -> Result<bool, Strin
         .await
         .map_err(|e| e.to_string())?;
     Ok(true)
+}
+
+/// Writes [`Event::MakeTask`]'s task: `createItem` in the Inbox, with its toast and Undo.
+fn make_task(
+    host: &mut sync::Host,
+    now: i64,
+    list: String,
+    values: Obj,
+    keeper: UndoKeeper,
+    fx: &mut Effects<'_>,
+) {
+    host.run_task(now, fx, move |engine| async move {
+        let done = match engine {
+            Some(engine) => create_item(engine.as_ref(), &list, &values, None)
+                .await
+                .map_err(|e| e.to_string()),
+            None => Err("the engine isn't open".to_owned()),
+        };
+        let (ids, undo, error) = match done {
+            Ok(id) => {
+                let undo = keeper.created(vec![id.clone()], Toast::TaskMade);
+                (vec![id], Some(undo), None)
+            }
+            Err(e) => (Vec::new(), None, Some(e)),
+        };
+        let pushes = !ids.is_empty();
+        let mut out = vec![Effect::Sync(SyncOp::Done {
+            call: Call::Batch {
+                ids,
+                undo,
+                undid: None,
+            },
+            error,
+        })];
+        if pushes {
+            out.push(Effect::Sync(SyncOp::PushSoon));
+        }
+        out
+    });
 }
 
 /// Writes [`Event::Layers`]: `calendarHidden` on the settings record when it changes, and each

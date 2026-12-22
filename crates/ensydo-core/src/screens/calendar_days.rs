@@ -5,7 +5,7 @@
 //! overlap. Facts only: the shell names the days, draws the hour grid and the rows.
 
 use ensydo_kernel::dates::add_days;
-use ensydo_kernel::habits::weekday_of;
+use ensydo_kernel::habits::{week_of, weekday_of};
 use ensydo_kernel::js::cmp_utf16;
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
@@ -80,12 +80,24 @@ pub struct CalendarDays {
     pub days: Vec<DaysDay>,
 }
 
-/// The days a key shows: `count` (1 to [`MAX_DAYS`]) from `from`, or from today.
+/// The run's first day: `from` (none: today); for a run of 7 days, the first day of its week
+/// (the phone's Week, the web's `rangeDays(…, 'week', weekStartsOn())`).
+fn first_of(cx: &Cx, from: Option<&str>, count: u8) -> String {
+    let first = from.filter(|f| weekday_of(f).is_ok()).unwrap_or(&cx.today);
+    if count == WEEK
+        && let Ok(week) = week_of(first, cx.week_start)
+    {
+        return week;
+    }
+    first.to_owned()
+}
+
+/// A run of this many days is a week, from its first day.
+pub const WEEK: u8 = 7;
+
+/// The days a key shows: `count` (1 to [`MAX_DAYS`]) from [`first_of`].
 fn days_of(cx: &Cx, from: Option<&str>, count: u8) -> Vec<String> {
-    let first = from
-        .filter(|f| weekday_of(f).is_ok())
-        .unwrap_or(&cx.today)
-        .to_owned();
+    let first = first_of(cx, from, count);
     let mut out = vec![first];
     for _ in 1..count.clamp(1, MAX_DAYS) {
         let next = add_days(out.last().map_or("", String::as_str), 1.0);
@@ -96,10 +108,7 @@ fn days_of(cx: &Cx, from: Option<&str>, count: u8) -> Vec<String> {
 
 /// The first day and the day after the last.
 fn bounds(cx: &Cx, from: Option<&str>, count: u8) -> (String, String) {
-    let first = from
-        .filter(|f| weekday_of(f).is_ok())
-        .unwrap_or(&cx.today)
-        .to_owned();
+    let first = first_of(cx, from, count);
     let end = add_days(&first, f64::from(count.clamp(1, MAX_DAYS)));
     (first, end)
 }

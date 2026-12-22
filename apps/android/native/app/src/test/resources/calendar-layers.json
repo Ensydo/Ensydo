@@ -401,5 +401,7 @@
       "calendar:home",
       "calendar:holidays"
     ]
-  }
+  },
+  "completed": true,
+  "declined": false
 }
