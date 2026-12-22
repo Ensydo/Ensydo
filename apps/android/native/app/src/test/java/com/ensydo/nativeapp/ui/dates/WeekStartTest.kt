@@ -5,10 +5,11 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import com.ensydo.nativeapp.notes.NotesComposeTest
-import com.ensydo.nativeapp.regionWeekStart
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.SettingsModel
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import java.time.DayOfWeek
+import java.time.temporal.WeekFields
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -37,11 +38,11 @@ class WeekStartTest : NotesComposeTest() {
 
     @Test
     fun theLanguageStaysAndTheDevicesOwnFirstDayGivesWay() {
-        for (tag in listOf("de-DE", "en-US", "en-GB", "en-US-u-fw-mon", "de-DE-u-fw-sun")) {
+        for (tag in listOf("de-DE", "en-US", "en-GB", "en-US-u-fw-mon", "de-DE-u-fw-sun", "en-EG", "ar-EG", "de-DE-u-fw-sat")) {
             val l = Locale.forLanguageTag(tag)
             for (day in 0..1) {
                 val w = weekLocale(l, day)
-                assertEquals("$tag $day", day, regionWeekStart(w))
+                assertEquals("$tag $day", if (day == 0) DayOfWeek.SUNDAY else DayOfWeek.MONDAY, WeekFields.of(w).firstDayOfWeek)
                 assertEquals(l.language, w.language)
             }
         }

@@ -260,6 +260,8 @@ fun SwipeRow(
     var active by remember { mutableStateOf(false) }
     var armed by remember { mutableStateOf(false) }
     val settle = remember { Animatable(0f) }
+    // Let go: the actions as they were, until the row is back. Ticking changes what the row says it does next, not what was just done.
+    var released by remember { mutableStateOf<SwipeActions?>(null) }
     // The offset is read only where it's drawn (graphicsLayer, the backing's draw): a move or a settle frame recomposes nothing.
     val offset: () -> Float = { if (active) dx else settle.value }
     val moved by remember { derivedStateOf { offset() != 0f } }
@@ -381,6 +383,7 @@ fun SwipeRow(
                             dx = tracker.shown
                             armed = tracker.armed
                             active = true
+                            released = null
                             if (m.tick) haptics.tick()
                         }
                         if (!change.pressed) {
@@ -402,19 +405,22 @@ fun SwipeRow(
                     }
                     if (followed) {
                         val from = dx
-                        acted?.let { latest.value.on(it)?.run?.invoke() }
+                        val done = latest.value
+                        released = done
+                        acted?.let { done.on(it)?.run?.invoke() }
                         scope.launch {
                             settle.snapTo(from)
                             active = false
                             armed = false
                             settle.animateTo(0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out))
+                            released = null
                         }
                     }
                 }
             },
     ) {
         if (moved) {
-            val action = if (toRight) actions.right else actions.left
+            val action = (released ?: actions).let { if (toRight) it.right else it.left }
             if (action != null) {
                 // Not armed yet, the colour is 60 % over the page; the label stays whole and readable on it.
                 val fill = if (armed) action.color else action.color.copy(alpha = 0.6f).compositeOver(c.background)
