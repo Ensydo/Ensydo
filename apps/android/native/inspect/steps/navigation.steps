@@ -1,0 +1,126 @@
+# The new navigation (Settings > Developer, "New navigation"): turned on, routines made from the
+# ideas, then Today's circles, Upcoming's week, month and calendar, and Browse's tiles.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+tap dev-bar-trial
+wait 800
+shot switch
+back
+wait 900
+back
+wait 1200
+shot inbox
+tap nav-slot-1
+wait 1200
+shot today-no-routines
+tap nav-browse
+wait 1200
+shot browse-no-routines
+tap browse-routines
+wait 1200
+shot routine-ideas
+tap routine-idea-read
+wait 1200
+shot routine-new
+tap routine-editor-save
+wait 1500
+shot routines-one
+tap nav-slot-1
+wait 1200
+shot today-one
+record start circle-tap
+tap routine-circle
+wait 1500
+record stop
+shot today-one-done
+tap routine-circle-new
+wait 1200
+fill routine-editor-name "Water the balcony plants"
+wait 300
+tap routine-editor-save
+wait 1500
+tap routine-circle-new
+wait 1200
+fill routine-editor-name "Stretch"
+wait 300
+tap routine-editor-save
+wait 1500
+shot today-three
+hold routine-circle[2]
+wait 1200
+shot circle-held
+back
+wait 900
+swipe 50%,75% 50%,25%
+wait 900
+shot today-scrolled
+tap nav-slot-2
+wait 1500
+shot upcoming
+record start week-swipe
+swipe "upcoming-week@80%,40%" "upcoming-week@20%,40%"
+wait 1200
+swipe "upcoming-week@20%,40%" "upcoming-week@80%,40%"
+wait 1200
+tap "upcoming-week@50%,40%"
+wait 1500
+record stop
+shot upcoming-day
+record start month-pull
+finger down "upcoming-week@50%,50%"
+finger move +0%,+12% 600
+finger move +0%,+18% 700
+finger up
+wait 1000
+record stop
+shot month
+record start month-swipe-close
+swipe "upcoming-week@80%,50%" "upcoming-week@20%,50%"
+wait 1200
+finger down "upcoming-week@50%,80%"
+finger move +0%,-25% 700
+finger up
+wait 1000
+record stop
+shot week-again
+swipe 50%,80% 50%,30%
+wait 900
+shot upcoming-scrolled
+tap upcoming-part-calendar
+wait 1500
+shot upcoming-calendar
+tap upcoming-part-list
+wait 1200
+record start browse
+tap nav-browse
+wait 1200
+swipe 50%,70% 50%,15%
+wait 1200
+swipe 50%,20% 50%,90%
+wait 1200
+record stop
+tap nav-browse
+wait 1200
+shot browse
+tap browse-calendar
+wait 1500
+shot browse-calendar
+tap page-search
+wait 1200
+shot search

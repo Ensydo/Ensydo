@@ -24,7 +24,7 @@ CLI = r"add|edit|done|reopen|cancel|rm|comment|list|area|section"
 
 # Each verb's forms: a pattern per word; one in a list may be left out, `...` takes any more words.
 VERBS = {
-    "tap": [(WHERE,)],
+    "tap": [(WHERE, [r"[2-9]"])],
     "hold": [(WHERE, [MS])],
     "finger": [("down", WHERE), ("move", WHERE, [MS]), ("up",)],
     "swipe": [(WHERE, WHERE, [MS])],
