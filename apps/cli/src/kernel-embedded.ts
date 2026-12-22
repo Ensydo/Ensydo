@@ -11,35 +11,52 @@ import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { brotliDecompressSync } from 'node:zlib';
+import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib';
 import type { KernelGlue, KernelPackage } from '@ensydo/kernel/load';
 
-/** Starts the comment dev/build.ts appends to the bundle: `<glue>:<wasm>`, each brotli as base64. */
+/**
+ * Starts the comment dev/build.ts appends to the bundle: `packKernel`'s glue and WASM (brotli as
+ * base64), then the SHA-256 of each unpacked.
+ */
 export const KERNEL_MARK = 'ensydo-kernel:';
+
+const sha256 = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
+
+/** The comment's payload, as `kernelFromPayload` reads it (dev/build.ts). */
+export const packKernel = (glue: Uint8Array, wasm: Uint8Array, quality = 11) =>
+  [
+    ...[glue, wasm].map((bytes) =>
+      brotliCompressSync(bytes, {
+        params: { [constants.BROTLI_PARAM_QUALITY]: quality },
+      }).toString('base64'),
+    ),
+    sha256(glue),
+    sha256(wasm),
+  ].join(':');
 
 /** The per-user cache of the unpacked kernel: `<root>/ensydo/kernel-<hash>/`. */
 const cacheRoot = () => join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'ensydo');
 
 /**
  * The kernel from the comment's payload. The first start unpacks it (brotli, ~50 ms) and keeps the
- * glue and WASM in the cache dir, so later starts only read them; any cache error falls back to
- * the in-memory unpack.
+ * glue and WASM in the cache dir, so later starts only read and hash them; any cache error falls
+ * back to the in-memory unpack.
  */
 export async function kernelFromPayload(payload: string): Promise<KernelPackage | null> {
-  const [glue, wasm] = payload.split(':');
-  if (!glue || !wasm) return null;
-  const name = `kernel-${createHash('sha256').update(payload).digest('hex').slice(0, 16)}`;
+  const [glue, wasm, glueHash, wasmHash] = payload.split(':');
+  if (!glue || !wasm || !glueHash || !wasmHash) return null;
+  const name = `kernel-${sha256(payload).slice(0, 16)}`;
   let dir: string | undefined;
   try {
     dir = join(cacheRoot(), name);
     const glueFile = join(dir, 'glue.mjs');
     const wasmFile = join(dir, 'kernel.wasm');
+    // Only what this bundle carries runs: a truncated copy (a full disk) or another program's file
+    // in its place isn't it, and the write below replaces it.
     if (existsSync(glueFile) && existsSync(wasmFile)) {
       const bytes = readFileSync(wasmFile);
-      // A truncated copy (a full disk) isn't the kernel: the unpack below replaces it.
-      if (bytes.length > 8 && bytes.subarray(0, 4).toString('latin1') === '\0asm') {
+      if (sha256(readFileSync(glueFile)) === glueHash && sha256(bytes) === wasmHash)
         return { glue: (await import(pathToFileURL(glueFile).href)) as KernelGlue, wasm: bytes };
-      }
     }
   } catch {
     /* unpack below */
