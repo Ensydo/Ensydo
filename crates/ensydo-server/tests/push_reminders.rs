@@ -25,7 +25,8 @@ use ensydo_server::push::reminder_mail::{
     EMAIL_CONCURRENCY, REMINDER_EMAILS_PER_DAY, REMINDER_EMAILS_PER_HOUR, ReminderEmails,
 };
 use ensydo_server::push::reminders::{
-    CLAIM_BATCH, DueReminder, ReminderMail, SEND_CONCURRENCY, Scheduler, send_due_reminders,
+    CLAIM_BATCH, DueReminder, ReminderMail, SEND_CONCURRENCY, Scheduler, USER_CONCURRENCY,
+    send_due_reminders,
 };
 use ensydo_server::push::{BoxFuture, PushError, PushSend, Sent, Subscription};
 use uuid::Uuid;
@@ -485,10 +486,13 @@ with_db!(
     sends_at_most_the_concurrency_at_once,
     async |url: String| {
         let w = world(&url);
-        let (me, s) = w.person("me@example.com").await;
-        w.subscribe(me, s).await;
-        w.due_rows(me, i32::try_from(SEND_CONCURRENCY * 3).unwrap())
-            .await;
+        // Twice the people it takes to fill it, a person having only a few at once.
+        for i in 0..SEND_CONCURRENCY / USER_CONCURRENCY * 2 {
+            let (id, s) = w.person(&format!("p{i}@example.com")).await;
+            w.subscribe(id, s).await;
+            w.due_rows(id, i32::try_from(USER_CONCURRENCY * 2).unwrap())
+                .await;
+        }
         let push = Arc::new(FakePush {
             delay: Duration::from_millis(20),
             ..FakePush::default()
@@ -788,5 +792,34 @@ with_db!(
         stopping.await.unwrap();
         assert_eq!(push.count(), 1);
         assert_eq!(w.unsent(me).await, 1);
+    }
+);
+
+with_db!(
+    one_person_s_stuck_pushes_don_t_hold_up_the_others,
+    async |url: String| {
+        let w = world(&url);
+        let (a, sa) = w.person("a@example.com").await;
+        let (b, sb) = w.person("b@example.com").await;
+        let stuck = w.subscribe(a, sa).await;
+        let fine = w.subscribe(b, sb).await;
+        // A whole batch due before b's, so b's is claimed after them.
+        w.due_rows(a, i32::try_from(CLAIM_BATCH).unwrap()).await;
+        w.reminder(b, "tb", 0).await;
+        let push = Arc::new(FakePush::default());
+        push.hang.lock().unwrap().insert(stuck);
+        let run = tokio::spawn({
+            let (pool, push) = (w.pool.clone(), push.clone());
+            async move { send_due_reminders(&pool, push, now(), None, Duration::from_secs(1)).await }
+        });
+        // With every slot taken by a's (500 sends, 32 at a time, 1 s each), b's would wait 15 s.
+        let sent = tokio::time::timeout(Duration::from_secs(5), async {
+            while !push.sent().iter().any(|(e, _)| e == &fine) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await;
+        run.abort();
+        assert!(sent.is_ok(), "b's reminder waits for a's stuck pushes");
     }
 );

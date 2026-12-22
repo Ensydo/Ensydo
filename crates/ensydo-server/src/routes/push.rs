@@ -117,8 +117,15 @@ async fn subscribe(
     if outbound::blocked_endpoint(&endpoint) {
         return Err(ApiError::refused(StatusCode::BAD_REQUEST, "blocked"));
     }
-    let db = state.pool.get().await?;
-    db.execute(
+    let mut db = state.pool.get().await?;
+    let tx = db.transaction().await?;
+    // One per device: a browser that subscribes again has dropped the one before.
+    tx.execute(
+        "delete from push_subscriptions where session_id = $1 and endpoint <> $2",
+        &[&caller.session.id, &endpoint],
+    )
+    .await?;
+    tx.execute(
         "insert into push_subscriptions (endpoint, session_id, user_id, p256dh, auth)
          values ($1, $2, $3, $4, $5)
          on conflict (endpoint) do update set session_id = excluded.session_id,
@@ -132,6 +139,7 @@ async fn subscribe(
         ],
     )
     .await?;
+    tx.commit().await?;
     Ok(no_content())
 }
 

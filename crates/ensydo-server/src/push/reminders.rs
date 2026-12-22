@@ -2,10 +2,11 @@
 //! once, pushed to every device of their user and handed to the email sender.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use deadpool_postgres::Pool;
+use futures_util::StreamExt;
 use tokio::sync::{Semaphore, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::MissedTickBehavior;
@@ -19,6 +20,12 @@ use crate::error::ApiError;
 pub const MAX_LATENESS: Duration = Duration::from_secs(60 * 60);
 /// push.ts `SEND_CONCURRENCY`: pushes in flight at once within a tick.
 pub const SEND_CONCURRENCY: usize = 32;
+/// Of those, the most for one person's devices.
+pub const USER_CONCURRENCY: usize = 4;
+/// The sending time a tick spends on one person's pushes, all of them added up (waiting for a slot
+/// doesn't count), so one with thousands of them to a push service that never answers doesn't
+/// hold back the next tick.
+pub const USER_BUDGET: Duration = Duration::from_secs(240);
 /// push.ts `CLAIM_BATCH`: reminders claimed per query; a tick claims batches until one comes
 /// back short.
 pub const CLAIM_BATCH: i64 = 500;
@@ -80,6 +87,36 @@ async fn within(
     }
 }
 
+/// One push; a subscription its push service no longer knows is deleted.
+async fn push_one(
+    send: &dyn PushSend,
+    pool: &Pool,
+    subscription: &Subscription,
+    body: &str,
+    timeout: Duration,
+) {
+    match within(send, subscription, body, timeout).await {
+        Ok(Sent::Gone) => {
+            let deleted = async {
+                let db = pool.get().await?;
+                db.execute(
+                    "delete from push_subscriptions where endpoint = $1",
+                    &[&subscription.endpoint],
+                )
+                .await?;
+                Ok::<(), ApiError>(())
+            }
+            .await;
+            if let Err(err) = deleted {
+                tracing::warn!("push failed: {err}");
+            }
+        }
+        Ok(Sent::Ok | Sent::Skipped) => {}
+        // Don't log the endpoint: it's a capability URL (the errors never name it).
+        Err(err) => tracing::warn!("push failed: {err}"),
+    }
+}
+
 /// The claim: push.ts `sendDueReminders`' `update reminders set sent_at`, all that are due in
 /// batches of [`CLAIM_BATCH`].
 async fn claim(pool: &Pool, now: SystemTime) -> Result<Vec<DueReminder>, ApiError> {
@@ -121,8 +158,9 @@ async fn claim(pool: &Pool, now: SystemTime) -> Result<Vec<DueReminder>, ApiErro
 /// Each is claimed once (at most once delivery): a crash between claiming and sending loses
 /// that reminder rather than sending it twice. All that are due are claimed in batches of
 /// [`CLAIM_BATCH`], so a burst goes out in one tick. Pushes go out [`SEND_CONCURRENCY`] at a
-/// time, each limited to `timeout`, alongside the emails, so one slow push service or SMTP
-/// server doesn't hold up the others. Returns how many reminders were claimed.
+/// time ([`USER_CONCURRENCY`] per person, for at most [`USER_BUDGET`] of sending), each limited to
+/// `timeout`, alongside the emails, so one slow push service or SMTP server doesn't hold up the
+/// others. Returns how many reminders were claimed.
 ///
 /// # Errors
 /// The database fails while claiming or reading the subscriptions.
@@ -178,41 +216,46 @@ pub async fn send_due_reminders(
     }
     let pushes = async {
         let limit = Arc::new(Semaphore::new(SEND_CONCURRENCY));
-        let mut tasks = JoinSet::new();
+        let mut each: BTreeMap<Uuid, Vec<(Subscription, Arc<String>)>> = BTreeMap::new();
         for r in &fresh {
             let body = Arc::new(payload(r));
             for subscription in subs.get(&r.user_id).into_iter().flatten() {
-                let Ok(permit) = Arc::clone(&limit).acquire_owned().await else {
-                    return;
-                };
-                let (send, pool) = (Arc::clone(&send), pool.clone());
-                let (subscription, body) = (subscription.clone(), Arc::clone(&body));
-                tasks.spawn(async move {
-                    let _permit = permit;
-                    match within(send.as_ref(), &subscription, &body, timeout).await {
-                        Ok(Sent::Gone) => {
-                            let deleted = async {
-                                let db = pool.get().await?;
-                                db.execute(
-                                    "delete from push_subscriptions where endpoint = $1",
-                                    &[&subscription.endpoint],
-                                )
-                                .await?;
-                                Ok::<(), ApiError>(())
-                            }
-                            .await;
-                            if let Err(err) = deleted {
-                                tracing::warn!("push failed: {err}");
-                            }
-                        }
-                        Ok(Sent::Ok | Sent::Skipped) => {}
-                        // Don't log the endpoint: it's a capability URL (the errors never name it).
-                        Err(err) => tracing::warn!("push failed: {err}"),
-                    }
-                });
+                each.entry(r.user_id)
+                    .or_default()
+                    .push((subscription.clone(), Arc::clone(&body)));
             }
         }
-        while tasks.join_next().await.is_some() {}
+        // Each person's on their own, so one whose push service hangs holds up nobody else.
+        let mut people = JoinSet::new();
+        for pushes in each.into_values() {
+            let (send, pool, limit) = (Arc::clone(&send), pool.clone(), Arc::clone(&limit));
+            people.spawn(async move {
+                let spent = Mutex::new(Duration::ZERO);
+                let used = || *spent.lock().unwrap_or_else(PoisonError::into_inner);
+                futures_util::stream::iter(pushes)
+                    .for_each_concurrent(USER_CONCURRENCY, |(subscription, body)| {
+                        let (send, pool, limit) = (&send, &pool, &limit);
+                        let (spent, used) = (&spent, &used);
+                        async move {
+                            if used() >= USER_BUDGET {
+                                return;
+                            }
+                            let Ok(_permit) = limit.acquire().await else {
+                                return;
+                            };
+                            let start = tokio::time::Instant::now();
+                            push_one(send.as_ref(), pool, &subscription, &body, timeout).await;
+                            *spent.lock().unwrap_or_else(PoisonError::into_inner) +=
+                                start.elapsed();
+                        }
+                    })
+                    .await;
+                if used() >= USER_BUDGET {
+                    tracing::warn!("reminders: gave up on the rest of one account's pushes");
+                }
+            });
+        }
+        while people.join_next().await.is_some() {}
     };
     let emails = async {
         if let Some(email) = &email
