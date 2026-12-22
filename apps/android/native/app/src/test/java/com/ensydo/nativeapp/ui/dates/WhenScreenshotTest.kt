@@ -41,6 +41,11 @@ class WhenScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun lookDeadline() = capture("when-A-deadline-light", WhenPage.Deadline, look = "A")
 
+    /** At font size 1.5 the set tiles grow with their two lines instead of cutting them. */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun largeText() = capture("when-large-text-light", WhenPage.Main)
+
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun light() = capture("when-light", WhenPage.Main)

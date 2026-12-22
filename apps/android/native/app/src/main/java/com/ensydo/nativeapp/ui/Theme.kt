@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -111,6 +112,8 @@ data class ShadowLayer(val dy: Dp, val blur: Dp, val color: Color)
 
 /** How much nearer the text the quiet texts are on a tint ([EnsydoColors.onTint]). */
 private const val TINT_QUIET = 0.25f
+/** Text on a light fill in either theme: the light theme's foreground. */
+private val DARK_INK = LightColors.foreground
 
 /**
  * The colours the screens read, light or dark. Every colour that has a CSS token comes from the generated
@@ -158,6 +161,8 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, onTint: 
     val chipQuiet = t.mutedForeground.copy(alpha = 0.12f)
     val onPrimary = t.primaryForeground
     val destructive = t.destructive
+    /** Text and icons on [destructive]: the dark theme's red is too light for white. */
+    val onDestructive = inkOn(t.destructive)
     val destructiveSoft = t.destructiveSoft
     val success = t.success
     val info = t.info
@@ -245,6 +250,9 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, onTint: 
         ShadowLayer(1.dp, 2.dp, Color.Black.copy(alpha = 0.336f)),
         ShadowLayer(8.dp, 24.dp, Ok.mix(primary, Color.Black, 0.6f).copy(alpha = 0.308f)),
     )
+
+    /** What reads on [fill]: white, or on a light fill (less than 3:1 with white) a near-black. */
+    fun inkOn(fill: Color): Color = if (1.05f / (fill.luminance() + 0.05f) >= 3f) Color.White else DARK_INK
 
     fun priority(p: Int): Color? = when (p) {
         3 -> red500

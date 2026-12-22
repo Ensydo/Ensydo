@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onNodeWithTag
@@ -40,6 +41,14 @@ class BulkBarComposeTest : NotesComposeTest() {
                 )
             }
         }
+    }
+
+    /** The count has little room between the buttons: a number, said in full to TalkBack. */
+    // @feature:tasks.selection
+    @Test
+    fun the_count_is_a_number_said_in_full() {
+        show(pinned = false)
+        rule.onNodeWithTag("bulk-count").assert(hasText("2")).assert(hasContentDescription("2 selected"))
     }
 
     // @feature:tasks.batch-actions

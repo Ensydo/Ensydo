@@ -18,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -35,8 +37,6 @@ import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.FolderInput
-import com.ensydo.nativeapp.ui.lucide.Inbox
-import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.PinOff
 import com.ensydo.nativeapp.ui.lucide.SquareCheck
@@ -49,8 +49,8 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * The bar at the bottom while tasks are selected (wACw0oRv; the web's `BatchBar` on a phone): a
- * stock Material 3 bottom app bar, styled from the tokens, in place of the nav pill. Clear and
- * the count, then Date (the When picker), Done (when some are open), Move to a list (their own one
+ * stock Material 3 bottom app bar, styled from the tokens, in place of the nav pill, with a
+ * hairline over it. Clear and the count (a number, as the web's; said in full), then Date (the When picker), Done (when some are open), Move to a list (their own one
  * marked), Delete, and
  * Tags (the tag sheet), Delete, and More: Pin (Unpin when every one is pinned), Assign (the member
  * picker, when their list is shared), a priority and Turn into a note or a task, which keep the
@@ -81,11 +81,17 @@ fun BulkBar(
         LaunchedEffect(moveKey) { moveKey.collect { moving = true } }
     }
     var more by remember { mutableStateOf(false) }
-    BottomAppBar(modifier.testTag("bulk-bar"), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+    val count = stringResource(R.string.batch_count, selection.ids.size)
+    val edge = c.border
+    val line = Modifier.drawWithContent {
+        drawContent()
+        drawRect(edge, size = Size(size.width, 1.dp.toPx()))
+    }
+    BottomAppBar(modifier.then(line).testTag("bulk-bar"), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         BarButton(stringResource(R.string.batch_clear), "bulk-clear", onClear) { Ico(LucidePaths.X, c.foreground) }
         Text(
-            stringResource(R.string.batch_count, selection.ids.size),
-            Modifier.weight(1f).padding(start = 4.dp).testTag("bulk-count"),
+            selection.ids.size.toString(),
+            Modifier.weight(1f).padding(start = 4.dp).testTag("bulk-count").semantics { contentDescription = count },
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
         )
@@ -108,7 +114,7 @@ fun BulkBar(
                     for (p in places) {
                         DropdownMenuItem(
                             text = { Text(p.name, maxLines = 1) },
-                            leadingIcon = { Ico(if (p.id == lists.inbox?.id) LucidePaths.Inbox else LucidePaths.List, c.mutedForeground, 18.dp) },
+                            leadingIcon = { ListMark(inbox = p.id == lists.inbox?.id, color = p.color, glyph = p.icon, size = 18.dp) },
                             trailingIcon = if (p.id == selection.listId) ({ Ico(LucidePaths.Check, c.foreground, 18.dp) }) else null,
                             onClick = {
                                 moving = false
