@@ -28,6 +28,7 @@ use serde_json::Value;
 pub use crate::ago::{Ago, AgoUnit, ago};
 
 use super::Cx;
+use super::browse::ListIcon;
 use super::row::{Rows, TaskRow, task_row};
 
 /// How many tasks a typed search shows (`SearchDialog.svelte` `byWords.slice(0, 50)`).
@@ -125,6 +126,36 @@ pub struct ListHit {
     pub name: String,
     /// The section whose name matched, when the list's didn't.
     pub section: Option<String>,
+    /// Its icon and colour, as Browse draws the list.
+    #[serde(flatten)]
+    pub mark: ListMark,
+}
+
+/// How a list is drawn where it's named: its icon in its colour (the web's `ListIcon` in
+/// SearchDialog's found lists and the filter chips).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListMark {
+    /// Its icon (the Inbox's for the Inbox without one of its own).
+    pub icon: ListIcon,
+    /// Its colour as stored, `None` for none.
+    pub color: Option<String>,
+    /// It's the Inbox (drawn in the Inbox's colour when it has none of its own).
+    pub inbox: bool,
+}
+
+impl ListMark {
+    /// List `id`'s mark, from its record.
+    fn of(view: &ViewData, id: &str) -> Self {
+        let fields = view.all_lists.get(id).map(|l| &l.fields);
+        let stored = |key| fields.and_then(|f| text(f, key)).filter(|v| !v.is_empty());
+        let inbox = fields.is_some_and(|f| truthy(f.get("inbox")));
+        Self {
+            icon: ListIcon::of(stored("icon"), inbox),
+            color: stored("color").map(str::to_owned),
+            inbox,
+        }
+    }
 }
 
 /// What search shows.
@@ -181,6 +212,9 @@ pub struct FilterOption {
     pub name: String,
     /// The person is the user.
     pub you: bool,
+    /// A list's icon and colour (lists only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<ListMark>,
 }
 
 /// A filter written in the query (`search-query.ts` `Filter`).
@@ -347,6 +381,7 @@ fn person_option(view: &ViewData, cx: &Cx, user: &str) -> FilterOption {
         token: format!("@{user}"),
         name: profile_name(view, user).to_owned(),
         you: cx.me.as_deref() == Some(user),
+        mark: None,
     }
 }
 
@@ -356,6 +391,7 @@ fn status_option(done: bool) -> FilterOption {
         token: if done { "is:done" } else { "is:open" }.to_owned(),
         name: if done { "done" } else { "open" }.to_owned(),
         you: false,
+        mark: None,
     }
 }
 
@@ -367,12 +403,14 @@ fn option_of(view: &ViewData, cx: &Cx, f: &Filter) -> FilterOption {
             token: format!("#{tag}"),
             name: tag.clone(),
             you: false,
+            mark: None,
         },
         Filter::List(id) => FilterOption {
             kind: FilterKind::List,
             token: format!("in:{id}"),
             name: list_field(view, id, "name").unwrap_or("").to_owned(),
             you: false,
+            mark: Some(ListMark::of(view, id)),
         },
         Filter::Person(user) => person_option(view, cx, user),
         Filter::Done(done) => status_option(*done),
@@ -970,6 +1008,7 @@ fn found_lists(view: &ViewData, words: &str) -> Vec<ListHit> {
                     id: id.clone(),
                     name: name.to_owned(),
                     section: None,
+                    mark: ListMark::of(view, id),
                 });
             }
             let sections: Vec<&str> = view
@@ -986,6 +1025,7 @@ fn found_lists(view: &ViewData, words: &str) -> Vec<ListHit> {
                 id: id.clone(),
                 name: name.to_owned(),
                 section: sections.get(first).map(|s| (*s).to_owned()),
+                mark: ListMark::of(view, id),
             })
         })
         .collect()
