@@ -40,6 +40,8 @@ enum Launch {
   static let fresh = UserDefaults.standard.bool(forKey: "fresh")
   /// `-signin YES`: the welcome page with the sign-in open.
   static let signIn = UserDefaults.standard.bool(forKey: "signin")
+  /// `-server http://…`: what the sign-in's server field begins with.
+  static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).
   static let reminders = UserDefaults.standard.bool(forKey: "reminders")
   /// `-tab lists`, `-list Home`, `-card "Water the plants"` (one on Today): where it opens.

@@ -1,0 +1,37 @@
+# The screens the iOS app is compared on, by the names in apps/ios/inspect/screens.txt
+# (apps/ios/inspect/pairs.ts puts them side by side).
+tap nav-browse
+wait 800
+shot browse
+tap Today
+wait 1000
+shot today
+tap "row:Call the dentist"
+wait 1200
+shot card
+back
+wait 1000
+tap nav-browse
+wait 800
+tap Upcoming
+wait 1000
+shot upcoming
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1000
+shot list
+tap nav-browse
+wait 800
+tap ~Wohnungsrenovierung
+wait 1000
+shot list-long-name
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Empty list"
+wait 1000
+shot list-empty
