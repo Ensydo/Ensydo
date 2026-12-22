@@ -17,6 +17,7 @@ import { prefs } from './prefs.svelte';
 import { REST, curveOf } from './motion/runtime/plan';
 import { play } from './motion/runtime/play';
 import { EASE, MOTION, reducedMotion } from './motion.svelte';
+import { ROWS_REST_MS, onlyRows } from './row-mutations';
 import { readThenWrite } from './frame-batch';
 
 /** The view's scroller, as the glass marks it */
@@ -420,6 +421,9 @@ export function centredPanelLeft(doc: Document): number | null {
 /** Text that hasn't changed for this long: typing paused (ms) */
 const TYPING_PAUSE_MS = 250;
 
+/** The header's pill is still coming or going this long after the view scrolled off its top (ms) */
+const PILL_SETTLE_MS = 600;
+
 /** Rounded to 1/100 px, as CSS */
 const px = (v: number) => `${Math.round(v * 100) / 100}px`;
 
@@ -430,6 +434,14 @@ export function wearIslands(doc: Document): () => void {
   let scrolled = false;
   /** What takes the layout scheduled for the next frame off its queue */
   let frame: (() => void) | null = null;
+  /** The frame scheduled lays all out, not only what a scroll changes (`glance`) */
+  let whole = false;
+  /** What the last layout found that a scroll reads again */
+  let seen: { scroller: HTMLElement | null; toBottom: boolean } | null = null;
+  /** Lays all out once the scroll rests */
+  let rest: ReturnType<typeof setTimeout> | undefined;
+  /** Until when a scroll lays all out: the header's pill still moving (performance.now()) */
+  let settled = 0;
   /** The header that holds the pill's sizes */
   let sized: HTMLElement | null = null;
 
@@ -452,6 +464,7 @@ export function wearIslands(doc: Document): () => void {
   const setScrolled = (now: boolean) => {
     if (now === scrolled) return;
     scrolled = now;
+    settled = performance.now() + PILL_SETTLE_MS;
     flag(root, 'data-islands-scrolled', now);
   };
 
@@ -464,7 +477,7 @@ export function wearIslands(doc: Document): () => void {
     // measure read it again anyway): read here, each scroll event after a write (this flag, a
     // card opening) brought the styles up to date again, 10 in a row opening the new-task card
     // (MGrNUS0B).
-    schedule();
+    scheduleGlance();
   };
 
   const IH = [
@@ -488,6 +501,8 @@ export function wearIslands(doc: Document): () => void {
    */
   const look = (): (() => void) => {
     frame = null;
+    whole = false;
+    clearTimeout(rest);
     const phone = root.hasAttribute('data-glass-phone');
     const pane = doc.querySelector<HTMLElement>('[data-list-pane]');
     const top = pane?.querySelector<HTMLElement>(':scope > [data-page-top]') ?? null;
@@ -524,26 +539,52 @@ export function wearIslands(doc: Document): () => void {
     // "To the bottom" (EhHzs5GI): where the view has it (not on a board, whose columns scroll, nor
     // in the calendar), while enough lies below, and not while Undo or the batch bar is up (wide,
     // in a narrow pane they reach its corner)
-    const scroller = pane?.querySelector<HTMLElement>('[data-glass-scroller]');
+    const scroller = pane?.querySelector<HTMLElement>('[data-glass-scroller]') ?? null;
+    seen = {
+      scroller,
+      toBottom:
+        !!scroller &&
+        !!pane!.querySelector('[data-islands-to-bottom]') &&
+        !doc.querySelector('[data-testid=undo-dock], [data-batch-bar]'),
+    };
+    return flagMore();
+  };
+  /** Reads whether enough lies below, and returns the write */
+  const flagMore = () => {
     let more = false;
-    if (scroller && pane!.querySelector('[data-islands-to-bottom]')) {
+    if (seen?.scroller && seen.toBottom) {
+      const { scroller } = seen;
       const cs = win.getComputedStyle(scroller);
       const rem = parseFloat(win.getComputedStyle(root).fontSize) || 16;
-      more =
-        !doc.querySelector('[data-testid=undo-dock], [data-batch-bar]') &&
-        moreBelow(
-          scroller.scrollHeight -
-            scroller.scrollTop -
-            scroller.clientHeight -
-            parseFloat(cs.paddingBottom),
-          rem,
-          root.hasAttribute('data-islands-more'),
-        );
+      more = moreBelow(
+        scroller.scrollHeight -
+          scroller.scrollTop -
+          scroller.clientHeight -
+          parseFloat(cs.paddingBottom),
+        rem,
+        root.hasAttribute('data-islands-more'),
+      );
     }
     return () => {
       // (Last: a flag on the root dirties every style, read above while still clean)
       flag(root, 'data-islands-more', more);
     };
+  };
+  /**
+   * What a scroll changes, and rows coming in or going as the list scrolls: whether the view is at
+   * its top and how much lies below. Where the islands go doesn't: laying them out looks through
+   * the whole page several times, which took a third of a scroll's work in a list of thousands
+   * (TvcCSzE8). All of it when the view left its top or came back, while the pill moves there,
+   * and once the scroll rests.
+   */
+  const glance = (): (() => void) => {
+    const scroller = seen?.scroller;
+    if (whole || !scroller?.isConnected || performance.now() < settled) return look();
+    if (nextScrolled(scrolled, scroller.scrollTop) !== scrolled) return look();
+    frame = null;
+    clearTimeout(rest);
+    rest = setTimeout(schedule, ROWS_REST_MS);
+    return flagMore();
   };
   /** Lays them out now, what was scheduled with it */
   const measure = () => {
@@ -895,13 +936,18 @@ export function wearIslands(doc: Document): () => void {
     put(pane, '--it-h', px(at.pill.h));
   };
 
-  const schedule = () => {
+  /** Next frame: what a scroll changes, or all if something else asks for it by then */
+  const scheduleGlance = () => {
     // (The app's own window; a lab's frame has its own frames.)
-    if (win === globalThis.window) frame ??= readThenWrite(look);
+    if (win === globalThis.window) frame ??= readThenWrite(glance);
     else if (!frame) {
-      const id = win.requestAnimationFrame(() => look()());
+      const id = win.requestAnimationFrame(() => glance()());
       frame = () => win.cancelAnimationFrame(id);
     }
+  };
+  const schedule = () => {
+    whole = true;
+    scheduleGlance();
   };
   // Phones: the page fading into the status bar and the navigation bar (islands.css)
   const fades = (['top', 'bottom'] as const).map((edge) => {
@@ -946,6 +992,8 @@ export function wearIslands(doc: Document): () => void {
       pause = setTimeout(schedule, TYPING_PAUSE_MS);
       return;
     }
+    // (The islands aren't in a list's rows, nor anything they're placed by.)
+    if (records.every((r) => !ours(r) || onlyRows(r))) return scheduleGlance();
     const pane = doc.querySelector('[data-list-pane]');
     const size = sizeOf(pane);
     if (pane === lastPane && size === lastSize) return schedule();
@@ -979,6 +1027,7 @@ export function wearIslands(doc: Document): () => void {
     ro.disconnect();
     mo.disconnect();
     clearTimeout(pause);
+    clearTimeout(rest);
     unplaceTabs();
     doc.removeEventListener('scroll', onScroll, { capture: true });
     win.removeEventListener('resize', schedule);
