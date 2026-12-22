@@ -20,7 +20,7 @@ fun RouteScope.viewRoutes() {
         ViewPageScreen(
             // Its look (View options, the Completed chip) is kept on this device (4jaNp1Lu).
             vm = LocalContext.current.let { context ->
-                viewModel { ViewPageViewModel(vm.screens, route::keyOf, KeptLook(PrefsSmartLookStore(context), SmartView.of(route.kind))) }
+                viewModel { ViewPageViewModel(vm.screens, route::keyOf, KeptLook(PrefsSmartLookStore(context), SmartView.of(route.kind)), tasksAdded = vm.addEnds.added) }
             },
             head = viewHead(route.kind),
             empty = viewEmpty(route.kind),
@@ -34,7 +34,7 @@ fun RouteScope.viewRoutes() {
     // A saved filter's page, with its description under its title (GiCPzQ4c).
     // @feature:notes.list-description
     on<Route.Filter> { route ->
-        val filterVm = viewModel { ViewPageViewModel(vm.screens, route.coreKey) }
+        val filterVm = viewModel { ViewPageViewModel(vm.screens, route.coreKey, vm.addEnds.added) }
         // Its name as the core's model has it (`ViewScreen.name`).
         val name = (filterVm.state.collectAsState().value as? ScreenState.Ready)?.model?.let { it.name.orEmpty() }
         val server = state.session?.server

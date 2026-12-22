@@ -35,22 +35,33 @@ data class ListFilter(
     /** What's typed in the page filter (F), as typed: the core matches it (`ListFilter.query`). */
     // @feature:views.page-filter
     val query: String = "",
+    /**
+     * Tasks added while filtering (the core's `ListFilter.added`, the web's `TaskFilter.added`):
+     * the core shows them though they don't match. Any change to the filter empties it.
+     */
+    // @feature:views.page-filter
+    val added: Set<String> = emptySet(),
 ) {
     val isEmpty: Boolean get() = tags.isEmpty() && assignees.isEmpty() && hiddenKinds.isEmpty() && query.isBlank()
 
     /** The chips' choices gone, what's typed kept (Reset, the web's `clearTags`); null when that leaves nothing. */
     fun withoutChips(): ListFilter? = ListFilter(query = query).takeIf { !it.isEmpty }
 
-    fun withTag(tag: String, pick: FilterPick?): ListFilter = copy(tags = put(tags, tag, pick))
+    fun withTag(tag: String, pick: FilterPick?): ListFilter = copy(tags = put(tags, tag, pick), added = emptySet())
 
-    fun withAssignee(id: String, pick: FilterPick?): ListFilter = copy(assignees = put(assignees, id, pick))
+    fun withAssignee(id: String, pick: FilterPick?): ListFilter = copy(assignees = put(assignees, id, pick), added = emptySet())
 
     /** The eye: hides [kind], or shows it again (`toggleKind`). */
-    fun toggleKind(kind: String): ListFilter = copy(hiddenKinds = if (kind in hiddenKinds) hiddenKinds - kind else hiddenKinds + kind)
+    fun toggleKind(kind: String): ListFilter =
+        copy(hiddenKinds = if (kind in hiddenKinds) hiddenKinds - kind else hiddenKinds + kind, added = emptySet())
 
     /** Focus: only [kind] of the chip's [kinds]; again, all of them (`focusKind`). */
     fun focusKind(kind: String, kinds: List<String>): ListFilter =
-        copy(hiddenKinds = if (isOnlyKind(kind, kinds)) emptySet() else kinds.filter { it != kind }.toSet())
+        copy(hiddenKinds = if (isOnlyKind(kind, kinds)) emptySet() else kinds.filter { it != kind }.toSet(), added = emptySet())
+
+    /** What's typed in the page filter now: a new query empties what was added under the last one. */
+    // @feature:views.page-filter
+    fun withQuery(next: String): ListFilter = if (next == query) this else copy(query = next, added = emptySet())
 
     fun isOnlyKind(kind: String, kinds: List<String>): Boolean = kind !in hiddenKinds && kinds.all { it == kind || it in hiddenKinds }
 
@@ -59,6 +70,7 @@ data class ListFilter(
         if (assignees.isNotEmpty()) o.put("assignees", picks(assignees))
         if (hiddenKinds.isNotEmpty()) o.put("hiddenKinds", JSONArray(hiddenKinds.toSortedSet()))
         if (query.isNotEmpty()) o.put("query", query)
+        if (added.isNotEmpty()) o.put("added", JSONArray(added.toSortedSet()))
     }
 
     private companion object {

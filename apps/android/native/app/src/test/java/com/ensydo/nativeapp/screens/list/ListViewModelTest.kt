@@ -155,6 +155,38 @@ class ListViewModelTest {
         }
     }
 
+    // @feature:views.page-filter
+    // A task added while filtering stays shown (the web's `TaskFilter.added`, OLyuWU5R): its id
+    // rides in the filter until the filter changes; with no filter, an add changes nothing.
+    @Test
+    fun aTaskAddedWhileFilteringRidesInTheKeyUntilTheFilterChanges() {
+        val screens = Fake()
+        val store = Mem()
+        val adds = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
+        val vm = ListViewModel(screens, "l", store, Dispatchers.Default, tasksAdded = adds)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        wait { if (adds.subscriptionCount.value > 0) true else null }
+
+        adds.tryEmit("a")
+        Thread.sleep(50)
+        assertEquals(null, vm.look.value?.filter)
+
+        vm.setQuery("rpt")
+        adds.tryEmit("b")
+        val kept = ListLook(filter = ListFilter(query = "rpt", added = setOf("b")))
+        wait { if (screens.watched.contains(listKey("l", kept))) true else null }
+        assertEquals(listOf("b"), (0 until 1).map { JSONObject(listKey("l", kept)).getJSONObject("look").getJSONObject("filter").getJSONArray("added").getString(it) })
+        assertEquals(ListLook(), store.look)
+
+        // A new query, or a chip, starts over.
+        vm.setQuery("rp")
+        assertEquals(ListFilter(query = "rp"), vm.look.value?.filter)
+        adds.tryEmit("c")
+        wait { if (vm.look.value?.filter?.added == setOf("c")) true else null }
+        vm.setFilter { it.withTag("work", FilterPick.In) }
+        assertEquals(emptySet<String>(), vm.look.value?.filter?.added)
+    }
+
     // @feature:sections.manage
     // A column's Add section left goes to the core's lists feature with the list, the section
     // beside and the default name (ZqLVYZTM).

@@ -12,7 +12,7 @@ import com.ensydo.nativeapp.screens.view.tagHead
 fun RouteScope.tagRoutes() {
     on<Route.Tag> { route ->
         ViewPageScreen(
-            vm = viewModel { ViewPageViewModel(vm.screens, requireNotNull(route.coreKey)) },
+            vm = viewModel { ViewPageViewModel(vm.screens, requireNotNull(route.coreKey), vm.addEnds.added) },
             head = tagHead(route.name),
             empty = tagEmpty(route.name),
             tag = route.tag,
