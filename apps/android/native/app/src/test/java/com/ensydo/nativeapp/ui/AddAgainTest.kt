@@ -1,0 +1,65 @@
+package com.ensydo.nativeapp.ui
+
+import com.ensydo.nativeapp.AddEnds
+import com.ensydo.nativeapp.addedFromJson
+import com.ensydo.nativeapp.nav.Route
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Shift+Enter's next card, and where a task beside another is added from. */
+@RunWith(RobolectricTestRunner::class)
+class AddAgainTest {
+    private val req = CardRequest(null, CardOrigin.None, section = "s1", beside = Beside("a", before = true))
+
+    // Nothing sent (blank, locked, closing): no next card, at once, rather than waiting for an
+    // add's end that won't come.
+    // @feature:tasks.add-again
+    @Test
+    fun nothingSentMeansNoNextCard() = runBlocking {
+        val ends = AddEnds()
+        assertNull(nextCard(req, ends) { false })
+        // The next add is matched to its own end still.
+        val next = async(start = CoroutineStart.UNDISPATCHED) { nextCard(req, ends) { ends.sent(); true } }
+        yield()
+        ends.ended("b")
+        val card = next.await()
+        assertEquals(Beside("b", before = false), card?.beside)
+        assertEquals("s1", card?.section)
+    }
+
+    // The add failed: the card closes.
+    // @feature:tasks.add-again
+    @Test
+    fun aFailedAddMeansNoNextCard() = runBlocking {
+        val ends = AddEnds()
+        val next = async(start = CoroutineStart.UNDISPATCHED) { nextCard(req, ends) { ends.sent(); true } }
+        yield()
+        ends.ended(null)
+        assertNull(next.await())
+    }
+
+    // Beside a task of the list on screen: in its section (none: null), above or below it.
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun besideGoesInThePlace() {
+        val from = addedFromJson(Route.Inbox, "l1", null, null, Beside("a", before = true))
+        assertEquals("list", from.getString("from"))
+        val place = from.getJSONObject("place")
+        assertFalse(place.has("section") && !place.isNull("section"))
+        assertEquals("a", place.getJSONObject("beside").getString("id"))
+        assertEquals(true, place.getJSONObject("beside").getBoolean("before"))
+        val board = addedFromJson(Route.Inbox, "l1", "s2", null, null).getJSONObject("place")
+        assertEquals("s2", board.getString("section"))
+        assertFalse(board.has("beside"))
+        assertFalse(addedFromJson(Route.Inbox, "l1", null, null, null).has("place"))
+        assertEquals("today", addedFromJson(Route.Today, null, null, null, Beside("a", false)).getString("from"))
+    }
+}

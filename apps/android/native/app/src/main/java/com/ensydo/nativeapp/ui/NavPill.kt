@@ -79,12 +79,7 @@ import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.lucide.Menu
-import com.ensydo.nativeapp.ui.lucide.MessageCircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.Plus
-import com.ensydo.nativeapp.ui.lucide.Repeat
-import com.ensydo.nativeapp.ui.lucide.Rows3
-import com.ensydo.nativeapp.ui.lucide.Square
-import com.ensydo.nativeapp.ui.lucide.StickyNote
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -1044,10 +1039,8 @@ private fun PlusButton(
                         val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
                         if (!ch.pressed) {
                             // @feature:tasks.add-drag-plus
-                            val drop = ui.plusDrop
-                            ui.plusDrop = null
-                            if (moved && drop != null) {
-                                ui.onPlusDrop(drop.beside)
+                            if (ui.plusLetGo(moved)) {
+                                // (Added where it was dropped: PlusDrop.kt.)
                             } else if (!held && !moved) {
                                 tap()
                             } else if (held) {
@@ -1061,13 +1054,8 @@ private fun PlusButton(
                             break
                         }
                         if (!held && (ch.position - down.position).getDistance() > slop) moved = true
-                        // Dragged into the list: the line where its task would go, while it's above +.
-                        if (moved && ui.plusDrops) {
-                            ch.consume()
-                            val root = coords[0]?.localToRoot(ch.position) ?: ch.position
-                            val above = coords[0]?.boundsInRoot()?.top ?: 0f
-                            ui.plusDrop = if (root.y < above) plusDropAt(ui.rowBounds, root) else null
-                        }
+                        // Dragged into the list: where its task would go (PlusDrop.kt).
+                        if (moved && ui.plusDrops) ui.plusMoved(ch, coords[0])
                         if (held) {
                             ch.consume()
                             val root = coords[0]?.localToRoot(ch.position) ?: ch.position
@@ -1152,18 +1140,6 @@ private fun HoldMenu(ui: Chrome, g: Float, plusCenter: Offset, modifier: Modifie
         }
     }
 }
-
-/**
- * + held's rows, top to bottom (AddHoldMenu.svelte): Section where the list on screen can get one,
- * Ask, Routine, Note, Task (nearest the thumb). Their keys, labels and icons.
- */
-internal fun holdRows(section: Boolean): List<Triple<String, Int, List<String>>> = listOfNotNull(
-    if (section) Triple("add:section", R.string.add_kind_section, LucidePaths.Rows3) else null,
-    Triple("add:ask", R.string.add_kind_ask, LucidePaths.MessageCircleQuestionMark),
-    Triple("add:routine", R.string.add_kind_habit, LucidePaths.Repeat),
-    Triple("add:note", R.string.add_kind_note, LucidePaths.StickyNote),
-    Triple("add:task", R.string.add_kind_task, LucidePaths.Square),
-)
 
 /** The hold menu's surface: shadow and fill on the shape morphing from the +'s circle. */
 private fun Modifier.drawBehindRect(g: Float, bounds: Rect, plusCenter: Offset, r0: Float, px: Float, c: EnsydoColors): Modifier =
