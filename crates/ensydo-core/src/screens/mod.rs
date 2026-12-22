@@ -920,6 +920,11 @@ impl Screens {
                 t.events = calendars::today(&self.calendars, v, cx);
                 Screen::Today(Box::new(t))
             }
+            // Whose lists are whose comes with the stored spaces: until they're read, a routine
+            // in someone else's list would show under No category, then jump to Shared with me.
+            ScreenKey::Routines { .. } if !self.spaces_read => {
+                self.kept.get(key).cloned().unwrap_or(Screen::Loading)
+            }
             ScreenKey::Routines { look } => Screen::Routines(Box::new(routines_page::page(
                 v,
                 cx,
