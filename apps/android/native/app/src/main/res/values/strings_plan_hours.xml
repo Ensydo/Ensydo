@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Calendars › Planning hours (the web's plan_hours messages) -->
+    <string name="plan_hours">Planning hours</string>
+    <string name="plan_hours_desc">Plan looks for your free time within these hours.</string>
+    <string name="plan_hours_from">from</string>
+    <string name="plan_hours_to">until</string>
+    <string name="plan_hours_off">No planning</string>
+</resources>

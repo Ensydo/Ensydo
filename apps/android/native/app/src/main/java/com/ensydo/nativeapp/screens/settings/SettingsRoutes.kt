@@ -95,7 +95,13 @@ fun RouteScope.settingsRoutes() {
     on<Route.Licenses> { LicensesScreen(onBack = { vm.nav.back() }) }
     // @feature:calendars.manage
     on<Route.Calendars> {
-        CalendarsScreen(viewModel { CalendarsViewModel(vm.screens) }, onBack = { vm.nav.back() }, onRemove = vm::removeCalendar)
+        CalendarsScreen(
+            viewModel { CalendarsViewModel(vm.screens) },
+            onBack = { vm.nav.back() },
+            onRemove = vm::removeCalendar,
+            // @feature:calendar.plan-hours
+            onPlanHours = { synced.set("planHours", PlanHours.toJson(it)) },
+        )
     }
 }
 

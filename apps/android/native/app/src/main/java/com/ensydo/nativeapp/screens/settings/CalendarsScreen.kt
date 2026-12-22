@@ -105,15 +105,22 @@ import kotlinx.coroutines.sync.withLock
  * subscribed calendars, each with its colour, name and how its fetching goes; + adds one by its
  * link (the core tries it first), a tap opens it in a sheet (name, colour, Show, In Today and
  * Upcoming, its notifications and all-day time, its link, Refresh now, Remove with the toast's
- * Undo). The words are the shell's, the rest the core's (`CalendarsScreen`).
+ * Undo). Below them the planning hours Plan mode looks within (synced settings: [onPlanHours]).
+ * The words are the shell's, the rest the core's (`CalendarsScreen`).
  */
 @Composable
-fun CalendarsScreen(vm: CalendarsViewModel, onBack: () -> Unit, onRemove: (String) -> Unit, colors: ColorPicker = CoreColorPicker) {
+fun CalendarsScreen(
+    vm: CalendarsViewModel,
+    onBack: () -> Unit,
+    onRemove: (String) -> Unit,
+    colors: ColorPicker = CoreColorPicker,
+    onPlanHours: (List<PlanDay?>) -> Unit = {},
+) {
     val state by vm.state.collectAsState()
     val model = (state as? ScreenState.Ready)?.model
     var adding by rememberSaveable { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    CalendarsContent(state, onBack, onAdd = { adding = true }, onOpen = { openId = it }, onRefreshAll = { vm.refresh(null) })
+    CalendarsContent(state, onBack, onAdd = { adding = true }, onOpen = { openId = it }, onRefreshAll = { vm.refresh(null) }, onPlanHours = onPlanHours)
 
     val addCheck = model?.check?.takeIf { it.id == null }
     // Added: the sheet closes, and the check is forgotten.
@@ -166,8 +173,10 @@ fun CalendarsContent(
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
     onRefreshAll: () -> Unit,
+    onPlanHours: (List<PlanDay?>) -> Unit = {},
 ) {
     val c = LocalColors.current
+    val synced = LocalSynced.current
     val model = (state as? ScreenState.Ready)?.model
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(Modifier.fillMaxSize().background(c.background).testTag(Route.Calendars.tag)) {
@@ -220,6 +229,8 @@ fun CalendarsContent(
                     }
                 }
             }
+            // @feature:calendar.plan-hours
+            item(key = "plan-hours", contentType = "plan-hours") { PlanHoursGroup(synced.planHours, synced.weekStart, onPlanHours) }
         }
     }
 }
