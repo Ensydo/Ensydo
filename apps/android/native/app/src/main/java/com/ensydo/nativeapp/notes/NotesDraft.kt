@@ -37,12 +37,14 @@ internal class NotesDraft {
     var latest: String? = null
         private set
 
-    // What was saved from here: the core echoes each back, however late, and an echo must not
-    // reopen the note over what was typed since.
-    private val saved = HashSet<String>()
+    // What was saved from here and not echoed yet, oldest first: the core echoes each back, however
+    // late (or only a later one), and an echo must not reopen the note over what was typed since.
+    // Once echoed, the same text is news again: another device may go back to it.
+    private val saved = ArrayDeque<String>()
 
-    // The stored note as last given, and the one that what was typed since replaces.
+    // The stored note as last given, whether it's such an echo, and the one that what was typed since replaces.
     private var stored: String? = null
+    private var echo = false
     private var replaced: String? = null
 
     // Handed over ([handOver]) in this mode: the note is the core's again once the mode changes.
@@ -53,50 +55,79 @@ internal class NotesDraft {
     private var gone: ((String) -> Unit)? = null
 
     /** Whether something was written here since the last change from elsewhere. */
-    val wrote: Boolean get() = pending != null || saved.isNotEmpty()
+    var wrote = false
+        private set
 
-    private val news: String? get() = stored?.takeIf { it != latest && it != replaced && it !in saved }
+    private val news: String? get() = stored?.takeIf { it != latest && it != replaced && !echo }
 
     /**
      * The stored note, in each composition: a change from elsewhere goes into [shown] unless it has
      * to wait. [mode]: what an action the note was handed over for changes (the checklist, on or
-     * off); once it has, the note that comes with it is shown, whatever was typed or saved before.
+     * off); once it has, the note that comes with it is shown at once, whatever was typed or saved before.
      */
     fun take(markdown: String, mode: Any? = null) {
-        if (handed && mode != this.mode) {
+        val answered = handed && mode != this.mode
+        if (answered) {
             handed = false
             replaced = null
+            pending = null
             saved.clear()
-        } else if (markdown != replaced) {
-            replaced = null
+            echo = false
+        } else {
+            if (markdown != replaced) replaced = null
+            if (markdown != stored) {
+                val i = saved.indexOf(markdown)
+                echo = i >= 0
+                repeat(i + 1) { saved.removeFirst() }
+            }
         }
         this.mode = mode
         stored = markdown
-        if (writing || pending != null) return
+        if (!answered && (writing || pending != null)) return
         val md = news ?: return
         saved.clear()
+        wrote = false
         shown = md
         latest = md
         revision++
     }
 
+    /**
+     * Typed in the editor. Handed over, it only counts if no answer comes before it's saved ([flush]):
+     * written over the answer, it would take back what the core made of the note (a checklist's
+     * lines, joined into it and deleted).
+     */
     fun typed(markdown: String) {
         latest = markdown
         replaced = stored
-        handed = false
+        wrote = true
         val save = gone
         if (save != null) save(markdown) else pending = markdown
     }
 
-    /** What's typed and not saved yet, now to be saved: it replaces what's stored, a change that waits included. */
-    fun flush(): String? = pending?.also {
+    /**
+     * What's typed and not saved yet, now to be saved: it replaces what's stored, a change that waits
+     * included. Nothing while the note is handed over: the answer comes first ([typed]).
+     */
+    fun flush(): String? = pending?.takeUnless { handed }?.also {
         pending = null
-        saved.add(it)
+        saved.addLast(it)
         replaced = stored
+    }
+
+    /** The note was handed over and typing has paused since, but nothing came back (a refused change): what's typed counts again. */
+    fun unanswered() {
+        handed = false
     }
 
     /** The note leaves the screen: saves what's typed, and what the editor still answers. */
     fun leave(save: (String) -> Unit) {
+        // Handed over and not answered yet: the answer is the note, nothing goes over it ([typed]).
+        if (handed) {
+            pending = null
+            gone = {}
+            return
+        }
         flush()?.let(save)
         gone = save
     }
@@ -124,6 +155,7 @@ internal fun SaveNotes(draft: NotesDraft, save: (String) -> Unit) {
     LaunchedEffect(draft, draft.pending) {
         if (draft.pending != null) {
             delay(NOTES_SAVE_DELAY_MS)
+            draft.unanswered()
             draft.flush()?.let(now)
         }
     }

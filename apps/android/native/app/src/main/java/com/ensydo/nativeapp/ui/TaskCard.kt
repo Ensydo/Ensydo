@@ -898,7 +898,12 @@ fun TaskCardOverlay(
                                 // The notes as typed travel with the toggle, so the split or the join starts
                                 // from them (the web's edit.flush()), and the core's answer is shown, even
                                 // when it's a text this card wrote before (the web's edit.wrote()).
-                                onChecklist(task, tap.copy(body = notes.handOver()))
+                                // Not before the editor has answered what was just typed: later, that
+                                // would be saved over the core's answer.
+                                scope.launch {
+                                    notesSettled[0]?.invoke()
+                                    onChecklist(task, tap.copy(body = notes.handOver()))
+                                }
                             } else {
                                 onChecklist(task, tap)
                             }
