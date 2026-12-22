@@ -9,7 +9,7 @@ import org.json.JSONObject
 /**
  * The smart views whose look this device keeps (the web's `CONFIGURABLE`, workspace/views.ts),
  * by the name it's kept under, and each one's screen key for a look (the core's `ScreenKey`:
- * screens/mod.rs). Assigned has no page on the phone yet; its look is kept all the same.
+ * screens/mod.rs).
  */
 enum class SmartView(val id: String) {
     Today("today"),
@@ -24,14 +24,15 @@ enum class SmartView(val id: String) {
         Upcoming -> Route.Upcoming.keyOf(look)
         Anytime -> Route.View(Route.ViewKind.Anytime).keyOf(look)
         Someday -> Route.View(Route.ViewKind.Someday).keyOf(look)
-        Assigned -> lookKey(JSONObject().put("screen", "view").put("view", JSONObject().put("kind", "assigned")), look)
+        Assigned -> Route.View(Route.ViewKind.Assigned).keyOf(look)
     }
 
     companion object {
-        /** Anytime's or Someday's. */
+        /** Anytime's, Someday's or Assigned's. */
         fun of(kind: Route.ViewKind): SmartView = when (kind) {
             Route.ViewKind.Anytime -> Anytime
             Route.ViewKind.Someday -> Someday
+            Route.ViewKind.Assigned -> Assigned
         }
     }
 }

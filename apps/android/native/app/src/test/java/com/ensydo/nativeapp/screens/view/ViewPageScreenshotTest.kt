@@ -64,4 +64,10 @@ class ViewPageScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun someday() = capture("someday-view-dark", Route.ViewKind.Someday)
+
+    // Assigned to me's head: the web's UserRoundCheck in violet, and what it is.
+    // @feature:views.assigned-to-me
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun assigned() = capture("assigned-view-light", Route.ViewKind.Assigned)
 }

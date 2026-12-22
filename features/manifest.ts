@@ -367,7 +367,7 @@ export const FEATURES: Feature[] = [
   { id: 'updates.own-devices', title: 'A card says what changed from my other devices', web: 'done', android: 'gap:mRBdsDZS' },
   { id: 'updates.shared-notices', title: 'Notices of assigned, comments, completed or all activity in shared lists', web: 'done', android: 'gap:mRBdsDZS' },
   { id: 'views.anytime', title: 'Anytime: every task without a date', web: 'done', android: 'done' },
-  { id: 'views.assigned-to-me', title: 'Assigned to me across shared lists', web: 'done', android: 'gap:6mdGTUh4' },
+  { id: 'views.assigned-to-me', title: 'Assigned to me across shared lists', web: 'done', android: 'done' },
   { id: 'views.command-palette', title: 'Command palette to jump to views or act on the open task', web: 'done', android: 'gap:6mdGTUh4' },
   { id: 'views.completed-toggle', title: 'Show completed tasks in place, at the end, or hide them, per list or view', web: 'done', android: 'done' },
   { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'partial:6mdGTUh4' },
