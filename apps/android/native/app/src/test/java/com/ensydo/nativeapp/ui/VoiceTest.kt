@@ -1,0 +1,61 @@
+package com.ensydo.nativeapp.ui
+
+import android.speech.SpeechRecognizer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithTag
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+import java.util.Locale
+
+/** A new task spoken with its mic (`DraftVoice.svelte`). */
+class VoiceTest : NotesComposeTest() {
+    // The words go into the title as they come: with a capital first, after what was typed.
+    // @feature:tasks.voice-add
+    @Test
+    fun heardWordsMakeTheTitle() {
+        assertEquals("Buy milk", voiceTitle("", "buy milk", Locale.ENGLISH))
+        assertEquals("Call mum tomorrow", voiceTitle("Call", "mum tomorrow", Locale.ENGLISH))
+        assertEquals("Call", voiceTitle("Call", "", Locale.ENGLISH))
+    }
+
+    // @feature:tasks.voice-add
+    @Test
+    fun howItEndedSaysWhatsWrong() {
+        assertEquals(R.string.voice_denied, voiceNote(voiceEnd(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS), ""))
+        assertEquals(R.string.voice_language, voiceNote(voiceEnd(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED), "x"))
+        assertEquals(R.string.voice_failed, voiceNote(voiceEnd(SpeechRecognizer.ERROR_NO_MATCH), " "))
+        assertNull(voiceNote(voiceEnd(SpeechRecognizer.ERROR_NO_MATCH), "Buy milk"))
+        assertEquals(R.string.voice_failed, voiceNote(voiceEnd(SpeechRecognizer.ERROR_NETWORK), "Buy milk"))
+        assertNull(voiceNote(VoiceEnd.Done, "Buy milk"))
+    }
+
+    // The first tap explains where it's turned into text, and nothing listens until Continue.
+    // @feature:tasks.voice-add
+    @Test
+    fun theFirstTapExplainsFirst() {
+        var voice: VoiceInput? = null
+        var title by mutableStateOf("")
+        rule.setContent {
+            val context = LocalContext.current
+            val v = androidx.compose.runtime.remember { VoiceInput(context) }
+            voice = v
+            EnsydoTheme { VoiceButton(v, title) { title = it } }
+        }
+        rule.onNodeWithTag("voice-speak").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("voice-explain-where").assertExists()
+        assertFalse(voice!!.listening)
+        rule.onNodeWithTag("voice-explain-later").performClick()
+        rule.waitForIdle()
+        assertEquals(0, count("voice-explain"))
+        assertFalse(voice!!.explained)
+    }
+}
