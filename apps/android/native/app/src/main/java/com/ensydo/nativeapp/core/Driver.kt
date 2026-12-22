@@ -163,6 +163,14 @@ sealed interface AccountNote {
     @Immutable
     data class EmailStatus(val verified: Boolean) : AccountNote
 
+    /** `reminderEmails`: whether reminders can be emailed, and are. */
+    @Immutable
+    data class ReminderEmails(val emails: com.ensydo.nativeapp.screens.settings.ReminderEmails) : AccountNote
+
+    /** `setReminderEmails`: they're [on] or off as asked. */
+    @Immutable
+    data class ReminderEmailsSet(val on: Boolean) : AccountNote
+
     /** `confirmEmail`: the address is confirmed. */
     data object EmailConfirmed : AccountNote
 
@@ -809,6 +817,8 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     "passwordChanged" -> AccountNote.PasswordChanged
     "emailStatus" -> AccountNote.EmailStatus(result.getBoolean("verified"))
     "emailConfirmed" -> AccountNote.EmailConfirmed
+    "reminderEmails" -> AccountNote.ReminderEmails(com.ensydo.nativeapp.screens.settings.ReminderEmails.parse(result))
+    "reminderEmailsSet" -> AccountNote.ReminderEmailsSet(result.getBoolean("on"))
     "sessions" -> AccountNote.Sessions(Devices.parse(result.getJSONObject("devices")))
     "revoked" -> AccountNote.SessionsEnded(result.optLong("ended"))
     "instance" -> AccountNote.Instance(InstanceInfo.parse(result.getJSONObject("info")))

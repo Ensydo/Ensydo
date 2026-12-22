@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Notifications › Reminders: "Email me when a reminder is due" (screens/settings/ReminderEmails.kt), the web's messages of the same name (NotificationsPage.svelte). -->
+<resources>
+    <string name="settings_reminder_emails">E-Mail bei fälligen Erinnerungen</string>
+    <string name="settings_reminder_emails_desc">An %1$s. Die E-Mail sagt nur, dass eine Erinnerung fällig ist: der Server kann deine Aufgaben nicht lesen.</string>
+    <string name="settings_reminder_emails_unconfirmed">An %1$s, sobald du sie über den Link in unserer E-Mail bestätigt hast. Die E-Mail sagt nur, dass eine Erinnerung fällig ist: Der Server kann deine Aufgaben nicht lesen.</string>
+    <string name="settings_reminder_emails_limit">Höchstens 50 Erinnerungs-E-Mails pro Tag (UTC); weitere Erinnerungen kommen nicht per E-Mail.</string>
+</resources>

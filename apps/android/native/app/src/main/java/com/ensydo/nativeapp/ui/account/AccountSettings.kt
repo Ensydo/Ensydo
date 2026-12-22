@@ -80,6 +80,8 @@ data class AccountSettingsState(
     val deleteBusy: Boolean = false,
     /** Why the last delete failed (the core's code). */
     val deleteError: String? = null,
+    /** Settings › Notifications' reminder emails (`reminderEmails`); null until the core said. */
+    val reminderEmails: com.ensydo.nativeapp.screens.settings.ReminderEmails? = null,
 )
 
 /**
