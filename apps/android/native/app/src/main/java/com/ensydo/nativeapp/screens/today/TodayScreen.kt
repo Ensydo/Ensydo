@@ -246,7 +246,7 @@ fun TodayScreen(
             onColumnWidth = vm::setColumnWidth,
             onColumnWidthDrag = vm::dragColumnWidth,
         )
-        if (routines != null) RoutineLayer(routines, ui, open, { open = it }, local)
+        if (routines != null) RoutineLayer(routines, ui, open, { open = it }, local, all = true)
     }
     EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, vm::makeEventTask, onDismiss = { openEvent = null })
 }

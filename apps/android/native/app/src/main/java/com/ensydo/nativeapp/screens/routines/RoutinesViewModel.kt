@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.combine
@@ -150,6 +151,17 @@ class RoutinesViewModel(
         act(if (shown) row.hide else row.show, mapOf(row.key to RowSet(shown = !shown, soloed = set?.soloed)))
     }
 
+    /**
+     * Shows rows [keys] again where they're off (a routine's All routines: `habits.svelte.ts`
+     * `showAll`'s `setMany`), each as a tap on it would, once the page's switches are there.
+     */
+    fun showRows(keys: List<String>) {
+        viewModelScope.launch {
+            val l = layers.first { it != null } ?: return@launch
+            for (k in keys) (l.kinds + l.categories + l.lists).firstOrNull { it.key == k && !it.shown }?.let(::toggle)
+        }
+    }
+
     /** [row]'s solo button, soloed as the last tap set it (as [toggle]). */
     fun solo(row: RoutineLayerRow) {
         val set = sets.value[row.key]
@@ -235,6 +247,10 @@ class RoutineLayerViewModel(internal val screens: ScreenSource, shareAsks: Share
 
     /** Files a routine the user only watches in a category (null: Shared with me). */
     fun file(id: String, category: String?) = screens.fileRoutine(id, category)
+
+    /** Its description, typed in place in the details: the core makes it one line. */
+    // @feature:habits.description
+    fun describe(id: String, description: String) = screens.describeRoutine(id, description)
 
     /** Stop watching or Leave routine. */
     fun leave(id: String) = screens.leaveRoutine(id)

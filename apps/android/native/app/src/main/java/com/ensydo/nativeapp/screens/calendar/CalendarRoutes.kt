@@ -42,6 +42,6 @@ internal fun RouteScope.CalendarRoutines(content: @Composable (onRoutine: (id: S
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     Box(Modifier.fillMaxSize()) {
         content { id, date, ring -> routines.checkin(id, date, if (ring) Taps.ring() else Taps.day()) }
-        RoutineLayer(routines, ui, open, { open = it }, state.session == null)
+        RoutineLayer(routines, ui, open, { open = it }, state.session == null, all = true)
     }
 }

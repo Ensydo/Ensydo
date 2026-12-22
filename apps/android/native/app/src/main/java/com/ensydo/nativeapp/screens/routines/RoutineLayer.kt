@@ -62,6 +62,8 @@ fun BoxScope.RoutineLayer(
     onOpen: (String?) -> Unit,
     local: Boolean = false,
     bottom: Dp = 88.dp,
+    /** Outside the Routines page: its ⋯ has All routines, which goes there. */
+    all: Boolean = false,
 ) {
     val openNow by rememberUpdatedState(open)
     var ask by remember { mutableStateOf<DayAsk?>(null) }
@@ -75,6 +77,9 @@ fun BoxScope.RoutineLayer(
     // Its Category picker (one only watched) and Stop watching's or Leave's question.
     var filing by remember(open) { mutableStateOf(false) }
     var leaving by remember(open) { mutableStateOf(false) }
+    // @feature:habits.description
+    // Its description being typed in the details (a tap on it, or the ⋯'s Add description).
+    var describing by remember(open) { mutableStateOf(false) }
     LaunchedEffect(vm) {
         vm.checkins.collect { end ->
             when (end) {
@@ -166,6 +171,9 @@ fun BoxScope.RoutineLayer(
                 onMenu = { menu = true },
                 onShare = { sharing = true },
                 onJoin = { vm.join(id, it) },
+                describing = describing,
+                onDescribing = { describing = it },
+                onDescribe = { vm.describe(id, it) },
             )
         }
         // @feature:habits.archive-delete
@@ -191,6 +199,21 @@ fun BoxScope.RoutineLayer(
                 onFile = {
                     menu = false
                     filing = true
+                },
+                // @feature:habits.description
+                onDescribe = if (m.description.isBlank()) ({
+                    menu = false
+                    describing = true
+                }) else null,
+                // All routines (`habits.svelte.ts` `showAll`): the sheet goes first, then the page
+                // opens on the cards with its rows shown again.
+                onAll = ui.openRoutines?.takeIf { all }?.let { go ->
+                    {
+                        menu = false
+                        ui.showRoutineRows = m.rows
+                        onOpen(null)
+                        go()
+                    }
                 },
             ) { set ->
                 // Archiving and deleting take the sheet away as it is; it opens on the details again.

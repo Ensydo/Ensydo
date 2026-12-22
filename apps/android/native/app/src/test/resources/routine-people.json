@@ -1739,7 +1739,11 @@
       "joined": [],
       "notIn": [],
       "canLeave": false
-    }
+    },
+    "rows": [
+      "list:c0313260-388a-4928-b303-b7e22c7f1065",
+      "cat:"
+    ]
   },
   "each": {
     "card": {
@@ -3448,6 +3452,10 @@
         }
       ],
       "canLeave": true
-    }
+    },
+    "rows": [
+      "list:c0313260-388a-4928-b303-b7e22c7f1065",
+      "cat:"
+    ]
   }
 }

@@ -243,7 +243,7 @@ fun ListPageScreen(
         routineTaps = routineTaps,
         pageFilter = pageFilter,
     )
-    if (routines != null) RoutineLayer(routines, ui, routineOpen, { routineOpen = it }, local)
+    if (routines != null) RoutineLayer(routines, ui, routineOpen, { routineOpen = it }, local, all = true)
     }
 }
 
