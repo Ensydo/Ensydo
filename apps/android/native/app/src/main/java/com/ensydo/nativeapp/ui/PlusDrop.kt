@@ -1,13 +1,15 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.animation.core.animateOffsetAsState
-import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -22,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.list.PartHead
+import kotlinx.coroutines.flow.collectLatest
 
 /** Where + let go in a list adds its task (the core's add `Place`). */
 @Immutable
@@ -122,11 +125,16 @@ internal fun Chrome.plusEnd() {
 // @feature:tasks.add-drag-plus
 @Composable
 internal fun Modifier.plusFollows(ui: Chrome): Modifier {
-    val following = ui.plusFollow != Offset.Zero
-    val at by animateOffsetAsState(ui.plusFollow, if (following) snap() else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "plusFollow")
+    // Followed and read outside composition: a drag frame moves + without recomposing it.
+    val at = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val back = LocalMotion.current.tween<Offset>(EnsydoTokens.duration.move, easing = Ease.Out)
+    LaunchedEffect(ui, back) {
+        snapshotFlow { ui.plusFollow }.collectLatest { to -> if (to != Offset.Zero) at.snapTo(to) else at.animateTo(Offset.Zero, back) }
+    }
     return graphicsLayer {
-        translationX = at.x
-        translationY = at.y
+        val o = at.value
+        translationX = o.x
+        translationY = o.y
     }
 }
 
