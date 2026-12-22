@@ -1,5 +1,13 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,7 +71,7 @@ class CardCommentsTest {
            ]}""".trimIndent(),
     )
 
-    private fun show(draft: String = "") = compose.setContent {
+    private fun show(draft: String = "", facts: com.ensydo.nativeapp.CardFacts = com.ensydo.nativeapp.CardFacts(), subtasks: List<TaskRow> = emptyList()) = compose.setContent {
         val comments = CardModel.parse(json).comments
         val actions = CommentActions(
             onDraft = { heard += "draft:$it" },
@@ -82,6 +90,9 @@ class CardCommentsTest {
                     onSave = {},
                     onRename = { _, _ -> },
                     body = "",
+                    facts = facts,
+                    subtasks = subtasks,
+                    subtaskProgress = com.ensydo.nativeapp.Progress(0, subtasks.size),
                     notesCore = core,
                     onDone = {},
                     onCheckOff = {},
@@ -114,6 +125,27 @@ class CardCommentsTest {
         compose.onNodeWithTag("comment-new-c2").assertDoesNotExist()
         assertEquals(listOf("read:2026-12-16T10:00:00.000Z"), heard)
     }
+
+    // @feature:comments.unread
+    @Test
+    fun theCommentsChipGoesToTheNewOneThenToTheField() {
+        show(
+            facts = com.ensydo.nativeapp.CardFacts(comments = 2, unread = true),
+            subtasks = List(20) { TaskRow("s$it", "Subtask $it", done = false, listId = "l1") },
+        )
+        compose.awaitNotes(2)
+        compose.onNodeWithTag("comment-c1").assertIsNotDisplayed()
+        compose.onNodeWithTag("comments-jump").assertContentDescriptionEquals("Show comments (2)").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("comment-c1").assertIsDisplayed()
+        compose.onNode(field).assertIsNotFocused()
+        compose.onNodeWithTag("comments-jump").performClick()
+        compose.waitForIdle()
+        compose.onNode(field).assertIsFocused()
+    }
+
+    /** The comment field's own line (the notes above have one too). */
+    private val field = hasSetTextAction() and hasAnyAncestor(hasTestTag("comment-composer"))
 
     // @feature:comments.reply-edit-delete
     @Test
