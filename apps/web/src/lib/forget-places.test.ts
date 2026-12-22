@@ -43,6 +43,21 @@ afterEach(() => vi.unstubAllGlobals());
  * the shell under the addresses shown (`/tag/therapy`), so they go too.
  */
 describe('forgetPlaces', () => {
+  it('drops the recent searches: their words and tags are the account’s', async () => {
+    const stored = new Map<string, string>([
+      ['ensydo:recent-searches', '["#therapy dr. x"]'],
+      ['ensydo:theme', 'dark'],
+    ]);
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => stored.get(k) ?? null,
+      setItem: (k: string, v: string) => stored.set(k, v),
+      removeItem: (k: string) => stored.delete(k),
+    });
+    vi.stubGlobal('caches', undefined);
+    await forgetPlaces();
+    expect([...stored.keys()]).toEqual(['ensydo:theme']);
+  });
+
   it('drops the views, plan filters and remembered addresses the account left', async () => {
     const stored = new Map<string, string>([
       [VIEW_KEY, 'tag:therapy'],
