@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -175,16 +174,21 @@ class BarCardState(private val scope: CoroutineScope) {
     var padPx = 0f
     var density = 1f
     var onClosed: () -> Unit = {}
+    var motion = Motion()
     private var job: Job? = null
+
+    /** How far it was open as the back gesture began; null: none runs. */
+    private var held: Float? = null
 
     val heightNow: Float get() = if (shown == BarCard.Browse) browseH else contentH
 
     private fun run(targetE: Float, targetH: Float?, ms: Int, easing: Easing, after: () -> Unit = {}) {
         job?.cancel()
+        held = null
         job = scope.launch {
             val e0 = e
             val h0 = browseH
-            animate(0f, 1f, animationSpec = tween(ms, easing = easing)) { t, _ ->
+            animate(0f, 1f, animationSpec = motion.tween(ms, easing = easing)) { t, _ ->
                 e = lerpF(e0, targetE, t)
                 if (targetH != null) browseH = lerpF(h0, targetH, t)
             }
@@ -212,6 +216,20 @@ class BarCardState(private val scope: CoroutineScope) {
             }
         } else {
             run(1f, null, EnsydoTokens.duration.open, Ease.Menu)
+        }
+    }
+
+    /** Under the back gesture ([progress], 0 to 1): it starts to close, as far as a layer's peek; null: taken back. */
+    fun back(progress: Float?) {
+        if (shown == null || closing) return
+        if (progress == null) {
+            // Browse rests at one of its two heights, also when the gesture stopped it on its way.
+            val rest = if (shown == BarCard.Browse) (if (browseH - halfPx > tallPx - browseH) tallPx else halfPx) else null
+            run(1f, rest, EnsydoTokens.duration.move, Ease.Out)
+        } else {
+            job?.cancel()
+            val from = held ?: e.also { held = it }
+            e = from * lerpF(1f, PEEK_SCALE, progress)
         }
     }
 

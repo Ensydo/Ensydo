@@ -20,6 +20,7 @@ fun RouteScope.areaRoutes() {
             onOpenTask = onOpenTask,
             onCheck = onCheck,
             // Gone while open: the Inbox shows, as after a list's Delete.
+            below = below,
             onMissing = {
                 state.inboxId?.let { if (state.spaceId != it) vm.open(it) }
                 vm.nav.go(Route.Inbox)

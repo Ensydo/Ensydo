@@ -190,7 +190,7 @@ fun Page(
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     val dragged by listState.interactionSource.collectIsDraggedAsState()
-    LaunchedEffect(dragged) { ui.listDragging = dragged }
+    LaunchedEffect(ui, dragged) { ui.listDragging = dragged }
 
     // The header's title (icon and name), where it is in the page, and where it was when the
     // pill came: in the pill it's the same title, moved and shrunk into it (shared-element style).

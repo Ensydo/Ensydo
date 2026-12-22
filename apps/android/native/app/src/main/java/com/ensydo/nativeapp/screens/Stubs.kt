@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -105,13 +104,12 @@ class CardViewModel(screens: ScreenSource, route: Route.Card) : ScreenViewModel<
 
 /**
  * A task's card as a full screen: the stub the notes editor (AhwwSInz) builds on. Title and the
- * notes as plain text, read-only, from the core's task card; back closes it.
+ * notes as plain text, read-only, from the core's task card; back closes it (PageStack).
  */
 @Composable
-fun CardScreen(vm: CardViewModel, onBack: () -> Unit) {
+fun CardScreen(vm: CardViewModel) {
     val c = LocalColors.current
     val state by vm.state.collectAsState()
-    BackHandler(onBack = onBack)
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
         Modifier

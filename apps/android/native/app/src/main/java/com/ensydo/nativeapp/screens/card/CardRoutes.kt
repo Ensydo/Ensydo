@@ -9,6 +9,6 @@ import com.ensydo.nativeapp.screens.RouteScope
 /** The card routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.cardRoutes() {
     on<Route.Card> { route ->
-        CardScreen(viewModel { CardViewModel(vm.screens, route) }, onBack = { vm.nav.back() })
+        CardScreen(viewModel { CardViewModel(vm.screens, route) })
     }
 }

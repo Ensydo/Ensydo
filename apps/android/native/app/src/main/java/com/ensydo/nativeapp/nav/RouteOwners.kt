@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.nav
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
@@ -39,16 +40,21 @@ class RouteOwners : ViewModel() {
 }
 
 /**
- * Draws [content] with [route]'s own view model store (`viewModel { … }` inside is that route's)
- * and its own saved state, so a route under another keeps its scroll position for when it's back
- * on top.
+ * Draws [content] for each route of [shown] (the top one, and under the back gesture the one below
+ * it, first), each with its own view model store (`viewModel { … }` inside is that route's) and
+ * its own saved state, so a route under another keeps its scroll position for when it's back on
+ * top. One that was drawn below and comes to the top goes on as it is.
  */
 @Composable
-fun WithRouteOwner(stack: List<Route>, route: Route, content: @Composable () -> Unit) {
+fun WithRouteOwners(stack: List<Route>, shown: List<Route>, content: @Composable (Route) -> Unit) {
     val owners = viewModel<RouteOwners>()
     val saved = rememberSaveableStateHolder()
     LaunchedEffect(stack) { for (r in owners.keep(stack)) saved.removeState(r.toString()) }
-    CompositionLocalProvider(LocalViewModelStoreOwner provides owners.owner(route)) {
-        saved.SaveableStateProvider(route.toString(), content)
+    for (route in shown) {
+        key(route) {
+            CompositionLocalProvider(LocalViewModelStoreOwner provides owners.owner(route)) {
+                saved.SaveableStateProvider(route.toString()) { content(route) }
+            }
+        }
     }
 }

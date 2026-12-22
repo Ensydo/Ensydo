@@ -109,7 +109,7 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
     // not the button shows: a list that fits has its sections too).
     val insetNow by rememberUpdatedState(inset)
     val goNow by rememberUpdatedState<(Int, Int) -> Unit> { i, o -> go(i, o) }
-    DisposableEffect(model, folded) {
+    DisposableEffect(ui, model, folded) {
         val mine = BarSections(sections.map { BarChoice(it.key, ChoiceKind.Section, it.name) }) { key ->
             headingIndex(model, folded, key)?.let { goNow(it, -insetNow) }
         }

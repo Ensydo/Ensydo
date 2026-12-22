@@ -41,6 +41,7 @@ fun RouteScope.viewRoutes() {
             onDescribe = { md -> vm.describeFilter(route.id, md) },
             notesCore = remember(server) { UniffiNotesCore(server.orEmpty()) },
             // Deleted elsewhere while open: the Inbox shows, as after an area's.
+            below = below,
             onMissing = {
                 state.inboxId?.let { if (state.spaceId != it) vm.open(it) }
                 vm.nav.go(Route.Inbox)

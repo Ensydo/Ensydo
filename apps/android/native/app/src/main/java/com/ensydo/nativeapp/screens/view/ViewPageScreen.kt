@@ -137,14 +137,16 @@ fun ViewPageScreen(
     notesCore: NotesCore = UniffiNotesCore(""),
     /** The view is gone (a saved filter deleted elsewhere): the page leaves, as an area's does. */
     onMissing: () -> Unit = {},
+    /** Under the page the back gesture takes away: it leaves only once it's on top. */
+    below: Boolean = false,
 ) {
     val state by vm.state.collectAsState()
-    LaunchedEffect(state) { if (state is ScreenState.Missing) onMissing() }
+    LaunchedEffect(state, below) { if (!below && state is ScreenState.Missing) onMissing() }
     // ⋮ offers a saved filter's description while its page is on screen, as a list's (GiCPzQ4c).
     // @feature:notes.list-description
     val described = (state as? ScreenState.Ready)?.model?.takeIf { it.filter }?.description?.isNotBlank()
-    LaunchedEffect(described) { ui.listDescribed = described }
-    DisposableEffect(Unit) { onDispose { ui.listDescribed = null } }
+    LaunchedEffect(ui, described) { ui.listDescribed = described }
+    DisposableEffect(ui) { onDispose { ui.listDescribed = null } }
     ViewPageContent(state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDescribe, notesCore)
 }
 

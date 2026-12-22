@@ -46,7 +46,6 @@ import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.nav.Route
-import com.ensydo.nativeapp.nav.WithRouteOwner
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.CardFacts
@@ -169,6 +168,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (k != BarCard.Browse) ui.listDrop.closed()
     }
     cards.onClosed = { ui.barCard = null }
+    cards.motion = motion
     // A task dragged onto Browse's button: after a moment Browse opens, and its lists take the drop.
     // @feature:tasks.move
     ui.listDrop.inbox = { state.inboxId ?: state.session?.userId }
@@ -349,22 +349,22 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // One per list: another list opens at its top.
         val listState = remember(place, state.spaceId) { LazyListState() }
-        WithRouteOwner(stack, route) {
+        PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
             CompositionLocalProvider(LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch) {
                 Destination(
-                    route = route,
+                    route = r,
                     vm = vm,
                     synced = synced,
                     barPlaces = barPlaces,
                     state = state,
-                    ui = ui,
+                    ui = pageUi,
                     listState = listState,
                     onOpenTask = { openTask(it) },
                     onSignIn = { ui.sheet = SheetKind.SignIn },
+                    below = below,
                 )
             }
         }
-        BackHandler(enabled = stack.size > 1) { vm.nav.back() }
         // Back lets the selection go first (as it closes a sheet).
         BackHandler(enabled = picked != null) { selection.clear() }
 
@@ -553,7 +553,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     },
                 )
             }
-            BackHandler(enabled = ui.barCard != null || ui.holdMenu) {
+            // The open card starts to go back into the bar; the bar itself stays.
+            FollowBack(ui.barCard != null || ui.holdMenu, { cards.back(peekProgress(it)) }, { cards.back(null) }) {
                 ui.barCard = null
                 ui.holdMenu = false
             }
@@ -1020,7 +1021,7 @@ private fun rememberCard(vm: AppViewModel, taskId: String?): CardModel? {
 /**
  * The screen for [route] (apps/android/native/AGENTS.md, "How to build a screen"): each feature
  * registers its routes' screens in its `<Feature>Routes.kt` ([RouteScope]), one line here each, in
- * alphabetical order; their view models are made with `viewModel { … }`, which [WithRouteOwner]
+ * alphabetical order; their view models are made with `viewModel { … }`, which [WithRouteOwners]
  * scopes to the route's place on the back stack.
  */
 @Composable
@@ -1034,12 +1035,13 @@ private fun Destination(
     listState: LazyListState,
     onOpenTask: (TaskRow) -> Unit,
     onSignIn: () -> Unit,
+    below: Boolean = false,
 ) {
     // Remembered, with the state read through [current], so the screens' lambdas stay the same
     // while sync changes the state, and the screens skip as they did in a `when`.
     val current = rememberUpdatedState(state)
-    remember(route, vm, synced, barPlaces, ui, listState, onOpenTask, onSignIn) {
-        RouteScope(route, vm, synced, barPlaces, current, ui, listState, onOpenTask, onSignIn)
+    remember(route, vm, synced, barPlaces, ui, listState, onOpenTask, onSignIn, below) {
+        RouteScope(route, vm, synced, barPlaces, current, ui, listState, onOpenTask, onSignIn, below)
     }.apply {
         areaRoutes()
         binRoutes()
