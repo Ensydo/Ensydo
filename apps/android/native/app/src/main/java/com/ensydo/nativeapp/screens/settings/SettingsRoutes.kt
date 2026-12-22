@@ -7,6 +7,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
@@ -43,6 +44,13 @@ fun RouteScope.settingsRoutes() {
         // One visit to a Settings page: the Account section (Privacy & security) asks the core
         // once (accountSettingsShown).
         // Two-step's sheet closes with it: its secret and backup codes don't outlive the page.
+        // Notifications: whether reminders can be emailed, again when the app comes back (the
+        // address may have been confirmed meanwhile).
+        // @feature:reminders.email
+        LifecycleResumeEffect(route.id) {
+            if (route.id == "notifications") vm.reminderEmailsShown()
+            onPauseOrDispose { }
+        }
         DisposableEffect(Unit) {
             onDispose {
                 vm.accountSettingsLeft()
@@ -70,6 +78,9 @@ fun RouteScope.settingsRoutes() {
             // The bar's own (App.kt's, through RouteScope): a pick here moves the bar at once.
             bar = barPlaces.state.collectAsState().value,
             onBarPick = barPlaces::pick,
+            // @feature:reminders.email
+            emails = state.accountSettings.reminderEmails.takeIf { state.session?.local == false },
+            onEmails = vm::setReminderEmails,
             // @feature:settings.agents
             access = state.session?.let { session ->
                 { AccessSettings(viewModel { AccessViewModel(vm.screens, session.server, session.email) }) }

@@ -117,6 +117,9 @@ fun SettingsScreen(
     tags: TagSettingsActions = noTagActions,
     bar: BarModel? = null,
     onBarPick: (Int, String) -> Unit = { _, _ -> },
+    /** Signed in: the reminder emails (Notifications), and turning them on or off. */
+    emails: ReminderEmails? = null,
+    onEmails: (Boolean) -> Unit = {},
 ) {
     val developer = dev?.state?.collectAsState()?.value
     val look by store.state.collectAsState()
@@ -163,6 +166,8 @@ fun SettingsScreen(
         tags = tags,
         bar = bar,
         onBarPick = onBarPick,
+        emails = emails,
+        onEmails = onEmails,
         dev = developer ?: DevState(),
         onDev = { dev?.update(it) },
         onDeveloper = { dev?.toggleShown() },
@@ -214,13 +219,16 @@ fun SettingsContent(
     onDeveloper: () -> Unit = {},
     /** Signed in: API keys & agents (AccessSettingsSection). */
     access: (@Composable () -> Unit)? = null,
+    /** Signed in: the reminder emails (Notifications); null until the core said, or no account. */
+    emails: ReminderEmails? = null,
+    onEmails: (Boolean) -> Unit = {},
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
     Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     }

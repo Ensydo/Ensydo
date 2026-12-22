@@ -36,6 +36,9 @@ class SettingsPageArgs(
     val onTestLater: () -> Unit = {},
     /** Signed in: API keys & agents; null: no account here (AccessSettings.kt). */
     val access: (@Composable () -> Unit)? = null,
+    /** Signed in: the reminder emails (Notifications), and turning them on or off. */
+    val emails: ReminderEmails? = null,
+    val onEmails: (Boolean) -> Unit = {},
 )
 
 /** A Settings page's rows, added to the page's list. */

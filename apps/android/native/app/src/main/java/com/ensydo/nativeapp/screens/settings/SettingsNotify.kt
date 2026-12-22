@@ -28,7 +28,7 @@ import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import org.json.JSONObject
 
 /** Settings › Notifications. */
-internal val notificationsPage: SettingsPage = { a -> notifications(a.synced, a.device, a.onSync, a.onSyncAll, a.onDevice, a.onTest, a.onFix, a.onTestLater) }
+internal val notificationsPage: SettingsPage = { a -> notifications(a.synced, a.device, a.onSync, a.onSyncAll, a.onDevice, a.onTest, a.onFix, a.onTestLater, a.emails, a.onEmails) }
 
 /**
  * Settings › Notifications (NotificationsPage.svelte): Reminders, with this device's
@@ -45,6 +45,8 @@ internal fun LazyListScope.notifications(
     onTest: () -> Unit,
     onFix: (HealthFix) -> Unit = {},
     onTestLater: () -> Unit = {},
+    emails: ReminderEmails? = null,
+    onEmails: (Boolean) -> Unit = {},
 ) {
     item(key = "reminders", contentType = "group") {
         val c = LocalColors.current
@@ -69,9 +71,14 @@ internal fun LazyListScope.notifications(
                     }
                 }
             }
+            val emailed = emails?.takeIf { it.available }
+            if (emailed != null) {
+                if (device.allowed != null) Rule()
+                ReminderEmailsRow(emailed, onEmails)
+            }
             if (synced != null) {
                 val n = synced.notify
-                if (device.allowed != null) Rule()
+                if (device.allowed != null || emailed != null) Rule()
                 // @feature:settings.notifications
                 SelectRow(
                     stringResource(R.string.default_reminder),
@@ -112,6 +119,15 @@ internal fun LazyListScope.notifications(
                 Type.meta,
                 c.destructive,
                 Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("settings-notifications-test-failed"),
+            )
+        }
+        if (emails?.failed == true) {
+            // @feature:reminders.email
+            Txt(
+                stringResource(R.string.settings_offline),
+                Type.meta,
+                c.destructive,
+                Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("settings-reminder-emails-failed"),
             )
         }
     }

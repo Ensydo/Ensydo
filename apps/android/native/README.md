@@ -76,8 +76,11 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   emulator smoke run fires one with the app's process gone and taps its Done. The permission
   (Android 13 on) is asked once, with why first (`NotifyExplain`, "Turn on reminders"), when the
   phone first has a reminder to fire; a task's Reminders page says when they can't show here, with
-  Turn on (`NotificationsOffNote`). Not yet: the Capacitor app's richer body lines (due label,
-  routine progress).
+  Turn on (`NotificationsOffNote`). After each sync the core tells the server when the
+  reminders fire (`reminder` `upload`: times and tokens, as the web's `uploadReminders`), so
+  Settings › Notifications' "Email me when a reminder is due" (`ReminderEmails.kt`, `ReminderEmailsModel.kt`, the core's
+  `reminderEmails` and `setReminderEmails`) follows changes made on the phone (a1jkqT0O). Not
+  yet: the Capacitor app's richer body lines (due label, routine progress).
 - Upcoming (`screens/upcoming/`): the core's Upcoming, read by windows as a list is, its groups
   (pinned, overdue, each day of the week ahead, later, no date) with the list's headings and rows.
   With the new bottom bar (developer switch `BarTrial`) it's `UpcomingPlace`: a switch in its header,
