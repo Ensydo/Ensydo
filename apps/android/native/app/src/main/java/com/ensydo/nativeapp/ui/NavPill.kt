@@ -21,13 +21,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -43,11 +43,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -72,24 +72,24 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.lucide.Menu
-import com.ensydo.nativeapp.ui.lucide.MessageCircleQuestionMark
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
+import com.ensydo.nativeapp.ui.lucide.Menu
+import com.ensydo.nativeapp.ui.lucide.MessageCircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Square
 import com.ensydo.nativeapp.ui.lucide.StickyNote
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 
 /** The bar's cards: Search and a place's picker ([Chrome.slotPicking]'s) grow out of the pill; Browse is a bottom sheet. */
 enum class BarCard { Browse, Search, Places }
@@ -635,6 +635,7 @@ private fun BarButtons(
                     else -> "nav-slot-$i"
                 },
                 label = label,
+                current = isCurrent,
                 glyph = glyph,
                 ink = if (isCurrent) c.foreground else c.idleInk,
                 picks = ui.picks,
@@ -784,6 +785,8 @@ private fun StripCell(choice: BarChoice, lit: Boolean, modifier: Modifier) {
 private fun BarButton(
     tag: String,
     label: String,
+    /** The place shown now (TalkBack says so). */
+    current: Boolean,
     glyph: ListGlyph,
     ink: Color,
     picks: PickRegistry,
@@ -813,6 +816,7 @@ private fun BarButton(
             .testTag(tag)
             .semantics(mergeDescendants = true) {
                 role = Role.Tab
+                selected = current
                 contentDescription = label
                 onClick(label = label) {
                     tap()
@@ -948,6 +952,7 @@ private fun PlusButton(
     val tap by rememberUpdatedState(onTap)
     val holdPick by rememberUpdatedState(onHoldPick)
     val top = Ok.mix(Color.White, c.primary, 0.02f)
+    val newTask = stringResource(R.string.new_task)
     Box(
         modifier
             .size(Bar.plus)
@@ -955,8 +960,8 @@ private fun PlusButton(
             .testTag("new-task")
             .semantics {
                 role = Role.Button
-                contentDescription = "New task"
-                onClick(label = "New task") {
+                contentDescription = newTask
+                onClick(label = newTask) {
                     tap()
                     true
                 }
@@ -1040,11 +1045,11 @@ private fun HoldMenu(ui: Chrome, g: Float, plusCenter: Offset, modifier: Modifie
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
     val rows = listOf(
-        Triple("add:section", "Section", LucidePaths.Rows3),
-        Triple("add:ask", "Ask", LucidePaths.MessageCircleQuestionMark),
-        Triple("add:routine", "Routine", LucidePaths.Repeat),
-        Triple("add:note", "Note", LucidePaths.StickyNote),
-        Triple("add:task", "Task", LucidePaths.Square),
+        Triple("add:section", stringResource(R.string.add_kind_section), LucidePaths.Rows3),
+        Triple("add:ask", stringResource(R.string.add_kind_ask), LucidePaths.MessageCircleQuestionMark),
+        Triple("add:routine", stringResource(R.string.add_kind_habit), LucidePaths.Repeat),
+        Triple("add:note", stringResource(R.string.add_kind_note), LucidePaths.StickyNote),
+        Triple("add:task", stringResource(R.string.add_kind_task), LucidePaths.Square),
     )
     Box(
         modifier
@@ -1065,7 +1070,7 @@ private fun HoldMenu(ui: Chrome, g: Float, plusCenter: Offset, modifier: Modifie
     ) {
         Column(Modifier.padding(5.dp)) {
             Txt(
-                "Or drag + into the list",
+                stringResource(R.string.add_drag_hint),
                 Type.body,
                 c.mutedForeground,
                 Modifier.padding(start = 14.dp, top = 10.dp, bottom = 8.dp),

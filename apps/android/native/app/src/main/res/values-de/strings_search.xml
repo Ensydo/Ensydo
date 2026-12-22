@@ -22,4 +22,6 @@
     <string name="search_done">Erledigt</string>
     <string name="search_remove_filter">%1$s entfernen</string>
     <string name="time_just_now">gerade eben</string>
+    <!-- The native app's own: the X with nothing typed. -->
+    <string name="search_close">Suche schließen</string>
 </resources>
