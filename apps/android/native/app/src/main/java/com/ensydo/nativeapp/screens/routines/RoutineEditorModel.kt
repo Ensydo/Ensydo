@@ -11,6 +11,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONException
@@ -341,6 +345,29 @@ class RoutineEditorViewModel(private val screens: ScreenSource, editing: Routine
         }
     }
 
+    init {
+        // The people of the draft's list, while it's open: showing its `members` screen asks the
+        // core for them, and each time they change the draft is worded again (Together · Each of
+        // us and Who show once they're known: the web has them loaded already).
+        viewModelScope.launch(Dispatchers.Default) {
+            _state.map { it?.draft?.json?.let { j -> JSONObject(j).optString("list").ifEmpty { null } } }
+                .distinctUntilChanged()
+                .collectLatest { list ->
+                    if (list == null) return@collectLatest
+                    val changes = MutableStateFlow(0L)
+                    val watch = screens.watch(membersKey(list)) { changes.update { it + 1 } }
+                    try {
+                        // (Not on its first answer: the editor was just worded.)
+                        changes.collectLatest { n ->
+                            if (n > 0) ask { _state.value?.draft?.let { d -> JSONObject().put("op", "show").put("draft", JSONObject(d.json)) } }
+                        }
+                    } finally {
+                        watch.close()
+                    }
+                }
+        }
+    }
+
     /** Applies [change] to the draft, with the [name] and [description] as typed. */
     fun change(name: String, description: String, change: EditorChange) {
         ask {
@@ -386,6 +413,8 @@ class RoutineEditorViewModel(private val screens: ScreenSource, editing: Routine
 
     private companion object {
         const val TAG = "EnsydoRoutineEditor"
+
+        fun membersKey(list: String): String = JSONObject().put("screen", "members").put("list", list).toString()
 
         fun typed(d: EditorDraft, name: String, description: String) =
             JSONObject(d.json).put("name", name).put("description", description)
