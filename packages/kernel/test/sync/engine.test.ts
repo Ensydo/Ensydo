@@ -5139,6 +5139,42 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     expect(copied).toEqual([`${from}/f1 to ${to}`]);
   });
 
+  it('a file removed before the move stays removed when another device edited the task', async () => {
+    const { server, engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const file = { name: 'a.txt', type: 'text/plain', size: 1, key: 'k', addedAt: 'x' };
+    const entry = (e: SyncEngine, fields: object) => ({ f1: { t: e.now(), fields } }) as never;
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await updateItem(a, x, { attachments: entry(a, file) });
+    for (const e of [a, b]) await e.sync();
+    // (Later than the first device's own words, not in the same millisecond.)
+    await new Promise((r) => setTimeout(r, 5));
+    await updateItem(b, x, { title: 'renamed offline' });
+    const deletedAt = new Date().toISOString();
+    await updateItem(a, x, { attachments: entry(a, { ...file, deletedAt }) });
+    const copy = await moveTree(a, x, to);
+    // Its name and key don't go along either.
+    expect(JSON.stringify((await fieldsOf(a, copy)).attachments ?? {})).not.toContain('a.txt');
+    await a.sync();
+    const copied: string[] = [];
+    (b as unknown as { transport: Transport }).transport = {
+      ...server.transport(),
+      files: {
+        copy: async (f: { id: string }) => void copied.push(f.id),
+      } as unknown as NonNullable<Transport['files']>,
+    };
+    // The second device's edit goes into the copy, and back to the first device.
+    for (const e of [b, a, b, a]) await e.sync();
+    for (const e of [a, b]) {
+      const f = await fieldsOf(e, copy);
+      expect(f.title).toBe('renamed offline');
+      const live = Object.values(f.attachments ?? {}).filter((e) => !e!.fields.deletedAt);
+      expect(live).toEqual([]);
+      expect(JSON.stringify(f.attachments ?? {})).not.toContain('a.txt');
+    }
+    expect(copied).toEqual([]);
+  });
+
   it('a move that fails halfway leaves the task and its subtasks where they were', async () => {
     const { server, engines, from, to } = await devices();
     const [a] = engines as [SyncEngine];
