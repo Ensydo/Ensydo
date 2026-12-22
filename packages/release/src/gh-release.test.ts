@@ -107,6 +107,18 @@ describe('notPassed', () => {
       ]),
     ).toMatch(/^CI failure/);
   });
+  it("a push to another branch is no run of its own: next's are lighter (cnQ53ipW)", () => {
+    const next = run({ head_sha: s, event: 'push', head_branch: 'next' });
+    expect(r.notPassed([next])).toBe('no CI run of its own');
+    expect(r.notPassed([{ ...next, head_branch: 'main' }])).toBeNull();
+    // Nor does a newer one replace main's.
+    expect(
+      r.notPassed([
+        run({ head_sha: s, event: 'push', head_branch: 'main', conclusion: 'failure' }),
+        { ...next, created_at: '2099-01-01T00:00:00Z' },
+      ]),
+    ).toMatch(/^CI failure/);
+  });
   it('a running or red run holds it', () => {
     expect(r.notPassed([run({ head_sha: s, status: 'in_progress', conclusion: null })])).toBe(
       'CI still running',

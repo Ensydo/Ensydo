@@ -61,8 +61,12 @@ export interface GhCtx {
 
 /** The CI workflow: a commit is only released when its own run of it passed. */
 export const CI_WORKFLOW = '.github/workflows/ci.yml';
-/** The events whose runs check the commit itself: its push to main, and its merge queue run. */
-const OWN_EVENTS = new Set(['push', 'merge_group']);
+/**
+ * The runs that check the commit itself: its push to main, and its merge queue run. Not a push to
+ * another branch: `next`'s runs are lighter (pr-gates.ts `nextPlan`).
+ */
+const isOwn = (r: GhRun) =>
+  r.event === 'merge_group' || (r.event === 'push' && (r.head_branch ?? 'main') === 'main');
 /** Conclusions that don't hold a commit back. */
 const PASSED = new Set(['success', 'skipped', 'neutral']);
 
@@ -72,7 +76,7 @@ const PASSED = new Set(['success', 'skipped', 'neutral']);
  */
 export function notPassed(runs: GhRun[]): string | null {
   const newest = new Map<string, GhRun>();
-  for (const r of runs.filter((x) => OWN_EVENTS.has(x.event))) {
+  for (const r of runs.filter(isOwn)) {
     const k = `${r.path} ${r.event}`;
     const had = newest.get(k);
     if (!had || Date.parse(r.created_at) > Date.parse(had.created_at)) newest.set(k, r);

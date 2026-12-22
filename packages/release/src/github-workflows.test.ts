@@ -230,6 +230,40 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     );
   });
 
+  // cnQ53ipW: `next`'s pushes get a lighter run, which must never count as main's gate.
+  it('next’s run is lighter and can’t stand in for `gate`', () => {
+    const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
+    const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
+    expect(code).toMatch(/^ {2}push:\n {4}branches:\n {6}- main\n {6}- next\n {2}pull_request:$/m);
+    // Pull requests to main only, so the gate's own triggers stay what they were.
+    expect(code).toMatch(/^ {2}pull_request:\n.*\n {4}branches:\n {6}- main\n {2}merge_group:$/m);
+    // A required check counts by name and commit.
+    expect(job('gate')).toMatch(
+      /^ {4}name: \$\{\{ github\.event_name == 'push' && github\.ref == 'refs\/heads\/next' && 'next' \|\| 'gate' \}\}$/m,
+    );
+    // The light plan is for next's pushes alone.
+    expect(code.match(/--next\b/g)).toHaveLength(1);
+    expect(job('plan')).toMatch(
+      /if \[ "\$EVENT" = push \]; then\n +if \[ "\$GITHUB_REF" = refs\/heads\/next \]; then flags\+=\(--next\); else flags\+=\(--push\); fi\n +fi$/m,
+    );
+    // Waiting pushes collapse into the newest; none is cancelled while it runs.
+    expect(code).toMatch(
+      /^ {2}group: ci-\$\{\{ .* \|\| github\.event_name == 'push' && github\.ref == 'refs\/heads\/next' && 'next' \|\| github\.run_id \}\}\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m,
+    );
+    // Without the emulator there, with it everywhere else.
+    expect(job('native')).toMatch(/units: \$\{\{ needs\.plan\.outputs\.next == 'true' \}\}$/m);
+    const native = read('native-app.yml');
+    for (const name of ['apk', 'server', 'smoke'])
+      expect(
+        jobsOf(native).find((j) => j.startsWith(`  ${name}:`)),
+        name,
+      ).toMatch(/^ {4}if: \$\{\{ !inputs\.warm && !inputs\.units \}\}$/m);
+    // Its failures count (only `warm`'s don't).
+    expect(native.match(/continue-on-error: .*/g)).toEqual([
+      'continue-on-error: ${{ inputs.warm == true }}',
+    ]);
+  });
+
   // ZybIBs80: the Rust server's API suite fails its job; the e2e on the image (the kernel's
   // build) restarts the servers once to check the data survives (rNnIhgCz).
   it('the API suite fails its job, and e2e checks the data across a restart', () => {

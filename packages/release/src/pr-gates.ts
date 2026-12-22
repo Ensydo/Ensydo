@@ -8,11 +8,11 @@
  * pull request gets the same answer as a maintainer's. `full`
  * (the nightly, a release) runs all of it.
  *
- *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full]
+ *   node packages/release/src/cli.ts pr-gates <base> <head> [--map <file>] [--full] [--push | --next]
  *
  * Writes its outputs (`e2e`, `e2e_specs`, `e2e_shards`, `screenshots`, `motion`, `motion_scope`,
- * `motion_surfaces`, `motion_specs`, `android`, `native`, `kernel_tests`, `rust`, `tokens`) to $GITHUB_OUTPUT and why to
- * $GITHUB_STEP_SUMMARY.
+ * `motion_surfaces`, `motion_specs`, `android`, `native`, `kernel_tests`, `rust`, `tokens`,
+ * `next`) to $GITHUB_OUTPUT and why to $GITHUB_STEP_SUMMARY.
  */
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { readMap, type CoverageMap, type Selection } from './affected.ts';
@@ -103,6 +103,8 @@ export interface Plan {
   rust: boolean;
   /** The native Android theme against the web CSS (ci.yml `tokens`) */
   tokens: boolean;
+  /** next's fast run (`nextPlan`): the native app without its smoke, e2e without the restart */
+  next: boolean;
   /** One line per part: what runs and why */
   why: string[];
 }
@@ -130,8 +132,13 @@ export function plan(
   changed: string[],
   sel: Selection | null,
   tree: Tree,
-  { full = false, push = false }: { full?: boolean; push?: boolean } = {},
+  {
+    full = false,
+    push = false,
+    next = false,
+  }: { full?: boolean; push?: boolean; next?: boolean } = {},
 ): Plan {
+  if (next && !full) return nextPlan();
   if (push && !full) return pushPlan();
   const why: string[] = [];
   // e2e: affected.ts's selection, which knows what reaches the suite (the map, the server's
@@ -239,6 +246,7 @@ export function plan(
     kernel_tests,
     rust,
     tokens,
+    next: false,
     why,
   };
 }
@@ -261,19 +269,61 @@ function pushPlan(): Plan {
     kernel_tests: false,
     rust: false,
     tokens: false,
+    next: false,
     why: [
       `e2e, screenshots, motion, android, native app, kernel tests, rust, tokens, e2e on Rust: skipped (${why})`,
     ],
   };
 }
 
-/** `pr-gates <base> <head> [--map <file>] [--full] [--push]`; an empty base means no diff. */
+/**
+ * The core web specs of next's one e2e shard: signing in, adding, editing and completing a task,
+ * unlocking a second device, and changes reaching it.
+ */
+export const NEXT_SPECS = [
+  'e2e/auth.spec.ts',
+  'e2e/inbox-quick-add.spec.ts',
+  'e2e/instant-edits.spec.ts',
+  'e2e/live-sync.spec.ts',
+  'e2e/own-edits.spec.ts',
+];
+
+/**
+ * A push to `next`, the branch many agents push to and that lands on main in batches: a fast run
+ * that finds a broken commit early. It replaces nothing: the pull request that lands the batch runs its
+ * own checks. The same parts whatever changed: of the pushes that wait for a run only the newest
+ * gets one, so a push's own diff would leave the others' unchecked.
+ */
+function nextPlan(): Plan {
+  return {
+    e2e: 'some',
+    e2eSpecs: NEXT_SPECS,
+    shards: [1],
+    screenshots: false,
+    motion: { run: false, scope: 'all', surfaces: '', specs: '' },
+    android: false,
+    native: true,
+    kernel_tests: false,
+    rust: true,
+    tokens: false,
+    next: true,
+    why: [
+      `e2e: the core specs (${NEXT_SPECS.join(', ')})`,
+      'native app: its core and unit tests, no smoke run',
+      'rust: always on next',
+      'screenshots, motion, android, kernel tests, tokens: skipped (the pull request to main runs what the diff reaches)',
+    ],
+  };
+}
+
+/** `pr-gates <base> <head> [--map <file>] [--full] [--push | --next]`; an empty base means no diff. */
 export function parseArgs(argv: string[]): {
   base: string;
   head: string;
   map?: string;
   full: boolean;
   push: boolean;
+  next: boolean;
 } {
   const pos: string[] = [];
   let map: string | undefined;
@@ -287,6 +337,7 @@ export function parseArgs(argv: string[]): {
     map,
     full: argv.includes('--full'),
     push: argv.includes('--push'),
+    next: argv.includes('--next'),
   };
 }
 
@@ -355,12 +406,13 @@ export function outputs(p: Plan): Record<string, string> {
     kernel_tests: String(p.kernel_tests),
     rust: String(p.rust),
     tokens: String(p.tokens),
+    next: String(p.next),
   };
 }
 
 /** cli.ts `pr-gates <base> <head> [--map <file>] [--full]`. */
 export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): number {
-  const { base, head, map: file, full, push } = parseArgs(argv);
+  const { base, head, map: file, full, push, next } = parseArgs(argv);
   const git = new Git();
   const headSha = git.commit(head);
   if (!headSha) throw new Error(`unknown head ${head}`);
@@ -386,7 +438,7 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
     sel = affected(git, baseSha, headSha, map);
   }
   const tree = gitTree({ git }, headSha, (p) => !UNSEEN.motion!.some((re) => re.test(p)));
-  const p = plan(changed, sel, tree, { full: full || !baseSha, push });
+  const p = plan(changed, sel, tree, { full: full || (!baseSha && !next), push, next });
   const out = outputs(p);
   const range = baseSha ? `${baseSha.slice(0, 8)}..${headSha.slice(0, 8)}` : headSha.slice(0, 8);
   console.log(

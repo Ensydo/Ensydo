@@ -21,6 +21,10 @@
 # - main's pushes: none of it when the merge queue's run passed the same commit (the queue merges
 #   its group's commit as it is; `reuse`), only `warm`: the caches pull requests read from main,
 #   each only when main doesn't have it yet. Otherwise (the queue bypassed) the always-on part.
+# - next's pushes (the branch several agents push to, landed on main in batches): a fast run, not a gate.
+#   The always-on part, the Rust workspace, the native app's core and unit tests and one shard of
+#   core e2e specs (pr-gates.ts NEXT_SPECS). One run at a time: pushes that wait collapse into the
+#   newest. Its summary check is called `next`, never `gate`, so it can't stand in for main's.
 # - A merge group whose files its pull request's run already passed (main didn't move since): none
 #   of it (`reuse`, packages/release src/same-tree.ts); `gate` passes on that run.
 # - Full (every night on main, or workflow_dispatch): all of it, motion's bug guards too, and the
@@ -46,6 +50,7 @@ on:
   push:
     branches:
       - main
+      - next
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
@@ -83,9 +88,10 @@ permissions:
   contents: read
 
 # A newer push to a pull request stops its older run; every other run (main's pushes, the merge
-# queue's groups, the nightly) runs to its end.
+# queue's groups, the nightly) runs to its end. next's pushes share one group and aren't cancelled
+# either: the running one finishes, and of those waiting GitHub keeps only the newest.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -384,6 +390,7 @@ jobs:
       actions: read
     outputs:
       full: ${{ steps.mode.outputs.full }}
+      next: ${{ steps.p.outputs.next }}
       nightly: ${{ steps.mode.outputs.nightly }}
       e2e: ${{ steps.p.outputs.e2e }}
       e2e_specs: ${{ steps.p.outputs.e2e_specs }}
@@ -501,7 +508,9 @@ jobs:
         run: |
           flags=()
           [ "$FULL" = true ] && flags=(--full)
-          [ "$EVENT" = push ] && flags+=(--push)
+          if [ "$EVENT" = push ]; then
+            if [ "$GITHUB_REF" = refs/heads/next ]; then flags+=(--next); else flags+=(--push); fi
+          fi
           node packages/release/src/cli.ts pr-gates "$BASE" "$HEAD" --map e2e-coverage-map.json.gz "${flags[@]}"
 
   # Commit messages, the public-tree guard, pnpm check and the dependency audit. The unit and server
@@ -523,8 +532,9 @@ jobs:
 
       # Conventional commits (AGENTS.md, Commits): every commit of the push, the pull request or
       # the merge queue's group (rebased or squashed onto main; a merge commit's subject isn't one).
+      # Not next's pushes, where fixup! commits are fine: the pull request that lands them checks.
       - name: Commit messages
-        if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: (github.event_name == 'push' && github.ref != 'refs/heads/next') || github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
           BEFORE: ${{ github.event.before }}
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
@@ -1307,7 +1317,7 @@ jobs:
       # verdict, and with its own output folder: the verdict's --last-failed reads the shard's.
       - name: The data across a restart of the servers
         id: restart
-        if: ${{ !cancelled() && matrix.shard == 1 && (needs.plan.outputs.full == 'true' || needs.plan.outputs.rust == 'true') }}
+        if: ${{ !cancelled() && matrix.shard == 1 && (needs.plan.outputs.full == 'true' || (needs.plan.outputs.rust == 'true' && needs.plan.outputs.next != 'true')) }}
         run: |
           set -o pipefail
           docker exec -e E2E_RESTART_PHASE=before e2e \
@@ -1570,6 +1580,9 @@ jobs:
     needs: plan
     if: needs.plan.outputs.native == 'true' && inputs.only != 'android'
     uses: ./.github/workflows/native-app.yml
+    with:
+      # next's pushes: no APK, no emulator.
+      units: ${{ needs.plan.outputs.next == 'true' }}
 
   # @ensydo/kernel's tests (packages/kernel/test, test-support's) on a build of the Rust kernel
   # with its function names (a panic's stack shows them), and that its entry points match
@@ -1790,6 +1803,9 @@ jobs:
       - kernel-tests
     # (Not on a dispatch of only=android: the always-on parts it skipped would make it red.)
     if: ${{ always() && inputs.only != 'android' }}
+    # A check counts by its name and commit: next's lighter run must not leave a `gate` on a commit
+    # that a pull request to main may have as its head.
+    name: ${{ github.event_name == 'push' && github.ref == 'refs/heads/next' && 'next' || 'gate' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
