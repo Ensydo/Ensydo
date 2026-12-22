@@ -24,7 +24,9 @@ use crate::keys::{
     open_key, open_key_labelled, same_kdf, seal_key, unwrap_with_login_key, wrap_with_login_key,
     wrap_with_recovery_key,
 };
-use crate::members::{list_owner, named_in, named_with_key, set_list_owner, vouch_for_self};
+use crate::members::{
+    list_owner, named_in, named_with_key, note_list_owner, set_list_owner, vouch_for_self,
+};
 use crate::random::Random;
 use crate::repo::{Result, type_of};
 use crate::share_requests::{ShareRequest, expected_done, expected_invite};
@@ -744,7 +746,15 @@ pub async fn take_invitation<St: StorageAdapter, T: Transport, Sh: Shell>(
         // An owner kept from having been in the list stays (the invitation may be an old one
         // replayed); the one it names is only whom the list may be going to (takeOwner).
         match list_owner(engine, &message.space_id).await? {
-            None => set_list_owner(engine, &message.space_id, &owner.id, None, None).await?,
+            None => {
+                // An editor's word for the version isn't the owner's.
+                let seen = if share.from.id == owner.id {
+                    message.version
+                } else {
+                    0
+                };
+                note_list_owner(engine, &message.space_id, &owner.id, None, None, seen).await?;
+            }
             Some(kept) if kept.user != owner.id => {
                 set_list_owner(engine, &message.space_id, &kept.user, Some(&owner.id), None)
                     .await?;
@@ -910,7 +920,8 @@ async fn named_in_any<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// `takeOwner`: after a new key version from the owner, who owns the list now and whom it's
 /// being handed to. What the message says counts only if it isn't older than the newest version
-/// this device held before it (`held`).
+/// this device held before it (`held`: up to the first one it misses) and the newest that came
+/// from the owner on any of the user's devices (`ListOwner::seen`).
 async fn take_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     share: &IncomingShare,
@@ -921,6 +932,7 @@ async fn take_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Ok(());
     };
     let from = share.from.id.as_str();
+    let held = held.max(owner.seen);
     let (mut user, mut next, mut prior) = (owner.user, owner.next, owner.prior);
     if prior.as_deref() == Some(from) && from != user {
         if message.version < held {
@@ -941,12 +953,14 @@ async fn take_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
             _ => {}
         }
     }
-    set_list_owner(
+    let seen = if user == from { message.version } else { 0 };
+    note_list_owner(
         engine,
         &share.space_id,
         &user,
         next.as_deref(),
         Some(prior.as_deref()),
+        seen,
     )
     .await?;
     Ok(())

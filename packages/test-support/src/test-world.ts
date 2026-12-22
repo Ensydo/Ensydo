@@ -51,6 +51,8 @@ export class World {
   shares: (IncomingShare & { to: string; made?: number })[] = [];
   /** The generation of identity keys the server holds (PullResponse.identity; reset: 2) */
   identity = 1;
+  /** The server's database as it was started or restored (PullResponse.epoch; unset: none) */
+  epoch?: string;
   users = new Map<string, UserInfo>();
   /** Invitations by email (pending shares), by list */
   pending: (PendingInvite & { space: string })[] = [];
@@ -121,6 +123,7 @@ export class World {
           cursors: next,
           more: false,
           ...(this.identity > 1 ? { identity: this.identity } : {}),
+          ...(this.epoch ? { epoch: this.epoch } : {}),
         };
       },
       push: async (req: PushRequest): Promise<PushResponse> => {
@@ -386,7 +389,20 @@ export class World {
       this.users.set(id, { ...info });
       return housekeeping();
     };
-    return { id, engine, device, info, s, acct, lists, titles, housekeeping, accept, restart };
+    return {
+      id,
+      masterKey,
+      engine,
+      device,
+      info,
+      s,
+      acct,
+      lists,
+      titles,
+      housekeeping,
+      accept,
+      restart,
+    };
   }
 
   /**
