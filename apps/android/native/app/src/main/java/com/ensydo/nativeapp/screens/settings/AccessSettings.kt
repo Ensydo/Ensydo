@@ -333,7 +333,8 @@ internal fun ShownKeyBody(part: AccessPart, key: ShownKey, agentName: String, on
 @Composable
 internal fun ReauthBody(state: AccessState, actions: AccessActions) {
     val c = LocalColors.current
-    var password by rememberSaveable { mutableStateOf("") }
+    // Not saved: a password mustn't land in the activity's saved state on disk.
+    var password by remember { mutableStateOf("") }
     SheetTitle(stringResource(R.string.reauth_title))
     Txt(stringResource(R.string.reauth_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
     val submit = { if (password.isNotEmpty() && !state.reauthBusy) actions.reauth(password) }
