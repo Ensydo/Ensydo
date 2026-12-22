@@ -512,6 +512,8 @@ private fun AgendaRow(item: MonthItem, timed: Boolean, block: DayBlock?) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (item.kind == ItemKind.Task && item.taskId != null) AgendaCheck(item.taskId, item.done, ink, if (look.fill.alpha > 0.5f) look.fill else c.background)
+            // A deadline's hourglass, a repeat's arrows (the web's untimed rows).
+            look.icon?.let { Ico(it, ink, 16.dp, modifier = Modifier.testTag("calendar-item-icon")) }
             Column(Modifier.weight(1f)) {
                 Txt(
                     item.title.ifEmpty { stringResource(R.string.untitled) },
