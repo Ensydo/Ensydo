@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A task dragged onto a group of Today (tasks.drag-reorder): the web's messages of the same name. -->
+<resources>
+    <string name="drop_evening">Auf heute Abend verschoben</string>
+    <string name="drop_not_evening">Nicht mehr heute Abend</string>
+</resources>

@@ -133,8 +133,30 @@ data class TodayModel(
     val events: TodayEvents = TodayEvents(),
     /** Read by windows: how many items the core has (headings and rows); -1 when read whole. */
     val count: Int = -1,
+    /**
+     * The groups without tasks a drag shows too (the core's `empty`: every shown list without tasks
+     * today, This Evening when it has none), each with the index in [groups] it goes before.
+     */
+    val slots: List<Pair<Int, TodayGroup>> = emptyList(),
+    /**
+     * What the core's batch `dropToday` takes for a task let go on each group, by its key (the core's
+     * `drop`: a list's `{"list": id}`, This Evening's `evening`); Pinned, Overdue and Completed take none.
+     */
+    val drops: Map<String, Any> = emptyMap(),
 ) {
     val windowed: Boolean get() = count >= 0
+
+    /** What a drag shows: [groups] with the [slots] put in where the core says. */
+    fun dragging(): TodayModel {
+        if (slots.isEmpty()) return this
+        val out = ArrayList<TodayGroup>(groups.size + slots.size)
+        var s = 0
+        for (i in 0..groups.size) {
+            while (s < slots.size && slots[s].first <= i) out += slots[s++].second
+            if (i < groups.size) out += groups[i]
+        }
+        return copy(groups = out, slots = emptyList())
+    }
 
     /** When the core wants its next `tick`: the day's end or an event's, whichever is first. */
     val nextTickAt: Long? get() = listOfNotNull(nextDayAt, events.nextChangeAt).minOrNull()
@@ -148,6 +170,7 @@ data class TodayModel(
         fun parse(json: JSONObject): TodayModel {
             val linked = linkedTasks(json)
             if (json.has("items")) return windowed(json, linked)
+            val drops = HashMap<String, Any>()
             val groups = buildList {
                 fun add(key: String, section: TodaySection, name: String?, rows: JSONArray?, list: JSONObject? = null) {
                     val parsed = rows(rows, linked)
@@ -168,8 +191,10 @@ data class TodayModel(
                 for (i in 0 until lists.length()) {
                     val g = lists.getJSONObject(i)
                     add("list:" + g.getString("listId"), TodaySection.List, g.getString("name"), g.optJSONArray("rows"), g)
+                    dropOf(g)?.let { drops["list:" + g.getString("listId")] = it }
                 }
                 add("evening", TodaySection.Evening, null, json.optJSONArray("evening"))
+                drops["evening"] = EVENING
                 add("done", TodaySection.Done, null, json.optJSONArray("done"))
             }
             // isNull: missing or null.
@@ -180,7 +205,36 @@ data class TodayModel(
                 next,
                 ListRoutine.parseAll(json.optJSONArray("routines")),
                 TodayEvents.parse(json.optJSONObject("events")),
+                slots = slots(json, drops),
+                drops = drops,
             )
+        }
+
+        /** The core's batch `dropToday` value for This Evening. */
+        private const val EVENING = "evening"
+
+        /** A group's `drop`, null when it takes none. */
+        private fun dropOf(g: JSONObject): Any? = g.opt("drop")?.takeIf { it != JSONObject.NULL }
+
+        /** A list's group from the core's `ListGroup` (its heading's fields), with [rows]. */
+        private fun listGroup(list: JSONObject, rows: List<TaskRow>, at: Int = -1) = TodayGroup(
+            "list:" + list.getString("listId"), TodaySection.List, list.getString("name"), rows,
+            icon = list.optJSONObject("icon")?.let(::listGlyph),
+            color = list.takeIf { !it.isNull("color") }?.optString("color")?.ifEmpty { null },
+            inbox = list.optBoolean("inbox"),
+            at = at,
+        )
+
+        /** The core's `empty`: each group without tasks, and the group it goes before. */
+        private fun slots(json: JSONObject, drops: MutableMap<String, Any>): List<Pair<Int, TodayGroup>> {
+            val a = json.optJSONArray("empty") ?: return emptyList()
+            return (0 until a.length()).map { i ->
+                val e = a.getJSONObject(i)
+                val list = e.optJSONObject("list")
+                val group = if (list == null) TodayGroup(EVENING, TodaySection.Evening, null, emptyList()) else listGroup(list, emptyList())
+                dropOf(e)?.let { drops[group.key] = it }
+                e.getInt("before") to group
+            }
         }
 
         /**
@@ -192,6 +246,7 @@ data class TodayModel(
             val from = json.getInt("from")
             val items = json.getJSONArray("items")
             val ps = json.getJSONArray("parts")
+            val drops = HashMap<String, Any>()
             val groups = (0 until ps.length()).mapNotNull { i ->
                 val p = ps.getJSONObject(i)
                 val at = p.getInt("at")
@@ -205,18 +260,13 @@ data class TodayModel(
                 when {
                     h.has("group") -> TodayGroup("pinned", TodaySection.Pinned, null, rows, at = at)
                     h.has("done") -> TodayGroup("done", TodaySection.Done, null, rows, at = at)
-                    list != null -> TodayGroup(
-                        "list:" + list.getString("listId"), TodaySection.List, list.getString("name"), rows,
-                        icon = list.optJSONObject("icon")?.let(::listGlyph),
-                        color = list.takeIf { !it.isNull("color") }?.optString("color")?.ifEmpty { null },
-                        inbox = list.optBoolean("inbox"),
-                        at = at,
-                    )
-                    h.optJSONObject("heading")?.optString("name") == "evening" -> TodayGroup("evening", TodaySection.Evening, null, rows, at = at)
+                    list != null -> listGroup(list, rows, at).also { g -> dropOf(list)?.let { drops[g.key] = it } }
+                    h.optJSONObject("heading")?.optString("name") == "evening" -> TodayGroup(EVENING, TodaySection.Evening, null, rows, at = at)
                     else -> TodayGroup("overdue", TodaySection.Overdue, null, rows, at = at)
                 }
             }
             val next = if (json.isNull("nextDayAt")) null else json.getLong("nextDayAt")
+            drops[EVENING] = EVENING
             return TodayModel(
                 json.getString("today"),
                 groups,
@@ -224,6 +274,8 @@ data class TodayModel(
                 ListRoutine.parseAll(json.optJSONArray("routines")),
                 TodayEvents.parse(json.optJSONObject("events")),
                 json.getInt("count"),
+                slots = slots(json, drops),
+                drops = drops,
             )
         }
 

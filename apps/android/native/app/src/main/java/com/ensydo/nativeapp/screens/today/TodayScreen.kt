@@ -104,9 +104,26 @@ import com.ensydo.nativeapp.ui.groupGlide
 import com.ensydo.nativeapp.ui.groupPlace
 import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.pageLine
+import com.ensydo.nativeapp.ui.pageInset
 import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowLeaves
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import com.ensydo.nativeapp.screens.list.DRAG_EDGE
+import com.ensydo.nativeapp.screens.list.DRAG_SPEED
+import com.ensydo.nativeapp.screens.list.DropLine
+import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.screens.list.LaidOut
+import com.ensydo.nativeapp.screens.list.nearestSlot
+import com.ensydo.nativeapp.ui.LocalListDrop
+import com.ensydo.nativeapp.ui.LocalRowDrag
+import com.ensydo.nativeapp.ui.RowDrag
+import com.ensydo.nativeapp.ui.rememberHaptics
+import androidx.compose.ui.geometry.Offset
 
 /**
  * Today, from its view model: the screen's state in, taps out. The routines due today check in on
@@ -120,6 +137,8 @@ fun TodayScreen(
     onCheck: (TaskRow, Boolean) -> Unit,
     routines: RoutineLayerViewModel? = null,
     local: Boolean = false,
+    /** A task let go on another group: the core's batch `dropToday` value for it ([TodayModel.drops]). */
+    onDrop: ((id: String, to: Any) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -160,6 +179,7 @@ fun TodayScreen(
             now = now,
             onOpenEvent = { openEvent = it },
             onWindow = vm::window,
+            onDrop = onDrop,
         )
         if (routines != null) RoutineLayer(routines, ui, open, { open = it }, local)
     }
@@ -187,14 +207,20 @@ fun TodayContent(
     now: Long = System.currentTimeMillis(),
     onOpenEvent: (String) -> Unit = {},
     onWindow: (Int, Int) -> Unit = { _, _ -> },
+    /** A task let go on another group: the core's batch `dropToday` value for it ([TodayModel.drops]). */
+    onDrop: ((id: String, to: Any) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500)
+    val ready = (state as? ScreenState.Ready)?.model
+    // A row dragged to another group (tasks.drag-reorder): the task and its group; while it's held,
+    // every shown list and This Evening show, the empty ones too (the web's `groupSlots`).
+    var dragging by remember { mutableStateOf<Pair<String, String>?>(null) }
     // Who checked in to today's routines: each list's people, watched once per list.
     val faces = rememberRoutineFaces((state as? ScreenState.Ready)?.model?.routines.orEmpty(), routineTaps.screens)
     // The section under the pill (C3b, 3KkysFsI): each heading's list item, and the part an item on
     // screen is in from its key; only the section's key is read here, not every frame.
-    val model = (state as? ScreenState.Ready)?.model
+    val model = remember(ready, dragging != null) { if (dragging != null) ready?.dragging() else ready }
     val density = LocalDensity.current
     val line = pageLine()
     val linePx = with(density) { line.roundToPx() }
@@ -217,11 +243,12 @@ fun TodayContent(
             if (visible.isEmpty()) null else coreRange(m, h, visible.first().index, visible.last().index)
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
+    val rowDrag = todayDrag(listState, ready, onDrop, { dragging }, { dragging = it })
     CompositionLocalProvider(LocalGroupLook provides groups?.look) { Page(
         head,
         ui,
         listState,
-        Modifier.testTag(Route.Today.tag),
+        Modifier.testTag(Route.Today.tag).onGloballyPositioned { rowDrag?.listTop = it.positionInRoot().y },
         flat = headerLook(),
         section = model?.let { m -> currentKey?.let { todayIsland(m, it) } },
         onSection = { sectionsOpen = true },
@@ -230,18 +257,144 @@ fun TodayContent(
                 SectionJumpMenu(todayJumpSections(m), { k -> heads[k] }, listState, linePx - gapPx, currentKey, sectionsOpen) { sectionsOpen = false }
             }
         },
+        overlay = {
+            // Where a lifted row would drop: a line under the group's heading.
+            rowDrag?.slot?.let { s -> DropLine { (s.y - listState.layoutInfo.viewportStartOffset).toFloat() } }
+        },
     ) {
-        when (state) {
+        when {
             // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
             // @feature:lists.loading
-            ScreenState.Loading -> item(key = "loading", contentType = "loading") { PageLoading() }
-            ScreenState.Missing, ScreenState.Failed -> Unit
-            is ScreenState.Ready -> {
-                schedule(state.model.events, now, onOpenEvent, groups)
-                today(state.model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups)
+            state == ScreenState.Loading -> item(key = "loading", contentType = "loading") { PageLoading() }
+            model != null -> {
+                schedule(model.events, now, onOpenEvent, groups)
+                today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups, rowDrag?.let { it::forGroup })
             }
         }
     } }
+}
+
+/**
+ * A Today row's drag ([todayDrag]): each group's [RowDrag] ([forGroup]: its rows lift knowing
+ * their group, nothing is looked up on a press), where the line goes ([slot]).
+ */
+private class TodayDragState(
+    private val start: (id: String, group: String) -> Unit,
+    private val move: (Offset) -> Unit,
+    private val end: (Boolean) -> Unit,
+) {
+    var slot by mutableStateOf<DropSlot?>(null)
+    var listTop by mutableFloatStateOf(0f)
+    var finger by mutableFloatStateOf(0f)
+    var away by mutableStateOf(false)
+
+    /** Aims again (the page scrolled under the finger). */
+    var aimAgain: () -> Unit = {}
+
+    private val groups = HashMap<String, RowDrag>()
+
+    /** The drag of group [key]'s rows; none for Completed's. */
+    fun forGroup(key: String): RowDrag? = if (key == DONE) null else groups.getOrPut(key) { RowDrag({ true }, { id -> start(id, key) }, move, end) }
+}
+
+/** Completed's group key ([TodayModel.groups]): its rows don't lift. */
+private const val DONE = "done"
+
+/**
+ * Today's row drag (tasks.drag-reorder), as Upcoming's: a held row lifts, the page shows every
+ * group it can go to, and let go under a heading it's dropped there ([onDrop] with the core's
+ * `drop`); off the page onto Browse it goes to that list. Null without [onDrop].
+ */
+@Composable
+private fun todayDrag(
+    listState: LazyListState,
+    ready: TodayModel?,
+    onDrop: ((String, Any) -> Unit)?,
+    dragging: () -> Pair<String, String>?,
+    setDragging: (Pair<String, String>?) -> Unit,
+): TodayDragState? {
+    val density = LocalDensity.current
+    val insetPx = with(density) { pageInset().roundToPx() }
+    val listDrop by rememberUpdatedState(LocalListDrop.current)
+    val haptics by rememberUpdatedState(rememberHaptics())
+    val drop by rememberUpdatedState(onDrop)
+    val held by rememberUpdatedState(ready)
+    val state = remember(onDrop != null) {
+        if (onDrop == null) return@remember null
+        lateinit var st: TodayDragState
+        fun aim() {
+            val m = held ?: return
+            val from = dragging()?.second ?: return
+            val info = listState.layoutInfo
+            val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
+            val y = (st.finger - st.listTop).toInt() + info.viewportStartOffset
+            val next = nearestSlot(todaySlots(m, from, items), y)
+            if (next != null && next.part != st.slot?.part) haptics.tick()
+            st.slot = next
+        }
+        st = TodayDragState(
+            start = { id, group ->
+                setDragging(id to group)
+                listDrop?.start(id)
+            },
+            move = { p ->
+                st.finger = p.y
+                val lit = listDrop?.lit
+                st.away = listDrop?.move(p) == true
+                if (st.away) {
+                    st.slot = null
+                    if (listDrop?.lit != lit && listDrop?.lit != null) haptics.tick()
+                } else {
+                    aim()
+                }
+            },
+            end = { dropped ->
+                val d = dragging()
+                val s = st.slot
+                setDragging(null)
+                st.slot = null
+                st.away = false
+                val moved = listDrop?.end(dropped && d != null) == true
+                val to = s?.let { held?.drops?.get(it.part) }
+                if (!moved && dropped && d != null && to != null) drop?.invoke(d.first, to)
+            },
+        )
+        st.also { it.aimAgain = ::aim }
+    } ?: return null
+    // Near the top or the bottom, the page scrolls under the lifted row (as a list's).
+    val edgePx = with(density) { DRAG_EDGE.toPx() }
+    fun scrollBy(): Float {
+        val y = state.finger - state.listTop
+        val bottom = listState.layoutInfo.viewportSize.height - edgePx
+        return when {
+            dragging() == null || state.away -> 0f
+            y < insetPx + edgePx -> -((insetPx + edgePx - y) / edgePx).coerceAtMost(1f)
+            y > bottom -> ((y - bottom) / edgePx).coerceAtMost(1f)
+            else -> 0f
+        }
+    }
+    val atEdge by remember(insetPx, edgePx) { derivedStateOf { scrollBy() != 0f } }
+    LaunchedEffect(atEdge) {
+        if (!atEdge) return@LaunchedEffect
+        val most = with(density) { DRAG_SPEED.toPx() }
+        while (true) {
+            withFrameNanos {}
+            val by = scrollBy() * most
+            if (by == 0f) break
+            if (listState.scrollBy(by) != 0f) state.aimAgain()
+        }
+    }
+    return state
+}
+
+/**
+ * Where a task dragged out of group [from] can drop among the laid-out [items]: under the heading
+ * of every other group that takes one (a list's, This Evening). Today is sorted by date, so a drop
+ * goes to the group, not a place in it.
+ */
+internal fun todaySlots(model: TodayModel, from: String, items: List<LaidOut>): List<DropSlot> = items.mapNotNull { item ->
+    val key = (item.key as? String)?.removePrefix("head:")?.takeIf { it != item.key } ?: return@mapNotNull null
+    if (key == from || key !in model.drops) null else DropSlot(key, null, item.bottom)
 }
 
 private fun LazyListScope.today(
@@ -254,6 +407,8 @@ private fun LazyListScope.today(
     routinesFolded: Boolean,
     onFoldRoutines: () -> Unit,
     groups: PageGroups?,
+    /** Each group's rows' drag (tasks.drag-reorder), by the group's key. */
+    dragOf: ((String) -> RowDrag?)? = null,
 ) {
     // @feature:habits.today-strip
     val above = groups?.look?.between?.takeIf { model.events.count > 0 } ?: 0.dp
@@ -271,14 +426,18 @@ private fun LazyListScope.today(
                 Grounded(groups, group.key, place) { RowRoom(ROW_HEIGHT) }
                 return@itemsIndexed
             }
-            Grounded(groups, group.key, place) { SwipeRow(
-                task = t,
-                ui = ui,
-                onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
-            ) {
-                TaskRowView(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
-            } }
+            Grounded(groups, group.key, place) {
+                CompositionLocalProvider(LocalRowDrag provides dragOf?.invoke(group.key)) {
+                    SwipeRow(
+                        task = t,
+                        ui = ui,
+                        onCheck = onCheck,
+                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
+                    ) {
+                        TaskRowView(task = t, ui = ui, onOpen = { onOpenTask(t) }, onCheck = onCheck)
+                    }
+                }
+            }
         }
     }
 }

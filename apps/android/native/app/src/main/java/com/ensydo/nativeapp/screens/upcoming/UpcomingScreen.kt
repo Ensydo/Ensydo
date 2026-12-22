@@ -29,6 +29,7 @@ import com.ensydo.nativeapp.ui.LocalListDrop
 import com.ensydo.nativeapp.ui.LocalRowDrag
 import com.ensydo.nativeapp.ui.RowDrag
 import com.ensydo.nativeapp.ui.rememberHaptics
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -168,9 +169,9 @@ fun UpcomingContent(
     var listTop by remember { mutableFloatStateOf(0f) }
     var finger by remember { mutableFloatStateOf(0f) }
     // Off the page: on the bar's Browse, or onto another list in Browse (tasks.move).
-    val listDrop = LocalListDrop.current
+    val listDrop by rememberUpdatedState(LocalListDrop.current)
     var away by remember { mutableStateOf(false) }
-    val haptics = rememberHaptics()
+    val haptics by rememberUpdatedState(rememberHaptics())
     fun aim() {
         val m = shown ?: return
         val from = dragging?.second ?: return
@@ -183,41 +184,45 @@ fun UpcomingContent(
     }
     val drop by rememberUpdatedState(onDropDay)
     val held by rememberUpdatedState(ready)
-    val rowDrag = remember(onDropDay != null) {
+    // Each part's rows lift knowing their part: nothing is looked up on a press.
+    val rowDrag: ((String) -> RowDrag)? = remember(onDropDay != null) {
         if (onDropDay == null) {
             null
         } else {
-            RowDrag(
-                can = { id -> held?.let { partOf(it, id) } != null },
-                start = { id ->
-                    val part = held?.let { partOf(it, id) }
-                    if (part != null) {
+            val move = { p: Offset ->
+                finger = p.y
+                val lit = listDrop?.lit
+                away = listDrop?.move(p) == true
+                if (away) {
+                    slot = null
+                    if (listDrop?.lit != lit && listDrop?.lit != null) haptics.tick()
+                } else {
+                    aim()
+                }
+            }
+            val end = { dropped: Boolean ->
+                val d = dragging
+                val s = slot
+                dragging = null
+                slot = null
+                away = false
+                val moved = listDrop?.end(dropped && d != null) == true
+                val day = s?.let { shown?.drops?.get(it.part) }
+                if (!moved && dropped && d != null && day != null) drop?.invoke(d.first, day)
+            }
+            val parts = HashMap<String, RowDrag>()
+            fun forPart(part: String): RowDrag = parts.getOrPut(part) {
+                RowDrag(
+                    can = { true },
+                    start = { id ->
                         dragging = id to part
                         listDrop?.start(id)
-                    }
-                },
-                move = { p ->
-                    finger = p.y
-                    val lit = listDrop?.lit
-                    away = listDrop?.move(p) == true
-                    if (away) {
-                        slot = null
-                        if (listDrop?.lit != lit && listDrop?.lit != null) haptics.tick()
-                    } else {
-                        aim()
-                    }
-                },
-                end = { dropped ->
-                    val d = dragging
-                    val s = slot
-                    dragging = null
-                    slot = null
-                    away = false
-                    val moved = listDrop?.end(dropped && d != null) == true
-                    val day = s?.let { shown?.drops?.get(it.part) }
-                    if (!moved && dropped && d != null && day != null) drop?.invoke(d.first, day)
-                },
-            )
+                    },
+                    move = move,
+                    end = end,
+                )
+            }
+            ::forPart
         }
     }
     // Near the top or the bottom, the page scrolls under the lifted row (as a list's).
@@ -244,7 +249,7 @@ fun UpcomingContent(
         }
     }
 
-    CompositionLocalProvider(LocalRowDrag provides rowDrag, LocalGroupLook provides groups?.look) {
+    CompositionLocalProvider(LocalGroupLook provides groups?.look) {
         Page(
             head,
             ui,
@@ -266,7 +271,7 @@ fun UpcomingContent(
         ) {
             if (model != null) {
                 schedule(model.events, now, onOpenEvent, groups)
-                upcoming(model, ui, onOpenTask, onCheck, groups)
+                upcoming(model, ui, onOpenTask, onCheck, groups, rowDrag)
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
                 // @feature:lists.loading
@@ -276,9 +281,6 @@ fun UpcomingContent(
     }
 }
 
-/** The part of [model] task [id]'s row is in, null when it isn't read. */
-private fun partOf(model: UpcomingModel, id: String): String? =
-    model.parts.firstOrNull { p -> p.rows.any { !it.placeholder && it.task.id == id } }?.key
 
 /**
  * Where a task dragged out of part [from] can drop among the laid-out [items]: under the heading of
@@ -334,6 +336,8 @@ private fun LazyListScope.upcoming(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     groups: PageGroups?,
+    /** Each part's rows' drag (tasks.drag-reorder), by the part's key. */
+    dragOf: ((String) -> RowDrag)? = null,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.view_upcoming), stringResource(R.string.empty_all)) }
     val headed = groups?.look?.headed == true
@@ -353,14 +357,18 @@ private fun LazyListScope.upcoming(
                 Grounded(groups, part.key, place) { RowRoom(ROW_HEIGHT) }
                 return@itemsIndexed
             }
-            Grounded(groups, part.key, place) { SwipeRow(
-                task = row.task,
-                ui = ui,
-                onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
-            ) {
-                TaskRowView(task = row.task, ui = ui, onOpen = { onOpenTask(row.task) }, onCheck = onCheck, showList = true)
-            } }
+            Grounded(groups, part.key, place) {
+                CompositionLocalProvider(LocalRowDrag provides dragOf?.invoke(part.key)) {
+                    SwipeRow(
+                        task = row.task,
+                        ui = ui,
+                        onCheck = onCheck,
+                        modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
+                    ) {
+                        TaskRowView(task = row.task, ui = ui, onOpen = { onOpenTask(row.task) }, onCheck = onCheck, showList = true)
+                    }
+                }
+            }
         }
     }
 }
