@@ -137,9 +137,13 @@ fn keys() -> Vec<ScreenKey> {
         ),
         ScreenKey::upcoming(),
         // Search keeps each task's folded text between computes: a changed task's goes.
-        ScreenKey::Search { query: "t3".into() },
+        ScreenKey::Search {
+            query: "t3".into(),
+            opened: Vec::new(),
+        },
         ScreenKey::Search {
             query: "1 is:open".into(),
+            opened: Vec::new(),
         },
     ]
 }

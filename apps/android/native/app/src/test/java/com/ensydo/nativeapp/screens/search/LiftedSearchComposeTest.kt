@@ -6,6 +6,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.FloatSearchContent
 import com.ensydo.nativeapp.ui.SearchPick
@@ -27,13 +29,15 @@ class LiftedSearchComposeTest : NotesComposeTest() {
     private val ran = mutableListOf<RecentSearch>()
     private val opened = mutableListOf<String>()
 
-    private fun show(searches: List<RecentSearch>?) = rule.setContent {
+    private val places = mutableListOf<String>()
+
+    private fun show(searches: List<RecentSearch>?, recentPlaces: List<BarChoice> = emptyList(), lastOpen: String? = null) = rule.setContent {
         EnsydoTheme {
             FloatSearchContent(
                 "",
                 recent,
                 emptyList(),
-                SearchPick({ opened += it.id }, {}),
+                SearchPick({ opened += it.id }, {}, onOpenPlace = { places += it.value }),
                 onType = {},
                 onPick = { "" },
                 onUnpick = {},
@@ -42,6 +46,8 @@ class LiftedSearchComposeTest : NotesComposeTest() {
                 animate = false,
                 searches = searches,
                 onSearch = { ran += it },
+                places = recentPlaces,
+                lastOpen = lastOpen,
             )
         }
     }
@@ -62,6 +68,16 @@ class LiftedSearchComposeTest : NotesComposeTest() {
         rule.onNodeWithText("Water the plants").performClick()
         rule.waitForIdle()
         assertEquals(listOf("a"), opened)
+    }
+
+    // @feature:views.jump-to-recent
+    @Test
+    fun aRecentListTappedOpensAndTheTaskOpenedLastIsMarked() {
+        show(emptyList(), listOf(BarChoice("trip", ChoiceKind.List, "Trip to Lisbon")), lastOpen = "a")
+        rule.onNodeWithText("Last open").assertExists()
+        rule.onNodeWithText("Trip to Lisbon").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("trip"), places)
     }
 
     @Test

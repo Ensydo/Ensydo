@@ -7,9 +7,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.FloatSearchContent
+import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.SearchCardContent
 import com.ensydo.nativeapp.ui.SearchPick
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -28,13 +33,13 @@ import org.robolectric.annotation.GraphicsMode
 class SearchScreenshotTest {
     private val pick = SearchPick({}, {})
 
-    private fun task(id: String, title: String, done: Boolean = false) = TaskRow(id, title, done, "inbox")
+    private fun task(id: String, title: String, done: Boolean = false) = TaskRow(id, title, done, "inbox", "Household")
 
     private val recent = SearchModel(
         query = "",
         tasks = listOf(
-            Hit(task("a", "Water the plants"), emptyList(), null, 0),
-            Hit(task("b", "Call the dentist"), emptyList(), null, 0),
+            Hit(task("a", "Water the plants").copy(kind = "note"), emptyList(), null, 0),
+            Hit(task("b", "Call the dentist").copy(priority = 3), emptyList(), null, 0),
             Hit(task("c", "Send the invoice", done = true), emptyList(), null, 0),
         ),
         hiddenTasks = 4,
@@ -65,10 +70,17 @@ class SearchScreenshotTest {
         recent = false,
     )
 
+    /** The places opened last here. */
+    private val places = listOf(
+        BarChoice("trip", ChoiceKind.List, "Trip to Lisbon", ListGlyph.Lucide(LucidePaths.ListChecks), "teal"),
+        BarChoice("today", ChoiceKind.View),
+        BarChoice("inbox", ChoiceKind.Inbox),
+    )
+
     private fun card(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.popover).padding(horizontal = 12.dp)) {
-                SearchCardContent(recent, searches, pick, onLift = {}, onSearch = {}, onTag = {})
+                SearchCardContent(recent, searches, pick, onLift = {}, onSearch = {}, onTag = {}, places = places, lastOpen = "b")
             }
         }
     }
@@ -139,6 +151,8 @@ class SearchScreenshotTest {
                     onClose = {},
                     animate = false,
                     searches = searches,
+                    places = places,
+                    lastOpen = "b",
                 )
             }
         }
