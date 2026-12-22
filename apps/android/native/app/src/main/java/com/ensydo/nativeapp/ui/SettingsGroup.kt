@@ -112,7 +112,7 @@ internal fun LinkRow(label: String, desc: String, tag: String, icon: List<String
         ) {
             if (icon != null) Ico(icon, c.mutedForeground, 18.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Txt(label, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
+                Txt(label, Type.rowMedium, c.foreground, maxLines = Int.MAX_VALUE)
                 Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
             }
             Ico(if (out) LucidePaths.ExternalLink else LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
