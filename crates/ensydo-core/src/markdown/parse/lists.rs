@@ -95,6 +95,26 @@ fn paragraph(content: Vec<Node>) -> Node {
     Node::new("paragraph").with_content(content)
 }
 
+/// The paragraphs of a list item without the spaces their lines start with: they only place a
+/// line in the item, and kept as text they moved with every write (`tidyItem`).
+pub(super) fn tidy_item(content: &mut [Node]) {
+    let paragraphs = content.iter_mut().filter(|n| n.kind == "paragraph");
+    for node in paragraphs.flat_map(|p| p.content.iter_mut()) {
+        if node.marks.iter().any(|m| m.kind == "code") {
+            continue;
+        }
+        if let Some(text) = node.text.as_mut().filter(|t| t.contains('\n')) {
+            let mut lines = text.split('\n');
+            let mut out = lines.next().unwrap_or("").to_owned();
+            for line in lines {
+                out.push('\n');
+                out.push_str(line.trim_start_matches([' ', '\t']));
+            }
+            *text = out;
+        }
+    }
+}
+
 /// Plain text as a paragraph (what is left when the lists nest too deep).
 fn plain(text: &str) -> Vec<Node> {
     let text = text.trim();
@@ -287,6 +307,7 @@ fn task_items(text: &str, nest: usize) -> Option<(Vec<Node>, usize)> {
         }
         let mut content = vec![paragraph(inline_text(&main, nest, false))];
         content.extend(under);
+        tidy_item(&mut content);
         items.push(
             Node::new("taskItem")
                 .with_attr("checked", Value::from(found.checked))
@@ -504,15 +525,51 @@ fn is_block_line(line: &str) -> bool {
         || t.starts_with("$$")
 }
 
+/// `startsTable`: whether `line` is a table's first and `next` the one under its header.
+fn starts_table(line: &str, next: Option<&&str>) -> bool {
+    line.trim_start().starts_with('|')
+        && next.is_some_and(|next| {
+            let next = next.trim();
+            next.starts_with('|')
+                && next.contains('-')
+                && next
+                    .chars()
+                    .all(|c| matches!(c, '|' | '-' | ':') || c.is_whitespace())
+        })
+}
+
+/// `listGoesOn`: whether another item comes before the next blank line, from `index` on.
+fn list_goes_on(lines: &mut Lines<'_>, mut index: usize) -> bool {
+    while let Some(line) = lines.get(index).filter(|l| !l.trim().is_empty()) {
+        if ordered_line(line).is_some() {
+            return true;
+        }
+        index += 1;
+    }
+    false
+}
+
+/// A fence's marks and what is after them, for a line that starts one (or ends one).
+fn fence_of(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim_start();
+    let first = line.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let rest = line.trim_start_matches(first);
+    let marks = line.get(..line.len() - rest.len())?;
+    (marks.len() >= 3 && !rest.contains('`')).then_some((marks, rest))
+}
+
 /// `splitItemContent`: the lines of the item's text and the lines of the blocks after it.
 fn split_content<'a>(lines: &[&'a str]) -> (Vec<&'a str>, Vec<&'a str>) {
     let mut text = vec![];
     let mut blocks = vec![];
     let mut reached = false;
-    for line in lines {
+    for (index, line) in lines.iter().enumerate() {
         if reached {
             blocks.push(*line);
-        } else if line.trim().is_empty() || (!text.is_empty() && is_block_line(line)) {
+        } else if line.trim().is_empty()
+            || (!text.is_empty()
+                && (is_block_line(line) || starts_table(line, lines.get(index + 1))))
+        {
             reached = true;
             blocks.push(*line);
         } else {
@@ -541,12 +598,17 @@ fn collect_ordered<'a>(lines: &mut Lines<'a>) -> (Vec<OrderedItem<'a>>, usize) {
         } else {
             marker_type(found.marker)
         };
+        // The column the item's text starts at, or that of a bullet or a fence under it that is
+        // further left.
+        let mut column = line.chars().count() - found.text.chars().count();
         let mut content_lines = vec![found.text];
         let mut raw = vec![line];
         let mut next = index + 1;
         let mut saw_blank = false;
+        let mut fence: Option<&str> = None;
         while let Some(line) = lines.get(next) {
-            if ordered_line(line).is_some() {
+            let white = indent_of(line);
+            if !(fence.is_some() && white >= column) && ordered_line(line).is_some() {
                 break;
             }
             if line.trim().is_empty() {
@@ -554,13 +616,27 @@ fn collect_ordered<'a>(lines: &mut Lines<'a>) -> (Vec<OrderedItem<'a>>, usize) {
                 content_lines.push("");
                 saw_blank = true;
             } else if line.starts_with(char::is_whitespace) {
-                let white = indent_of(line);
-                let cut = white.min(found.indent + found.marker.chars().count() + 1);
+                let marks = fence_of(line);
+                if let Some(open) = fence {
+                    if marks.is_some_and(|(m, rest)| m.starts_with(open) && rest.trim().is_empty())
+                    {
+                        fence = None;
+                    }
+                } else {
+                    fence = marks.map(|(m, _)| m);
+                    if fence.is_some() || is_bullet(line.trim_start()) {
+                        column = column.min(white);
+                    }
+                }
+                let cut = white.min(column);
                 let from = line.char_indices().nth(cut).map_or(line.len(), |(i, _)| i);
                 raw.push(line);
                 content_lines.push(line.get(from..).unwrap_or(""));
             } else {
-                if saw_blank || interrupts_lazy(line) {
+                if saw_blank
+                    || interrupts_lazy(line)
+                    || (line.starts_with('>') && !list_goes_on(lines, next))
+                {
                     break;
                 }
                 raw.push(line);
@@ -594,16 +670,14 @@ fn ordered_node(first: &OrderedItem<'_>, items: Vec<Node>) -> Node {
     node.with_content(items)
 }
 
-/// `buildNestedStructure` and `parseListItems`: the `listItem` nodes at `base` indentation, the
-/// deeper items nested under them.
+/// `buildNestedStructure` and `parseListItems`: the `listItem` nodes at `base` indentation (or
+/// less, after an indented first one), the deeper items nested under them.
 fn build_items(items: &[OrderedItem<'_>], base: usize, level: usize, nest: usize) -> Vec<Node> {
     let mut result = vec![];
     let mut index = 0;
     while let Some(item) = items.get(index) {
-        if item.indent != base {
-            index += 1;
-            continue;
-        }
+        // (The first item can be further in than the ones after it.)
+        let own = item.indent.max(base);
         let (text, blocks) = split_content(&item.content_lines);
         let main = text.join("\n");
         let main = main.trim();
@@ -616,7 +690,7 @@ fn build_items(items: &[OrderedItem<'_>], base: usize, level: usize, nest: usize
             content.extend(block_nodes(more.trim(), nest + 1));
         }
         let mut end = index + 1;
-        while items.get(end).is_some_and(|n| n.indent > base) {
+        while items.get(end).is_some_and(|n| n.indent > own) {
             end += 1;
         }
         let nested = items.get(index + 1..end).unwrap_or(&[]);
@@ -630,6 +704,10 @@ fn build_items(items: &[OrderedItem<'_>], base: usize, level: usize, nest: usize
                 content.push(ordered_node(first, inner));
             }
         }
+        if content.first().is_none_or(|n| n.kind != "paragraph") {
+            content.insert(0, paragraph(vec![]));
+        }
+        tidy_item(&mut content);
         result.push(Node::new("listItem").with_content(content));
         index = end;
     }

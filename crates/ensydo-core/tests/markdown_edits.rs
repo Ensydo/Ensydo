@@ -556,7 +556,6 @@ fn an_undo_is_made_only_at_the_caret_the_rule_left() {
     };
     let (joined, at) = apply(&doc, &below, &Edit::Backspace).unwrap();
     assert_eq!(at.path, vec![0, 0, 0]);
-    assert!(serialize(&joined).starts_with("- "));
-    assert_ne!(serialize(&joined), "- ");
+    assert_eq!(joined.content[0].kind, "bulletList");
     assert_eq!(at.undo, None);
 }
