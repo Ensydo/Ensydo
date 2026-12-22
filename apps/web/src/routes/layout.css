@@ -2671,10 +2671,6 @@ a:where([data-pointer='mouse'] *):hover > .task-link {
       margin-right: calc(var(--cards-pad) - 4px);
     }
   }
-  /* No line after the column's name (SectionHeader's hairline) */
-  & [data-section-heading] h2::after {
-    display: none;
-  }
 }
 /* A section's column and its New task under it (desktop): one grey box. The grey under New task
    is drawn behind it, so the room below stays the column's drop target (ColumnBelow) and New task

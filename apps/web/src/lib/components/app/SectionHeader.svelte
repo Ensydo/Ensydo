@@ -106,8 +106,8 @@
     handle?: Attachment<HTMLElement>;
     /** Makes the heading a drop target (a habit category's, for habits) */
     drop?: Attachment<HTMLElement>;
-    /** No room above it: the part above ends in its quiet Add a task row (desktop lists), which is
-     * the room */
+    /** Less room above it: the part above ends in its quiet Add a task row (desktop lists), which
+     * is most of the room */
     tight?: boolean;
     /** Its words for something other than a list's section (a habit category) */
     labels?: {
@@ -143,16 +143,10 @@
             : '',
   );
 
-  /** A section's name a pixel larger than the rows, its line
-   * as high as before (headings with and without ⋯ stay level) */
-  const nameSize = 'text-[calc(1rem+1px)]/6';
-  /**
-   * A hairline after the name, to the row's end, its bottom on their baseline (the
-   * name's row lines its parts up on it). Not the heading's own
-   * ::after: the glass removes that from sticky headings.
-   */
-  const hairline =
-    "after:ms-2 after:me-1 after:h-px after:min-w-6 after:flex-1 after:self-baseline after:bg-border after:content-['']";
+  /** A section's name: larger than the rows and no line after it (UDPRrLfh) */
+  const nameSize = 'text-section title-lg font-title';
+  /** Its icons go with the name's size (kit.css), but not a ghost's small name */
+  const iconSize = $derived(ghost ? 'size-4' : 'size-section-icon');
 
   const label = $derived(section ? section.name || m.untitled() : (groupLabel ?? m.no_section()));
   let draft = $state('');
@@ -242,9 +236,8 @@
   </P.Item>
 {/snippet}
 
-<!-- In a list: no line, a little closer to its first task instead (phones and desktop alike), and
-     it sticks to the top while its tasks scroll by. On a phone's board a hairline under it keeps
-     the columns (plain rows, no cards) apart; not on a desktop's (cWPBmKLp). -->
+<!-- In a list: no line, room above it instead (more on touch, where no add row stands there), and on
+     phones it sticks to the top while its tasks scroll by. -->
 <!-- A click anywhere in a list's heading row opens or folds it (its own controls aside); the
      toggle button is the keyboard's way. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -267,7 +260,7 @@
     // Under the glass header's layers (glass.css, islands.css: 4–9), or it takes the header's clicks.
     // eslint-disable-next-line ensydo-style/tokens -- ordered against the glass header's z-index
     ontoggle && !unstuck && 'bg-background sticky top-(--sticky-top,0px) z-[5]',
-    ontoggle && !tight && (ghost ? 'mt-2' : 'mt-5'),
+    ontoggle && (ghost ? !tight && 'mt-2' : tight ? 'mt-2.5' : 'mt-5 pointer-coarse:mt-8'),
     // Its background reaches under the chevron hanging left of it (desktop), so rows scrolling
     // by don't show beside it.
     ontoggle &&
@@ -302,12 +295,11 @@
       <h2
         class={[
           'flex min-w-0 flex-1 items-baseline gap-1.5 text-base font-semibold',
-          hairline,
           colour,
           warn && 'text-destructive',
         ]}
       >
-        {#if Icon}<Icon class={cn('size-4 shrink-0 self-center', iconClass)} />{/if}
+        {#if Icon}<Icon class={cn('shrink-0 self-center', iconSize, iconClass)} />{/if}
         <!-- A name with a faint hint (a day's date) keeps its whole width: the hint gives way. -->
         <span
           class={['truncate', nameSize, hint && 'max-w-full shrink-0']}
@@ -317,13 +309,12 @@
         {@render faint()}
       </h2>
     {:else}
-      <!-- The name, then the hairline to the row's end: ⋯ and + after it. -->
+      <!-- The name's button takes the row; ⋯ and + after it. -->
       <h2 class="flex min-w-0 flex-1">
         <button
           type="button"
           class={[
             'relative flex min-w-0 flex-1 items-baseline gap-1.5 text-left',
-            hairline,
             ghost
               ? 'text-muted-foreground in-data-over:text-foreground text-sm font-medium'
               : 'text-base font-semibold',
@@ -341,7 +332,7 @@
                with the tasks' checkboxes. Touch: after the name, and only while folded (below),
                so the name lines up with them there too. -->
           <ChevronRight
-            class="text-muted-foreground size-4 shrink-0 self-center motion-chevron absolute -left-5 pointer-coarse:hidden {ghost
+            class="text-muted-foreground {iconSize} shrink-0 self-center motion-chevron absolute -left-5.5 pointer-coarse:hidden {ghost
               ? 'invisible'
               : ''} {collapsed
               ? ''
@@ -349,9 +340,13 @@
           />
           {#if list}<ListIcon
               {list}
-              class={list.inbox && !list.color ? 'self-center text-inbox' : 'self-center'}
+              class={cn(
+                'self-center',
+                !ghost && 'size-section-icon text-base leading-none',
+                list.inbox && !list.color && 'text-inbox',
+              )}
             />{/if}
-          {#if Icon}<Icon class={cn('size-4 shrink-0 self-center', iconClass)} />{/if}
+          {#if Icon}<Icon class={cn('shrink-0 self-center', iconSize, iconClass)} />{/if}
           <span
             class={['truncate', !ghost && nameSize, hint && 'max-w-full shrink-0']}
             data-section-label
@@ -359,15 +354,15 @@
           >
           {@render faint()}
           {#if collapsed && !ghost}<ChevronRight
-              class="text-muted-foreground size-3.5 shrink-0 self-center pointer-fine:hidden"
+              class="text-muted-foreground size-section-mark shrink-0 self-center pointer-fine:hidden"
             />{/if}
         </button>
       </h2>
     {/if}
     {#if ontoggle && !phone}
       <!-- A list's heading: its controls in one slot at least one button wide (with a mouse), so
-           the hairline ends at the same place in headings with a ⋯ and without (a priority's
-           group, Upcoming's days had theirs a button further right). -->
+           a heading's button ends at the same place with a ⋯ and without (a priority's group,
+           Upcoming's days). -->
       <div
         class="flex shrink-0 items-center justify-end gap-1 pointer-fine:min-w-6"
         data-section-end
@@ -381,7 +376,7 @@
 </div>
 
 {#snippet ends()}
-  <!-- Boards: + then ⋯ at the column's end; lists: ⋯ then +, after the hairline. -->
+  <!-- Boards: + then ⋯ at the column's end; lists: ⋯ then +. -->
   {#if !ontoggle}{@render addButton()}{/if}
   {#if section && onrename}
     {#if phone}
@@ -395,7 +390,7 @@
         aria-expanded={menuOpen}
         onclick={openSheet}
       >
-        <Ellipsis />
+        <Ellipsis class="size-section-mark" />
       </Button>
       {#if sheetBuilt}
         <MenuSheet
@@ -418,7 +413,7 @@
             class="data-[state=open]:opacity-100 md:opacity-0 md:group-hover/section:opacity-100"
             aria-label={labels?.menu ?? m.section_menu()}
           >
-            <Ellipsis />
+            <Ellipsis class="size-section-mark" />
           </Button>
         {/snippet}
         {@render menuItems('dropdown')}
@@ -436,7 +431,7 @@
       data-testid="group-open-list"
       onclick={onopenlist}
     >
-      <ChevronRight />
+      <ChevronRight class="size-section-mark" />
     </Button>
   {/if}
 {/snippet}
@@ -460,7 +455,7 @@
       data-testid="section-add"
       onclick={onadd}
     >
-      <Plus />
+      <Plus class="size-section-mark" />
     </Button>
   {/if}
 {/snippet}

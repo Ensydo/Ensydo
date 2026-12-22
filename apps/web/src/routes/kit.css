@@ -28,6 +28,9 @@
   --text-body: calc(1rem * var(--text-k, 1));
   /* 15 px on a desktop: checklist items (a step under the description) */
   --text-check: calc(0.9375rem * var(--text-k, 1));
+  /* 19 px: a section's or group's heading in a list, a board column's name (with font-title) */
+  --text-section: calc(1.1875rem * var(--text-k, 1));
+  --text-section--line-height: round(1.375em, 1px);
   /* 12.5 px on phones: a task row's dates, counts and marks (desktops: text-xs) */
   --text-row-meta: calc(0.78125rem * var(--text-k, 1));
   /* 13 px: menu rows with a mouse, details beside a title, small buttons */
@@ -79,6 +82,11 @@ html[data-font-scale] {
   --control-lg: calc(var(--spacing) * 9);
   --control-bar: calc(var(--spacing) * 7);
   --control-icon: calc(var(--spacing) * 4);
+  /* The icons of a section's heading go with its text (UDPRrLfh), a phone's large fonts included
+     (content, which grows all the way): beside the name, and the smaller ones (⋯, +, the fold
+     arrow after a folded name). */
+  --section-icon: round(1.125rem * var(--font-scale, 1), 1px);
+  --section-mark: round(0.875rem * var(--font-scale, 1), 1px);
 }
 :root[data-pointer='touch'] {
   --control-xs: max(36px, calc(var(--spacing) * 9));
@@ -95,6 +103,8 @@ html[data-font-scale] {
   --spacing-control-lg: var(--control-lg);
   --spacing-control-bar: var(--control-bar);
   --spacing-control-icon: var(--control-icon);
+  --spacing-section-icon: var(--section-icon);
+  --spacing-section-mark: var(--section-mark);
 }
 
 /* --------------------------------------------------------------------------------- Colours
@@ -371,8 +381,8 @@ html[data-font-scale] {
 }
 
 /* Titles (17Oj2x7D): one step lighter than bold, and tighter as they grow, since Inter's tracking
-   is drawn for body size (the loaded font has no opsz axis to do it). 650 keeps them clearly
-   heavier than the 600 section headings. title-xl: >= 24 px, title-lg: 18-24 px, none below.
+   is drawn for body size (the loaded font has no opsz axis to do it). Section
+   headings (text-section) have it too. title-xl: >= 24 px, title-lg: 18-24 px, none below.
    font-title is for what was bold (700); titles that were semibold (600) stay. */
 @utility title-xl {
   letter-spacing: -0.02em;

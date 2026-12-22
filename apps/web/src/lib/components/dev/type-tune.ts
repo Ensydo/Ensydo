@@ -130,9 +130,10 @@ export function shipped(device: Device, root: number, s: Settings = {}): Values 
     root,
     listTitle: rem(1.5),
     listTitleWeight: 700,
-    section: rem(1),
-    sectionWeight: 600,
-    sectionGap: rem(1.25),
+    section: rem(1.1875),
+    sectionWeight: 650,
+    // SectionHeader: a list's sections (desktops: under their Add a task row)
+    sectionGap: desk ? rem(0.625) : rem(2),
     row: desk ? rem(0.875) : rem(1),
     rowLine: 1.4,
     rowPadTop: top!,
@@ -201,7 +202,9 @@ export function deviceCss(d: DeviceTune, device: Device, s: Settings = {}): stri
     t('section') && `font-size: ${px(e.section)}`,
     t('sectionWeight') && `font-weight: ${e.sectionWeight}`,
   ]);
-  rule(`${ON} [data-section-heading].mt-5`, [t('sectionGap') && `margin-top: ${px(e.sectionGap)}`]);
+  rule(`${ON} [data-section-heading]:has([data-section-toggle])`, [
+    t('sectionGap') && `margin-top: ${px(e.sectionGap)}`,
+  ]);
   rule(`${ON} [data-title-area]`, [t('row') && `font-size: ${px(e.row)}`]);
   rule(
     `${ON} [data-testid='task-meta'], ${ON} [data-testid='task-meta'] *, ${ON} [data-testid='task-description']`,

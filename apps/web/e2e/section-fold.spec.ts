@@ -124,7 +124,8 @@ test(
           const r = row.getBoundingClientRect();
           const next = sub(rows[i + 1]);
           if (sub(row) || !next || r.bottom < innerHeight) continue;
-          scroller.scrollTop += r.bottom - innerHeight;
+          // (Whole pixels, down: the browser rounds the position, and up would show the subtask's edge.)
+          scroller.scrollTop += Math.floor(r.bottom - innerHeight);
           return next;
         }
         return null;
@@ -196,13 +197,15 @@ test(
     await settled(a);
 
     const backlog = part(a, list, 'Backlog');
-    /** How much taller the folded part is than its heading */
+    /** How much taller the folded part is than its heading and the room above that */
     const extra = () =>
       backlog.evaluate((el) => {
         const heading = el.querySelector('[data-section-heading]') ?? el.firstElementChild!;
-        return el.getBoundingClientRect().height - heading.getBoundingClientRect().height;
+        // (its own room above it aside: a design value)
+        const room = parseFloat(getComputedStyle(heading).marginTop);
+        return el.getBoundingClientRect().height - heading.getBoundingClientRect().height - room;
       });
-    expect(await extra()).toBeLessThan(40);
+    expect(await extra()).toBeLessThan(20);
 
     // Down to Review's end, more than a screen away from Backlog: its chunks go back to boxes, a
     // row's height each (thousands of px), which a scroll back up went through blank.

@@ -57,7 +57,7 @@
           class="text-primary-text -my-[calc((var(--control-sm)-1.25rem)/2)] px-2"
           data-testid="reschedule"
         >
-          <CalendarClock />
+          <CalendarClock class="size-section-mark" />
           {m.reschedule()}
         </Button>
       {/snippet}
