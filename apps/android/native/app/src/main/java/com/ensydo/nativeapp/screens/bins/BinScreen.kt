@@ -82,9 +82,9 @@ fun BinContent(
     val c = LocalColors.current
     val trash = route == Route.Trash
     val head = if (trash) {
-        PageHead(stringResource(R.string.view_trash), LucidePaths.Trash2, c.mutedForeground)
+        PageHead(stringResource(R.string.view_trash), LucidePaths.Trash2, c.mutedForeground, subtitle = stringResource(R.string.view_history_subtitle))
     } else {
-        PageHead(stringResource(R.string.view_archive), LucidePaths.Archive, c.mutedForeground)
+        PageHead(stringResource(R.string.view_archive), LucidePaths.Archive, c.mutedForeground, subtitle = stringResource(R.string.view_history_subtitle))
     }
     Page(head, ui, listState, Modifier.testTag(route.tag)) {
         val model = (state as? ScreenState.Ready)?.model ?: return@Page

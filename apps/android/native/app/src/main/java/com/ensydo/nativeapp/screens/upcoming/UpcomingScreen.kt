@@ -157,7 +157,7 @@ fun UpcomingContent(
     onCycleDone: () -> Unit = {},
 ) {
     val c = LocalColors.current
-    val head = PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.red500)
+    val head = PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.red500, subtitle = stringResource(R.string.view_upcoming_subtitle))
     val ready = (state as? ScreenState.Ready)?.model
     // A row dragged to another day (tasks.drag-reorder): the task and its part; while it's held,
     // every day of the week, Later and No date show, the empty ones too (the web's `groupSlots`).
