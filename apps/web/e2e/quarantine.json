@@ -24,12 +24,6 @@
     "runs": [6833, 5662]
   },
   {
-    "test": "e2e/segment-glide.spec.ts › a switcher’s raised choice glides to the one picked",
-    "task": "jIwAYUKD",
-    "since": "2026-11-16",
-    "runs": [7234, 7120]
-  },
-  {
     "test": "e2e-motion/card-frames.spec.ts › frames path-phone-one",
     "task": "IkdPATd9",
     "since": "2026-11-16",
