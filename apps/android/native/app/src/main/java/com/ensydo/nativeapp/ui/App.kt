@@ -45,6 +45,7 @@ import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.LocalAttachLaunchers
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
@@ -713,17 +714,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     attachButton = req.task?.let { task ->
                         {
                             // @feature:attachments.camera-scan
-                            val taking = remember(task.id) {
-                                AttachTaking(
-                                    newPhoto = { vm.attachments.newPhoto(System.currentTimeMillis()) },
-                                    photoTaken = { path, ok -> vm.attachments.photoTaken(task.id, path, ok, System.currentTimeMillis()) },
-                                    cameraFailed = { path -> vm.attachments.cameraFailed(task.id, path) },
-                                    scanned = { pdf -> vm.attachments.scanned(task.id, pdf, System.currentTimeMillis()) },
-                                    scanFailed = { vm.attachments.scanFailed(task.id) },
-                                )
-                            }
+                            // The activity's launchers: their results come back even when the card is gone (AttachLaunchers).
+                            val launchers = LocalAttachLaunchers.current
+                            val taking = remember(task.id, launchers) { launchers?.taking(task.id) }
                             val sources by vm.attachSources.collectAsState()
-                            CardAttachButton({ uris -> vm.attachments.attach(task.id, uris, System.currentTimeMillis()) }, taking = taking, sources = sources)
+                            if (taking != null) CardAttachButton(taking, sources = sources)
                         }
                     },
                     attachments = req.task?.let { task ->
@@ -742,6 +737,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 modifier = m,
                                 errors = errors,
                                 opening = openingIds,
+                                // @feature:attachments.camera-scan
+                                kept = FilesHub.keptOf(vm.files.kept.collectAsState().value, task.id),
+                                onRetry = { k -> vm.attachments.retry(k.path, System.currentTimeMillis()) },
+                                onSave = LocalAttachLaunchers.current?.let { l -> l::save },
+                                onDiscard = { k -> vm.attachments.discard(k.path) },
                             )
                         }
                     },

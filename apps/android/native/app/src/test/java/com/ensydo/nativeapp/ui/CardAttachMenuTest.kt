@@ -46,14 +46,14 @@ class CardAttachMenuTest {
     @get:Rule
     val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
 
-    private val taking = AttachTaking(newPhoto = { null }, photoTaken = { _, _ -> }, cameraFailed = {}, scanned = {}, scanFailed = {})
+    private val taking = AttachTaking(takePhoto = {}, choosePhotos = {}, chooseFiles = {}, scan = {})
 
     // Animations off: the menu is open at once, still.
     private fun open(sources: AttachSources) {
         compose.setContent {
             EnsydoTheme(Appearance(animations = AnimationsChoice.Off)) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background).padding(16.dp), contentAlignment = Alignment.BottomEnd) {
-                    CardAttachButton(onPicked = {}, taking = taking, sources = sources)
+                    CardAttachButton(taking, sources = sources)
                 }
             }
         }

@@ -13,23 +13,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.net.Uri
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
@@ -45,16 +37,15 @@ import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
+import com.ensydo.nativeapp.core.KeptFile
 import com.ensydo.nativeapp.core.Upload
 import kotlinx.coroutines.flow.SharedFlow
 import com.ensydo.nativeapp.AttachSources
-import com.ensydo.nativeapp.Scanner
 import com.ensydo.nativeapp.ui.lucide.Camera
 import com.ensydo.nativeapp.ui.lucide.FolderOpen
 import com.ensydo.nativeapp.ui.lucide.Images
 import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.ScanText
-import kotlinx.coroutines.launch
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
@@ -64,7 +55,9 @@ import java.text.NumberFormat
  * A task's files on its card (the web's TaskAttachments.svelte and AttachmentList.svelte): a
  * heading, the core's attachments as rows with their type badge, name and size, and the files on
  * their way ([uploads]: a spinner, how far, a bar). A row's name opens it ([onOpen]); its ✕
- * removes it ([onRemove]). Nothing shows when there's neither.
+ * removes it ([onRemove]). The photos and scans whose upload didn't succeed ([kept]) stay on this
+ * device, with Try again ([onRetry]) and Save ([onSave], a copy in Downloads). Nothing shows when
+ * there's none of these.
  */
 // @feature:attachments.add
 @Composable
@@ -78,8 +71,14 @@ fun CardAttachments(
     errors: List<String> = emptyList(),
     /** The attachments being opened (their ids): a spinner where their badge is. */
     opening: Set<String> = emptySet(),
+    /** The photos and scans kept on this device because their upload didn't succeed. */
+    kept: List<KeptFile> = emptyList(),
+    onRetry: (KeptFile) -> Unit = {},
+    onSave: ((KeptFile) -> Unit)? = null,
+    /** Deletes a kept file without uploading it, once the user confirmed. */
+    onDiscard: ((KeptFile) -> Unit)? = null,
 ) {
-    if (attachments.isEmpty() && uploads.isEmpty() && errors.isEmpty()) return
+    if (attachments.isEmpty() && uploads.isEmpty() && errors.isEmpty() && kept.isEmpty()) return
     val c = LocalColors.current
     Column(modifier.fillMaxWidth().testTag("attachments"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Txt(
@@ -90,6 +89,7 @@ fun CardAttachments(
         )
         attachments.forEach { a -> AttachmentRow(a, a.id in opening, onOpen, onRemove) }
         uploads.forEach { u -> UploadRow(u) }
+        kept.forEach { k -> KeptRow(k, onRetry, onSave, onDiscard) }
         errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
     }
 }
@@ -179,59 +179,101 @@ private fun UploadRow(u: Upload) {
     }
 }
 
+/**
+ * A photo or scan whose upload didn't succeed, kept on this device until it does: its badge and
+ * name, what became of it, and Try again and Save (to Downloads, so it's safe elsewhere too).
+ */
+// @feature:attachments.camera-scan
+@Composable
+private fun KeptRow(k: KeptFile, onRetry: (KeptFile) -> Unit, onSave: ((KeptFile) -> Unit)?, onDiscard: ((KeptFile) -> Unit)?) {
+    val c = LocalColors.current
+    var asking by remember(k.path) { mutableStateOf(false) }
+    val pdf = k.name.endsWith(".pdf", ignoreCase = true)
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("attachment-kept"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                Modifier.size(36.dp).background(c.attachmentTint(if (pdf) "pdf" else "image"), RoundedCornerShape(Radii.radiusMd)),
+                contentAlignment = Alignment.Center,
+            ) { Txt(if (pdf) "PDF" else "JPG", Type.microNumber, c.onAttachmentTint) }
+            Column(Modifier.weight(1f)) {
+                Txt(k.name, Type.body, c.foreground)
+                Txt(stringResource(R.string.attachment_kept), Type.xs, c.mutedForeground, maxLines = 2)
+            }
+        }
+        Row(Modifier.padding(start = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ onRetry(k) }, Modifier.testTag("attachment-retry")) { Text(stringResource(R.string.attachment_retry)) }
+            if (onSave != null) TextButton({ onSave(k) }, Modifier.testTag("attachment-save")) { Text(stringResource(R.string.save)) }
+            // A way out for an upload that keeps failing: the only copy goes, so it asks first.
+            if (onDiscard != null) TextButton({ asking = true }, Modifier.testTag("attachment-discard")) { Text(stringResource(R.string.attachment_discard), color = c.destructive) }
+        }
+        if (asking && onDiscard != null) {
+            DiscardKeptDialog(k.name, onDiscard = { asking = false; onDiscard(k) }, onCancel = { asking = false })
+        }
+        when (k.saved) {
+            true -> Txt(stringResource(R.string.attachment_downloaded, k.name), Type.xs, c.mutedForeground, Modifier.padding(start = 48.dp).testTag("attachment-kept-saved"))
+            false -> Txt(stringResource(R.string.attachment_save_failed, k.name), Type.xs, c.destructive, Modifier.padding(start = 48.dp).testTag("attachment-kept-saved"))
+            null -> Unit
+        }
+    }
+}
+
+/** "Discard Photo….jpg?": the only copy of a file that wasn't uploaded goes (styled like the app's other questions). */
+// @feature:attachments.camera-scan
+@Composable
+private fun DiscardKeptDialog(name: String, onDiscard: () -> Unit, onCancel: () -> Unit) {
+    val c = LocalColors.current
+    AlertDialog(
+        onDismissRequest = onCancel,
+        modifier = Modifier.testTag("attachment-discard-dialog"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.card),
+        containerColor = c.popover,
+        titleContentColor = c.foreground,
+        textContentColor = c.mutedForeground,
+        title = { Text(stringResource(R.string.attachment_discard_title, name)) },
+        text = { Text(stringResource(R.string.attachment_discard_text)) },
+        dismissButton = {
+            TextButton(onClick = onCancel, modifier = Modifier.testTag("attachment-discard-cancel")) {
+                Text(stringResource(R.string.action_cancel), color = c.foreground)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDiscard, modifier = Modifier.testTag("attachment-discard-confirm")) {
+                Text(stringResource(R.string.attachment_discard), color = c.destructive)
+            }
+        },
+    )
+}
 
 /**
- * What the attach button does with the camera app and the scanner (attachments.camera-scan), the
- * app's [com.ensydo.nativeapp.AttachActions] for the card's task: [newPhoto] makes the file the
- * camera writes (its path and URI), [photoTaken] attaches it or drops it, [cameraFailed] says the
- * camera gave no photo (dropping [newPhoto]'s file, if any), [scanned] attaches the scanner's PDF,
- * [scanFailed] says the scanner didn't start or failed.
+ * What the attach button starts for the card's task (attachments.add, attachments.camera-scan):
+ * the camera app, the Photo Picker, Files and the document scanner. The activity's
+ * [com.ensydo.nativeapp.AttachLaunchers] makes it: their results come back to the activity, not
+ * the card, which may be gone by then (the activity made anew behind the other app).
  */
+@Immutable
 class AttachTaking(
-    val newPhoto: suspend () -> Pair<String, Uri>?,
-    val photoTaken: (path: String, ok: Boolean) -> Unit,
-    val cameraFailed: (path: String?) -> Unit,
-    val scanned: (Uri) -> Unit,
-    val scanFailed: () -> Unit,
+    val takePhoto: () -> Unit,
+    val choosePhotos: () -> Unit,
+    val chooseFiles: () -> Unit,
+    val scan: () -> Unit,
 )
 
 /**
  * The card band's attach button (the web's AttachSourceSheet, its entries in its order): Take a
  * photo with the camera app, choose photos or videos with the system's Photo Picker, any files
- * with the Storage Access Framework, and Scan a document with Google's scanner. The camera and the
- * scanner show only where this phone has them ([sources], the app's, worked out once at its
- * start) and something takes what they make ([taking]); what's picked goes to [onPicked], in the
- * order picked.
+ * with the Storage Access Framework, and Scan a document with Google's scanner ([taking]). The
+ * camera and the scanner show only where this phone has them ([sources], the app's, worked out
+ * once at its start).
  */
 // @feature:attachments.add
 @Composable
 fun CardAttachButton(
-    onPicked: (List<Uri>) -> Unit,
+    taking: AttachTaking,
     modifier: Modifier = Modifier,
-    taking: AttachTaking? = null,
     sources: AttachSources = AttachSources(),
 ) {
     val c = LocalColors.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var open by remember { mutableStateOf(false) }
-    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { onPicked(it) }
-    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onPicked(it) }
-    // The photo's file, kept over the process's end while the camera app is in front.
-    var photoAt by rememberSaveable { mutableStateOf<String?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        photoAt?.let { taking?.photoTaken(it, ok) }
-        photoAt = null
-    }
-    val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
-        when (r.resultCode) {
-            // Left without a scan: nothing to say.
-            Activity.RESULT_CANCELED -> Unit
-            Activity.RESULT_OK -> Scanner.pdf(r.data)?.let { taking?.scanned(it) } ?: taking?.scanFailed()
-            // The scanner's own error (a model it couldn't load, …).
-            else -> taking?.scanFailed()
-        }
-    }
     val label = stringResource(R.string.attach_file)
     Box(modifier) {
         Box(
@@ -249,36 +291,25 @@ fun CardAttachButton(
             modifier = Modifier.testTag("attach-menu"),
         ) {
             // @feature:attachments.camera-scan
-            if (taking != null && sources.camera) {
+            if (sources.camera) {
                 AttachEntry(R.string.attach_camera, LucidePaths.Camera, "attach-camera") {
                     open = false
-                    scope.launch {
-                        // No file for it (a full disk): the camera doesn't start.
-                        val (path, uri) = taking.newPhoto() ?: return@launch taking.cameraFailed(null)
-                        photoAt = path
-                        runCatching { camera.launch(uri) }.onFailure {
-                            photoAt = null
-                            taking.cameraFailed(path)
-                        }
-                    }
+                    taking.takePhoto()
                 }
             }
             AttachEntry(R.string.attach_photos, LucidePaths.Images, "attach-photos") {
                 open = false
-                photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                taking.choosePhotos()
             }
             AttachEntry(R.string.attach_files, LucidePaths.FolderOpen, "attach-files") {
                 open = false
-                files.launch(arrayOf("*/*"))
+                taking.chooseFiles()
             }
             // @feature:attachments.camera-scan
-            if (taking != null && sources.scan) {
+            if (sources.scan) {
                 AttachEntry(R.string.attach_scan, LucidePaths.ScanText, "attach-scan") {
                     open = false
-                    val activity = context.activity() ?: return@AttachEntry taking.scanFailed()
-                    Scanner.start(activity, { sender ->
-                        runCatching { scanner.launch(IntentSenderRequest.Builder(sender).build()) }.onFailure { taking.scanFailed() }
-                    }, taking.scanFailed)
+                    taking.scan()
                 }
             }
         }
@@ -293,13 +324,6 @@ private fun AttachEntry(text: Int, icon: List<String>, tag: String, onClick: () 
         onClick = onClick,
         modifier = Modifier.testTag(tag),
     )
-}
-
-/** The activity this context is in (the scanner starts from one); null outside one. */
-private tailrec fun Context.activity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.activity()
-    else -> null
 }
 
 /**
