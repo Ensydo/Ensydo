@@ -22,9 +22,9 @@ use crate::sync::transport::{Transport, TransportError};
 use crate::sync::trash_mark::{trash_mark, trash_parent_id};
 
 /// How many refused records are set aside at most ([`SyncEngine::push_or_split`]).
-const MAX_REFUSED: usize = 10;
+pub(super) const MAX_REFUSED: usize = 10;
 /// How long a refused record waits before it's sent again as it is.
-const REFUSED_MS: i64 = 60 * 60 * 1000;
+pub(super) const REFUSED_MS: i64 = 60 * 60 * 1000;
 
 /// `isOldDerivedId`: a derived record ID of an earlier generation (UUIDv8 with variant bits 10
 /// or 111: `isLegacyDerivedId`, `isOldKeyedId`). Indexed by UTF-16 unit as JS's `id[n]`; an ID

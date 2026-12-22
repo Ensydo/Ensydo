@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::push::{MAX_REFUSED, REFUSED_MS};
 use super::{
     DELETION_LOG_MS, EngineError, MAX_RESCUED, MoveBase, QueuedPurge, RESCUED_TYPES, Rescued,
     Result, SyncEngine, js_number, meta,
@@ -20,7 +21,7 @@ use crate::keys::record_ids;
 use crate::moved::{changed_since, rescued_ids};
 use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
-use crate::sync::transport::Transport;
+use crate::sync::transport::{Transport, TransportError};
 
 /// A deletion log entry: what `T` says and when this device logged it (`T & { at: number }`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -576,8 +577,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .await
     }
 
-    /// `pushDeletions`: sends queued purges and space deletions.
+    /// `pushDeletions`: sends queued purges and space deletions. Where the server refuses them as
+    /// malformed (400), fewer at a time, down to the purge it refuses, which is set aside
+    /// (`State::refused_purges`): one of them would stop every change on this device from syncing
+    /// (z5Xz05bv). Past `MAX_REFUSED` of them it isn't about single purges: the refusal fails the
+    /// sync.
     pub(crate) async fn push_deletions(&self) -> Result<()> {
+        let mut at_most = MAX_PUSH_RECORDS;
+        let mut split = false;
+        let now = self.wall();
+        self.st()
+            .refused_purges
+            .retain(|_, at| (0..REFUSED_MS).contains(&now.saturating_sub(*at)));
         loop {
             let queued = self.queue::<QueuedPurge>(meta::PURGES).await?;
             let waiting = self.copies_not_pushed(&queued).await?;
@@ -586,22 +597,28 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 queued
                     .iter()
                     .filter(|p| {
-                        !st.held_purges.contains(&p.purge.id) && !waiting.contains(&p.purge.id)
+                        !st.held_purges.contains(&p.purge.id)
+                            && !st.refused_purges.contains_key(&p.purge.id)
+                            && !waiting.contains(&p.purge.id)
                     })
-                    .take(MAX_PUSH_RECORDS)
+                    .take(at_most)
                     .map(|p| p.purge.clone())
                     .collect()
             };
-            let spaces: Vec<String> = self
-                .queue::<String>(meta::SPACE_DELETES)
-                .await?
-                .into_iter()
-                .take(MAX_PUSH_SPACE_DELETES)
-                .collect();
+            // Purges sent fewer at a time go without them.
+            let spaces: Vec<String> = if split && !purges.is_empty() {
+                Vec::new()
+            } else {
+                self.queue::<String>(meta::SPACE_DELETES)
+                    .await?
+                    .into_iter()
+                    .take(MAX_PUSH_SPACE_DELETES)
+                    .collect()
+            };
             if purges.is_empty() && spaces.is_empty() {
                 return Ok(());
             }
-            let res = self
+            let sent = self
                 .transport()
                 .push(&PushRequest {
                     protocol: None,
@@ -609,7 +626,37 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     purges: purges.clone(),
                     delete_spaces: spaces.clone(),
                 })
-                .await?;
+                .await;
+            let res = match (sent, purges.as_slice()) {
+                (Ok(res), _) => {
+                    at_most = (at_most * 2).min(MAX_PUSH_RECORDS);
+                    res
+                }
+                // (With a space's deletion beside it, it may be that one: the purge goes alone.)
+                (Err(err @ TransportError::Http { status: 400, .. }), [one])
+                    if spaces.is_empty() =>
+                {
+                    {
+                        let mut st = self.st();
+                        if st.refused_purges.len() >= MAX_REFUSED {
+                            return Err(err.into());
+                        }
+                        st.refused_purges.insert(one.id.clone(), now);
+                    }
+                    self.shell.warn(&format!(
+                        "the server refused the purge of {}: {err}",
+                        one.id
+                    ));
+                    at_most = MAX_PUSH_RECORDS;
+                    continue;
+                }
+                (Err(TransportError::Http { status: 400, .. }), [_, ..]) => {
+                    at_most = (purges.len() / 2).max(1);
+                    split = true;
+                    continue;
+                }
+                (Err(err), _) => return Err(err.into()),
+            };
             // A move's purge of a record written since the version it copied: what changed goes to
             // the copy, and the purge goes again, of the version now known. One whose newer version
             // this device can't read yet waits for the next sync, of the version it copied.
