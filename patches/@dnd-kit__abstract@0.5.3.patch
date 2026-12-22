@@ -1,0 +1,224 @@
+diff --git a/index.cjs b/index.cjs
+index d0702f13626f952af9bb037f140e0bd563ec33e7..cbb532b85f92a89753ed0b5c9602f6cc6b49c23a 100644
+--- a/index.cjs
++++ b/index.cjs
+@@ -563,7 +563,11 @@ _Entity.pendingIdChanges = null;
+ var Entity = _Entity;
+ var EntityRegistry = class {
+   constructor() {
+-    this.map = state.signal(/* @__PURE__ */ new Map());
++    // One map changed in place, and a signal that says so: a new copy of it for each entity made
++    // registering and unregistering n rows cost n² (ensydo TvcCSzE8).
++    this.map = /* @__PURE__ */ new Map();
++    this.keys = /* @__PURE__ */ new WeakMap();
++    this.version = state.signal(0);
+     this.cleanupFunctions = /* @__PURE__ */ new WeakMap();
+     /**
+      * Registers a entity in the registry.
+@@ -572,7 +576,7 @@ var EntityRegistry = class {
+      * @returns A function that unregisters the entity.
+      */
+     this.register = (key, value) => {
+-      const current = this.map.peek();
++      const current = this.map;
+       const currentValue = current.get(key);
+       const unregister = () => this.unregister(key, value);
+       if (currentValue === value) return unregister;
+@@ -583,15 +587,13 @@ var EntityRegistry = class {
+           this.cleanupFunctions.delete(currentValue);
+         }
+       }
+-      const updatedMap = new Map(current);
+-      for (const [existingKey, existingValue] of current) {
+-        if (existingValue === value && existingKey !== key) {
+-          updatedMap.delete(existingKey);
+-          break;
+-        }
++      const existingKey = this.keys.get(value);
++      if (existingKey !== void 0 && existingKey !== key && current.get(existingKey) === value) {
++        current.delete(existingKey);
+       }
+-      updatedMap.set(key, value);
+-      this.map.value = updatedMap;
++      current.set(key, value);
++      this.keys.set(value, key);
++      this.version.value = this.version.peek() + 1;
+       const cleanup = state.effects(...value.effects());
+       this.cleanupFunctions.set(value, cleanup);
+       return unregister;
+@@ -602,16 +604,15 @@ var EntityRegistry = class {
+      * @param value - The entity instance to unregister.
+      */
+     this.unregister = (key, value) => {
+-      const current = this.map.peek();
++      const current = this.map;
+       if (current.get(key) !== value) {
+         return;
+       }
+       const cleanup = this.cleanupFunctions.get(value);
+       cleanup == null ? void 0 : cleanup();
+       this.cleanupFunctions.delete(value);
+-      const updatedMap = new Map(current);
+-      updatedMap.delete(key);
+-      this.map.value = updatedMap;
++      current.delete(key);
++      this.version.value = this.version.peek() + 1;
+     };
+   }
+   /**
+@@ -619,10 +620,11 @@ var EntityRegistry = class {
+    * @returns An iterator for the values in the map.
+    */
+   [Symbol.iterator]() {
+-    return this.map.peek().values();
++    return this.map.values();
+   }
+   get value() {
+-    return this.map.value.values();
++    void this.version.value;
++    return this.map.values();
+   }
+   /**
+    * Checks if a entity with the given identifier exists in the registry.
+@@ -630,7 +632,8 @@ var EntityRegistry = class {
+    * @returns True if the entity exists, false otherwise.
+    */
+   has(identifier) {
+-    return this.map.value.has(identifier);
++    void this.version.value;
++    return this.map.has(identifier);
+   }
+   /**
+    * Retrieves a entity from the registry using its identifier.
+@@ -638,7 +641,8 @@ var EntityRegistry = class {
+    * @returns The entity if it exists, undefined otherwise.
+    */
+   get(identifier) {
+-    return this.map.value.get(identifier);
++    void this.version.value;
++    return this.map.get(identifier);
+   }
+   /**
+    * Destroys all entries in the registry and clears the registry.
+@@ -649,7 +653,8 @@ var EntityRegistry = class {
+       cleanup == null ? void 0 : cleanup();
+       entry.destroy();
+     }
+-    this.map.value = /* @__PURE__ */ new Map();
++    this.map.clear();
++    this.version.value = this.version.peek() + 1;
+   }
+ };
+ var _isDragSource_dec, _isDragging_dec, _isDropping_dec, _status_dec, _modifiers_dec, _type_dec, _c, _init3, _type, _modifiers, _status;
+diff --git a/index.js b/index.js
+index 7576231f43fff45a503df2743e727f8d5c07e27a..60093c3ea03c3beab70cd7a1804ff1a7a6d693ac 100644
+--- a/index.js
++++ b/index.js
+@@ -561,7 +561,11 @@ _Entity.pendingIdChanges = null;
+ var Entity = _Entity;
+ var EntityRegistry = class {
+   constructor() {
+-    this.map = signal(/* @__PURE__ */ new Map());
++    // One map changed in place, and a signal that says so: a new copy of it for each entity made
++    // registering and unregistering n rows cost n² (ensydo TvcCSzE8).
++    this.map = /* @__PURE__ */ new Map();
++    this.keys = /* @__PURE__ */ new WeakMap();
++    this.version = signal(0);
+     this.cleanupFunctions = /* @__PURE__ */ new WeakMap();
+     /**
+      * Registers a entity in the registry.
+@@ -570,7 +574,7 @@ var EntityRegistry = class {
+      * @returns A function that unregisters the entity.
+      */
+     this.register = (key, value) => {
+-      const current = this.map.peek();
++      const current = this.map;
+       const currentValue = current.get(key);
+       const unregister = () => this.unregister(key, value);
+       if (currentValue === value) return unregister;
+@@ -581,15 +585,13 @@ var EntityRegistry = class {
+           this.cleanupFunctions.delete(currentValue);
+         }
+       }
+-      const updatedMap = new Map(current);
+-      for (const [existingKey, existingValue] of current) {
+-        if (existingValue === value && existingKey !== key) {
+-          updatedMap.delete(existingKey);
+-          break;
+-        }
++      const existingKey = this.keys.get(value);
++      if (existingKey !== void 0 && existingKey !== key && current.get(existingKey) === value) {
++        current.delete(existingKey);
+       }
+-      updatedMap.set(key, value);
+-      this.map.value = updatedMap;
++      current.set(key, value);
++      this.keys.set(value, key);
++      this.version.value = this.version.peek() + 1;
+       const cleanup = effects(...value.effects());
+       this.cleanupFunctions.set(value, cleanup);
+       return unregister;
+@@ -600,16 +602,15 @@ var EntityRegistry = class {
+      * @param value - The entity instance to unregister.
+      */
+     this.unregister = (key, value) => {
+-      const current = this.map.peek();
++      const current = this.map;
+       if (current.get(key) !== value) {
+         return;
+       }
+       const cleanup = this.cleanupFunctions.get(value);
+       cleanup == null ? void 0 : cleanup();
+       this.cleanupFunctions.delete(value);
+-      const updatedMap = new Map(current);
+-      updatedMap.delete(key);
+-      this.map.value = updatedMap;
++      current.delete(key);
++      this.version.value = this.version.peek() + 1;
+     };
+   }
+   /**
+@@ -617,10 +618,11 @@ var EntityRegistry = class {
+    * @returns An iterator for the values in the map.
+    */
+   [Symbol.iterator]() {
+-    return this.map.peek().values();
++    return this.map.values();
+   }
+   get value() {
+-    return this.map.value.values();
++    void this.version.value;
++    return this.map.values();
+   }
+   /**
+    * Checks if a entity with the given identifier exists in the registry.
+@@ -628,7 +630,8 @@ var EntityRegistry = class {
+    * @returns True if the entity exists, false otherwise.
+    */
+   has(identifier) {
+-    return this.map.value.has(identifier);
++    void this.version.value;
++    return this.map.has(identifier);
+   }
+   /**
+    * Retrieves a entity from the registry using its identifier.
+@@ -636,7 +639,8 @@ var EntityRegistry = class {
+    * @returns The entity if it exists, undefined otherwise.
+    */
+   get(identifier) {
+-    return this.map.value.get(identifier);
++    void this.version.value;
++    return this.map.get(identifier);
+   }
+   /**
+    * Destroys all entries in the registry and clears the registry.
+@@ -647,7 +651,8 @@ var EntityRegistry = class {
+       cleanup == null ? void 0 : cleanup();
+       entry.destroy();
+     }
+-    this.map.value = /* @__PURE__ */ new Map();
++    this.map.clear();
++    this.version.value = this.version.peek() + 1;
+   }
+ };
+ var _isDragSource_dec, _isDragging_dec, _isDropping_dec, _status_dec, _modifiers_dec, _type_dec, _c, _init3, _type, _modifiers, _status;

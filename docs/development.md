@@ -312,6 +312,10 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   time and others do (`pause_effects` in `each.js`; upstream issue
   https://github.com/sveltejs/svelte/issues/19041, fix PR
   https://github.com/sveltejs/svelte/pull/19042; we hit it with Completed rows).
+- **`@dnd-kit/abstract@0.5.3`** keeps the draggables and droppables in one map changed in place,
+  with a signal beside it that says so. Unpatched, every one registered or unregistered copies the
+  whole map: a row is both, so building or dropping n rows cost n² (TvcCSzE8;
+  `lib/dnd-registry.test.ts`). Drop the patch once `EntityRegistry` no longer copies its map.
 - **`@dnd-kit/dom@0.5.3`** takes the `@layer dnd-kit {…}` block out of the styles dnd-kit injects
   on every drag; the rule is in `routes/layout.css` for good instead. Chrome rebuilds its
   `@font-face` set whenever a sheet with an `@layer` is added or removed, and for a frame every
