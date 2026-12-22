@@ -3,7 +3,7 @@
 //! ticking, editing, moving and deleting a line, with Undo.
 //!
 //! The lines live in the task's `checklist` map, written entry by entry
-//! ([`update_checklist`]); the mode is the task's `checklistMode`. A change to one line is the
+//! ([`update_checklist_and`]); the mode is the task's `checklistMode`. A change to one line is the
 //! kernel's [`checklist::change`], which the web's checklist editor calls with the same input
 //! (DR-2, docs/decisions/2026-12-21-every-user-change-is-a-core-event.md).
 
@@ -15,7 +15,7 @@ use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::orders_between;
 use ensydo_kernel::repo::checklist::{self, Change};
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::items::{update_checklist, update_item};
+use ensydo_kernel::repo::items::update_checklist_and;
 use ensydo_kernel::sync::shell::ShellRandom;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::view::checklist_items;
@@ -341,14 +341,10 @@ async fn run(engine: &Rc<Engine>, event: &Event) -> Result<bool, String> {
         // One line's change: the kernel's, above.
         _ => return Ok(false),
     }
-    if !changes.is_empty() {
-        update_checklist(engine, id, &changes, at)
-            .await
-            .map_err(err)?;
-    }
-    if !fields.is_empty() {
-        update_item(engine, id, fields).await.map_err(err)?;
-    }
+    // One write: cut between two, the lines would be in both places or in neither.
+    update_checklist_and(engine, id, &changes, &fields, at)
+        .await
+        .map_err(err)?;
     Ok(true)
 }
 

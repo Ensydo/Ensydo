@@ -275,6 +275,23 @@ pub async fn update_entries<St: StorageAdapter, T: Transport, Sh: Shell>(
     create: CreateEntry<'_>,
     now: f64,
 ) -> Result<()> {
+    update_entries_and(engine, id, field, changes, create, &Obj::new(), now).await
+}
+
+/// [`update_entries`] with the record's own fields `also` set in the same write (as
+/// [`update_fields`] sets them): a cut never leaves one without the other.
+///
+/// # Errors
+/// As [`update_entries`].
+pub async fn update_entries_and<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    field: &str,
+    changes: &IndexMap<String, Obj>,
+    create: CreateEntry<'_>,
+    also: &Obj,
+    now: f64,
+) -> Result<()> {
     let types: &[&str] = match field {
         "checkins" | "joined" => &["habit"],
         "attachments" => &["item", "comment"],
@@ -292,6 +309,7 @@ pub async fn update_entries<St: StorageAdapter, T: Transport, Sh: Shell>(
         .unwrap_or(record.key_id);
     let cutoff = now - TRASH_DAYS * DAY_MS;
     let next = engine.edit_clock();
+    let me = engine.personal_space();
     let r = RecordRef {
         space_id: record.space_id,
         id: id.to_owned(),
@@ -329,11 +347,17 @@ pub async fn update_entries<St: StorageAdapter, T: Transport, Sh: Shell>(
                 };
                 entries.insert(entry_id.clone(), entry);
             }
-            Ok(set_fields(
-                cur,
-                &[(field.to_owned(), Some(Value::Object(entries)))],
-                &mut next,
-            )?)
+            // (No entries before or now: nothing to say about them.)
+            let set = if entries.is_empty() {
+                cur.clone()
+            } else {
+                let entries = Some(Value::Object(entries));
+                set_fields(cur, &[(field.to_owned(), entries)], &mut next)?
+            };
+            if also.is_empty() {
+                return Ok(set);
+            }
+            changed_by(me, &set, also, &mut next)
         })
         .await
 }

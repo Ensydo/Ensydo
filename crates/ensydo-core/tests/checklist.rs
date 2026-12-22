@@ -364,6 +364,25 @@ fn the_notes_become_a_checklist_and_back() {
     assert!(lines(&w).is_empty());
 }
 
+/// Cut between two writes, the lines would be in the notes and the checklist, or in neither.
+#[test]
+fn turning_a_checklist_on_or_off_is_one_write() {
+    for body in ["On the way home\n- [ ] milk\n- [x] eggs", "No lines"] {
+        let mut w = world(&json!({ "body": body }));
+        for (n, on) in [true, false].into_iter().enumerate() {
+            let before = w.records["t1"].rev;
+            w.checklist(ChecklistEvent::Mode {
+                now: NOON + 1000 * i64::try_from(n).unwrap(),
+                id: "t1".into(),
+                on,
+                body: None,
+            });
+            assert_eq!(w.records["t1"].rev, before + 1, "{body}, on: {on}");
+            assert_eq!(w.fields("t1")["checklistMode"], on);
+        }
+    }
+}
+
 // @feature:tasks.checklist
 #[test]
 fn a_box_ticks_its_line_and_unticks_it() {
