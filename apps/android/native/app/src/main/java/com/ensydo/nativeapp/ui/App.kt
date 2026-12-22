@@ -889,21 +889,24 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (ready) RevokedHost(state.revoked, barBottom + Bar.height + 8.dp, onGone = vm::revokedSeen)
 
         RoutineEditorSheet(vm.routineEditor)
-        rowWhen?.let { id ->
+        // A swiped row's dates. (The sheet itself is always here, so it can ride down once the task is let go.)
+        val whenId = rowWhen
+        val dated = whenId?.let { id ->
             // Its task gone (deleted, or moved under a new id) once shown: closed, not left hidden and watched.
-            val dated = rememberCard(vm, id)
-            var shown by remember(id) { mutableStateOf(false) }
-            LaunchedEffect(dated == null) { if (dated != null) shown = true else if (shown) rowWhen = null }
-            WhenSheet(
-                model = dated?.dates,
-                visible = true,
-                first = WhenPage.Main,
-                onEdit = { edit -> vm.editWhen(id, edit) },
-                onDismiss = { rowWhen = null },
-                read = vm::readWhen,
-                other = vm::reminderOther,
-            )
+            rememberCard(vm, id).also { card ->
+                var shown by remember(id) { mutableStateOf(false) }
+                LaunchedEffect(card == null) { if (card != null) shown = true else if (shown) rowWhen = null }
+            }
         }
+        WhenSheet(
+            model = dated?.dates,
+            visible = whenId != null,
+            first = WhenPage.Main,
+            onEdit = { edit -> whenId?.let { vm.editWhen(it, edit) } },
+            onDismiss = { rowWhen = null },
+            read = vm::readWhen,
+            other = vm::reminderOther,
+        )
 
         // An opened attachment: full screen over the card, or handed to another app.
         // @feature:attachments.viewer
