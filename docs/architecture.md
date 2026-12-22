@@ -90,6 +90,7 @@ What every change keeps true. Each is explained in its area's file; [AGENTS.md](
 | [Backups](architecture/backups.md)                         | The client's encrypted backups (web, Android, desktop)                                                                   |
 | [Web client](architecture/web.md)                          | The SvelteKit SPA: routes, service worker and updates, views, settings, offline start                                    |
 | [Android app](architecture/android.md)                     | Capacitor shell: reminders, background work, widget, quick add, instant sync                                             |
+| [iOS app](architecture/ios.md)                             | SwiftUI over the Rust core: first version, simulator only                                                                |
 | [Desktop app](architecture/desktop.md)                     | Electron shell at app://local: sign-in, vault, quick entry, tray, backups, packaging                                     |
 | [Browser extension](architecture/extension.md)             | The web clipper: the web build plus a service worker                                                                     |
 | [CLI](architecture/cli.md)                                 | The `ensydo` command line client and its MCP server                                                                      |

@@ -1,0 +1,213 @@
+import EnsydoCore
+import Foundation
+
+/// What the core tells the app without expecting an answer.
+public enum Note: Sendable {
+  /// A call ended (`{"call":"batch",…}`), with its error if it failed.
+  case done(call: JSON, error: String?)
+  /// The sync's state: `idle`, `syncing`, `offline`, `error`, and the server's code for it.
+  case status(String, error: String?, code: String?)
+  /// Another device's changes arrived.
+  case received
+  /// Something was written that a sync should push soon.
+  case pushSoon
+  /// An account call ended: its `outcome` and what came with it. Holds tokens: never logged.
+  case account(call: String, result: JSON)
+  /// The core's own log line; it never holds content or keys.
+  case warning(String)
+}
+
+/// The shell's driver loop (crates/docs/core-pattern.md, "The driver contract"), as Android's
+/// core/Driver.kt: sends events to the core, carries out what it asks and answers under the
+/// request's id, each exactly once and a failure as `failed`. The core runs on one queue, so it's
+/// never entered twice at once; the store, computations and requests run beside it, and their
+/// answers come back in any order. Notifications (no id) are never answered.
+///
+/// No app logic here: what a task is, how a list is sorted and what a sync does are the core's.
+public final class Driver: @unchecked Sendable {
+  private let core: Core
+  private let store: SqliteStore
+  private let transport: any Transport
+  private let onNote: @Sendable (Note) -> Void
+  private let onScreens: @Sendable ([JSON]) -> Void
+
+  private let queue = DispatchQueue(label: "ensydo.core", qos: .userInitiated)
+  /// The store's requests, in the order asked.
+  private let storing = DispatchQueue(label: "ensydo.store", qos: .userInitiated)
+  /// One computation at a time: each takes the account's Argon2 memory (256 MiB by default).
+  private let computing = DispatchQueue(label: "ensydo.compute", qos: .userInitiated)
+  /// On `queue` only.
+  private var closed = false
+
+  public init(
+    core: Core, store: SqliteStore, transport: any Transport,
+    onScreens: @escaping @Sendable ([JSON]) -> Void, onNote: @escaping @Sendable (Note) -> Void
+  ) {
+    self.core = core
+    self.store = store
+    self.transport = transport
+    self.onScreens = onScreens
+    self.onNote = onNote
+  }
+
+  /// Sends an event. A time in it is the tap's: taken by the caller, not when the core gets to it.
+  public func send(_ event: JSON) {
+    queue.async { [self] in step(id: nil) { try $0.update(json: event.text, bytes: Data()) } }
+  }
+
+  /// The model the core published for a screen's key, nil until it has one. Any thread may ask
+  /// (the core publishes after each call), but decoding is too much for the main one.
+  public func screen(_ key: String) -> String? { try? core.screen(key: key) }
+
+  /// What quick add reads out of a title being typed. Not on the main thread either.
+  func quickAdd(_ input: JSON) -> String? { try? core.quickAdd(input: input.text) }
+
+  /// Stops: answers that arrive later are dropped. What was asked of the store before is done.
+  public func close() {
+    queue.async { [self] in closed = true }
+  }
+
+  private struct Call {
+    let id: UInt32?
+    let run: (Core) throws -> Message
+  }
+
+  /// One core call and the answers that follow at once. A queue, not recursion: an answer goes in
+  /// only after the call that asked has returned.
+  private func step(id: UInt32?, _ first: @escaping (Core) throws -> Message) {
+    if closed { return }
+    var calls = [Call(id: id, run: first)]
+    while !calls.isEmpty {
+      let call = calls.removeFirst()
+      let batch: Message
+      do {
+        batch = try call.run(core)
+      } catch CoreError.Decode {
+        // Refused before the core read it: the request is still open, so it gets an answer it can
+        // read. An event refused is a mistake of ours, and there's nothing to answer.
+        assert(call.id != nil, "the core can't read an event")
+        if let id = call.id { calls.append(Call(id: nil) { try $0.fail(id, "decode") }) }
+        continue
+      } catch {
+        onNote(.warning("the core refused a call: \(type(of: error))"))
+        continue
+      }
+      for request in RawJSON.elements(batch.json) {
+        guard let effect = RawJSON.field(request, "effect") else { continue }
+        let id = RawJSON.field(request, "id").flatMap { UInt32($0) }
+        guard let kind = RawJSON.field(effect, "effect")?.trimmingCharacters(in: ["\""]) else {
+          continue
+        }
+        guard let id else {
+          notify(kind, effect)
+          continue
+        }
+        switch kind {
+        case "storage": carryOut(id, effect, batch.bytes)
+        case "server": fetch(id, effect, batch.bytes)
+        case "compute": compute(id, effect, batch.bytes)
+        // `beforeMerge`, asked only when `open` said so: go ahead.
+        case "sync":
+          calls.append(
+            Call(id: id) { try $0.resolve(id: id, json: #"{"answer":"done"}"#, bytes: Data()) })
+        // Files, calendars from the web: not on iOS yet (docs/architecture/ios.md).
+        default: calls.append(Call(id: nil) { try $0.fail(id, "not supported: \(kind)") })
+        }
+      }
+    }
+  }
+
+  private func notify(_ kind: String, _ effect: String) {
+    // The flat list view, which nothing here draws.
+    if kind == "render" { return }
+    guard let op = try? JSON(text: effect) else { return }
+    switch (kind, op["op"]?.string) {
+    case ("screens", _): onScreens(op["changed"]?.array ?? [])
+    case ("sync", "done"):
+      onNote(.done(call: op["call"] ?? .null, error: op["error"]?.string))
+    case ("sync", "status"):
+      onNote(
+        .status(op["status"]?.string ?? "", error: op["error"]?.string, code: op["code"]?.string))
+    case ("sync", "received"): onNote(.received)
+    case ("sync", "pushSoon"): onNote(.pushSoon)
+    case ("account", "done"):
+      onNote(
+        .account(call: op["call"]?["call"]?.string ?? "", result: op["result"] ?? .null))
+    case (_, "warn"): onNote(.warning(op["message"]?.string ?? ""))
+    default: break
+    }
+  }
+
+  private func resolve(_ id: UInt32, _ answer: Message) {
+    queue.async { [self] in
+      step(id: id) { try $0.resolve(id: id, json: answer.json, bytes: answer.bytes) }
+    }
+  }
+
+  /// The store reads the request as the core wrote it and keeps the answer in Rust.
+  private func carryOut(_ id: UInt32, _ effect: String, _ bytes: Data) {
+    storing.async { [self] in
+      let stored = try? store.carryOut(json: effect, bytes: bytes)
+      queue.async { [self] in
+        step(id: id) {
+          if let stored { try $0.resolveStored(id: id, answer: stored) } else { try $0.fail(id, "store") }
+        }
+      }
+    }
+  }
+
+  private func fetch(_ id: UInt32, _ effect: String, _ bytes: Data) {
+    guard let request = Self.request(effect, bytes) else {
+      return resolve(id, Self.failed("server: unreadable"))
+    }
+    Task { [self] in
+      do {
+        let (status, body) = try await transport.send(request)
+        let json = #"{"answer":"response","status":\#(status),"body":{"$bytes":[0,\#(body.count)]}}"#
+        resolve(id, Message(json: json, bytes: body))
+      } catch {
+        resolve(id, Self.failed("offline"))
+      }
+    }
+  }
+
+  static func request(_ effect: String, _ bytes: Data) -> ServerRequest? {
+    guard let op = try? JSON(text: effect), op["op"] == "fetch",
+      let method = op["method"]?.string, let path = op["path"]?.string
+    else { return nil }
+    var body: Data?
+    if let at = op["body"]?["$bytes"]?.array {
+      guard at.count == 2, let from = at[0].int, let count = at[1].int, from >= 0, count >= 0,
+        from + count <= bytes.count
+      else { return nil }
+      let start = bytes.startIndex + Int(from)
+      body = bytes.subdata(in: start..<start + Int(count))
+    }
+    let headers = (op["headers"]?.array ?? []).compactMap { pair -> (String, String)? in
+      guard let p = pair.array, p.count == 2, let name = p[0].string, let value = p[1].string
+      else { return nil }
+      return (name, value)
+    }
+    return ServerRequest(method: method, path: path, headers: headers, body: body)
+  }
+
+  /// The login keys. Neither the effect (it holds the password) nor the answer is logged.
+  private func compute(_ id: UInt32, _ effect: String, _ bytes: Data) {
+    computing.async { [self] in
+      resolve(
+        id, (try? EnsydoCore.compute(json: effect, bytes: bytes)) ?? Self.failed("compute"))
+    }
+  }
+
+  fileprivate static func failed(_ message: String) -> Message {
+    let answer: JSON = ["answer": "failed", "message": .string(message)]
+    return Message(json: answer.text, bytes: Data())
+  }
+}
+
+extension Core {
+  fileprivate func fail(_ id: UInt32, _ message: String) throws -> Message {
+    let answer = Driver.failed(message)
+    return try resolve(id: id, json: answer.json, bytes: answer.bytes)
+  }
+}
