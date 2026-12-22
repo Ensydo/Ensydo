@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.screens.search
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -51,9 +53,13 @@ data class Context(val source: Source, val text: String, val marks: List<Mark>)
 @Immutable
 data class Hit(val task: TaskRow, val marks: List<Mark>, val context: Context?, val more: Int)
 
+/** A list's icon and colour (the core's `ListMark`), drawn with [com.ensydo.nativeapp.ui.ListMark] as Browse draws them. */
+@Immutable
+data class HitMark(val glyph: ListGlyph, val color: String?, val inbox: Boolean)
+
 /** A found list; [section] is the section whose name matched when the list's didn't. */
 @Immutable
-data class ListHit(val id: String, val name: String, val section: String?)
+data class ListHit(val id: String, val name: String, val section: String?, val mark: HitMark? = null)
 
 /** A filter's kind (the core's `FilterKind`), with what it is typed as. */
 enum class FilterKind(val prefix: String) {
@@ -66,10 +72,10 @@ enum class FilterKind(val prefix: String) {
 /**
  * A filter on or offered (the core's `FilterOption`): [token] is what it is in a query (`#travel`,
  * `in:<list id>`, `@<user id>`, `is:done`); [name] the tag, list name (empty: untitled), person's
- * name, or `open`/`done`; [you] the person is the user.
+ * name, or `open`/`done`; [you] the person is the user; [mark] a list's icon and colour.
  */
 @Immutable
-data class FilterOption(val kind: FilterKind, val token: String, val name: String, val you: Boolean = false)
+data class FilterOption(val kind: FilterKind, val token: String, val name: String, val you: Boolean = false, val mark: HitMark? = null)
 
 /**
  * What search shows for [query] (crates/ensydo-core `screens/search.rs` `SearchResults`): with
@@ -102,7 +108,7 @@ data class SearchModel(
             tasks = json.getJSONArray("tasks").objects().map(::hit),
             hiddenTasks = json.optInt("hiddenTasks"),
             lists = json.getJSONArray("lists").objects().map { l ->
-                ListHit(l.getString("id"), l.getString("name"), l.optStringOrNull("section"))
+                ListHit(l.getString("id"), l.getString("name"), l.optStringOrNull("section"), mark(l))
             },
             tags = json.getJSONArray("tags").let { a -> List(a.length()) { a.getString(it) } },
             hiddenTags = json.optInt("hiddenTags"),
@@ -121,7 +127,10 @@ data class SearchModel(
         }
 
         private fun option(o: JSONObject) =
-            FilterOption(kind(o.getString("kind")), o.getString("token"), o.getString("name"), o.optBoolean("you"))
+            FilterOption(kind(o.getString("kind")), o.getString("token"), o.getString("name"), o.optBoolean("you"), o.optJSONObject("mark")?.let(::mark))
+
+        private fun mark(m: JSONObject): HitMark? =
+            m.optJSONObject("icon")?.let { HitMark(listGlyph(it), m.optStringOrNull("color"), m.optBoolean("inbox")) }
 
         private fun hit(h: JSONObject): Hit {
             val row = h.getJSONObject("row")

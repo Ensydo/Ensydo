@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.search
 
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.lucide.Inbox
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,7 +28,7 @@ class SearchModelTest {
               {"row":${row("d", "Scan")},"title":[],"context":{"source":{"kind":"file","name":"milk.pdf"},"text":"milk.pdf","ranges":[{"start":0,"end":4}]},"more":0}
             ],
             "hiddenTasks":0,
-            "lists":[{"id":"l1","name":"Groceries","section":"Milk"}],
+            "lists":[{"id":"l1","name":"Groceries","section":"Milk","icon":{"kind":"emoji","emoji":"🥛"},"color":"green","inbox":false}],
             "tags":["milk"],"hiddenTags":0,"recent":false}"""
         val m = SearchModel.parse(JSONObject(json))
         assertEquals("milk", m.query)
@@ -39,7 +42,7 @@ class SearchModelTest {
         assertEquals(2, m.tasks[1].more)
         assertEquals(Source.Comment("u2", "2026-12-01T10:00:00.000Z", "Bob", false, Ago(2, Ago.Unit.Day)), m.tasks[2].context?.source)
         assertEquals(Source.File("milk.pdf"), m.tasks[3].context?.source)
-        assertEquals(listOf(ListHit("l1", "Groceries", "Milk")), m.lists)
+        assertEquals(listOf(ListHit("l1", "Groceries", "Milk", HitMark(ListGlyph.Emoji("🥛"), "green", inbox = false))), m.lists)
         assertEquals(listOf("milk"), m.tags)
     }
 
@@ -79,6 +82,10 @@ class SearchModelTest {
         assertEquals(FilterKind.Status, m.typing)
         assertTrue(m.picking)
         assertEquals(listOf("is:open", "is:done"), m.options.map { it.token })
+        // A list on offer has its icon and colour.
+        val list = JSONObject("""{"kind":"list","token":"in:l1","name":"","you":false,"mark":{"icon":{"kind":"lucide","name":"inbox"},"color":null,"inbox":true}}""")
+        val offered = SearchModel.parse(JSONObject(json).put("options", org.json.JSONArray().put(list))).options.single()
+        assertEquals(HitMark(ListGlyph.Lucide(LucidePaths.Inbox), null, inbox = true), offered.mark)
         // A tag being typed still shows what it finds.
         assertFalse(m.copy(typing = FilterKind.Tag).picking)
         // Nothing being typed.
