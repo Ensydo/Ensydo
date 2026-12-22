@@ -222,7 +222,7 @@ fn is_note(stored: &Obj) -> bool {
 /// Handles an [`Event`]: starts the write on the engine.
 pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
     let now = event.at().0;
-    host.run_task(now, fx, move |engine| async move {
+    host.run_edit(now, fx, move |engine| async move {
         let id = event.at().1.to_owned();
         let done = match engine {
             Some(engine) => run(&engine, &event).await,

@@ -33,7 +33,6 @@ use ensydo_kernel::quickadd::{
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{create_item, new_checklist};
 use ensydo_kernel::repo::settings::default_reminder;
-use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::shell::ShellRandom;
 use ensydo_kernel::sync::storage::{LocalRecord, StorageAdapter as _, is_cold};
 use ensydo_kernel::tags::tag_key;
@@ -221,29 +220,16 @@ pub struct Beside {
 #[derive(Default)]
 pub struct Adds {
     ends: Rc<RefCell<BTreeMap<String, String>>>,
-    /// The last add's gate: shut until it's written or has failed. The next add waits for it
-    /// (the queue `data.edit` keeps), so adds pick their order and write first in first out.
-    last: RefCell<Option<Gate>>,
+    /// The queue `data.edit` keeps: adds pick their order and write first in first out.
+    turns: sync::turns::Turns,
 }
 
 impl std::fmt::Debug for Adds {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Adds")
             .field("ends", &self.ends)
-            .field(
-                "waiting",
-                &self.last.borrow().as_ref().is_some_and(Gate::is_shut),
-            )
+            .field("turns", &self.turns)
             .finish()
-    }
-}
-
-/// Opens an add's gate when the add is over, however it ends (dropped too): the next one goes.
-struct Over(Gate);
-
-impl Drop for Over {
-    fn drop(&mut self) {
-        self.0.open();
     }
 }
 
@@ -909,14 +895,9 @@ pub fn update(
         .and_then(|cutoff| shown_list(view, &plan.list_id).map(|l| list_end(view, l, &cutoff)));
     let ends = Rc::clone(&adds.ends);
     // In the queue: after the add before this one, before the next.
-    let mine = Gate::default();
-    mine.shut();
-    let before = adds.last.replace(Some(mine.clone()));
+    let turn = adds.turns.turn();
     host.run_task(input.now, fx, move |engine| async move {
-        let _over = Over(mine);
-        if let Some(before) = before {
-            before.wait().await;
-        }
+        turn.wait().await;
         let done = match engine {
             Some(engine) => add(engine, plan, lines, known, cx, now, ends).await,
             None => Err("the engine isn't open".to_owned()),
