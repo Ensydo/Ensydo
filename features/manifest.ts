@@ -318,7 +318,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.complete', title: 'Tick a task done; it moves to Completed, with Undo', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.context-menu', title: 'Right-click or ⋯ a task row for its menu with Add tiles and key hints', web: 'done', android: 'partial:6y2Ot1Oc' },
   { id: 'tasks.convert-note', title: 'Turn a task into a note and back', web: 'done', android: 'done' },
-  { id: 'tasks.copy-link', title: 'Copy a link to a task and open it later', web: 'done', android: 'gap:hkuvXXNi' },
+  { id: 'tasks.copy-link', title: 'Copy a link to a task and open it later', web: 'done', android: 'done' },
   { id: 'tasks.date-picker-type', title: 'Type a date in words in the When picker', web: 'done', android: 'done' },
   { id: 'tasks.deadline', title: 'Set a deadline with optional time; list shows days left', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.delete', title: 'Delete a task to the trash with Undo', web: 'done', android: 'done', ios: 'done' },

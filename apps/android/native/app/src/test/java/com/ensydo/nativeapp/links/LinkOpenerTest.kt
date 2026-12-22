@@ -70,7 +70,7 @@ class LinkOpenerTest {
         assertEquals(listOf(Route.Upcoming, Route.Tag("home")), nav.stack.value)
     }
 
-    // @feature:views.url-links
+    // @feature:views.url-links @feature:tasks.copy-link
     @Test
     fun aTasksLinkOpensItsListAndItsCardOverIt() = runBlocking {
         val nav = Nav()
@@ -110,7 +110,7 @@ class LinkOpenerTest {
         assertEquals(listOf<Route>(Route.Today), nav.stack.value)
     }
 
-    // @feature:views.url-links
+    // @feature:views.url-links @feature:tasks.copy-link
     @Test
     fun copyLinkPutsTheTasksAndListsLinksOnTheClipboard() = runBlocking {
         val core = Core()
