@@ -2587,7 +2587,7 @@ const WIDE_TITLES = [
 ];
 const WIDE_TAGS = [['design'], ['bug'], [], ['web'], [], ['design', 'web'], []];
 
-/** An area with four lists, three of them with sections (/dev/area-board, owXoeCwF) */
+/** An area with four lists, three of them with sections (owXoeCwF) */
 const WORK_AREA: DemoList[] = [
   { name: 'Work', isArea: true, icon: 'lucide:briefcase', color: 'indigo' },
   {
@@ -2668,7 +2668,7 @@ const WORK_AREA: DemoList[] = [
 
 /** Scenarios of the labs and specs only: nothing to play (`sequence: []`). */
 const LABS: Scenario[] = [
-  // The area board (/dev/area-board, owXoeCwF + xzcBUHPB): an area shown as a board, a column
+  // The area board (owXoeCwF + xzcBUHPB): an area shown as a board, a column
   // per list with its sections inside.
   ...(['desktop', 'phone'] as const).map((viewport): Scenario => ({
     id: viewport === 'phone' ? 'phone-area-board' : 'area-board',
