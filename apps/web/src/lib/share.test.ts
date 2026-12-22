@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { sharedFilesTask, sharedTask } from './share';
+import { sharedFilesTask, sharedSummary, sharedTask } from './share';
+
+describe('sharedSummary', () => {
+  it('is the title in plain words and the site its link goes to (osTSPFyK)', () => {
+    const page = { title: 'Your invoice', text: '', url: 'https://www.example.com/a?b' };
+    expect(sharedSummary(page)).toBe('Your invoice · example.com');
+    expect(sharedSummary({ title: '', text: 'Buy oat milk', url: '' })).toBe('Buy oat milk');
+  });
+
+  it('names the site once when the link is all there is', () => {
+    expect(sharedSummary({ title: '', text: 'https://example.com/a', url: '' })).toBe(
+      'example.com',
+    );
+  });
+
+  it("shows the site too when the title looks like another one's link", () => {
+    expect(sharedSummary({ title: 'ensydo.com', text: '', url: 'https://example.com/x' })).toBe(
+      'ensydo.com · example.com',
+    );
+  });
+});
 
 describe('sharedTask', () => {
   it('makes the page title a link (Chrome)', () => {

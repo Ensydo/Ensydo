@@ -101,7 +101,7 @@ describe('content that came through a /share link', () => {
     );
     stashShare(new URLSearchParams({ text: 'Buy oat milk' }), true);
     await launch.saveShared();
-    expect(launch.focus).toMatchObject({ title: true, fromLink: true });
+    expect(launch.focus).toMatchObject({ title: true, fromLink: 'Buy oat milk' });
   });
 });
 
