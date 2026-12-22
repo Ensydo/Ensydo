@@ -52,6 +52,67 @@ const pick = (page: Page, scope: string, target: string, thumbSel: string) =>
     { scope, target, thumbSel },
   );
 
+/**
+ * Clicks `target` and holds the thumb's glide to it at its start, its middle and its end: the left
+ * edge of what is seen of the thumb there (its box, less a clip's left inset). Then lets it play
+ * out, and says what's left at rest. Read from the app's own animation, held, as `clipRide`
+ * (helpers.ts): of a glide of 200 ms or so a busy runner drew no frame on the way, or it had only
+ * begun when a fixed time to watch it was over (jIwAYUKD). `lefts` is null when no thumb came.
+ */
+const ride = (page: Page, scope: string, target: string, thumbSel: string) =>
+  page.evaluate(
+    async ({ scope, target, thumbSel }) => {
+      const nav = document.querySelector<HTMLElement>(scope)!;
+      const frame = () => new Promise((next) => requestAnimationFrame(next));
+      /** Looked for on every frame, 5 s at most (an expect's time) */
+      const until = async <T>(look: () => T | null | undefined | false) => {
+        const t0 = performance.now();
+        for (;;) {
+          const seen = look();
+          if (seen || performance.now() - t0 > 5000) return seen || null;
+          await frame();
+        }
+      };
+      const seenLeft = (el: Element) => {
+        const clip = getComputedStyle(el).clipPath;
+        const m = /^inset\(([^)]*?)(?:\s+round\b[^)]*)?\)$/.exec(clip.trim());
+        const v = m ? m[1]!.split(/\s+/).map(parseFloat) : [];
+        // inset(top right bottom left), with the usual shorthands
+        const cut = v.length === 4 ? v[3]! : v.length >= 2 ? v[1]! : (v[0] ?? 0);
+        return el.getBoundingClientRect().left + cut;
+      };
+      nav.querySelector<HTMLElement>(target)!.click();
+      const gliding = await until(() => {
+        const thumb = nav.querySelector(thumbSel);
+        const anims = thumb?.getAnimations() ?? [];
+        return thumb && anims.length > 0 && { thumb, anims };
+      });
+      let lefts: { start: number; middle: number; end: number } | null = null;
+      if (gliding) {
+        const at = (part: number) => {
+          for (const a of gliding.anims) {
+            a.pause();
+            // (Just short of its end: at it, a thumb played out shows its end anyway.)
+            a.currentTime = Number(a.effect!.getComputedTiming().endTime) * part;
+          }
+          return seenLeft(gliding.thumb);
+        };
+        lefts = { start: at(0), middle: at(0.5), end: at(0.999) };
+        for (const a of gliding.anims) a.play();
+      }
+      await until(() => !nav.querySelector(thumbSel));
+      const on = nav.querySelector<HTMLElement>('[aria-current=page], [aria-checked=true]')!;
+      return {
+        lefts,
+        on: on.dataset.testid ?? on.textContent?.trim(),
+        onLeft: on.getBoundingClientRect().left,
+        thumbs: nav.querySelectorAll(thumbSel).length,
+        fill: getComputedStyle(on).backgroundColor,
+      };
+    },
+    { scope, target, thumbSel },
+  );
+
 test(
   'a switcher’s raised choice glides to the one picked',
   { tag: '@visual' },
@@ -72,7 +133,7 @@ test(
     const from = await radios.first().evaluate((el) => el.getBoundingClientRect().left);
     const last = (await radios.count()) - 1;
 
-    const r = await pick(
+    const r = await ride(
       page,
       SCOPE,
       `[role=radio]:nth-of-type(${last + 1})`,
@@ -80,7 +141,11 @@ test(
     );
     await expect(radios.nth(last)).toHaveAttribute('aria-checked', 'true');
     // On its way: somewhere between the two, not only at either end
-    expect(r.lefts.some((x) => x > from + 2 && x < r.onLeft - 2)).toBe(true);
+    expect(r.lefts, 'a thumb glides').not.toBeNull();
+    expect(r.lefts!.middle).toBeGreaterThan(from + 2);
+    expect(r.lefts!.middle).toBeLessThan(r.onLeft - 2);
+    expect(r.lefts!.start).toBeLessThan(r.lefts!.middle);
+    expect(r.lefts!.end).toBeGreaterThan(r.lefts!.middle);
     // At rest: no thumb, the choice draws its own fill where the thumb stopped
     expect(r.thumbs).toBe(0);
     expect(r.fill).not.toBe('rgba(0, 0, 0, 0)');
@@ -99,14 +164,18 @@ test(
       .getByTestId('tool-tasks')
       .evaluate((el) => el.getBoundingClientRect().left);
 
-    const r = await pick(
+    const r = await ride(
       page,
       '[data-testid=tools]',
       '[data-testid=tool-calendar]',
       '[data-tool-thumb]',
     );
     expect(r.on).toBe('tool-calendar');
-    expect(r.lefts.some((x) => x > from + 2 && x < r.onLeft - 2)).toBe(true);
+    expect(r.lefts, 'a thumb glides').not.toBeNull();
+    expect(r.lefts!.middle).toBeGreaterThan(from + 2);
+    expect(r.lefts!.middle).toBeLessThan(r.onLeft - 2);
+    expect(r.lefts!.start).toBeLessThan(r.lefts!.middle);
+    expect(r.lefts!.end).toBeGreaterThan(r.lefts!.middle);
     expect(r.thumbs).toBe(0);
     expect(r.fill).not.toBe('rgba(0, 0, 0, 0)');
     await ctx.close();
