@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.area
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.ui.lucide.Inbox
@@ -10,7 +12,8 @@ fun RouteScope.areaRoutes() {
     // @feature:areas.page
     on<Route.Area> { route ->
         AreaScreen(
-            vm = viewModel { AreaViewModel(vm.screens, route.id) },
+            // Its look (List or Board, View options) is kept on the device as a list's.
+            vm = LocalContext.current.let { context -> viewModel { AreaViewModel(vm.screens, route.id, PrefsListStore(context)) } },
             ui = ui,
             // The list goes on top of the area, so back returns to it.
             onOpenList = { id ->

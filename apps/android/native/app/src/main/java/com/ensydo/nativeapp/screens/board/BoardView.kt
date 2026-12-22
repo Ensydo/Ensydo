@@ -264,7 +264,7 @@ fun BoardColumns(
                     .background(LocalColors.current.background)
                     .testTag("lifted-${lifted.id}"),
             ) {
-                Card(lifted, cards, board.options.lines, ui, {}, { _, _ -> })
+                BoardCardView(lifted, cards, board.options.lines, ui, {}, { _, _ -> })
             }
         }
     }
@@ -283,7 +283,7 @@ internal fun isPhone(): Boolean = LocalConfiguration.current.screenWidthDp < 600
 
 /** A column's width: most of a phone's screen (the web's `85vw`), else the web's default column. */
 @Composable
-private fun columnWidth(chosen: Int?): Dp = if (isPhone()) LocalConfiguration.current.screenWidthDp.dp * 0.85f else (chosen ?: COLUMN_WIDTH).dp
+internal fun columnWidth(chosen: Int?): Dp = if (isPhone()) LocalConfiguration.current.screenWidthDp.dp * 0.85f else (chosen ?: COLUMN_WIDTH).dp
 
 /** A column's width on a tablet (dp): the default and the range View options' Column width offers (the web's `board-column-width.ts`). */
 const val COLUMN_WIDTH = 320
@@ -292,7 +292,7 @@ const val MAX_COLUMN_WIDTH = 640
 
 /** The bottom's room under a column's cards: the bottom bar floats over it. */
 @Composable
-private fun bottomRoom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+internal fun bottomRoom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
 
 // @feature:board.cards
 @Composable
@@ -337,7 +337,7 @@ private fun TasksColumn(
                 items(column.cards, key = { it.id }, contentType = { "card" }) { card ->
                     // The lifted card's place stays, faint, until it's dropped.
                     Box(Modifier.graphicsLayer { alpha = if (drag.card?.id == card.id) 0.35f else 1f }) {
-                        Card(card, cards, lines, ui, onOpenTask, onCheck)
+                        BoardCardView(card, cards, lines, ui, onOpenTask, onCheck)
                     }
                 }
             }
@@ -404,7 +404,7 @@ private fun ColumnMenu(section: PartHead.Section, count: Int, menus: SectionMenu
 
 /** A card: its task's row and its subtasks' under it, on white while the board shows cards (the web's `[data-board-card]`). */
 @Composable
-private fun Card(card: BoardCard, cards: Boolean, lines: Int, ui: Chrome, onOpenTask: (TaskRow) -> Unit, onCheck: (TaskRow, Boolean) -> Unit) {
+internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, ui: Chrome, onOpenTask: (TaskRow) -> Unit, onCheck: (TaskRow, Boolean) -> Unit) {
     val c = LocalColors.current
     Column(
         Modifier
@@ -465,10 +465,10 @@ private fun DoneColumn(tasks: List<TaskRow>, ui: Chrome, onOpenTask: (TaskRow) -
 private val INDENT = 24.dp
 
 /** The web's `--cards-pad`, `--cards-radius`, a card's `rounded-lg` and the gap under it. */
-private val CARDS_PAD = 9.dp
-private val CARDS_RADIUS = 12.dp
+internal val CARDS_PAD = 9.dp
+internal val CARDS_RADIUS = 12.dp
 private val CARD_RADIUS = 8.dp
-private val CARD_GAP = 6.dp
+internal val CARD_GAP = 6.dp
 
 // Samples ------------------------------------------------------------------------------------------
 

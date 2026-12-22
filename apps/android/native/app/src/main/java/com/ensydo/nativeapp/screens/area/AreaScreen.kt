@@ -2,7 +2,17 @@ package com.ensydo.nativeapp.screens.area
 
 import android.content.res.Configuration
 import com.ensydo.nativeapp.ui.LocalMotion
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.layout.layout
+import com.ensydo.nativeapp.screens.board.isPhone
+import com.ensydo.nativeapp.screens.list.ViewConfig
+import com.ensydo.nativeapp.screens.list.ViewOptionsCard
+import com.ensydo.nativeapp.ui.HeaderCard
+import com.ensydo.nativeapp.ui.HeaderMenu
+import com.ensydo.nativeapp.ui.pageInset
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,9 +82,28 @@ fun AreaScreen(
     below: Boolean = false,
 ) {
     val state by vm.state.collectAsState()
+    val board by vm.board.collectAsState()
+    val width by vm.columnWidth.collectAsState()
     LaunchedEffect(state, below) { if (!below && state is ScreenState.Missing) onMissing() }
-    AreaContent(state, ui, rememberLazyListState(), onOpenList, onOpenTask, onCheck, vm::window)
+    AreaContent(
+        state, ui, rememberLazyListState(), onOpenList, onOpenTask, onCheck, vm::window,
+        board = board,
+        view = AreaViewTaps(vm::setLayout, vm::setView, vm::resetView, vm::useForNewLists, width, vm::setColumnWidth, vm::dragColumnWidth),
+    )
 }
+
+/** What the area's View options do (as a list's: [com.ensydo.nativeapp.screens.list.ListViewModel]). */
+@Immutable
+class AreaViewTaps(
+    val onLayout: (String) -> Unit,
+    val onView: (ViewConfig) -> Unit,
+    val onReset: (ViewConfig?) -> Unit,
+    val onUseForNew: (ViewConfig) -> Unit,
+    /** The Column width slider's value while it's dragged (dp). */
+    val columnWidth: Int?,
+    val onColumnWidth: (Int) -> Unit,
+    val onColumnWidthDrag: (Int) -> Unit,
+)
 
 /**
  * An area's page (the web's `SublistSections`): each of its lists as a heading with the list's
@@ -91,6 +120,10 @@ fun AreaContent(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     onWindow: (Int, Int) -> Unit = { _, _ -> },
+    /** Its board, while it's laid out as one ([AreaModel.board]). */
+    board: ScreenState<AreaBoardModel> = ScreenState.Loading,
+    /** Its View options; null: none (previews). */
+    view: AreaViewTaps? = null,
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val head = listHead(model?.name?.ifEmpty { stringResource(R.string.untitled) } ?: "", model?.icon, model?.color)
@@ -115,24 +148,65 @@ fun AreaContent(
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
 
+    val insetPx = with(density) { pageInset().roundToPx() }
+    val options = model?.options
+    // The model went: the View options over it go too.
+    LaunchedEffect(options == null) { if (options == null && ui.headerMenu == HeaderMenu.View) ui.headerMenu = null }
+    Box(Modifier.fillMaxSize()) {
     Page(
         head,
         ui,
         listState,
         Modifier.testTag(Route.Area.TAG),
-        section = currentPart?.let { p -> sublistIsland(p) },
+        // @feature:areas.board
+        onView = if (options != null && view != null) ({ ui.headerMenu = HeaderMenu.View }) else null,
+        section = currentPart?.takeIf { model?.board != true }?.let { p -> sublistIsland(p) },
         onSection = { sectionsOpen = true },
         sectionMenu = {
-            model?.let { m ->
+            model?.takeIf { !it.board }?.let { m ->
                 val untitled = stringResource(R.string.untitled)
                 SectionJumpMenu({ m.lists.map { p -> JumpSection(p.id, p.name.ifEmpty { untitled }, p.open) } }, { id -> starts.firstOrNull { it.second == id }?.first }, listState, linePx, currentId, sectionsOpen) { sectionsOpen = false }
             }
         },
     ) {
         // Nothing until the core's first model: no spinner for the few ms it takes.
-        if (model != null) area(model, ui, onOpenList, onOpenTask, onCheck)
+        if (model != null && model.board) {
+            // A board fills the page under its header: its columns scroll on their own.
+            val b = (board as? ScreenState.Ready)?.model
+            if (b != null) item(key = "board", contentType = "board") {
+                AreaBoard(
+                    b, ui, onOpenList, onOpenTask, onCheck,
+                    columnWidth = view?.columnWidth,
+                    modifier = Modifier.fillParentMaxHeight().layout { m, k ->
+                        val h = (k.maxHeight - insetPx).coerceAtLeast(0)
+                        val p = m.measure(k.copy(minHeight = h, maxHeight = h))
+                        layout(p.width, h) { p.place(0, 0) }
+                    },
+                )
+            }
+        } else if (model != null) {
+            area(model, ui, onOpenList, onOpenTask, onCheck)
+        }
+    }
+    // View options: as a list's, without grouping or a Completed column (the columns are the lists).
+    if (view != null) {
+        HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH) {
+            val last = options ?: return@HeaderCard
+            ViewOptionsCard(
+                last, view.onView, view.onReset, view.onUseForNew, board = model?.board == true, onLayout = view.onLayout,
+                // A phone's columns are its pages: only a tablet's take a width.
+                columnWidth = if (isPhone()) null else view.columnWidth ?: last.columnWidth,
+                onColumnWidth = view.onColumnWidth,
+                onColumnWidthDrag = view.onColumnWidthDrag,
+                offersDone = false,
+            )
+        }
+    }
     }
 }
+
+/** The View options card's width (the web's `min(22rem, 100vw - 1.5rem)`, a list's). */
+private val VIEW_CARD_WIDTH = 352.dp
 
 /** A list's heading (the web's sublist heading): its mark, name and open count; it opens the list. */
 @Composable

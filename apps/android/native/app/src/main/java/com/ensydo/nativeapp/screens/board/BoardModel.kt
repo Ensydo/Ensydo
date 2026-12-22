@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.board
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.linkedTasks
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
@@ -55,6 +56,25 @@ data class BoardModel(
     companion object {
         fun parse(json: JSONObject): BoardModel {
             val linked = linkedTasks(json)
+            val (hasSections, columns) = columnsOf(json, linked)
+            val d = json.optJSONArray("done") ?: JSONArray()
+            return BoardModel(
+                id = json.getString("id"),
+                name = json.getString("name"),
+                options = ListModel.optionsOf(json.getJSONObject("options")),
+                hasSections = hasSections,
+                columns = columns,
+                done = (0 until d.length()).map { TaskRow.parse(d.getJSONObject(it), linked) },
+                doneColumn = json.optBoolean("doneColumn"),
+                routines = ListRoutine.parseAll(json.optJSONArray("routines")),
+            )
+        }
+
+        /**
+         * [json]'s `columns` (the core's `BoardColumn`s), named from its `sections`; and whether
+         * it has sections. An area's board reads each list's column with it too.
+         */
+        internal fun columnsOf(json: JSONObject, linked: Map<String, LinkedTask>): Pair<Boolean, List<BoardColumn>> {
             val sections = json.optJSONArray("sections") ?: JSONArray()
             val ids = (0 until sections.length()).map { sections.getJSONObject(it).getString("id") }
             val names = (0 until sections.length()).associate { sections.getJSONObject(it).let { s -> s.getString("id") to s.optString("name") } }
@@ -77,17 +97,7 @@ data class BoardModel(
                     else -> BoardColumn("none", "none", null, cards(rows), count)
                 }
             }
-            val d = json.optJSONArray("done") ?: JSONArray()
-            return BoardModel(
-                id = json.getString("id"),
-                name = json.getString("name"),
-                options = ListModel.optionsOf(json.getJSONObject("options")),
-                hasSections = ids.isNotEmpty(),
-                columns = columns,
-                done = (0 until d.length()).map { TaskRow.parse(d.getJSONObject(it), linked) },
-                doneColumn = json.optBoolean("doneColumn"),
-                routines = ListRoutine.parseAll(json.optJSONArray("routines")),
-            )
+            return ids.isNotEmpty() to columns
         }
 
         /** The core's rows into cards: each top-level row with the deeper rows after it. */

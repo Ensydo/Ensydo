@@ -1,0 +1,214 @@
+package com.ensydo.nativeapp.screens.area
+
+import android.content.res.Configuration
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.board.BoardCard
+import com.ensydo.nativeapp.screens.board.BoardCardView
+import com.ensydo.nativeapp.screens.board.BoardColumn
+import com.ensydo.nativeapp.screens.board.CARDS_PAD
+import com.ensydo.nativeapp.screens.board.CARDS_RADIUS
+import com.ensydo.nativeapp.screens.board.CARD_GAP
+import com.ensydo.nativeapp.screens.board.bottomRoom
+import com.ensydo.nativeapp.screens.board.columnWidth as boardColumnWidth
+import com.ensydo.nativeapp.screens.board.isPhone
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListOptions
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.PartHeadingRow
+import com.ensydo.nativeapp.screens.list.PartRow
+import com.ensydo.nativeapp.screens.list.ViewConfig
+import com.ensydo.nativeapp.screens.list.sectionTone
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.ListMark
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.ChevronRight
+
+/**
+ * An area as a board (the web's `AreaBoardView.svelte`, owXoeCwF): a column per list, in the
+ * sidebar's order, its heading (the list's mark, name and open count) opening the list, with
+ * that list's sections inside, each heading over its cards (a list's board's cards). A phone
+ * pages through the columns, one a page; a tablet has them side by side, as wide as View
+ * options say. Cards open and check off as on a list's board; they aren't dragged here (into
+ * another column would move a task to another list).
+ */
+// @feature:areas.board
+@Composable
+fun AreaBoard(
+    board: AreaBoardModel,
+    ui: Chrome,
+    onOpenList: (String) -> Unit,
+    onOpenTask: (TaskRow) -> Unit,
+    onCheck: (TaskRow, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    /** The columns' width on a tablet (dp): the slider's while it's dragged, else the core's. */
+    columnWidth: Int? = null,
+) {
+    val cards = board.options.view.cards == true
+    val lines = board.options.lines
+    if (isPhone()) {
+        val pager = rememberPagerState { board.columns.size }
+        HorizontalPager(
+            pager,
+            modifier.fillMaxWidth().testTag("board"),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            pageSpacing = 12.dp,
+            key = { board.columns[it].id },
+        ) { page ->
+            ListColumn(board.columns[page], cards, lines, ui, onOpenList, onOpenTask, onCheck, Modifier.fillMaxWidth())
+        }
+    } else {
+        val width = boardColumnWidth(columnWidth ?: board.options.columnWidth)
+        LazyRow(
+            modifier.fillMaxWidth().testTag("board"),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(board.columns, key = { it.id }, contentType = { "column" }) { col ->
+                ListColumn(col, cards, lines, ui, onOpenList, onOpenTask, onCheck, Modifier.width(width))
+            }
+        }
+    }
+}
+
+/** A list's column: its heading, then its parts, each section's heading (while the list has sections) over its cards. */
+@Composable
+private fun ListColumn(
+    column: AreaColumn,
+    cards: Boolean,
+    lines: Int,
+    ui: Chrome,
+    onOpenList: (String) -> Unit,
+    onOpenTask: (TaskRow) -> Unit,
+    onCheck: (TaskRow, Boolean) -> Unit,
+    modifier: Modifier,
+) {
+    val c = LocalColors.current
+    val name = column.name.ifEmpty { stringResource(R.string.untitled) }
+    val ground = if (cards) c.cardsColumn else c.background
+    val noSection = stringResource(R.string.no_section)
+    val tone = sectionTone(column.color)
+    Column(modifier.fillMaxHeight().padding(bottom = bottomRoom()).testTag("area-column-${column.id}")) {
+        Column(if (cards) Modifier.clip(RoundedCornerShape(CARDS_RADIUS)).background(ground) else Modifier) {
+            PartHeadingRow(
+                PartHead.Section(column.id, name),
+                folded = false,
+                onTap = { onOpenList(column.id) },
+                modifier = Modifier.testTag("area-column-open-${column.id}"),
+                background = ground,
+                lead = { ListMark(false, column.color, column.icon, size = 16.dp) },
+                end = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (column.open > 0) Txt(column.open.toString(), Type.xs, c.mutedForeground)
+                        Spacer(Modifier.width(4.dp))
+                        Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
+                    }
+                },
+            )
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f, fill = false),
+                contentPadding = PaddingValues(start = if (cards) CARDS_PAD else 0.dp, end = if (cards) CARDS_PAD else 0.dp, bottom = if (cards) CARDS_PAD else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(if (cards) CARD_GAP else 0.dp),
+            ) {
+                for (part in column.parts) {
+                    // A part's heading while the list has sections (the tasks without one: "No section").
+                    if (column.hasSections) {
+                        item(key = "head:" + part.key, contentType = "head") {
+                            val head = part.head ?: PartHead.Section("", noSection)
+                            PartHeadingRow(
+                                head,
+                                folded = false,
+                                onTap = null,
+                                modifier = Modifier.testTag("area-section-${column.id}-${part.key}"),
+                                tone = tone,
+                                background = ground,
+                                end = { if (part.count > 0) Txt(part.count.toString(), Type.xs, c.mutedForeground) },
+                            )
+                        }
+                    }
+                    items(part.cards, key = { it.id }, contentType = { "card" }) { card ->
+                        BoardCardView(card, cards, lines, ui, onOpenTask, onCheck)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Samples ------------------------------------------------------------------------------------------
+
+private fun t(list: String, id: String, title: String) = TaskRow(id, title, false, list)
+
+private fun card(list: String, id: String, title: String, vararg subs: String) =
+    BoardCard(PartRow(t(list, id, title), 0), subs.mapIndexed { i, s -> PartRow(t(list, "$id-$i", s), 1) })
+
+/** An area's board: a list with sections (one empty), one without, for previews and the screenshot test. */
+internal val sampleAreaBoard = AreaBoardModel(
+    id = "work",
+    name = "Work",
+    options = ListOptions(
+        group = "section", sort = "manual", dir = "asc", doneMode = DoneMode.Off,
+        groupings = emptyList(), sortings = listOf("manual", "due", "priority", "title", "changed"),
+        view = ViewConfig("section", "manual", "asc", cards = true),
+    ),
+    columns = listOf(
+        AreaColumn(
+            "site", "Website", null, "blue", 4, true,
+            listOf(
+                BoardColumn("none", "none", null, listOf(card("site", "l", "Loose end")), 1),
+                BoardColumn("sec:d", "sec:d", PartHead.Section("d", "Design", first = true), listOf(card("site", "m", "Moodboard")), 1),
+                BoardColumn("sec:b", "sec:b", PartHead.Section("b", "Build"), listOf(card("site", "c", "CMS", "Pick one"), card("site", "r", "Redirects")), 2),
+                BoardColumn("sec:x", "sec:x", PartHead.Section("x", "Later", last = true), emptyList(), 0),
+            ),
+        ),
+        AreaColumn(
+            "ops", "Ops", ListGlyph.Emoji("🔧"), null, 2, false,
+            listOf(BoardColumn("none", "none", null, listOf(card("ops", "k", "Renew certificate"), card("ops", "o", "Rotate keys")), 2)),
+        ),
+    ),
+)
+
+@Preview(name = "Light", widthDp = 412, heightDp = 915, showBackground = true)
+@Preview(name = "Dark", widthDp = 412, heightDp = 915, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun AreaBoardPreview() {
+    EnsydoTheme {
+        Box(Modifier.fillMaxSize()) {
+            AreaBoard(sampleAreaBoard, remember { Chrome() }, {}, {}, { _, _ -> }, Modifier.height(800.dp))
+        }
+    }
+}
