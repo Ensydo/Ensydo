@@ -925,8 +925,9 @@ export function wearIslands(doc: Document): () => void {
   // Attributes: only the task panel's inert and the pane's width (inert comes and goes elsewhere
   // too, rows in a long list as it scrolls: each laid the page out again, frames went blank)
   const ours = (r: MutationRecord) =>
-    r.type !== 'attributes' ||
-    (r.attributeName === 'inert'
+    (r.type !== 'attributes' &&
+      !(r.target instanceof win.Element ? r.target : r.target.parentElement)?.closest('[contenteditable=true]')) ||
+    r.type === 'attributes' && (r.attributeName === 'inert'
       ? (r.target as HTMLElement).dataset?.testid === 'detail-panel'
       : (r.target as HTMLElement).hasAttribute?.('data-list-pane'));
   const mo = new win.MutationObserver((records) => {

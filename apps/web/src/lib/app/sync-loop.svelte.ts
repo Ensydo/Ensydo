@@ -495,6 +495,7 @@ export class SyncLoop {
     await runJobs(this.housekeeping, { engine: this.app.engine! }, reportError);
   }
 
+  private expFolded = false;
   /** What afterSync does, in this order (a failed job is reported, the others still run) */
   private readonly housekeeping: AfterSyncJob<Housekeeping>[] = [
     { name: 'inbox', run: () => this.launch.inboxId() },
@@ -510,6 +511,7 @@ export class SyncLoop {
     // Habits from an older version: what their record held, into habitLog/habitPrefs.
     {
       name: 'habit fold',
+      when: () => !this.expFolded,
       run: async ({ engine }) => {
         if (await foldOldHabits(engine, (await this.app.readLocal()) ?? undefined))
           this.app.changed();
@@ -539,8 +541,9 @@ export class SyncLoop {
     // nothing written since the change, so a run on stale data can't undo a move.
     {
       name: 'subtask sections',
-      when: (c) => !!c.records,
+      when: (c) => !!c.records && !this.expFolded,
       run: async (c) => {
+        this.expFolded = true;
         if (await alignSubtaskSections(c.engine, c.records)) this.app.changed();
       },
     },
