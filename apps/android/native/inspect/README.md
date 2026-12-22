@@ -29,7 +29,8 @@ changes steps needs no build.
 - `NN-<name>.png`: each `shot`, in order. `NN-<name>.txt`: what was on the screen as text, with
   each node's place and size in dp, its testTag, its words, and `under-48dp` on small touch targets
   (Compose may give one more room than its node shows). `NN-<name>.xml`: the raw tree.
-- `<name>.mp4`, and `<name>-frames-NN.png`: a recording, and its frames ten a second in rows of eight.
+- `<name>.mp4`, and `<name>-frames-NN.png`: a recording, and its frames, ten a second in rows of eight,
+  without those where nothing moved.
 - `log.txt`: each step, whether it worked and how long it took. A missed step leaves
   `failed-N.png` and the run goes on; the third ends it. The run is red if any step failed.
 - `logcat.txt`, `seed.log`, `emulator.log`.
