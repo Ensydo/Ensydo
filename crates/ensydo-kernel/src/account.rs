@@ -398,6 +398,27 @@ pub async fn bind_device(
     storage.set_meta(DEVICE_COPY, &key).await
 }
 
+/// Local mode without an account: keeps the master key on this device alone, as [`bind_device`]
+/// does but with no server to hold the local key. [`unlock_on_device`] opens it.
+///
+/// # Errors
+/// The storage's.
+pub async fn bind_local(
+    rng: &mut impl Random,
+    storage: &impl Meta,
+    user_id: &str,
+    master_key: &[u8],
+) -> Result<()> {
+    let local = generate_key(rng);
+    let sealed = seal_key(rng, local.as_slice(), master_key, &device_context(user_id))?;
+    let key = Zeroizing::new(to_base64(local.as_slice()));
+    // The copy first: a sealed key without it would look like a device bound to a session.
+    storage.set_meta(DEVICE_COPY, &key).await?;
+    storage
+        .set_meta(SEALED_MK, &serde_json::to_string(&sealed)?)
+        .await
+}
+
 /// `isBound(storage)`
 ///
 /// # Errors

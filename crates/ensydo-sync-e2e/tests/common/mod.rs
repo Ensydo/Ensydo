@@ -1257,6 +1257,7 @@ impl Phone {
             AccountEvent::SignIn { .. } => AccountCall::SignIn,
             AccountEvent::TwoStep { .. } => AccountCall::TwoStep,
             AccountEvent::Unlock { .. } => AccountCall::Unlock,
+            AccountEvent::StartLocal { .. } => AccountCall::StartLocal,
             AccountEvent::SignOut { .. } => AccountCall::SignOut,
             AccountEvent::ChangePassword { .. } => AccountCall::ChangePassword,
             AccountEvent::Methods { .. } => AccountCall::Methods,
