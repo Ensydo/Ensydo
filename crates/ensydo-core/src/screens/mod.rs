@@ -46,6 +46,7 @@ pub mod event_text;
 mod held;
 mod kept;
 pub mod list;
+mod list_chips;
 pub mod list_filter;
 mod list_patch;
 pub mod list_progress;
@@ -918,14 +919,19 @@ impl Screens {
             ))),
             ScreenKey::CalendarEvent { key } => calendar_event::build(&self.calendars, v, cx, key)
                 .map_or(Screen::Missing, |e| Screen::CalendarEvent(Box::new(e))),
-            ScreenKey::Task { id } => task::build(v, cx, id).map_or(Screen::Missing, |t| {
+            ScreenKey::Task { id } => {
                 #[cfg(feature = "markdown")]
-                let t = task::TaskCard {
-                    code: self.link_index.borrow_mut().task_code(id, v),
-                    ..t
+                let card = {
+                    let index = &mut *self.link_index.borrow_mut();
+                    task::build_with(v, cx, id, index).map(|t| task::TaskCard {
+                        code: index.task_code(id, v),
+                        ..t
+                    })
                 };
-                Screen::Task(Box::new(t))
-            }),
+                #[cfg(not(feature = "markdown"))]
+                let card = task::build(v, cx, id);
+                card.map_or(Screen::Missing, |t| Screen::Task(Box::new(t)))
+            }
             ScreenKey::Upcoming { look } => {
                 let picks = self.picks(&Picker::Upcoming, v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
