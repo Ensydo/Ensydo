@@ -563,6 +563,7 @@ mod tests {
             ],
             headings: true,
             fresh_color: "red".into(),
+            templates: Vec::new(),
         }
     }
 
