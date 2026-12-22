@@ -1652,19 +1652,21 @@ fn a_file_the_server_has_or_the_shell_no_longer_keeps_is_skipped() {
 }
 
 #[test]
-fn a_5xx_counts_as_failed_and_keeps_the_mark() {
-    let mut w = World::with_task();
-    let id = lost(&mut w, b"abc");
-    w.restore_files();
-    w.expect_missing(&[&id]);
-    // The upload's own tries, then it counts as failed and the mark stays.
-    for ms in [1_000, 4_000, 15_000] {
-        w.upload(503, b"");
-        w.wait(ms);
+fn a_failure_that_may_pass_counts_as_failed_and_keeps_the_mark() {
+    for status in [503, 429, 408] {
+        let mut w = World::with_task();
+        let id = lost(&mut w, b"abc");
+        w.restore_files();
+        w.expect_missing(&[&id]);
+        // The upload's own tries, then it counts as failed and the mark stays.
+        for ms in [1_000, 4_000, 15_000] {
+            w.upload(status, b"");
+            w.wait(ms);
+        }
+        w.upload(status, b"");
+        assert_eq!(restored(w.flow_outcome()), (0, 1));
+        assert!(w.after_restart(), "{status} was final");
     }
-    w.upload(503, b"");
-    assert_eq!(restored(w.flow_outcome()), (0, 1));
-    assert!(w.after_restart());
 }
 
 #[test]

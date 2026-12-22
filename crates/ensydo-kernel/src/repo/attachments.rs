@@ -19,7 +19,9 @@ use crate::quickadd::text::{is_space, trim, trim_end};
 use crate::sync::engine::{EngineError, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
-use crate::sync::transport::{FileRef, FileTransport, Progress, Transport, TransportError};
+use crate::sync::transport::{
+    FileRef, FileTransport, Progress, Transport, TransportError, transient,
+};
 use crate::view::attachments_of;
 
 /// `ATTACHMENT_TEXT_VERSION`: what the current way of reading files' text tries (schema.ts
@@ -566,9 +568,9 @@ async fn upload(
             round.paused = true;
             round.again.insert(r.id.clone());
         }
-        Err(TransportError::Http { status, .. }) => {
+        Err(e @ TransportError::Http { .. }) => {
             round.out.failed += 1;
-            if status >= 500 {
+            if transient(&e) {
                 round.again.insert(r.id.clone());
             }
         }
@@ -580,8 +582,8 @@ async fn upload(
 /// `restoreFiles`: uploads again the attachments the server may have lost and `read` has (this
 /// device's encrypted copies): after a restart (a restored database), every file the server has
 /// no record of, then clears the engine's mark; and after a push of records that waited
-/// (`filesToCheck`), their files. `None` when there was nothing to do. A refusal is final, a 5xx
-/// keeps the mark or the file's entry, and a 402 stops the round and keeps everything to do.
+/// (`filesToCheck`), their files. `None` when there was nothing to do. A refusal is final, a 5xx,
+/// 408 or 429 keeps the mark or the file's entry, and a 402 stops the round and keeps everything to do.
 ///
 /// # Errors
 /// When the server can't be reached (the mark and the list stay); what `read` throws.

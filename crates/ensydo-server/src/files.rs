@@ -5,8 +5,9 @@
 //! With billing on, an account on its free trial alone has the trial's smaller quota
 //! (TRIAL_FILES_MB).
 
+use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -14,21 +15,24 @@ use deadpool_postgres::{Object, Pool};
 use http::StatusCode;
 use http_body_util::BodyExt;
 use tokio::io::AsyncWriteExt;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio_postgres::GenericClient;
 use uuid::Uuid;
 
 use crate::config::FilesConfig;
 use crate::error::ApiError;
-use crate::fetch::Running;
 use crate::storage::{Store, StoredFile, partial_of, remove};
 
 /// quotas.ts `DEFAULT_LIMITS.files`: files one account's lists may hold.
 pub const DEFAULT_MAX_FILES: u64 = 20_000;
 /// quotas.ts `DEFAULT_LIMITS.lists`.
 pub const DEFAULT_MAX_LISTS: u64 = 1_000;
-/// Uploads one account may have running at once; more get a 429, which the apps try again.
-pub const MAX_UPLOADS: usize = 8;
-/// How long an upload may send nothing before it's given up (408).
+/// Uploads one account may have running at once; more wait for their turn.
+pub const MAX_UPLOADS: usize = 16;
+/// How long an upload waits for its turn. The apps send all files picked together at once and
+/// give a refused one up after about 20 s, so on a slow line the wait has to be here.
+const UPLOAD_WAIT: Duration = Duration::from_secs(5 * 60);
+/// How long an upload may send nothing before it's given up.
 const UPLOAD_IDLE: Duration = Duration::from_secs(60);
 
 /// `FileError`: a refusal, as `{ error: code }` with its status.
@@ -58,7 +62,32 @@ pub struct Files {
     /// The disk or the bucket.
     pub store: Store,
     /// The uploads running now, per account.
-    uploads: Arc<Running>,
+    uploads: Turns,
+}
+
+/// Whose turn it is to upload: [`MAX_UPLOADS`] at once per account, the others in order. An
+/// account's entry lives as long as one of its uploads runs or waits.
+#[derive(Debug, Default)]
+struct Turns(Mutex<BTreeMap<Uuid, Weak<Semaphore>>>);
+
+impl Turns {
+    /// A turn, until it's dropped; `None` when none came within `wait`.
+    async fn take(&self, user: Uuid, wait: Duration) -> Option<OwnedSemaphorePermit> {
+        let turns = {
+            let mut map = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            map.retain(|_, turns| turns.strong_count() > 0);
+            let known = map.get(&user).and_then(Weak::upgrade);
+            known.unwrap_or_else(|| {
+                let new = Arc::new(Semaphore::new(MAX_UPLOADS));
+                map.insert(user, Arc::downgrade(&new));
+                new
+            })
+        };
+        tokio::time::timeout(wait, turns.acquire_owned())
+            .await
+            .ok()?
+            .ok()
+    }
 }
 
 impl Files {
@@ -70,7 +99,7 @@ impl Files {
         Ok(Self {
             store: Store::of(&cfg)?,
             cfg,
-            uploads: Arc::default(),
+            uploads: Turns::default(),
         })
     }
 }
@@ -306,7 +335,9 @@ pub struct Upload {
 /// the row: both are the same file.
 ///
 /// The body comes at the client's pace, so no database connection is held while it's read (as
-/// across argon2), and an account has at most [`MAX_UPLOADS`] running.
+/// across argon2), nor while it waits for its turn: an account has at most [`MAX_UPLOADS`]
+/// running. One that waited or stalled too long gets a 503, after which every app keeps the file
+/// to try again (a 4xx is final when it restores files).
 ///
 /// # Errors
 /// A refusal (`too_large`, `no_access`, `exists`, `quota`, …), or the disk or database fails.
@@ -316,8 +347,8 @@ pub async fn put_file(pool: &Pool, files: &Files, req: Upload, body: Body) -> Re
     if req.length.is_some_and(|n| n > limit) {
         return Err(too_large());
     }
-    let Some(_running) = files.uploads.try_start(&req.user.to_string(), MAX_UPLOADS) else {
-        return Err(refused(StatusCode::TOO_MANY_REQUESTS, "busy"));
+    let Some(_turn) = files.uploads.take(req.user, UPLOAD_WAIT).await else {
+        return Err(refused(StatusCode::SERVICE_UNAVAILABLE, "busy"));
     };
     may_put(pool, files, &req, req.length.unwrap_or(0)).await?;
 
@@ -392,7 +423,7 @@ async fn write_limited(
     let mut size: u64 = 0;
     while let Some(frame) = tokio::time::timeout(idle, body.frame())
         .await
-        .map_err(|_| Some(refused(StatusCode::REQUEST_TIMEOUT, "timeout")))?
+        .map_err(|_| Some(refused(StatusCode::SERVICE_UNAVAILABLE, "timeout")))?
     {
         // A body cut off or over the route's cap: the upload fails, nothing is kept.
         let frame = frame.map_err(|e| Some(ApiError::Internal(format!("upload: {e}"))))?;
@@ -677,6 +708,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_upload_over_the_limit_waits_for_its_turn() {
+        let (turns, user) = (Turns::default(), Uuid::from_u128(1));
+        let short = Duration::from_millis(50);
+        let mut running = Vec::new();
+        for _ in 0..MAX_UPLOADS {
+            running.push(turns.take(user, short).await.expect("a turn"));
+        }
+        assert!(turns.take(user, short).await.is_none(), "no limit");
+        assert!(turns.take(Uuid::from_u128(2), short).await.is_some());
+        let (next, ()) = tokio::join!(turns.take(user, Duration::from_secs(5)), async {
+            tokio::time::sleep(short).await;
+            running.pop();
+        });
+        assert!(next.is_some(), "its turn never came");
+        drop((next, running));
+        assert!(turns.take(Uuid::from_u128(3), short).await.is_some());
+        assert_eq!(turns.0.lock().unwrap().len(), 1, "accounts pile up");
+    }
+
+    #[tokio::test]
     async fn an_upload_that_stops_coming_ends() {
         use futures_util::StreamExt as _;
         let path = std::env::temp_dir().join(format!("ensydo-idle-{}", std::process::id()));
@@ -690,7 +741,7 @@ mod tests {
         remove(&path).await;
         assert!(matches!(
             ended.expect("waits for the rest for ever"),
-            Err(Some(ApiError::Refused { status, .. })) if status == StatusCode::REQUEST_TIMEOUT
+            Err(Some(ApiError::Refused { status, .. })) if status == StatusCode::SERVICE_UNAVAILABLE
         ));
     }
 }

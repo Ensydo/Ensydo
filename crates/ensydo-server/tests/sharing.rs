@@ -1268,20 +1268,18 @@ with_db!(
                 .unwrap();
             tokio::spawn(w.app.clone().oneshot(req))
         };
-        // More than the pool has connections, each account as many as it may.
-        let uploads: Vec<_> = (0..8)
+        // More than the pool has connections, and more than each account may have running.
+        let uploads: Vec<_> = (0..20)
             .flat_map(|_| [upload(&ann.token, anns), upload(&bob.token, bobs)])
             .collect();
         tokio::time::sleep(Duration::from_millis(500)).await;
-        // One more of the same account is refused at once.
-        let more = tokio::time::timeout(Duration::from_secs(5), upload(&ann.token, anns)).await;
+        // Those over the limit wait: refused, the apps would give them up.
+        assert!(uploads.iter().all(|u| !u.is_finished()), "refused at once");
         let path = format!("/api/spaces/{cats}/members");
         let answer = tokio::time::timeout(Duration::from_secs(5), w.get(&cat, &path)).await;
         for upload in uploads {
             upload.abort();
         }
-        let more = more.expect("no limit per account").unwrap().unwrap();
-        assert_eq!(more.status(), StatusCode::TOO_MANY_REQUESTS);
         let answer = answer.expect("the uploads hold every database connection");
         assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
     }
