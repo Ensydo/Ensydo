@@ -231,6 +231,18 @@ impl Screens {
         &self.spaces
     }
 
+    /// What Make a task writes for calendar event `key`: the Inbox and the new task's values
+    /// ([`super::calendar_event::task_of`]).
+    pub(crate) fn event_task(
+        &self,
+        now: i64,
+        key: &str,
+        untitled: &str,
+    ) -> Option<(String, serde_json::Map<String, serde_json::Value>)> {
+        let cx = self.cx_at(now);
+        calendar_event::task_of(&self.calendars, self.view(), &cx, key, untitled)
+    }
+
     /// The started context, or before a start UTC and English at `now` (ms).
     pub(crate) fn cx_at(&self, now: i64) -> std::borrow::Cow<'_, Cx> {
         self.cx.as_ref().map_or_else(

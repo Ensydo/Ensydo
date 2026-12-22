@@ -15,7 +15,51 @@
   "tentative": true,
   "answer": null,
   "joinUrl": null,
+  "joinService": null,
   "location": "Café Luna, Main Street 4",
-  "description": "Table for two. Menu: https://example.com/menu",
-  "url": "https://example.com/lunch"
+  "locationUrl": "https://www.openstreetmap.org/search?query=Caf%C3%A9%20Luna%2C%20Main%20Street%204",
+  "organizer": {
+    "name": "Sam",
+    "mail": "mailto:sam@example.com",
+    "status": "yes",
+    "organizer": true
+  },
+  "guests": [
+    {
+      "name": "Kim",
+      "mail": "mailto:kim@example.com",
+      "status": "maybe",
+      "organizer": false
+    }
+  ],
+  "answers": {
+    "yes": 1,
+    "no": 0,
+    "maybe": 1
+  },
+  "description": [
+    {
+      "text": "Table for two. Menu: "
+    },
+    {
+      "text": "https://example.com/menu",
+      "href": "https://example.com/menu"
+    }
+  ],
+  "attachments": [
+    {
+      "name": "menu.pdf",
+      "url": "https://example.com/menu.pdf"
+    }
+  ],
+  "url": "https://example.com/lunch",
+  "add": {
+    "title": "Lunch with Sam",
+    "allDay": false,
+    "begin": 1797332400000,
+    "end": 1797336000000,
+    "location": "Café Luna, Main Street 4",
+    "description": "Table for two. Menu: https://example.com/menu",
+    "url": "https://example.com/lunch"
+  }
 }

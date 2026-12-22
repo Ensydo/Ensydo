@@ -42,6 +42,7 @@ pub mod colors;
 mod cx;
 pub mod delete_account;
 pub mod draft_card;
+pub mod event_text;
 mod held;
 mod kept;
 pub mod list;

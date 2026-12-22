@@ -443,6 +443,9 @@ pub enum Toast {
         /// How many tasks.
         count: usize,
     },
+    /// A calendar event made a task in the Inbox: `event_task_made` (its Undo takes it out
+    /// again).
+    TaskMade,
     /// Subtasks made tasks: one, `toast_unnested` (its parent named, plain; none: `untitled`);
     /// more, `toast_batch_unnested`.
     Unnested {
@@ -521,6 +524,37 @@ pub struct Batches {
     undos: Rc<RefCell<Vec<(u64, Back)>>>,
     /// The last Undo's number.
     last: Rc<Cell<u64>>,
+}
+
+impl Batches {
+    /// Where a write outside the bulk actions keeps its Undo (a calendar event's Make a task),
+    /// for its task to use when it's written.
+    pub(crate) fn keeper(&self) -> UndoKeeper {
+        UndoKeeper {
+            undos: Rc::clone(&self.undos),
+            last: Rc::clone(&self.last),
+        }
+    }
+}
+
+/// Keeps a write's Undo with the bulk actions' ([`Batches::keeper`]): its [`Event::Undo`] runs
+/// it.
+pub(crate) struct UndoKeeper {
+    undos: Rc<RefCell<Vec<(u64, Back)>>>,
+    last: Rc<Cell<u64>>,
+}
+
+impl UndoKeeper {
+    /// Tasks `made` (each purged with its subtasks on Undo), with the toast that says so.
+    pub(crate) fn created(self, made: Vec<String>, toast: Toast) -> Undoable {
+        let n = self.last.get() + 1;
+        self.last.set(n);
+        let mut undos = self.undos.borrow_mut();
+        undos.push((n, Back::Created(made)));
+        let over = undos.len().saturating_sub(KEPT);
+        undos.drain(..over);
+        Undoable { undo: n, toast }
+    }
 }
 
 /// Takes `ids` off [`Batches::completing`] when the Done is over, however it ends.
