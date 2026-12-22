@@ -119,7 +119,7 @@ export const FEATURES: Feature[] = [
   { id: 'calendar.drag-move', title: 'Drag a task to another hour or day, resize it', web: 'done', android: 'partial:1GSQVFon' },
   { id: 'calendar.events', title: 'See event details from other calendars in a card or sheet', web: 'done', android: 'done' },
   { id: 'calendar.go-to-date', title: 'Go to a date and back to today', web: 'done', android: 'done' },
-  { id: 'calendar.layers', title: 'Choose which lists, deadlines, routines and calendars show', web: 'done', android: 'partial:1GSQVFon' },
+  { id: 'calendar.layers', title: 'Choose which lists, deadlines, routines and calendars show', web: 'done', android: 'done' },
   { id: 'calendar.plan-hours', title: 'Set the planning hours Plan looks within', web: 'done', android: 'done' },
   { id: 'calendar.plan-mode', title: 'Plan mode: To schedule list, booked hours and free stretches, drag or tap to place', web: 'done', android: 'gap:1GSQVFon' },
   { id: 'calendar.repeats', title: 'Repeating tasks shown with their coming dates, faded', web: 'done', android: 'partial:1GSQVFon' },
