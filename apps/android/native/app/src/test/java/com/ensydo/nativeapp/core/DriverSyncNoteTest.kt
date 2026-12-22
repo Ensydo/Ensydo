@@ -9,7 +9,7 @@ import org.robolectric.RobolectricTestRunner
 /** A lists call's end as the app reads it (org.json is Robolectric's). */
 @RunWith(RobolectricTestRunner::class)
 class DriverSyncNoteTest {
-    private fun note(call: String) = Driver.syncNote(JSONObject("""{"op":"done","call":$call,"error":null}"""))
+    private fun note(call: String) = syncNote(JSONObject("""{"op":"done","call":$call,"error":null}"""))
 
     // @feature:areas.manage
     @Test
@@ -36,14 +36,14 @@ class DriverSyncNoteTest {
     // @feature:sync.first-sync
     @Test
     fun aFirstSyncIsSaidWithWhatItPulled() {
-        assertEquals(SyncNote.FirstSync(true, 12), Driver.syncNote(JSONObject("""{"op":"firstSync","on":true,"pulled":12}""")))
-        assertEquals(SyncNote.FirstSync(false, 12), Driver.syncNote(JSONObject("""{"op":"firstSync","on":false,"pulled":12}""")))
+        assertEquals(SyncNote.FirstSync(true, 12), syncNote(JSONObject("""{"op":"firstSync","on":true,"pulled":12}""")))
+        assertEquals(SyncNote.FirstSync(false, 12), syncNote(JSONObject("""{"op":"firstSync","on":false,"pulled":12}""")))
     }
 
     // @feature:sync.limits
     @Test
     fun listsLeftOutNameWhoseLimit() {
-        assertEquals(SyncNote.LeftOut("shared_storage_full"), Driver.syncNote(JSONObject("""{"op":"leftOut","code":"shared_storage_full"}""")))
+        assertEquals(SyncNote.LeftOut("shared_storage_full"), syncNote(JSONObject("""{"op":"leftOut","code":"shared_storage_full"}""")))
         assertEquals(SyncNote.LeftOut("storage_full"), syncNote(JSONObject("""{"op":"leftOut","code":"storage_full"}""")))
         assertEquals(SyncNote.FirstSync(true, 0), syncNote(JSONObject("""{"op":"firstSync","on":true,"pulled":0}""")))
     }
