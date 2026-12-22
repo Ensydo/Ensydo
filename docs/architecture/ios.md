@@ -30,8 +30,12 @@ Later starts unlock with what's on the device and open the app; the sync runs be
 ## What a phone still needs
 
 - An Apple developer account, a bundle id and signing; the core for `aarch64-apple-ios` (`scripts/core.sh` builds the simulator's only).
-- An app icon without transparency for the App Store, a privacy manifest, the texts in German.
-- Reminders, making an account, attachments, comments, sharing, widgets, German.
+- An app icon without transparency for the App Store, a privacy manifest.
+- Reminders, making an account, attachments, comments, sharing, widgets.
+
+## Texts
+
+English in the code, German in `Localizable.xcstrings`; plurals are there for both. `scripts/strings.ts` names a text without German and a German one nothing uses; `packages/release/src/ios.test.ts` runs it, and the colours' check, with the unit tests.
 
 ## CI
 

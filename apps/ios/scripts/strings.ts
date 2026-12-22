@@ -1,0 +1,45 @@
+/**
+ * Every text of the iOS app has its German (Ensydo/Localizable.xcstrings). Xcode would only leave
+ * the English in; this fails on it, and on a text nothing uses any more.
+ *
+ *   node apps/ios/scripts/strings.ts
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const app = resolve(import.meta.dirname, '../Ensydo');
+const code = readdirSync(app, { recursive: true, encoding: 'utf8' })
+  .filter((f) => f.endsWith('.swift'))
+  .map((f) => readFileSync(join(app, f), 'utf8'))
+  .join('\n');
+
+/** A literal as its key: `\(count) today` is `%lld today`, which of the two only Swift knows. */
+const plain = (key: string) => key.replaceAll(/%(@|lld)/g, '%');
+const literals = new Set<string>();
+for (const line of code.split('\n')) {
+  if (/^\s*\/\//.test(line)) continue;
+  for (const m of line.matchAll(/"((?:\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|\\.|[^"\\])*)"/g))
+    literals.add(
+      m[1]!.replaceAll(/\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '%').replaceAll('\\n', '\n'),
+    );
+}
+
+const catalog = JSON.parse(readFileSync(join(app, 'Localizable.xcstrings'), 'utf8')) as {
+  strings: Record<string, { localizations?: { de?: unknown } }>;
+};
+const keys = new Set(Object.keys(catalog.strings).map(plain));
+/** What a person reads starts with a capital or a number and has a small letter in it. */
+const shown = [...literals].filter(
+  (l) => /^(%\S* |[A-Z])/.test(l) && /[a-z]{2}/.test(l) && l !== 'Mark',
+);
+const problems = [
+  ...shown.filter((l) => !keys.has(l)).map((l) => `no German for "${l}"`),
+  ...[...keys].filter((k) => !literals.has(k)).map((k) => `nothing uses "${k}"`),
+  ...Object.entries(catalog.strings)
+    .filter(([, s]) => !s.localizations?.de)
+    .map(([k]) => `no German for "${k}"`),
+];
+if (problems.length) {
+  console.error(problems.join('\n'));
+  process.exit(1);
+}
