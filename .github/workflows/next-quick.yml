@@ -1,0 +1,86 @@
+# The first look at a push to `next`: Rust formatting and the native Android app's pinned
+# dependencies, in about two minutes. Both turned `next` red several times in a day, and ci.yml's
+# runs on `next` wait for one another, so the news came late and for a pile of commits. Every push
+# gets its own run here, and nothing waits for it: it's no gate, and ci.yml still checks both.
+name: Quick checks
+
+on:
+  push:
+    branches: [next, 'cloud/x9r0Vqk6-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rustfmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The toolchain is crates/rust-toolchain.toml's; rustup fetches it when the runner lacks it.
+      - name: rustfmt
+        timeout-minutes: 4
+        run: crates/dev/fmt.sh --check
+
+  # Every dependency has its pin (apps/android/README.md, "Dependency verification"). Which missing
+  # pins Gradle reports depends on what its cache holds, so this asks twice: with main's cache, as
+  # native-app.yml's `unit`, and with none, as the release. Only the tasks that read the
+  # dependencies run, not the app's own code, so an empty folder stands in for the Rust core and an
+  # empty file for Mermaid.
+  pins:
+    name: pins (${{ matrix.cache }} cache)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cache: main's
+            tasks: ':shared:testDebugUnitTest'
+            mirror: false
+          - cache: empty
+            tasks: ':shared:generateDebugUnitTestConfig'
+            mirror: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        timeout-minutes: 2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # native-app.yml's caches, only read here (the same keys: change both).
+      - name: Gradle cache
+        if: matrix.cache != 'empty'
+        timeout-minutes: 3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: native-app-gradle-${{ hashFiles('apps/android/native/**/*.gradle', 'apps/android/android/shared/build.gradle', 'apps/android/android/variables.gradle', 'apps/android/native/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: native-app-gradle-
+
+      - name: Robolectric jars cache
+        if: matrix.cache != 'empty'
+        timeout-minutes: 3
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: native-app-robolectric-${{ hashFiles('apps/android/native/**/*.gradle', 'apps/android/android/shared/build.gradle', 'apps/android/android/variables.gradle') }}
+          restore-keys: native-app-robolectric-
+
+      - name: Check the pins
+        timeout-minutes: 8
+        working-directory: apps/android/native
+        env:
+          TASKS: ${{ matrix.tasks }}
+          MIRROR: ${{ matrix.mirror }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          mkdir -p "$RUNNER_TEMP/no-core/kotlin" "$RUNNER_TEMP/no-core/jniLibs"
+          touch "$RUNNER_TEMP/no-mermaid.js"
+          args=()
+          if [ "$MIRROR" = true ]; then args+=(--init-script ../maven-central-mirror.gradle); fi
+          ./gradlew --no-daemon --continue "${args[@]}" --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/no-core" -PmermaidJs="$RUNNER_TEMP/no-mermaid.js" "$TASKS" :app:checkReleaseDuplicateClasses :app:mergeReleaseResources :app:generateReleaseUnitTestConfig
