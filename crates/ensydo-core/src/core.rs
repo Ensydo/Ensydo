@@ -397,6 +397,21 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
+    /// A task as a calendar app takes it (`screens::task_calendar`): the event and its .ics
+    /// file; none for a task that isn't there or has no date.
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the readers' bindings hand their input over"
+    )]
+    pub fn task_calendar(
+        &self,
+        input: screens::task_calendar::CalendarInput,
+    ) -> Option<screens::task_calendar::TaskCalendar> {
+        self.screens.task_calendar(&input)
+    }
+
+    #[cfg(feature = "screens")]
     /// Where a link leads (`screens::link`), in this device's data.
     #[must_use]
     pub fn link(&self, input: screens::link::LinkInput) -> screens::link::LinkPlace {

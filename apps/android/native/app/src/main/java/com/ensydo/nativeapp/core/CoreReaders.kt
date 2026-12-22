@@ -52,6 +52,13 @@ interface CoreReaders {
      * only watches.
      */
     fun routineEditor(input: String): String? = reading("core.routineEditor", "the routine editor couldn't be read") { it.routineEditor(input) }
+
+    /**
+     * A task as a calendar app takes it (`{"id":…,"now":…}`, Add to calendar):
+     * the event's title, notes, start and end, and its .ics file and name; none
+     * for a task without a date.
+     */
+    fun taskCalendar(input: String): String? = reading("core.taskCalendar", "the task couldn't be added to a calendar") { it.taskCalendar(input) }
 }
 
 /** The readers a screen asks through its [ScreenSource], worked out on the core's thread: null without a core. */
@@ -82,4 +89,11 @@ interface ScreenReaders {
      * only watches.
      */
     fun routineEditor(input: String): String? = readers?.routineEditor(input)
+
+    /**
+     * A task as a calendar app takes it (`{"id":…,"now":…}`, Add to calendar):
+     * the event's title, notes, start and end, and its .ics file and name; none
+     * for a task without a date.
+     */
+    fun taskCalendar(input: String): String? = readers?.taskCalendar(input)
 }

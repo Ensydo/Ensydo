@@ -180,6 +180,23 @@ impl Screens {
         draft_card::build(self.view(), &self.cx_at(input.now), input)
     }
 
+    /// Task `input.id` as a calendar app takes it (`task_calendar`), in the started context;
+    /// none for a task that isn't there or has no date.
+    #[must_use]
+    pub fn task_calendar(
+        &self,
+        input: &task_calendar::CalendarInput,
+    ) -> Option<task_calendar::TaskCalendar> {
+        let fallback;
+        let cx = if let Some(cx) = self.cx.as_ref() {
+            cx
+        } else {
+            fallback = fallback_cx(0);
+            &fallback
+        };
+        task_calendar::build(self.view(), cx, input)
+    }
+
     /// The routine editor for `input` (`routine_editor`), in the started context; none for a
     /// routine that isn't there or that the user only watches.
     #[must_use]
