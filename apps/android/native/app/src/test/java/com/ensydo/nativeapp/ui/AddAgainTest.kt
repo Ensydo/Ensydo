@@ -10,6 +10,7 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -61,5 +62,23 @@ class AddAgainTest {
         assertFalse(board.has("beside"))
         assertFalse(addedFromJson(Route.Inbox, "l1", null, null, null).has("place"))
         assertEquals("today", addedFromJson(Route.Today, null, null, null, Beside("a", false)).getString("from"))
+        // In its Pinned: pinned, in no section; not pinned elsewhere.
+        val pinned = addedFromJson(Route.Inbox, "l1", null, null, null, pinned = true).getJSONObject("place")
+        assertEquals(true, pinned.getBoolean("pinned"))
+        assertTrue(pinned.isNull("section"))
+        assertFalse(addedFromJson(Route.Inbox, "l1", "s2", null, null).getJSONObject("place").has("pinned"))
+    }
+
+    // Shift+Enter in Pinned: the next card is pinned too, right below the one added.
+    // @feature:tasks.add-again
+    @Test
+    fun theNextAfterAPinnedOneIsPinned() = runBlocking {
+        val ends = AddEnds()
+        val next = async(start = CoroutineStart.UNDISPATCHED) { nextCard(CardRequest(null, CardOrigin.None, pinned = true), ends) { ends.sent(); true } }
+        yield()
+        ends.ended("t9")
+        val card = next.await()
+        assertEquals(true, card?.pinned)
+        assertEquals(Beside("t9", before = false), card?.beside)
     }
 }

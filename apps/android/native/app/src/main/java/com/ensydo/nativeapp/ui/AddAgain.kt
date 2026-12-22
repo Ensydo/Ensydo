@@ -75,7 +75,7 @@ internal suspend fun nextCard(req: CardRequest, ends: AddEnds, send: () -> Boole
     }
     val id = withTimeoutOrNull(ADD_AGAIN_WAIT_MS) { added.await() }
     added.cancel()
-    id?.let { CardRequest(null, CardOrigin.None, section = req.section, beside = Beside(it, before = false)) }
+    id?.let { CardRequest(null, CardOrigin.None, section = req.section, beside = Beside(it, before = false), pinned = req.pinned) }
 }
 
 /**
@@ -89,7 +89,7 @@ internal fun AppViewModel.addAgain(ui: Chrome, req: CardRequest, inList: Boolean
     return { title, kept, draft ->
         scope.launch {
             val d = draft.copy(picks = picks?.settled() ?: draft.picks)
-            val next = nextCard(req, addEnds) { addTask(title, req.section, null, kept, d, beside = req.beside) }
+            val next = nextCard(req, addEnds) { addTask(title, req.section, null, kept, d, beside = req.beside, pinned = req.pinned) }
             // (Still this card: else it was closed or another opened meanwhile.)
             if (ui.card?.nonce == req.nonce) ui.card = next
         }
