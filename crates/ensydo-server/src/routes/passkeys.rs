@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 use tokio_postgres::GenericClient;
 use uuid::Uuid;
 
-use super::auth::{ANDROID_PACKAGE, sign_in_added};
+use super::auth::{ANDROID_PACKAGE, NATIVE_ANDROID_PACKAGE, sign_in_added};
 use crate::auth;
 use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError, Caller, ClientInfo, JsonBody, cookies, no_content};
@@ -206,23 +206,35 @@ fn options_answer(flow: &str, options: &Value) -> Json<Value> {
 
 /// GET /api/assetlinks.json: Digital Asset Links, read by Android at
 /// /.well-known/assetlinks.json: the app may use this domain's passkeys (Credential Manager), and
-/// open its links (another device's QR code opens the app).
+/// open its links (another device's QR code opens the app). The native app (its own package,
+/// signed with the same keys) gets the passkeys only, so the domain's links keep opening the app
+/// they open today on a phone with both.
 pub(super) async fn assetlinks(State(state): State<AppRef>) -> Json<Value> {
     let prints = &state.config.android_cert_fingerprints;
     if prints.is_empty() {
         return Json(json!([]));
     }
-    Json(json!([{
-        "relation": [
-            "delegate_permission/common.get_login_creds",
-            "delegate_permission/common.handle_all_urls",
-        ],
-        "target": {
-            "namespace": "android_app",
-            "package_name": ANDROID_PACKAGE,
-            "sha256_cert_fingerprints": prints,
+    Json(json!([
+        {
+            "relation": [
+                "delegate_permission/common.get_login_creds",
+                "delegate_permission/common.handle_all_urls",
+            ],
+            "target": {
+                "namespace": "android_app",
+                "package_name": ANDROID_PACKAGE,
+                "sha256_cert_fingerprints": prints,
+            },
         },
-    }]))
+        {
+            "relation": ["delegate_permission/common.get_login_creds"],
+            "target": {
+                "namespace": "android_app",
+                "package_name": NATIVE_ANDROID_PACKAGE,
+                "sha256_cert_fingerprints": prints,
+            },
+        },
+    ]))
 }
 
 /// GET /api/passkeys

@@ -268,6 +268,64 @@ async fn answers_the_well_known_asset_links_as_the_api_does() {
 }
 
 #[tokio::test]
+async fn names_both_android_apps_with_the_native_one_for_passkeys_only() {
+    let statements = |body: &[u8]| -> Vec<(String, Vec<String>, Vec<String>)> {
+        let v: serde_json::Value = serde_json::from_slice(body).unwrap();
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|s| {
+                let strings = |v: &serde_json::Value| -> Vec<String> {
+                    v.as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|x| x.as_str().unwrap().to_owned())
+                        .collect()
+                };
+                (
+                    s["target"]["package_name"].as_str().unwrap().to_owned(),
+                    strings(&s["relation"]),
+                    strings(&s["target"]["sha256_cert_fingerprints"]),
+                )
+            })
+            .collect()
+    };
+    let login = "delegate_permission/common.get_login_creds".to_owned();
+    let links = "delegate_permission/common.handle_all_urls".to_owned();
+
+    // The default: the release keys, for both apps.
+    let app = app(&site()).await;
+    let got = statements(&bytes(get(&app, "/.well-known/assetlinks.json", &[]).await).await);
+    let defaults = vec![
+        ensydo_server::config::RELEASE_CERT_SHA256.to_owned(),
+        ensydo_server::config::OLD_RELEASE_CERT_SHA256.to_owned(),
+    ];
+    assert_eq!(
+        got,
+        vec![
+            (
+                "com.ensydo.app".to_owned(),
+                vec![login.clone(), links],
+                defaults.clone()
+            ),
+            (
+                "com.ensydo.nativeapp".to_owned(),
+                vec![login.clone()],
+                defaults
+            ),
+        ]
+    );
+
+    // ENSYDO_ANDROID_CERT_SHA256 replaces the keys of both.
+    let app = app_with(&site(), &[("ENSYDO_ANDROID_CERT_SHA256", "aa:bb, cc:dd")]).await;
+    let got = statements(&bytes(get(&app, "/api/assetlinks.json", &[]).await).await);
+    let mine = vec!["AA:BB".to_owned(), "CC:DD".to_owned()];
+    assert_eq!(got.len(), 2);
+    assert!(got.iter().all(|(_, _, prints)| *prints == mine));
+    assert_eq!(got[1].1, vec![login]);
+}
+
+#[tokio::test]
 async fn never_leaves_the_directory() {
     let outer = temp_dir();
     write(outer.join("secret.txt"), "secret");
