@@ -52,10 +52,10 @@ import kotlin.math.roundToInt
 /**
  * Browse, a bottom sheet from the screen's bottom edge (the bar's Browse opens it): opens at half
  * height, a swipe up takes it tall, then the lists scroll; a swipe down shrinks it back and closes
- * it. The desktop sidebar's order, with no lines between the parts: a tinted head band (the
- * account's name ▾ and the Reminders bell, search, Routines and the calendar), then on the sheet
- * the Inbox, Today and Upcoming, a gap, and the lists (areas as small headings) with their icon
- * and colour (ListMark) and open count; the current place is filled.
+ * it. The desktop sidebar's order, its parts set apart by space alone (no lines, no tints): the
+ * account's name ▾ and the Reminders bell, search; Routines and the calendar; the Inbox, Today and
+ * Upcoming; the lists (areas as small headings) with their icon and colour (ListMark) and open
+ * count. The current place is filled.
  */
 @Composable
 fun BrowseCard(
@@ -132,14 +132,13 @@ fun BrowseCard(
         val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas) {
             BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas)
         }
-        // The head band: the sheet's grip, the account and the bell, search, the tools. It drags the
-        // sheet; its tint sets it apart from the lists (no line between them).
+        // The head: the sheet's grip, the account and the bell, search, the tools. It drags the
+        // sheet; a gap sets each part apart.
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(c.browseBand)
                 .draggable(drag, Orientation.Vertical, onDragStopped = { v -> cards.release(v / 1000f) })
-                .padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
+                .padding(start = 10.dp, end = 10.dp, bottom = 6.dp)
                 .testTag("browse-head"),
         ) {
             Box(Modifier.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
@@ -154,7 +153,7 @@ fun BrowseCard(
                 onReminders = onOpenReminders,
             )
             BrowseSearch(onOpenSearch)
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(14.dp))
             for (row in browseHeadRows) rows.row()
         }
         Column(
@@ -211,7 +210,7 @@ private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit
                 selected = reminders
             },
             shape = RoundedCornerShape(EnsydoTokens.radius.control),
-            fill = if (reminders) c.popover else Color.Transparent,
+            fill = if (reminders) c.sidebarAccent else Color.Transparent,
         ) {
             Ico(LucidePaths.Bell, if (reminders) c.foreground else c.mutedForeground, 18.dp)
         }
@@ -227,7 +226,7 @@ private fun BrowseSearch(onOpen: () -> Unit) {
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth().height(40.dp).testTag("browse-search"),
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
-        fill = c.popover,
+        fill = c.muted,
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -256,15 +255,13 @@ internal fun BrowseRow(
     /** A step in (a list under its area, in the place picker). */
     indent: Dp = 0.dp,
     tag: String? = null,
-    /** The current row's fill: the sheet's colour in the head band, else the sidebar's accent. */
-    currentFill: Color? = null,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
     val lit = ui.picks.lit == key
     val fill = when {
         lit -> c.foreground
-        current -> currentFill ?: c.sidebarAccent
+        current -> c.sidebarAccent
         else -> Color.Transparent
     }
     val ink = if (lit) c.background else if (quiet) c.mutedForeground else c.foreground

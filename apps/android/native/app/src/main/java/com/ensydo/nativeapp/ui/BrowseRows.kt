@@ -70,7 +70,7 @@ class BrowseRowsScope(
 typealias BrowseRows = @Composable BrowseRowsScope.() -> Unit
 
 /**
- * Browse's rows in its head band, under search: the tools, as the desktop sidebar has them under
+ * Browse's rows in its head, under search: the tools, as the desktop sidebar has them under
  * its search (Routines, then the calendar). The Reminders tool is the head's bell.
  */
 internal val browseHeadRows: List<BrowseRows> by lazy { listOf(routinesRow, calendarRow) }
@@ -90,7 +90,6 @@ private val routinesRow: BrowseRows = {
         0,
         place == Place.Routines && !calendar && !reminders && bin == null && openArea == null && view == null,
         tag = "browse-routines",
-        currentFill = c.popover,
     ) { onOpenPlace(Place.Routines) }
 }
 
@@ -107,7 +106,6 @@ private val calendarRow: BrowseRows = {
         0,
         calendar,
         tag = "browse-calendar",
-        currentFill = c.popover,
         onClick = onOpenCalendar,
     )
 }
@@ -177,7 +175,7 @@ private val viewRows: BrowseRows = {
 /** The lists, under their areas' headings. */
 private val areaRows: BrowseRows = {
     val c = LocalColors.current
-    // A gap between the views and the lists (no line, as the sheet's head band has none).
+    // A gap between the views and the lists (no line: Browse's parts are set apart by space).
     Spacer(Modifier.height(6.dp))
     for (area in browse?.areas.orEmpty()) {
         // An area of the user's shows with no lists yet (a new one), for its ⋯.
