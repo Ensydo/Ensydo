@@ -1055,7 +1055,7 @@ private fun PlusButton(
                         }
                         if (!held && (ch.position - down.position).getDistance() > slop) moved = true
                         // Dragged into the list: where its task would go (PlusDrop.kt).
-                        if (moved && ui.plusDrops) ui.plusMoved(ch, coords[0])
+                        if (moved && ui.plusDrops) ui.plusMoved(ch, coords[0], down.position)
                         if (held) {
                             ch.consume()
                             val root = coords[0]?.localToRoot(ch.position) ?: ch.position
@@ -1067,9 +1067,10 @@ private fun PlusButton(
                         }
                     }
                     pressed = false
-                    ui.plusDrop = null
+                    ui.plusEnd()
                 }
-            },
+            }
+            .plusFollows(ui),
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f

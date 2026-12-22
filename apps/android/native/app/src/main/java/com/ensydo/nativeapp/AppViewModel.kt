@@ -2179,10 +2179,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Adds a task (the core's add): false when nothing was sent (nothing written, the app locked
      * or closing), so no add's end will come for it ([addEnds]).
      */
-    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null): Boolean {
+    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null, pinned: Boolean = false): Boolean {
         if (title.isBlank() || unlockedAs == null) return false
         val d = driver ?: return false
-        val from = addedFrom(section, spot, beside)
+        val from = addedFrom(section, spot, beside, pinned)
         val at = now()
         val sent = d.send {
             val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray(ignored)).put("now", at).put("note", note)
@@ -2198,10 +2198,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Where a task is added from, as the core's add gets it ([addedFromJson]): the screen is taken
      * now (the tap's); its JSON is written where it's sent, off the main thread.
      */
-    fun addedFrom(section: String? = null, spot: CalendarSpot? = null, beside: Beside? = null): AddFrom {
+    fun addedFrom(section: String? = null, spot: CalendarSpot? = null, beside: Beside? = null, pinned: Boolean = false): AddFrom {
         val route = nav.current
         val space = if (route == Route.Inbox || route is Route.List) state.spaceId else null
-        return AddFrom { addedFromJson(route, space, section, spot, beside) }
+        return AddFrom { addedFromJson(route, space, section, spot, beside, pinned) }
     }
 
     /**
@@ -2817,15 +2817,16 @@ internal fun saveExportFile(text: String?, open: () -> java.io.OutputStream?, de
  * ([space]), Today (the Inbox, starting today), Upcoming (the Inbox, from tomorrow), Someday (the
  * Inbox, put off), a tag's view (the Inbox, with the tag), else the Inbox.
  */
-internal fun addedFromJson(route: Route, space: String?, section: String?, spot: CalendarSpot?, beside: Beside?): JSONObject = when {
+internal fun addedFromJson(route: Route, space: String?, section: String?, spot: CalendarSpot?, beside: Beside?, pinned: Boolean = false): JSONObject = when {
     // A day tapped on the calendar: the core picks the hour from the finger's minute.
     spot != null -> JSONObject().put("from", "calendar").put("date", spot.date).put("minute", spot.minute ?: JSONObject.NULL)
     space != null -> JSONObject().put("from", "list").put("id", space).apply {
         // A board's column: at its end; right above or below a task (+ dragged in, Shift+Enter's
-        // next task), in its section (the core's `Place`; "" is no section).
-        if (section != null || beside != null) {
+        // next task), in its section (the core's `Place`; "" is no section); in its Pinned.
+        if (section != null || beside != null || pinned) {
             val place = JSONObject().put("section", section?.ifEmpty { null } ?: JSONObject.NULL)
             if (beside != null) place.put("beside", JSONObject().put("id", beside.id).put("before", beside.before))
+            if (pinned) place.put("pinned", true)
             put("place", place)
         }
     }

@@ -188,7 +188,7 @@ pub enum AddedFrom {
     Other,
 }
 
-/// Where in a list (`new-task.ts` `Place`, without `pinned`).
+/// Where in a list (`new-task.ts` `Place`; `pinned` only a list's own).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Place {
@@ -198,6 +198,10 @@ pub struct Place {
     /// `besideOrder`. A task no longer in the list's open tasks: at the section's end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beside: Option<Box<Beside>>,
+    /// Written in the list's Pinned (+ dragged into it): added pinned, at Pinned's end, when it
+    /// goes to that list (`NewTaskDraft.svelte`'s `place.pinned`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 /// `Place.beside`: a task of the list, and whether the new one goes above it.
@@ -266,6 +270,8 @@ pub struct Plan {
     /// Right above or below a task of the list (the place's `beside`), when it goes to the list
     /// it was added from.
     pub beside: Option<Beside>,
+    /// Pinned (the place's `pinned`), when it goes to the list it was added from.
+    pub pinned: bool,
 }
 
 /// Why nothing was added (as `submit` returns false).
@@ -484,14 +490,11 @@ pub fn plan(
         || has_note_prefix(&title)
         || notebooks.contains(&goes)
         || *from == AddedFrom::Notes;
-    let beside = match from {
+    let (beside, pinned) = match from {
         AddedFrom::List {
-            place: Some(Place {
-                beside: Some(b), ..
-            }),
-            ..
-        } if goes == draft_list => Some(Beside::clone(b)),
-        _ => None,
+            place: Some(place), ..
+        } if goes == draft_list => (place.beside.as_deref().cloned(), place.pinned),
+        _ => (None, false),
     };
     Ok(Plan {
         list_id: goes,
@@ -499,6 +502,7 @@ pub fn plan(
         note,
         someday,
         beside,
+        pinned,
     })
 }
 
@@ -767,6 +771,12 @@ async fn add(
         let section = plan.values.get("section").and_then(Value::as_str);
         let order = pick_order(&ends, &plan.list_id, list.as_ref(), section)?;
         values.insert("order".into(), json!(order));
+    }
+    if plan.pinned {
+        values.insert(
+            "pinnedAt".into(),
+            json!(iso_string(now).map_err(|e| e.to_string())?),
+        );
     }
     let mut values = with_reminder(values, &reminder);
     // Its checklist's lines with it, in one write: a cut never leaves it without them.
