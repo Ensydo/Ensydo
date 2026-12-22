@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -34,7 +35,7 @@ internal fun SheetTitle(text: String) {
         text,
         Type.sheetTitle,
         LocalColors.current.foreground,
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
         align = TextAlign.Center,
     )
 }
@@ -61,8 +62,7 @@ internal fun SheetField(
     placeholder: String? = null,
 ) {
     val c = LocalColors.current
-    Column(modifier.padding(horizontal = inset, vertical = 5.dp)) {
-        Txt(label, Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
+    Box(modifier.padding(horizontal = inset, vertical = 5.dp)) {
         BasicTextField(
             value = value,
             onValueChange = onChange,
@@ -79,13 +79,20 @@ internal fun SheetField(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(tag)
-                .semantics { if (kind != null) contentType = kind }
-                .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
-                .padding(horizontal = 12.dp, vertical = 11.dp),
+                .semantics { if (kind != null) contentType = kind },
             decorationBox = { field ->
-                Box {
-                    if (placeholder != null && value.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground, maxLines = 1)
-                    field()
+                // (The label is part of the field, so TalkBack says it with what's typed.)
+                Column {
+                    Txt(label, Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                    ) {
+                        if (placeholder != null && value.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground, maxLines = 1)
+                        field()
+                    }
                 }
             },
         )
