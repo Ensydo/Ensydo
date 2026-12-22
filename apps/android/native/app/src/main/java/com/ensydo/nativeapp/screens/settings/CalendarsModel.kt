@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.screens.search.Ago
+import com.ensydo.nativeapp.ui.dates.ReminderWord
 import org.json.JSONObject
 
 /**
@@ -18,6 +19,10 @@ data class CalendarsModel(
     val freshColor: String,
     /** The form's link, tried; null while no form has tried one. */
     val check: CalendarCheck?,
+    /** A calendar's notification choices, in Settings' order (the core's `notifyChoices`). */
+    val notifyChoices: List<NotifyChoice> = emptyList(),
+    /** When all-day events notify on their first day, `HH:MM` (`ALL_DAY_AT`). */
+    val allDayAt: String = "09:00",
 ) {
     companion object {
         fun parse(json: JSONObject): CalendarsModel {
@@ -27,6 +32,8 @@ data class CalendarsModel(
                 refreshing = json.getBoolean("refreshing"),
                 freshColor = json.getString("freshColor"),
                 check = json.optJSONObject("check")?.let(CalendarCheck::parse),
+                notifyChoices = json.optJSONArray("notifyChoices")?.let { a -> List(a.length()) { NotifyChoice.parse(a.getJSONObject(it)) } }.orEmpty(),
+                allDayAt = json.optString("allDayAt").ifEmpty { "09:00" },
             )
         }
     }
@@ -53,6 +60,10 @@ data class CalendarItem(
     val fetched: Boolean,
     /** How long ago it was last fetched; null under a minute or never ([fetched] says which). */
     val updatedAgo: Ago?,
+    /** When its events notify: a [NotifyChoice.value] (`off` unless set). */
+    val notify: String = "off",
+    /** All-day events notify too. */
+    val notifyAllDay: Boolean = true,
 ) {
     companion object {
         fun parse(o: JSONObject) = CalendarItem(
@@ -67,6 +78,25 @@ data class CalendarItem(
             loading = o.getBoolean("loading"),
             fetched = !o.isNull("fetchedAt"),
             updatedAgo = o.optJSONObject("updatedAgo")?.let(Ago::parse),
+            notify = o.optString("notify", "off"),
+            notifyAllDay = o.optBoolean("notifyAllDay", true),
+        )
+    }
+}
+
+/**
+ * One of a calendar's notification choices (the core's `NotifyChoice`): what's stored (`off`,
+ * `alarms`, `0` at the start, minutes before), and [before] how the minutes are said.
+ */
+// @feature:calendars.notifications
+@Immutable
+data class NotifyChoice(val value: String, val before: ReminderWord?) {
+    companion object {
+        fun parse(o: JSONObject) = NotifyChoice(
+            value = o.getString("value"),
+            before = o.optJSONObject("before")?.let { w ->
+                ReminderWord(w.getString("kind"), w.optInt("amount"), w.optString("unit", "minute"), w.optString("time").takeIf { !w.isNull("time") && it.isNotEmpty() })
+            },
         )
     }
 }

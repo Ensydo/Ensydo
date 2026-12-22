@@ -1098,3 +1098,222 @@ fn a_kept_today_keeps_its_events_through_the_start() {
     assert_eq!(titles(&events(&core).rows), vec!["Breakfast", "Lunch"]);
     assert_eq!(told(&out), vec![], "the kept Today was today's");
 }
+
+fn alarms(core: &Core) -> screens::alarms::Alarms {
+    match core.screen(&ScreenKey::Alarms) {
+        Some(Screen::Alarms(a)) => (**a).clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A trip over 2026-12-16, and a late show at 00:30 on the 17th, Berlin time.
+fn trips_body() -> String {
+    ics(&[
+        "BEGIN:VEVENT\nUID:t\nSUMMARY:Trip\nDTSTART;VALUE=DATE:20261216\nDTEND;VALUE=DATE:20261217\nLOCATION:  \nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:s\nSUMMARY:Late show\nLOCATION: Hall 2 \nDTSTART:20261216T233000Z\nDTEND:20261217T010000Z\nEND:VEVENT",
+    ])
+}
+
+const TRIPS_URL: &str = "https://cal.example/trips.ics";
+
+/// `home` notifying 10 min before and `trips` an hour before, their files kept just now, the
+/// alarms shown.
+fn notifying() -> Core {
+    let records = vec![
+        calendar("home", HOME_URL, json!({ "notify": "10" })),
+        calendar(
+            "trips",
+            TRIPS_URL,
+            json!({ "name": "Trips", "order": "a1", "notify": "60" }),
+        ),
+    ];
+    let (mut core, out) = loaded(NOON, records);
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Alarms,
+    }));
+    let [(id, StorageOp::Calendars)] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let calendars = vec![
+        kept("home", HOME_URL, &body(), NOON),
+        kept("trips", TRIPS_URL, &trips_body(), NOON),
+    ];
+    core.resolve(id, Answer::Calendars { calendars }).unwrap();
+    core
+}
+
+// @feature:calendars.notifications
+#[test]
+fn the_alarms_wait_for_the_kept_calendar_files() {
+    let records = || vec![calendar("home", HOME_URL, json!({ "notify": "10" }))];
+    for files in [vec![kept("home", HOME_URL, &body(), NOON)], vec![]] {
+        let (mut core, out) = loaded(NOON, records());
+        core.update(ev(screens::Event::Show {
+            key: ScreenKey::Alarms,
+        }));
+        // Cold: not published without the events, so the shell arms nothing past them
+        assert!(
+            matches!(core.screen(&ScreenKey::Alarms), Some(Screen::Loading)),
+            "{:?}",
+            core.screen(&ScreenKey::Alarms)
+        );
+        let [(id, StorageOp::Calendars)] = storage(&out)[..] else {
+            panic!("{out:?}")
+        };
+        let some = !files.is_empty();
+        core.resolve(id, Answer::Calendars { calendars: files })
+            .unwrap();
+        // Read: published, with the events the files hold (none when nothing was kept)
+        assert_eq!(alarms(&core).events.is_empty(), !some);
+    }
+    // No calendar notifies: nothing to wait for
+    let quiet = calendar("home", HOME_URL, json!({}));
+    let (mut core, _) = loaded(NOON, vec![quiet]);
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Alarms,
+    }));
+    assert!(alarms(&core).events.is_empty());
+}
+
+/// Calendar `record` changed (its next `rev`): the core reads it again.
+fn changed(core: &mut Core, mut record: LocalRecord, rev: u64) {
+    record.rev = rev;
+    let id = record.id.clone();
+    let out = core.update(ev(screens::Event::Changed { ids: vec![id] }));
+    let [(id, StorageOp::GetMany { .. })] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.resolve(
+        id,
+        Answer::Many {
+            records: vec![Some(record)],
+        },
+    )
+    .unwrap();
+}
+
+// @feature:calendars.notifications
+#[test]
+fn the_alarms_carry_the_notifying_calendars_event_reminders() {
+    let core = notifying();
+    let a = alarms(&core);
+    let ids: Vec<(&str, i64)> = a.events.iter().map(|e| (e.id.as_str(), e.at)).collect();
+    // From 12 h back (Breakfast's, Lunch's: they fired and may still show) to the horizon; the
+    // called-off one never, the trip on the 14th's 9:00 before the window.
+    assert_eq!(
+        ids,
+        vec![
+            ("event:home/d", NOON - 4 * HOUR - 10 * MINUTE),
+            ("event:home/a", NOON - 10 * MINUTE),
+            ("event:trips/t", NOON + 21 * HOUR),
+            ("event:trips/s", NOON + 35 * HOUR + 30 * MINUTE),
+            (
+                "event:home/e",
+                NOON + 7 * 24 * HOUR - 4 * HOUR - 10 * MINUTE
+            ),
+        ]
+    );
+    let trip = &a.events[2];
+    // All day: at 9:00 that day wherever the phone is (floating), no time, its location blank
+    assert_eq!(trip.local.as_deref(), Some("2026-12-16T09:00"));
+    assert_eq!((trip.all_day, trip.occ.as_str()), (true, "2026-12-16"));
+    assert_eq!(trip.start.time, None);
+    assert_eq!(
+        (trip.calendar.as_str(), trip.location.as_deref()),
+        ("Trips", None)
+    );
+    let show = &a.events[3];
+    // Timed: at an instant; it starts tomorrow, seen from the reminder's day
+    assert_eq!(show.local, None);
+    assert_eq!(show.occ, "2026-12-17");
+    assert_eq!(
+        (show.start.time.as_deref(), show.start.days),
+        (Some("00:30"), 1)
+    );
+    assert_eq!(show.location.as_deref(), Some("Hall 2"));
+    // The next alarm counts the events too
+    assert_eq!(a.next_change_at, Some(1_797_408_000_000.0));
+}
+
+// @feature:calendars.notifications
+#[test]
+fn off_hidden_and_removed_calendars_lose_their_alarms() {
+    let mut core = notifying();
+    let all_day = |on: bool| {
+        calendar(
+            "trips",
+            TRIPS_URL,
+            json!({ "name": "Trips", "order": "a1", "notify": "60", "notifyAllDay": on }),
+        )
+    };
+    let of = |core: &Core, cal: &str| {
+        alarms(core)
+            .events
+            .iter()
+            .filter(|e| e.id.starts_with(&format!("event:{cal}/")))
+            .count()
+    };
+    // All-day events off: the trip's goes, the show's stays
+    changed(&mut core, all_day(false), 2);
+    assert_eq!(of(&core, "trips"), 1);
+    // Off
+    let off = calendar(
+        "trips",
+        TRIPS_URL,
+        json!({ "order": "a1", "notify": "off" }),
+    );
+    changed(&mut core, off, 3);
+    assert_eq!(of(&core, "trips"), 0);
+    assert_eq!(of(&core, "home"), 3);
+    // Hidden
+    let hidden = calendar("home", HOME_URL, json!({ "notify": "10", "hidden": true }));
+    changed(&mut core, hidden, 2);
+    assert_eq!(of(&core, "home"), 0);
+    // Shown again, then removed
+    changed(
+        &mut core,
+        calendar("home", HOME_URL, json!({ "notify": "10" })),
+        3,
+    );
+    assert_eq!(of(&core, "home"), 3);
+    let removed = calendar(
+        "home",
+        HOME_URL,
+        json!({ "notify": "10", "deletedAt": NOON }),
+    );
+    changed(&mut core, removed, 4);
+    assert!(alarms(&core).events.is_empty());
+}
+
+/// The native app's alarms sample (`AlarmsModelTest`) is what the core gives.
+// @feature:calendars.notifications
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_event_alarms_sample_is_the_cores() {
+    let core = notifying();
+    let a = alarms(&core);
+    let json = serde_json::to_string_pretty(&json!({
+        "screen": "alarms",
+        "reminders": [],
+        "nudges": [],
+        "events": a.events,
+        "nextChangeAt": a.next_change_at,
+    }))
+    .unwrap()
+        + "\n";
+    let path = format!(
+        "{}/../../apps/android/native/app/src/test/resources/alarms-events.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap_or_default(),
+        json,
+        "the native app's sample alarms-events.json is out of date: UPDATE_FIXTURES=1 cargo test"
+    );
+}

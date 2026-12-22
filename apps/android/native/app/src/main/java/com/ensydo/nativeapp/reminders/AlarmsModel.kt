@@ -1,12 +1,14 @@
 package com.ensydo.nativeapp.reminders
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.DateFact
 import com.ensydo.shared.Alarms
 import org.json.JSONObject
 
 /**
  * One reminder the phone fires itself (the core's alarms screen, `crates/ensydo-core/src/screens/alarms.rs`):
- * a task's start or deadline reminder, a snooze, a routine's time or its streak's last call.
+ * a task's start or deadline reminder, a snooze, a routine's time or its streak's last call, a
+ * calendar event's.
  */
 @Immutable
 data class Alarm(
@@ -15,7 +17,7 @@ data class Alarm(
     val fixedAt: Long,
     /** Its wall-clock time ("YYYY-MM-DDTHH:mm") when it's floating (all but a snooze). */
     override val local: String?,
-    /** What for: `start`, `deadline`, `snooze`, `habit`, `streak`. */
+    /** What for: `start`, `deadline`, `snooze`, `habit`, `streak`, `nudge`, `event`. */
     val source: String,
     /** Which occurrence: a task's start date ("" without one), a routine's day. */
     val occ: String,
@@ -29,6 +31,8 @@ data class Alarm(
     val inbox: Boolean,
     /** The overdue nudge's facts (`source` `nudge`); null for any other. */
     val nudge: Overdue? = null,
+    /** A calendar event's facts (`source` `event`); null for any other. */
+    val event: EventNote? = null,
 ) : Alarms.Due {
     /**
      * A floating one goes by its wall clock in the phone's zone now, which may not be the one the
@@ -49,6 +53,14 @@ data class Overdue(val tasks: Int, val titles: List<String>, val routines: List<
 @Immutable
 data class Behind(val name: String, val why: String, val days: Int)
 
+/**
+ * A calendar event's reminder (the core's `alarms::EventAlarm`): the [calendar]'s name, where,
+ * and when it [start]s seen from the reminder's day, which the notification words (`eventLine`).
+ */
+// @feature:calendars.notifications
+@Immutable
+data class EventNote(val calendar: String, val location: String?, val allDay: Boolean, val start: DateFact)
+
 /** The core's alarms screen as values, in the core's order. */
 object AlarmsModel {
     /** Its screen key. */
@@ -60,7 +72,38 @@ object AlarmsModel {
     /** The alarms of the core's model, or null while it's loading (or not the alarms screen). */
     fun parse(json: JSONObject): List<Alarm>? {
         if (json.optString("screen") != "alarms") return null
-        return reminders(json) + nudges(json)
+        return reminders(json) + nudges(json) + events(json)
+    }
+
+    /** The calendars' event reminders (`events`): no Done or Snooze, a tap opens the app. */
+    // @feature:calendars.notifications
+    private fun events(json: JSONObject): List<Alarm> {
+        val list = json.optJSONArray("events") ?: return emptyList()
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { e ->
+            val start = e.getJSONObject("start")
+            Alarm(
+                id = e.getString("id"),
+                fixedAt = e.getLong("at"),
+                local = e.optString("local").takeIf { !e.isNull("local") && it.isNotEmpty() },
+                source = "event",
+                occ = e.optString("occ"),
+                title = e.optString("title"),
+                habit = false,
+                list = null,
+                inbox = false,
+                event = EventNote(
+                    calendar = e.optString("calendar"),
+                    location = e.optString("location").takeIf { !e.isNull("location") && it.isNotEmpty() },
+                    allDay = e.optBoolean("allDay"),
+                    start = DateFact(
+                        start.getString("date"),
+                        start.optString("time").takeIf { !start.isNull("time") && it.isNotEmpty() },
+                        start.optInt("days"),
+                        start.optString("word", "date"),
+                    ),
+                ),
+            )
+        }
     }
 
     /** The overdue nudges (`nudges`): an alarm each, by its wall clock, its day its occurrence. */

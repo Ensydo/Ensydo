@@ -214,6 +214,8 @@
       },
       "hidden": false,
       "inToday": true,
+      "notify": "10",
+      "notifyAllDay": true,
       "viaServer": true,
       "order": "a0",
       "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:lunch\r\nSUMMARY:Lunch\r\nDTSTART:20261215T120000\r\nDTEND:20261215T130000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:breakfast\r\nSUMMARY:Breakfast\r\nDTSTART:20261215T080000\r\nDTEND:20261215T083000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:trip\r\nSUMMARY:Trip\r\nDTSTART;VALUE=DATE:20261214\r\nDTEND;VALUE=DATE:20261217\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:day\r\nSUMMARY:Holiday\r\nDTSTART;VALUE=DATE:20261215\r\nDTEND;VALUE=DATE:20261216\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:ended\r\nSUMMARY:Ended yesterday\r\nDTSTART;VALUE=DATE:20261214\r\nDTEND;VALUE=DATE:20261215\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:night\r\nSUMMARY:Night shift\r\nDTSTART:20261214T230000\r\nDTEND:20261215T010000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:late\r\nSUMMARY:Late show\r\nDTSTART:20261215T230000\r\nDTEND:20261216T010000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:midnight\r\nSUMMARY:At midnight\r\nDTSTART:20261215T000000\r\nDTEND:20261215T000000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:before\r\nSUMMARY:Ends at midnight\r\nDTSTART:20261214T220000\r\nDTEND:20261215T000000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:after\r\nSUMMARY:Starts tomorrow\r\nDTSTART:20261216T000000\r\nDTEND:20261216T010000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:cancelled\r\nSUMMARY:Called off\r\nDTSTART:20261215T090000\r\nDTEND:20261215T100000\r\nSTATUS:CANCELLED\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:free\r\nSUMMARY:Focus\r\nDTSTART:20261215T140000\r\nDTEND:20261215T150000\r\nTRANSP:TRANSPARENT\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:call\r\nSUMMARY:Standup\r\nDTSTART:20261215T093000\r\nDTEND:20261215T094500\r\nLOCATION:https://meet.google.com/abc-defg-hij\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b1\r\nSUMMARY:banana\r\nDTSTART:20261215T160000\r\nDTEND:20261215T170000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b2\r\nSUMMARY:Apple\r\nDTSTART:20261215T160000\r\nDTEND:20261215T170000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b3\r\nSUMMARY:apple\r\nDTSTART:20261215T160000\r\nDTEND:20261215T170000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:b4\r\nSUMMARY:\r\nDTSTART:20261215T160000\r\nDTEND:20261215T170000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:daily\r\nSUMMARY:Daily\r\nDTSTART:20261201T070000\r\nDTEND:20261201T071500\r\nRRULE:FREQ=DAILY;COUNT=30\r\nEXDATE:20261216T070000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:utc\r\nSUMMARY:In UTC\r\nDTSTART:20261215T180000Z\r\nDTEND:20261215T183000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -228,6 +230,8 @@
       },
       "hidden": false,
       "inToday": true,
+      "notify": "0",
+      "notifyAllDay": false,
       "viaServer": true,
       "order": "a1",
       "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:lunch\r\nSUMMARY:Lunch\r\nDTSTART:20261215T120000\r\nDTEND:20261215T130000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:conf\r\nSUMMARY:Conference\r\nDTSTART;VALUE=DATE:20261215\r\nDTEND;VALUE=DATE:20261216\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -242,6 +246,8 @@
       },
       "hidden": true,
       "inToday": true,
+      "notify": "30",
+      "notifyAllDay": true,
       "viaServer": true,
       "order": "a2",
       "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:lunch\r\nSUMMARY:Lunch\r\nDTSTART:20261215T120000\r\nDTEND:20261215T130000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:conf\r\nSUMMARY:Conference\r\nDTSTART;VALUE=DATE:20261215\r\nDTEND;VALUE=DATE:20261216\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -256,6 +262,8 @@
       },
       "hidden": false,
       "inToday": false,
+      "notify": "off",
+      "notifyAllDay": true,
       "viaServer": true,
       "order": "a3",
       "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:lunch\r\nSUMMARY:Lunch\r\nDTSTART:20261215T120000\r\nDTEND:20261215T130000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:conf\r\nSUMMARY:Conference\r\nDTSTART;VALUE=DATE:20261215\r\nDTEND;VALUE=DATE:20261216\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
@@ -270,9 +278,27 @@
       },
       "hidden": false,
       "inToday": true,
+      "notify": "60",
+      "notifyAllDay": true,
       "viaServer": true,
       "order": "a4",
       "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:early\r\nSUMMARY:Early\r\nDTSTART:20260329T010000\r\nDTEND:20260329T040000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:sunday\r\nSUMMARY:Sunday\r\nDTSTART;VALUE=DATE:20260329\r\nDTEND;VALUE=DATE:20260330\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:evening\r\nSUMMARY:Evening\r\nDTSTART:20260329T200000\r\nDTEND:20260329T210000\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    {
+      "id": "meet",
+      "name": "meet",
+      "color": "orange",
+      "source": {
+        "kind": "ics",
+        "url": "https://cal.example/meet.ics"
+      },
+      "hidden": false,
+      "inToday": false,
+      "notify": "alarms",
+      "notifyAllDay": true,
+      "viaServer": true,
+      "order": "a5",
+      "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:two\r\nSUMMARY:Two alarms\r\nDTSTART:20261215T150000\r\nDTEND:20261215T160000\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT1H\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:none\r\nSUMMARY:No alarm\r\nDTSTART:20261215T160000\r\nDTEND:20261215T170000\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:declined\r\nSUMMARY:Declined\r\nDTSTART:20261215T170000\r\nDTEND:20261215T180000\r\nATTENDEE;PARTSTAT=DECLINED:mailto:Meet\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT10M\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:weekly\r\nSUMMARY:Weekly\r\nDTSTART:20261201T100000\r\nDTEND:20261201T110000\r\nRRULE:FREQ=WEEKLY;COUNT=10\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT5M\r\nEND:VALARM\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:offsite\r\nSUMMARY:Offsite\r\nDTSTART;VALUE=DATE:20261216\r\nDTEND;VALUE=DATE:20261217\r\nLOCATION: Hall 2 \r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15H\r\nEND:VALARM\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
     }
   ],
   "cases": [
@@ -636,6 +662,378 @@
               "kind": "from",
               "start": 1380
             }
+          }
+        ],
+        "reminders": [
+          {
+            "id": "event:home/daily/2026-12-15T06:00:00.000Z",
+            "at": 1797313800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797314400000,
+            "end": 1797315300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/breakfast",
+            "at": 1797317400000,
+            "title": "Breakfast",
+            "allDay": false,
+            "start": 1797318000000,
+            "end": 1797319800000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/day",
+            "at": 1797321600000,
+            "title": "Holiday",
+            "allDay": true,
+            "start": "2026-12-15",
+            "end": "2026-12-16",
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/offsite",
+            "at": 1797321600000,
+            "title": "Offsite",
+            "allDay": true,
+            "start": "2026-12-16",
+            "end": "2026-12-17",
+            "calendar": "meet",
+            "location": " Hall 2 "
+          },
+          {
+            "id": "event:home/call",
+            "at": 1797322800000,
+            "title": "Standup",
+            "allDay": false,
+            "start": 1797323400000,
+            "end": 1797324300000,
+            "calendar": "home",
+            "location": "https://meet.google.com/abc-defg-hij"
+          },
+          {
+            "id": "event:meet/weekly/2026-12-15T09:00:00.000Z",
+            "at": 1797324900000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1797325200000,
+            "end": 1797328800000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/lunch",
+            "at": 1797331800000,
+            "title": "Lunch",
+            "allDay": false,
+            "start": 1797332400000,
+            "end": 1797336000000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:work/lunch",
+            "at": 1797332400000,
+            "title": "Lunch",
+            "allDay": false,
+            "start": 1797332400000,
+            "end": 1797336000000,
+            "calendar": "work",
+            "location": null
+          },
+          {
+            "id": "event:home/free",
+            "at": 1797339000000,
+            "title": "Focus",
+            "allDay": false,
+            "start": 1797339600000,
+            "end": 1797343200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/two",
+            "at": 1797339600000,
+            "title": "Two alarms",
+            "allDay": false,
+            "start": 1797343200000,
+            "end": 1797346800000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/two",
+            "at": 1797342300000,
+            "title": "Two alarms",
+            "allDay": false,
+            "start": 1797343200000,
+            "end": 1797346800000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/b1",
+            "at": 1797346200000,
+            "title": "banana",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b2",
+            "at": 1797346200000,
+            "title": "Apple",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b3",
+            "at": 1797346200000,
+            "title": "apple",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b4",
+            "at": 1797346200000,
+            "title": "",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/utc",
+            "at": 1797357000000,
+            "title": "In UTC",
+            "allDay": false,
+            "start": 1797357600000,
+            "end": 1797359400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/late",
+            "at": 1797371400000,
+            "title": "Late show",
+            "allDay": false,
+            "start": 1797372000000,
+            "end": 1797379200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/after",
+            "at": 1797375000000,
+            "title": "Starts tomorrow",
+            "allDay": false,
+            "start": 1797375600000,
+            "end": 1797379200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-17T06:00:00.000Z",
+            "at": 1797486600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797487200000,
+            "end": 1797488100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-18T06:00:00.000Z",
+            "at": 1797573000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797573600000,
+            "end": 1797574500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-19T06:00:00.000Z",
+            "at": 1797659400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797660000000,
+            "end": 1797660900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-20T06:00:00.000Z",
+            "at": 1797745800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797746400000,
+            "end": 1797747300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-21T06:00:00.000Z",
+            "at": 1797832200000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797832800000,
+            "end": 1797833700000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-22T06:00:00.000Z",
+            "at": 1797918600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797919200000,
+            "end": 1797920100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2026-12-22T09:00:00.000Z",
+            "at": 1797929700000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1797930000000,
+            "end": 1797933600000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-23T06:00:00.000Z",
+            "at": 1798005000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798005600000,
+            "end": 1798006500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-24T06:00:00.000Z",
+            "at": 1798091400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798092000000,
+            "end": 1798092900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-25T06:00:00.000Z",
+            "at": 1798177800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798178400000,
+            "end": 1798179300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-26T06:00:00.000Z",
+            "at": 1798264200000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798264800000,
+            "end": 1798265700000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-27T06:00:00.000Z",
+            "at": 1798350600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798351200000,
+            "end": 1798352100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-28T06:00:00.000Z",
+            "at": 1798437000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798437600000,
+            "end": 1798438500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-29T06:00:00.000Z",
+            "at": 1798523400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798524000000,
+            "end": 1798524900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2026-12-29T09:00:00.000Z",
+            "at": 1798534500000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1798534800000,
+            "end": 1798538400000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-30T06:00:00.000Z",
+            "at": 1798609800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798610400000,
+            "end": 1798611300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-05T09:00:00.000Z",
+            "at": 1799139300000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1799139600000,
+            "end": 1799143200000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-12T09:00:00.000Z",
+            "at": 1799744100000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1799744400000,
+            "end": 1799748000000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-19T09:00:00.000Z",
+            "at": 1800348900000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1800349200000,
+            "end": 1800352800000,
+            "calendar": "meet",
+            "location": null
           }
         ]
       },
@@ -1570,6 +1968,398 @@
               "start": 1380
             }
           }
+        ],
+        "reminders": [
+          {
+            "id": "event:home/before",
+            "at": 1797281400000,
+            "title": "Ends at midnight",
+            "allDay": false,
+            "start": 1797282000000,
+            "end": 1797289200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/night",
+            "at": 1797285000000,
+            "title": "Night shift",
+            "allDay": false,
+            "start": 1797285600000,
+            "end": 1797292800000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/midnight",
+            "at": 1797288600000,
+            "title": "At midnight",
+            "allDay": false,
+            "start": 1797289200000,
+            "end": 1797289200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-15T06:00:00.000Z",
+            "at": 1797313800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797314400000,
+            "end": 1797315300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/breakfast",
+            "at": 1797317400000,
+            "title": "Breakfast",
+            "allDay": false,
+            "start": 1797318000000,
+            "end": 1797319800000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/day",
+            "at": 1797321600000,
+            "title": "Holiday",
+            "allDay": true,
+            "start": "2026-12-15",
+            "end": "2026-12-16",
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/offsite",
+            "at": 1797321600000,
+            "title": "Offsite",
+            "allDay": true,
+            "start": "2026-12-16",
+            "end": "2026-12-17",
+            "calendar": "meet",
+            "location": " Hall 2 "
+          },
+          {
+            "id": "event:home/call",
+            "at": 1797322800000,
+            "title": "Standup",
+            "allDay": false,
+            "start": 1797323400000,
+            "end": 1797324300000,
+            "calendar": "home",
+            "location": "https://meet.google.com/abc-defg-hij"
+          },
+          {
+            "id": "event:meet/weekly/2026-12-15T09:00:00.000Z",
+            "at": 1797324900000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1797325200000,
+            "end": 1797328800000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/lunch",
+            "at": 1797331800000,
+            "title": "Lunch",
+            "allDay": false,
+            "start": 1797332400000,
+            "end": 1797336000000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:work/lunch",
+            "at": 1797332400000,
+            "title": "Lunch",
+            "allDay": false,
+            "start": 1797332400000,
+            "end": 1797336000000,
+            "calendar": "work",
+            "location": null
+          },
+          {
+            "id": "event:home/free",
+            "at": 1797339000000,
+            "title": "Focus",
+            "allDay": false,
+            "start": 1797339600000,
+            "end": 1797343200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/two",
+            "at": 1797339600000,
+            "title": "Two alarms",
+            "allDay": false,
+            "start": 1797343200000,
+            "end": 1797346800000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/two",
+            "at": 1797342300000,
+            "title": "Two alarms",
+            "allDay": false,
+            "start": 1797343200000,
+            "end": 1797346800000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/b1",
+            "at": 1797346200000,
+            "title": "banana",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b2",
+            "at": 1797346200000,
+            "title": "Apple",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b3",
+            "at": 1797346200000,
+            "title": "apple",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b4",
+            "at": 1797346200000,
+            "title": "",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/utc",
+            "at": 1797357000000,
+            "title": "In UTC",
+            "allDay": false,
+            "start": 1797357600000,
+            "end": 1797359400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/late",
+            "at": 1797371400000,
+            "title": "Late show",
+            "allDay": false,
+            "start": 1797372000000,
+            "end": 1797379200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/after",
+            "at": 1797375000000,
+            "title": "Starts tomorrow",
+            "allDay": false,
+            "start": 1797375600000,
+            "end": 1797379200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-17T06:00:00.000Z",
+            "at": 1797486600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797487200000,
+            "end": 1797488100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-18T06:00:00.000Z",
+            "at": 1797573000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797573600000,
+            "end": 1797574500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-19T06:00:00.000Z",
+            "at": 1797659400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797660000000,
+            "end": 1797660900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-20T06:00:00.000Z",
+            "at": 1797745800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797746400000,
+            "end": 1797747300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-21T06:00:00.000Z",
+            "at": 1797832200000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797832800000,
+            "end": 1797833700000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-22T06:00:00.000Z",
+            "at": 1797918600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797919200000,
+            "end": 1797920100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2026-12-22T09:00:00.000Z",
+            "at": 1797929700000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1797930000000,
+            "end": 1797933600000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-23T06:00:00.000Z",
+            "at": 1798005000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798005600000,
+            "end": 1798006500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-24T06:00:00.000Z",
+            "at": 1798091400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798092000000,
+            "end": 1798092900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-25T06:00:00.000Z",
+            "at": 1798177800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798178400000,
+            "end": 1798179300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-26T06:00:00.000Z",
+            "at": 1798264200000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798264800000,
+            "end": 1798265700000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-27T06:00:00.000Z",
+            "at": 1798350600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798351200000,
+            "end": 1798352100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-28T06:00:00.000Z",
+            "at": 1798437000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798437600000,
+            "end": 1798438500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-29T06:00:00.000Z",
+            "at": 1798523400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798524000000,
+            "end": 1798524900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2026-12-29T09:00:00.000Z",
+            "at": 1798534500000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1798534800000,
+            "end": 1798538400000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-30T06:00:00.000Z",
+            "at": 1798609800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798610400000,
+            "end": 1798611300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-05T09:00:00.000Z",
+            "at": 1799139300000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1799139600000,
+            "end": 1799143200000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-12T09:00:00.000Z",
+            "at": 1799744100000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1799744400000,
+            "end": 1799748000000,
+            "calendar": "meet",
+            "location": null
+          }
         ]
       },
       "upcoming": [
@@ -2212,6 +3002,298 @@
               "end": 60
             }
           }
+        ],
+        "reminders": [
+          {
+            "id": "event:home/free",
+            "at": 1797339000000,
+            "title": "Focus",
+            "allDay": false,
+            "start": 1797339600000,
+            "end": 1797343200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/two",
+            "at": 1797339600000,
+            "title": "Two alarms",
+            "allDay": false,
+            "start": 1797343200000,
+            "end": 1797346800000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/two",
+            "at": 1797342300000,
+            "title": "Two alarms",
+            "allDay": false,
+            "start": 1797343200000,
+            "end": 1797346800000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/b1",
+            "at": 1797346200000,
+            "title": "banana",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b2",
+            "at": 1797346200000,
+            "title": "Apple",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b3",
+            "at": 1797346200000,
+            "title": "apple",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b4",
+            "at": 1797346200000,
+            "title": "",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/utc",
+            "at": 1797357000000,
+            "title": "In UTC",
+            "allDay": false,
+            "start": 1797357600000,
+            "end": 1797359400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/late",
+            "at": 1797371400000,
+            "title": "Late show",
+            "allDay": false,
+            "start": 1797372000000,
+            "end": 1797379200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/after",
+            "at": 1797375000000,
+            "title": "Starts tomorrow",
+            "allDay": false,
+            "start": 1797375600000,
+            "end": 1797379200000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-17T06:00:00.000Z",
+            "at": 1797486600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797487200000,
+            "end": 1797488100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-18T06:00:00.000Z",
+            "at": 1797573000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797573600000,
+            "end": 1797574500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-19T06:00:00.000Z",
+            "at": 1797659400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797660000000,
+            "end": 1797660900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-20T06:00:00.000Z",
+            "at": 1797745800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797746400000,
+            "end": 1797747300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-21T06:00:00.000Z",
+            "at": 1797832200000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797832800000,
+            "end": 1797833700000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-22T06:00:00.000Z",
+            "at": 1797918600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797919200000,
+            "end": 1797920100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2026-12-22T09:00:00.000Z",
+            "at": 1797929700000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1797930000000,
+            "end": 1797933600000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-23T06:00:00.000Z",
+            "at": 1798005000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798005600000,
+            "end": 1798006500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-24T06:00:00.000Z",
+            "at": 1798091400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798092000000,
+            "end": 1798092900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-25T06:00:00.000Z",
+            "at": 1798177800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798178400000,
+            "end": 1798179300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-26T06:00:00.000Z",
+            "at": 1798264200000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798264800000,
+            "end": 1798265700000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-27T06:00:00.000Z",
+            "at": 1798350600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798351200000,
+            "end": 1798352100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-28T06:00:00.000Z",
+            "at": 1798437000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798437600000,
+            "end": 1798438500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-29T06:00:00.000Z",
+            "at": 1798523400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798524000000,
+            "end": 1798524900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2026-12-29T09:00:00.000Z",
+            "at": 1798534500000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1798534800000,
+            "end": 1798538400000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-30T06:00:00.000Z",
+            "at": 1798609800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798610400000,
+            "end": 1798611300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-05T09:00:00.000Z",
+            "at": 1799139300000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1799139600000,
+            "end": 1799143200000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-12T09:00:00.000Z",
+            "at": 1799744100000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1799744400000,
+            "end": 1799748000000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-19T09:00:00.000Z",
+            "at": 1800348900000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1800349200000,
+            "end": 1800352800000,
+            "calendar": "meet",
+            "location": null
+          }
         ]
       },
       "upcoming": [
@@ -2482,6 +3564,138 @@
               "start": 420,
               "end": 435
             }
+          }
+        ],
+        "reminders": [
+          {
+            "id": "event:home/daily/2026-12-23T06:00:00.000Z",
+            "at": 1798005000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798005600000,
+            "end": 1798006500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-24T06:00:00.000Z",
+            "at": 1798091400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798092000000,
+            "end": 1798092900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-25T06:00:00.000Z",
+            "at": 1798177800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798178400000,
+            "end": 1798179300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-26T06:00:00.000Z",
+            "at": 1798264200000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798264800000,
+            "end": 1798265700000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-27T06:00:00.000Z",
+            "at": 1798350600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798351200000,
+            "end": 1798352100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-28T06:00:00.000Z",
+            "at": 1798437000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798437600000,
+            "end": 1798438500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-29T06:00:00.000Z",
+            "at": 1798523400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798524000000,
+            "end": 1798524900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2026-12-29T09:00:00.000Z",
+            "at": 1798534500000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1798534800000,
+            "end": 1798538400000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-30T06:00:00.000Z",
+            "at": 1798609800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798610400000,
+            "end": 1798611300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-05T09:00:00.000Z",
+            "at": 1799139300000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1799139600000,
+            "end": 1799143200000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-12T09:00:00.000Z",
+            "at": 1799744100000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1799744400000,
+            "end": 1799748000000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-19T09:00:00.000Z",
+            "at": 1800348900000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1800349200000,
+            "end": 1800352800000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-26T09:00:00.000Z",
+            "at": 1800953700000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1800954000000,
+            "end": 1800957600000,
+            "calendar": "meet",
+            "location": null
           }
         ]
       },
@@ -3044,6 +4258,378 @@
               "kind": "from",
               "start": 1380
             }
+          }
+        ],
+        "reminders": [
+          {
+            "id": "event:home/daily/2026-12-15T12:00:00.000Z",
+            "at": 1797335400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797336000000,
+            "end": 1797336900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/breakfast",
+            "at": 1797339000000,
+            "title": "Breakfast",
+            "allDay": false,
+            "start": 1797339600000,
+            "end": 1797341400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/day",
+            "at": 1797343200000,
+            "title": "Holiday",
+            "allDay": true,
+            "start": "2026-12-15",
+            "end": "2026-12-16",
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/offsite",
+            "at": 1797343200000,
+            "title": "Offsite",
+            "allDay": true,
+            "start": "2026-12-16",
+            "end": "2026-12-17",
+            "calendar": "meet",
+            "location": " Hall 2 "
+          },
+          {
+            "id": "event:home/call",
+            "at": 1797344400000,
+            "title": "Standup",
+            "allDay": false,
+            "start": 1797345000000,
+            "end": 1797345900000,
+            "calendar": "home",
+            "location": "https://meet.google.com/abc-defg-hij"
+          },
+          {
+            "id": "event:meet/weekly/2026-12-15T15:00:00.000Z",
+            "at": 1797346500000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1797346800000,
+            "end": 1797350400000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/lunch",
+            "at": 1797353400000,
+            "title": "Lunch",
+            "allDay": false,
+            "start": 1797354000000,
+            "end": 1797357600000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:work/lunch",
+            "at": 1797354000000,
+            "title": "Lunch",
+            "allDay": false,
+            "start": 1797354000000,
+            "end": 1797357600000,
+            "calendar": "work",
+            "location": null
+          },
+          {
+            "id": "event:home/utc",
+            "at": 1797357000000,
+            "title": "In UTC",
+            "allDay": false,
+            "start": 1797357600000,
+            "end": 1797359400000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/free",
+            "at": 1797360600000,
+            "title": "Focus",
+            "allDay": false,
+            "start": 1797361200000,
+            "end": 1797364800000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/two",
+            "at": 1797361200000,
+            "title": "Two alarms",
+            "allDay": false,
+            "start": 1797364800000,
+            "end": 1797368400000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/two",
+            "at": 1797363900000,
+            "title": "Two alarms",
+            "allDay": false,
+            "start": 1797364800000,
+            "end": 1797368400000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/b1",
+            "at": 1797367800000,
+            "title": "banana",
+            "allDay": false,
+            "start": 1797368400000,
+            "end": 1797372000000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b2",
+            "at": 1797367800000,
+            "title": "Apple",
+            "allDay": false,
+            "start": 1797368400000,
+            "end": 1797372000000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b3",
+            "at": 1797367800000,
+            "title": "apple",
+            "allDay": false,
+            "start": 1797368400000,
+            "end": 1797372000000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/b4",
+            "at": 1797367800000,
+            "title": "",
+            "allDay": false,
+            "start": 1797368400000,
+            "end": 1797372000000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/late",
+            "at": 1797393000000,
+            "title": "Late show",
+            "allDay": false,
+            "start": 1797393600000,
+            "end": 1797400800000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/after",
+            "at": 1797396600000,
+            "title": "Starts tomorrow",
+            "allDay": false,
+            "start": 1797397200000,
+            "end": 1797400800000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-17T12:00:00.000Z",
+            "at": 1797508200000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797508800000,
+            "end": 1797509700000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-18T12:00:00.000Z",
+            "at": 1797594600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797595200000,
+            "end": 1797596100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-19T12:00:00.000Z",
+            "at": 1797681000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797681600000,
+            "end": 1797682500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-20T12:00:00.000Z",
+            "at": 1797767400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797768000000,
+            "end": 1797768900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-21T12:00:00.000Z",
+            "at": 1797853800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797854400000,
+            "end": 1797855300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-22T12:00:00.000Z",
+            "at": 1797940200000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1797940800000,
+            "end": 1797941700000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2026-12-22T15:00:00.000Z",
+            "at": 1797951300000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1797951600000,
+            "end": 1797955200000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-23T12:00:00.000Z",
+            "at": 1798026600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798027200000,
+            "end": 1798028100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-24T12:00:00.000Z",
+            "at": 1798113000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798113600000,
+            "end": 1798114500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-25T12:00:00.000Z",
+            "at": 1798199400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798200000000,
+            "end": 1798200900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-26T12:00:00.000Z",
+            "at": 1798285800000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798286400000,
+            "end": 1798287300000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-27T12:00:00.000Z",
+            "at": 1798372200000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798372800000,
+            "end": 1798373700000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-28T12:00:00.000Z",
+            "at": 1798458600000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798459200000,
+            "end": 1798460100000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-29T12:00:00.000Z",
+            "at": 1798545000000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798545600000,
+            "end": 1798546500000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2026-12-29T15:00:00.000Z",
+            "at": 1798556100000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1798556400000,
+            "end": 1798560000000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:home/daily/2026-12-30T12:00:00.000Z",
+            "at": 1798631400000,
+            "title": "Daily",
+            "allDay": false,
+            "start": 1798632000000,
+            "end": 1798632900000,
+            "calendar": "home",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-05T15:00:00.000Z",
+            "at": 1799160900000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1799161200000,
+            "end": 1799164800000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-12T15:00:00.000Z",
+            "at": 1799765700000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1799766000000,
+            "end": 1799769600000,
+            "calendar": "meet",
+            "location": null
+          },
+          {
+            "id": "event:meet/weekly/2027-01-19T15:00:00.000Z",
+            "at": 1800370500000,
+            "title": "Weekly",
+            "allDay": false,
+            "start": 1800370800000,
+            "end": 1800374400000,
+            "calendar": "meet",
+            "location": null
           }
         ]
       },
@@ -3688,6 +5274,38 @@
               "end": 1260
             }
           }
+        ],
+        "reminders": [
+          {
+            "id": "event:spring/early",
+            "at": 1774738800000,
+            "title": "Early",
+            "allDay": false,
+            "start": 1774742400000,
+            "end": 1774749600000,
+            "calendar": "spring",
+            "location": null
+          },
+          {
+            "id": "event:spring/sunday",
+            "at": 1774767600000,
+            "title": "Sunday",
+            "allDay": true,
+            "start": "2026-03-29",
+            "end": "2026-03-30",
+            "calendar": "spring",
+            "location": null
+          },
+          {
+            "id": "event:spring/evening",
+            "at": 1774803600000,
+            "title": "Evening",
+            "allDay": false,
+            "start": 1774807200000,
+            "end": 1774810800000,
+            "calendar": "spring",
+            "location": null
+          }
         ]
       },
       "upcoming": [
@@ -3832,6 +5450,38 @@
               "start": 1200,
               "end": 1260
             }
+          }
+        ],
+        "reminders": [
+          {
+            "id": "event:spring/early",
+            "at": 1774756800000,
+            "title": "Early",
+            "allDay": false,
+            "start": 1774760400000,
+            "end": 1774771200000,
+            "calendar": "spring",
+            "location": null
+          },
+          {
+            "id": "event:spring/sunday",
+            "at": 1774789200000,
+            "title": "Sunday",
+            "allDay": true,
+            "start": "2026-03-29",
+            "end": "2026-03-30",
+            "calendar": "spring",
+            "location": null
+          },
+          {
+            "id": "event:spring/evening",
+            "at": 1774825200000,
+            "title": "Evening",
+            "allDay": false,
+            "start": 1774828800000,
+            "end": 1774832400000,
+            "calendar": "spring",
+            "location": null
           }
         ]
       },

@@ -82,7 +82,7 @@ object Notices {
         else -> a.list
     }
 
-    private fun open(c: Context, code: Int): PendingIntent = PendingIntent.getActivity(
+    internal fun open(c: Context, code: Int): PendingIntent = PendingIntent.getActivity(
         c,
         code,
         Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -92,6 +92,7 @@ object Notices {
     // @feature:reminders.notifications @feature:reminders.snooze @feature:habits.reminders @feature:reminders.streak
     private fun show(c: Context, a: Alarm) {
         a.nudge?.let { return showNudge(c, a, it) }
+        a.event?.let { return EventNotices.show(c, a, it) }
         val title = a.title.ifEmpty { c.getString(R.string.notif_untitled) }
         val id = notificationId(a.id)
         val b = Notification.Builder(c, if (a.habit) Alarms.ROUTINES_CHANNEL else Alarms.CHANNEL)
@@ -191,7 +192,7 @@ object Notices {
     }
 
     /** On the lock screen: only that there's a reminder, no title. */
-    private fun lockScreen(c: Context, b: Notification.Builder, text: Int) {
+    internal fun lockScreen(c: Context, b: Notification.Builder, text: Int) {
         b.setVisibility(Notification.VISIBILITY_PRIVATE)
         b.setPublicVersion(
             Notification.Builder(c, Alarms.CHANNEL)
@@ -201,7 +202,7 @@ object Notices {
         )
     }
 
-    private fun notify(c: Context, tag: String, id: Int, n: Notification) {
+    internal fun notify(c: Context, tag: String, id: Int, n: Notification) {
         try {
             c.getSystemService(NotificationManager::class.java).notify(tag, id, n)
         } catch (e: SecurityException) {

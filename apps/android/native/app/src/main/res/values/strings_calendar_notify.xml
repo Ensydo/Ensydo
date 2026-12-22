@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Notifications for calendar events (the web's calendars_notify_* and notif_* messages, CalendarSettingsDetail.svelte, reminder-text.ts eventLine). -->
+    <string name="calendars_notify">Notifications</string>
+    <string name="calendars_notify_off">Off</string>
+    <string name="calendars_notify_alarms">As the calendar sets them</string>
+    <string name="calendars_notify_start">At the start</string>
+    <string name="calendars_notify_all_day">All-day events</string>
+    <string name="calendars_notify_all_day_at">At %1$s that day</string>
+    <string name="notif_event_all_day">All day %1$s</string>
+</resources>

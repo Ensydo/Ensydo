@@ -14,6 +14,12 @@
 //! morning's nudge over the same days, with what's overdue then as the records are now, which
 //! the shell words (`nudge-text.ts`) and shows. The nudge needs every task, so it's worked out
 //! only when the alarms are, and those again only when a dated task changes ([`concerns`]).
+//!
+//! External calendars' event reminders ride along too (Rv6Ratd8, `calendars.svelte.ts`
+//! `storeReminders`, the kernel's `event_reminders`): worked out from the occurrences the core
+//! keeps of each shown calendar that notifies, over the same days, so they fire with the app
+//! closed. A calendar's fetch, or a change to its record (its setting, hidden, removed), works
+//! the alarms out again, and those of a calendar that no longer notifies are gone.
 
 use std::collections::BTreeSet;
 
@@ -29,6 +35,7 @@ use serde_json::Value;
 use super::Cx;
 use super::arrange::plain_title;
 use super::reminders::{Subject, subject};
+use super::row::{DateFact, fact_on};
 
 /// How far back reminders still show: the Capacitor app's `LOOK_BACK_MS` (`Reminders.kt`).
 pub const LOOK_BACK_MS: f64 = 12.0 * 3_600_000.0;
@@ -87,6 +94,62 @@ pub struct NudgeRoutine {
     pub days: i64,
 }
 
+/// An external calendar's event reminder (Rv6Ratd8, `event-reminders.ts` `EventReminder`, the
+/// web's `native/snapshot.ts`): no Done or Snooze, a tap opens the app. Never in a log: it
+/// carries the event's title.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventAlarm {
+    /// `event:<calendar id>/<occurrence key>` (`EVENT_ITEM_PREFIX`).
+    pub id: String,
+    /// When it fires (ms), in the zone the core was given.
+    pub at: i64,
+    /// Its wall-clock time (`YYYY-MM-DDTHH:mm`) for an all-day event's (9:00 wherever the phone
+    /// is, like a dated task's); `None` for a timed one's, which is at an instant.
+    pub local: Option<String>,
+    /// Which occurrence: the day it starts (`YYYY-MM-DD`, local).
+    pub occ: String,
+    /// SUMMARY, as the feed has it ('' if none: the shell says "Untitled").
+    pub title: String,
+    /// The calendar's name (the notification's header).
+    pub calendar: String,
+    /// Where; `None` when blank.
+    pub location: Option<String>,
+    /// An all-day event.
+    pub all_day: bool,
+    /// When it starts, seen from the reminder's day (`eventLine`): its day, and its time when
+    /// it's timed.
+    pub start: DateFact,
+}
+
+/// The kernel's `EventReminder` (JSON) as an [`EventAlarm`]; `None` when it isn't one.
+fn event_alarm(r: &serde_json::Map<String, Value>, cx: &Cx) -> Option<EventAlarm> {
+    let at = r.get("at")?.as_f64()?;
+    let all_day = r.get("allDay").and_then(Value::as_bool).unwrap_or(false);
+    let today = cx.tz.local_date(at);
+    let (date, time) = if all_day {
+        (r.get("start")?.as_str()?.to_owned(), None)
+    } else {
+        let start = r.get("start")?.as_f64()?;
+        (cx.tz.local_date(start), Some(cx.tz.local_time(start)))
+    };
+    let text = |k: &str| r.get(k).and_then(Value::as_str).unwrap_or_default();
+    #[expect(clippy::cast_possible_truncation, reason = "ms of a date, whole")]
+    Some(EventAlarm {
+        id: text("id").to_owned(),
+        at: at as i64,
+        local: all_day.then(|| format!("{today}T{}", cx.tz.local_time(at))),
+        start: fact_on(&date, time, &today)?,
+        occ: date,
+        title: text("title").to_owned(),
+        calendar: text("calendar").to_owned(),
+        location: Some(text("location").trim())
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned),
+        all_day,
+    })
+}
+
 /// The reminders this device fires, earliest first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,13 +160,19 @@ pub struct Alarms {
     /// overdue.
     #[serde(default)]
     pub nudges: Vec<Nudge>,
+    /// The shown calendars' event reminders over the same days, earliest first; none for a
+    /// calendar that's hidden, removed or set to off.
+    #[serde(default)]
+    pub events: Vec<EventAlarm>,
     /// The first one still to come (a reminder or a nudge): a tick then works the list out
     /// again from that moment.
     pub next_change_at: Option<f64>,
 }
 
 /// The alarms at `cx.now`, from the records that have a part in reminders (any others are
-/// passed over), and the nudges from `all` the records, but for lists in `watched`.
+/// passed over), the nudges from `all` the records, but for lists in `watched`, and the
+/// calendars' event reminders `events` gives over the alarms' days (the kernel's
+/// `eventReminders`, from [`LOOK_BACK_MS`] back to [`REMINDER_HORIZON_DAYS`] ahead).
 #[must_use]
 pub fn build(
     records: &[HabitRecord<'_>],
@@ -111,6 +180,7 @@ pub fn build(
     watched: &BTreeSet<String>,
     view: &ViewData,
     cx: &Cx,
+    events: &dyn Fn(f64, f64) -> Vec<serde_json::Map<String, Value>>,
 ) -> Alarms {
     let now = cx.now;
     #[expect(clippy::cast_precision_loss, reason = "a few days")]
@@ -135,6 +205,11 @@ pub fn build(
     };
     let reminders: Vec<Alarm> = timeline.iter().map(alarm).collect();
     let nudges = nudges_of(all, watched, cx);
+    // The same days as the reminders': from 12 h back to the horizon ahead.
+    let events: Vec<EventAlarm> = events(now - LOOK_BACK_MS, (LOOK_BACK_MS + ahead) / DAY_MS)
+        .iter()
+        .filter_map(|r| event_alarm(r, cx))
+        .collect();
     #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
     let next_change_at = reminders
         .iter()
@@ -142,10 +217,12 @@ pub fn build(
         .find(|&at| at > now)
         .into_iter()
         .chain(nudges.iter().map(|n| n.at as f64).find(|&at| at > now))
+        .chain(events.iter().map(|e| e.at as f64).find(|&at| at > now))
         .min_by(f64::total_cmp);
     Alarms {
         reminders,
         nudges,
+        events,
         next_change_at,
     }
 }
