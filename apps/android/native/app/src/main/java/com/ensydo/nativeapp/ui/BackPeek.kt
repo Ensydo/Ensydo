@@ -32,7 +32,7 @@ private val BackCurve = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)
 /**
  * A layer's predictive back: while the finger is on the back gesture the layer shrinks to 90 % and
  * moves away from the edge swiped ([peekBack]); let go, it closes from there ([PeekBack]'s
- * `onBack`), taken back, it returns. With reduced motion it only closes.
+ * `onBack`), taken back, it returns. With [DevSwitches.PredictiveBack] off or reduced motion it only closes.
  */
 @Stable
 class BackPeek(private val scope: CoroutineScope) {
@@ -112,13 +112,16 @@ fun rememberBackPeek(): BackPeek {
 fun PeekBack(peek: BackPeek, enabled: Boolean = true, onBack: () -> Unit) =
     FollowBack(enabled, { peek.follow(it) }, { peek.settle() }, onBack)
 
-/** The back gesture for what draws it itself: [follow] at each step (never with reduced motion), then [cancel] or [onBack]. */
+/**
+ * The back gesture for what draws it itself: [follow] at each step, then [cancel] or [onBack]. Without
+ * [DevSwitches.PredictiveBack] (off until the owner picks) or with reduced motion nothing follows.
+ */
 @Composable
 fun FollowBack(enabled: Boolean, follow: (BackEventCompat) -> Unit, cancel: () -> Unit, onBack: () -> Unit) {
-    val reduced = LocalMotion.current.reduced
+    val follows = devOn(DevSwitches.PredictiveBack) && !LocalMotion.current.reduced
     PredictiveBackHandler(enabled) { events ->
         try {
-            events.collect { if (!reduced) follow(it) }
+            events.collect { if (follows) follow(it) }
         } catch (e: CancellationException) {
             cancel()
             throw e
