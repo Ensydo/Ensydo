@@ -1,6 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -9,6 +13,8 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
+import com.ensydo.nativeapp.core.Session
+import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -66,6 +72,41 @@ class SyncNoticesComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("first-sync-spinner").assertIsDisplayed()
         rule.onNodeWithTag("first-sync-count").assertIsDisplayed()
         assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("first-sync-retry")).fetchSemanticsNodes().size)
+    }
+
+    /** A task page with one row, under the first sync [of] gives for it. */
+    private fun inbox(state: UiState) = rule.setContent {
+        EnsydoTheme {
+            CompositionLocalProvider(LocalMotion provides Motion(reduced = true), LocalFirstSync provides FirstSyncView.of(Route.Inbox, state)) {
+                Page(PageHead("Inbox", LucidePaths.List, LocalColors.current.foreground), Chrome(), LazyListState()) {
+                    item { Text("Water the plants", Modifier.testTag("row")) }
+                }
+            }
+        }
+    }
+
+    // A profile on this device only never syncs, so nothing is pulled ever: its page shows its rows,
+    // never a first sync (the web's `!local`), even if a first sync were told.
+    // @feature:sync.first-sync
+    @Test
+    fun aDeviceOnlyProfilesTaskPageShowsItsRows() {
+        val local = UiState(phase = Phase.Ready, session = Session.local(), firstSyncPulled = 0, syncStatus = "idle")
+        assertNull(FirstSyncView.of(Route.Inbox, local))
+        inbox(local)
+        rule.onNodeWithTag("row").assertIsDisplayed()
+        rule.onNodeWithTag("first-sync").assertDoesNotExist()
+    }
+
+    // An account on a new device that's offline at its first start: the first sync stands in for the
+    // page with Try again (no spinner that can't end), as the web's (e2e/first-sync.spec.ts).
+    // @feature:sync.first-sync
+    @Test
+    fun anAccountOfflineAtItsFirstStartSaysSoWithTryAgain() {
+        val offline = UiState(phase = Phase.Ready, session = Session("https://example.org", "a@b.c", "u1", "t"), firstSyncPulled = 0, syncStatus = "error", syncError = "offline")
+        inbox(offline)
+        rule.onNodeWithTag("first-sync-retry").assertIsDisplayed()
+        rule.onNodeWithTag("first-sync-spinner").assertDoesNotExist()
+        rule.onNodeWithTag("row").assertDoesNotExist()
     }
 
     // @feature:sync.limits
