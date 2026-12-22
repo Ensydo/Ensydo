@@ -1,7 +1,7 @@
 package com.ensydo.nativeapp.ui.dates
 
 import com.ensydo.nativeapp.ui.LocalMotion
-import com.ensydo.nativeapp.ui.Switch
+import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Plus
@@ -240,10 +240,11 @@ private fun Options(r: RepeatFacts, start: String?, send: (RepeatChange) -> Unit
         // @feature:tasks.repeat-after-completion
         Column(Modifier.background(c.fillQuiet)) {
             SwitchRow(
-                label = stringResource(R.string.repeat_count_from_done),
-                hint = stringResource(R.string.repeat_count_from_done_hint),
-                checked = r.fromDone,
+                title = stringResource(R.string.repeat_count_from_done),
+                desc = stringResource(R.string.repeat_count_from_done_hint),
+                on = r.fromDone,
                 tag = "repeat-mode",
+                inset = 12.dp,
             ) { send(RepeatChange.FromDone(it)) }
         }
         // @feature:tasks.repeat-end-pause
@@ -288,34 +289,13 @@ private fun Options(r: RepeatFacts, start: String?, send: (RepeatChange) -> Unit
             }
         }
         Column(Modifier.background(c.fillQuiet)) {
-            SwitchRow(stringResource(R.string.repeat_pause), null, r.paused, "repeat-paused") { send(RepeatChange.Paused(it)) }
+            SwitchRow(stringResource(R.string.repeat_pause), r.paused, "repeat-paused", inset = 12.dp) { send(RepeatChange.Paused(it)) }
             if (r.paused) {
                 Txt(
                     stringResource(R.string.repeat_paused_hint), Type.meta, c.mutedForeground,
                     Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp), maxLines = 4,
                 )
             }
-        }
-    }
-}
-
-/** A row with a label (and a hint under it) and the stock M3 switch at its end. */
-@Composable
-private fun SwitchRow(label: String, hint: String?, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    val c = LocalColors.current
-    PressBox(
-        onClick = { onChange(!checked) },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        shape = RoundedCornerShape(0.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Txt(label, Type.row, c.foreground, maxLines = 2)
-                if (hint != null) Txt(hint, Type.meta, c.mutedForeground, maxLines = 2)
-            }
-            Spacer(Modifier.width(12.dp))
-            Switch(checked = checked, onCheckedChange = onChange, modifier = Modifier.semantics { contentDescription = label }.testTag(tag))
         }
     }
 }

@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -79,7 +77,7 @@ import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
-import com.ensydo.nativeapp.ui.Switch
+import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -417,8 +415,8 @@ fun CalendarBody(
         Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             choice.panel?.let { panel -> ColorSwatches(panel) { choice.pick(it) } }
         }
-        SwitchRow(stringResource(R.string.calendars_show), !cal.hidden, true, "calendar-show") { onChange(CalendarChange.Show(it)) }
-        SwitchRow(stringResource(R.string.calendars_in_today), cal.inToday, !cal.hidden, "calendar-in-today") { onChange(CalendarChange.InToday(it)) }
+        SwitchRow(stringResource(R.string.calendars_show), !cal.hidden, "calendar-show") { onChange(CalendarChange.Show(it)) }
+        SwitchRow(stringResource(R.string.calendars_in_today), cal.inToday, "calendar-in-today", enabled = !cal.hidden) { onChange(CalendarChange.InToday(it)) }
         // @feature:calendars.notifications
         if (notifyChoices.isNotEmpty()) {
             NotifyRow(cal.notify, notifyChoices) { onChange(CalendarChange.Notify(it)) }
@@ -428,7 +426,7 @@ fun CalendarBody(
                 } else {
                     stringResource(R.string.calendars_notify_all_day_at, timeLabel(allDayAt))
                 }
-                SwitchRow(stringResource(R.string.calendars_notify_all_day), cal.notifyAllDay, true, "calendar-notify-all-day", desc) {
+                SwitchRow(stringResource(R.string.calendars_notify_all_day), cal.notifyAllDay, "calendar-notify-all-day", desc) {
                     onChange(CalendarChange.NotifyAllDay(it))
                 }
             }
@@ -449,7 +447,7 @@ fun CalendarBody(
                     .heightIn(min = 48.dp)
                     .tap { linking = true }
                     .testTag("calendar-link")
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -475,26 +473,6 @@ fun CalendarBody(
     }
 }
 
-/** A setting that's on or off: its name (and [desc] under it) and a stock switch; the row's tap flips it too. */
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, enabled: Boolean, tag: String, desc: String? = null, onChange: (Boolean) -> Unit) {
-    val c = LocalColors.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .tap(enabled = enabled) { onChange(!checked) }
-            .padding(horizontal = 20.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Txt(label, Type.row, if (enabled) c.foreground else c.mutedForeground)
-            desc?.let { Txt(it, Type.meta, c.mutedForeground, Modifier.testTag("$tag-desc"), maxLines = 2) }
-        }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled, modifier = Modifier.semantics { contentDescription = label }.testTag(tag))
-    }
-}
-
 /**
  * When a calendar's events notify (the web's `calendar-notify` select): its name, what's picked
  * and a chevron; a tap opens the choices in a stock M3 menu, the picked one checked. `calendar-notify`
@@ -513,7 +491,7 @@ private fun NotifyRow(notify: String, choices: List<NotifyChoice>, onPick: (Stri
                 .heightIn(min = 48.dp)
                 .tap(role = Role.DropdownList) { open = true }
                 .testTag("calendar-notify")
-                .padding(horizontal = 20.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
