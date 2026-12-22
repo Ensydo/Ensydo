@@ -36,6 +36,9 @@ pub enum Strategy {
     Text,
     /// The larger number.
     Max,
+    /// A list of values without order or repeats: what each side added and took out since the
+    /// synced base (`merge_set`).
+    Set,
 }
 
 /// Why a merge failed.
@@ -52,7 +55,7 @@ pub enum MergeError {
     Malformed(&'static str),
 }
 
-use Strategy::{Entries as E, Lww as L, Max as M, Text as T};
+use Strategy::{Entries as E, Lww as L, Max as M, Set as S, Text as T};
 
 /// `MERGE_STRATEGIES`: the merge strategy of each field, per record type. A field not listed
 /// merges last-write-wins.
@@ -137,9 +140,9 @@ pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
             ("tipsSeen", L),
             ("showcases", L),
             ("started", L),
-            ("calendarHidden", L),
+            ("calendarHidden", S),
             ("planHours", L),
-            ("habitsHidden", L),
+            ("habitsHidden", S),
             ("lightBackground", L),
             ("darkBackground", L),
         ],
@@ -602,10 +605,10 @@ struct Timed<'v> {
     time: String,
 }
 
-/// A merged value: borrowed from a side, or a merged text.
+/// A merged value: borrowed from a side, or made of both, with its time.
 enum Won<'v> {
     Side(Timed<'v>),
-    Text(String, String),
+    Both(Value, String),
 }
 
 /// `lww`: last write wins, equal times by canonical JSON.
@@ -628,6 +631,30 @@ fn max<'v>(a: &Timed<'v>, b: &Timed<'v>) -> Timed<'v> {
     lww(a, b)
 }
 
+/// The side that changed where only one did (the other is the synced base), unless the base is
+/// newer: an old version the server brings back undoes nothing.
+fn only_changed<'v>(
+    a: &Timed<'v>,
+    b: &Timed<'v>,
+    is_base: impl Fn(Option<&Value>) -> bool,
+) -> Option<Timed<'v>> {
+    let (base, other) = if is_base(a.value) {
+        (a, b)
+    } else if is_base(b.value) {
+        (b, a)
+    } else {
+        return None;
+    };
+    Some(
+        if gt(&base.time, &other.time) {
+            base
+        } else {
+            other
+        }
+        .clone(),
+    )
+}
+
 /// `text`: a three-way merge against the synced base.
 fn text<'v>(a: &Timed<'v>, b: &Timed<'v>, base: Option<&Value>) -> Won<'v> {
     let Some(Value::String(base)) = base else {
@@ -637,19 +664,8 @@ fn text<'v>(a: &Timed<'v>, b: &Timed<'v>, base: Option<&Value>) -> Won<'v> {
         return Won::Side(lww(a, b));
     }
     let is_base = |v: Option<&Value>| v.and_then(Value::as_str) == Some(base.as_str());
-    if is_base(a.value) {
-        return Won::Side(if !gt(&a.time, &b.time) {
-            b.clone()
-        } else {
-            a.clone()
-        });
-    }
-    if is_base(b.value) {
-        return Won::Side(if !gt(&b.time, &a.time) {
-            a.clone()
-        } else {
-            b.clone()
-        });
+    if let Some(side) = only_changed(a, b, is_base) {
+        return Won::Side(side);
     }
     let (Some(Value::String(_)), Some(Value::String(_))) = (a.value, b.value) else {
         return Won::Side(lww(a, b));
@@ -662,7 +678,42 @@ fn text<'v>(a: &Timed<'v>, b: &Timed<'v>, base: Option<&Value>) -> Won<'v> {
     else {
         return Won::Side(newer);
     };
-    Won::Text(merge_text(first, base, second), newer.time)
+    Won::Both(Value::String(merge_text(first, base, second)), newer.time)
+}
+
+/// `set`: a three-way merge against the synced base; anything but lists as last-write-wins.
+fn set<'v>(a: &Timed<'v>, b: &Timed<'v>, base: Option<&Value>) -> Won<'v> {
+    let (older, newer) = if lww_picks_a(a, b) { (b, a) } else { (a, b) };
+    let (Some(Value::Array(base)), Some(Value::Array(was)), Some(Value::Array(now))) =
+        (base, older.value, newer.value)
+    else {
+        return Won::Side(newer.clone());
+    };
+    if was == now {
+        return Won::Side(newer.clone());
+    }
+    let is_base = |v: Option<&Value>| v.and_then(Value::as_array) == Some(base);
+    if let Some(side) = only_changed(a, b, is_base) {
+        return Won::Side(side);
+    }
+    Won::Both(Value::Array(merge_set(was, base, now)), newer.time.clone())
+}
+
+/// Two versions of a list of values that both changed from `base`: the newer's order, without
+/// what the older took out, then what the older added.
+#[must_use]
+pub fn merge_set(older: &[Value], base: &[Value], newer: &[Value]) -> Vec<Value> {
+    let mut out: Vec<Value> = Vec::new();
+    let kept = newer
+        .iter()
+        .filter(|v| older.contains(v) || !base.contains(v));
+    let added = older.iter().filter(|v| !base.contains(v));
+    for v in kept.chain(added) {
+        if !out.contains(v) {
+            out.push(v.clone());
+        }
+    }
+    out
 }
 
 /// Whether `lww(a, b)` returns `a`.
@@ -742,11 +793,12 @@ fn merge_stamped(
             value: y,
             time: time_of(b, name),
         };
-        // A text field missing from the synced base had its default, ''.
+        // A text missing from the synced base had its default, ''. A set missing from it is
+        // unknown (a base kept by a version from before sets, `merge_base`): no base.
         let empty_text = Value::String(String::new());
-        let was = base.map(|base| match base.get(name) {
-            None | Some(Value::Null) => &empty_text,
-            Some(v) => v,
+        let was = base.and_then(|base| match base.get(name) {
+            None | Some(Value::Null) => (strategy != Strategy::Set).then_some(&empty_text),
+            Some(v) => Some(v),
         });
         let won = if x.is_none() {
             Won::Side(ty)
@@ -755,13 +807,14 @@ fn merge_stamped(
         } else {
             match strategy {
                 Strategy::Text => text(&tx, &ty, was),
+                Strategy::Set => set(&tx, &ty, was),
                 Strategy::Max => Won::Side(max(&tx, &ty)),
                 _ => Won::Side(lww(&tx, &ty)),
             }
         };
         let (value, time) = match won {
             Won::Side(Timed { value, time }) => (value.cloned(), time),
-            Won::Text(text, time) => (Some(Value::String(text)), time),
+            Won::Both(value, time) => (Some(value), time),
         };
         if let Some(value) = value {
             fields.insert(name.clone(), value);
@@ -831,7 +884,7 @@ fn truthy(v: &Value) -> bool {
 }
 
 /// `mergePayloads`: two versions of a record, field by field. Commutative, associative and
-/// idempotent; `base` is the version both started from (for `text` fields).
+/// idempotent; `base` is the version both started from (for `text` and `set` fields).
 ///
 /// # Errors
 /// Different record types, an unknown one, or a malformed `entries` field.
@@ -1040,8 +1093,9 @@ pub fn set_entry(
     set_stamped(e, changes, next, NONE)
 }
 
-/// `mergeBase`: what a record keeps of its last synced version (its `text` fields, `t` the
-/// newest time in it).
+/// `mergeBase`: what a record keeps of its last synced version (its `text` and `set` fields, `t` the
+/// newest time in it). A `set` field it doesn't have is kept as empty, so that one missing from a
+/// base says the base is from before sets.
 ///
 /// # Errors
 /// An unknown record type or a malformed `entries` field.
@@ -1050,11 +1104,17 @@ pub fn merge_base(p: &Obj) -> Result<Obj, MergeError> {
         return Ok(p.clone());
     }
     let strategies = strategies_of(type_of(p))?;
-    let fields: Obj = fields_of(p)?
+    let mut fields: Obj = fields_of(p)?
         .iter()
-        .filter(|(k, _)| strategy(strategies, k) == Strategy::Text)
+        .filter(|(k, _)| matches!(strategy(strategies, k), Strategy::Text | Strategy::Set))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
+    for (name, _) in strategies.iter().filter(|(_, s)| *s == Strategy::Set) {
+        let set = fields.entry(*name).or_insert(Value::Null);
+        if set.is_null() {
+            *set = Value::Array(Vec::new());
+        }
+    }
     let mut out = p.clone();
     out.shift_remove("ts");
     out.insert("t".to_owned(), Value::String(max_t(p)?));

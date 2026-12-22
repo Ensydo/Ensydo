@@ -815,7 +815,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let merging = cur_payload.filter(|cp| kind(payload) != "key" && kind(cp) == kind(payload));
         let (merged, dirty, fresh) = match merging {
             Some(cp) => {
-                let base = cur.and_then(|c| c.synced.as_ref());
+                // Settings with nothing to push are their own base: the stored one may be from before
+                // sets had one, and without it a hide made elsewhere meanwhile would be lost.
+                let own = match cur {
+                    Some(c) if !c.dirty && kind(cp) == "settings" => Some(merge_base(cp)?),
+                    _ => None,
+                };
+                let base = own.as_ref().or(cur.and_then(|c| c.synced.as_ref()));
                 let merged =
                     keep_moved_on(merge_payloads(cp, payload, base)?, cp, payload, || {
                         self.edit_clock()

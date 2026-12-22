@@ -67,7 +67,9 @@ const valueFor = (strategy: string): fc.Arbitrary<unknown> =>
       ? fc.integer({ min: 0, max: 5 })
       : strategy === 'entries'
         ? entries
-        : plain;
+        : strategy === 'set'
+          ? fc.uniqueArray(fc.constantFrom('x', 'y', 'z'))
+          : plain;
 
 /** Fields whose values are of one kind, which a rule relies on */
 const KINDS: Record<string, Record<string, fc.Arbitrary<unknown>>> = {
