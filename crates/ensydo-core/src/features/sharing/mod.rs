@@ -72,12 +72,13 @@ use ensydo_kernel::account::{
 };
 use ensydo_kernel::nesting::{
     NestedList, NestingState, RemoveError, Sharer as _, complete_pending_invites,
-    confirm_key_versions, ensure_owners, invite_to_list, leave_list, make_owner, nested_lists_of,
-    note_invited, reencrypt_lists, rekey_lists, remove_from_list, resend_invites, set_role,
-    take_new_keys,
+    confirm_key_versions, ensure_owners, invite_to_list, invited_done, leave_list, make_owner,
+    nested_lists_of, note_invited, reencrypt_lists, rekey_lists, remove_from_list, resend_invites,
+    set_role, take_new_keys,
 };
 use ensydo_kernel::sharing::{KeyStatus, SharingError, check_key, list_contacts, trust_contact};
 use ensydo_kernel::sync::gate::Lock;
+use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::sync::transport::{Method, encode_uri_component as enc};
 use ensydo_kernel::view::{Record, ViewOptions, project};
 use ensydo_types::protocol::SpaceRole;
@@ -425,6 +426,11 @@ pub struct Member {
     pub groups: Vec<String>,
     /// Who sent the invitation.
     pub invited_by: Option<String>,
+    /// Their keys against what this user's devices remember (`checkKey`, as the web's `person()`
+    /// asks it for each row): set by [`Event::Members`] for everyone with a key (the user's own
+    /// row is `known`), none where nobody asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_status: Option<KeyState>,
 }
 
 /// An invitation by email that waits for an account.
@@ -761,7 +767,7 @@ impl Flows {
     ) -> Outcome {
         let call = event.call();
         let s = self.sharer(engine, bridge);
-        let result = run(&s, &self.registered, &self.gate, event)
+        let result = run(&s, &self.registered, &self.gate, &self.kept, event)
             .await
             .unwrap_or_else(Outcome::Failed);
         self.after(&s, bridge, &call, &result);
@@ -889,6 +895,7 @@ async fn run(
     s: &CoreSharer,
     registered: &Cell<bool>,
     gate: &Lock,
+    kept: &RefCell<BTreeMap<String, Outcome>>,
     event: Event,
 ) -> Result<Outcome, Failure> {
     match event {
@@ -911,14 +918,46 @@ async fn run(
             locale,
         } => invite_by_email(s, &list, &email, now, locale).await,
         Event::WithdrawInvite { list, pending, .. } => {
+            // The address, when this user sent it (the web's `p.invitedBy === me`): from the
+            // people the members screen shows, which the withdrawal was tapped on; asked again
+            // when a flow since dropped them.
+            let cached = kept.borrow().get(&list).cloned();
+            let people = match cached {
+                Some(people) => people,
+                None => members(&s.api, &list).await?,
+            };
+            let noted = match &people {
+                Outcome::Members { pending: all, .. } => all
+                    .iter()
+                    .find(|p| p.id == pending && p.invited_by.as_deref() == Some(s.me.as_str()))
+                    .map(|p| p.email.clone()),
+                _ => None,
+            };
             let path = format!("/spaces/{}/pending/{}", enc(&list), enc(&pending));
             let (status, json) = s.api.fetch(Method::Delete, &path, None).await?;
-            match status {
-                200..300 | 404 => Ok(Outcome::Withdrawn),
-                _ => Err(Failure::of(status, &json)),
+            if !matches!(status, 200..300 | 404) {
+                return Err(Failure::of(status, &json));
             }
+            // Not sent later, even if the server kept it (cyy6scp7): `invitedDone`.
+            if let Some(email) = noted {
+                invited_done(&s.engine, &list, &email)
+                    .await
+                    .map_err(|e| Failure::from_engine(&e))?;
+            }
+            Ok(Outcome::Withdrawn)
         }
-        Event::Members { list, .. } => members(&s.api, &list).await,
+        Event::Members { list, .. } => {
+            let mut people = members(&s.api, &list).await?;
+            if let Outcome::Members {
+                members, invited, ..
+            } = &mut people
+            {
+                for m in members.iter_mut().chain(invited.iter_mut()) {
+                    m.key_status = Some(key_state(s, m).await?);
+                }
+            }
+            Ok(people)
+        }
         Event::Contacts { .. } => contacts(s).await,
         Event::SetRole {
             list, user, role, ..
@@ -950,6 +989,7 @@ async fn run(
         }
         Event::Leave { list, .. } => {
             let lists = lists_of(s).await?;
+            unassign_me(s, &lists, &list).await?;
             leave_list(s, &lists, &list)
                 .await
                 .map_err(|e| sharing_failure(&e))?;
@@ -980,6 +1020,102 @@ async fn run(
             refresh(s, registered, now).await
         }
     }
+}
+
+/// A person's keys against what this user's devices remember, as the web's `person()` asks for
+/// a row: the user's own are known; someone without a key yet is new (not checked); anyone else
+/// `checkKey`, which also takes a first post-quantum key or the key after an identity reset, as
+/// the web's does.
+async fn key_state(s: &CoreSharer, m: &Member) -> Result<KeyState, Failure> {
+    if m.id == s.me {
+        return Ok(KeyState::Known);
+    }
+    if m.public_key.is_empty() {
+        return Ok(KeyState::New);
+    }
+    let user = ensydo_kernel::sharing::UserInfo {
+        id: m.id.clone(),
+        email: m.email.clone(),
+        public_key: m.public_key.clone(),
+        kem_public_key: m.kem_public_key.clone(),
+    };
+    let check = check_key(&s.engine, &user)
+        .await
+        .map_err(|e| sharing_failure(&e.into()))?;
+    Ok(check.status.into())
+}
+
+/// Before leaving a list (`confirmLeave`): this user's tasks in it and the lists inside it are
+/// no longer assigned to them (`updateItems`), synced while they're still a member (or the
+/// server refuses it). A viewer writes nothing there (the web's `watched`, from the stored
+/// spaces).
+async fn unassign_me(s: &CoreSharer, lists: &[NestedList], list: &str) -> Result<(), Failure> {
+    let spaces = s
+        .engine
+        .spaces()
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    if spaces
+        .iter()
+        .any(|sp| sp.id == list && sp.role == SpaceRole::Viewer)
+    {
+        return Ok(());
+    }
+    let mut ids = vec![list.to_owned()];
+    ids.extend(
+        ensydo_kernel::nesting::sublists_deep(lists, list)
+            .into_iter()
+            .map(|l| l.id.clone()),
+    );
+    let mut records = Vec::new();
+    for id in &ids {
+        let got = s
+            .engine
+            .storage
+            .by_space(id)
+            .await
+            .map_err(|e| Failure::from_engine(&e.into()))?;
+        records.extend(got.into_iter().map(|r| Record {
+            id: r.id,
+            space_id: r.space_id,
+            payload: r.payload,
+        }));
+    }
+    let watched = IndexMap::new();
+    let view = project(
+        records,
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: Some(&s.me),
+            watched: &watched,
+        },
+    );
+    let mine: Vec<(String, ensydo_kernel::tasks::Obj)> = view
+        .tasks
+        .iter()
+        .filter(|(_, t)| {
+            t.get("listId")
+                .and_then(Value::as_str)
+                .is_some_and(|l| ids.iter().any(|id| id == l))
+                && t.get("assignee").and_then(Value::as_str) == Some(s.me.as_str())
+        })
+        .map(|(id, _)| {
+            let mut changes = ensydo_kernel::tasks::Obj::new();
+            changes.insert("assignee".into(), Value::Null);
+            (id.clone(), changes)
+        })
+        .collect();
+    if mine.is_empty() {
+        return Ok(());
+    }
+    ensydo_kernel::repo::items::update_items(&s.engine, mine, true)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    s.engine
+        .sync()
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    Ok(())
 }
 
 /// `registerIdentity(api, engine)`.
@@ -1278,6 +1414,7 @@ async fn members(api: &Api, list: &str) -> Result<Outcome, Failure> {
                     direct: person.direct,
                     groups: person.groups,
                     invited_by: person.invited_by,
+                    key_status: None,
                 }
             })
             .collect()
