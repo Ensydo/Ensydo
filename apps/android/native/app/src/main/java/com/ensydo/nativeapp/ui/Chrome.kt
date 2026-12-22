@@ -1,0 +1,78 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
+import com.ensydo.nativeapp.core.BrowseArea
+import com.ensydo.nativeapp.screens.list.ListModel
+import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.ui.lucide.Archive
+import com.ensydo.nativeapp.ui.lucide.Inbox
+
+/** The destinations of the nav bar. Only the Inbox has data so far; the others show [NOT_YET]. */
+enum class Place { Inbox, Today, Upcoming, Routines }
+
+/** A card from the page header: ⋮ ([More]), a list's View options ([View]). */
+enum class HeaderMenu { More, View }
+
+enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account, Arrange }
+
+/**
+ * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
+ * sheet shows, where rows are (for the card's ride), and the one-shot row effects.
+ */
+@Stable
+class Chrome {
+    var barCard by mutableStateOf<BarCard?>(null)
+
+    /** The bar place whose picker shows ([BarCard.Places]). */
+    var slotPicking by mutableStateOf(0)
+    var holdMenu by mutableStateOf(false)
+    var searchLifted by mutableStateOf(false)
+    var sheet by mutableStateOf<SheetKind?>(null)
+    var card by mutableStateOf<CardRequest?>(null)
+
+    /** The task whose row is hidden while its card is out (the card stands in for it). */
+    var cardTaskId by mutableStateOf<String?>(null)
+    var headerMenu by mutableStateOf<HeaderMenu?>(null)
+
+    /** The list page on screen (its ⋮ offers Edit, Archive and Delete), as the core's model has it. */
+    var listShown by mutableStateOf<ListModel?>(null)
+
+    /** The area Edit area's sheet is for (its ⋯ in Browse), as Browse has it. */
+    var areaEditing by mutableStateOf<BrowseArea?>(null)
+    /** A board's column in view, its section (`""`: none): the +'s new task goes at its end (the web's phone board). Null: no such column. */
+    var boardSection: String? = null
+    /** A routine whose details the Routines page opens as it shows (a reminder's row was tapped); it clears it. */
+    var openRoutine by mutableStateOf<String?>(null)
+    /** Opens the routine editor's sheet: a new routine, or one to edit. */
+    var openRoutineEditor: (RoutineEditing) -> Unit = {}
+    /** Opens a new task's card for a day (and an hour) tapped on the calendar. */
+    var newTaskAt: (CalendarSpot) -> Unit = {}
+    var listDragging by mutableStateOf(false)
+
+    /** A list's page is on screen: whether its list has a description (⋮ says Add or Edit); null: none is. */
+    var listDescribed by mutableStateOf<Boolean?>(null)
+
+    /** ⋮'s Add/Edit description was picked: the list's page opens its description and focuses it (a nonce). */
+    var describe by mutableStateOf(0L)
+
+    /** Each row's bounds in the root, written as rows are placed. */
+    val rowBounds = HashMap<String, Rect>()
+
+    /** A row to flash (task id, nonce): the card just closed into it. */
+    var flash by mutableStateOf<Pair<String, Long>?>(null)
+
+    /** A row to check off with its full animation (after its card closed). */
+    var checkOff by mutableStateOf<String?>(null)
+    val picks = PickRegistry()
+    var onPick: (String) -> Unit = {}
+
+    /** A task dragged onto another list through Browse (tasks.move). */
+    val listDrop = ListDrop(picks)
+
+    /** The list page's sections, for Browse slid left; null: no list's sections on screen. */
+    var barSections by mutableStateOf<BarSections?>(null)
+}

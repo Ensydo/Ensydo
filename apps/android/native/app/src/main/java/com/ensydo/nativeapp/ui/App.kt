@@ -1,39 +1,24 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalAutofillManager
-import androidx.compose.ui.semantics.contentType
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,33 +32,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.AppViewModel
-import com.ensydo.nativeapp.ExportAsk
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
-import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.nav.WithRouteOwner
 import com.ensydo.nativeapp.CardChecklist
@@ -83,14 +54,11 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.arrange.ArrangeSheet
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.UniffiNotesCore
-import com.ensydo.nativeapp.ui.account.EncryptedNote
-import com.ensydo.nativeapp.ui.account.PrivacySheet
 import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.screens.CardViewModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
-import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
@@ -108,15 +76,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
-import com.ensydo.nativeapp.ui.lucide.Archive
-import com.ensydo.nativeapp.ui.lucide.Copy
-import com.ensydo.nativeapp.ui.lucide.FileDown
-import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.Inbox
-import com.ensydo.nativeapp.ui.lucide.NotebookText
-import com.ensydo.nativeapp.ui.lucide.Pencil
-import com.ensydo.nativeapp.ui.lucide.RefreshCw
-import com.ensydo.nativeapp.ui.lucide.Trash2
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.ensydo.nativeapp.screens.RouteScope
@@ -136,72 +96,6 @@ import com.ensydo.nativeapp.screens.view.viewRoutes
 
 /** What the screens that have no data in the native app yet say. */
 const val NOT_YET = "Not in the native app yet"
-
-/** The destinations of the nav bar. Only the Inbox has data so far; the others show [NOT_YET]. */
-enum class Place { Inbox, Today, Upcoming, Routines }
-
-/** A card from the page header: ⋮ ([More]), a list's View options ([View]). */
-enum class HeaderMenu { More, View }
-
-enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account, Arrange }
-
-/**
- * The screen's chrome state, shared by the bar, the list, the card and the sheets: which card or
- * sheet shows, where rows are (for the card's ride), and the one-shot row effects.
- */
-@Stable
-class Chrome {
-    var barCard by mutableStateOf<BarCard?>(null)
-
-    /** The bar place whose picker shows ([BarCard.Places]). */
-    var slotPicking by mutableStateOf(0)
-    var holdMenu by mutableStateOf(false)
-    var searchLifted by mutableStateOf(false)
-    var sheet by mutableStateOf<SheetKind?>(null)
-    var card by mutableStateOf<CardRequest?>(null)
-
-    /** The task whose row is hidden while its card is out (the card stands in for it). */
-    var cardTaskId by mutableStateOf<String?>(null)
-    var headerMenu by mutableStateOf<HeaderMenu?>(null)
-
-    /** The list page on screen (its ⋮ offers Edit, Archive and Delete), as the core's model has it. */
-    var listShown by mutableStateOf<ListModel?>(null)
-
-    /** The area Edit area's sheet is for (its ⋯ in Browse), as Browse has it. */
-    var areaEditing by mutableStateOf<BrowseArea?>(null)
-    /** A board's column in view, its section (`""`: none): the +'s new task goes at its end (the web's phone board). Null: no such column. */
-    var boardSection: String? = null
-    /** A routine whose details the Routines page opens as it shows (a reminder's row was tapped); it clears it. */
-    var openRoutine by mutableStateOf<String?>(null)
-    /** Opens the routine editor's sheet: a new routine, or one to edit. */
-    var openRoutineEditor: (RoutineEditing) -> Unit = {}
-    /** Opens a new task's card for a day (and an hour) tapped on the calendar. */
-    var newTaskAt: (CalendarSpot) -> Unit = {}
-    var listDragging by mutableStateOf(false)
-
-    /** A list's page is on screen: whether its list has a description (⋮ says Add or Edit); null: none is. */
-    var listDescribed by mutableStateOf<Boolean?>(null)
-
-    /** ⋮'s Add/Edit description was picked: the list's page opens its description and focuses it (a nonce). */
-    var describe by mutableStateOf(0L)
-
-    /** Each row's bounds in the root, written as rows are placed. */
-    val rowBounds = HashMap<String, Rect>()
-
-    /** A row to flash (task id, nonce): the card just closed into it. */
-    var flash by mutableStateOf<Pair<String, Long>?>(null)
-
-    /** A row to check off with its full animation (after its card closed). */
-    var checkOff by mutableStateOf<String?>(null)
-    val picks = PickRegistry()
-    var onPick: (String) -> Unit = {}
-
-    /** A task dragged onto another list through Browse (tasks.move). */
-    val listDrop = ListDrop(picks)
-
-    /** The list page's sections, for Browse slid left; null: no list's sections on screen. */
-    var barSections by mutableStateOf<BarSections?>(null)
-}
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -1084,386 +978,6 @@ private fun Destination(
         upcomingRoutes()
         viewRoutes()
     }.Screen()
-}
-
-/** The ⋮ card: pops from the header's right edge ([HeaderCard]). */
-@Composable
-private fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
-    val c = LocalColors.current
-    HeaderCard(open = ui.headerMenu == HeaderMenu.More, onDismiss = { ui.headerMenu = null }) {
-        ui.listDescribed?.let { described ->
-            MenuRow(
-                LucidePaths.NotebookText,
-                stringResource(if (described) R.string.list_notes_edit else R.string.list_notes_add),
-                tag = "list-notes",
-            ) {
-                ui.headerMenu = null
-                ui.describe = System.nanoTime()
-            }
-        }
-        // A copy right below it, the Inbox's too (not of an archived list, as on the web).
-        // @feature:lists.duplicate
-        val copied = ui.listShown?.takeIf { !it.archived && state.spaceId == it.id }
-        if (copied != null) {
-            val original = when {
-                copied.inbox -> stringResource(R.string.list_inbox)
-                else -> copied.name.ifEmpty { stringResource(R.string.untitled) }
-            }
-            val copyName = stringResource(R.string.list_copy_name, original)
-            MenuRow(LucidePaths.Copy, stringResource(R.string.duplicate), tag = "list-duplicate") {
-                ui.headerMenu = null
-                vm.duplicateList(copied.id, copyName)
-            }
-        }
-        // Export as JSON or CSV, any list's, the Inbox's and an archived one's too (the web's Copies ▸ Export).
-        // @feature:lists.export
-        val exported = ui.listShown?.takeIf { state.spaceId == it.id }
-        if (exported != null) {
-            ExportRows { kind ->
-                ui.headerMenu = null
-                vm.exportList(exported.id, kind)
-            }
-        }
-        // The list's own entries (the web's list ⋯ menu), on a list but the Inbox.
-        // @feature:lists.menu
-        val list = ui.listShown?.takeIf { !it.inbox && state.spaceId == it.id }
-        if (list != null) {
-            MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
-                ui.headerMenu = null
-                ui.sheet = SheetKind.EditList
-            }
-            // Move to area (the web's list ⋯ submenu), archived lists too: the core's choices, the
-            // areas a move needs no question for.
-            // @feature:areas.move-list
-            if (list.moveTargets.isNotEmpty()) {
-                var moving by remember { mutableStateOf(false) }
-                Box {
-                    MenuRow(LucidePaths.FolderInput, stringResource(R.string.area_move_to), tag = "list-menu-area") { moving = true }
-                    MoveToAreaMenu(moving, list.moveTargets, onDismiss = { moving = false }) { area ->
-                        moving = false
-                        ui.headerMenu = null
-                        vm.moveToArea(list.id, area)
-                    }
-                }
-            }
-            MenuRow(
-                LucidePaths.Archive,
-                stringResource(if (list.archived) R.string.unarchive_list else R.string.archive_list),
-                tag = "list-menu-archive",
-            ) {
-                ui.headerMenu = null
-                vm.archiveList(list.id, !list.archived)
-            }
-            MenuRow(LucidePaths.Trash2, stringResource(R.string.action_delete), tag = "list-menu-delete", ink = c.destructive) {
-                ui.headerMenu = null
-                vm.trashList(list.id)
-            }
-        }
-        MenuRow(
-            LucidePaths.RefreshCw,
-            stringResource(R.string.sync_now),
-            tag = "sync-now",
-            sub = if (state.syncStatus == "error") stringResource(R.string.account_error_head) else null,
-            subTag = "sync-status",
-        ) { vm.sync() }
-    }
-}
-
-/** The ⋮ card's Export as JSON and as CSV (the web's `list-export-json`, `list-export-csv`): [onExport] gets `json` or `csv`. */
-// @feature:lists.export
-@Composable
-internal fun ExportRows(onExport: (kind: String) -> Unit) {
-    MenuRow(LucidePaths.FileDown, stringResource(R.string.export_json_as), tag = "list-export-json") { onExport("json") }
-    MenuRow(LucidePaths.FileDown, stringResource(R.string.export_csv_as), tag = "list-export-csv") { onExport("csv") }
-}
-
-/**
- * Opens the system's Save picker for a list's export ([ask], once: [onAsked]) with the core's file
- * name; where the user put it goes to [onPicked] (null: cancelled).
- */
-// @feature:lists.export
-@Composable
-internal fun ExportSaver(ask: ExportAsk?, onAsked: (ExportAsk) -> Unit, onPicked: (android.net.Uri?) -> Unit) {
-    val json = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { onPicked(it) }
-    val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { onPicked(it) }
-    LaunchedEffect(ask) {
-        val a = ask?.takeUnless { it.asked } ?: return@LaunchedEffect
-        onAsked(a)
-        // No app to save documents with (a stripped-down device): nothing to save to.
-        try {
-            (if (a.kind == "csv") csv else json).launch(a.name)
-        } catch (_: android.content.ActivityNotFoundException) {
-            onPicked(null)
-        }
-    }
-}
-
-@Composable
-internal fun MenuRow(
-    icon: List<String>,
-    label: String,
-    tag: String,
-    sub: String? = null,
-    subTag: String? = null,
-    ink: Color? = null,
-    onClick: () -> Unit,
-) {
-    val c = LocalColors.current
-    PressBox(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(if (sub != null) 56.dp else 44.dp).testTag(tag),
-        shape = RoundedCornerShape(EnsydoTokens.radius.control),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(icon, ink ?: c.foreground, 18.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Txt(label, Type.row, ink ?: c.foreground)
-                if (sub != null) {
-                    Txt(sub, Type.xs, c.mutedForeground, if (subTag != null) Modifier.testTag(subTag) else Modifier)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun SheetTitle(text: String) {
-    Txt(
-        text,
-        Type.sheetTitle,
-        LocalColors.current.foreground,
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp),
-        align = TextAlign.Center,
-    )
-}
-
-@Composable
-internal fun SheetField(
-    label: String,
-    value: String,
-    onChange: (String) -> Unit,
-    tag: String,
-    /** What it holds, for the system's autofill (a password manager): it fills and saves it. */
-    kind: ContentType? = null,
-    keyboard: KeyboardType = KeyboardType.Text,
-    ime: ImeAction = ImeAction.Next,
-    secret: Boolean = false,
-    /** Capital letters on the keyboard (a word typed to confirm). */
-    capitals: Boolean = false,
-    modifier: Modifier = Modifier,
-    /** The keyboard's Done; null: the default (the keyboard closes). */
-    onDone: (() -> Unit)? = null,
-    /** Its side margin: 0 in a sheet whose page already has one (the routine editor). */
-    inset: Dp = 16.dp,
-    /** Shown greyed while it's empty. */
-    placeholder: String? = null,
-) {
-    val c = LocalColors.current
-    Column(modifier.padding(horizontal = inset, vertical = 5.dp)) {
-        Txt(label, Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
-        BasicTextField(
-            value = value,
-            onValueChange = onChange,
-            singleLine = true,
-            textStyle = Type.input.copy(color = c.foreground),
-            cursorBrush = SolidColor(c.primary),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = keyboard,
-                imeAction = ime,
-                capitalization = if (capitals) KeyboardCapitalization.Characters else KeyboardCapitalization.None,
-            ),
-            keyboardActions = if (onDone == null) KeyboardActions.Default else KeyboardActions(onDone = { onDone() }),
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(tag)
-                .semantics { if (kind != null) contentType = kind }
-                .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
-                .padding(horizontal = 12.dp, vertical = 11.dp),
-            decorationBox = { field ->
-                Box {
-                    if (placeholder != null && value.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground, maxLines = 1)
-                    field()
-                }
-            },
-        )
-    }
-}
-
-@Composable
-internal fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, destructive: Boolean = false, onClick: () -> Unit) {
-    val c = LocalColors.current
-    val fill = if (destructive) c.destructive else c.primary
-    PressBox(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .fillMaxWidth()
-            .height(48.dp)
-            .testTag(tag)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
-        shape = RoundedCornerShape(EnsydoTokens.radius.item),
-        fill = fill,
-        pressed = Ok.mix(Color.Black, fill, 0.12f),
-    ) {
-        Txt(text, Type.rowSemibold, c.onPrimary)
-    }
-}
-
-/** What a sign-in's failure code means, in words (the code stays for anything unexpected). */
-internal fun signInMessage(code: String): String = when (code) {
-    "invalid_credentials", "wrong_password" -> "The email or password is wrong."
-    "wrong_code" -> "That code isn't right. Try again."
-    "expired" -> "This sign-in expired. Sign in again."
-    "too_many_attempts" -> "Too many tries. Sign in again."
-    "unreachable" -> "Can't reach the server. Check its address and your connection."
-    "locked" -> "This device was signed out. Sign in again."
-    else -> "Couldn't sign in ($code)."
-}
-
-@Composable
-internal fun SignInError(code: String?, signUp: Boolean = false) {
-    code ?: return
-    Txt(signUpMessage(code, signUp) ?: signInMessage(code), Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"), maxLines = 2)
-}
-
-/** The second step: the code from the authenticator app, or a backup code. */
-@Composable
-internal fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit, onBack: () -> Unit) {
-    var code by remember { mutableStateOf("") }
-    SheetTitle("Two-step sign-in")
-    Txt(
-        "Enter the code from your authenticator app, or a backup code.",
-        Type.body,
-        LocalColors.current.mutedForeground,
-        Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-        maxLines = 3,
-    )
-    // Not autofilled: the authenticator's code, not an SMS one (the web's autocomplete="off").
-    SheetField("Code", code, { code = it.trim() }, "signin-code", keyboard = KeyboardType.Ascii, ime = ImeAction.Done)
-    SignInError(state.signInError)
-    PrimaryButton(
-        if (state.signingIn) "Signing in…" else "Continue",
-        "signin-code-submit",
-        enabled = !state.signingIn && code.isNotBlank(),
-    ) { onSubmit(code) }
-    Txt(
-        "Back",
-        Type.row,
-        LocalColors.current.mutedForeground,
-        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = onBack).testTag("signin-code-back"),
-    )
-    Spacer(Modifier.height(8.dp))
-}
-
-/** The sign-in's email: the login's username, which is an email address (the web's LoginScreen: autocomplete="username"). */
-internal val EmailKind = ContentType.Username + ContentType.EmailAddress
-
-@Composable
-internal fun ColumnScope.SignInBody(
-    state: UiState,
-    onSignUp: (String, String, String) -> Unit = { _, _, _ -> },
-    /** To "Create account" (true, with the server to ask) or back to signing in. */
-    onMode: (Boolean, String) -> Unit = { _, _ -> },
-    /** "Forgot password?", with the server to ask and the address typed. */
-    onForgot: (String, String) -> Unit = { _, _ -> },
-    /** The typed password, held by the sheet so the code step's Back finds it again (never saved state). */
-    passwordState: MutableState<String> = remember { mutableStateOf("") },
-    onSubmit: (String, String, String) -> Unit,
-) {
-    var server by rememberSaveable { mutableStateOf("https://app.ensydo.com") }
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by passwordState
-    val up = state.signingUp
-    // @feature:account.sign-up-invite-only
-    // An invitation names the server, and the address it went to.
-    val join = state.join
-    LaunchedEffect(join?.server) { join?.server?.let { server = it } }
-    LaunchedEffect(join?.email) { join?.email?.takeIf { it.isNotEmpty() && email.isEmpty() }?.let { email = it } }
-    val joining = up && join != null
-    if (up && join != null) {
-        JoinHeader(join)
-    } else {
-        SheetTitle(if (up) stringResource(R.string.login_title_signup) else "Sign in")
-        SheetField("Server", server, { server = it.trim() }, "signin-server", keyboard = KeyboardType.Uri)
-    }
-    SheetField("Email", email, { email = it.trim() }, "signin-email", EmailKind, KeyboardType.Email)
-    SheetField(
-        "Password",
-        password,
-        { password = it },
-        "signin-password",
-        if (up) ContentType.NewPassword else ContentType.Password,
-        KeyboardType.Password,
-        ImeAction.Done,
-        secret = true,
-    )
-    if (!up) {
-        // @feature:account.forgot-password
-        // Always there: with mail the reset link, without it who can reset it (the web's LoginScreen).
-        if (state.forgotAdmin) {
-            Txt(
-                stringResource(R.string.login_forgot_admin),
-                Type.xs,
-                LocalColors.current.mutedForeground,
-                Modifier.padding(horizontal = 20.dp, vertical = 2.dp).testTag("forgot-admin"),
-                maxLines = 3,
-            )
-        }
-        Txt(
-            stringResource(R.string.login_forgot),
-            Type.row,
-            LocalColors.current.mutedForeground,
-            Modifier.align(Alignment.End).padding(horizontal = 20.dp, vertical = 4.dp).tap(enabled = !state.signingIn) { onForgot(server, email) }.testTag("login-forgot"),
-        )
-    }
-    if (up) {
-        Txt(
-            stringResource(R.string.login_password_hint),
-            Type.xs,
-            LocalColors.current.mutedForeground,
-            Modifier.padding(horizontal = 20.dp, vertical = 2.dp).testTag("signup-password-hint"),
-            maxLines = 3,
-        )
-    }
-    SignInError(state.signInError, signUp = up)
-    val ready = !state.signingIn && server.isNotBlank() && email.isNotBlank() && password.isNotEmpty()
-    // @feature:account.privacy-note
-    // The privacy note, from under Create account or the sign-in's Privacy link.
-    var privacy by rememberSaveable { mutableStateOf(false) }
-    // No server asked yet: the note stays general.
-    PrivacySheet(privacy, info = null, onDismiss = { privacy = false })
-    if (up) {
-        PrimaryButton(stringResource(R.string.login_create_account), "signup-submit", enabled = ready) {
-            onSignUp(server, email, password)
-        }
-        // @feature:account.privacy-note
-        EncryptedNote(onPrivacy = { privacy = true })
-    } else {
-        PrimaryButton(if (state.signingIn) "Signing in…" else "Sign in", "signin-submit", enabled = ready) {
-            onSubmit(server, email, password)
-        }
-    }
-    // @feature:account.sign-up
-    Txt(
-        stringResource(if (joining) R.string.join_have_account else if (up) R.string.login_to_login else R.string.login_to_signup),
-        Type.row,
-        LocalColors.current.mutedForeground,
-        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = { onMode(!up, server) }).testTag("signin-mode"),
-    )
-    // @feature:account.privacy-note
-    if (!up) {
-        Txt(
-            stringResource(R.string.privacy),
-            Type.xs,
-            LocalColors.current.mutedForeground,
-            Modifier.align(Alignment.CenterHorizontally).tap(onClick = { privacy = true }).padding(horizontal = 8.dp, vertical = 4.dp).testTag("login-privacy"),
-        )
-    }
-    Spacer(Modifier.height(8.dp))
 }
 
 /** A screen with its own bar (the task card, Settings' pages): the nav pill and the bulk bar stay away. */

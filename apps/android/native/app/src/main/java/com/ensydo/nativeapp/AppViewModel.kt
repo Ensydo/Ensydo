@@ -1148,7 +1148,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         nav.go(Route.List(note.made))
                     }
                     is SyncNote.SectionAdded -> screens.sectionAdded(note.id)
-                    // An Export's file: the picker asks where it goes (ui/App.kt `ExportSaver`).
+                    // An Export's file: the picker asks where it goes (ui/HeaderMenu.kt `ExportSaver`).
                     is SyncNote.Exported -> {
                         exportText = note.text
                         _export.value = ExportAsk(note.name, note.kind)
