@@ -1,0 +1,184 @@
+[
+  {
+    "query": "rpt",
+    "title": "Write report",
+    "rest": [],
+    "matches": true,
+    "folded": "write report"
+  },
+  {
+    "query": "tpr",
+    "title": "Write report",
+    "rest": [],
+    "matches": true,
+    "folded": "write report"
+  },
+  {
+    "query": "wrt rep",
+    "title": "Write report",
+    "rest": [],
+    "matches": true,
+    "folded": "write report"
+  },
+  {
+    "query": "call report",
+    "title": "Call mum",
+    "rest": [],
+    "matches": false,
+    "folded": "call mum"
+  },
+  {
+    "query": "",
+    "title": "Anything",
+    "rest": [],
+    "matches": true,
+    "folded": "anything"
+  },
+  {
+    "query": "   ",
+    "title": "Anything",
+    "rest": [],
+    "matches": true,
+    "folded": "anything"
+  },
+  {
+    "query": "CAFE",
+    "title": "Café Müller",
+    "rest": [],
+    "matches": true,
+    "folded": "cafe muller"
+  },
+  {
+    "query": "müller",
+    "title": "Cafe Muller",
+    "rest": [],
+    "matches": true,
+    "folded": "cafe muller"
+  },
+  {
+    "query": "olkanne",
+    "title": "Café",
+    "rest": ["Bring the Ölkanne"],
+    "matches": true,
+    "folded": "cafe"
+  },
+  {
+    "query": "olknne",
+    "title": "Café",
+    "rest": ["Bring the Ölkanne"],
+    "matches": false,
+    "folded": "cafe"
+  },
+  {
+    "query": "mother",
+    "title": "Call",
+    "rest": ["", "Family/Mother"],
+    "matches": true,
+    "folded": "call"
+  },
+  {
+    "query": "ölkannefamily",
+    "title": "x",
+    "rest": ["Ölkanne", "family"],
+    "matches": false,
+    "folded": "x"
+  },
+  {
+    "query": "straße",
+    "title": "Strasse",
+    "rest": [],
+    "matches": false,
+    "folded": "strasse"
+  },
+  {
+    "query": "strasse",
+    "title": "Straße",
+    "rest": [],
+    "matches": false,
+    "folded": "straße"
+  },
+  {
+    "query": "σας",
+    "title": "ΣΑΣ",
+    "rest": [],
+    "matches": true,
+    "folded": "σας"
+  },
+  {
+    "query": "σασ",
+    "title": "ΣΑΣ",
+    "rest": [],
+    "matches": false,
+    "folded": "σας"
+  },
+  {
+    "query": "i̇",
+    "title": "İstanbul",
+    "rest": [],
+    "matches": true,
+    "folded": "istanbul"
+  },
+  {
+    "query": "ist",
+    "title": "İstanbul",
+    "rest": [],
+    "matches": true,
+    "folded": "istanbul"
+  },
+  {
+    "query": "😀😀",
+    "title": "a😀b😀c",
+    "rest": [],
+    "matches": true,
+    "folded": "a😀b😀c"
+  },
+  {
+    "query": "😀😀😀",
+    "title": "a😀b😀c",
+    "rest": [],
+    "matches": false,
+    "folded": "a😀b😀c"
+  },
+  {
+    "query": "é",
+    "title": "Résumé",
+    "rest": [],
+    "matches": true,
+    "folded": "resume"
+  },
+  {
+    "query": "resume cv",
+    "title": "Résumé",
+    "rest": ["My CV"],
+    "matches": true,
+    "folded": "resume"
+  },
+  {
+    "query": "a　b",
+    "title": "ab",
+    "rest": [],
+    "matches": true,
+    "folded": "ab"
+  },
+  {
+    "query": "a﻿b",
+    "title": "xaybz",
+    "rest": [],
+    "matches": true,
+    "folded": "xaybz"
+  },
+  {
+    "query": "ﬁle",
+    "title": "ﬁle",
+    "rest": [],
+    "matches": true,
+    "folded": "ﬁle"
+  },
+  {
+    "query": "fi",
+    "title": "ﬁle",
+    "rest": [],
+    "matches": false,
+    "folded": "ﬁle"
+  }
+]

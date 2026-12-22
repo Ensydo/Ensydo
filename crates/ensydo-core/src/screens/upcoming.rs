@@ -250,6 +250,7 @@ pub(super) fn build_from(
     };
     let mut open: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.shown)).collect();
     let mut finished: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.done)).collect();
+    super::list_filter::narrow(view, look.filter.as_ref(), &mut open, &mut finished);
     finished.sort_by(|a, b| newest_done(a, b));
     let config = look.view.unwrap_or(UPCOMING_CONFIG);
     let done_mode = done_mode(look);
