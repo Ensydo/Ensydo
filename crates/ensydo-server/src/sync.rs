@@ -1261,7 +1261,9 @@ async fn push_in(
         if deleted.contains(&p.space_id) {
             continue;
         }
-        if !space.writable() {
+        // Deleting a list is its owner's: nobody else purges its own record.
+        let list_itself = p.id == p.space_id && space.kind == "list";
+        if !space.writable() || (list_itself && space.role.as_deref() != Some("owner")) {
             add_once(&mut refused, &p.space_id);
             continue;
         }
