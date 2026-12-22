@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use ensydo_core::features::access::{AccessOp, Call, CallKind, Event as AccessEvent, Outcome};
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::sync::Event as SyncEvent;
-use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -39,6 +39,8 @@ struct World {
     agent_keys: Vec<Value>,
     /// The status the next POST gets (then 200 again).
     refuse: Option<(u16, &'static str)>,
+    /// `PushSoon`s so far.
+    pushes: usize,
 }
 
 impl World {
@@ -60,6 +62,7 @@ impl World {
             keys: Vec::new(),
             agent_keys: Vec::new(),
             refuse: None,
+            pushes: 0,
         };
         w.event(Event::Sync(SyncEvent::Open {
             now: NOW,
@@ -99,6 +102,7 @@ impl World {
                 (None, Effect::Access(AccessOp::Done { call, result })) => {
                     self.done.push((call.clone(), result.clone()));
                 }
+                (None, Effect::Sync(SyncOp::PushSoon)) => self.pushes += 1,
                 (None, _) => {}
             }
         }
@@ -291,6 +295,7 @@ fn an_agent_is_added_named_renamed_paired_keyed_signed_out_and_removed() {
     });
     assert_eq!(out, Outcome::AgentAdded { id: AGENT.into() });
     assert_eq!(w.agent_record(), Some(("Build bot".into(), false)));
+    assert_eq!(w.pushes, 1, "its key is only on this device");
 
     let Outcome::Agents { agents } = w.access(AccessEvent::Agents { now: NOW }) else {
         panic!("no agents")
@@ -298,6 +303,7 @@ fn an_agent_is_added_named_renamed_paired_keyed_signed_out_and_removed() {
     assert_eq!(agents.len(), 1);
     assert_eq!(agents[0].name, "Build bot");
     assert_eq!(agents[0].sessions[0].id, "s1");
+    assert_eq!(w.pushes, 1, "reading pushes nothing");
 
     w.access(AccessEvent::RenameAgent {
         now: NOW,
@@ -305,6 +311,7 @@ fn an_agent_is_added_named_renamed_paired_keyed_signed_out_and_removed() {
         name: "CI".into(),
     });
     assert_eq!(w.agent_record(), Some(("CI".into(), false)));
+    assert_eq!(w.pushes, 2);
 
     let Outcome::Paired { code, expires_at } = w.access(AccessEvent::ConnectAgent {
         now: NOW,
