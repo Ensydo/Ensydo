@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Builds the app and its UI tests for the simulator, signed to run on this Mac only (no account or
+# team): the Keychain needs a signature. Needs core.sh sim first.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+. scripts/sim.sh
+mkdir -p build
+xcodebuild build-for-testing -project Ensydo.xcodeproj -scheme Ensydo -configuration Debug \
+  -destination "id=$sim" -derivedDataPath build/dd -showBuildTimingSummary \
+  CODE_SIGN_IDENTITY=- COMPILER_INDEX_STORE_ENABLE=NO >build/build.log 2>&1 || {
+  grep -E "error:|warning: unre|BUILD|failed" build/build.log | sort -u | head -80
+  tail -40 build/build.log
+  exit 1
+}
+grep -E "warning:" build/build.log | sort -u | head -40 || true
+tail -15 build/build.log

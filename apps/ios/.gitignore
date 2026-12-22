@@ -1,0 +1,9 @@
+# Written by scripts/core.sh: the core's library and its Swift bindings
+EnsydoKit/Frameworks/
+EnsydoKit/Sources/EnsydoCore/ensydo_core_uniffi.swift
+EnsydoKit/Sources/ensydo_core_uniffiFFI/
+# Build output
+EnsydoKit/.build/
+build/
+xcuserdata/
+*.xcuserstate
