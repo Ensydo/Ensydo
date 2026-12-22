@@ -6,6 +6,7 @@ import android.content.Intent
 import android.provider.CalendarContract
 import androidx.core.content.FileProvider
 import com.ensydo.nativeapp.TaskCalendarModel
+import com.ensydo.nativeapp.core.Transfers
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -32,10 +33,7 @@ object CardCalendar {
             return
         } catch (_: ActivityNotFoundException) {
         }
-        val file = withContext(Dispatchers.IO) {
-            // The cache's transfers/ is what the FileProvider shares (res/xml).
-            File(context.cacheDir, "transfers/calendar").apply { mkdirs() }.resolve(e.name).apply { writeText(e.ics) }
-        }
+        val file = withContext(Dispatchers.IO) { write(dirOf(context), e) }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file, e.name)
         val send = Intent(Intent.ACTION_SEND)
             .setType("text/calendar")
@@ -43,4 +41,21 @@ object CardCalendar {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         context.startActivity(Intent.createChooser(send, e.title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
+
+    /**
+     * Where the shared .ics files go: in the cache's transfers/, what the FileProvider shares
+     * (res/xml/file_paths.xml). They hold a task's title and notes in plain text, so they're kept
+     * only until the next share ([write]) or the app's next start ([sweep]).
+     */
+    fun dirOf(context: Context): File = File(Transfers.dirOf(context), "calendar")
+
+    /** Writes [e]'s .ics into [dir] in place of the ones shared before; blocking, off the main thread. */
+    internal fun write(dir: File, e: TaskCalendarModel): File {
+        dir.mkdirs()
+        dir.listFiles { f -> f.isFile && f.name != e.name }?.forEach { it.delete() }
+        return dir.resolve(e.name).apply { writeText(e.ics) }
+    }
+
+    /** Deletes every .ics left in [dir] (handed to another app before); how many. Blocking. */
+    fun sweep(dir: File): Int = dir.listFiles { f -> f.isFile }?.count { it.delete() } ?: 0
 }
