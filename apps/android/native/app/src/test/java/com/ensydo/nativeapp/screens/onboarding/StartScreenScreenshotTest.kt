@@ -12,8 +12,8 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StartScreenScreenshotTest {
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { StartScreen(busy = false, error = null, actions = StartActions({}, {}, {})) }
+    private fun capture(name: String, local: Boolean = true) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme { StartScreen(busy = false, error = null, actions = StartActions({}, {}, {}), local = local) }
     }
 
     // @feature:onboarding.start-choice
@@ -25,4 +25,10 @@ class StartScreenScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("start-screen-dark")
+
+    // Get started behind its developer switch (VGdZPQAR): what everyone sees for now.
+    // @feature:onboarding.start-choice
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun accountsOnly() = capture("start-screen-accounts-light", local = false)
 }
