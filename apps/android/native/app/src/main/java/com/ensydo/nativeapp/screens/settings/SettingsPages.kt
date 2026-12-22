@@ -43,6 +43,8 @@ class SettingsPageArgs(
     val onProfileName: ((String) -> Unit)? = null,
     /** The quick-add notification switched on or off. */
     val onQuickAdd: (Boolean) -> Unit = {},
+    /** Settings › Templates (TemplateSettings.kt); null: none here (a preview). */
+    val templates: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
@@ -64,4 +66,5 @@ val settingsPages: Map<String, SettingsPage> = mapOf(
     "privacy" to privacyPage,
     "profile" to profilePage,
     "tags" to tagsPage,
+    "templates" to templatesPage,
 )

@@ -109,6 +109,10 @@ fun RouteScope.settingsRoutes() {
                     }
                 }
             },
+            // @feature:settings.templates
+            templates = {
+                TemplateSettings(viewModel { TemplatesViewModel(vm.screens) }, vm.templateActions)
+            },
             // @feature:account.change-password
             // @feature:account.email-confirm
             // @feature:account.logout-others
