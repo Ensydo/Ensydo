@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.list
 
+import androidx.compose.foundation.layout.Box
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.text.BasicTextField
@@ -235,7 +236,7 @@ internal fun MenuItemRow(icon: List<String>, label: String, ink: Color, tag: Str
 // @feature:sections.manage
 @Composable
 fun RowScope.SectionNameField(menus: SectionMenus, onDone: (String?) -> Unit) =
-    HeadingNameField(menus.draft, { menus.draft = it }, stringResource(R.string.section_name), "section-name-field", headingType(), onDone)
+    HeadingNameField(menus.draft, { menus.draft = it }, stringResource(R.string.section_name), "section-name-field", headingType(), onDone = onDone)
 
 /**
  * A heading's name while it's typed (`SectionHeader.svelte`'s field: a list's section, a routine
@@ -249,6 +250,8 @@ fun RowScope.HeadingNameField(
     label: String,
     tag: String,
     style: TextStyle,
+    /** Shown greyed while it's empty (a routine's Add description). */
+    placeholder: String? = null,
     onDone: (String?) -> Unit,
 ) {
     val c = LocalColors.current
@@ -284,5 +287,11 @@ fun RowScope.HeadingNameField(
             }
             .semantics { contentDescription = label }
             .testTag(tag),
+        decorationBox = { field ->
+            Box {
+                if (placeholder != null && value.text.isEmpty()) Txt(placeholder, style, c.mutedForeground.copy(alpha = 0.6f), maxLines = 1)
+                field()
+            }
+        },
     )
 }

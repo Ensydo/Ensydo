@@ -375,6 +375,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
 
         ui.openRoutineEditor = vm.routineEditor::open
+        ui.openRoutines = { vm.nav.go(Route.Routines) }
         ui.newTask = { newTask() }
         // @feature:tasks.add-drag-plus
         ui.plusDropsOn(route)

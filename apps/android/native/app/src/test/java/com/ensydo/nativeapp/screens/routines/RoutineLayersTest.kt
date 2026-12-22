@@ -138,6 +138,21 @@ class RoutineLayersTapsTest {
         assertEquals(listOf("list:home"), changes[0].getJSONArray("show").let { a -> List(a.length()) { a.getString(it) } })
         assertEquals(listOf("list:home"), changes[1].getJSONArray("hide").let { a -> List(a.length()) { a.getString(it) } })
     }
+
+    // @feature:habits.page
+    @Test
+    fun allRoutinesShowsARoutinesRowsThatAreOff() {
+        val core = Core()
+        val vm = RoutinesViewModel(core)
+        assertFalse(vm.row("list:home").shown)
+        assertTrue(vm.row("kind:build").shown)
+        // Its place (off) and its kind (on): only the place is shown again.
+        vm.showRows(listOf("list:home", "kind:build"))
+        assertTrue(vm.row("list:home", shown = true).shown)
+        val changes = core.sent.map { it.getJSONObject("changes") }
+        assertEquals(1, changes.size)
+        assertEquals(listOf("list:home"), changes[0].getJSONArray("show").let { a -> List(a.length()) { a.getString(it) } })
+    }
 }
 
 /** The core's Layers sheet from src/test/resources/routine-layers.json. */

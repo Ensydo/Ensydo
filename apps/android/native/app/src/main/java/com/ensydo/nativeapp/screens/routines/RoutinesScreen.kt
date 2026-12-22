@@ -98,6 +98,14 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
             ui.openRoutine = null
         }
     }
+    // @feature:habits.page
+    // A routine's All routines: its rows shown again.
+    LaunchedEffect(ui.showRoutineRows) {
+        ui.showRoutineRows?.let {
+            vm.showRows(it)
+            ui.showRoutineRows = null
+        }
+    }
     val look by vm.look.collectAsState()
     var viewMenu by remember { mutableStateOf(false) }
     // @feature:habits.sidebar

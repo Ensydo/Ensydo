@@ -1,6 +1,14 @@
 package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import com.ensydo.nativeapp.screens.list.HeadingNameField
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -76,6 +84,9 @@ fun RoutineDetails(
     onMenu: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onJoin: (Boolean) -> Unit = {},
+    describing: Boolean = false,
+    onDescribing: (Boolean) -> Unit = {},
+    onDescribe: ((String) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val model = (state as? ScreenState.Ready)?.model
@@ -98,6 +109,8 @@ fun RoutineDetails(
         val today = r.recent.lastOrNull()?.date
         // One only watched has its ⋯ too: Category and Stop watching (`HabitDetail.svelte`).
         Head(model, ink, c, onMenu, onShare.takeUnless { r.watching })
+        // @feature:habits.description
+        Description(model.description, describing, onDescribing, onDescribe.takeUnless { r.watching }, c)
         // @feature:habits.details
         when {
             r.watching -> WatchNote(model.owner, c)
@@ -158,10 +171,49 @@ private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, o
             }
         }
     }
-    if (model.description.isNotBlank()) {
-        Txt(model.description, Type.body, c.mutedForeground, maxLines = 6)
-    }
 }
+
+/**
+ * Its description (`RoutineDescription.svelte`), a line under the head: a tap types it in place
+ * ([onDescribe]: none for one only watched), as the ⋯'s Add description does ([describing]); Done
+ * or leaving the field keeps it, Back drops what was typed.
+ */
+// @feature:habits.description
+@Composable
+private fun Description(text: String, describing: Boolean, onDescribing: (Boolean) -> Unit, onDescribe: ((String) -> Unit)?, c: EnsydoColors) {
+    if (describing && onDescribe != null) {
+        // As it was when typing started: a synced change doesn't replace what's being typed.
+        var draft by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+        Row(Modifier.fillMaxWidth().background(c.foreground.copy(alpha = 0.06f), RoundedCornerShape(EnsydoTokens.radius.control)).padding(horizontal = 4.dp, vertical = 2.dp)) {
+            HeadingNameField(
+                draft,
+                { draft = it.copy(text = it.text.replace('\n', ' ').take(DESCRIPTION_MAX)) },
+                stringResource(R.string.view_description),
+                "routine-description-input",
+                Type.body,
+                placeholder = stringResource(R.string.habit_description_add),
+            ) { typed ->
+                onDescribing(false)
+                if (typed != null && typed.trim() != text) onDescribe(typed)
+            }
+        }
+        return
+    }
+    if (text.isBlank()) return
+    Txt(
+        text,
+        Type.body,
+        c.mutedForeground,
+        Modifier
+            .fillMaxWidth()
+            .then(if (onDescribe != null) Modifier.clickable(onClickLabel = stringResource(R.string.view_description)) { onDescribing(true) } else Modifier)
+            .testTag("routine-description"),
+        maxLines = 6,
+    )
+}
+
+/** The longest description (the core cuts it there too: `routine_editor.rs` `DESCRIPTION_MAX`). */
+private const val DESCRIPTION_MAX = 500
 
 /** The streak, days without or due day, and today's ring. */
 // @feature:habits.check-in

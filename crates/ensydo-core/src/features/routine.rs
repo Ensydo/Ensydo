@@ -180,6 +180,18 @@ pub enum Event {
         /// The time (ms): the engine's clock.
         now: i64,
     },
+    /// Sets routine `id`'s description, typed in place in its details (`HabitDetail.svelte`'s
+    /// `RoutineDescription`, the ⋯ menu's Add description; `habits.svelte.ts` `describe`): one
+    /// line, at most [`routine_editor::DESCRIPTION_MAX`] characters. The same text writes
+    /// nothing; a routine the user only watches is refused. Done tells [`Call::RoutineSaved`].
+    Describe {
+        /// The habit's id.
+        id: String,
+        /// The description as typed ("": none).
+        description: String,
+        /// The time (ms): the engine's clock.
+        now: i64,
+    },
     /// Leaves the list of routine `id` someone else made for it (`habits.svelte.ts` `unwatch`,
     /// the details' Stop watching and Leave routine; `confirmLeave`): it goes from the user's
     /// Routines page. Only a routine the user only watches, or one in a list made for it that
@@ -615,6 +627,11 @@ pub fn update(
             return file(checkins, screens, host, id, category, now, fx);
         }
         Event::Leave { id, now } => return leave(screens, sharing, host, &id, now, fx),
+        Event::Describe {
+            id,
+            description,
+            now,
+        } => return describe(checkins, screens, host, id, &description, now, fx),
     };
     let cx = screens.cx_at(now);
     let view = screens.view();
@@ -1240,6 +1257,88 @@ fn file(
         }
         out
     });
+}
+
+/// Handles [`Event::Describe`]: the description made one line and cut to its length, written
+/// through the kernel's `updateHabit` after the writes before it; the same text writes nothing.
+fn describe(
+    checkins: &Checkins,
+    screens: &Screens,
+    host: &mut sync::Host,
+    id: String,
+    description: &str,
+    now: i64,
+    fx: &mut Effects<'_>,
+) {
+    let view = screens.view();
+    let shown = view
+        .habits
+        .iter()
+        .chain(&view.archived_habits)
+        .find(|h| h.get("id").and_then(Value::as_str) == Some(id.as_str()));
+    let text: String = routine_editor::one_line(description)
+        .chars()
+        .take(routine_editor::DESCRIPTION_MAX)
+        .collect();
+    let call = |id: String, written: Vec<String>| Call::RoutineSaved {
+        id: Some(id),
+        created: false,
+        written,
+    };
+    if let Some(why) = refused(shown, Set::Archived { archived: false }) {
+        fx.tell(Effect::Sync(SyncOp::Done {
+            call: call(id, Vec::new()),
+            error: Some(why.to_owned()),
+        }));
+        return;
+    }
+    let turn = checkins.turn();
+    host.run_task(now, fx, move |engine| async move {
+        turn.wait().await;
+        let done = match engine {
+            None => Err("the engine isn't open".to_owned()),
+            Some(engine) => write_description(&engine, &id, text).await,
+        };
+        match done {
+            Ok(written) if written.is_empty() => vec![Effect::Sync(SyncOp::Done {
+                call: call(id, written),
+                error: None,
+            })],
+            Ok(written) => vec![
+                Effect::Sync(SyncOp::Done {
+                    call: call(id, written),
+                    error: None,
+                }),
+                Effect::Sync(SyncOp::PushSoon),
+            ],
+            Err(error) => vec![Effect::Sync(SyncOp::Done {
+                call: call(id, Vec::new()),
+                error: Some(error),
+            })],
+        }
+    });
+}
+
+/// Writes habit `id`'s description `text`, unless it's what's stored once the writes before it
+/// are (a second edit typed before the first one's write isn't compared with the old text).
+async fn write_description(engine: &Engine, id: &str, text: String) -> Result<Vec<String>, String> {
+    let stored = engine.storage.get(id).await.map_err(|e| e.to_string())?;
+    let now = stored
+        .as_ref()
+        .and_then(|r| r.payload.as_ref())
+        .and_then(|p| p.get("fields"))
+        .and_then(|f| f.get("description"))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if now == text {
+        return Ok(Vec::new());
+    }
+    let mut changes = Obj::new();
+    changes.insert("description".into(), json!(text));
+    update_habit(engine, id, &changes)
+        .await
+        .map(|()| vec![id.to_owned()])
+        .map_err(|e| e.to_string())
 }
 
 async fn write_file(
