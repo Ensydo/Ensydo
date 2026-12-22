@@ -99,4 +99,46 @@ nonisolated final class TourTests: XCTestCase {
     app = launch()
     see(app.buttons["check \(title)"], "the task after a restart")
   }
+
+  // @feature:reminders.notifications
+  // @feature:reminders.snooze
+  /// A task's time comes with the app in the background: iOS shows it, and Done on it ticks the
+  /// task off without opening the app.
+  @MainActor func testReminder() {
+    let app = launch("-fresh", "YES", "-reminders", "YES")
+    see(app.buttons["get started"], "the welcome page")
+    app.buttons["get started"].tap()
+    see(app.buttons["add"].firstMatch, "Today")
+    // The next full minute that leaves time to type, today's.
+    var at = Date.now.addingTimeInterval(100)
+    if !Calendar.current.isDateInToday(at) {
+      look(110)
+      at = .now.addingTimeInterval(100)
+    }
+    let c = Calendar.current.dateComponents([.hour, .minute], from: at)
+    app.buttons["add"].firstMatch.tap()
+    let field = app.textFields["new task"]
+    see(field, "quick add")
+    field.typeText(String(format: "Call Grandma %02d:%02d", c.hour!, c.minute!))
+    app.buttons["add it"].tap()
+    let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    see(home.buttons["Allow"], "iOS's question")
+    look(1)
+    home.buttons["Allow"].tap()
+    look(1)
+    XCUIDevice.shared.press(.home)
+
+    let banner = home.descendants(matching: .any).matching(
+      NSPredicate(format: "label CONTAINS 'Call Grandma'")
+    ).firstMatch
+    XCTAssert(banner.waitForExistence(timeout: 130), "no notification")
+    banner.press(forDuration: 1.5)
+    see(home.buttons["Done"], "the buttons")
+    look(1)
+    home.buttons["Done"].tap()
+    look(2)
+    app.activate()
+    XCTAssert(
+      app.buttons["check Call Grandma"].waitForNonExistence(timeout: 15), "still to do after Done")
+  }
 }

@@ -27,11 +27,20 @@ Later starts unlock with what's on the device and open the app; the sync runs be
 
 `close()` lets a write that's under way finish (it's a read and then a write), and drops what the server still answers.
 
+## Reminders
+
+The core works out what there is to tell and when, 35 days ahead (`screens/alarms.rs`), and the session keeps that screen on show. `Reminders.swift` hands it to iOS, which fires it with the app closed and offline: a task's times, routines (those of one minute as one notification), the morning's overdue summary and calendars' events. Dates go by the clock on the wall, so they hold after a flight; a snooze and a timed event are at an instant.
+
+- iOS keeps 64 notifications of an app and drops the rest, so it gets the 60 soonest; the later ones follow at the next start or change. **Whoever doesn't open the app for long gets no more after those.** What another device changes also reaches iOS only once the app syncs: there's no push yet.
+- Only what changed is handed over again (`NoticeRequest.mark`), and a notification on screen whose reminder is settled elsewhere is taken away at the next sync.
+- Done, Snooze and swiping it away (`Session.act`) are the core's `reminder` events. They work without opening the app: iOS starts it in the background, and it says it's finished only when the change is written, the next reminder is with iOS and the sync is through (15 s at most).
+- iOS is asked for the permission when the first reminder is set, not at the start. Hidden previews on the lock screen show "Reminder" and no title.
+
 ## What a phone still needs
 
 - An Apple developer account, a bundle id and signing; the core for `aarch64-apple-ios` (`scripts/core.sh` builds the simulator's only).
 - An app icon without transparency for the App Store, a privacy manifest.
-- Reminders, making an account, attachments, comments, sharing, widgets.
+- Making an account, attachments, comments, sharing, widgets.
 
 ## Texts
 

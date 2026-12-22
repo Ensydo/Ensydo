@@ -72,6 +72,7 @@ record() {
 }
 record tour testTour
 record restart testLocalProfileSurvivesARestart
+record reminder testReminder
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 ls -l "$out"
