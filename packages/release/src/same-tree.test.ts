@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -257,6 +257,24 @@ describe('main’s push: the commit its merge group passed', () => {
     log.mockRestore();
     expect(readFileSync(out, 'utf8')).toBe('pr_run=21\n');
     expect(readFileSync(summary, 'utf8')).toMatch(/Same files as merge group run .*runs\/11/);
+  });
+
+  it('a push to another branch always runs, without asking GitHub (cnQ53ipW)', async () => {
+    const out = join(mkdtempSync(join(tmpdir(), 'same-tree-next-')), 'out');
+    const { f, calls } = fakeFetch(runsOf([group()]));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const env = {
+      GITHUB_OUTPUT: out,
+      GITHUB_REPOSITORY: REPO,
+      GITHUB_EVENT_NAME: 'push',
+      GITHUB_REF: 'refs/heads/next',
+      GITHUB_SHA: SHA,
+      GH_TOKEN: 't',
+    };
+    expect(await main(env, f, noWait)).toBe(0);
+    log.mockRestore();
+    expect(existsSync(out)).toBe(false);
+    expect(calls).toEqual([]);
   });
 });
 

@@ -32,6 +32,7 @@ import { rest, type Fetch } from './github-api.ts';
 
 /** The workflow whose passes count, as a run's `path` names it. */
 export const WORKFLOW = '.github/workflows/ci.yml';
+const MAIN = 'refs/heads/main';
 
 /** Whose passes count (a run's `path`) and their markers' name (`<mark>-<tree>`). */
 interface Kind {
@@ -180,6 +181,12 @@ export async function main(
 ): Promise<number> {
   const repo = env.GITHUB_REPOSITORY ?? '';
   const headRef = env.HEAD_REF ?? '';
+  // A push to another branch than main (`next`) always runs: only main's push is a commit the
+  // queue checked, and only main's skipped push may write caches (ci.yml `warm`).
+  if (env.GITHUB_EVENT_NAME === 'push' && (env.GITHUB_REF ?? MAIN) !== MAIN) {
+    console.log(`a push to ${env.GITHUB_REF}: the whole run`);
+    return 0;
+  }
   try {
     const tree =
       env.SAME_TREE ||
