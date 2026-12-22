@@ -1238,3 +1238,51 @@ with_db!(opens_a_list_through_its_link, async |url: String| {
     let a = w.get(&bob, "/api/view/short").await;
     assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
 });
+
+with_db!(
+    slow_uploads_leave_the_database_to_everyone_else,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cat) = (
+            w.user("ann").await,
+            w.user("bob").await,
+            w.user("cat").await,
+        );
+        let (anns, bobs, cats) = (w.list(&ann).await, w.list(&bob).await, w.list(&cat).await);
+        // Bodies that never come.
+        let upload = |token: &str, list: Uuid| {
+            let body = Body::from_stream(futures_util::stream::pending::<
+                Result<Vec<u8>, std::io::Error>,
+            >());
+            let req = Request::builder()
+                .method("PUT")
+                .uri(format!(
+                    "/api/spaces/{list}/files/{}?item={}",
+                    new_id(),
+                    new_id()
+                ))
+                .header("host", "app.test")
+                .header("x-forwarded-for", "198.18.0.1")
+                .header("authorization", format!("Bearer {token}"))
+                .body(body)
+                .unwrap();
+            tokio::spawn(w.app.clone().oneshot(req))
+        };
+        // More than the pool has connections, each account as many as it may.
+        let uploads: Vec<_> = (0..8)
+            .flat_map(|_| [upload(&ann.token, anns), upload(&bob.token, bobs)])
+            .collect();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        // One more of the same account is refused at once.
+        let more = tokio::time::timeout(Duration::from_secs(5), upload(&ann.token, anns)).await;
+        let path = format!("/api/spaces/{cats}/members");
+        let answer = tokio::time::timeout(Duration::from_secs(5), w.get(&cat, &path)).await;
+        for upload in uploads {
+            upload.abort();
+        }
+        let more = more.expect("no limit per account").unwrap().unwrap();
+        assert_eq!(more.status(), StatusCode::TOO_MANY_REQUESTS);
+        let answer = answer.expect("the uploads hold every database connection");
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    }
+);

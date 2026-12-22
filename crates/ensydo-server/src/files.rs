@@ -6,6 +6,8 @@
 //! (TRIAL_FILES_MB).
 
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Body;
 use deadpool_postgres::{Object, Pool};
@@ -17,12 +19,17 @@ use uuid::Uuid;
 
 use crate::config::FilesConfig;
 use crate::error::ApiError;
+use crate::fetch::Running;
 use crate::storage::{Store, StoredFile, partial_of, remove};
 
 /// quotas.ts `DEFAULT_LIMITS.files`: files one account's lists may hold.
 pub const DEFAULT_MAX_FILES: u64 = 20_000;
 /// quotas.ts `DEFAULT_LIMITS.lists`.
 pub const DEFAULT_MAX_LISTS: u64 = 1_000;
+/// Uploads one account may have running at once; more get a 429, which the apps try again.
+pub const MAX_UPLOADS: usize = 8;
+/// How long an upload may send nothing before it's given up (408).
+const UPLOAD_IDLE: Duration = Duration::from_secs(60);
 
 /// `FileError`: a refusal, as `{ error: code }` with its status.
 fn refused(status: StatusCode, code: &'static str) -> ApiError {
@@ -50,6 +57,8 @@ pub struct Files {
     pub cfg: FilesConfig,
     /// The disk or the bucket.
     pub store: Store,
+    /// The uploads running now, per account.
+    uploads: Arc<Running>,
 }
 
 impl Files {
@@ -61,6 +70,7 @@ impl Files {
         Ok(Self {
             store: Store::of(&cfg)?,
             cfg,
+            uploads: Arc::default(),
         })
     }
 }
@@ -295,31 +305,27 @@ pub struct Upload {
 /// the same ID. Of two uploads of one ID at once, the second write wins the file and the first
 /// the row: both are the same file.
 ///
+/// The body comes at the client's pace, so no database connection is held while it's read (as
+/// across argon2), and an account has at most [`MAX_UPLOADS`] running.
+///
 /// # Errors
 /// A refusal (`too_large`, `no_access`, `exists`, `quota`, …), or the disk or database fails.
-pub async fn put_file(
-    db: &mut Object,
-    files: &Files,
-    req: Upload,
-    body: Body,
-) -> Result<(), ApiError> {
+pub async fn put_file(pool: &Pool, files: &Files, req: Upload, body: Body) -> Result<(), ApiError> {
     let limit = max_encrypted(files.cfg.max_file_bytes);
     let too_large = || refused(StatusCode::PAYLOAD_TOO_LARGE, "too_large");
     if req.length.is_some_and(|n| n > limit) {
         return Err(too_large());
     }
-    may_add(&***db, req.space, req.user).await?;
-    if exists(&***db, req.space, req.id).await? {
-        return Err(refused(StatusCode::CONFLICT, "exists"));
-    }
-    let holder = quota_holder(&***db, req.space, req.user).await?;
-    check_quota(&***db, files, holder, req.length.unwrap_or(0)).await?;
+    let Some(_running) = files.uploads.try_start(&req.user.to_string(), MAX_UPLOADS) else {
+        return Err(refused(StatusCode::TOO_MANY_REQUESTS, "busy"));
+    };
+    may_put(pool, files, &req, req.length.unwrap_or(0)).await?;
 
     let partial = partial_of(Path::new(&files.cfg.dir), req.space, req.id);
     if let Some(dir) = partial.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(io)?;
     }
-    let written = write_limited(&partial, body, limit).await;
+    let written = write_limited(&partial, body, limit, UPLOAD_IDLE).await;
     let size = match written {
         Ok(size) => size,
         Err(err) => {
@@ -327,6 +333,12 @@ pub async fn put_file(
             return Err(err.unwrap_or_else(too_large));
         }
     };
+    // Again, now that it's here: they may have left the list meanwhile, or the file came another
+    // way, and the store would overwrite it.
+    if let Err(err) = may_put(pool, files, &req, size).await {
+        remove(&partial).await;
+        return Err(err);
+    }
     if let Err(err) = files.store.put(req.space, req.id, &partial, size).await {
         remove(&partial).await;
         return Err(err);
@@ -338,21 +350,50 @@ pub async fn put_file(
         user: req.user,
         size,
     };
+    // The file is stored: a busy pool gets more than one chance, or it would lie there unrecorded
+    // until the app sends it again.
+    let mut db = pool.get().await;
+    for _ in 0..2 {
+        if db.is_err() {
+            db = pool.get().await;
+        }
+    }
     // Another upload of this ID was recorded meanwhile: its row stays, and so does the file.
-    if !record_stored(db, files, file).await? {
+    if !record_stored(&mut db?, files, file).await? {
         return Err(refused(StatusCode::CONFLICT, "exists"));
     }
     Ok(())
 }
 
-/// Writes the body to `path`, stopping past `limit` bytes (`Err(None)`). Its size.
-async fn write_limited(path: &Path, body: Body, limit: u64) -> Result<u64, Option<ApiError>> {
+/// Whether an upload of `size` bytes may be stored: the uploader writes to the list, the file
+/// isn't there yet and it fits the quota. On a connection of its own, given back at once.
+async fn may_put(pool: &Pool, files: &Files, req: &Upload, size: u64) -> Result<(), ApiError> {
+    let db = pool.get().await?;
+    may_add(&**db, req.space, req.user).await?;
+    if exists(&**db, req.space, req.id).await? {
+        return Err(refused(StatusCode::CONFLICT, "exists"));
+    }
+    let holder = quota_holder(&**db, req.space, req.user).await?;
+    check_quota(&**db, files, holder, size).await
+}
+
+/// Writes the body to `path`, stopping past `limit` bytes (`Err(None)`) or when nothing comes
+/// for `idle`. Its size.
+async fn write_limited(
+    path: &Path,
+    body: Body,
+    limit: u64,
+    idle: Duration,
+) -> Result<u64, Option<ApiError>> {
     let mut out = tokio::fs::File::create(path)
         .await
         .map_err(|e| Some(io(e)))?;
     let mut body = body;
     let mut size: u64 = 0;
-    while let Some(frame) = body.frame().await {
+    while let Some(frame) = tokio::time::timeout(idle, body.frame())
+        .await
+        .map_err(|_| Some(refused(StatusCode::REQUEST_TIMEOUT, "timeout")))?
+    {
         // A body cut off or over the route's cap: the upload fails, nothing is kept.
         let frame = frame.map_err(|e| Some(ApiError::Internal(format!("upload: {e}"))))?;
         let Ok(data) = frame.into_data() else {
@@ -599,9 +640,9 @@ pub async fn delete_stored_files(files: &Files, space: Uuid, ids: &[Uuid]) -> Re
 }
 
 /// `startFileCleanup`: runs the cleanup every hour, one process at a time.
-pub fn start_file_cleanup(pool: Pool, files: std::sync::Arc<Files>) {
+pub fn start_file_cleanup(pool: Pool, files: Arc<Files>) {
     tokio::spawn(async move {
-        let mut every = tokio::time::interval(std::time::Duration::from_secs(60 * 60));
+        let mut every = tokio::time::interval(Duration::from_secs(60 * 60));
         loop {
             every.tick().await;
             let run = crate::db::exclusive(&pool, crate::db::locks::FILE_CLEANUP, || async {
@@ -633,5 +674,23 @@ mod tests {
         assert_eq!(max_encrypted(1_048_576), 1_048_576 + 24 + 17 * 16);
         assert_eq!(max_encrypted(0), 24 + 17);
         assert_eq!(max_encrypted(65_537), 65_537 + 24 + 34);
+    }
+
+    #[tokio::test]
+    async fn an_upload_that_stops_coming_ends() {
+        use futures_util::StreamExt as _;
+        let path = std::env::temp_dir().join(format!("ensydo-idle-{}", std::process::id()));
+        let first = futures_util::stream::iter([Ok::<_, std::io::Error>("some")]);
+        let body = Body::from_stream(first.chain(futures_util::stream::pending()));
+        let ended = tokio::time::timeout(
+            Duration::from_secs(5),
+            write_limited(&path, body, 1000, Duration::from_millis(50)),
+        )
+        .await;
+        remove(&path).await;
+        assert!(matches!(
+            ended.expect("waits for the rest for ever"),
+            Err(Some(ApiError::Refused { status, .. })) if status == StatusCode::REQUEST_TIMEOUT
+        ));
     }
 }
