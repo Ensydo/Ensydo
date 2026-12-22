@@ -34,6 +34,8 @@ class SettingsPageArgs(
     /** On this phone: a check's Fix, and the test reminder in a minute. */
     val onFix: (HealthFix) -> Unit = {},
     val onTestLater: () -> Unit = {},
+    /** Signed in: API keys & agents; null: no account here (AccessSettings.kt). */
+    val access: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
@@ -45,6 +47,7 @@ typealias SettingsPage = LazyListScope.(SettingsPageArgs) -> Unit
  */
 val settingsPages: Map<String, SettingsPage> = mapOf(
     "about" to aboutPage,
+    "agents" to agentsPage,
     "appearance" to appearancePage,
     "data" to dataPage,
     "developer" to developerPage,
