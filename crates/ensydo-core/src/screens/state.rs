@@ -762,6 +762,7 @@ impl Screens {
             return;
         }
         self.load_failed = false;
+        self.loads_open += 1;
         fx.ask(
             Effect::Storage(StorageOp::All),
             crate::Waiting::Screens(Waiting::Load {
@@ -769,6 +770,24 @@ impl Screens {
             }),
         );
         self.read_spaces(fx);
+    }
+
+    /// Whether a read of every record after a sync is on its way: the records are older.
+    pub(crate) fn reloading(&self) -> bool {
+        self.loads_open > 0
+    }
+
+    /// Keeps a reminder upload asked at `now` for once the records are read again.
+    pub(crate) fn upload_after_load(&mut self, now: i64) {
+        self.upload_at = Some(now);
+    }
+
+    /// The reminder upload kept for after the reads, once they're in.
+    pub(crate) fn upload_due(&mut self) -> Option<i64> {
+        if self.reloading() {
+            return None;
+        }
+        self.upload_at.take()
     }
 
     /// Asks for the spaces stored at the last pull ([`Screens::spaces`]), while a screen that
