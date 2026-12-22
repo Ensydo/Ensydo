@@ -164,7 +164,7 @@ function problems(text: string, file = ''): string[] {
 }
 
 describe('the GitHub workflows (2u0dGGQX)', () => {
-  it('are there: CI, the Android unit tests, native store and start spike, the native app, the nightlies, Rust, the API suite, a branch image, the image mirror', () => {
+  it('are there: CI, the Android unit tests, native store and start spike, the native app and its inspection, the nightlies, Rust, the API suite, a branch image, the image mirror', () => {
     expect(files.sort()).toEqual([
       'android-native.yml',
       'android-startspike.yml',
@@ -174,6 +174,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       'image.yml',
       'mirror.yml',
       'native-app.yml',
+      'native-inspect.yml',
       'nightly.yml',
       'perf.yml',
       'release.yml',
@@ -257,7 +258,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       expect(
         jobsOf(native).find((j) => j.startsWith(`  ${name}:`)),
         name,
-      ).toMatch(/^ {4}if: \$\{\{ !inputs\.warm && !inputs\.units \}\}$/m);
+      ).toMatch(/^ {4}if: \$\{\{ !inputs\.warm && !inputs\.units(?: && !inputs\.parts)? \}\}$/m);
     // Its failures count (only `warm`'s don't).
     expect(native.match(/continue-on-error: .*/g)).toEqual([
       'continue-on-error: ${{ inputs.warm == true }}',

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Starts the native app's inspection on GitHub, waits for it and unpacks what it saw (README.md).
+#   apps/android/native/inspect/run [--script <name> | --steps '<steps>'] [--ref <branch>]
+#     [--theme light|dark] [--font 1.0] [--language en|de] [--run <run ID>] [--label <text>]
+#     [--out <folder>]
+# Exits 1 when the run is red (a step failed); what it saw is unpacked all the same.
+set -euo pipefail
+repo=ensydo/ensydo
+ref=$(git rev-parse --abbrev-ref HEAD)
+out=
+declare -A inputs=()
+while [ $# -gt 0 ]; do
+  [ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 2; }
+  case $1 in
+    --script | --steps | --theme | --font | --language | --run | --label) inputs[${1#--}]=$2 ;;
+    --ref) ref=$2 ;;
+    --out) out=$2 ;;
+    *) echo "no such option: $1" >&2; exit 2 ;;
+  esac
+  shift 2
+done
+out=${out:-$(mktemp -d "${TMPDIR:-/tmp}/native-inspect.XXXXXX")}
+mkdir -p "$out"
+workflow=${INSPECT_WORKFLOW:-native-inspect.yml}
+fields=()
+for k in "${!inputs[@]}"; do fields+=(-f "inputs[$k]=${inputs[$k]}"); done
+# return_run_details: the answer names the run it started.
+id=$(gh api -X POST "repos/$repo/actions/workflows/$workflow/dispatches" -f "ref=$ref" \
+  -F return_run_details=true "${fields[@]}" --jq .workflow_run_id)
+echo "run $id: https://github.com/$repo/actions/runs/$id"
+status=
+while [ "$status" != completed ]; do
+  sleep 20
+  # A failed request is only a missed look.
+  status=$(gh api "repos/$repo/actions/runs/$id" --jq .status 2> /dev/null || true)
+done
+conclusion=$(gh api "repos/$repo/actions/runs/$id" --jq .conclusion)
+artifact=$(gh api "repos/$repo/actions/runs/$id/artifacts?per_page=100" \
+  --jq '.artifacts[] | select(.name == "native-inspect") | .id')
+[ -n "$artifact" ] || { echo "$conclusion, and it left nothing to look at" >&2; exit 1; }
+gh api "repos/$repo/actions/artifacts/$artifact/zip" > "$out/native-inspect.zip"
+unzip -qo "$out/native-inspect.zip" -d "$out"
+rm "$out/native-inspect.zip"
+echo "$conclusion: $out"
+[ "$conclusion" = success ]

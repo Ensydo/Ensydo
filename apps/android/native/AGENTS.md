@@ -101,6 +101,7 @@ ScreenViewModel<FooModel>(screens, Route.Foo.coreKey)` with `parse = FooModel.pa
    - a screenshot of `FooContent` light and dark at `w412dp` (`FooScreenshotTest`, Roborazzi):
      `./gradlew :app:recordRoborazziRelease` records `app/screenshots/*.png`, commit them;
    - what a user does on it, in the emulator smoke (`smoke/smoke.sh`) when it's a main path.
+     To see it on the real app (gestures, keyboard, system bars, video): [inspect/](inspect/README.md).
 7. **Check:** `./gradlew :app:verifyRoborazziRelease :app:assembleRelease` (the unit tests, and
    the screenshots compared with the committed ones, as CI does), then look at the screenshots against the web's screen at
    412 dp, light and dark.

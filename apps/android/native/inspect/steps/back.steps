@@ -1,0 +1,34 @@
+# Back's gesture with its progress: held half way over an open card and over a list opened from
+# Browse, let go once and taken back once.
+tap "row:Call the dentist"
+wait 1200
+record start back-card
+back-start left 45
+wait 500
+shot card-held
+back-end cancel
+wait 900
+back-start left 60
+back-end release
+wait 1000
+record stop
+shot after-card
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1000
+record start back-list
+back-start left 45
+wait 500
+shot list-held
+back-end cancel
+wait 900
+back-start right 45
+wait 500
+shot list-held-right
+back-end release
+wait 1000
+record stop
+shot after-list
