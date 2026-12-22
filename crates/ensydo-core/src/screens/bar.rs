@@ -6,6 +6,7 @@
 //! The stored places live on the device, so they come in the key, with what the shell can open.
 
 use ensydo_kernel::view::ViewData;
+use ensydo_types::protocol::SpaceInfo;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -486,16 +487,18 @@ pub fn from_browse(
     .bar(slots, recent)
 }
 
-/// The bar's model.
+/// The bar's model; `spaces` as [`browse::build_with`] takes them.
 #[must_use]
 pub fn build(
     view: &ViewData,
     cx: &Cx,
+    spaces: &[SpaceInfo],
     slots: &[String],
     opens: &[String],
     recent: &Recent<'_>,
 ) -> Bar {
-    from_browse(&browse::build(view, cx), Some(view), slots, opens, recent)
+    let browse = browse::build_with(view, cx, spaces);
+    from_browse(&browse, Some(view), slots, opens, recent)
 }
 
 #[cfg(test)]

@@ -35,6 +35,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.generation = s.generation.wrapping_add(1);
             s.loaded = false;
             s.spaces_read = false;
+            s.load_failed = false;
+            s.load_error = None;
+            s.behind = false;
             s.stale.clear();
             // The kept screens first, then every record.
             fx.ask(
@@ -48,6 +51,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.refresh(fx);
         }
         Event::Tick { now } => {
+            if s.load_failed {
+                s.reload(fx);
+            }
             let Some(cx) = s.cx.as_mut() else { return };
             let now_ms = now;
             #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
@@ -93,6 +99,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             }
         }
         Event::Show { key } => {
+            if s.load_failed {
+                s.reload(fx);
+            }
             // A members screen asks for its people each time it's shown (the dialog's `load()`),
             // unless an ask is on its way already, and is told once, after the ask ([`people`]).
             if let ScreenKey::Members { list } = &key {
@@ -225,11 +234,20 @@ pub fn resolve(
             // concerns them; the first read after a start works every screen out.)
             let again = s.loaded;
             s.loaded = true;
+            if let Some(error) = s.load_error.take()
+                && model.error.as_ref() == Some(&error)
+            {
+                model.error = None;
+                fx.render();
+            }
             // Every shown screen is worked out now; one whose model is the kept one isn't told.
             s.kept.clear();
             s.apply(moved, again, fx);
             let stale = std::mem::take(&mut s.stale);
             s.reread(stale.into_iter().collect(), fx);
+            if std::mem::take(&mut s.behind) {
+                s.reload(fx);
+            }
         }
         (Waiting::Reread { generation, ids }, Answer::Many { records }) => {
             if generation != s.generation {
@@ -324,11 +342,16 @@ pub fn resolve(
             }
         }
         (
-            Waiting::Load { generation } | Waiting::Reread { generation, .. },
+            waiting @ (Waiting::Load { generation } | Waiting::Reread { generation, .. }),
             Answer::Failed { message },
         ) => {
             if generation == s.generation {
-                model.error = Some(ViewError::Shell { message });
+                s.load_failed = !s.loaded && matches!(waiting, Waiting::Load { .. });
+                let error = ViewError::Shell { message };
+                if s.load_failed {
+                    s.load_error = Some(error.clone());
+                }
+                model.error = Some(error);
                 fx.render();
                 // The records couldn't be read: the kept models aren't shown as if they were.
                 if !s.loaded && !s.kept.is_empty() {
@@ -390,11 +413,29 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
     (ids.into_iter().collect(), synced)
 }
 
+/// Whether a request says a sync ended.
+fn ends_sync(r: &Request) -> bool {
+    matches!(
+        &r.effect,
+        Effect::Sync(SyncOp::Done {
+            call: Call::Sync,
+            ..
+        })
+    )
+}
+
 /// After any call: reads again what the call's requests say changed, and `wrote` (records the
 /// core's own features wrote).
 pub(crate) fn follow(s: &mut Screens, fx: &mut Effects<'_>, wrote: Vec<String>) {
     let (mut ids, synced) = changed_ids(fx.requests());
     if synced {
+        if !s.loaded {
+            // The first read is on its way (or failed): what's named is read again after it, and
+            // after a sync everything, for what it removed. (Not after the engine's open: every
+            // start has one, and would read everything twice.)
+            s.stale.extend(ids);
+            s.behind |= !s.load_failed && fx.requests().iter().any(ends_sync);
+        }
         s.reload(fx);
         return;
     }
