@@ -386,7 +386,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.someday', title: 'Someday: parked tasks', web: 'done', android: 'done' },
   { id: 'views.sort-group', title: 'Sort by manual, date, priority, title or last changed; group by section, date, priority, tag, list', web: 'done', android: 'done' },
   { id: 'views.today', title: 'Today: tasks starting today, overdue, This Evening, routines and events', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
-  { id: 'views.tools', title: 'Tool switcher: Lists, Tasks, Calendar, Reminders, Updates, Archive', web: 'done', android: 'gap:6mdGTUh4' },
+  { id: 'views.tools', title: 'Tool switcher: Lists, Tasks, Calendar, Reminders, Updates, Archive', web: 'done', android: 'done' },
   { id: 'views.upcoming', title: 'Upcoming: coming days grouped by day, overdue first', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'views.url-links', title: 'Each view and task has a link; Back and Forward follow the views', web: 'done', android: 'done' },
 ];
