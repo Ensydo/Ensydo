@@ -178,6 +178,12 @@ impl Api {
         self.bridge.tell(effect);
     }
 
+    /// Asks the shell for `effect` (a file's piece, [`crate::boundary::TransferOp`]).
+    #[cfg(feature = "screens")]
+    pub async fn ask(&self, effect: Effect, expects: Expects) -> Answer {
+        self.bridge.ask(effect, expects).await
+    }
+
     /// The session to send from now on (a login's token).
     pub fn sign_in(&self, token: &str) {
         *self.token.borrow_mut() = Some(Zeroizing::new(token.to_owned()));

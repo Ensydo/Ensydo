@@ -15,7 +15,9 @@ use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::account::recovery_check::{CHECKS, SINCE};
 use ensydo_core::features::account::{AccountOp, Call, Outcome};
 use ensydo_core::features::sync::Event as SyncEvent;
-use ensydo_core::{Answer, Computed, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp};
+use ensydo_core::{
+    Answer, Bytes, Computed, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, TransferOp,
+};
 use ensydo_kernel::keys::{wrap_with_login_key, wrap_with_recovery_key};
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -63,14 +65,23 @@ struct World {
     login_wrap: Option<Zeroizing<[u8; 32]>>,
     /// The password typed is the account's.
     right_password: bool,
+    /// The shell's files ([`TransferOp`]).
+    files: BTreeMap<String, Vec<u8>>,
 }
 
 impl World {
     fn new() -> Self {
-        let mut w = Self {
+        let mut w = Self::fresh(Some(MASTER));
+        w.open_engine();
+        w
+    }
+
+    /// A device with nothing on it yet (no engine open), with `master_key` in memory if any.
+    fn fresh(master_key: Option<[u8; 32]>) -> Self {
+        Self {
             core: Core::with_secrets(Secrets {
                 seed: Zeroizing::new(SEED),
-                master_key: Some(Zeroizing::new(MASTER)),
+                master_key: master_key.map(Zeroizing::new),
             }),
             records: BTreeMap::new(),
             meta: BTreeMap::from([
@@ -88,15 +99,22 @@ impl World {
             },
             login_wrap: None,
             right_password: true,
-        };
-        w.event(Event::Sync(SyncEvent::Open {
+            files: BTreeMap::new(),
+        }
+    }
+
+    fn open_engine(&mut self) {
+        self.open_engine_as("u1");
+    }
+
+    fn open_engine_as(&mut self, user_id: &str) {
+        self.event(Event::Sync(SyncEvent::Open {
             now: NOW,
-            user_id: "u1".into(),
+            user_id: user_id.into(),
             before_merge: false,
         }));
-        w.settle();
-        w.done.clear();
-        w
+        self.settle();
+        self.done.clear();
     }
 
     fn take(&mut self, requests: Vec<Request>) {
@@ -150,6 +168,7 @@ impl World {
                     }
                     answer
                 }
+                Effect::Transfer(op) => self.transfer(op),
                 other => panic!("not asked here: {other:?}"),
             };
             let requests = self.core.resolve_at(r.id.unwrap(), NOW, answer).unwrap();
@@ -296,6 +315,31 @@ impl World {
                     Answer::Put {
                         conflicts: vec![key.clone()],
                     }
+                }
+            }
+            other => panic!("not asked here: {other:?}"),
+        }
+    }
+
+    fn transfer(&mut self, op: &TransferOp) -> Answer {
+        match op {
+            TransferOp::Append { file, bytes } => {
+                self.files
+                    .entry(file.clone())
+                    .or_default()
+                    .extend_from_slice(&bytes.0);
+                Answer::Done
+            }
+            TransferOp::Discard { file } => {
+                self.files.remove(file);
+                Answer::Done
+            }
+            TransferOp::Read { file, offset, len } => {
+                let data = self.files.get(file).cloned().unwrap_or_default();
+                let at = usize::try_from(*offset).unwrap().min(data.len());
+                let end = (at + *len as usize).min(data.len());
+                Answer::Chunk {
+                    bytes: Bytes(data[at..end].to_vec()),
                 }
             }
             other => panic!("not asked here: {other:?}"),
@@ -555,4 +599,169 @@ fn the_new_key_stays_out_of_debug() {
     )
     .unwrap();
     assert!(!format!("{event:?}").contains(&key));
+}
+
+// Local mode's backups (backup.local-setup, backup.download, backup.restore)
+
+/// A local profile on its own device, its engine open.
+fn local_world() -> World {
+    let mut w = World::fresh(Some(MASTER));
+    w.open_engine_as("0b9d6a8e-2f43-4c0c-9a51-6f1d2d3e4a5b");
+    w
+}
+
+impl World {
+    fn write_backup(&mut self) -> Outcome {
+        self.account(
+            json!({"event":"writeBackup","now":NOW,"local":true,"manifest":"m","records":"r"}),
+        )
+    }
+}
+
+#[test]
+fn a_local_profile_backs_up_only_once_its_key_is_known() {
+    let mut w = local_world();
+    let before = w.write_backup();
+    assert_eq!(
+        before,
+        Outcome::Failed(Failure::code("no_recovery_key")),
+        "nobody could open it"
+    );
+    assert_eq!(
+        w.account(json!({"event":"backupState","now":NOW})),
+        Outcome::BackupState {
+            recovery_known: false
+        }
+    );
+    let made = w.account(json!({"event":"localRecoveryKey","now":NOW}));
+    let key = the_key(&made);
+    // Not saved until typed in again: still no backup.
+    assert_eq!(
+        w.write_backup(),
+        Outcome::Failed(Failure::code("no_recovery_key"))
+    );
+    assert_eq!(
+        save(&mut w, "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH"),
+        Outcome::Failed(Failure::code("not_same"))
+    );
+    assert_eq!(save(&mut w, &key), Outcome::RecoveryKeySaved);
+    // No server was asked, ever.
+    assert!(w.server.paths.is_empty(), "{:?}", w.server.paths);
+    assert_eq!(
+        w.account(json!({"event":"backupState","now":NOW})),
+        Outcome::BackupState {
+            recovery_known: true
+        }
+    );
+    // The check works on this device's slot.
+    assert_eq!(
+        check(&mut w, &key),
+        Outcome::RecoveryKeyChecked { right: true }
+    );
+    assert_eq!(
+        check(&mut w, OLD_KEY),
+        Outcome::RecoveryKeyChecked { right: false }
+    );
+    let Outcome::BackupWritten { .. } = w.write_backup() else {
+        panic!("not written")
+    };
+    let manifest: Value = serde_json::from_slice(&w.files["m"]).unwrap();
+    assert_eq!(manifest["format"], "ensydo-backup");
+    assert_eq!(manifest["userId"], "0b9d6a8e-2f43-4c0c-9a51-6f1d2d3e4a5b");
+    // The slot opens with the key shown, to this profile's master key.
+    let slot: RecoverySlot = serde_json::from_value(manifest["recovery"].clone()).unwrap();
+    assert_eq!(
+        ensydo_kernel::keys::unwrap_recovery_slot(&slot, &key)
+            .unwrap()
+            .as_slice(),
+        MASTER
+    );
+    assert!(ensydo_kernel::backup::parse_records(&w.files["r"]).is_ok());
+}
+
+/// A backup of a local profile with a list in it, and its recovery key.
+fn backed_up() -> (BTreeMap<String, Vec<u8>>, String, usize) {
+    let mut w = local_world();
+    w.event(Event::Lists(
+        ensydo_core::features::lists::Event::EnsureInbox { now: NOW },
+    ));
+    w.settle();
+    let key = the_key(&w.account(json!({"event":"localRecoveryKey","now":NOW})));
+    assert_eq!(save(&mut w, &key), Outcome::RecoveryKeySaved);
+    let Outcome::BackupWritten { records, .. } = w.write_backup() else {
+        panic!("not written")
+    };
+    assert!(records > 0);
+    (w.files.clone(), key, records)
+}
+
+#[test]
+fn a_new_device_starts_from_a_backup_with_its_recovery_key() {
+    let (files, key, n) = backed_up();
+    let mut w = World::fresh(None);
+    w.files = files;
+    let user = "7c1e1f0a-5d1b-4f8e-8d3c-2b6a9f0e1c2d";
+    let open = |w: &mut World, k: &str| {
+        w.account(json!({"event":"openBackup","now":NOW,"userId":user,"manifest":"m","records":"r","recoveryKey":k}))
+    };
+    // A wrong key, or a file that isn't a backup: nothing is kept.
+    assert_eq!(
+        open(&mut w, OLD_KEY),
+        Outcome::Failed(Failure::code("wrong_recovery_key"))
+    );
+    assert_eq!(
+        open(&mut w, "not a key"),
+        Outcome::Failed(Failure::code("malformed_recovery_key"))
+    );
+    let manifest = w.files["m"].clone();
+    w.files.insert("m".into(), b"{\"format\":\"zip\"}".to_vec());
+    assert_eq!(
+        open(&mut w, &key),
+        Outcome::Failed(Failure::code("not_a_backup"))
+    );
+    w.files.insert("m".into(), manifest);
+    assert!(
+        !w.meta.contains_key("localRecovery"),
+        "nothing kept: {:?}",
+        w.meta.keys()
+    );
+    assert_eq!(open(&mut w, &key), Outcome::BackupOpened);
+    assert!(w.meta.contains_key("localRecovery"));
+    // A second time on the same device: refused, the profile stays.
+    assert_eq!(
+        open(&mut w, &key),
+        Outcome::Failed(Failure::code("already_set_up"))
+    );
+    w.open_engine_as(user);
+    let restored = w.account(
+        json!({"event":"restoreBackup","now":NOW,"manifest":"m","records":"r","recoveryKey":key}),
+    );
+    let Outcome::Restored { restored, .. } = restored else {
+        panic!("not restored: {restored:?}")
+    };
+    assert_eq!(restored, n);
+    // Its key is known here: the next backup can be made at once, and opens with the same key.
+    assert_eq!(
+        w.account(json!({"event":"backupState","now":NOW})),
+        Outcome::BackupState {
+            recovery_known: true
+        }
+    );
+    assert_eq!(
+        check(&mut w, &key),
+        Outcome::RecoveryKeyChecked { right: true }
+    );
+    assert!(w.server.paths.is_empty(), "{:?}", w.server.paths);
+}
+
+#[test]
+fn a_backup_of_other_keys_is_not_restored_into_this_profile() {
+    let (files, key, _) = backed_up();
+    let mut w = World::fresh(Some([0x11; 32]));
+    w.open_engine_as("7c1e1f0a-5d1b-4f8e-8d3c-2b6a9f0e1c2d");
+    w.files = files;
+    assert_eq!(
+        w.account(json!({"event":"restoreBackup","now":NOW,"manifest":"m","records":"r","recoveryKey":key})),
+        Outcome::Failed(Failure::code("other_keys"))
+    );
 }
