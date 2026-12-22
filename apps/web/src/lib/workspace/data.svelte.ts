@@ -51,6 +51,7 @@ import { spanSinkOn } from '#lib/telemetry-span.js';
 import { readLater, showLater } from './later-pass.js';
 import { inboxName } from '#lib/tasks.js';
 import { saving } from '#lib/saving.js';
+import { keptEdits } from '#lib/kept-edits.js';
 import { PendingChanges, type ForBuilder, type PendingEdit } from './pending.js';
 
 /** A pending change that couldn't be shown: what kinds, never what's in them (gMAtEoIl) */
@@ -1190,10 +1191,15 @@ export class LocalData {
   // The usual field changes through `edit`, shown at once (its `shows`).
 
   /** A task's fields (core's updateItem) */
-  updateItem = (id: string, changes: Partial<ItemValues>) =>
-    this.edit(() => updateItem(this.engine(), id, changes), {
+  updateItem = (id: string, changes: Partial<ItemValues>) => {
+    // (As it was before this change shows.)
+    const task = this.view.tasks.get(id);
+    const write = this.edit(() => updateItem(this.engine(), id, changes), {
       shows: this.shownAlong([{ id, changes }]),
     });
+    if (task && app.db) keptEdits.note(app.db.name, task, changes, write);
+    return write;
+  };
   /** Several tasks' fields in one write (core's updateItems) */
   updateItems = (updates: { id: string; changes: Partial<ItemValues> }[]) =>
     this.edit(() => updateItems(this.engine(), updates), { shows: this.shownAlong(updates) });

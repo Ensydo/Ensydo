@@ -37,6 +37,21 @@ export async function storePending(max = STORE_WAIT_MS): Promise<void> {
   clearTimeout(timer);
 }
 
+const going = new Set<() => void>();
+
+/**
+ * `fn` runs as the page goes away, right after what's typed was handed on to be saved, in the
+ * same turn: a page reloaded or closed gets no other one (kept-edits.ts).
+ */
+export function onGoing(fn: () => void) {
+  going.add(fn);
+}
+
+function goingAway() {
+  void saveUnsaved();
+  for (const fn of going) fn();
+}
+
 // (Without the DOM's types: the service worker's check sees this file through native/platform.ts.)
 // Every page imports it (native/platform.ts): unit tests' stand-ins for the page may lack listeners.
 const page = globalThis as Partial<EventTarget> & {
@@ -45,7 +60,7 @@ const page = globalThis as Partial<EventTarget> & {
 const doc = page.document;
 if (typeof doc?.addEventListener === 'function')
   doc.addEventListener('visibilitychange', () => {
-    if (doc.visibilityState === 'hidden') void saveUnsaved();
+    if (doc.visibilityState === 'hidden') goingAway();
   });
 if (doc && typeof page.addEventListener === 'function')
-  page.addEventListener('pagehide', () => void saveUnsaved());
+  page.addEventListener('pagehide', goingAway);

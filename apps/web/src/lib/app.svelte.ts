@@ -47,6 +47,7 @@ import type { QuickDraft } from './new-task';
 import type { SharedFiles } from './share';
 import { forgetWake } from './native/wake';
 import { DEFAULT_SERVER, isBundled, reloadPage, serverUrl, setServerUrl } from './native/platform';
+import { keptEdits } from './kept-edits';
 import { storePending } from './unsaved';
 import { withReauth } from './reauth.svelte';
 import { saveToken } from './native/vault';
@@ -816,6 +817,7 @@ class App {
       this.db.close();
       if (!keep) {
         await this.db.delete();
+        keptEdits.forget(this.db.name);
         // Search by meaning's index of it (lib/meaning/db.ts)
         await Dexie.delete(`${this.db.name}-meaning`).catch(() => {});
         // Ask's key and what it sent (lib/ai/store.ts)
