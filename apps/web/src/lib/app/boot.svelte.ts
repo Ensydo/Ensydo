@@ -4,9 +4,11 @@ import * as api from '../api';
 import type { AppMe } from '../app.svelte';
 import { keepHandoff, keptHandoff, parseHandoff, type HandoffRequest } from '../app-handoff';
 import { persistStorage } from '../attachments';
+import { feedback } from '../feedback.svelte';
 import { isBound, unbindDevice, unlockFromSession, unlockOnDevice } from '../device';
 import { keptLink, type LinkRequest } from '../device-link';
 import { m } from '../i18n';
+import { sameServer, type JoinAsk } from '../join-link';
 import { isMotionStage } from '../motion-lab/stage-env';
 import { native } from '../native/bridge';
 import {
@@ -23,6 +25,7 @@ import { loadToken } from '../native/vault';
 import { dbName, DexieStorage, startCutoff, EnsydoDb } from '../storage';
 import { syncTelemetry } from '../telemetry';
 import type { Account, Screen } from './account.svelte';
+import type { PlayReferrer } from '../play-invite';
 import type { Launch } from './launch.svelte';
 import { routeLaunch } from './launch-route';
 import { LOCAL_FILES } from './local-mode.svelte';
@@ -69,6 +72,9 @@ export interface BootHost {
   keepJoinToken(token: string | null): void;
   /** Local mode opened with an invitation: its account at once, once the profile is open */
   joinLocal(): void;
+  readonly pendingJoin: JoinAsk | null;
+  askJoin(join: JoinAsk): void;
+  readonly currentServer: string;
   openedLink(url: string): boolean;
   refreshMe(): Promise<AppMe | null>;
   start(masterKey: Uint8Array | null, opts?: { bind?: boolean }): Promise<void>;
@@ -159,7 +165,8 @@ export class Boot {
       if (req) keepHandoff(req);
       this.app.pendingHandoff = req;
     } else this.app.pendingHandoff ??= keptHandoff();
-    if (route.join) this.app.keepJoinToken(route.join);
+    // In local mode it would move the tasks here: asked about first (below).
+    if (route.join && !knownMe()?.local) this.app.keepJoinToken(route.join);
     if (route.reset) {
       this.app.resetLink = route.reset;
       this.app.screen = 'login';
@@ -180,7 +187,15 @@ export class Boot {
         void import('../signup-ref').then((r) => r.keepSignupRef(location.href));
       // Local mode: nothing to ask a server. An invitation's link opens the account it's for.
       if (known?.local) {
-        if (route.join) this.app.joinLocal();
+        const invited = route.join;
+        if (invited)
+          this.app.askJoin({
+            server: location.origin,
+            yes: () => {
+              this.app.keepJoinToken(invited);
+              this.app.joinLocal();
+            },
+          });
         return await this.bootLocal(known);
       }
       // In the app, the token is opened from the Keystore first (native/vault.ts).
@@ -190,7 +205,8 @@ export class Boot {
       // in here (moved to a new phone: its token doesn't open there) signs in again, and one
       // opened with an invitation (openedJoin) signs up with it.
       if (isBundled && !token()) {
-        if (!isExtension && !known && !this.app.joinToken && !ended) await this.fromPlay();
+        if (!isExtension && !known && !this.app.joinToken && !this.app.pendingJoin && !ended)
+          await this.fromPlay();
         this.app.screen =
           isExtension || known || this.app.joinToken || this.app.fromBrowser || ended
             ? 'login'
@@ -293,7 +309,14 @@ export class Boot {
       setServerUrl(got.server);
       this.app.keepJoinToken(got.join);
     };
+    const claimed = {
+      get: () => localStorage.getItem(CLAIMED_KEY),
+      set: (handle: string) => localStorage.setItem(CLAIMED_KEY, handle),
+    };
+    // Any page can link to Play with a referrer of its own: another server than the app's is asked
+    // about before it's used or even called.
     const got = await firstStart({
+      ours: (server) => sameServer(server, this.app.currentServer),
       referrer: () => native.installReferrer(),
       // The claim goes to the referrer's server; nothing claimed, the app's own server stays.
       claim: async (server, handle) => {
@@ -305,10 +328,7 @@ export class Boot {
         if (token === undefined) throw new Error('no answer');
         return token;
       },
-      claimed: {
-        get: () => localStorage.getItem(CLAIMED_KEY),
-        set: (handle) => localStorage.setItem(CLAIMED_KEY, handle),
-      },
+      claimed,
       waitMs: PLAY_WAIT_MS,
       // Answered after the start screen came up: the invitation still opens.
       late: (late) => {
@@ -318,6 +338,18 @@ export class Boot {
       },
     });
     if (!got) return;
+    if ('ask' in got) {
+      // An invitation opened meanwhile goes first; the next start asks about this one.
+      if (this.app.pendingJoin || this.app.joinToken) return;
+      const { ask } = got;
+      this.app.askJoin({
+        server: ask.server,
+        login: ask.kind === 'browser',
+        yes: () => void this.playJoin(ask, claimed.set),
+        no: got.declined,
+      });
+      return;
+    }
     if ('browser' in got) {
       // Every first start from that link, until the app is signed in: it's the browser's server.
       setServerUrl(got.browser);
@@ -325,6 +357,30 @@ export class Boot {
       return;
     }
     join(got);
+  }
+
+  /** A yes to the Play link's server (fromPlay): the login there, with the invitation if it had one. */
+  private async playJoin(ref: PlayReferrer, claimed: (handle: string) => void) {
+    const was = serverUrl();
+    setServerUrl(ref.server);
+    if (ref.kind === 'browser') {
+      this.app.fromBrowser = true;
+      this.app.screen = 'login';
+      return;
+    }
+    this.app.bootStep = m.boot_invitation();
+    this.app.screen = 'loading';
+    const token = await api.claimJoinHandle(ref.handle).catch(() => undefined);
+    if (token !== undefined) claimed(ref.handle);
+    if (token) {
+      this.app.keepJoinToken(token);
+      this.app.screen = 'login';
+      return;
+    }
+    restoreServerUrl(was);
+    this.app.screen = 'start';
+    // Used up, or no answer: the next start asks again then.
+    feedback.note(token === null ? m.join_expired_title() : m.settings_offline());
   }
 
   /**

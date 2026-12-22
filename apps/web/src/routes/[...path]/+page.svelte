@@ -120,6 +120,7 @@
     syncStart: part(() => import('#lib/components/app/SyncStartScreen.svelte')),
     syncDone: part(() => import('#lib/components/app/SyncDoneScreen.svelte')),
     trialOffer: part(() => import('#lib/components/app/TrialOfferScreen.svelte')),
+    joinAsk: part(() => import('#lib/components/app/JoinAskDialog.svelte')),
   };
   /**
    * Started from Start syncing with a recovery key nobody saw: the account's new one is shown
@@ -207,6 +208,12 @@
   const SyncStart = $derived(screens.syncStart.current);
   const SyncDone = $derived(screens.syncDone.current);
   const TrialOffer = $derived(screens.trialOffer.current);
+  const JoinAsk = $derived(screens.joinAsk.current);
+  // (Stays once loaded, so it can close with its animation.)
+  $effect(() => {
+    if (app.pendingJoin)
+      void screens.joinAsk.load().catch((err: unknown) => reportError('screen chunk', err));
+  });
 
   /** The app's outline from app.html stands in until there's something to show. */
   $effect(() => {
@@ -338,4 +345,5 @@
   <DeviceLinkDialog />
   <ReauthDialog />
   <AppHandoffDialog />
+  {#if JoinAsk}<JoinAsk />{/if}
 </Guard>
