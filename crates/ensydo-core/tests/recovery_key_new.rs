@@ -1,0 +1,558 @@
+//! The recovery key in Settings (`features::account`, fYlVvK8D): a new one made with the current
+//! password and saved once typed in again, the check that the user still has it, and its
+//! schedule, on a core whose engine a [`World`] answers like a store and whose server it plays.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "a test: a panic fails it"
+)]
+
+use std::collections::BTreeMap;
+
+use ensydo_core::features::account::api::Failure;
+use ensydo_core::features::account::recovery_check::{CHECKS, SINCE};
+use ensydo_core::features::account::{AccountOp, Call, Outcome};
+use ensydo_core::features::sync::Event as SyncEvent;
+use ensydo_core::{Answer, Computed, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp};
+use ensydo_kernel::keys::{wrap_with_login_key, wrap_with_recovery_key};
+use ensydo_kernel::random::Random;
+use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_types::keys::{KeyBlob, KeysResponse, RecoverySlot, UnlockSlot};
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+const MASTER: [u8; 32] = [0x5c; 32];
+const SEED: [u8; 32] = [0xa5; 32];
+const NOW: i64 = 1_797_418_800_000;
+const PASSWORD: &str = "correct horse";
+const OLD_KEY: &str = "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH";
+
+struct Counter(u8);
+
+impl Random for Counter {
+    fn fill(&mut self, dest: &mut [u8]) {
+        for b in dest {
+            self.0 = self.0.wrapping_add(1);
+            *b = self.0;
+        }
+    }
+}
+
+/// The server as the flows see it: the key blob and its rev, whether the session is fresh.
+struct Server {
+    keys: Option<KeysResponse>,
+    /// The password's wrap key, once the client derived it (the blob's login slot is sealed with
+    /// it then: the server never sees it, the test plays both sides).
+    fresh: bool,
+    /// Another device changed the blob before the save.
+    race: bool,
+    paths: Vec<String>,
+}
+
+struct World {
+    core: Core,
+    records: BTreeMap<String, LocalRecord>,
+    meta: BTreeMap<String, String>,
+    open: Vec<Request>,
+    done: Vec<(Call, Outcome)>,
+    server: Server,
+    /// The login slot as the client would have made it at sign-up: sealed once the password's
+    /// keys are known (the first derivation).
+    login_wrap: Option<Zeroizing<[u8; 32]>>,
+    /// The password typed is the account's.
+    right_password: bool,
+}
+
+impl World {
+    fn new() -> Self {
+        let mut w = Self {
+            core: Core::with_secrets(Secrets {
+                seed: Zeroizing::new(SEED),
+                master_key: Some(Zeroizing::new(MASTER)),
+            }),
+            records: BTreeMap::new(),
+            meta: BTreeMap::from([
+                ("keyedIds".into(), "2".into()),
+                ("payloadSchema".into(), "4".into()),
+                ("localFormat".into(), "1".into()),
+            ]),
+            open: Vec::new(),
+            done: Vec::new(),
+            server: Server {
+                keys: None,
+                fresh: false,
+                race: false,
+                paths: Vec::new(),
+            },
+            login_wrap: None,
+            right_password: true,
+        };
+        w.event(Event::Sync(SyncEvent::Open {
+            now: NOW,
+            user_id: "u1".into(),
+            before_merge: false,
+        }));
+        w.settle();
+        w.done.clear();
+        w
+    }
+
+    fn take(&mut self, requests: Vec<Request>) {
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => self.open.push(r),
+                (None, Effect::Account(AccountOp::Done { call, result })) => {
+                    self.done.push((call.clone(), result.clone()));
+                }
+                (None, _) => {}
+            }
+        }
+    }
+
+    fn event(&mut self, e: Event) {
+        let requests = self.core.update(e);
+        self.take(requests);
+    }
+
+    fn account(&mut self, e: Value) -> Outcome {
+        self.done.clear();
+        let mut e = e;
+        e["feature"] = json!("account");
+        self.event(serde_json::from_value(e).unwrap());
+        self.settle();
+        assert_eq!(self.done.len(), 1, "{:?}", self.done);
+        self.done.remove(0).1
+    }
+
+    fn settle(&mut self) {
+        while !self.open.is_empty() {
+            let r = self.open.remove(0);
+            let answer = match &r.effect {
+                Effect::Storage(op) => self.store(op),
+                Effect::Server(ServerOp::Fetch {
+                    method, path, body, ..
+                }) => {
+                    let body: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+                    self.serve(&format!("{method:?}"), path, &body)
+                }
+                Effect::Compute(op) => {
+                    let answer = ensydo_core::compute(op.clone());
+                    let Answer::Computed(Computed::LoginKeys { now, .. }) = &answer else {
+                        panic!("no keys")
+                    };
+                    if self.login_wrap.is_none() {
+                        // Sign-up's: the account's own slot, from the right password.
+                        assert!(self.right_password);
+                        self.login_wrap = Some(Zeroizing::new(*now.wrap_key.0));
+                        self.make_blob(&answer);
+                    }
+                    answer
+                }
+                other => panic!("not asked here: {other:?}"),
+            };
+            let requests = self.core.resolve_at(r.id.unwrap(), NOW, answer).unwrap();
+            self.take(requests);
+        }
+    }
+
+    fn make_blob(&mut self, answer: &Answer) {
+        let Answer::Computed(Computed::LoginKeys { now, kdf, .. }) = answer else {
+            panic!("no keys")
+        };
+        let mut rng = Counter(0);
+        let login = wrap_with_login_key(&mut rng, &MASTER, now.wrap_key.0.as_slice(), kdf).unwrap();
+        let recovery = wrap_with_recovery_key(&mut rng, &MASTER, OLD_KEY).unwrap();
+        self.server.keys = Some(KeysResponse {
+            blob: KeyBlob {
+                v: ensydo_types::js::Num,
+                passphrase: UnlockSlot::Login(login),
+                recovery,
+            },
+            rev: 3,
+        });
+    }
+
+    fn serve(&mut self, method: &str, path: &str, body: &Value) -> Answer {
+        self.server.paths.push(format!("{method} {path}"));
+        let (status, json) = match (method, path) {
+            // An older server: the parameters from before (cheap in a test, as any).
+            ("Post", "/auth/password/params") => (404, Value::Null),
+            ("Post", "/auth/password/verify") => {
+                if self.right_password {
+                    assert!(body["password"].is_string());
+                    self.server.fresh = true;
+                    (204, Value::Null)
+                } else {
+                    (401, json!({"error": "invalid_credentials"}))
+                }
+            }
+            ("Get", "/keys") => match &self.server.keys {
+                Some(k) => (200, serde_json::to_value(k).unwrap()),
+                None => (404, json!({"error": "not_found"})),
+            },
+            ("Put", "/keys") => {
+                if !self.server.fresh {
+                    (403, json!({"error": "reauth_required"}))
+                } else if self.server.race {
+                    (409, json!({"error": "conflict"}))
+                } else {
+                    let mut k: KeysResponse = serde_json::from_value(body.clone()).unwrap();
+                    assert_eq!(k.rev, self.server.keys.as_ref().unwrap().rev);
+                    k.rev += 1;
+                    self.server.keys = Some(k.clone());
+                    (200, json!({"rev": k.rev}))
+                }
+            }
+            other => panic!("not served: {other:?}"),
+        };
+        Answer::Response {
+            status,
+            body: if json.is_null() {
+                Vec::new()
+            } else {
+                serde_json::to_vec(&json).unwrap()
+            },
+        }
+    }
+
+    fn store(&mut self, op: &StorageOp) -> Answer {
+        let records = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
+            records: self.records.values().filter(|r| f(r)).cloned().collect(),
+        };
+        match op {
+            StorageOp::GetMany { ids } => Answer::Many {
+                records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
+            },
+            StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
+            StorageOp::All | StorageOp::Tagged { .. } => records(&|_| true),
+            StorageOp::ListRecords => {
+                records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+            }
+            StorageOp::ChildrenOf { parents } => records(&|r| {
+                r.payload.as_ref().is_some_and(|p| {
+                    p.get("fields")
+                        .and_then(|f| f.get("parent"))
+                        .and_then(Value::as_str)
+                        .is_some_and(|parent| parents.iter().any(|x| x == parent))
+                })
+            }),
+            StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
+            StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { rows } => {
+                let conflicts: Vec<String> = rows
+                    .iter()
+                    .filter(|row| {
+                        self.records
+                            .get(&row.record.id)
+                            .map_or((0, 0), |s| (s.rev, s.seq))
+                            != (row.base_rev, row.base_seq)
+                    })
+                    .map(|row| row.record.id.clone())
+                    .collect();
+                if conflicts.is_empty() {
+                    for row in rows {
+                        self.records
+                            .insert(row.record.id.clone(), row.record.clone());
+                    }
+                }
+                Answer::Put { conflicts }
+            }
+            StorageOp::RemoveUnchanged { revs } => {
+                let mut ids = Vec::new();
+                for r in revs {
+                    match self.records.get(&r.id) {
+                        Some(s) if s.rev != r.rev => ids.push(r.id.clone()),
+                        _ => {
+                            self.records.remove(&r.id);
+                        }
+                    }
+                }
+                Answer::Ids { ids }
+            }
+            StorageOp::Remove { ids } => {
+                for id in ids {
+                    self.records.remove(id);
+                }
+                Answer::Done
+            }
+            StorageOp::GetMeta { key } => Answer::Meta {
+                value: self.meta.get(key).cloned(),
+            },
+            StorageOp::SetMeta { key, value } => {
+                self.meta.insert(key.clone(), value.clone());
+                Answer::Done
+            }
+            StorageOp::SetMetaIf {
+                key,
+                expected,
+                value,
+            } => {
+                if self.meta.get(key) == expected.as_ref() {
+                    self.meta.insert(key.clone(), value.clone());
+                    Answer::Put { conflicts: vec![] }
+                } else {
+                    Answer::Put {
+                        conflicts: vec![key.clone()],
+                    }
+                }
+            }
+            other => panic!("not asked here: {other:?}"),
+        }
+    }
+
+    /// The synced `tipsSeen`, as stored.
+    fn seen(&self) -> Value {
+        self.records
+            .values()
+            .filter_map(|r| r.payload.as_ref())
+            .find(|p| p["type"] == "settings")
+            .map_or(Value::Null, |p| p["fields"]["tipsSeen"].clone())
+    }
+
+    fn recovery_slot(&self) -> RecoverySlot {
+        self.server.keys.as_ref().unwrap().blob.recovery.clone()
+    }
+}
+
+fn new_key(w: &mut World) -> Outcome {
+    w.account(json!({"event":"newRecoveryKey","now":NOW,"email":"a@b","current":PASSWORD}))
+}
+
+fn save(w: &mut World, typed: &str) -> Outcome {
+    w.account(json!({"event":"saveRecoveryKey","now":NOW,"typed":typed}))
+}
+
+fn check(w: &mut World, typed: &str) -> Outcome {
+    w.account(json!({"event":"checkRecoveryKey","now":NOW,"typed":typed}))
+}
+
+fn the_key(o: &Outcome) -> String {
+    match o {
+        Outcome::RecoveryKey { recovery_key } => recovery_key.expose().to_owned(),
+        other => panic!("no key: {other:?}"),
+    }
+}
+
+#[test]
+fn a_new_key_is_saved_once_typed_again_and_replaces_the_old_one() {
+    let mut w = World::new();
+    let made = new_key(&mut w);
+    // Shown as the web shows one: eight groups of four.
+    let key = the_key(&made);
+    assert_eq!(key.split('-').count(), 8);
+    assert_eq!(
+        serde_json::to_value(&made).unwrap()["recoveryKey"],
+        json!(key)
+    );
+    // The password was checked by the server (which freshens the session) before the blob.
+    assert_eq!(
+        w.server.paths,
+        [
+            "Post /auth/password/params",
+            "Post /auth/password/verify",
+            "Get /keys"
+        ]
+    );
+    let before = w.recovery_slot();
+    // Nothing is saved until it's typed in again; a wrong or malformed one isn't.
+    assert_eq!(
+        save(&mut w, OLD_KEY),
+        Outcome::Failed(Failure::code("not_same"))
+    );
+    assert_eq!(
+        save(&mut w, "nope"),
+        Outcome::Failed(Failure::code("not_same"))
+    );
+    assert_eq!(w.recovery_slot(), before);
+    // Typed loosely (lower case, no dashes) it's the same key, as `sameRecoveryKey`.
+    let loose = key.replace('-', " ").to_lowercase();
+    assert_eq!(save(&mut w, &loose), Outcome::RecoveryKeySaved);
+    assert_ne!(w.recovery_slot(), before);
+    assert_eq!(w.server.keys.as_ref().unwrap().rev, 4);
+    // The new key opens the data; the old one no longer does.
+    assert_eq!(
+        check(&mut w, &key),
+        Outcome::RecoveryKeyChecked { right: true }
+    );
+    assert_eq!(
+        check(&mut w, OLD_KEY),
+        Outcome::RecoveryKeyChecked { right: false }
+    );
+    // Saved once: a second save has nothing to save.
+    assert_eq!(
+        save(&mut w, &key),
+        Outcome::Failed(Failure::code("no_new_key"))
+    );
+}
+
+#[test]
+fn a_wrong_password_makes_no_key() {
+    let mut w = World::new();
+    // The account's slot, from its own password first.
+    w.right_password = true;
+    let made = new_key(&mut w);
+    assert!(matches!(made, Outcome::RecoveryKey { .. }));
+    let mut w2 = World::new();
+    w2.server.keys = w.server.keys.clone();
+    w2.login_wrap = w.login_wrap.clone();
+    w2.right_password = false;
+    assert_eq!(
+        new_key(&mut w2),
+        Outcome::Failed(Failure {
+            status: Some(401),
+            ..Failure::code("invalid_credentials")
+        })
+    );
+    assert!(!w2.server.paths.iter().any(|p| p == "Get /keys"));
+    assert_eq!(
+        save(&mut w2, OLD_KEY),
+        Outcome::Failed(Failure::code("no_new_key"))
+    );
+}
+
+#[test]
+fn a_password_that_does_not_open_the_blob_makes_no_key() {
+    let mut w = World::new();
+    new_key(&mut w);
+    // The server took the password, but the blob's login slot is sealed for another master key
+    // (another account's keys): `confirmSecret` refuses.
+    let mut rng = Counter(9);
+    let other = [0x11; 32];
+    let blob = &mut w.server.keys.as_mut().unwrap().blob;
+    let UnlockSlot::Login(slot) = &blob.passphrase else {
+        panic!("a login slot")
+    };
+    let kdf = ensydo_kernel::keys::login_slot_kdf(slot);
+    let wrap = w.login_wrap.clone().unwrap();
+    blob.passphrase =
+        UnlockSlot::Login(wrap_with_login_key(&mut rng, &other, wrap.as_slice(), &kdf).unwrap());
+    assert_eq!(
+        new_key(&mut w),
+        Outcome::Failed(Failure::code("wrong_password"))
+    );
+}
+
+#[test]
+fn a_blob_changed_meanwhile_keeps_the_old_key() {
+    let mut w = World::new();
+    let key = the_key(&new_key(&mut w));
+    let before = w.recovery_slot();
+    w.server.race = true;
+    assert_eq!(
+        save(&mut w, &key),
+        Outcome::Failed(Failure::code("keys_changed"))
+    );
+    assert_eq!(w.recovery_slot(), before);
+    // The user starts over.
+    assert_eq!(
+        save(&mut w, &key),
+        Outcome::Failed(Failure::code("no_new_key"))
+    );
+}
+
+#[test]
+fn a_stale_sign_in_can_try_the_save_again() {
+    let mut w = World::new();
+    let key = the_key(&new_key(&mut w));
+    w.server.fresh = false;
+    assert_eq!(
+        save(&mut w, &key),
+        Outcome::Failed(Failure {
+            status: Some(403),
+            ..Failure::code("reauth_required")
+        })
+    );
+    w.server.fresh = true;
+    assert_eq!(save(&mut w, &key), Outcome::RecoveryKeySaved);
+}
+
+#[test]
+fn the_check_and_its_schedule() {
+    let mut w = World::new();
+    // The account's blob, as made at sign-up.
+    new_key(&mut w);
+    let day = 86_400_000;
+    // First seen: the schedule starts, nothing is asked.
+    let due = |w: &mut World, now: i64| w.account(json!({"event":"recoveryCheckDue","now":now}));
+    assert_eq!(due(&mut w, NOW), Outcome::RecoveryCheck { due: false });
+    assert_eq!(w.seen()[SINCE], "2026-12-16T11:00:00.000Z");
+    assert_eq!(
+        due(&mut w, NOW + 13 * day),
+        Outcome::RecoveryCheck { due: false }
+    );
+    assert_eq!(
+        due(&mut w, NOW + 14 * day),
+        Outcome::RecoveryCheck { due: true }
+    );
+    // Not now: a week.
+    let later = w.account(json!({"event":"recoveryCheckLater","now":NOW + 14 * day}));
+    assert_eq!(later, Outcome::RecoveryCheck { due: false });
+    assert_eq!(
+        due(&mut w, NOW + 20 * day),
+        Outcome::RecoveryCheck { due: false }
+    );
+    assert_eq!(
+        due(&mut w, NOW + 21 * day),
+        Outcome::RecoveryCheck { due: true }
+    );
+    // A wrong answer changes nothing; a right one counts.
+    assert_eq!(
+        check(&mut w, "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHJ"),
+        Outcome::RecoveryKeyChecked { right: false }
+    );
+    assert_eq!(w.seen().get(CHECKS), None);
+    assert_eq!(
+        check(&mut w, OLD_KEY),
+        Outcome::RecoveryKeyChecked { right: true }
+    );
+    assert_eq!(w.seen()[CHECKS], "1");
+    // Malformed: it can't be a key.
+    assert_eq!(
+        check(&mut w, "x"),
+        Outcome::Failed(Failure {
+            message: Some("A recovery key has 32 letters and digits".into()),
+            ..Failure::code("failed")
+        })
+    );
+    // A new key starts the schedule over.
+    let key = the_key(&new_key(&mut w));
+    assert_eq!(save(&mut w, &key), Outcome::RecoveryKeySaved);
+    assert_eq!(w.seen().get(CHECKS), None);
+}
+
+#[test]
+fn locked_it_does_nothing() {
+    let mut core = Core::with_secrets(Secrets {
+        seed: Zeroizing::new(SEED),
+        master_key: None,
+    });
+    for e in [
+        json!({"feature":"account","event":"newRecoveryKey","now":NOW,"email":"a@b","current":PASSWORD}),
+        json!({"feature":"account","event":"checkRecoveryKey","now":NOW,"typed":OLD_KEY}),
+    ] {
+        let requests = core.update(serde_json::from_value(e).unwrap());
+        let done: Vec<_> = requests
+            .iter()
+            .filter_map(|r| match &r.effect {
+                Effect::Account(AccountOp::Done { result, .. }) => Some(result.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(done, [Outcome::Failed(Failure::code("locked"))]);
+    }
+}
+
+#[test]
+fn the_new_key_stays_out_of_debug() {
+    let mut w = World::new();
+    let made = new_key(&mut w);
+    let key = the_key(&made);
+    assert!(!format!("{made:?}").contains(&key));
+    let event: Event = serde_json::from_value(
+        json!({"feature":"account","event":"saveRecoveryKey","now":NOW,"typed":key}),
+    )
+    .unwrap();
+    assert!(!format!("{event:?}").contains(&key));
+}
