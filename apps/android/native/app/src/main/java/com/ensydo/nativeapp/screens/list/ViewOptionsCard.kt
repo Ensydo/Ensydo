@@ -323,7 +323,7 @@ private fun DefaultsLine(o: ListOptions, onReset: (ViewConfig?) -> Unit, onUseFo
             return@Row
         }
         val names = o.changed.mapNotNull { changeLabel(it) }.joinToString(", ")
-        Txt(stringResource(R.string.view_changed, names), Type.xs, c.mutedForeground, Modifier.weight(1f))
+        Txt(stringResource(R.string.view_changed, names), Type.xs, c.mutedForeground, Modifier.weight(1f), maxLines = 3)
         LineButton(stringResource(R.string.view_reset), c.foreground, "view-reset") { onReset(o.reset) }
         LineButton(stringResource(R.string.view_use_for_new), c.primaryText, "view-use-for-new") { onUseForNew(o.view) }
     }

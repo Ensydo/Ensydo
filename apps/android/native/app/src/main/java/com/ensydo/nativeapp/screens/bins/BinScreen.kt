@@ -122,7 +122,7 @@ private fun BinTaskRow(task: BinTask, onRestore: () -> Unit) {
     val label = stringResource(R.string.restore_task)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("bin-task-${task.id}")
-            .padding(start = 44.dp, end = 4.dp).heightIn(min = 56.dp), // under the lists' names, past their 20dp mark
+            .padding(start = 38.dp, end = 4.dp).heightIn(min = 56.dp), // under the lists' names, past their 20dp mark
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
@@ -147,11 +147,12 @@ private fun BinRow(list: BinList, trash: Boolean, onOpen: (() -> Unit)?, onResto
     val label = stringResource(if (trash) R.string.restore_list else R.string.unarchive_list)
     val body: @Composable () -> Unit = {
         Row(
-            Modifier.padding(start = 12.dp, end = 4.dp).heightIn(min = 56.dp),
+            // The mark under the headings, the name where a task's title starts.
+            Modifier.padding(start = 8.dp, end = 4.dp).heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ListMark(inbox = false, color = list.color, glyph = list.icon)
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                 Txt(list.name.ifEmpty { stringResource(R.string.untitled) }, Type.rowTitle, c.foreground)
                 if (line != null) Txt(line, Type.body, c.mutedForeground, maxLines = 2)

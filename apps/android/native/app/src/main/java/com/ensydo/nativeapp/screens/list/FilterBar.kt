@@ -91,7 +91,8 @@ internal fun FilterBar(
         Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            // A chip's icon under the headings, its shape out to the rows' highlight.
+            .padding(horizontal = 8.dp, vertical = 4.dp)
             .testTag("filter-bar"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,

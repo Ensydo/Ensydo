@@ -133,7 +133,7 @@ internal fun ReminderPage(m: WhenModel, deadline: Boolean, onEdit: (WhenEdit) ->
                             selected = on,
                             enabled = on || !r.full,
                             onClick = { onEdit(WhenEdit.Reminder(deadline, chip.minutes, on = !on)) },
-                            label = { Txt(chipLabel(chip.word, words), Type.bodyMedium, if (!on) c.foreground else if (red) c.onPrimary else c.stateForeground) },
+                            label = { Txt(chipLabel(chip.word, words), Type.bodyMedium, if (!on) c.foreground else if (red) c.onDestructive else c.stateForeground) },
                             modifier = Modifier.testTag("reminder-chip-${chip.minutes}"),
                             shape = RoundedCornerShape(EnsydoTokens.radius.island),
                             border = null,
@@ -260,7 +260,7 @@ private fun AddButton(enabled: Boolean, deadline: Boolean, onClick: () -> Unit) 
         fill = fill,
         pressed = Ok.mix(Color.Black, fill, 0.12f),
     ) {
-        Txt(stringResource(R.string.action_add), Type.rowSemibold, if (deadline) c.onPrimary else c.stateForeground)
+        Txt(stringResource(R.string.action_add), Type.rowSemibold, if (deadline) c.onDestructive else c.stateForeground)
     }
 }
 

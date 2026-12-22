@@ -1,7 +1,7 @@
 package com.ensydo.nativeapp.screens.area
 
 import android.content.res.Configuration
-import androidx.compose.animation.core.tween
+import com.ensydo.nativeapp.ui.LocalMotion
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -182,7 +182,7 @@ private fun LazyListScope.area(
                 ui = ui,
                 onCheck = onCheck,
                 inset = INDENT * row.depth,
-                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
+                modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null),
             ) {
                 TaskRowView(
                     task = row.task,
