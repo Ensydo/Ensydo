@@ -441,7 +441,7 @@ pub async fn stats_report(db: &impl GenericClient, usage: bool) -> Result<Value,
     Ok(Value::Object(report))
 }
 
-/// Recounts the usage counters (`space_usage`, migration 065) where they differ from the
+/// Recounts the usage counters (`space_usage`, migrations 065 and 066) where they differ from the
 /// records: one scan finds the spaces that look off, then each is recounted under its counter's
 /// row lock, which every write to its records takes too (the trigger), so a push in flight is
 /// neither missed nor counted twice. Returns how many spaces were off.
@@ -453,15 +453,16 @@ pub async fn reconcile_usage(pool: &Pool) -> Result<u64, ApiError> {
     let suspects: Vec<Uuid> = db
         .query(
             "with counted as (
-               select space_id, count(*) as records,
-                 coalesce(sum(octet_length(ciphertext)), 0) as bytes
-               from records where ciphertext is not null group by space_id
+               select space_id, count(ciphertext) as records,
+                 coalesce(sum(octet_length(ciphertext)), 0) as bytes,
+                 count(*) - count(ciphertext) as markers
+               from records group by space_id
              )
              select coalesce(c.space_id, u.space_id) as space_id
              from counted c full join space_usage u on u.space_id = c.space_id
-             where c.space_id is null and (u.records <> 0 or u.bytes <> 0)
+             where c.space_id is null and (u.records <> 0 or u.bytes <> 0 or u.markers <> 0)
                or u.space_id is null
-               or c.records <> u.records or c.bytes <> u.bytes",
+               or c.records <> u.records or c.bytes <> u.bytes or c.markers <> u.markers",
             &[],
         )
         .await?
@@ -484,11 +485,13 @@ pub async fn reconcile_usage(pool: &Pool) -> Result<u64, ApiError> {
         .await?;
         fixed += tx
             .execute(
-                "update space_usage u set records = c.records, bytes = c.bytes
-                 from (select count(*) as records,
-                         coalesce(sum(octet_length(ciphertext)), 0) as bytes
-                       from records where space_id = $1 and ciphertext is not null) c
-                 where u.space_id = $1 and (u.records <> c.records or u.bytes <> c.bytes)",
+                "update space_usage u set records = c.records, bytes = c.bytes, markers = c.markers
+                 from (select count(ciphertext) as records,
+                         coalesce(sum(octet_length(ciphertext)), 0) as bytes,
+                         count(*) - count(ciphertext) as markers
+                       from records where space_id = $1) c
+                 where u.space_id = $1 and (u.records <> c.records or u.bytes <> c.bytes
+                   or u.markers <> c.markers)",
                 &[space],
             )
             .await?;
