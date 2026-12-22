@@ -15,7 +15,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -48,6 +50,24 @@ class SearchViewModel(private val screens: ScreenSource, private val store: Sear
     /** The searches run last on this device, the newest first. */
     val recent: StateFlow<List<RecentSearch>> = _recent.asStateFlow()
 
+    private val _tasks = MutableStateFlow(RecentTasks())
+
+    /** The tasks opened or added last on this device. */
+    val tasks: StateFlow<RecentTasks> = _tasks.asStateFlow()
+
+    /** Saves one after another, so the last one written is the newest. */
+    private val saving = Dispatchers.IO.limitedParallelism(1)
+
+    /** Task [id] was opened (or [added]) here: first among the recent ones, with nothing typed. */
+    fun rememberTask(id: String, added: Boolean = false) {
+        _tasks.update { it.with(id, added) }
+        // (Not over the kept ones before they're read: that read saves both.)
+        if (tasksRead) viewModelScope.launch(saving) { store.saveTasks(_tasks.value) }
+    }
+
+    @Volatile
+    private var tasksRead = false
+
     /** Keeps what's typed and filtered as a recent search (nothing typed: nothing kept). */
     fun remember() {
         val search = RecentSearch(chips.value, words.value.trim())
@@ -57,12 +77,14 @@ class SearchViewModel(private val screens: ScreenSource, private val store: Sear
         viewModelScope.launch(Dispatchers.IO) { store.save(next) }
     }
 
-    /** Logged out: the searches go, on screen and on this device. */
+    /** Logged out: the searches and the recent tasks go, on screen and on this device. */
     fun forget() {
         _recent.value = emptyList()
         chips.value = emptyList()
         type("")
+        _tasks.value = RecentTasks()
         viewModelScope.launch(Dispatchers.IO) { store.save(emptyList()) }
+        viewModelScope.launch(saving) { store.saveTasks(RecentTasks()) }
     }
 
     /** A recent search tapped: its chips and words again. */
@@ -117,15 +139,23 @@ class SearchViewModel(private val screens: ScreenSource, private val store: Sear
             // A search remembered before this read comes first.
             _recent.update { now -> (now + kept.filter { it !in now }).take(SearchStore.MOST) }
         }
+        viewModelScope.launch(saving) {
+            val kept = store.loadTasks()
+            // Tasks opened before this read come first.
+            tasksRead = true
+            val all = _tasks.updateAndGet { now -> RecentTasks((now.ids + kept.ids.filter { it !in now.ids }).take(RecentTasks.KEPT), now.lastOpen ?: kept.lastOpen) }
+            if (all != kept) store.saveTasks(all)
+        }
         viewModelScope.launch(Dispatchers.Default) {
-            combine(text, holders) { q, n -> if (n > 0) q else null }
+            // (The recent tasks change only what an empty search shows.)
+            combine(text, holders, _tasks) { q, n, t -> if (n > 0) keyOf(q, if (q.isBlank()) t.ids else emptyList()) else null }
                 .distinctUntilChanged()
-                .collectLatest { q ->
-                    if (q == null) {
+                .collectLatest { key ->
+                    if (key == null) {
                         shown.getAndSet(null)?.close()
                         return@collectLatest
                     }
-                    follow(keyOf(q))
+                    follow(key)
                 }
         }
     }
@@ -170,7 +200,11 @@ class SearchViewModel(private val screens: ScreenSource, private val store: Sear
         /** [words] without the word being typed at the end (`withoutTyped`), with a space to go on. */
         fun withoutTyped(words: String): String = words.replace(Regex("\\S*$"), "").trimEnd().let { if (it.isEmpty()) it else "$it " }
 
-        /** The core's screen key for [query]. */
-        fun keyOf(query: String): String = JSONObject().put("screen", "search").put("query", query).toString()
+        /** The core's screen key for [query], the tasks [opened] last here first among the recent ones. */
+        fun keyOf(query: String, opened: List<String> = emptyList()): String = JSONObject()
+            .put("screen", "search")
+            .put("query", query)
+            .apply { if (opened.isNotEmpty()) put("opened", JSONArray(opened)) }
+            .toString()
     }
 }

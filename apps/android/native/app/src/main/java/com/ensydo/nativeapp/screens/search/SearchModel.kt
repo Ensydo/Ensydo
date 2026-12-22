@@ -73,7 +73,7 @@ data class FilterOption(val kind: FilterKind, val token: String, val name: Strin
 
 /**
  * What search shows for [query] (crates/ensydo-core `screens/search.rs` `SearchResults`): with
- * nothing typed ([recent]), the recently changed tasks and the first tags; typed, the found
+ * nothing typed ([recent]), the tasks opened last here, then the recently changed, and the first tags; typed, the found
  * tasks, lists and tags. [filters] are the query's filters; while one is being typed at its end
  * ([typing]), [options] are what can follow it. In the core's order; nothing here sorts or filters.
  */

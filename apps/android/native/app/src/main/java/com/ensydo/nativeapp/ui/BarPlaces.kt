@@ -124,7 +124,7 @@ fun placeGlyph(choice: BarChoice): ListGlyph = when (choice.kind) {
 
 /** A place's mark in the picker, as Browse draws its rows (the smart views' icons grey). */
 @Composable
-private fun PlaceMark(choice: BarChoice, mono: Color?) {
+internal fun PlaceMark(choice: BarChoice, mono: Color?) {
     val c = LocalColors.current
     when (choice.kind) {
         ChoiceKind.Inbox -> ListMark(inbox = true, color = null, mono = mono)
