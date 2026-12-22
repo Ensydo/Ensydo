@@ -1,0 +1,69 @@
+package com.ensydo.nativeapp.screens.area
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/**
+ * How an area's board lays out its columns: a phone pages through them, the next one peeking in
+ * beside the one in view (the web's `w-[85vw] snap-center`); a tablet has them side by side at the
+ * board's column width. A column cut at the core's cap ends with "Show n more", opening its list.
+ */
+class AreaBoardLayoutComposeTest : NotesComposeTest() {
+    private val opened = mutableListOf<String>()
+
+    private fun board() = rule.setContent {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize()) {
+                AreaBoard(sampleAreaBoard, remember { Chrome() }, { opened += it }, {}, { _, _ -> }, Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    // @feature:areas.board
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun aPhonePagesThroughTheColumnsTheNextPeekingIn() {
+        board()
+        await { count("area-column-ops") > 0 }
+        val site = rule.onNodeWithTag("area-column-site").getBoundsInRoot()
+        val ops = rule.onNodeWithTag("area-column-ops").getBoundsInRoot()
+        // Most of the screen's width, not all of it; the next column starts within the screen.
+        assertTrue("${site.width}", site.width < 412.dp && site.width > 300.dp)
+        assertTrue("${ops.left}", ops.left > site.right && ops.left < 412.dp)
+        // Only a peek of it: the screen's edge cuts it.
+        assertTrue("${ops.width}", ops.width < site.width / 4)
+    }
+
+    // @feature:areas.board
+    @Test
+    @Config(qualifiers = "w1280dp-h900dp-xhdpi")
+    fun aTabletHasTheColumnsSideBySideAndACutColumnOpensItsList() {
+        board()
+        await { count("area-column-ops") > 0 }
+        val site = rule.onNodeWithTag("area-column-site").getBoundsInRoot()
+        val ops = rule.onNodeWithTag("area-column-ops").getBoundsInRoot()
+        assertEquals(site.width, ops.width)
+        assertEquals(site.top, ops.top)
+        assertTrue(ops.right < 1280.dp)
+        // Website holds all its cards; Ops was cut: its last row opens it.
+        assertEquals(0, count("area-column-more-site"))
+        rule.onNodeWithTag("area-column-more-ops").assertIsDisplayed().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("ops"), opened)
+    }
+}
