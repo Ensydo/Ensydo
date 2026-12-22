@@ -160,6 +160,38 @@ pub enum Event {
         /// The time (ms): the engine's clock, and when it's deleted.
         now: i64,
     },
+    /// Shows and hides rows of the Routines page's switches (`HabitUi.setMany`): the settings
+    /// record's `habitsHidden`, as the page's [`crate::screens::routine_layers::LayerAct`] gave
+    /// it; done tells [`Call::Batch`].
+    Shown {
+        /// The keys shown again and hidden.
+        changes: crate::screens::calendar_layers::Changes,
+        /// The time (ms): the engine's clock.
+        now: i64,
+    },
+    /// Files routine `id` in one of the user's own categories, last there, or with none out of
+    /// it (a routine dropped on a category's heading, `habits.svelte.ts` `dropInto`'s place;
+    /// the way to file one the user only watches, whose editor they don't have). Done tells
+    /// [`Call::RoutineSaved`].
+    File {
+        /// The habit's id.
+        id: String,
+        /// The category; none: no category (a routine shared with the user: Shared with me).
+        #[serde(default)]
+        category: Option<String>,
+        /// The time (ms): the engine's clock.
+        now: i64,
+    },
+    /// Leaves the list of routine `id` someone else made for it (`habits.svelte.ts` `unwatch`,
+    /// the details' Stop watching and Leave routine; `confirmLeave`): it goes from the user's
+    /// Routines page. Only a routine the user only watches, or one in a list made for it that
+    /// isn't theirs; done tells [`Call::RoutineLeft`].
+    Leave {
+        /// The habit's id.
+        id: String,
+        /// The time (ms): the engine's clock.
+        now: i64,
+    },
 }
 
 /// What [`Event::Category`] does. The core works out the order; the shell names only the
@@ -631,6 +663,11 @@ pub fn update(
         Event::Category { act, now } => {
             return category(checkins, screens, host, act, now, fx);
         }
+        Event::Shown { changes, now } => return shown(checkins, host, changes, now, fx),
+        Event::File { id, category, now } => {
+            return file(checkins, screens, host, id, category, now, fx);
+        }
+        Event::Leave { id, now } => return leave(screens, sharing, host, &id, now, fx),
     };
     let cx = screens.cx_at(now);
     let view = screens.view();
@@ -1133,6 +1170,226 @@ fn category(
                 error: Some(error),
             })],
         }
+    });
+}
+
+/// Handles [`Event::Shown`]: `habitsHidden` after `changes`, written when it changes.
+fn shown(
+    checkins: &Checkins,
+    host: &mut sync::Host,
+    changes: crate::screens::calendar_layers::Changes,
+    now: i64,
+    fx: &mut Effects<'_>,
+) {
+    let turn = checkins.turn();
+    host.run_task(now, fx, move |engine| async move {
+        turn.wait().await;
+        let done = match engine {
+            None => Err("the engine isn't open".to_owned()),
+            Some(engine) => write_shown(&engine, &changes).await,
+        };
+        let (ids, error) = match done {
+            Ok(ids) => (ids, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
+        let pushes = !ids.is_empty();
+        let mut out = vec![Effect::Sync(SyncOp::Done {
+            call: Call::Batch {
+                ids,
+                undo: None,
+                undid: None,
+            },
+            error,
+        })];
+        if pushes {
+            out.push(Effect::Sync(SyncOp::PushSoon));
+        }
+        out
+    });
+}
+
+async fn write_shown(
+    engine: &Engine,
+    changes: &crate::screens::calendar_layers::Changes,
+) -> Result<Vec<String>, String> {
+    use ensydo_kernel::repo::settings::{settings_fields, settings_record_id, update_settings};
+    let e = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
+    let fields = settings_fields(engine).await.map_err(e)?;
+    let current: Vec<String> = fields
+        .as_ref()
+        .and_then(|f| f.get("habitsHidden"))
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    let Some(hidden) = crate::screens::calendar_layers::hidden_after(&current, changes) else {
+        return Ok(Vec::new());
+    };
+    let mut c = Obj::new();
+    c.insert("habitsHidden".into(), json!(hidden));
+    update_settings(engine, &c).await.map_err(e)?;
+    Ok(vec![settings_record_id(engine).await.map_err(e)?])
+}
+
+/// Handles [`Event::File`]: routine `id`'s category (the user's own part of it), and its order
+/// after the last routine of that category on the page; a routine that isn't there, or a
+/// category that isn't, writes nothing.
+fn file(
+    checkins: &Checkins,
+    screens: &Screens,
+    host: &mut sync::Host,
+    id: String,
+    category: Option<String>,
+    now: i64,
+    fx: &mut Effects<'_>,
+) {
+    let view = screens.view();
+    let id_of = |h: &Obj| h.get("id").and_then(Value::as_str).map(str::to_owned);
+    let there = view
+        .habits
+        .iter()
+        .any(|h| id_of(h).as_deref() == Some(id.as_str()));
+    let known = category.as_deref().is_none_or(|c| {
+        view.habit_categories
+            .iter()
+            .any(|k| k.get("id").and_then(Value::as_str) == Some(c))
+    });
+    // Last among the routines filed there (by the order they're shown in).
+    let last = view
+        .habits
+        .iter()
+        .filter(|h| id_of(h).as_deref() != Some(id.as_str()))
+        .filter(|h| h.get("category").and_then(Value::as_str) == category.as_deref())
+        .filter_map(|h| h.get("order").and_then(Value::as_str))
+        .max_by(|a, b| ensydo_kernel::js::cmp_utf16(a, b))
+        .map(str::to_owned);
+    let turn = checkins.turn();
+    host.run_task(now, fx, move |engine| async move {
+        turn.wait().await;
+        let done = match engine {
+            None => Err("the engine isn't open".to_owned()),
+            Some(_) if !there || !known => Ok(Vec::new()),
+            Some(engine) => write_file(&engine, &id, category.as_deref(), last.as_deref()).await,
+        };
+        let (written, error) = match done {
+            Ok(w) => (w, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
+        let pushes = !written.is_empty();
+        let mut out = vec![Effect::Sync(SyncOp::Done {
+            call: Call::RoutineSaved {
+                id: Some(id),
+                created: false,
+                written,
+            },
+            error,
+        })];
+        if pushes {
+            out.push(Effect::Sync(SyncOp::PushSoon));
+        }
+        out
+    });
+}
+
+async fn write_file(
+    engine: &Engine,
+    id: &str,
+    category: Option<&str>,
+    last: Option<&str>,
+) -> Result<Vec<String>, String> {
+    let order = order_between(last, None).map_err(|e| e.to_string())?;
+    let mut changes = Obj::new();
+    changes.insert("category".into(), category.map_or(Value::Null, Value::from));
+    changes.insert("order".into(), json!(order));
+    update_habit(engine, id, &changes)
+        .await
+        .map_err(|e| e.to_string())?;
+    let key = engine.id_key().await.map_err(|e| e.to_string())?;
+    let prefs = record_ids::habit_prefs(key.as_slice(), id).map_err(|e| e.to_string())?;
+    Ok(vec![prefs])
+}
+
+/// The list routine `id` can be left by: it's someone else's routine the user only watches, or
+/// it's in a list made for it the user doesn't own (`canLeave`); with its name.
+pub(crate) fn leavable(screens: &Screens, id: &str) -> Option<(String, String, bool)> {
+    let view = screens.view();
+    let h = view
+        .habits
+        .iter()
+        .chain(&view.archived_habits)
+        .find(|h| h.get("id").and_then(Value::as_str) == Some(id))?;
+    let list = h
+        .get("listId")
+        .and_then(Value::as_str)
+        .filter(|l| !l.is_empty())?;
+    let watching = ensydo_kernel::js::truthy(h.get("watching"));
+    let marked = view
+        .all_lists
+        .get(list)
+        .is_some_and(|l| ensydo_kernel::js::truthy(l.fields.get("forRoutine")));
+    let owned = routine_move::role_in(screens.spaces(), list) == SpaceRole::Owner;
+    (watching || (marked && !owned)).then(|| {
+        let name = h
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned();
+        (list.to_owned(), name, watching)
+    })
+}
+
+/// Handles [`Event::Leave`]: the sharing feature's Leave of the routine's list, then a sync soon
+/// (the server no longer sends its records: they go). One that can't be left writes nothing.
+fn leave(
+    screens: &Screens,
+    sharing: &sharing::State,
+    host: &mut sync::Host,
+    id: &str,
+    now: i64,
+    fx: &mut Effects<'_>,
+) {
+    let Some((list, name, watched)) = leavable(screens, id) else {
+        fx.tell(Effect::Sync(SyncOp::Done {
+            call: Call::RoutineLeft {
+                id: id.to_owned(),
+                name: String::new(),
+                watched: false,
+                left: false,
+            },
+            error: None,
+        }));
+        return;
+    };
+    let flows = sharing.flows();
+    let bridge = host.bridge();
+    let id = id.to_owned();
+    host.run_task(now, fx, move |engine| async move {
+        let outcome = match engine {
+            None => sharing::Outcome::Failed(Failure::code("no_engine")),
+            Some(engine) => {
+                flows
+                    .run(engine, &bridge, sharing::Event::Leave { now, list })
+                    .await
+            }
+        };
+        let left = matches!(outcome, sharing::Outcome::Left);
+        let mut out = vec![Effect::Sync(SyncOp::Done {
+            call: Call::RoutineLeft {
+                id,
+                name,
+                watched,
+                left,
+            },
+            error: (!left).then(|| "the list wasn't left".to_owned()),
+        })];
+        if left {
+            out.push(Effect::Sync(SyncOp::PushSoon));
+        }
+        out
     });
 }
 

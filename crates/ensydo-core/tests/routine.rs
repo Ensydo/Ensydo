@@ -4341,3 +4341,162 @@ fn a_lists_invitation_by_email_notes_the_address_and_syncs_it_before_the_server_
     );
     assert!(!noted.dirty, "pushed: {noted:?}");
 }
+
+impl World {
+    /// Sends routine event `e`; the calls the shell is told, with their errors.
+    fn routine(&mut self, e: RoutineEvent) -> Vec<(Call, Option<String>)> {
+        self.notes.clear();
+        self.event(Event::Routine(e));
+        self.settle();
+        std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done { call, error } => Some((call, error)),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+// @feature:habits.sidebar
+#[test]
+fn shown_writes_habits_hidden_and_the_page_follows_it() {
+    let mut w = World::new(&[("h", plain())]);
+    assert_eq!(w.page().0, ["h"]);
+    let calls = w.routine(RoutineEvent::Shown {
+        changes: ensydo_core::screens::calendar_layers::Changes {
+            show: vec![],
+            hide: vec!["mine".into()],
+        },
+        now: NOW,
+    });
+    let settings = record_ids::settings(derive_id_key(&MASTER).unwrap().as_slice()).unwrap();
+    assert_eq!(
+        calls,
+        [(
+            Call::Batch {
+                ids: vec![settings.clone()],
+                undo: None,
+                undid: None
+            },
+            None
+        )]
+    );
+    assert_eq!(
+        w.records[&settings].payload.as_ref().unwrap()["fields"]["habitsHidden"],
+        json!(["mine"])
+    );
+    assert!(w.page().0.is_empty());
+    // Hiding it again changes nothing; showing it brings it back.
+    let calls = w.routine(RoutineEvent::Shown {
+        changes: ensydo_core::screens::calendar_layers::Changes {
+            show: vec![],
+            hide: vec!["mine".into()],
+        },
+        now: NOW,
+    });
+    assert!(matches!(&calls[..], [(Call::Batch { ids, .. }, None)] if ids.is_empty()));
+    w.routine(RoutineEvent::Shown {
+        changes: ensydo_core::screens::calendar_layers::Changes {
+            show: vec!["mine".into()],
+            hide: vec![],
+        },
+        now: NOW,
+    });
+    assert_eq!(w.page().0, ["h"]);
+}
+
+// @feature:habits.watch
+#[test]
+fn file_puts_a_routine_in_a_category_of_the_users_last_there_and_out_again() {
+    let mut w = World::over(vec![
+        stored("h", ME, "habit", &plain()),
+        stored(
+            "cat",
+            ME,
+            "habitCategory",
+            &json!({ "name": "Health", "order": "a0" }),
+        ),
+    ]);
+    let file = |category: Option<&str>| RoutineEvent::File {
+        id: "h".into(),
+        category: category.map(str::to_owned),
+        now: NOW,
+    };
+    let calls = w.routine(file(Some("cat")));
+    let prefs = record_ids::habit_prefs(derive_id_key(&MASTER).unwrap().as_slice(), "h").unwrap();
+    assert_eq!(
+        calls,
+        [(
+            Call::RoutineSaved {
+                id: Some("h".into()),
+                created: false,
+                written: vec![prefs.clone()]
+            },
+            None
+        )]
+    );
+    assert_eq!(
+        w.records[&prefs].payload.as_ref().unwrap()["fields"]["category"],
+        json!("cat")
+    );
+    let key = ScreenKey::Routines {
+        look: RoutinesLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    let Some(Screen::Routines(p)) = w.core.screen(&key) else {
+        panic!("no page")
+    };
+    let g = p.groups.iter().find(|g| g.key == "cat").unwrap();
+    assert_eq!(g.routines[0].id, "h");
+    // Out of it again.
+    w.routine(file(None));
+    assert_eq!(
+        w.records[&prefs].payload.as_ref().unwrap()["fields"]["category"],
+        json!(null)
+    );
+    // A category that isn't there writes nothing.
+    let calls = w.routine(file(Some("nope")));
+    assert!(
+        matches!(&calls[..], [(Call::RoutineSaved { written, .. }, None)] if written.is_empty())
+    );
+}
+
+// @feature:habits.watch
+#[test]
+fn leave_refuses_a_routine_of_the_users_own() {
+    let mut w = World::new(&[("h", plain())]);
+    let calls = w.routine(RoutineEvent::Leave {
+        id: "h".into(),
+        now: NOW,
+    });
+    assert_eq!(
+        calls,
+        [(
+            Call::RoutineLeft {
+                id: "h".into(),
+                name: String::new(),
+                watched: false,
+                left: false
+            },
+            None
+        )]
+    );
+}
+
+#[test]
+fn the_shell_sends_shown_file_and_leave_as_json() {
+    let e: RoutineEvent = serde_json::from_value(json!({
+        "event": "shown", "now": NOW, "changes": { "show": ["mine"], "hide": [] },
+    }))
+    .unwrap();
+    assert!(matches!(e, RoutineEvent::Shown { .. }));
+    let e: RoutineEvent =
+        serde_json::from_value(json!({ "event": "file", "id": "h", "category": null, "now": NOW }))
+            .unwrap();
+    assert!(matches!(e, RoutineEvent::File { category: None, .. }));
+    let e: RoutineEvent =
+        serde_json::from_value(json!({ "event": "leave", "id": "h", "now": NOW })).unwrap();
+    assert!(matches!(e, RoutineEvent::Leave { .. }));
+}
