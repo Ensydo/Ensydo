@@ -311,18 +311,31 @@ function runBackgroundJob(): boolean {
   return true;
 }
 
-/** How far away WorkManager's periodic job is (ms), from JobScheduler's dump; null if none */
+/**
+ * How far away WorkManager's jobs are (ms), from JobScheduler's dump: the latest of the app's, so a
+ * periodic run held for days isn't hidden by one due now; null if the app has none. A job's
+ * `TIME=<earliest>:<latest>` says `+15m0s0ms` for one that waits, `-3s` or `none` for one that
+ * may run now (a renewed periodic run's first run is at once: x9r0Vqk6), and a job with neither
+ * has no `TIME=` at all: those wait 0.
+ */
 function periodicDelay(): number | null {
   const dump = sh('dumpsys jobscheduler');
-  const m = new RegExp(
-    `JobStatus\\{[^}]*${PKG.replace(/\./g, '\\.')}/androidx\\.work[^}]*TIME=\\+([0-9dhms]+)`,
-  ).exec(dump);
-  if (!m) return null;
-  let ms = 0;
-  for (const [, n, unit] of m[1]!.matchAll(/(\d+)(d|h|ms|m|s)/g)) {
-    ms += Number(n) * { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000, ms: 1 }[unit as 'd'];
+  const jobs = new RegExp(
+    `JobStatus\\{[^}]*${PKG.replace(/\./g, '\\.')}/androidx\\.work[^}]*\\}`,
+    'g',
+  );
+  let latest: number | null = null;
+  for (const [job] of dump.matchAll(jobs)) {
+    const earliest = /TIME=([^:\s}]+)/.exec(job)?.[1] ?? 'none';
+    let ms = 0;
+    if (earliest.startsWith('+')) {
+      for (const [, n, unit] of earliest.matchAll(/(\d+)(d|h|ms|m|s)/g)) {
+        ms += Number(n) * { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000, ms: 1 }[unit as 'd'];
+      }
+    }
+    latest = Math.max(latest ?? 0, ms);
   }
-  return ms;
+  return latest;
 }
 
 /**
