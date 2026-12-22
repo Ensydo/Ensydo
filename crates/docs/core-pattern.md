@@ -367,8 +367,9 @@ add's parser for nothing).
   tasks; a filter that picks by status offers no Completed chip, and one that's gone is missing.
 - Records that change are read again (`GetMany`): after the core's own write (`Done` of a
   `write`, a completion) without being asked, and after `Changed { ids }` for a writer the core
-  didn't see. After a sync or an open finishes, everything is read again (`All`, keeping the
-  models meanwhile): the engine also removes records without naming them (a list left, a purge).
+  didn't see. After a sync or an open finishes, every record's id, `rev` and `seq` are compared
+  (`Versions`, nothing decrypted) and only what moved or went is read (`GetMany`), keeping the
+  models meanwhile: the engine also removes records without naming them (a list left, a purge).
   An older read never replaces a newer record (by `rev` and `seq`, as the compare-and-set);
   changes during the first read are read after it. A failed read isn't retried: the next change,
   sync or `Start` reads again.
@@ -1201,8 +1202,8 @@ until the whole page is written.
 
 **A read connection.** The native store (`ensydo-store-sqlite`) opens a second SQLite connection
 to its file, `SqliteReader` (`SqliteStore::reader`), and the binding's `SqliteStore.answer`
-carries out the reads (`GetMany`, `All`, `BySpace`, `ListRecords`, `ChildrenOf`, `Tagged`,
-`Dirty`, `Pending`, `GetMeta`) on it, under a lock of its own, and the writes on the write connection.
+carries out the reads (`GetMany`, `All`, `Versions`, `BySpace`, `ListRecords`, `ChildrenOf`,
+`Tagged`, `Dirty`, `Pending`, `GetMeta`) on it, under a lock of its own, and the writes on the write connection.
 With WAL a reader sees the last commit when its read begins, never a transaction still open,
 and doesn't wait for one: the screens' rereads go on while a part of the page is being written,
 on whichever thread the shell answers them. The reader opens rows with the same storage key

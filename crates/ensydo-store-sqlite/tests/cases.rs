@@ -547,6 +547,13 @@ fn answers_every_storage_op() {
         panic!()
     };
     assert_eq!(ids(&all), ["L", "P", "a"]);
+    let Answer::Versions { mut versions } = s.answer(StorageOp::Versions) else {
+        panic!()
+    };
+    versions.sort();
+    let mut stored: Vec<_> = all.iter().map(|r| (r.id.clone(), r.rev, r.seq)).collect();
+    stored.sort();
+    assert_eq!(versions, stored);
     assert_eq!(
         s.answer(StorageOp::ListRecords),
         records(vec![list.clone()])

@@ -13,10 +13,11 @@ use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_store_sqlite::SqliteStore;
 use zeroize::Zeroizing;
 
-/// The statements that read every row by design: `all` (the `SELECT` alone), a snapshot's
-/// count, and `clear`.
-const WHOLE: [&str; 3] = [
+/// The statements that read every row by design: `all` (the `SELECT` alone), `versions`
+/// (after a sync: the numbers alone, nothing decrypted), a snapshot's count, and `clear`.
+const WHOLE: [&str; 4] = [
     "select id, space_id, key_id, seq, rev, dirty, d, p, c, pa, l, h, n, ct\n  from records",
+    "select id, rev, seq from records",
     "select count(*) from records",
     "delete from records; delete from meta; delete from calendars;",
 ];
