@@ -27,11 +27,26 @@ type Node = [string, Record<string, string | number>];
 
 const n = (v: string | number | undefined) => Number(v ?? 0);
 
+const NUM = String.raw`[\s,]*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)`;
+const FLAG = String.raw`[\s,]*([01])`;
+const ARC = new RegExp(NUM.repeat(3) + FLAG.repeat(2) + NUM.repeat(2), 'gi');
+
+/**
+ * Path data with its arcs' flags apart: SVG may write them run together with the next number
+ * (`0 0012 2` for `0 0 0 12 2`, as Lucide does), which Compose's `PathParser` draws wrongly.
+ */
+const spacedArcs = (d: string) =>
+  d.replace(
+    /([aA])([^a-df-zA-DF-Z]*)/g,
+    (_, a: string, args: string) =>
+      a + [...args.matchAll(ARC)].map((m) => m.slice(1).join(' ')).join(' '),
+  );
+
 /** An SVG shape as path data (Lucide draws strokes only, on a 24 viewport). */
 export function pathOf([tag, a]: Node): string {
   switch (tag) {
     case 'path':
-      return String(a.d);
+      return spacedArcs(String(a.d));
     case 'line':
       return `M${n(a.x1)} ${n(a.y1)}L${n(a.x2)} ${n(a.y2)}`;
     case 'polyline':
