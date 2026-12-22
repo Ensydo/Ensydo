@@ -2,7 +2,6 @@ package com.ensydo.nativeapp.screens.settings
 
 import android.Manifest
 import android.app.Application
-import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -13,6 +12,7 @@ import com.ensydo.nativeapp.reminders.DeviceHealth
 import com.ensydo.nativeapp.reminders.Health
 import com.ensydo.nativeapp.reminders.HealthFix
 import com.ensydo.nativeapp.reminders.Notices
+import com.ensydo.nativeapp.reminders.NotifyAsk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,10 +48,11 @@ class NotifyDevice(private val app: Application) : AndroidViewModel(app) {
     /** Reads whether they're allowed. */
     fun refresh() {
         viewModelScope.launch(Dispatchers.IO) {
-            val on = runCatching { app.getSystemService(NotificationManager::class.java).areNotificationsEnabled() }.getOrDefault(false)
             val asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             val health = runCatching { Health.read(app) }.getOrNull()
+            // The same answer as On this phone's: allowed, and neither reminders' channel off.
+            val on = health?.notifications ?: runCatching { NotifyAsk.allowed(app) }.getOrDefault(false)
             _state.update { it.copy(allowed = on, asks = asks, testFailed = it.testFailed && !on, health = health) }
         }
     }
@@ -68,8 +69,11 @@ class NotifyDevice(private val app: Application) : AndroidViewModel(app) {
     // @feature:reminders.device-health
     fun testLater() {
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { Health.testLater(app) }
-            _state.update { it.copy(testSent = true) }
+            // Sent only when it can come: notifications allowed and the alarm set; else the row says they're off.
+            val allowed = runCatching { NotifyAsk.allowed(app) }.getOrDefault(false)
+            val sent = allowed && runCatching { Health.testLater(app) }.isSuccess
+            val health = if (sent) null else runCatching { Health.read(app) }.getOrNull()
+            _state.update { it.copy(testSent = sent, testFailed = !sent, allowed = allowed, health = health ?: it.health) }
         }
     }
 
