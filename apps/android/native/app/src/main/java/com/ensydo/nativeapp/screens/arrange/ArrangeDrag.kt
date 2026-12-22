@@ -142,3 +142,26 @@ internal class ArrangeDrag {
         return Span(rows.minOf { it.top }, rows.maxOf { it.bottom })
     }
 }
+
+/**
+ * One step up or down for the row [key] (`l:<id>` or `h:<area key>`) without dragging, for TalkBack:
+ * a list among its area's lists, and past the first or last one into the next area it may go to; an
+ * area among the user's own. Null: there's nowhere to go that way.
+ */
+internal fun arrangeStep(key: String, up: Boolean, groups: List<BrowseArea>): ArrangeMove? {
+    val by = if (up) -1 else 1
+    if (key.startsWith("h:")) {
+        val own = groups.filter { it.movable != null }
+        val at = own.indexOfFirst { it.key == key.removePrefix("h:") }
+        val id = own.getOrNull(at)?.id ?: return null
+        return (at + by).takeIf { it in own.indices }?.let { ArrangeMove.Area(id, it) }
+    }
+    val id = key.removePrefix("l:")
+    val g = groups.indexOfFirst { area -> area.lists.any { it.id == id } }
+    val from = groups.getOrNull(g) ?: return null
+    val at = from.lists.indexOfFirst { it.id == id }
+    if (at + by in from.lists.indices) return ArrangeMove.List(id, from.id, at + by)
+    val list = from.lists[at]
+    val next = (if (up) groups.take(g).asReversed() else groups.drop(g + 1)).firstOrNull { list.reach.mayGo(from, it, list.asks) } ?: return null
+    return ArrangeMove.List(id, next.id, if (up) next.lists.size else 0)
+}

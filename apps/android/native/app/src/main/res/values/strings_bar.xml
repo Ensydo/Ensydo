@@ -4,4 +4,10 @@
     <string name="view_search">Search</string>
     <string name="nav_slot_opens">This button opens</string>
     <string name="nav_browse">Browse</string>
+    <string name="add_drag_hint">Or drag + into the list</string>
+    <string name="add_kind_section">Section</string>
+    <string name="add_kind_ask">Ask</string>
+    <string name="add_kind_habit">Routine</string>
+    <string name="add_kind_note">Note</string>
+    <string name="add_kind_task">Task</string>
 </resources>

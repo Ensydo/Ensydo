@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.arrange
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -62,5 +63,26 @@ class ArrangeComposeTest : NotesComposeTest() {
         // (Where among Work's lists depends on when the rows were laid out again.)
         assertEquals(listOf("garden" to "work"), moves.filterIsInstance<ArrangeMove.List>().map { it.id to it.area })
         assertEquals(listOf<ArrangeMove>(ArrangeMove.Area("home", 1)), moves.filterIsInstance<ArrangeMove.Area>())
+    }
+
+    // TalkBack can't drag: the grip's actions move the row a step, past the edge into the next area.
+    // @feature:views.phone-arrange
+    @Test
+    fun aGripsActionsMoveItsRowAStep() {
+        val moves = mutableListOf<ArrangeMove>()
+        rule.setContent { EnsydoTheme { ArrangeBody(browse, { moves += it }) {} } }
+        fun actions(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        fun act(tag: String, label: String) = rule.runOnUiThread { actions(tag).first { it.label == label }.action() }
+        act("arrange-grip-garden", "Move down")
+        act("arrange-grip-chores", "Move down")
+        act("arrange-grip-plans", "Move up")
+        act("arrange-area-grip-work", "Move up")
+        assertEquals(
+            listOf(ArrangeMove.List("garden", "home", 1), ArrangeMove.List("chores", "work", 0), ArrangeMove.List("plans", "home", 2), ArrangeMove.Area("work", 0)),
+            moves,
+        )
+        // Nowhere to go that way: not offered.
+        assertEquals(listOf("Move down"), actions("arrange-grip-garden").map { it.label })
+        assertEquals(listOf("Move up"), actions("arrange-area-grip-work").map { it.label })
     }
 }
