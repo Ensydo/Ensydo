@@ -12,12 +12,13 @@ class SettingsModelTest {
     /** As the core writes it (screens/settings.rs `SettingsScreen`, camelCase, `prefs` with every preference). */
     // @feature:settings.swipe-actions
     // @feature:settings.formats
+    // @feature:settings.diagnostics
     @Test
     fun readsTheSyncedPreferences() {
         val json = JSONObject(
             """{"screen":"settings","prefs":{"showCounts":false,"showProgress":true,"swipeRight":"delete","swipeLeft":"none",""" +
                 """"notifyAssigned":true,"notifyComments":true,"notifyCompleted":true,"notifyAll":false,"notifyOwnDevices":true,""" +
-                """"detailActions":["due"],"tips":false,"tipsSeen":{},"lightBackground":"paper","darkBackground":"graphite"},""" +
+                """"detailActions":["due"],"tips":false,"tipsSeen":{},"askReports":false,"alwaysReports":true,"lightBackground":"paper","darkBackground":"graphite"},""" +
                 """"notify":{"reminders":[],"reminder":null,"nudges":[],"nudge":{"days":"off","time":null},"streaks":[],"streak":null},""" +
                 """"reminderWords":{"choices":[],"picked":null},""" +
                 """"held":["showCounts","swipeRight"],"accent":"ensydo","timeFormat":"12","dateFormat":"ymd","weekStart":"mon",""" +
@@ -37,6 +38,8 @@ class SettingsModelTest {
                 swipeOptions = listOf("select", "delete", "none"),
                 swipes = mapOf("task" to RowSwipe("delete", "none"), "note" to RowSwipe("delete", "none")),
                 tips = false,
+                askReports = false,
+                alwaysReports = true,
                 timeFormat = "12",
                 dateFormat = "ymd",
                 weekStart = "mon",
@@ -80,7 +83,7 @@ class SettingsModelTest {
     fun readsTheNotificationPickers() {
         val json = JSONObject(
             """{"prefs":{"showCounts":true,"showProgress":false,"swipeRight":"complete","swipeLeft":"select","notifyAssigned":false,""" +
-                """"notifyComments":true,"notifyCompleted":false,"notifyAll":true,"notifyOwnDevices":false,"tips":true,"lightBackground":"white","darkBackground":"ash"},""" +
+                """"notifyComments":true,"notifyCompleted":false,"notifyAll":true,"notifyOwnDevices":false,"tips":true,"askReports":true,"alwaysReports":false,"lightBackground":"white","darkBackground":"ash"},""" +
                 """"swipeOptions":[],"swipes":{},"sections":[],"search":[],""" +
                 """"notify":{"reminders":[null,0,-60],"reminder":-45,"nudges":[{"days":"off","time":null},{"days":"weekdays","time":"07:00"}],""" +
                 """"nudge":{"days":"daily","time":"06:15"},"streaks":[null,"12:00"],"streak":null},""" +

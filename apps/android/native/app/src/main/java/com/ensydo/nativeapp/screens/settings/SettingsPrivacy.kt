@@ -1,7 +1,9 @@
 package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -10,13 +12,16 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.NotYet
+import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.account.Telemetry
 
 /**
  * Settings › Privacy & security (PrivacyPage.svelte) holds the account: how you sign in, passkeys,
- * the devices signed in, the password. A local profile has no account: its page is Privacy, and
- * says that nothing is reported (the web's `local-diagnostics`: this app sends no diagnostics).
+ * the devices signed in, the password, and what the app sends ([PrivacySwitches]). A local profile
+ * has no account: its page is Privacy, and says that nothing is reported (the web's
+ * `local-diagnostics`: this app sends no diagnostics).
  */
 internal val privacyPage: SettingsPage = { a ->
     val account = a.account
@@ -38,6 +43,63 @@ internal val privacyPage: SettingsPage = { a ->
                 }
             } else {
                 NotYet()
+            }
+        }
+    }
+}
+
+/**
+ * Privacy's switches (PrivacyPage.svelte's `privacy`), above its links: Send diagnostics, where the
+ * server collects them ([telemetry], the account's: saved on the server, [onTelemetry]; [failed]:
+ * the last change didn't reach it), then Ask to send a report and Always send crash reports
+ * (synced, [synced]: they wait for the core). Link titles aren't here: this app reads a page's
+ * title itself, as the web's native apps (`!isNative`).
+ */
+// @feature:settings.diagnostics
+// @feature:settings.privacy-security
+@Composable
+internal fun PrivacySwitches(
+    telemetry: Telemetry?,
+    failed: Boolean,
+    onTelemetry: (Boolean) -> Unit,
+    synced: SettingsModel?,
+    onSync: (String, Any) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        if (telemetry?.available == true) {
+            Group(null, modifier = Modifier.padding(top = 24.dp)) {
+                SwitchRow(
+                    stringResource(R.string.settings_telemetry),
+                    telemetry.on,
+                    "settings-telemetry",
+                    stringResource(R.string.settings_telemetry_desc),
+                ) { onTelemetry(it) }
+            }
+            if (failed) {
+                Txt(
+                    stringResource(R.string.settings_offline),
+                    Type.meta,
+                    LocalColors.current.destructive,
+                    Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp).testTag("settings-telemetry-error"),
+                    maxLines = 3,
+                )
+            }
+        }
+        if (synced != null) {
+            Group(null, modifier = Modifier.padding(top = 24.dp)) {
+                SwitchRow(
+                    stringResource(R.string.report_ask_setting),
+                    synced.askReports,
+                    "settings-ask-reports",
+                    stringResource(R.string.report_ask_setting_desc),
+                ) { onSync("askReports", it) }
+                SwitchRow(
+                    stringResource(R.string.report_always_setting),
+                    synced.alwaysReports,
+                    "settings-always-reports",
+                    stringResource(R.string.report_always_setting_desc),
+                ) { onSync("alwaysReports", it) }
             }
         }
     }
