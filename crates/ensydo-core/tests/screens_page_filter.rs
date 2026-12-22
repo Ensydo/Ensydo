@@ -259,3 +259,65 @@ fn a_matching_subtask_off_the_screen_keeps_its_parent_on_today() {
         .collect();
     assert_eq!(rows, ["p"]);
 }
+
+fn added(query: &str, ids: &[&str]) -> ListLook {
+    let mut l = look(query);
+    if let Some(f) = l.filter.as_mut() {
+        f.added = ids.iter().map(|i| (*i).to_owned()).collect();
+    }
+    l
+}
+
+#[test]
+fn a_task_added_while_filtering_stays_shown() {
+    // As the web's `TaskFilter.added` (OLyuWU5R): a task written under the filter doesn't
+    // vanish as it's saved.
+    let v = sample();
+    let s = list::build(&v, &cx(), "l", &added("rpt", &["t"])).unwrap();
+    assert_eq!(ids(&s), ["t", "w"]);
+    // A subtask added keeps its parent.
+    let s = list::build(&v, &cx(), "l", &added("zzz", &["s"])).unwrap();
+    assert_eq!(ids(&s), ["p", "s"]);
+    // On Today too (only what Today shows: the filter keeps, it doesn't pick).
+    let t = today::build(&v, &cx(), &|_: &str| None, &added("zzz", &["w", "t"]));
+    let rows: Vec<&str> = t
+        .groups
+        .iter()
+        .flat_map(|g| g.rows.iter().map(|r| r.id.as_str()))
+        .collect();
+    assert_eq!(rows, ["w"]);
+    // And on the views.
+    let a = views::build(&v, &cx(), &ViewKind::Anytime, &added("zzz", &["t"])).unwrap();
+    let rows: Vec<&str> = a
+        .groups
+        .iter()
+        .flat_map(|g| g.rows.iter().map(|r| r.id.as_str()))
+        .collect();
+    assert_eq!(rows, ["t"]);
+}
+
+#[test]
+fn added_alone_filters_nothing() {
+    let v = sample();
+    let f = ListFilter {
+        added: ["w".to_owned()].into(),
+        ..ListFilter::default()
+    };
+    assert!(f.is_empty());
+    let s = list::build(&v, &cx(), "l", &added("", &["w"])).unwrap();
+    assert_eq!(ids(&s).len(), 5);
+}
+
+#[test]
+fn what_was_added_rides_in_the_key() {
+    let key = ScreenKey::Today {
+        look: added("rpt", &["t", "c"]),
+    };
+    let json = serde_json::to_value(&key).unwrap();
+    assert_eq!(
+        json,
+        json!({ "screen": "today", "look": { "filter": { "query": "rpt", "added": ["c", "t"] } } })
+    );
+    let back: ScreenKey = serde_json::from_value(json).unwrap();
+    assert_eq!(back, key);
+}

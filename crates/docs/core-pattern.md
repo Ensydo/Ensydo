@@ -347,7 +347,9 @@ add's parser for nothing).
   filter (F, `fuzzy.ts`): every word, folded as the web's `fold` (NFD, marks off, lower case),
   in the title loosely (its letters in order) or in the description or a tag as written
   (`PageQuery`, checked against `fuzzyMatches` by `fixtures/page-filter.fixture.json`); it isn't
-  a chip (`filters.active` leaves it out). Today, Upcoming and the views take the look's `filter`
+  a chip (`filters.active` leaves it out). Its `added` are the tasks added while filtering
+  (`TaskFilter.added`): shown though they don't match, until the shell empties it as the filter
+  changes; on their own they filter nothing. Today, Upcoming and the views take the look's `filter`
   too. A filtered list or view is laid out again on each change.
   The look's `view` also keeps the title lines (`lines`, 0 for all, 2 unset), the description
   (`notes`) and a board's cards (`cards`). The model's `options` say all of it as it applies
