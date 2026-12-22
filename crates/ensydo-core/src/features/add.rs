@@ -31,7 +31,7 @@ use ensydo_kernel::quickadd::{
     self, Due, ListName, Reading, parse_marks, parse_note_marks, parse_quick_add,
 };
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::items::{create_item, update_checklist};
+use ensydo_kernel::repo::items::{create_item, new_checklist};
 use ensydo_kernel::repo::settings::default_reminder;
 use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::shell::ShellRandom;
@@ -685,14 +685,11 @@ async fn add(
     let order = pick_order(&ends, &plan.list_id, list.as_ref(), section)?;
     let mut values = task_values(&plan);
     values.insert("order".into(), json!(order));
-    let values = with_reminder(values, &reminder);
-    let id = create_item(engine.as_ref(), &plan.list_id, &values, None)
-        .await
-        .map_err(|e| e.to_string())?;
-    // Then its checklist's lines, as `addTask` writes them (`updateChecklist`).
+    let mut values = with_reminder(values, &reminder);
+    // Its checklist's lines with it, in one write: a cut never leaves it without them.
     if !lines.is_empty() {
         let orders = orders_between(None, None, lines.len()).map_err(|e| e.to_string())?;
-        let mut changes = IndexMap::new();
+        let mut checklist = IndexMap::new();
         let stamp = iso_string(now).map_err(|e| e.to_string())?;
         for (line, order) in lines.into_iter().zip(orders) {
             let mut c = Obj::new();
@@ -702,13 +699,13 @@ async fn add(
                 if line.done { json!(stamp) } else { Value::Null },
             );
             c.insert("order".into(), json!(order));
-            changes.insert(new_id(&mut ShellRandom(&engine.shell)), c);
+            checklist.insert(new_id(&mut ShellRandom(&engine.shell)), c);
         }
-        update_checklist(engine.as_ref(), &id, &changes, now)
-            .await
-            .map_err(|e| e.to_string())?;
+        values.insert("checklist".into(), new_checklist(&checklist, &engine.now()));
     }
-    Ok(id)
+    create_item(engine.as_ref(), &plan.list_id, &values, None)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// What was picked on a new task's card on its values, as `NewTaskDraft.svelte`'s `shown` has
