@@ -1,0 +1,74 @@
+# Settings: its first page, then each section, by its tag (so it runs in any language).
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+shot settings
+swipe 50%,75% 50%,25%
+wait 800
+shot settings-end
+swipe 50%,30% 50%,80%
+wait 700
+tap settings-section-appearance
+wait 1200
+shot appearance
+back
+wait 900
+swipe 50%,30% 50%,80%
+wait 700
+tap settings-section-general
+wait 1200
+shot general
+back
+wait 900
+swipe 50%,30% 50%,80%
+wait 700
+tap settings-section-notifications
+wait 1200
+shot notifications
+back
+wait 900
+swipe 50%,30% 50%,80%
+wait 700
+tap settings-section-calendars
+wait 1200
+shot calendars
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-tags
+wait 1200
+shot tags
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-data
+wait 1200
+shot data
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-privacy
+wait 1200
+shot privacy
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-help
+wait 1200
+shot help
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+shot about
+back
+wait 900
