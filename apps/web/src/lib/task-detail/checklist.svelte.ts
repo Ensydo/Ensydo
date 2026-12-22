@@ -1,6 +1,12 @@
 import { m } from '#lib/i18n.js';
 import { tick } from 'svelte';
-import { newId, ordersBetween, type ChecklistChange, type ChecklistValues } from '@ensydo/kernel';
+import {
+  newId,
+  ordersBetween,
+  type ChecklistChange,
+  type ChecklistItem,
+  type ChecklistValues,
+} from '@ensydo/kernel';
 import { joinChecklist, splitChecklist, withChanges } from '#lib/checklist.js';
 import { undoable } from '#lib/undo.js';
 import type { DetailProps } from './props.js';
@@ -102,14 +108,30 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
    * Checklist changes written but maybe not back through the view yet, so turning the
    * checklist off right after typing a line doesn't lose it.
    */
-  let unseen: { id: string; changes: Record<string, Partial<ChecklistValues>> } = {
-    id: '',
-    changes: {},
-  };
+  let unseen: {
+    id: string;
+    changes: Record<string, Partial<ChecklistValues>>;
+    /** Where the lines were before. */
+    orders: Record<string, string | undefined>;
+  } = { id: '', changes: {}, orders: {} };
   function note(id: string, changes: Record<string, Partial<ChecklistValues>>) {
-    if (unseen.id !== id) unseen = { id, changes: {} };
-    for (const [line, c] of Object.entries(changes))
+    if (unseen.id !== id) unseen = { id, changes: {}, orders: {} };
+    for (const [line, c] of Object.entries(changes)) {
       unseen.changes[line] = { ...unseen.changes[line], ...c };
+      unseen.orders[line] = p.task.checklist.find((i) => i.id === line)?.order;
+    }
+  }
+  /**
+   * Whether the view's line has a change. The core stamps a tick and places a line itself, so
+   * those needn't be the values written here: ticked or not, and no longer where it was. (Waiting
+   * for the exact ones kept a change for good, and it came back over another device's newer one.)
+   */
+  function has(now: ChecklistItem, line: string, c: Partial<ChecklistValues>) {
+    return (
+      (c.text === undefined || now.text === c.text) &&
+      (c.done === undefined || !now.done === !c.done) &&
+      (c.order === undefined || now.order === c.order || now.order !== unseen.orders[line])
+    );
   }
   function editLines(id: string, changes: Record<string, Partial<ChecklistValues>>) {
     note(id, changes);
@@ -135,13 +157,7 @@ export function checklistMode(p: DetailProps, d: DetailState, edit: EditBuffer) 
     if (unseen.id !== p.task.id) return;
     for (const [line, c] of Object.entries(unseen.changes)) {
       const now = lines.get(line);
-      const seen = c.deletedAt
-        ? !now
-        : now &&
-          Object.entries(c).every(
-            ([k, v]) => k === 'deletedAt' || now[k as keyof typeof now] === v,
-          );
-      if (seen) delete unseen.changes[line];
+      if (c.deletedAt ? !now : now && has(now, line, c)) delete unseen.changes[line];
     }
   });
   return {
