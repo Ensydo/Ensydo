@@ -36,10 +36,16 @@ class OpenedFilesTest {
         assertFalse(a.exists())
         opened.discard("t1.plain")
 
-        assertEquals(1, opened.sweep())
+        // Opened since the start: it's on screen, only what was left before goes.
+        val began = 1_000_000_000_000L
+        b.setLastModified(began - 60_000)
+        val shown = File(dir, "t5.plain").apply { writeText("e") }
+        shown.setLastModified(began + 1_000)
+        assertEquals(1, opened.sweep(began))
         assertFalse(b.exists())
+        assertTrue(shown.exists())
         assertTrue(sealed.exists())
         assertTrue(outside.exists())
-        assertEquals(0, OpenedFiles(File(root, "none")).sweep())
+        assertEquals(0, OpenedFiles(File(root, "none")).sweep(began))
     }
 }

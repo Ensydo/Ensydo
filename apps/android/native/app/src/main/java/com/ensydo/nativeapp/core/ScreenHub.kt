@@ -61,6 +61,9 @@ class ScreenHub : ScreenSource {
         for (w in watches) w.onChange()
     }
 
+    /** Whether the screens are on [d]'s core. */
+    fun on(d: Driver): Boolean = driver === d
+
     /** The core's `{"effect":"screens","changed":[…]}`, on the core's thread. */
     fun changed(keys: JSONArray) {
         val changed = (0 until keys.length()).mapNotNull { keys.optJSONObject(it)?.let(::canonical) }.toSet()

@@ -56,6 +56,6 @@ object CardCalendar {
         return dir.resolve(e.name).apply { writeText(e.ics) }
     }
 
-    /** Deletes every .ics left in [dir] (handed to another app before); how many. Blocking. */
-    fun sweep(dir: File): Int = dir.listFiles { f -> f.isFile }?.count { it.delete() } ?: 0
+    /** Deletes every .ics left in [dir] from before [olderThan] (handed to another app); how many. One shared since stays. Blocking. */
+    fun sweep(dir: File, olderThan: Long): Int = dir.listFiles { f -> f.isFile && f.lastModified() < olderThan }?.count { it.delete() } ?: 0
 }

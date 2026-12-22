@@ -40,6 +40,7 @@ import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
 import com.ensydo.nativeapp.ui.isDark
 import com.ensydo.nativeapp.ui.isUndoKey
+import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -51,6 +52,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         StartMarks.mark("activity")
+        // The core's library and the session, beside everything the main thread does from here on.
+        ColdStart.begin(this)
         // The start splash (Theme.Ensydo.Starting): the cube on the app's background, then the
         // app's theme; it goes as the first frame draws (holdFirstFrame).
         installSplashScreen()
