@@ -188,8 +188,6 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, onTint: 
     val swatchRing = Color.White
     val idleInk = Ok.mix(foreground, popover, if (dark) 0.8f else 0.65f)
     val capsule = Ok.mix(foreground, popover, if (dark) 0.10f else 0.05f)
-    /** Browse's head band (the account, search, Routines, the calendar) over the sheet: the capsule's tint. */
-    val browseBand = capsule
 
     /** The task card's band under its content (native-only, composed). */
     val band = Color.Black.copy(alpha = if (dark) 0.10f else 0.03f)

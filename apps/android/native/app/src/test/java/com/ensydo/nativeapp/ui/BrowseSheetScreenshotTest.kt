@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Browse open as the bottom sheet at half height over the bar, Today current: its tinted head, then the lists. */
+/** Browse open as the bottom sheet at half height over the bar, Today current: its head, the views and the lists set apart by space. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BrowseSheetScreenshotTest {
