@@ -829,13 +829,15 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 color = if (editing != null) place?.color else state.browse?.freshColor,
                 icon = place?.iconStored,
                 templates = state.browse?.templates.orEmpty(),
-            ) { name, board, color, icon, template ->
+                areas = newListAreas(state.browse?.areas.orEmpty()),
+                startArea = (route as? Route.Area)?.id,
+            ) { name, board, color, icon, template, into ->
                 ui.sheet = null
                 if (editing != null) {
                     vm.editList(editing.id, name, color, icon)
                 } else {
                     // Left as it started: the core's fresh colour now (Browse may have come after the sheet opened).
-                    vm.createList(name, board, if (color != null) color.value else state.browse?.freshColor, icon?.value, template)
+                    vm.createList(name, board, if (color != null) color.value else state.browse?.freshColor, icon?.value, template, into)
                 }
             }
         }
@@ -850,7 +852,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 color = areaEditing?.color,
                 icon = areaEditing?.iconStored,
                 area = true,
-            ) { name, _, color, icon, _ ->
+            ) { name, _, color, icon, _, _ ->
                 ui.sheet = null
                 val id = areaEditing?.id
                 if (id != null) vm.editList(id, name, color, icon) else vm.createArea(name, color?.value, icon?.value, personal)
