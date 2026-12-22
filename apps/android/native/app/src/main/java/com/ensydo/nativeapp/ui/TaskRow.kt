@@ -434,6 +434,8 @@ private fun priorityWord(priority: Int): String? = when (priority) {
 private fun RowDetails(items: List<Detail>) {
     val c = LocalColors.current
     val quiet = c.rowDetails
+    // How wide a list's or tag's name gets: more with larger text, as it's the same words.
+    val nameRoom = 128.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val meta = Type.rowMeta.copy(fontFeatureSettings = "tnum", lineHeight = Type.rowTitle.lineHeight)
     DetailsLine(gives = { items[it] is Detail.ListName || items[it] is Detail.Tags }) {
         for (item in items) {
@@ -461,11 +463,11 @@ private fun RowDetails(items: List<Detail>) {
                     Spacer(Modifier.width(2.dp))
                     Txt("${item.done}/${item.total}", meta, quiet)
                 }
-                is Detail.ListName -> Txt(item.name, meta, quiet, Modifier.widthIn(max = 128.dp).testTag("row-list"))
+                is Detail.ListName -> Txt(item.name, meta, quiet, Modifier.widthIn(max = nameRoom).testTag("row-list"))
                 is Detail.Tags -> Row(Modifier.testTag("row-tags"), verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.size(6.dp)) { drawCircle(item.color?.let(c::tint) ?: quiet) }
                     Spacer(Modifier.width(4.dp))
-                    Txt(item.first, meta, quiet, Modifier.weight(1f, fill = false).widthIn(max = 128.dp))
+                    Txt(item.first, meta, quiet, Modifier.weight(1f, fill = false).widthIn(max = nameRoom))
                     if (item.more > 0) {
                         Spacer(Modifier.width(4.dp))
                         Txt("+${item.more}", meta, quiet)
