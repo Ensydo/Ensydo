@@ -25,21 +25,12 @@ data class BrowsePlace(
     val sections: List<BrowseSection> = emptyList(),
     /** Where Arrange may drag it from its area (the core's `reach`, area-drag's `mayGo`). */
     val reach: Reach = Reach.Own,
-    /** The shared areas a drop into shares it with their people: asked first ([ShareAsk.Share]). */
-    val asks: List<String> = emptyList(),
-    /** The shared area that shares this list of the user's: a drop elsewhere asks first ([ShareAsk.Unshare]). */
-    val leaves: String? = null,
-) {
     /**
-     * What a drop into area [to] asks first (the core's [asks] and [leaves], AreaMoveDialog), the
-     * names from [areas]; null: nothing, it just moves.
+     * What a drop into each area asks first, by the area's id (null: no area), as the core says
+     * (its `asks`, AreaMoveDialog: [ShareAsk.Share] or [ShareAsk.Unshare]); an area not here just moves.
      */
-    fun askInto(to: BrowseArea, areas: List<BrowseArea>): ShareAsk? = when {
-        to.id != null && to.id in asks -> ShareAsk.Share
-        leaves != null && to.id != leaves -> ShareAsk.Unshare(areas.firstOrNull { it.id == leaves }?.name.orEmpty())
-        else -> null
-    }
-}
+    val asks: Map<String?, ShareAsk> = emptyMap(),
+)
 
 /** What a list's move into or out of a shared area asks first (the core's `AreaAsk`). */
 @Immutable
@@ -212,8 +203,8 @@ data class BrowseModel(
                     "stays" -> Reach.Stays
                     else -> Reach.Own
                 },
-                p.optJSONArray("asks")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
-                p.text("leaves"),
+                p.optJSONArray("asks")?.objects()?.mapNotNull { d -> ShareAsk.of(d.optJSONObject("ask"))?.let { d.text("area") to it } }
+                    ?.toMap().orEmpty(),
             )
         }
 
