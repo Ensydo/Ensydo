@@ -29,7 +29,10 @@ shot() {
   sleep 5
   xcrun simctl io "$sim" screenshot "$out/$name.png" 2>/dev/null
   # A crash would leave a picture of the home screen.
-  if ! xcrun simctl spawn "$sim" launchctl list | grep -q com.ensydo.ios; then
+  # Read to its end first: grep -q would close the pipe on it, which pipefail takes for a failure.
+  local running
+  running=$(xcrun simctl spawn "$sim" launchctl list)
+  if [[ $running != *com.ensydo.ios* ]]; then
     echo "the app isn't running for $name" >&2
     status=1
   fi
