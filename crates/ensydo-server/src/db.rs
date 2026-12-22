@@ -77,6 +77,8 @@ pub mod locks {
     pub const HANDSHAKE_SWEEP: i64 = 4_242_011;
     /// The usage counters' reconcile (jobs.rs).
     pub const USAGE_RECONCILE: i64 = 4_242_012;
+    /// The ended rate limit windows' sweep (jobs.rs).
+    pub const RATE_LIMIT_SWEEP: i64 = 4_242_013;
 }
 
 /// How long a request waits for a pooled connection, or for a new one to connect.

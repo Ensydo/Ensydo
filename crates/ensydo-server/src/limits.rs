@@ -9,10 +9,25 @@ use std::time::Duration;
 use tokio::time::Instant;
 
 use deadpool_postgres::Pool;
+use tokio_postgres::GenericClient;
 
 use crate::data_key::DataKey;
 use crate::error::ApiError;
 use crate::net::{WIDE_FACTOR, wide_key};
+
+/// Deletes the counters whose window has ended for every limit (none is longer than a day): the
+/// hourly job in jobs.rs. Returns how many went.
+///
+/// # Errors
+/// The database fails.
+pub async fn sweep_rate_limits(db: &impl GenericClient) -> Result<u64, ApiError> {
+    Ok(db
+        .execute(
+            "delete from rate_limits where since < now() - interval '1 day'",
+            &[],
+        )
+        .await?)
+}
 
 /// Counts per key in fixed windows that start with their first hit, in `rate_limits`, by the
 /// HMAC of the key with the data key: `PgCounter`.
@@ -31,21 +46,6 @@ impl PgCounter {
 
     fn hash(&self, key: &str) -> Result<Vec<u8>, ApiError> {
         Ok(self.key.lookup("limit", key)?)
-    }
-
-    /// Deletes the rows whose window has ended for every limit (none is longer than a day):
-    /// `sweep`.
-    ///
-    /// # Errors
-    /// The database fails.
-    pub async fn sweep(&self) -> Result<u64, ApiError> {
-        let db = self.pool.get().await?;
-        Ok(db
-            .execute(
-                "delete from rate_limits where since < now() - interval '1 day'",
-                &[],
-            )
-            .await?)
     }
 
     /// Adds `cost` (a new window if the last one has ended) and returns the new count: `add`.
