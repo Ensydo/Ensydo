@@ -1177,6 +1177,8 @@ internal fun headingText(head: PartHead): String = when (head) {
         "priority" -> priorityLabel(head.priority)
         "tag" -> head.tag.orEmpty()
         "noTag" -> stringResource(R.string.group_no_tag)
+        // Today's This Evening, a column of its board (Sk7dTdLv).
+        "evening" -> stringResource(R.string.this_evening)
         // A view's group by list (the core names the list).
         "list" -> head.listName.orEmpty()
         else -> ""

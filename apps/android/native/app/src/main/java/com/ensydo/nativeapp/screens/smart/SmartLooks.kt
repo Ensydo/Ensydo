@@ -16,15 +16,35 @@ enum class SmartView(val id: String) {
     Upcoming("upcoming"),
     Anytime("anytime"),
     Someday("someday"),
-    Assigned("assigned");
+    Assigned("assigned"),
 
-    /** The core's screen key for this view shown as [look] (the look omitted while empty). */
-    fun key(look: ListLook): String = when (this) {
+    /** Every tag's view, one look for them all (the web's `view-config` and `view:tag` by kind). */
+    Tag("tag");
+
+    /** The core's screen key for this view shown as [look] (the look omitted while empty); a tag's view of tag [tag]. */
+    fun key(look: ListLook, tag: String = ""): String = when (this) {
         Today -> Route.Today.keyOf(look)
         Upcoming -> Route.Upcoming.keyOf(look)
         Anytime -> Route.View(Route.ViewKind.Anytime).keyOf(look)
         Someday -> Route.View(Route.ViewKind.Someday).keyOf(look)
         Assigned -> Route.View(Route.ViewKind.Assigned).keyOf(look)
+        Tag -> Route.Tag(tag).keyOf(look)
+    }
+
+    /**
+     * The core's key for this view as a board shown as [look] (`ScreenKey::SmartBoard`,
+     * crates/ensydo-core/src/screens/smart_board.rs; Sk7dTdLv); a tag's view of tag [tag].
+     */
+    // @feature:views.smart-board
+    fun boardKey(look: ListLook, tag: String = ""): String {
+        val of = when (this) {
+            Today -> JSONObject().put("kind", "today")
+            Upcoming -> JSONObject().put("kind", "upcoming")
+            Anytime, Someday, Assigned -> JSONObject().put("kind", "view").put("view", JSONObject().put("kind", id))
+            Tag -> JSONObject().put("kind", "view").put("view", JSONObject().put("kind", "tag").put("tag", tag))
+        }
+        // (The board needs no layout: it is one.)
+        return lookKey(JSONObject().put("screen", "smartBoard").put("of", of), look.copy(layout = null))
     }
 
     companion object {
@@ -78,5 +98,8 @@ class PrefsSmartLookStore(context: Context) : SmartLookStore {
     }
 }
 
-/** What a smart view's look holds: its View options and the Completed chip's choice (the rest is a list's). */
-fun ListLook.kept(): ListLook = ListLook(view = view, showDone = showDone, doneSection = doneSection)
+/**
+ * What a smart view's look holds: its View options, the Completed chip's choice and its layout
+ * (List or Board, Sk7dTdLv; the rest is a list's).
+ */
+fun ListLook.kept(): ListLook = ListLook(view = view, showDone = showDone, doneSection = doneSection, layout = layout)

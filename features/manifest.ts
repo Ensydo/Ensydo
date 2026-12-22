@@ -383,7 +383,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.shared-with-you', title: 'Lists shared with me listed apart from my areas', web: 'done', android: 'done' },
   { id: 'views.show-older', title: 'Show older completed tasks on demand', web: 'done', android: 'n/a:the native app reads every record at start, so older completed tasks are always there' },
   { id: 'views.sidebar', title: 'Sidebar with views, areas, lists and routines; hide, pin, resize, counts and progress', web: 'done', android: 'done' },
-  { id: 'views.smart-board', title: 'Show Today, Upcoming or a tag as a board', web: 'done', android: 'gap:6mdGTUh4' },
+  { id: 'views.smart-board', title: 'Show Today, Upcoming or a tag as a board', web: 'done', android: 'partial:6mdGTUh4' },
   { id: 'views.someday', title: 'Someday: parked tasks', web: 'done', android: 'done' },
   { id: 'views.sort-group', title: 'Sort by manual, date, priority, title or last changed; group by section, date, priority, tag, list', web: 'done', android: 'done' },
   { id: 'views.today', title: 'Today: tasks starting today, overdue, This Evening, routines and events', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },

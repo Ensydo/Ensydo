@@ -139,6 +139,9 @@ sealed interface Route {
         // Built as JSON, so a name with quotes or backslashes stays one string.
         override val coreKey: String get() = JSONObject().put("screen", "view").put("view", JSONObject().put("kind", "tag").put("tag", name)).toString()
         override val tag = "route-tag"
+
+        /** The core's key for the view shown as [look] (the look omitted while empty). */
+        fun keyOf(look: ListLook): String = lookKey(JSONObject(coreKey), look)
     }
 
     /**

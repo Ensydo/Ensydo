@@ -160,7 +160,8 @@ internal fun ViewOptionsCard(
                     ) { onView(o.view.copy(lines = it.toInt())) }
                 }
                 if (!smart) DescriptionSwitch(o.notes) { onView(o.view.copy(notes = it)) }
-                if (board && offersDone) {
+                // (A smart view's board has no Completed column: its completed tasks are in its columns, Sk7dTdLv.)
+                if (board && offersDone && !smart) {
                     // @feature:board.completed-column
                     Field(stringResource(R.string.board_done)) {
                         val column = stringResource(R.string.board_done_column)

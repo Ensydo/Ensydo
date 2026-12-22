@@ -10,6 +10,7 @@ import com.ensydo.nativeapp.screens.calendar.EventHold
 import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.LookedScreen
+import com.ensydo.nativeapp.screens.smart.SmartBoardModel
 import com.ensydo.nativeapp.screens.smart.SmartLookStore
 import com.ensydo.nativeapp.screens.smart.SmartView
 import com.ensydo.nativeapp.screens.tickAtDayEnd
@@ -19,7 +20,7 @@ import com.ensydo.nativeapp.screens.list.ListLook
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 
 /**
  * Upcoming over the core's Upcoming screen, read by windows as a list is (`screens/window.rs`,
@@ -40,6 +41,7 @@ class UpcomingViewModel(
 ) : ViewModel() {
     private val screen = LookedScreen(
         viewModelScope, screens, Route.Upcoming::keyOf, looks?.let { KeptLook(it, SmartView.Upcoming) }, io, { UpcomingModel.parse(it) }, { it.count }, tasksAdded,
+        boardOf = { SmartView.Upcoming.boardKey(it) },
     )
 
     val state: StateFlow<ScreenState<UpcomingModel>> = screen.state
@@ -47,12 +49,34 @@ class UpcomingViewModel(
     /** The look the key carries now (its filter's query is what's typed in the page filter). */
     val look: StateFlow<ListLook?> = screen.look
 
+    /** The view as a board, while View options' Layout says so (Sk7dTdLv): the core's columns. */
+    // @feature:views.smart-board
+    val board: StateFlow<ScreenState<SmartBoardModel>> = screen.board
+
+    /** The board's shown, not the list (a look kept as one, while boards are offered). */
+    // @feature:views.smart-board
+    val showsBoard: StateFlow<Boolean> = screen.showsBoard
+
+    /** Whether boards are offered (DevSwitches.SmartBoard), from the screen. */
+    fun allowBoard(on: Boolean) = screen.allowBoard(on)
+
+    /** View options' Layout: `list` or `board`, kept on this device. */
+    // @feature:views.smart-board
+    fun setLayout(layout: String) = screen.setLayout(layout)
+
+    /** The board's Completed chip: its completed tasks in its columns or not. */
+    // @feature:views.smart-board
+    fun showDone(show: Boolean) = screen.showDone(show)
+
     /** What's typed in the page filter: in the key's look, never kept on the device. */
     // @feature:views.page-filter
     fun setQuery(query: String) = screen.setQuery(query)
 
     init {
-        viewModelScope.tickAtDayEnd(screens, state.map { (it as? ScreenState.Ready)?.model?.events?.nextChangeAt })
+        viewModelScope.tickAtDayEnd(screens, combine(state, board, showsBoard) { s, b, asBoard ->
+            // As a board, the board's day (Sk7dTdLv); else the list's.
+            if (asBoard) (b as? ScreenState.Ready)?.model?.nextDayAt else (s as? ScreenState.Ready)?.model?.events?.nextChangeAt
+        })
     }
 
     /** The event whose details are open over the Schedule. */
