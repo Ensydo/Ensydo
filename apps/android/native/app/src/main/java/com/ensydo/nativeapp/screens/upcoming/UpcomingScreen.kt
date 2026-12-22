@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.DisposableEffect
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -182,7 +185,21 @@ fun UpcomingContent(
     pageFilter: PageFilter? = null,
 ) {
     val c = LocalColors.current
-    val head = PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.red500, subtitle = stringResource(R.string.view_upcoming_subtitle))
+    val head = PageHead(
+        stringResource(R.string.view_upcoming),
+        LucidePaths.CalendarRange,
+        c.red500,
+        // (The week strip says what the page is, and the subtitle would run into the switch beside the title.)
+        subtitle = if (headerStart == null) stringResource(R.string.view_upcoming_subtitle) else null,
+    )
+    // On a narrow phone the switch would cut the title to a few letters: View options go into ⋮ there.
+    val tight = onView != null && headerStart != null && titleTight(head.title)
+    if (tight) {
+        DisposableEffect(ui) {
+            ui.viewInMore = true
+            onDispose { ui.viewInMore = false }
+        }
+    }
     val ready = (state as? ScreenState.Ready)?.model
     // A row dragged to another day (tasks.drag-reorder): the task and its part; while it's held,
     // every day of the week, Later and No date show, the empty ones too (the web's `groupSlots`).
@@ -253,8 +270,8 @@ fun UpcomingContent(
         val listed = hasPlace(m, day.date)
         // Beyond the week ahead, its tasks are under Later.
         val later = day.tasks && UpcomingModel.dayKey(day.date) !in m.drops && m.parts.any { it.key == UpcomingModel.LATER }
-        // Grouped by something else (View options), the list has no days to go to.
-        if (day.date < m.today || m.options.group != "due" || !listed && !later && day.count > 0) {
+        // Nowhere on the page (grouped by something else, it has only the Schedule's days): the calendar has it.
+        if (day.date < m.today || !listed && (m.options.group != "due" || !later && day.count > 0)) {
             strip?.onCalendar?.invoke(day.date)
             return
         }
@@ -425,7 +442,7 @@ fun UpcomingContent(
             listState,
             Modifier.testTag(Route.Upcoming.tag).onGloballyPositioned { if (!pinned) listTop = it.positionInRoot().y },
             flat = headerLook(),
-            onView = onView,
+            onView = onView.takeIf { !tight },
             pin = headerStart?.let { start ->
                 PagePin(start) {
                     // Its bottom is the rows' top, where a dragged one's finger is measured from.
@@ -458,6 +475,21 @@ fun UpcomingContent(
         }
     }
 }
+
+/** Whether [title] is wider than what the switch, search, View options and ⋮ leave of the header. */
+@Composable
+private fun titleTight(title: String): Boolean {
+    val density = LocalDensity.current
+    val width = LocalConfiguration.current.screenWidthDp.dp
+    val measurer = rememberTextMeasurer()
+    return remember(title, width, density) {
+        val room = with(density) { (width - HEADER_TAKEN).toPx() }
+        measurer.measure(title, Type.title, softWrap = false, maxLines = 1).size.width > room
+    }
+}
+
+/** What Upcoming's header holds beside its title: its insets and icon (52), the switch (100), three buttons (132). */
+private val HEADER_TAKEN = 284.dp
 
 /** The part of [model] task [id]'s row is in, null when it isn't read. */
 private fun partOf(model: UpcomingModel, id: String): String? =
@@ -631,9 +663,13 @@ internal fun coreRange(model: UpcomingModel, first: Int, last: Int): IntRange? {
 /** A day tapped in the week strip: the list goes there, again for a second tap on the same day. */
 private class StripGoal(val date: String)
 
-/** Whether the list has a place of its own for [date]: its group, its day in the Schedule, or the top for today. */
-private fun hasPlace(model: UpcomingModel, date: String): Boolean =
-    date == model.today || model.parts.any { it.key == UpcomingModel.dayKey(date) } || model.events.days.any { it.date == date }
+/**
+ * Whether the list has a place of its own for [date]: its day in the Schedule and, grouped by day,
+ * its group, or the top for today.
+ */
+internal fun hasPlace(model: UpcomingModel, date: String): Boolean =
+    model.events.days.any { it.date == date } ||
+        model.options.group == "due" && (date == model.today || model.parts.any { it.key == UpcomingModel.dayKey(date) })
 
 /**
  * The list item [date] is at, as [schedule] and [upcoming] lay them out: its group's heading, else

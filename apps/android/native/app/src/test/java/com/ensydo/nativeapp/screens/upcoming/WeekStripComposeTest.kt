@@ -38,8 +38,10 @@ import org.robolectric.annotation.Config
 class WeekStripComposeTest : NotesComposeTest() {
     private lateinit var state: LazyListState
     private lateinit var backs: OnBackPressedDispatcher
-    private val model = StripFixture.upcoming
+    private var model = StripFixture.upcoming
     private var calendar: String? = null
+
+    private val ui = Chrome()
 
     private fun page(strip: Boolean = true) {
         val switch: @Composable () -> Unit = { PartSwitch(UpcomingPart.Tasks) {} }
@@ -51,10 +53,11 @@ class WeekStripComposeTest : NotesComposeTest() {
                     val source = remember { StripFixture.source { calendar = it } }
                     UpcomingContent(
                         ScreenState.Ready(model),
-                        remember { Chrome() },
+                        ui,
                         state,
                         {},
                         { _, _ -> },
+                        onView = {},
                         headerStart = if (strip) switch else null,
                         strip = if (strip) source else null,
                     )
@@ -136,6 +139,30 @@ class WeekStripComposeTest : NotesComposeTest() {
 
     // @feature:views.upcoming
     @Test
+    fun a_day_with_only_events_goes_to_its_day_in_the_schedule() {
+        model = StripFixture.withEvents()
+        page()
+        tap("2026-12-17")
+        assertNull(calendar)
+        day("2026-12-17").assertIsSelected()
+        val offset = state.layoutInfo.visibleItemsInfo.first { it.key == "schedule:2026-12-17" }.offset
+        assertTrue("under the strip: $offset", offset in 0..with(rule.density) { 24.dp.roundToPx() })
+    }
+
+    // @feature:views.upcoming
+    @Test
+    fun grouped_by_list_a_day_in_the_schedule_is_gone_to_and_another_opens_the_calendar() {
+        model = StripFixture.withEvents(sampleUpcomingByList.copy(today = StripFixture.today.toString()))
+        page()
+        tap("2026-12-17")
+        assertNull(calendar)
+        day("2026-12-17").assertIsSelected()
+        tap("2026-12-18")
+        assertEquals("2026-12-18", calendar)
+    }
+
+    // @feature:views.upcoming
+    @Test
     fun a_swipe_sideways_shows_the_next_week_and_another_day_brings_its_own_back() {
         page()
         rule.onNodeWithTag("upcoming-week").performTouchInput { swipeLeft() }
@@ -208,6 +235,23 @@ class WeekStripComposeTest : NotesComposeTest() {
         tap("2027-01-05")
         assertNull(calendar)
         assertEquals(headStarts(model).first { it.second == "later" }.first, state.layoutInfo.visibleItemsInfo.first { it.key == "head:later" }.index)
+    }
+
+    // @feature:views.upcoming
+    @Test
+    @Config(qualifiers = "de-w360dp-h740dp-xhdpi")
+    fun on_a_narrow_phone_the_title_stays_whole_and_view_options_move_into_more() {
+        page()
+        rule.onNodeWithTag("view-options").assertDoesNotExist()
+        assertTrue(ui.viewInMore)
+    }
+
+    // @feature:views.upcoming
+    @Test
+    fun with_room_view_options_stay_in_the_header() {
+        page()
+        rule.onNodeWithTag("view-options").assertIsDisplayed()
+        assertTrue(!ui.viewInMore)
     }
 
     // @feature:views.upcoming

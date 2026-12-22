@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.screens.calendar.MonthWeek
 import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
+import com.ensydo.nativeapp.screens.today.TodayEvents
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -84,6 +85,11 @@ internal object StripFixture {
 
     private fun part(key: String, head: PartHead, rows: Int) =
         ListPart(key, head, List(rows) { PartRow(TaskRow("$key-$it", "Task $it of $key", false, "work"), 0) }, rows)
+
+    /** [upcoming] with events on the 16th and the 17th, the 17th's its only ones. */
+    fun withEvents(model: UpcomingModel = upcoming) = model.copy(
+        events = UpcomingEvents(listOf(today.plusDays(1), today.plusDays(2)).map { ScheduleDay(it.toString(), it.toEpochDay() - today.toEpochDay(), TodayEvents(count = 1)) }, count = 2),
+    )
 
     /** Upcoming on the 15th: Pinned, the 16th and the 18th with twelve tasks each, Later; the week's other days are empty. */
     val upcoming: UpcomingModel = run {
