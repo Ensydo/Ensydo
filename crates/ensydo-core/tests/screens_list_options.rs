@@ -648,3 +648,42 @@ fn a_description_line_drops_markdown_marks_as_the_web() {
     assert_eq!(description_line("> - nested"), "- nested");
     assert_eq!(description_line("\u{a0} a \n\n\t\n b"), "a · b");
 }
+
+/// Which rows + dragged into the list can add beside (`ListRow::plus`): open top-level tasks
+/// (and one shown apart from its parent) by section in the dragged order, where the add's
+/// `Place.beside` puts the task right by them; not pinned, subtasks or completed ones, and none
+/// sorted or grouped otherwise (hkuvXXNi).
+// @feature:tasks.add-drag-plus
+#[test]
+fn plus_drops_beside_open_top_level_tasks_in_the_dragged_order() {
+    let f = fixture();
+    let v = view(&f);
+    let cx = cx(f["today"].as_str().unwrap());
+    let plus = |config: Value, show: bool| -> Vec<String> {
+        let look = ListLook {
+            view: serde_json::from_value(config).ok(),
+            show_done: Some(show),
+            done_section: Some(false),
+            ..Default::default()
+        };
+        let s = list::build(&v, &cx, "l", &look).unwrap();
+        let mut ids: Vec<String> = s
+            .rows
+            .iter()
+            .chain(s.groups.iter().flat_map(|g| g.rows.iter()))
+            .filter(|r| r.plus)
+            .map(|r| r.task.id.clone())
+            .collect();
+        ids.sort();
+        ids
+    };
+    let manual = json!({ "group": "section", "sort": "manual", "dir": "asc" });
+    let want = ["a", "b", "c", "d", "f", "g", "h", "i", "o"];
+    assert_eq!(plus(manual.clone(), false), want);
+    // Completed ones among them (inline): still only the open ones.
+    assert_eq!(plus(manual, true), want);
+    let by_title = json!({ "group": "section", "sort": "title", "dir": "asc" });
+    assert!(plus(by_title, false).is_empty());
+    let by_priority = json!({ "group": "priority", "sort": "manual", "dir": "asc" });
+    assert!(plus(by_priority, false).is_empty());
+}

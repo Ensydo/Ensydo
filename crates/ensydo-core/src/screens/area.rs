@@ -320,6 +320,7 @@ pub(super) fn build_with(
                         depth: r.depth,
                         apart: None,
                         task: rows.row(open.get(r.task)?),
+                        plus: false,
                         description: None,
                     })
                 })
@@ -364,6 +365,7 @@ pub(super) fn build_with(
                 depth: 0,
                 apart: None,
                 task: rows.row(t),
+                plus: false,
                 description: None,
             })
             .collect()
