@@ -1,0 +1,24 @@
+# The baseline profile: what Android compiles ahead of time in the release build, so a cold start
+# doesn't interpret it (docs: developer.android.com/topic/performance/baselineprofiles). AndroidX and
+# Compose bring their own; these are the packages a start to the first list runs, as recorded with
+# `inspect/run --what record` (its baseline-prof.txt lists every method). Whole packages, so that a
+# new or renamed function needs no new recording; record again when the start goes through another package.
+HSPLcom/ensydo/nativeapp/*;->**(**)**
+HSPLcom/ensydo/nativeapp/core/**->**(**)**
+HSPLcom/ensydo/nativeapp/nav/**->**(**)**
+HSPLcom/ensydo/nativeapp/ui/*;->**(**)**
+HSPLcom/ensydo/nativeapp/ui/tokens/**->**(**)**
+HSPLcom/ensydo/nativeapp/screens/*;->**(**)**
+HSPLcom/ensydo/nativeapp/screens/bar/**->**(**)**
+HSPLcom/ensydo/nativeapp/screens/list/**->**(**)**
+HSPLcom/ensydo/shared/**->**(**)**
+HSPLuniffi/ensydo_core_uniffi/**->**(**)**
+HSPLcom/sun/jna/*;->**(**)**
+HSPLkotlinx/coroutines/**->**(**)**
+HSPLkotlin/collections/**->**(**)**
+HSPLkotlin/coroutines/**->**(**)**
+HSPLkotlin/text/*;->**(**)**
+Lcom/ensydo/nativeapp/**;
+Luniffi/ensydo_core_uniffi/**;
+Lcom/sun/jna/*;
+Lkotlinx/coroutines/**;
