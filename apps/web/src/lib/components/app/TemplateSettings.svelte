@@ -9,7 +9,7 @@
   import { ui } from '#lib/ui.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import ListIcon from './ListIcon.svelte';
-  import { SettingsGroup } from './settings/index.js';
+  import { SettingsGroup, SettingsRow } from './settings/index.js';
 
   /**
    * Settings → Templates: the list templates there are (made with "Save as template" in a list's
@@ -46,9 +46,11 @@
 </script>
 
 {#if !templates.length}
-  <p class="text-muted-foreground px-4 text-sm" data-testid="templates-empty">
-    {m.settings_templates_empty()}
-  </p>
+  <SettingsGroup>
+    <SettingsRow testid="templates-empty">
+      <p class="text-muted-foreground text-sm">{m.settings_templates_empty()}</p>
+    </SettingsRow>
+  </SettingsGroup>
 {:else}
   <SettingsGroup>
     <ul class="contents" data-testid="templates">

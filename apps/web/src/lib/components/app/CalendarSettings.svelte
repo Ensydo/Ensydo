@@ -31,7 +31,7 @@
   import PlanHoursSettings from './PlanHoursSettings.svelte';
   import ColorDropdown from './ColorDropdown.svelte';
   import SettingsBack from './settings/SettingsBack.svelte';
-  import { SettingsBanner, SettingsGroup } from './settings/index.js';
+  import { SettingsAction, SettingsBanner, SettingsGroup, SettingsRow } from './settings/index.js';
 
   /**
    * Settings › Calendars: the external calendars, a short list, and adding one by its link. A
@@ -192,7 +192,10 @@
       </ul>
     </SettingsGroup>
   {:else if !adding}
-    <p class="text-muted-foreground px-4 text-sm">{m.calendars_none()}</p>
+    <SettingsGroup>
+      <SettingsRow><p class="text-muted-foreground text-sm">{m.calendars_none()}</p></SettingsRow>
+      <SettingsAction onclick={startAdding}>{m.calendars_add()}</SettingsAction>
+    </SettingsGroup>
   {/if}
 
   {#if adding}
@@ -241,7 +244,7 @@
         </div>
       </form>
     </SettingsGroup>
-  {:else}
+  {:else if list.length}
     <Button variant="outline" class="self-start max-sm:ms-4" onclick={startAdding}>
       <Plus class="size-4" />{m.calendars_add()}
     </Button>
