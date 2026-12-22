@@ -599,7 +599,7 @@ private fun Amount(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
     // (No gap between the rows: a chip's touch target already leaves 12 dp.)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         model.units.forEach { u ->
-            ChoiceChip(unitWord(u, d.target.toDouble()), u == d.amountUnit, "routine-editor-unit-$u") { change(EditorChanges.amountUnit(u)) }
+            ChoiceChip(unitWord(u, d.target.toDouble()), u == d.amountUnit, "routine-editor-unit-$u", quiet = true) { change(EditorChanges.amountUnit(u)) }
         }
     }
     // An own word (empty while a unit above is picked): what's typed goes to the core when it's done or left.
@@ -622,7 +622,7 @@ private fun Days(days: List<DayPick>, onDay: (Int) -> Unit) {
         days.forEach { p ->
             // (0 = Sunday; java.time counts Monday 1 … Sunday 7.)
             val name = DayOfWeek.of(if (p.day == 0) 7 else p.day).getDisplayName(JTextStyle.NARROW_STANDALONE, locale)
-            ChoiceChip(name, p.on, "routine-editor-day-${p.day}", Modifier.weight(1f)) { onDay(p.day) }
+            ChoiceChip(name, p.on, "routine-editor-day-${p.day}", Modifier.weight(1f), quiet = true) { onDay(p.day) }
         }
     }
 }
