@@ -23,7 +23,11 @@ import org.json.JSONObject
 
 /** Lowercase, accents and ß as their base letters: "Getränke" finds "getranke" and back (`lucide.ts` `fold`). */
 internal fun fold(s: String): String =
-    Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").replace("ß", "ss")
+    Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(MARKS, "").replace("ß", "ss")
+
+/** Compiled once: every search word of every icon goes through it. */
+private val MARKS = Regex("\\p{M}")
+private val SPACES = Regex("\\s+")
 
 /** A group of icons the picker shows while browsing (`tokens/icon-groups.json`). */
 @Immutable
@@ -34,12 +38,14 @@ data class IconGroup(val id: String, val icons: List<String>)
 class LucideSet(
     /** name → its paths (`LucidePaths`' form). */
     private val icons: Map<String, List<String>>,
-    /** name → its tags, German keywords and old names, folded. */
-    private val words: Map<String, List<String>>,
+    /** name → its tags, German keywords and old names, folded. Worked out at the first search: a start that only draws an icon doesn't pay for it. */
+    words: Lazy<Map<String, List<String>>>,
     private val aliases: Map<String, String>,
     /** In the chip row's order; each icon in one, under its current name. */
     val groups: List<IconGroup>,
 ) {
+    private val words by words
+
     val size: Int get() = icons.size
 
     /** An icon's name now (Lucide renames some; a stored old name still finds it). */
@@ -65,7 +71,7 @@ class LucideSet(
      * name; those it finds in the name first.
      */
     fun search(query: String, limit: Int = 200): List<String> {
-        val wanted = fold(query).split(Regex("\\s+")).filter(String::isNotEmpty)
+        val wanted = fold(query).split(SPACES).filter(String::isNotEmpty)
         if (wanted.isEmpty()) return emptyList()
         val inName = ArrayList<String>()
         val inWords = ArrayList<String>()
@@ -85,12 +91,15 @@ class LucideSet(
             val words = json.getJSONObject("words")
             val aliases = json.getJSONObject("aliases")
             val paths = icons.keys().asSequence().associateWith { strings(icons.getJSONArray(it)) }
-            val its = paths.keys.associateWith { name ->
-                words.optString(name).split(' ').filter(String::isNotEmpty).map(::fold).toMutableList()
-            }
             val old = aliases.keys().asSequence().associateWith { aliases.getString(it) }
-            // An old name finds the icon it became.
-            old.forEach { (was, now) -> its[now]?.add(was) }
+            val its = lazy {
+                val all = paths.keys.associateWith { name ->
+                    words.optString(name).split(' ').filter(String::isNotEmpty).map(::fold).toMutableList()
+                }
+                // An old name finds the icon it became.
+                old.forEach { (was, now) -> all[now]?.add(was) }
+                all
+            }
             val groups = json.getJSONArray("groups")
             return LucideSet(
                 icons = paths,

@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.screens.ScreenState
@@ -36,7 +35,6 @@ import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalDev
-import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
 import com.ensydo.nativeapp.ui.isDark
 import com.ensydo.nativeapp.ui.isUndoKey
@@ -64,8 +62,6 @@ class MainActivity : ComponentActivity() {
         val developer = DevStore.of(this)
         developer.load()
         holdFirstFrame()
-        // Lucide's whole set, read off the main thread now, so a list's icon the app doesn't bundle draws at once.
-        lifecycleScope.launch { Icons.lucide(applicationContext) }
         // A link that opened the app; not again when the activity is only made anew (a rotation).
         if (savedInstanceState == null) openLink(intent, started = true)
         // Settings › Language starts the activity again in the new language: the screens follow.
