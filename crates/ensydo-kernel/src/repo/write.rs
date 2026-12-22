@@ -257,6 +257,16 @@ fn prune(field: &str, entry: &Value, cutoff: f64, next: &mut dyn FnMut(&str) -> 
     json!({ "t": next(newest), "fields": fields })
 }
 
+/// `entries` with the deleted ones as tombstones, however long ago they were deleted: for a copy
+/// that takes none of their content along, but in which they stay deleted when another device's
+/// version is merged into it.
+pub(super) fn pruned(field: &str, entries: &Obj, next: &mut dyn FnMut(&str) -> String) -> Obj {
+    entries
+        .iter()
+        .map(|(id, e)| (id.clone(), prune(field, e, f64::INFINITY, next)))
+        .collect()
+}
+
 /// `create` of [`update_entries`]: a new entry's values from its change, `None`: it can't be.
 pub type CreateEntry<'f> = &'f dyn Fn(&Obj) -> Option<Obj>;
 
