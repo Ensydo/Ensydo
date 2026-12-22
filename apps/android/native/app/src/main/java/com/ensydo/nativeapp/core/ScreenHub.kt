@@ -33,6 +33,9 @@ interface ScreenSource : ScreenReaders {
 
     /** Sections a lists `addSection` made (the core's `added`): the list page opens one for renaming; null: a lists call ended without one (failed, or wrote nothing). */
     val sectionsAdded: Flow<String?> get() = emptyFlow()
+
+    /** How access flows ended (the core's `{"effect":"access","op":"done",…}`: API keys, agents), as JSON. */
+    val accessDone: Flow<String> get() = emptyFlow()
 }
 
 /**
@@ -110,6 +113,15 @@ class ScreenHub : ScreenSource {
     /** A section was added ([SyncNote.SectionAdded]), or a lists call ended without one (null), on any thread: passed on to the list that's on. */
     fun sectionAdded(id: String?) {
         added.tryEmit(id)
+    }
+
+    private val access = MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    override val accessDone: Flow<String> = access.asSharedFlow()
+
+    /** An access flow ended, on any thread: passed on to Settings › API keys & agents. */
+    fun access(done: String) {
+        access.tryEmit(done)
     }
 
     companion object {
