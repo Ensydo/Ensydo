@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test';
-import { setUp, test, touchAgain } from './helpers';
+import { localDay, setUp, test, touchAgain } from './helpers';
 
 // Large fonts on phones (sxMMh4jY). Android's Font size reaches the app's WebView as text zoom:
 // every font size shows f times larger. app.html measures f into <html data-font-scale>; controls'
@@ -81,6 +81,36 @@ test(
     expect(big.button).toBeCloseTo(normal.button * 0.65, 1);
     expect(big.segment).toBeCloseTo(normal.segment * 0.65, 1);
     expect(big.task).toBe(normal.task);
+  },
+);
+
+test(
+  "phone: a heading's icons grow with its text (UDPRrLfh)",
+  { tag: '@visual' },
+  async ({ browser }) => {
+    const widths = async (scale?: number) => {
+      const a = await phone(browser, 390, scale);
+      await setUp(a, user(`h${scale ?? 1}`), (s) =>
+        s.tasks(s.inbox, [{ title: 'Call back', start: { date: localDay(0), time: null } }]),
+      );
+      await a.goto('/today');
+      // Today's groups by list: the Inbox's icon before its name, › at the end
+      // (the desktop's fold arrow is there too, hidden)
+      const icons = a
+        .locator('main [data-section-heading]', { hasText: 'Inbox' })
+        .locator('svg')
+        .filter({ visible: true });
+      await expect(icons).toHaveCount(2);
+      const got = await icons.evaluateAll((els) =>
+        els.map((el) => el.getBoundingClientRect().width),
+      );
+      await a.context().close();
+      return got;
+    };
+    const [icon, mark] = await widths();
+    const big = await widths(1.5);
+    expect(big[0]).toBeCloseTo(icon! * 1.5, 1);
+    expect(big[1]).toBeCloseTo(mark! * 1.5, 1);
   },
 );
 

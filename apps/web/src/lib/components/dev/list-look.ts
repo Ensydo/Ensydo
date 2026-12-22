@@ -301,8 +301,8 @@ export const KNOBS = {
   ),
 
   // Headings
-  sectionSize: range('headings', 'Section size', 11, 24, 0.5, 'px', rem(1)),
-  sectionWeight: range('headings', 'Section weight', 400, 800, 50, '', fixed(600)),
+  sectionSize: range('headings', 'Section size', 11, 24, 0.5, 'px', rem(1.1875)),
+  sectionWeight: range('headings', 'Section weight', 400, 800, 50, '', fixed(650)),
   sectionCase: choice('headings', 'Section case', [
     ['ships', 'As written (ships)'],
     ['upper', 'SMALL CAPS'],
@@ -317,7 +317,9 @@ export const KNOBS = {
     ['line', 'Hairline under'],
     ['inline', 'Hairline after the name, on its baseline'],
   ]),
-  sectionGap: range('headings', 'Room above sections', 0, 48, 1, 'px', rem(1.25)),
+  sectionGap: range('headings', 'Room above sections', 0, 48, 1, 'px', (d) =>
+    rem(d === 'phone' ? 2 : 0.625)(d),
+  ),
   listTitleSize: range('headings', 'List title size', 16, 36, 0.5, 'px', rem(1.5)),
   listTitleWeight: range('headings', 'List title weight', 400, 800, 50, '', fixed(700)),
 

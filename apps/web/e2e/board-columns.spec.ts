@@ -22,6 +22,20 @@ test("board: a column's New task shows over all its height; Completed hidden kee
       }),
     ),
   );
+  await test.step('no column heading has a line (UDPRrLfh)', async () => {
+    await expect(a.getByTestId('column').first()).toBeVisible();
+    const lines = await a.locator('main [data-section-heading]').evaluateAll((els) =>
+      els.map((el) =>
+        [el, ...el.querySelectorAll('*')].some((e) => {
+          const { content, borderBottomWidth } = getComputedStyle(e, '::after');
+          return content !== 'none' || borderBottomWidth !== '0px';
+        }),
+      ),
+    );
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines).not.toContain(true);
+  });
+
   await test.step("a column's New task shows with the pointer anywhere in the column's height, also below its cards (HU4IkxNz)", async () => {
     const add = a.getByRole('button', { name: 'Add a task to Doing' });
     const slot = a.locator(':has(> [data-board-column] + [data-testid=column-below])').filter({

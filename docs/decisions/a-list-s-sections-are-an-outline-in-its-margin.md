@@ -1,6 +1,6 @@
 # A list's sections are an outline in its margin, and nothing sticks on top of it
 
-> **Superseded** in part by [The islands](islands.md): phones' header no longer names the section in view; it always shows the list's title, and the bottom bar's quick switcher jumps between sections.
+> **Superseded** in part by [The islands](islands.md): phones' header no longer names the section in view; it always shows the list's title, and the bottom bar's quick switcher jumps between sections. No heading has a line any more, a board's columns included, and the room above and below them changed: [Section headings: bigger, without a line](section-headings-without-a-line.md).
 
 - **Desktop: the sections are an outline in the margin left of the list** (`SectionOutline`,
   `lib/section-outline.ts`). Their names, 27 px apart and cut after 22 characters, while the margin

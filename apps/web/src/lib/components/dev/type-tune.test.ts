@@ -49,7 +49,7 @@ describe('type tuner', () => {
     d.root = 16;
     const e = effective(d, 'desktop');
     expect(e.row).toBe(14);
-    expect(e.section).toBe(16);
+    expect(e.section).toBe(19);
     // The open title follows it too (1.125rem)
     expect(e.detailTitle).toBe(18);
     expect(deviceCss(d, 'desktop')).toBe(
@@ -79,7 +79,7 @@ describe('type tuner', () => {
     t.desktop.section = 15;
     t.desktop.rowLine = 1.5;
     expect(summary(t)).toBe(
-      'Font: system UI\nDesktop:\n  Section heading: 16px → 15px\n  Row line height: ×1.4 → ×1.5',
+      'Font: system UI\nDesktop:\n  Section heading: 19px → 15px\n  Row line height: ×1.4 → ×1.5',
     );
   });
 
@@ -144,7 +144,7 @@ describe('type tuner', () => {
     );
     const section = read('../app/SectionHeader.svelte');
     expect(section.match(/data-section-label/g)).toHaveLength(2);
-    expect(section).toContain("ontoggle && !tight && (ghost ? 'mt-2' : 'mt-5')");
+    expect(section).toContain("tight ? 'mt-2.5' : 'mt-5 pointer-coarse:mt-8'");
     expect(section).toContain('data-section-heading');
     const row = read('../app/TaskRow.svelte');
     expect(row).toContain('data-title-area');
