@@ -205,41 +205,45 @@ private val areaRows: BrowseRows = {
     val c = LocalColors.current
     // A gap between the views and the lists (no line: Browse's parts are set apart by space).
     Spacer(Modifier.height(6.dp))
+    val look = treeLook()
     for (area in browse?.areas.orEmpty()) {
         // An area of the user's shows with no lists yet (a new one), for its ⋯.
         if (area.lists.isEmpty() && (area.id == null || browse?.headings != true)) continue
-        if (browse?.headings == true) {
-            val heading = area.name?.ifEmpty { "Untitled" } ?: if (area.shared) "Shared with you" else "Personal"
-            val id = area.id
-            if (id != null) {
-                // An area's heading opens its page (its lists' tasks), its ⋯ its menu;
-                // "Shared with you" and the unnamed "Personal" have neither.
-                // @feature:areas.page
-                // @feature:areas.manage
-                AreaHeading(
-                    heading,
-                    id,
-                    current = id == openArea,
-                    onOpen = { onOpenArea(id) },
-                    onMenu = areas?.let { menus ->
-                        {
-                            ui.barCard = null
-                            menus.open = id
-                        }
-                    },
-                    icon = area.icon,
-                    color = area.color,
-                    legacy = area.legacy,
-                )
+        AreaGroup(if (browse?.headings == true) look else TreeLook.Flush) {
+            if (browse?.headings == true) {
+                val heading = area.name?.ifEmpty { "Untitled" } ?: if (area.shared) "Shared with you" else "Personal"
+                val id = area.id
+                if (id != null) {
+                    // An area's heading opens its page (its lists' tasks), its ⋯ its menu;
+                    // "Shared with you" and the unnamed "Personal" have neither.
+                    // @feature:areas.page
+                    // @feature:areas.manage
+                    AreaHeading(
+                        heading,
+                        id,
+                        current = id == openArea,
+                        onOpen = { onOpenArea(id) },
+                        onMenu = areas?.let { menus ->
+                            {
+                                ui.barCard = null
+                                menus.open = id
+                            }
+                        },
+                        icon = area.icon,
+                        color = area.color,
+                        legacy = area.legacy,
+                        look = look.heading,
+                    )
+                } else {
+                    Txt(heading, look.heading.type, if (look.heading.ink) c.foreground else c.mutedForeground, Modifier.padding(start = 14.dp, top = 8.dp + look.heading.above, bottom = 4.dp))
+                }
             } else {
-                Txt(heading, Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp))
+                Spacer(Modifier.height(8.dp))
             }
-        } else {
-            Spacer(Modifier.height(8.dp))
-        }
-        for (list in area.lists) {
-            BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id, today = list.today, tag = "list:${list.id}") {
-                onOpenList(list.id)
+            for (list in area.lists) {
+                BrowseRow(ui, "list:${list.id}", list.name, { mono -> ListMark(false, list.color, list.icon, mono = mono) }, list.late, open == list.id, today = list.today, tag = "list:${list.id}", indent = if (browse?.headings == true) look.indent else 0.dp) {
+                    onOpenList(list.id)
+                }
             }
         }
     }

@@ -66,6 +66,14 @@ object DevSwitches {
         options = listOf("A", "B", "C"),
     )
 
+    val ListTree = DevSwitch(
+        "list-tree",
+        "Areas and their lists",
+        "How Browse shows which lists belong to an area. A: a step in. B: each area on its own surface. C: large area names. D: a step in, area names in ink",
+        "6mdGTUh4",
+        options = listOf("A", "B", "C", "D"),
+    )
+
     /**
      * The start screen's "Get started on this device only" (onboarding.local-mode): off until a
      * local profile can be backed up, moved to an account and deleted (VGdZPQAR's review). A device
@@ -86,7 +94,7 @@ object DevSwitches {
         "8Etc6fBo",
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, PredictiveBack, LocalMode)
+    val all: List<DevSwitch> = listOf(BarTrial, ListTree, Sheets, ListHeader, ListGroups, PredictiveBack, LocalMode)
 }
 
 /**
