@@ -8,11 +8,13 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 use super::{
-    EMPTY, ListOut, Obj, Record, ViewData, ViewOptions, attachments_of, by_order, cmp_values, copy,
-    key, lists_in_order, newest_first, or, or_null, str_of, task_of, trashed_tasks, val,
+    EMPTY, ListOut, Obj, Record, ViewData, ViewOptions, attachments_of, by_order, checklist_items,
+    cmp_values, copy, key, lists_in_order, newest_first, or, or_null, str_of, trashed_tasks, val,
 };
 use crate::habits::{HabitParts, resolve_habit};
 use crate::js::{cmp_utf16, to_number, truthy};
+use crate::merge::max_t;
+use crate::repeat::join_repeat;
 use crate::task_tree::{TreeTask, shown_parent};
 
 /// A task made from its record, for the tree rules.
@@ -434,9 +436,9 @@ fn shown_task(base: &Base, parts: &Parts<'_>, parent: Option<&String>) -> Obj {
         Some((_, Some(at))) => {
             t.insert("readAt".into(), at.clone());
         }
-        // (`readAt: undefined`)
+        // (`readAt: undefined` in the TS)
         Some((_, None)) => {
-            t.shift_remove("readAt");
+            t.insert("readAt".into(), Value::Null);
         }
     }
     t.insert(
@@ -591,4 +593,97 @@ fn habits_of(parts: &Parts<'_>, options: &ViewOptions<'_>, out: &mut ViewData) {
     out.habits = active;
     out.archived_habits = archived;
     out.habit_categories = categories;
+}
+
+/// `view.ts` `taskOf`: the task of an item record by itself (comments, read state and a checked
+/// parent come later), or `None` for an item of a kind this version doesn't know.
+fn task_of(r: &Record, payload: &Obj, f: &Obj) -> Option<Obj> {
+    let note = match f.get("kind") {
+        None | Some(Value::Null) => false,
+        Some(kind) => match kind.as_str() {
+            Some("task") => false,
+            Some("note") => true,
+            _ => return None,
+        },
+    };
+    let unless_note = |key: &str, default: Value| {
+        if note {
+            default.clone()
+        } else {
+            or(f, key, default)
+        }
+    };
+    // Sized once for the 33 fields a task gets here and in `shown_task`, and a few to spare: it
+    // isn't grown (and rehashed) four times on the way, nor left with room for 64 (a large
+    // account holds one per task: docs/decisions/2026-12-21-memory-ceiling.md).
+    let mut t = Obj::with_capacity(36);
+    t.insert("id".into(), r.id.clone().into());
+    t.insert("listId".into(), r.space_id.clone().into());
+    t.insert("kind".into(), if note { "note" } else { "task" }.into());
+    copy(&mut t, f, "title");
+    t.insert("body".into(), or(f, "body", "".into()));
+    t.insert(
+        "completedAt".into(),
+        unless_note("completedAt", Value::Null),
+    );
+    t.insert(
+        "cancelled".into(),
+        (!note && truthy(f.get("completedAt")) && truthy(f.get("cancelled"))).into(),
+    );
+    t.insert("deletedAt".into(), or_null(f, "deletedAt"));
+    copy(&mut t, f, "order");
+    t.insert("start".into(), unless_note("start", Value::Null));
+    t.insert(
+        "reminders".into(),
+        unless_note("reminders", Value::Array(Vec::new())),
+    );
+    let repeat = if note {
+        None
+    } else {
+        join_repeat(
+            f.get("repeat")
+                .filter(|v| truthy(Some(v)))
+                .and_then(Value::as_object),
+            f.get("repeatEnd").and_then(Value::as_object),
+        )
+    };
+    t.insert("repeat".into(), repeat.map_or(Value::Null, Value::Object));
+    t.insert("deadline".into(), unless_note("deadline", Value::Null));
+    t.insert(
+        "deadlineReminders".into(),
+        unless_note("deadlineReminders", Value::Array(Vec::new())),
+    );
+    t.insert("someday".into(), unless_note("someday", false.into()));
+    t.insert("duration".into(), or_null(f, "duration"));
+    t.insert("evening".into(), unless_note("evening", false.into()));
+    t.insert("priority".into(), or(f, "priority", 0.into()));
+    t.insert("tags".into(), or(f, "tags", Value::Array(Vec::new())));
+    t.insert("section".into(), or_null(f, "section"));
+    t.insert("parent".into(), or_null(f, "parent"));
+    t.insert("touched".into(), max_t(payload).unwrap_or_default().into());
+    t.insert("checklistMode".into(), or(f, "checklistMode", false.into()));
+    t.insert(
+        "checklist".into(),
+        Value::Array(checklist_items(
+            f.get("checklist").and_then(Value::as_object),
+        )),
+    );
+    t.insert("pinnedAt".into(), or_null(f, "pinnedAt"));
+    t.insert("assignee".into(), unless_note("assignee", Value::Null));
+    t.insert("createdBy".into(), or_null(f, "createdBy"));
+    t.insert("assignedBy".into(), or_null(f, "assignedBy"));
+    t.insert("completedBy".into(), or_null(f, "completedBy"));
+    t.insert("comments".into(), Value::Array(Vec::new()));
+    t.insert("readAt".into(), Value::Null);
+    t.insert(
+        "attachments".into(),
+        Value::Array(attachments_of(
+            f.get("attachments").and_then(Value::as_object),
+        )),
+    );
+    t.insert(
+        "formerIds".into(),
+        or(f, "formerIds", Value::Array(Vec::new())),
+    );
+    Some(t)
 }

@@ -156,13 +156,16 @@ fn write(value: &Value, out: &mut String) {
     }
 }
 
-fn write_fields(map: &Map<String, Value>, out: &mut String) {
+fn write_fields<'a>(
+    fields: impl IntoIterator<Item = (impl AsRef<str>, &'a Value)>,
+    out: &mut String,
+) {
     out.push('{');
-    for (i, (k, v)) in map.iter().enumerate() {
+    for (i, (k, v)) in fields.into_iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
-        quote(k, out);
+        quote(k.as_ref(), out);
         out.push(':');
         write(v, out);
     }
@@ -177,9 +180,12 @@ pub fn stringify(value: &Value) -> String {
     out
 }
 
-/// [`stringify`] of an object's fields (as `Value::Object` of them, which would take a copy).
+/// [`stringify`] of an object of these fields (as `Value::Object` of them, which would take a
+/// copy).
 #[must_use]
-pub fn stringify_fields(fields: &Map<String, Value>) -> String {
+pub fn stringify_fields<'a>(
+    fields: impl IntoIterator<Item = (impl AsRef<str>, &'a Value)>,
+) -> String {
     let mut out = String::new();
     write_fields(fields, &mut out);
     out

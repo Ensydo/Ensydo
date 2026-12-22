@@ -11,7 +11,9 @@
 )]
 use std::time::Instant;
 
-use ensydo_kernel::view::{ListOut, Record, ViewBuilder, ViewData, ViewDelta, ViewOptions};
+use ensydo_kernel::view::{
+    ListOut, Record, ViewBuilder, ViewData, ViewDelta, ViewOptions, whole_task_json,
+};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 
@@ -211,7 +213,7 @@ fn bridge_bytes(view: &ViewData, delta: &ViewDelta) -> usize {
         .tasks
         .iter()
         .filter_map(|c| view.tasks.get(&c.id))
-        .map(json_len)
+        .map(task_len)
         .sum();
     let lists: usize = delta
         .lists
@@ -220,6 +222,11 @@ fn bridge_bytes(view: &ViewData, delta: &ViewDelta) -> usize {
         .map(list_len)
         .sum();
     tasks + lists
+}
+
+/// A task as the shell gets it: with every field.
+fn task_len(t: &serde_json::Map<String, Value>) -> usize {
+    whole_task_json(t).len()
 }
 
 fn json_len(v: &serde_json::Map<String, Value>) -> usize {
@@ -250,7 +257,7 @@ fn a_change_by_account_size() {
         let built = std::hint::black_box(b.build(&options));
         let full = t0.elapsed().as_secs_f64() * 1e6;
         // What the first view hands the shell: every task and list.
-        let whole: usize = built.tasks.values().map(json_len).sum::<usize>()
+        let whole: usize = built.tasks.values().map(task_len).sum::<usize>()
             + built.all_lists.values().map(list_len).sum::<usize>();
         perf::note("view_scale", n, "build", full, whole);
         measure(&mut b, &options, 0, 3);

@@ -155,7 +155,9 @@ pub struct ListOut {
 /// objects in), and without `links` and `reminderRecords` (the shell's: they hold its objects).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ViewData {
-    /// `tasks`: every task as shown, by ID.
+    /// `tasks`: every task as shown, by ID, without the fields that are their defaults (`null`,
+    /// `false`, `0`, `""` or `[]`): read a missing one as that, and hand a task on whole with
+    /// [`whole_task`].
     pub tasks: IndexMap<String, Obj>,
     /// `subtasks`: subtasks not in the trash by their parent's ID, open ones first, each by order.
     pub subtasks: IndexMap<String, Vec<String>>,
@@ -273,96 +275,145 @@ fn newest_first(key: &str, a: &Obj, b: &Obj) -> Ordering {
     cmp_values(Some(&or_empty(b, key)), Some(&or_empty(a, key))).then_with(|| by_order(a, b))
 }
 
-/// `view.ts` `taskOf`: the task of an item record by itself (comments, read state and a checked
-/// parent come later), or `None` for an item of a kind this version doesn't know.
-fn task_of(r: &Record, payload: &Obj, f: &Obj) -> Option<Obj> {
-    let note = match f.get("kind") {
-        None | Some(Value::Null) => false,
-        Some(kind) => match kind.as_str() {
-            Some("task") => false,
-            Some("note") => true,
-            _ => return None,
-        },
-    };
-    let unless_note = |key: &str, default: Value| {
-        if note {
-            default.clone()
-        } else {
-            or(f, key, default)
+/// A task's fields in the order the TS has them, each with what it is when the view leaves it out
+/// ([`ViewData::tasks`]); `None`: left out as the TS leaves it out (`undefined`).
+static TASK_FIELDS: LazyLock<[(&str, Option<Value>); 33]> = LazyLock::new(|| {
+    let null = || Some(Value::Null);
+    let no = || Some(Value::Bool(false));
+    let none = || Some(Value::Array(Vec::new()));
+    [
+        ("id", None),
+        ("listId", None),
+        ("kind", None),
+        ("title", None),
+        ("body", Some("".into())),
+        ("completedAt", null()),
+        ("cancelled", no()),
+        ("deletedAt", null()),
+        ("order", None),
+        ("start", null()),
+        ("reminders", none()),
+        ("repeat", null()),
+        ("deadline", null()),
+        ("deadlineReminders", none()),
+        ("someday", no()),
+        ("duration", null()),
+        ("evening", no()),
+        ("priority", Some(0.into())),
+        ("tags", none()),
+        ("section", null()),
+        ("parent", null()),
+        ("touched", None),
+        ("checklistMode", no()),
+        ("checklist", none()),
+        ("pinnedAt", null()),
+        ("assignee", null()),
+        ("createdBy", null()),
+        ("assignedBy", null()),
+        ("completedBy", null()),
+        ("comments", none()),
+        ("readAt", null()),
+        ("attachments", none()),
+        ("formerIds", none()),
+    ]
+});
+
+/// A task's fields as the TS has them: those the view keeps, and the others' defaults.
+fn whole_fields(t: &Obj) -> impl Iterator<Item = (&'static str, &Value)> {
+    TASK_FIELDS
+        .iter()
+        .filter_map(|(k, default)| Some((*k, t.get(*k).or(default.as_ref())?)))
+}
+
+/// A task of the view ([`ViewData::tasks`]) with every field the TS's has.
+#[must_use]
+pub fn whole_task(t: &Obj) -> Obj {
+    whole_fields(t)
+        .map(|(k, v)| (k.to_owned(), v.clone()))
+        .collect()
+}
+
+/// `JSON.stringify` of [`whole_task`], written without making it.
+#[must_use]
+pub fn whole_task_json(t: &Obj) -> String {
+    crate::js::stringify_fields(whole_fields(t))
+}
+
+/// The fields a note hasn't, whatever its record says.
+const NOT_IN_NOTES: [&str; 8] = [
+    "completedAt",
+    "start",
+    "reminders",
+    "deadline",
+    "deadlineReminders",
+    "someday",
+    "evening",
+    "assignee",
+];
+
+/// `view.ts` `taskOf`, with what the view adds (its comments, when it was read and the parent it
+/// shows under): the task of an item record, without the fields that are their defaults (a
+/// large account holds one of these per task: docs/decisions/2026-12-21-memory-ceiling.md), or
+/// `None` for an item of a kind this version doesn't know.
+fn task_of(
+    r: &Record,
+    parent: Option<&str>,
+    comments: Vec<Value>,
+    read_at: Option<&Value>,
+) -> Option<Obj> {
+    let payload = r.payload.as_ref()?;
+    let f = fields_of(r);
+    if !item_is_known(f) {
+        return None;
+    }
+    let note = f.get("kind").and_then(Value::as_str) == Some("note");
+    let mut comments = Some(comments);
+    // (Collected before the map is made, so it's made once, at its size.)
+    let mut out: Vec<(&str, Value)> = Vec::with_capacity(TASK_FIELDS.len());
+    for (k, default) in TASK_FIELDS.iter() {
+        let stored = || {
+            f.get(*k)
+                .filter(|v| !v.is_null() && Some(*v) != default.as_ref())
+                .cloned()
+        };
+        let v = match *k {
+            "id" => Some(r.id.clone().into()),
+            "listId" => Some(r.space_id.clone().into()),
+            "kind" => Some(if note { "note" } else { "task" }.into()),
+            // (As they are, `null` too.)
+            "title" | "order" => f.get(*k).cloned(),
+            "cancelled" => {
+                Some((!note && truthy(f.get("completedAt")) && truthy(f.get("cancelled"))).into())
+            }
+            "repeat" if note => None,
+            "repeat" => join_repeat(
+                f.get("repeat")
+                    .filter(|v| truthy(Some(v)))
+                    .and_then(Value::as_object),
+                f.get("repeatEnd").and_then(Value::as_object),
+            )
+            .map(Value::Object),
+            "parent" => parent.map(Value::from),
+            "touched" => Some(max_t(payload).unwrap_or_default().into()),
+            "checklist" => Some(Value::Array(checklist_items(
+                f.get("checklist").and_then(Value::as_object),
+            ))),
+            "comments" => comments.take().map(Value::Array),
+            "readAt" => read_at.cloned(),
+            "attachments" => Some(Value::Array(attachments_of(
+                f.get("attachments").and_then(Value::as_object),
+            ))),
+            k if note && NOT_IN_NOTES.contains(&k) => None,
+            _ => stored(),
+        };
+        if let Some(v) = v
+            && default.as_ref() != Some(&v)
+        {
+            out.push((*k, v));
         }
-    };
-    // Sized once for the 33 fields a task gets here and in `shown_task`, and a few to spare: it
-    // isn't grown (and rehashed) four times on the way, nor left with room for 64 (a large
-    // account holds one per task: docs/decisions/2026-12-21-memory-ceiling.md).
-    let mut t = Obj::with_capacity(36);
-    t.insert("id".into(), r.id.clone().into());
-    t.insert("listId".into(), r.space_id.clone().into());
-    t.insert("kind".into(), if note { "note" } else { "task" }.into());
-    copy(&mut t, f, "title");
-    t.insert("body".into(), or(f, "body", "".into()));
-    t.insert(
-        "completedAt".into(),
-        unless_note("completedAt", Value::Null),
-    );
-    t.insert(
-        "cancelled".into(),
-        (!note && truthy(f.get("completedAt")) && truthy(f.get("cancelled"))).into(),
-    );
-    t.insert("deletedAt".into(), or_null(f, "deletedAt"));
-    copy(&mut t, f, "order");
-    t.insert("start".into(), unless_note("start", Value::Null));
-    t.insert(
-        "reminders".into(),
-        unless_note("reminders", Value::Array(Vec::new())),
-    );
-    let repeat = if note {
-        None
-    } else {
-        join_repeat(
-            f.get("repeat")
-                .filter(|v| truthy(Some(v)))
-                .and_then(Value::as_object),
-            f.get("repeatEnd").and_then(Value::as_object),
-        )
-    };
-    t.insert("repeat".into(), repeat.map_or(Value::Null, Value::Object));
-    t.insert("deadline".into(), unless_note("deadline", Value::Null));
-    t.insert(
-        "deadlineReminders".into(),
-        unless_note("deadlineReminders", Value::Array(Vec::new())),
-    );
-    t.insert("someday".into(), unless_note("someday", false.into()));
-    t.insert("duration".into(), or_null(f, "duration"));
-    t.insert("evening".into(), unless_note("evening", false.into()));
-    t.insert("priority".into(), or(f, "priority", 0.into()));
-    t.insert("tags".into(), or(f, "tags", Value::Array(Vec::new())));
-    t.insert("section".into(), or_null(f, "section"));
-    t.insert("parent".into(), or_null(f, "parent"));
-    t.insert("touched".into(), max_t(payload).unwrap_or_default().into());
-    t.insert("checklistMode".into(), or(f, "checklistMode", false.into()));
-    t.insert(
-        "checklist".into(),
-        Value::Array(checklist_items(
-            f.get("checklist").and_then(Value::as_object),
-        )),
-    );
-    t.insert("pinnedAt".into(), or_null(f, "pinnedAt"));
-    t.insert("assignee".into(), unless_note("assignee", Value::Null));
-    t.insert("createdBy".into(), or_null(f, "createdBy"));
-    t.insert("assignedBy".into(), or_null(f, "assignedBy"));
-    t.insert("completedBy".into(), or_null(f, "completedBy"));
-    t.insert("comments".into(), Value::Array(Vec::new()));
-    t.insert("readAt".into(), Value::Null);
-    t.insert(
-        "attachments".into(),
-        Value::Array(attachments_of(
-            f.get("attachments").and_then(Value::as_object),
-        )),
-    );
-    t.insert(
-        "formerIds".into(),
-        or(f, "formerIds", Value::Array(Vec::new())),
-    );
+    }
+    let mut t = Obj::with_capacity(out.len());
+    t.extend(out.into_iter().map(|(k, v)| (k.to_owned(), v)));
     Some(t)
 }
 
@@ -654,7 +705,6 @@ impl ViewBuilder {
     /// parent.
     fn shown_task(&self, t: &Tree, parent: Option<&String>) -> Option<Obj> {
         let r = self.get(&t.id)?;
-        let mut task = task_of(r, r.payload.as_ref()?, fields_of(r))?;
         let mut comments: Vec<Obj> = self
             .records(under(&self.index.comments_of, &t.id))
             .filter(|c| c.space_id == t.list_id)
@@ -671,25 +721,12 @@ impl ViewBuilder {
                 read = Some((&r.id, fields_of(r).get("at")));
             }
         }
-        task.insert(
-            "comments".into(),
-            Value::Array(comments.into_iter().map(Value::Object).collect()),
-        );
-        match read {
-            None => {}
-            Some((_, Some(at))) => {
-                task.insert("readAt".into(), at.clone());
-            }
-            // (`readAt: undefined`)
-            Some((_, None)) => {
-                task.shift_remove("readAt");
-            }
-        }
-        task.insert(
-            "parent".into(),
-            parent.map_or(Value::Null, |p| Value::String(p.clone())),
-        );
-        Some(task)
+        task_of(
+            r,
+            parent.map(String::as_str),
+            comments.into_iter().map(Value::Object).collect(),
+            read.and_then(|(_, at)| at),
+        )
     }
 
     /// A list as shown, but its tasks: its own fields, the Inbox's name, its parent and sections.
@@ -1245,8 +1282,8 @@ mod unit {
         assert_eq!(b, Some(vec!["t1".into(), "t2".into(), "t3".into()]));
         assert_eq!(view.subtasks.get("t2"), Some(&vec!["t1".to_owned()]));
         // Its own parent: none.
-        let t3 = view.tasks.get("t3").and_then(|t| t.get("parent"));
-        assert_eq!(t3, Some(&Value::Null));
+        let t3 = view.tasks.get("t3").map(whole_task);
+        assert_eq!(t3.and_then(|t| t.get("parent").cloned()), Some(Value::Null));
         assert_eq!(
             inbox_id_of(&[list("b", "a1", false), list("a", "a0", true)]),
             Some("a".into())
@@ -1270,7 +1307,19 @@ mod unit {
         };
         let view = project([note], &options);
         let n = view.tasks.get("n");
-        assert_eq!(n.and_then(|t| t.get("start")), Some(&Value::Null));
-        assert_eq!(n.and_then(|t| t.get("priority")), Some(&json!(3)));
+        let mut kept: Vec<&str> = n.into_iter().flatten().map(|(k, _)| k.as_str()).collect();
+        kept.sort_unstable();
+        // Only what isn't its default is kept.
+        assert_eq!(
+            kept,
+            [
+                "id", "kind", "listId", "order", "priority", "title", "touched"
+            ]
+        );
+        let n = n.map(whole_task).unwrap_or_default();
+        assert_eq!(n.len(), 33);
+        assert_eq!(n.get("start"), Some(&Value::Null));
+        assert_eq!(n.get("tags"), Some(&json!([])));
+        assert_eq!(n.get("priority"), Some(&json!(3)));
     }
 }
