@@ -169,6 +169,7 @@ fn shown() -> Vec<ScreenKey> {
         },
         ScreenKey::upcoming(),
         ScreenKey::Browse,
+        ScreenKey::ListProgress,
         ScreenKey::Archive,
         ScreenKey::Trash,
         ScreenKey::Search {

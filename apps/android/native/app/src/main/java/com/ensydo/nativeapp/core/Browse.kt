@@ -52,6 +52,19 @@ enum class Reach {
     })
 }
 
+/** How far each list is, in percent by its id (the core's `ListProgress`), for the pies in Browse. */
+@Immutable
+data class ListProgress(val lists: Map<String, Int>) {
+    companion object {
+        const val KEY = """{"screen":"listProgress"}"""
+
+        fun parse(json: JSONObject): ListProgress {
+            val lists = json.getJSONObject("lists")
+            return ListProgress(lists.keys().asSequence().associateWith(lists::getInt))
+        }
+    }
+}
+
 /** A list's section, as Move to offers it. */
 @Immutable
 data class BrowseSection(val id: String, val name: String)

@@ -5,6 +5,7 @@
 
 use ensydo_core::features::batch::DropDay;
 use ensydo_core::screens::browse::{self, Browse, Count, ListIcon, SmartKind};
+use ensydo_core::screens::list_progress;
 use ensydo_core::screens::row::Row;
 use ensydo_core::screens::upcoming::{self, GroupKind, Upcoming};
 use ensydo_core::screens::zone::Tz;
@@ -718,4 +719,31 @@ fn each_list_says_where_arrange_may_drag_it() {
     assert_eq!(reach("books"), (browse::Reach::Stays, none.clone()));
     assert_eq!(reach("beds"), (browse::Reach::Stays, none.clone()));
     assert_eq!(reach("loose"), (browse::Reach::Others, none));
+}
+
+/// The pies beside Browse's lists: the share of a list's own tasks that are done, without notes
+/// and subtasks; the Inbox has none.
+#[test]
+fn a_lists_progress_counts_its_own_tasks() {
+    let done = json!({ "completedAt": "2026-12-14T10:00:00.000Z" });
+    let v = view_of(vec![
+        list("inbox", "a", true),
+        list("garden", "b", false),
+        list("empty", "c", false),
+        list("finished", "d", false),
+        task("i1", "inbox", &done),
+        task("g1", "garden", &json!({})),
+        task("g2", "garden", &json!({})),
+        task("g3", "garden", &done),
+        task(
+            "sub",
+            "garden",
+            &json!({ "parent": "g1", "completedAt": "2026-12-14T10:00:00.000Z" }),
+        ),
+        task("note", "garden", &json!({ "kind": "note" })),
+        task("f1", "finished", &done),
+    ]);
+    let got: Vec<(String, u32)> = list_progress::build(&v).lists.into_iter().collect();
+    let want = [("empty", 0), ("finished", 100), ("garden", 33)];
+    assert_eq!(got, want.map(|(id, p)| (id.to_owned(), p)));
 }
