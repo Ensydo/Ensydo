@@ -1,0 +1,84 @@
+package com.ensydo.nativeapp.ui
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.TaskCalendarModel
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.CardModel
+import com.ensydo.nativeapp.ui.lucide.Bell
+import com.ensydo.nativeapp.ui.lucide.BellOff
+import com.ensydo.nativeapp.ui.lucide.CalendarPlus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/** What the entries of [cardActionEntries] do: the app's writes and notes ([of] the app's view model). */
+class CardActionCalls(
+    /** The core's `task_calendar` for a reader's input (off the main thread); null without a date or a core. */
+    val calendar: (input: String) -> String? = { null },
+    /** Hands the event to a calendar app ([CardCalendar.add]). */
+    val addToCalendar: suspend (Context, TaskCalendarModel) -> Unit = CardCalendar::add,
+    /** Follows task `id` (`on`) or stops: the core's `comments` `follow`. */
+    val follow: (id: String, on: Boolean) -> Unit = { _, _ -> },
+) {
+    companion object {
+        fun of(vm: AppViewModel) = CardActionCalls(
+            calendar = vm.screens::taskCalendar,
+            follow = { id, on ->
+                val at = System.currentTimeMillis()
+                vm.screens.send { JSONObject().put("feature", "comments").put("event", "follow").put("now", at).put("taskId", id).put("on", on) }
+            },
+        )
+    }
+}
+
+/** [cardActionEntries] with the app's own calls. */
+@Composable
+fun cardActionEntries(vm: AppViewModel, task: TaskRow?, card: CardModel?, shared: Boolean): List<CardMenuEntry> =
+    cardActionEntries(task, card, remember(vm) { CardActionCalls.of(vm) }, shared)
+
+/**
+ * The task card's ⋯ entries for what a task does beyond its own fields (the web's TaskMenuBody's
+ * More: Add to calendar, Follow, Activity), given to the card as its `moreEntries` after Copy
+ * link (links/CopyLink.kt). None for a new task, or before the core's task card is there.
+ */
+@Composable
+fun cardActionEntries(
+    task: TaskRow?,
+    card: CardModel?,
+    calls: CardActionCalls,
+    /** Its list is shared: Follow is offered (the web's, with more than one member). */
+    shared: Boolean = false,
+): List<CardMenuEntry> {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    if (task == null || card == null) return emptyList()
+    val addToCalendar = stringResource(R.string.task_add_to_calendar)
+    val follow = stringResource(if (card?.following == true) R.string.unfollow_task else R.string.follow_task)
+    return buildList {
+        // @feature:tasks.add-to-calendar
+        if (card.dates?.start != null) {
+            add(
+                CardMenuEntry("add-to-calendar", addToCalendar, LucidePaths.CalendarPlus) {
+                    val input = TaskCalendarModel.input(task.id, System.currentTimeMillis())
+                    scope.launch {
+                        val event = withContext(Dispatchers.Default) { calls.calendar(input)?.let(TaskCalendarModel::parse) }
+                        if (event != null) calls.addToCalendar(context, event)
+                    }
+                },
+            )
+        }
+        // @feature:tasks.follow
+        if (shared) {
+            val on = card.following
+            add(CardMenuEntry("follow", follow, if (on) LucidePaths.BellOff else LucidePaths.Bell) { calls.follow(task.id, !on) })
+        }
+    }
+}

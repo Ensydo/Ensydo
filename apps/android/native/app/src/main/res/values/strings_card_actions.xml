@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The task card's ⋯ entries of ui/CardActions.kt; the web's messages of the same name. -->
+<resources>
+    <string name="task_add_to_calendar">Add to calendar</string>
+    <string name="follow_task">Follow</string>
+    <string name="unfollow_task">Unfollow</string>
+</resources>
