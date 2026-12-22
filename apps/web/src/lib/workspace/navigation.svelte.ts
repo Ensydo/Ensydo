@@ -1,7 +1,7 @@
 import { untrack } from 'svelte';
 import { goto, onNavigate } from '$app/navigation';
 import { resolve } from '$app/paths';
-import { page } from '$app/state';
+import { navigating, page } from '$app/state';
 import { PersistedState } from 'runed';
 import { feedback, type Destination } from '#lib/feedback.svelte.js';
 import { app } from '#lib/app.svelte.js';
@@ -326,12 +326,17 @@ export class Navigation {
         if (unknown || settings !== undefined || view === null || (!task && !open)) return;
         if ((view === '' ? (this.#view.inbox?.id ?? '') : view) !== this.chosen) return;
         const landing = (this.#landing = { from: page.url.pathname });
-        // (A traversal that never lands, cancelled or to the same path, doesn't hold the writer.)
-        setTimeout(() => {
+        // (A traversal that never lands, cancelled or to the same path, doesn't hold the writer.
+        // One still on its way does, however long it takes: let go after a fixed 1.5 s, the writer
+        // still saw the closed task's entry on a busy phone and went Back once more, out of the
+        // app.)
+        const letGo = () => {
           if (this.#landing !== landing) return;
+          if (navigating.to) return void setTimeout(letGo, 250);
           this.#landing = null;
           this.#behind++;
-        }, 1500);
+        };
+        setTimeout(letGo, 1500);
         void closeLayers(false);
         if (task) {
           this.unfoldFor(task);
