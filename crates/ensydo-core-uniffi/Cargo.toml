@@ -23,6 +23,8 @@ thiserror.workspace = true
 zeroize.workspace = true
 # A screen's key in, its model out (`Core::screen`, `Core::quick_add`): plain JSON, no bytes.
 serde_json.workspace = true
+# The device link's QR code (`qr_code`), drawn by the app.
+qrcodegen.workspace = true
 
 [lints]
 workspace = true
