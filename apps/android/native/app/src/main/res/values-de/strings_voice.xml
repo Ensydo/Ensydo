@@ -5,6 +5,7 @@
     <string name="voice_stop">Zuhören beenden</string>
     <string name="voice_explain_title">Aufgabe sprechen</string>
     <string name="voice_explain_device">Dein Handy macht aus dem Gesprochenen Text, direkt auf dem Gerät: Was du sagst, verlässt es nicht.</string>
+    <string name="voice_explain_service">Die Spracherkennung deines Handys (%1$s) macht aus dem Gesprochenen Text. Ob das auf dem Handy oder online passiert, hängt von den Einstellungen deines Handys ab.</string>
     <string name="voice_explain_phone">Die Spracherkennung deines Handys macht aus dem Gesprochenen Text. Ob das auf dem Handy oder online passiert, hängt von den Einstellungen deines Handys ab.</string>
     <string name="voice_explain_text_only">Ensydo bekommt nur den Text, nie die Aufnahme.</string>
     <string name="voice_explain_next">Als Nächstes wirst du gefragt, ob das Mikrofon erlaubt ist.</string>
