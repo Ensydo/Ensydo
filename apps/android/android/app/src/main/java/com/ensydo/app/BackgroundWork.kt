@@ -16,6 +16,7 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.util.concurrent.TimeUnit
+import org.json.JSONObject
 
 /**
  * When the background runner (BackgroundRunner) runs: every 15 minutes (Android's shortest
@@ -86,6 +87,16 @@ class BackgroundWork(context: Context, params: WorkerParameters) : Worker(contex
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
             WorkManager.getInstance(c).enqueueUniqueWork(NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+        }
+
+        /**
+         * The periodic run as WorkManager has it (debug builds' TestHooks, for reliability.ts):
+         * `next`, when it runs next (ms, wall clock; 0: there's none). Blocks: never the main thread.
+         */
+        fun periodic(c: Context): JSONObject {
+            val info = WorkManager.getInstance(c).getWorkInfosForUniqueWork(PERIODIC).get().firstOrNull { !it.state.isFinished }
+            val next = info?.nextScheduleTimeMillis?.takeIf { it != Long.MAX_VALUE } ?: 0L
+            return JSONObject().put("state", info?.state?.name ?: "NONE").put("periodic", info?.periodicityInfo != null).put("next", next)
         }
 
         fun cancel(c: Context) {
