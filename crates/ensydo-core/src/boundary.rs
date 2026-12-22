@@ -53,6 +53,9 @@ pub enum Effect {
     Account(crate::features::account::AccountOp),
     /// A sharing flow's notification ([`crate::features::sharing`]).
     Sharing(crate::features::sharing::SharingOp),
+    /// An access flow's notification ([`crate::features::access`], `screens` feature).
+    #[cfg(feature = "screens")]
+    Access(crate::features::access::AccessOp),
     /// A files flow's notification ([`crate::features::files`]).
     Files(crate::features::files::FilesOp),
     /// Move file bytes between the shell's storage, the network and the core, a piece at a time

@@ -1,0 +1,62 @@
+[
+  {
+    "op": "done",
+    "call": {
+      "call": "apiKeys"
+    },
+    "result": {
+      "outcome": "keys",
+      "keys": [
+        {
+          "id": "c0313260-388a-4928-b303-b7e22c7f1065",
+          "name": "Backup script",
+          "created": {
+            "count": 1,
+            "unit": "hour"
+          },
+          "usedEver": false,
+          "used": null
+        }
+      ]
+    }
+  },
+  {
+    "op": "done",
+    "call": {
+      "call": "agents"
+    },
+    "result": {
+      "outcome": "agents",
+      "agents": [
+        {
+          "id": "00000000-0000-4000-8000-0000000000b7",
+          "name": "Build bot",
+          "sessions": [
+            {
+              "id": "s1",
+              "name": {
+                "kind": "cli"
+              },
+              "active": {
+                "count": 1,
+                "unit": "hour"
+              }
+            }
+          ],
+          "pairingExpiresAt": null
+        }
+      ]
+    }
+  },
+  {
+    "op": "done",
+    "call": {
+      "call": "addApiKey"
+    },
+    "result": {
+      "outcome": "failed",
+      "code": "too_many_api_keys",
+      "status": 409
+    }
+  }
+]

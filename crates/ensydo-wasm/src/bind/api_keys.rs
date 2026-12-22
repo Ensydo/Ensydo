@@ -1,12 +1,13 @@
-//! `api-keys.ts`, on `ensydo-kernel`'s `api_keys`. The flows call the engine (the WASM
-//! `SyncEngine`, or any object with its `newApiKey` and `apiKeyName`) and the shell's `ApiKeysApi`
-//! through JS, as the TS does.
+//! `api-keys.ts`, on `ensydo-kernel`'s `api_keys`. `addApiKey` is the kernel's flow on the WASM
+//! `SyncEngine`; `apiKeys` calls the engine (or any object with its `apiKeyName`) and the shell's
+//! `ApiKeysApi` through JS, as the TS does.
 
-use ensydo_kernel::api_keys::api_key_name;
 use js_sys::{Array, Promise};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
+use super::account::with_engine;
+use super::sync::SyncEngineJs;
 use crate::convert::{call, get, object, promise};
 
 /// Awaits `object[name](...args)`.
@@ -14,24 +15,14 @@ async fn await_call(object: &JsValue, name: &str, args: &[&JsValue]) -> Result<J
     JsFuture::from(Promise::resolve(&call(object, name, args)?)).await
 }
 
-/// `api-keys.ts` `addApiKey`: `{ id, apiKey }`.
+/// `api-keys.ts` `addApiKey`: `{ id, apiKey }`, the kernel's [`add_api_key`] with the TS
+/// `ApiKeysApi` (the account binding's [`JsApi`]).
 #[wasm_bindgen(js_name = "api_keys__addApiKey")]
-pub fn add_api_key(engine: JsValue, api: JsValue, name: &str) -> Promise {
-    let name = api_key_name(name);
-    promise(async move {
-        let made = await_call(&engine, "newApiKey", &[&name.into()]).await?;
-        let api_key = get(&made, "apiKey")?;
-        // `{ apiKey, ...key }`: every other key, in its order.
-        let key = js_sys::Object::new();
-        for entry in js_sys::Object::entries(&made.clone().into()).iter() {
-            let pair = Array::from(&entry);
-            if pair.get(0).as_string().as_deref() != Some("apiKey") {
-                js_sys::Reflect::set(&key, &pair.get(0), &pair.get(1))?;
-            }
-        }
-        let key: JsValue = key.into();
-        await_call(&api, "create", &[&key]).await?;
-        object(&[("id", get(&key, "id")?), ("apiKey", api_key)])
+pub fn add_api_key(engine: &SyncEngineJs, api: JsValue, name: String) -> Promise {
+    with_engine(engine, api, |e, api| async move {
+        let (id, api_key) = ensydo_kernel::api_keys::add_api_key(&e, api.as_ref(), &name).await?;
+        object(&[("id", id.into()), ("apiKey", api_key.as_str().into())])
+            .map_err(|err| api.keep(err))
     })
 }
 

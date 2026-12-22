@@ -1058,6 +1058,19 @@ effect the shell runs elsewhere: `Effect::Compute(ComputeOp)`, a request with an
 - **The driver contract's rule 9:** never call `compute` on the main/UI thread nor on the
   core's thread (nor through the `Core` object). A test driver may call it inline.
 
+### Access flows
+
+`features/access.rs` (FBi7xRUQ, `screens` feature) is Settings › External access: the user's API
+keys (`ApiKeys`, `AddApiKey`, `RevokeApiKey`), their agents (`Agents`, `AddAgent`, `RenameAgent`,
+`ConnectAgent`, `CancelPairing`, `SignOutAgent`, `RemoveAgent`), each agent's keys (`AgentKeys`,
+`AddAgentKey`, `RevokeAgentKey`) and the fresh sign-in a new key, agent or code needs (`Reauth`:
+the password's login key to `POST /auth/password/verify`, as the web's ReauthDialog). The writes
+are the kernel's flows the web calls too (`api_keys::add_api_key`, `agents::add_agent`,
+`connect_agent`, `save_agent`, `add_agent_key`, `remove_agent`), with the server calls as
+`ServerOp::Fetch` requests; lists come out with their names opened and their times as `Ago`. Like
+the sharing flows they need the open engine; each ends with one
+`Effect::Access(AccessOp::Done { call, result })`, a new key or code in it as `Sensitive`.
+
 ### Sharing flows
 
 `features/sharing/` (m6z6i52m) runs the sharing flows on the kernel's `nesting.rs`,
