@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.list
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -110,6 +111,48 @@ class ListViewModelTest {
         val ready = runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready && it.model.options.doneMode == DoneMode.Inline } } }
         assertTrue(ready is ScreenState.Ready)
         wait { if (store.look == inline) true else null }
+    }
+
+    // @feature:views.page-filter
+    @Test
+    fun whatsTypedRidesInTheListsKeyAndIsNeverKept() {
+        val screens = Fake()
+        val store = Mem(ListLook(showDone = true))
+        val vm = ListViewModel(screens, "l", store, Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+
+        vm.setQuery("rpt")
+        val typed = ListLook(showDone = true, filter = ListFilter(query = "rpt"))
+        wait { if (screens.watched.contains(listKey("l", typed))) true else null }
+        assertEquals("rpt", JSONObject(listKey("l", typed)).getJSONObject("look").getJSONObject("filter").getString("query"))
+        assertEquals(ListLook(showDone = true), store.look)
+
+        // Reset (the chips) keeps it; emptied, it's out of the key.
+        vm.setFilter { it.withTag("work", FilterPick.In) }
+        vm.reset()
+        assertEquals(ListFilter(query = "rpt"), vm.look.value?.filter)
+        vm.setQuery("")
+        wait { if (screens.watched.contains(listKey("l", ListLook(showDone = false)))) true else null }
+    }
+
+    // @feature:views.page-filter
+    // A filter field brought back after the process died types before the look is read: that
+    // text still filters, and a query of only spaces filters nothing (as the core reads it).
+    @Test
+    fun whatsTypedBeforeTheLookIsReadStillFilters() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            pool.execute { gate.await() }
+            val screens = Fake()
+            val vm = ListViewModel(screens, "l", Mem(ListLook(showDone = true)), pool.asCoroutineDispatcher())
+            vm.setQuery("rpt")
+            gate.countDown()
+            wait { if (screens.watched.contains(listKey("l", ListLook(showDone = true, filter = ListFilter(query = "rpt"))))) true else null }
+            assertTrue(ListFilter(query = "  ").isEmpty)
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     // @feature:sections.manage

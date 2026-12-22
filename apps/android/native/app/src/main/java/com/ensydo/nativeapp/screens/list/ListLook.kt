@@ -121,8 +121,8 @@ data class ListLook(
         DoneMode.Section -> copy(showDone = true, doneSection = true)
     }
 
-    /** Resets the filters (the Reset pill): the chips' choices gone, completed tasks hidden again. */
-    fun reset(): ListLook = copy(showDone = false, filter = null)
+    /** Resets the filters (the Reset pill): the chips' choices gone, completed tasks hidden again (what's typed stays). */
+    fun reset(): ListLook = copy(showDone = false, filter = filter?.withoutChips())
 
     /** The look as the core's key takes it; [keep]: as the device keeps it, without the filter. */
     fun toJson(keep: Boolean = false): JSONObject = JSONObject().also { o ->
