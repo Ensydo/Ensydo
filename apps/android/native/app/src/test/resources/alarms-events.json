@@ -1,0 +1,88 @@
+{
+  "screen": "alarms",
+  "reminders": [],
+  "nudges": [],
+  "events": [
+    {
+      "id": "event:home/d",
+      "at": 1797317400000,
+      "local": null,
+      "occ": "2026-12-15",
+      "title": "Breakfast",
+      "calendar": "home",
+      "location": null,
+      "allDay": false,
+      "start": {
+        "date": "2026-12-15",
+        "time": "08:00",
+        "days": 0,
+        "word": "today"
+      }
+    },
+    {
+      "id": "event:home/a",
+      "at": 1797331800000,
+      "local": null,
+      "occ": "2026-12-15",
+      "title": "Lunch",
+      "calendar": "home",
+      "location": null,
+      "allDay": false,
+      "start": {
+        "date": "2026-12-15",
+        "time": "12:00",
+        "days": 0,
+        "word": "today"
+      }
+    },
+    {
+      "id": "event:trips/t",
+      "at": 1797408000000,
+      "local": "2026-12-16T09:00",
+      "occ": "2026-12-16",
+      "title": "Trip",
+      "calendar": "Trips",
+      "location": null,
+      "allDay": true,
+      "start": {
+        "date": "2026-12-16",
+        "time": null,
+        "days": 0,
+        "word": "today"
+      }
+    },
+    {
+      "id": "event:trips/s",
+      "at": 1797460200000,
+      "local": null,
+      "occ": "2026-12-17",
+      "title": "Late show",
+      "calendar": "Trips",
+      "location": "Hall 2",
+      "allDay": false,
+      "start": {
+        "date": "2026-12-17",
+        "time": "00:30",
+        "days": 1,
+        "word": "tomorrow"
+      }
+    },
+    {
+      "id": "event:home/e",
+      "at": 1797922200000,
+      "local": null,
+      "occ": "2026-12-22",
+      "title": "Later",
+      "calendar": "home",
+      "location": null,
+      "allDay": false,
+      "start": {
+        "date": "2026-12-22",
+        "time": "08:00",
+        "days": 0,
+        "word": "today"
+      }
+    }
+  ],
+  "nextChangeAt": 1797408000000.0
+}

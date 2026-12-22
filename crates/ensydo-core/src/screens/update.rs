@@ -244,6 +244,8 @@ pub fn resolve(
             let cx = s.cx.as_ref().filter(|_| s.loaded);
             match calendars::cache_read(&mut s.calendars, answer, s.builder.view(), cx, fx) {
                 Ok(true) => s.refresh(fx),
+                // The alarms waited for the files, whatever they hold.
+                Ok(false) if s.shown.contains_key(&ScreenKey::Alarms) => s.refresh(fx),
                 Ok(false) => {}
                 Err(e) => {
                     model.error = Some(crate::features::list::wrong_answer());

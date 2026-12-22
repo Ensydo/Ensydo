@@ -50,10 +50,27 @@ class CalendarsScreenshotTest {
         Box(Modifier.background(LocalColors.current.popover)) { AddCalendarBody(model.freshColor, model.check, colors) { _, _, _ -> } }
     }
 
+    /** A calendar's sheet: Family, notifying 30 minutes before, so the all-day switch shows too. */
+    private fun sheet(name: String) = capture(name) {
+        Box(Modifier.background(LocalColors.current.popover)) {
+            CalendarBody(model.calendars.first(), null, colors, model.notifyChoices, model.allDayAt, {}, {}, {}, {}, {})
+        }
+    }
+
     // @feature:calendars.manage
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun light() = page("calendars-light")
+
+    // @feature:calendars.notifications
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun sheetLight() = sheet("calendars-sheet-light")
+
+    // @feature:calendars.notifications
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun sheetDark() = sheet("calendars-sheet-dark")
 
     // @feature:calendars.manage
     @Test
