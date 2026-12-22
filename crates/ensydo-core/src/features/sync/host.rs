@@ -138,6 +138,11 @@ pub struct Bridge {
     /// Records told as [`SyncOp::Received`] part by part in the current merge
     /// ([`HostStorage::modify_in_steps`]): its `onReceived` leaves them out.
     told: RefCell<BTreeSet<String>>,
+    /// While this device's first sync is on ([`SyncOp::FirstSync`]): the records pulled so far.
+    pub first_sync: Cell<Option<u64>>,
+    /// The lists the last sync left out at their owner's storage limit (`onFull`), for
+    /// [`SyncOp::LeftOut`].
+    pub full: RefCell<Vec<String>>,
 }
 
 impl fmt::Debug for Bridge {
@@ -535,7 +540,15 @@ impl Transport for HostTransport {
         cursors: &[(String, u64)],
         epoch: Option<&str>,
     ) -> Result<PullResponse, TransportError> {
-        self.sync(pull_request(cursors, epoch)).await
+        let page: PullResponse = self.sync(pull_request(cursors, epoch)).await?;
+        // The first sync's count, page by page (the web's `countingPulls`).
+        if let Some(pulled) = self.bridge.first_sync.get() {
+            let pulled = pulled + page.records.len() as u64;
+            self.bridge.first_sync.set(Some(pulled));
+            self.bridge
+                .tell(Effect::Sync(SyncOp::FirstSync { on: true, pulled }));
+        }
+        Ok(page)
     }
     async fn push(&self, request: &PushRequest) -> Result<PushResponse, TransportError> {
         self.sync(push_request(request)).await
@@ -714,6 +727,7 @@ impl Shell for HostShell {
         }));
     }
     fn on_full(&self, space_ids: &[String]) {
+        *self.bridge.full.borrow_mut() = space_ids.to_vec();
         self.bridge.tell(Effect::Sync(SyncOp::Full {
             spaces: space_ids.to_vec(),
         }));
