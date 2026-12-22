@@ -127,7 +127,8 @@ step() {
   local verb=$1
   shift
   case $verb in
-    tap) locate "$1" && device input tap "$px" "$py" ;;
+    tap) # several in one shell on the device, so they come quickly
+      locate "$1" && device "$(for _ in $(seq "${2:-1}"); do printf 'input tap %s %s;' "$px" "$py"; done)" ;;
     hold) locate "$1" && press && sleep "$(seconds "${2:-700}")" && lift ;;
     finger)
       case $1 in

@@ -27,6 +27,7 @@ describe('the inspection steps', () => {
   it.each([
     'tap',
     'tap row:Call the dentist',
+    'tap about-version 20',
     'see Nope 5s',
     "see zzz 'cli[$(id)]'",
     'finger move 6%,6% 0800',
