@@ -34,6 +34,27 @@ impl Objs {
         Self::from_items(items(value)?)
     }
 
+    /// The items of a JS array, read in one go with only these `keys` (every key the kernel's
+    /// reading looks at, nested ones too): a save works a long list's sections out again, and
+    /// reading each task whole, its description included, was nearly all of that (`TvcCSzE8`).
+    pub fn with_keys(value: &JsValue, keys: &[&str]) -> Result<Self, JsValue> {
+        let js = items(value)?;
+        let list: Array = js.iter().collect();
+        let keys: Array = keys.iter().map(|k| JsValue::from(*k)).collect();
+        let text = js_sys::JSON::stringify_with_replacer(&list, &keys)?
+            .as_string()
+            .ok_or_else(|| plain("not a JSON value"))?;
+        let read: Vec<Value> = serde_json::from_str(&text).map_err(plain)?;
+        let obj = read
+            .into_iter()
+            .map(|v| match v {
+                Value::Object(m) => m,
+                _ => Obj::new(),
+            })
+            .collect();
+        Ok(Self { js, obj })
+    }
+
     /// These objects.
     pub fn from_items(js: Vec<JsValue>) -> Result<Self, JsValue> {
         let obj = js.iter().map(obj).collect::<Result<_, _>>()?;
@@ -187,15 +208,19 @@ pub fn subtasks_away(
 /// `tasks.ts` `sectionGroups`
 #[wasm_bindgen(js_name = "tasks__sectionGroups")]
 pub fn section_groups(list: &JsValue) -> Result<Array, JsValue> {
-    let l = ListParts::of(list)?;
-    let ids = section_ids(&l.sections)?;
-    kernel::section_groups(&l.open.refs(), &strs(&ids))
+    let open = Objs::with_keys(
+        &get(list, "open")?,
+        &["id", "parent", "section", "completedAt"],
+    )?;
+    let sections = items(&get(list, "sections")?)?;
+    let ids = section_ids(&sections)?;
+    kernel::section_groups(&open.refs(), &strs(&ids))
         .into_iter()
         .map(|(s, tasks)| {
             let section = s
-                .and_then(|i| l.sections.get(i).cloned())
+                .and_then(|i| sections.get(i).cloned())
                 .unwrap_or(JsValue::NULL);
-            object(&[("section", section), ("tasks", l.open.pick(tasks).into())])
+            object(&[("section", section), ("tasks", open.pick(tasks).into())])
         })
         .collect()
 }
@@ -401,7 +426,7 @@ pub fn assigned_tasks(
     let key = format!("{today}\n{user_id}");
     let order = sorter(|a, b| kernel::by_due(a, b, &today));
     let mut keep = |t: &JsValue, _l: &JsValue| -> Result<bool, JsValue> {
-        Ok(kernel::assigned_to(&obj(t)?, user_id) && is_member(&get(t, "listId")?)?.is_truthy())
+        Ok(get(t, "assignee")?.as_string().as_deref() == Some(user_id) && is_member(&get(t, "listId")?)?.is_truthy())
     };
     let list_key = |l: &JsValue| string_of(&is_member(&get(l, "id")?)?);
     ASSIGNED.with(|p| {
@@ -1023,7 +1048,7 @@ pub fn reorder(tasks: &JsValue, id: &str, to: f64) -> Result<Array, JsValue> {
 /// `tasks.ts` `pinnedTasks`
 #[wasm_bindgen(js_name = "tasks__pinnedTasks")]
 pub fn pinned_tasks(tasks: &JsValue) -> Result<Array, JsValue> {
-    let t = Objs::of(tasks)?;
+    let t = Objs::with_keys(tasks, &["id", "pinnedAt"])?;
     Ok(t.pick(kernel::pinned_tasks(&t.refs())))
 }
 
