@@ -172,6 +172,13 @@ impl Api {
         }
     }
 
+    /// From now on attachments are kept on this device only, as a local profile's are
+    /// ([`crate::features::files::Event::Local`]).
+    #[cfg(feature = "screens")]
+    pub fn keep_files_here(&self) {
+        self.bridge.local.set(true);
+    }
+
     /// A notification besides the flow's end (a settings write's, for the screens and the sync).
     #[cfg(feature = "screens")]
     pub fn tell(&self, effect: Effect) {

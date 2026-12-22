@@ -2606,6 +2606,82 @@ fn local_with_task() -> World {
     w
 }
 
+/// An account event's end, the store answered.
+#[cfg(feature = "screens")]
+fn account(
+    w: &mut World,
+    event: ensydo_core::features::account::Event,
+) -> ensydo_core::features::account::Outcome {
+    use ensydo_core::features::account::AccountOp;
+    let mut ended = None;
+    let mut requests = w.core.update(Event::Account(event));
+    loop {
+        for r in &requests {
+            if let Effect::Account(AccountOp::Done { result, .. }) = &r.effect {
+                ended = Some(result.clone());
+            }
+        }
+        w.take(requests);
+        let stored = |r: &Request| matches!(r.effect, Effect::Storage(_));
+        let Some(at) = w.open.iter().position(stored) else {
+            return ended.unwrap();
+        };
+        let r = w.open.remove(at);
+        let answer = w.answer_of(&r.effect);
+        requests = w.core.resolve_at(r.id.unwrap(), w.now, answer).unwrap();
+    }
+}
+
+/// A profile back from its bundle (Keep using this device only, or a Start syncing given up)
+/// keeps what's attached on this device again, in a core that never started it locally: there's
+/// no server to send it to (a1jkqT0O).
+// @feature:sync.start
+// @feature:sync.local-tasks-choice
+#[cfg(feature = "screens")]
+#[test]
+fn a_profile_back_from_its_bundle_keeps_its_files_on_the_device() {
+    use ensydo_core::features::account::{Event as AccountEvent, Outcome as Ended};
+    let mut w = World::closed();
+    let start = AccountEvent::StartLocal {
+        now: T0,
+        user_id: USER.into(),
+        kept: false,
+    };
+    assert_eq!(account(&mut w, start), Ended::Unlocked { unlocked: true });
+    let open = || SyncEvent::Open {
+        now: T0,
+        user_id: USER.into(),
+        before_merge: false,
+    };
+    w.sync_event(open());
+    let Ended::LocalPacked { bundle, .. } = account(&mut w, AccountEvent::PackLocal { now: T0 })
+    else {
+        panic!("not packed")
+    };
+
+    let mut back = World::closed();
+    let restore = AccountEvent::RestoreLocal { now: T0, bundle };
+    assert!(matches!(
+        account(&mut back, restore),
+        Ended::LocalRestored { .. }
+    ));
+    back.sync_event(open());
+    back.sync_event(SyncEvent::Write {
+        now: T0,
+        record: RecordRef {
+            space_id: USER.into(),
+            id: TASK.into(),
+            key_id: "master".into(),
+        },
+        fields: obj(json!({ "title": "x", "order": "a0" })),
+    });
+    back.files.clear();
+    back.attach(b"the code for the gate is 4711");
+    assert!(back.open.is_empty(), "{:?}", back.open);
+    let id = attached(&back);
+    assert!(back.disk.contains_key(&format!("{id}.local")));
+}
+
 // @feature:attachments.add
 #[cfg(feature = "screens")]
 #[test]
@@ -2667,6 +2743,7 @@ fn a_profile_started_locally_or_from_a_backup_keeps_its_files_without_being_told
     started(AccountEvent::StartLocal {
         now: T0,
         user_id: USER.into(),
+        kept: false,
     });
     started(AccountEvent::OpenBackup {
         now: T0,

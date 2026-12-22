@@ -707,9 +707,10 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
             // A backup restored: many records, lists among them, written by the engine itself
             // (a first restore's go in behind screens that are open already): every record's
             // version is compared, as after an import. Also after a restore that failed, which
-            // may have written some before it stopped.
+            // may have written some before it stopped. A profile's tasks added (Start syncing's
+            // move, or going back) are written the same way.
             Effect::Account(account::AccountOp::Done {
-                call: account::Call::RestoreBackup,
+                call: account::Call::RestoreBackup | account::Call::AddLocal,
                 ..
             }) => synced = true,
             // The user's profile: its record is its space's id (a sync that only shared it, or
