@@ -16,6 +16,8 @@ Use the stock component and style it, don't rebuild it:
 - `FilterChip`
 - the + FAB
 - the `DatePicker` grid inside our date sheet
+- text buttons: ours (`ui/Material.kt`'s `TextButton`), never M3's, whose blue can't be read on a dark
+  card (`StockButtonsTest`)
 - `SingleChoiceSegmentedButtonRow` (`ui/Choice.kt`) for a choice of a few, and `AlertDialog` with
   `RadioButton`s for a longer one (Settings' text size)
 
