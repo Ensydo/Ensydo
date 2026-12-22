@@ -5,7 +5,7 @@ import { localDay, setUp, tasks, test, viewChoice, viewOptions } from './helpers
 /**
  * The desktop look (redesign.css over islands.css) the same wherever it shows, from the
  * screenshot review after the redesign: the sidebar's colours with a menu open from it, the popover
- * margin in the task panel, the area headings in every tool's sidebar, the section headings' rule.
+ * margin in the task panel, the area headings in every tool's sidebar, the section headings.
  */
 test.use({ viewport: { width: 1280, height: 800 } });
 
@@ -208,7 +208,7 @@ test(
 );
 
 test(
-  "section headings: the rule ends at the same place in a list's sections, a grouping's groups and Upcoming's days",
+  "section headings: no line after the name (UDPRrLfh), and the button ends at the same place in a list's sections, a grouping's groups and Upcoming's days",
   { tag: '@visual' },
   async ({ page }) => {
     await setUp(page, `e2e-rd-rule-${Date.now()}`, async (s) => {
@@ -224,17 +224,21 @@ test(
       s.open(list);
     });
     await page.mouse.move(1278, 400);
-    /** Where each heading's rule (its toggle's ::after) ends, by heading */
-    const ends = () =>
-      page.locator('main [data-section-heading] [data-section-toggle]').evaluateAll((els) =>
-        els.map((el) => {
-          const after = getComputedStyle(el, '::after');
-          // The rule is the toggle's last box: it ends at the toggle's end less its end margin.
-          return (
-            Math.round((el.getBoundingClientRect().right - parseFloat(after.marginRight)) * 4) / 4
-          );
-        }),
-      );
+    /** Where each heading's button ends; none draws a line after its name */
+    const ends = async () => {
+      const found = await page
+        .locator('main [data-section-heading] [data-section-toggle]')
+        .evaluateAll((els) =>
+          els.map((el) => ({
+            end: Math.round(el.getBoundingClientRect().right * 4) / 4,
+            line: [el, el.parentElement!].some(
+              (e) => getComputedStyle(e, '::after').content !== 'none',
+            ),
+          })),
+        );
+      expect(found.some((f) => f.line)).toBe(false);
+      return found.map((f) => f.end);
+    };
     const heading = page.getByRole('main').getByRole('heading', { level: 1 });
 
     await expect(page.getByTestId('section').filter({ hasText: 'Shop' })).toBeVisible();

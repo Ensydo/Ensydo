@@ -160,6 +160,6 @@
     data-testid="list-habits-add"
     onclick={add}
   >
-    <Plus />
+    <Plus class="size-section-mark" />
   </Button>
 {/snippet}

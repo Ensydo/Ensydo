@@ -754,9 +754,9 @@
               listId={g.list.id}
               label={false}
               class="space-x-0.5"
-              avatarClass="size-4.5"
+              avatarClass="size-section-icon"
             />
-            <UserPlus />
+            <UserPlus class="size-section-mark" />
           </Button>
         {/if}
       {/snippet}

@@ -38,6 +38,7 @@ All text sizes are in rem, so Settings › Text size scales them. **Never px.**
 | `text-row`         | 15              | phone sheet rows, touch menu rows, the bar's cards            |
 | `text-check`       | 15 (desktop)    | checklist items (`md:`)                                       |
 | `text-body`        | 16 (desktop)    | a task's description (`md:`), as the text editor              |
+| `text-section`     | 19              | a section's or group's heading, a board column's name         |
 | `text-base` and up | 16+             | titles, headings                                              |
 
 A size drawn inside a fixed-size graphic (a calendar icon's date) may stay px with a lint

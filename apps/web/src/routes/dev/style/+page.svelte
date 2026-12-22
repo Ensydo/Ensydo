@@ -33,6 +33,7 @@
     ['text-row', '15', 'phone sheet rows, touch menus'],
     ['text-base', '16', 'titles'],
     ['text-lg', '18', 'headings'],
+    ['text-section', '19', 'section headings in a list'],
   ] as const;
   const colours = [
     ['bg-background', 'background'],

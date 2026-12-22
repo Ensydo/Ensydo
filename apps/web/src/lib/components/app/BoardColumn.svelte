@@ -149,8 +149,8 @@
     </div>
   {:else}
     <!-- "No section" is a column with a heading too (a list's list view has none, KeJ6rqp6),
-         level with a section's, whose ⋯ (control-xs: 24 px with a mouse, 36 on touch) sets its
-         height. -->
+         level with a section's, whose height is its name's or, on touch, its ⋯'s (control-xs,
+         36 px). -->
     <div class="flex min-h-control-xs flex-col justify-center">
       <SectionHeader
         section={null}
