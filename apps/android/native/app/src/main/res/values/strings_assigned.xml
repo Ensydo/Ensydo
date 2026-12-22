@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Assigned to me (views.assigned-to-me): from apps/web/messages/en.json. -->
+<resources>
+    <string name="view_assigned">Assigned to me</string>
+    <string name="view_assigned_subtitle">Everything assigned to you, from all your lists</string>
+    <string name="empty_assigned">Nothing assigned to you.</string>
+</resources>

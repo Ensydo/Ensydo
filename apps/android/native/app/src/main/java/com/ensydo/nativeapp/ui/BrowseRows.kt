@@ -155,22 +155,25 @@ private val smartRows: BrowseRows = {
     }
 }
 
-/** Anytime and Someday. */
+/** Anytime, Someday and Assigned to me. */
 private val viewRows: BrowseRows = {
     val c = LocalColors.current
     // @feature:views.anytime
     // @feature:views.someday
     // Kept out of Browse while it's not settled what to do with them (the web's HIDDEN_VIEWS,
     // K1QQfQmn); each shows while it's the view shown (opened by its link).
+    // @feature:views.assigned-to-me
+    // Assigned to me also while the core offers it (something is assigned to me), with its late count.
     for (kind in Route.ViewKind.entries) {
-        if (view?.kind != kind) continue
+        val offered = browse?.smart?.firstOrNull { it.view == kind.key }
+        if (view?.kind != kind && offered == null) continue
         val head = viewHead(kind)
         BrowseRow(
             ui,
             "place:${kind.key}",
             head.title,
             { mono -> GlyphMark(ListGlyph.Lucide(head.icon), mono ?: c.mutedForeground) },
-            0,
+            offered?.late ?: 0,
             view?.kind == kind,
         ) { onOpenView(Route.View(kind)) }
     }
