@@ -1,19 +1,27 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { tip } from '#lib/tip.js';
   import { m } from '#lib/i18n.js';
   import { Icon } from '@lucide/svelte';
   import Search from '@lucide/svelte/icons/search';
   import { Input } from '#lib/components/ui/input/index.js';
   import { UseFrecency } from '#lib/hooks/use-frecency.svelte.js';
-  import { POPULAR_ICONS } from '#lib/icons/popular.js';
-  import { categoryLabel, sortCategories } from '#lib/icons/categories.js';
+  import {
+    GROUP_IDS,
+    GROUP_LABELS,
+    groupOf,
+    ICON_GROUPS,
+    recentIcons,
+    type IconGroup,
+  } from '#lib/icons/groups.js';
   import { currentName, loadLucide, searchIcons, type LucideSet } from '#lib/icons/lucide.js';
   import { cn } from '#lib/utils.js';
   import ChipRow from './ChipRow.svelte';
 
   /**
-   * Any Lucide icon: search by name, tag or a word in the app's language, or browse the recent
-   * ones, the popular ones or a category, on a row of chips under the search (BFysQHqP).
+   * Any Lucide icon: search all of them by name, tag or a word in the app's language, or browse
+   * the recent ones and the everyday groups, on a row of chips under the search (BFysQHqP). It
+   * opens on the group of the icon it has; one in no group is among the recent ones.
    */
   let {
     value,
@@ -35,30 +43,34 @@
   });
 
   const recents = new UseFrecency('ensydo:recent-icons', {}, { maxItems: 16 });
-  const RECENT = 'recent';
-  const POPULAR = 'popular';
+  const RECENT = 'recent' as const;
   let query = $state('');
-  let category = $state(POPULAR);
+  /** The chip tapped; until then, the one with the icon the picker opened with */
+  let tapped = $state<IconGroup | typeof RECENT | null>(null);
+  const openedWith = untrack(() => value);
+  const known = (name: string | null) => {
+    const now = set && name ? currentName(set, name) : null;
+    return now && set?.nodes[now] ? now : null;
+  };
+  const opened = $derived(known(openedWith));
+  const selected = $derived(known(value));
   const recent = $derived(
-    set
-      ? [...new Set(recents.items.map((n) => currentName(set!, n)))].filter((n) => set!.nodes[n])
-      : [],
+    recentIcons(
+      recents.items.map(known).filter((n) => n !== null),
+      opened,
+      selected,
+    ),
   );
-  const label = (c: string) =>
-    c === RECENT ? m.icons_recent() : c === POPULAR ? m.icons_popular() : categoryLabel(c);
-  const categories = $derived([
-    ...(recent.length ? [RECENT] : []),
-    POPULAR,
-    ...(set ? sortCategories(Object.keys(set.categories)) : []),
+  const chip = $derived(tapped ?? (opened ? (groupOf(opened) ?? RECENT) : GROUP_IDS[0]!));
+  const chips = $derived([
+    ...(recent.length ? [{ id: RECENT, label: m.icons_recent() }] : []),
+    ...GROUP_IDS.map((id) => ({ id, label: GROUP_LABELS[id]() })),
   ]);
   const shown = $derived.by(() => {
     if (!set) return [];
     if (query.trim()) return searchIcons(set, query);
-    if (category === RECENT) return recent;
-    if (category === POPULAR) return POPULAR_ICONS;
-    return set.categories[category] ?? [];
+    return chip === RECENT ? recent : ICON_GROUPS[chip];
   });
-  const selected = $derived(set && value ? currentName(set, value) : value);
 
   function pick(name: string) {
     recents.use(name);
@@ -85,13 +97,13 @@
     />
   </div>
   <ChipRow
-    items={categories.map((c) => ({ id: c, label: label(c) }))}
-    value={query.trim() ? null : category}
+    items={chips}
+    value={query.trim() || !set ? null : chip}
     {phone}
     label={m.icon_category()}
     testid="icon-categories"
-    onpick={(c) => {
-      category = c;
+    onpick={(id) => {
+      tapped = id as typeof chip;
       query = '';
     }}
   />
