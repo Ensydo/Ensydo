@@ -217,7 +217,16 @@ fn list_segments(l: &ListScreen) -> Vec<Seg<'_>> {
         .collect()
 }
 
+/// An area's Completed section's heading.
+static COMPLETED: PartHead = PartHead::Completed;
+
 fn area_segments(a: &AreaScreen) -> Vec<Seg<'_>> {
+    let done = (!a.done.is_empty()).then(|| Seg {
+        key: Some("done"),
+        head: Some(Item::Head(&COMPLETED)),
+        rows: Rows::List(&a.done),
+        open: 0,
+    });
     a.lists
         .iter()
         .map(|p: &AreaPart| Seg {
@@ -232,6 +241,7 @@ fn area_segments(a: &AreaScreen) -> Vec<Seg<'_>> {
             rows: Rows::List(&p.rows),
             open: p.open as usize,
         })
+        .chain(done)
         .collect()
 }
 
@@ -481,6 +491,9 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
         })),
         Screen::Area(a) => Screen::Area(Box::new(AreaScreen {
             lists: Vec::new(),
+            done: Vec::new(),
+            done_mode: a.done_mode,
+            done_total: a.done_total,
             id: a.id.clone(),
             name: a.name.clone(),
             icon: a.icon.clone(),
@@ -515,6 +528,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
         Screen::View(v) => v.done.len(),
         Screen::Upcoming(u) => u.done.len(),
         Screen::Today(t) => t.done.len(),
+        Screen::Area(a) => a.done.len(),
         _ => 0,
     };
     Some((|| {
