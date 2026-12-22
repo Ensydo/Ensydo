@@ -25,13 +25,14 @@ use ensydo_kernel::dates::add_days;
 use ensydo_kernel::filters::NOBODY;
 use ensydo_kernel::ids::new_id;
 use ensydo_kernel::js::cmp_utf16;
+use ensydo_kernel::link_titles::with_link_titles;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::{order_between, orders_between};
 use ensydo_kernel::quickadd::{
     self, Due, ListName, Reading, parse_marks, parse_note_marks, parse_quick_add,
 };
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::items::{create_item, new_checklist};
+use ensydo_kernel::repo::items::{create_item, new_checklist, update_item};
 use ensydo_kernel::repo::settings::default_reminder;
 use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::shell::ShellRandom;
@@ -63,6 +64,10 @@ const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "an event is made once, sent and handled at once"
+)]
 pub enum Event {
     /// Quick add's Enter: adds what's typed as a new task. Done tells
     /// [`SyncOp::Done`] with [`Call::Add`] (the new task's id, or the error), then
@@ -85,6 +90,19 @@ pub enum Event {
         /// notes and checklist. None: only its title (quick add).
         #[serde(default)]
         draft: Option<Draft>,
+    },
+    /// The pages' titles of the links in new task `id`'s title and notes (`#titleLinks`,
+    /// link-titles.ts, u16iJLeB): the shell read the pages the core named
+    /// (`ensydo_kernel::link_titles::links_to_title`) after the add. The links still written as
+    /// their address become `[title](url)`, in the task as it is now (typed in meanwhile, only
+    /// those change). Done tells [`Call::Batch`] with the task, or no ids when nothing changed.
+    LinkTitles {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// Each address's page title.
+        titles: BTreeMap<String, String>,
     },
 }
 
@@ -881,13 +899,16 @@ pub fn update(
     event: Event,
     fx: &mut Effects<'_>,
 ) {
-    let Event::Add {
-        input,
-        from,
-        notebooks,
-        filter,
-        draft,
-    } = event;
+    let (input, from, notebooks, filter, draft) = match event {
+        Event::Add {
+            input,
+            from,
+            notebooks,
+            filter,
+            draft,
+        } => (input, from, notebooks, filter, draft),
+        Event::LinkTitles { now, id, titles } => return link_titles(host, now, id, titles, fx),
+    };
     let cx = screens.cx_at(input.now).into_owned();
     let view = screens.view();
     let planned = plan(view, &cx, &input, &from, &notebooks, filter.as_ref());
@@ -934,6 +955,68 @@ pub fn update(
                 error: Some(error),
             })],
         }
+    });
+}
+
+/// [`Event::LinkTitles`]: the task's title and notes with the titles in, written when they
+/// changed (`updateItem`).
+fn link_titles(
+    host: &mut sync::Host,
+    now: i64,
+    id: String,
+    titles: BTreeMap<String, String>,
+    fx: &mut Effects<'_>,
+) {
+    host.run_task(now, fx, move |engine| async move {
+        let done = match engine {
+            Some(engine) => {
+                async {
+                    let record = engine.storage.get(&id).await.map_err(|e| e.to_string())?;
+                    let Some(fields) = record
+                        .and_then(|r| r.payload)
+                        .filter(|p| p.get("type").and_then(Value::as_str) == Some("item"))
+                        .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
+                        .filter(|f| !f.get("deletedAt").is_some_and(truthy))
+                    else {
+                        return Ok(Vec::new());
+                    };
+                    let mut changes = Obj::new();
+                    for key in ["title", "body"] {
+                        let was = fields.get(key).and_then(Value::as_str).unwrap_or("");
+                        let next = with_link_titles(was, &titles);
+                        if next != was {
+                            changes.insert(key.to_owned(), Value::from(next));
+                        }
+                    }
+                    if changes.is_empty() {
+                        return Ok(Vec::new());
+                    }
+                    update_item(engine.as_ref(), &id, changes)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    Ok::<_, String>(vec![id.clone()])
+                }
+                .await
+            }
+            None => Err("the engine isn't open".to_owned()),
+        };
+        let (ids, error) = match done {
+            Ok(ids) => (ids, None),
+            Err(e) => (Vec::new(), Some(e)),
+        };
+        let pushes = !ids.is_empty();
+        let mut out = vec![Effect::Sync(SyncOp::Done {
+            call: Call::Batch {
+                ids,
+                undo: None,
+                undid: None,
+            },
+            error,
+        })];
+        if pushes {
+            out.push(Effect::Sync(SyncOp::PushSoon));
+        }
+        out
     });
 }
 

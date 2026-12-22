@@ -894,3 +894,63 @@ fn a_task_written_in_pinned_is_pinned() {
     assert!(add("Pin me")["pinnedAt"].is_string());
     assert!(add("Elsewhere ~shopping").get("pinnedAt").is_none());
 }
+
+/// A new task's links get their pages' titles once the shell has read them (link-titles.ts,
+/// u16iJLeB): the links still written as their address, in its title and notes, as they are now.
+// @feature:tasks.link-titles
+#[test]
+fn a_new_tasks_links_take_their_pages_titles() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    w.event(Event::Add(AddEvent::Add {
+        input: QuickAddInput {
+            text: "Read https://example.com/on and [mine](https://m.org)".into(),
+            ignored: vec![],
+            now,
+            note: false,
+        },
+        from: AddedFrom::Today,
+        notebooks: vec![],
+        filter: None,
+        draft: Some(Draft {
+            body: "See https://example.com/body".into(),
+            ..Draft::default()
+        }),
+    }));
+    w.settle_from(true);
+    let id = added_ids(&std::mem::take(&mut w.notes)).remove(0);
+    let titles = |pairs: &[(&str, &str)]| {
+        pairs
+            .iter()
+            .map(|(u, t)| ((*u).to_owned(), (*t).to_owned()))
+            .collect()
+    };
+    w.event(Event::Add(AddEvent::LinkTitles {
+        now: now + 1000,
+        id: id.clone(),
+        titles: titles(&[
+            ("https://example.com/on", "Page on"),
+            ("https://example.com/body", "Body page"),
+            ("https://m.org", "Not used"),
+        ]),
+    }));
+    w.settle();
+    let notes = std::mem::take(&mut w.notes);
+    assert!(notes.contains(&SyncOp::PushSoon), "{notes:?}");
+    let fields = w.records[&id].payload.clone().unwrap()["fields"].clone();
+    assert_eq!(
+        fields["title"],
+        "Read [Page on](https://example.com/on) and [mine](https://m.org)"
+    );
+    assert_eq!(fields["body"], "See [Body page](https://example.com/body)");
+
+    // Nothing left to title: nothing written.
+    w.event(Event::Add(AddEvent::LinkTitles {
+        now: now + 2000,
+        id,
+        titles: titles(&[("https://example.com/on", "Again")]),
+    }));
+    w.settle();
+    let notes = std::mem::take(&mut w.notes);
+    assert!(!notes.contains(&SyncOp::PushSoon), "{notes:?}");
+}
