@@ -248,4 +248,10 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     echo "Emulator on a shared runner with a software GPU: a trend, not a phone's number."
   } >> "$GITHUB_STEP_SUMMARY"
 fi
+# A big step backwards fails, not a slow machine: that makes some starts slower, or all of them by
+# half (the fastest of five was 1.9 to 4.1 s in green runs), so only the fastest counts, against a
+# wide limit. Smaller steps show in inspect/start.sh, which times two builds side by side.
+fastest=$(echo "$sorted" | head -1)
+limit=${SMOKE_START_LIMIT_MS:-7000}
+[ "$fastest" -le "$limit" ] || { echo "the fastest of ${runs} cold starts took ${fastest} ms, over the limit of ${limit} ms" >&2; exit 1; }
 echo "smoke: passed"
