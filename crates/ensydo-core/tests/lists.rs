@@ -350,6 +350,7 @@ fn a_new_list_goes_after_the_others_with_its_looks() {
         icon: Some("lucide:carrot".into()),
         color: Some("green".into()),
         board: true,
+        template: None,
         for_routine: false,
     });
     assert!(matches!(
@@ -390,6 +391,7 @@ fn a_plain_new_list_has_no_layout_and_no_looks() {
         icon: None,
         color: None,
         board: false,
+        template: None,
         for_routine: false,
     }));
     assert_eq!(error, None);
@@ -410,6 +412,7 @@ fn a_list_made_for_a_routine_is_marked_and_has_no_looks() {
         icon: None,
         color: None,
         board: false,
+        template: None,
         for_routine: true,
     });
     let (made, ids, error) = done(&notes);
@@ -439,6 +442,7 @@ fn a_list_made_for_a_routine_is_marked_and_has_no_looks() {
         icon: None,
         color: None,
         board: false,
+        template: None,
         for_routine: false,
     })
     .unwrap();
@@ -2091,4 +2095,122 @@ fn an_inbox_from_another_device_stays_the_inbox() {
     ]);
     let (made, ids, error) = done(&w.lists(ListsEvent::EnsureInbox { now: NOON }));
     assert_eq!((made.as_deref(), ids, error), (Some("in"), vec![], None));
+}
+
+fn template(id: &str, fields: &Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: "u1".into(),
+        key_id: "k1".into(),
+        payload:
+            json!({ "type": "template", "schema": 4, "t": "00000000100aadev1", "fields": fields })
+                .as_object()
+                .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+fn packing() -> LocalRecord {
+    template(
+        "tp",
+        &json!({
+            "name": "Packing", "order": "a", "icon": "emoji:🧳",
+            "content": {
+                "base": "2026-12-01", "color": "teal", "layout": "list",
+                "sections": [{ "id": "s1", "name": "Clothes", "order": "a" }],
+                "tasks": [
+                    { "id": "t1", "fields": { "kind": "task", "title": "Socks", "order": "a", "section": "s1", "deadline": { "date": "2026-12-03" } } },
+                    { "id": "t2", "fields": { "kind": "task", "title": "Pairs", "order": "b", "parent": "t1" } }
+                ]
+            }
+        }),
+    )
+}
+
+// New list from a template (`newList` with `template`, `createListFrom`): its sections and tasks,
+// subtasks under their parents, dates moved to the day it's used; an empty name takes the
+// template's; the template's colour unless the sheet chose another. Browse offers the templates.
+// @feature:tasks.templates
+#[test]
+fn a_new_list_from_a_template_has_its_sections_and_tasks_with_dates_moved() {
+    let mut w = world(&[list("a1", &json!({})), packing()]);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Browse,
+    }));
+    w.settle();
+    let browse = w.screen(&ScreenKey::Browse);
+    assert_eq!(
+        browse["templates"],
+        json!([{ "id": "tp", "name": "Packing", "icon": "emoji:🧳", "color": "teal" }])
+    );
+    // The tests' day (`NOON`).
+    let today = "2026-12-16";
+    let (made, _, error) = done(&w.lists(ListsEvent::Create {
+        now: NOON,
+        name: String::new(),
+        icon: Some("emoji:🧳".into()),
+        color: Some("teal".into()),
+        board: false,
+        template: Some("tp".into()),
+        for_routine: false,
+    }));
+    assert_eq!(error, None);
+    let id = made.unwrap();
+    let f = w.fields(&id);
+    assert_eq!(f["name"], "Packing");
+    assert_eq!(f["color"], "teal");
+    assert_eq!(f["icon"], "emoji:🧳");
+    assert!(f["order"].as_str().unwrap() > "a1");
+    let of_type = |w: &World, kind: &str| -> Vec<Value> {
+        w.records
+            .values()
+            .filter(|r| r.space_id == id && r.payload.as_ref().unwrap()["type"] == kind)
+            .map(|r| r.payload.as_ref().unwrap()["fields"].clone())
+            .collect()
+    };
+    let sections = of_type(&w, "section");
+    assert_eq!(sections.len(), 1);
+    assert_eq!(sections[0]["name"], "Clothes");
+    let tasks = of_type(&w, "item");
+    let socks = tasks.iter().find(|t| t["title"] == "Socks").unwrap();
+    let pairs = tasks.iter().find(|t| t["title"] == "Pairs").unwrap();
+    // Two days after the template's day, as it was two days after its base.
+    let shifted = days_after(today, 2);
+    assert_eq!(socks["deadline"]["date"], shifted);
+    assert_ne!(socks["section"], "s1");
+    assert!(socks["section"].is_string());
+    assert_ne!(pairs["parent"], "t1");
+    assert!(pairs["parent"].is_string());
+}
+
+// One that isn't there fails and makes nothing.
+// @feature:tasks.templates
+#[test]
+fn a_template_that_isnt_there_fails() {
+    let mut w = world(&[list("a1", &json!({}))]);
+    let before = w.records.len();
+    let (made, _, error) = done(&w.lists(ListsEvent::Create {
+        now: NOON,
+        name: "X".into(),
+        icon: None,
+        color: None,
+        board: false,
+        template: Some("gone".into()),
+        for_routine: false,
+    }));
+    assert_eq!(made, None);
+    assert!(error.unwrap().contains("No template"));
+    assert_eq!(w.records.len(), before);
+}
+
+/// `day` (`YYYY-MM-DD`) plus `n` days.
+fn days_after(day: &str, n: i64) -> String {
+    let d: jiff::civil::Date = day.parse().unwrap();
+    d.checked_add(jiff::Span::new().days(n))
+        .unwrap()
+        .to_string()
 }

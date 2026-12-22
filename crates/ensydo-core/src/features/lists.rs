@@ -1,5 +1,5 @@
 //! Making and changing lists (YAFjltcK): the web's `workspace/list-actions.svelte.ts`
-//! `ListActions.newList` (a plain list or a board, at the end, no template or area), `saveList`
+//! `ListActions.newList` (a plain list or a board, at the end, from a template or not; no area), `saveList`
 //! for one that exists (its name, icon and colour), `ListDescription.svelte`'s field under the
 //! list's title (`data.updateList(id, { description })`) and under a saved filter's
 //! (`describeFilter`, through the kernel's `update_fields` as `updateFilter`), `#archive` (a list, not an area) and
@@ -36,7 +36,7 @@ use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::lists::{
     create_list, create_section, delete_list, delete_section, update_list, update_section,
 };
-use ensydo_kernel::repo::templates::duplicate_list;
+use ensydo_kernel::repo::templates::{create_list_from, duplicate_list};
 use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::view::{Record, inbox_id_of};
@@ -75,6 +75,11 @@ pub enum Event {
         /// It shows as a board.
         #[serde(default)]
         board: bool,
+        /// The template it's made from (`newList`'s `template`, `createListFrom`): its sections
+        /// and tasks, the dates moved by as many days as lie between the template's day and
+        /// today; an empty name takes the template's. None: an empty list.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        template: Option<String>,
         /// Made for one routine (`ListFields.forRoutine`): a routine's Share made it, so it's
         /// never shown as a list (`createList(…, { forRoutine: true })`); no looks are written.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -480,6 +485,16 @@ pub fn update(
         _ => None,
     };
     let (undos, last) = (Rc::clone(&lists.undos), Rc::clone(&lists.last));
+    // A template's name and content, and the day its dates move to, as the screens see them.
+    let from = match &event {
+        Event::Create {
+            template: Some(t), ..
+        } => Some(
+            template_content(screens.view(), t)
+                .map(|(name, content)| (name, content, screens.cx_at(now).today.clone())),
+        ),
+        _ => None,
+    };
     let (flows, bridge) = (sharing.flows(), host.bridge());
     let made_area = matches!(event, Event::CreateArea { .. });
     let made_inbox = matches!(event, Event::EnsureInbox { .. });
@@ -541,7 +556,7 @@ pub fn update(
                     section: &mut added,
                     exported: &mut exported,
                 };
-                run(&on, event, copy, export, made, &mut wrote).await
+                run(&on, event, (copy, from), export, made, &mut wrote).await
             }
         };
         let (undo, error) = match done {
@@ -685,7 +700,7 @@ impl On<'_> {
 async fn run(
     on: &On<'_>,
     event: Event,
-    copy: Option<Result<(String, String), String>>,
+    (copy, from): Prepared,
     whole: Option<Result<Whole, String>>,
     made: Made<'_>,
     wrote: &mut Vec<String>,
@@ -705,12 +720,25 @@ async fn run(
             let order = order_between(last_order(engine).await?.as_deref(), None)
                 .map_err(|e| e.to_string())?;
             let mut values = Obj::new();
-            values.insert("name".into(), Value::String(name));
             values.insert("order".into(), Value::String(order));
             if for_routine {
                 values.insert("forRoutine".into(), Value::Bool(true));
             }
-            let id = create_list(engine, &values, None).await.map_err(err)?;
+            let id = match from {
+                Some(from) => {
+                    let (fallback, content, today) = from?;
+                    // `name || from.name`.
+                    let name = if name.is_empty() { fallback } else { name };
+                    values.insert("name".into(), Value::String(name));
+                    create_list_from(engine, &values, &content, &today)
+                        .await
+                        .map_err(err)?
+                }
+                None => {
+                    values.insert("name".into(), Value::String(name));
+                    create_list(engine, &values, None).await.map_err(err)?
+                }
+            };
             *made.list = Some(id.clone());
             wrote.push(id.clone());
             if for_routine {
@@ -1137,6 +1165,35 @@ async fn live_sections(
 fn iso(now: i64) -> Result<String, String> {
     #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
     ensydo_kernel::repo::iso_string(now as f64).map_err(|e| e.to_string())
+}
+
+/// What a New list from a template is made of: the template's name, its content, and the day
+/// its dates move to; or why it can't be.
+type FromTemplate = Result<(String, Obj, String), String>;
+
+/// What `update` looked up before the engine task: the list to copy and the template to start from.
+type Prepared = (
+    Option<Result<(String, String), String>>,
+    Option<FromTemplate>,
+);
+
+/// Template `id`'s name and content (`view.templates.find((t) => t.id === template)`).
+///
+/// # Errors
+/// `No template …` when the view has none (or it has no content).
+fn template_content(
+    view: &ensydo_kernel::view::ViewData,
+    id: &str,
+) -> Result<(String, Obj), String> {
+    view.templates
+        .iter()
+        .find(|t| t.get("id").and_then(Value::as_str) == Some(id))
+        .and_then(|t| {
+            let content = t.get("content")?.as_object()?.clone();
+            let name = t.get("name").and_then(Value::as_str).unwrap_or_default();
+            Some((name.to_owned(), content))
+        })
+        .ok_or_else(|| format!("No template {id}"))
 }
 
 /// A copy of list `id`'s order (`duplicateList`): between it and the next of the view's lists
