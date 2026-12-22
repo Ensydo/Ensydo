@@ -434,6 +434,45 @@ fn a_sync_reads_again_only_what_moved() {
     ask(&mut core);
 }
 
+/// The server was restored from a backup: the engine starts over at `seq` 0, `rev` moved. An edit
+/// after it shows, though its `seq` is behind the one the screens had.
+#[test]
+fn an_edit_after_the_server_was_restored_shows() {
+    let mut core = loaded();
+    let changed = |core: &mut Core, title: &str, rev, seq| {
+        let ids = vec!["a".to_owned()];
+        let out = core.update(ev(screens::Event::Changed { ids }));
+        let mut r = task("a", title, rev);
+        r.seq = seq;
+        let records = vec![Some(r)];
+        core.resolve(asked(&out)[0].0, Answer::Many { records })
+            .unwrap();
+    };
+    changed(&mut core, "Call Bo", 3, 50);
+    changed(&mut core, "Call Cy", 5, 0);
+    assert_eq!(title(&core, "a").as_deref(), Some("Call Cy"));
+    // An older read still doesn't replace a newer one.
+    changed(&mut core, "Call", 4, 0);
+    assert_eq!(title(&core, "a").as_deref(), Some("Call Cy"));
+}
+
+/// A record the device has no key for yet isn't read again after every sync.
+#[test]
+fn a_record_that_cannot_be_read_is_not_read_after_each_sync() {
+    let mut core = loaded();
+    let (l, a) = (list(), task("a", "Call", 1));
+    let out = sync(&mut core);
+    let versions = vec![
+        ("l1".into(), l.rev, l.seq),
+        ("a".into(), a.rev, a.seq),
+        ("sealed".into(), 0, 0),
+    ];
+    let out = core
+        .resolve(asked(&out)[0].0, Answer::Versions { versions })
+        .unwrap();
+    assert!(out.is_empty(), "{out:?}");
+}
+
 /// A list left while the first read was on its way: the read may still have its tasks.
 #[test]
 fn a_sync_during_the_first_load_compares_everything_after_it() {
