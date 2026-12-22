@@ -945,40 +945,42 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             },
         ) {
             val password = remember { mutableStateOf("") }
-            when {
-                // @feature:account.sign-up-invite-only
-                state.join?.expired == true -> JoinExpiredBody(
-                    onStart = {
-                        vm.dropJoin(signIn = false)
-                        ui.sheet = null
-                    },
-                    onLogin = { vm.dropJoin(signIn = true) },
-                )
-                // @feature:account.forgot-password
-                state.reset != null -> ResetBody(
-                    state,
-                    remember(vm) { ResetActions(onKey = vm::resetWithKey, onSave = vm::resetSave, onStep = vm::resetStep, onRetry = vm::checkResetAgain) },
-                )
-                state.forgot?.sentTo != null -> ForgotSentBody(state, onAgain = vm::forgotAgain, onBack = vm::leaveForgot)
-                state.forgot != null -> ForgotBody(state, onSend = vm::sendForgot, onBack = vm::leaveForgot)
-                state.twoStep -> TwoStepBody(state, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
-                // @feature:account.sign-up
-                state.signUpCodeTo != null ->
-                    SignUpCodeBody(state, onSubmit = vm::signUpWithCode, onResend = vm::resendSignUpCode, onBack = vm::signUpBack)
-                else -> SignInBody(
-                    state,
-                    onSubmit = { server, email, password -> vm.signIn(server, email, password) },
-                    onSignUp = vm::signUp,
-                    onMode = { signUp, server -> if (signUp) vm.startSignUp(server) else vm.toSignIn() },
-                    onForgot = vm::forgot,
-                    passwordState = password,
-                )
+            SheetForm {
+                when {
+                    // @feature:account.sign-up-invite-only
+                    state.join?.expired == true -> JoinExpiredBody(
+                        onStart = {
+                            vm.dropJoin(signIn = false)
+                            ui.sheet = null
+                        },
+                        onLogin = { vm.dropJoin(signIn = true) },
+                    )
+                    // @feature:account.forgot-password
+                    state.reset != null -> ResetBody(
+                        state,
+                        remember(vm) { ResetActions(onKey = vm::resetWithKey, onSave = vm::resetSave, onStep = vm::resetStep, onRetry = vm::checkResetAgain) },
+                    )
+                    state.forgot?.sentTo != null -> ForgotSentBody(state, onAgain = vm::forgotAgain, onBack = vm::leaveForgot)
+                    state.forgot != null -> ForgotBody(state, onSend = vm::sendForgot, onBack = vm::leaveForgot)
+                    state.twoStep -> TwoStepBody(state, onSubmit = vm::signInCode, onBack = vm::cancelTwoStep)
+                    // @feature:account.sign-up
+                    state.signUpCodeTo != null ->
+                        SignUpCodeBody(state, onSubmit = vm::signUpWithCode, onResend = vm::resendSignUpCode, onBack = vm::signUpBack)
+                    else -> SignInBody(
+                        state,
+                        onSubmit = { server, email, password -> vm.signIn(server, email, password) },
+                        onSignUp = vm::signUp,
+                        onMode = { signUp, server -> if (signUp) vm.startSignUp(server) else vm.toSignIn() },
+                        onForgot = vm::forgot,
+                        passwordState = password,
+                    )
+                }
             }
         }
         // @feature:account.sign-up
         // Only "I saved it" closes it: a back press or a swipe would lose the one copy of the key.
         EnsydoSheet(visible = state.recoveryKey != null, onDismiss = {}, dismissible = false) {
-            state.recoveryKey?.let { RecoveryKeyBody(it, onDone = vm::recoveryKeyDone) }
+            state.recoveryKey?.let { SheetForm { RecoveryKeyBody(it, onDone = vm::recoveryKeyDone) } }
         }
     }
 }

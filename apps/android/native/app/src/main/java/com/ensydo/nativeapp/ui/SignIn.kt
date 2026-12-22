@@ -25,48 +25,77 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.ui.account.EncryptedNote
 import com.ensydo.nativeapp.ui.account.PrivacySheet
 
-/** What a sign-in's failure code means, in words (the code stays for anything unexpected). */
-internal fun signInMessage(code: String): String = when (code) {
-    "invalid_credentials", "wrong_password" -> "The email or password is wrong."
-    "wrong_code" -> "That code isn't right. Try again."
-    "expired" -> "This sign-in expired. Sign in again."
-    "too_many_attempts" -> "Too many tries. Sign in again."
-    "unreachable" -> "Can't reach the server. Check its address and your connection."
-    "locked" -> "This device was signed out. Sign in again."
-    else -> "Couldn't sign in ($code)."
+/** What a sign-in's failure code means, in words (the code stays for anything unexpected); [backup]: a backup code was typed. */
+@Composable
+internal fun signInMessage(code: String, backup: Boolean = false): String = when (code) {
+    "invalid_credentials", "wrong_password" -> stringResource(R.string.login_invalid)
+    "wrong_code" -> stringResource(if (backup) R.string.two_step_login_wrong_backup else R.string.two_step_login_wrong)
+    "expired" -> stringResource(R.string.two_step_login_expired)
+    "too_many_attempts" -> stringResource(R.string.login_too_many)
+    "unreachable" -> stringResource(R.string.login_unreachable)
+    "locked" -> stringResource(R.string.session_expired)
+    else -> "${stringResource(R.string.login_failed)} ($code)"
 }
 
 @Composable
-internal fun SignInError(code: String?, signUp: Boolean = false) {
+internal fun SignInError(code: String?, signUp: Boolean = false, backup: Boolean = false) {
     code ?: return
-    Txt(signUpMessage(code, signUp) ?: signInMessage(code), Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"), maxLines = 2)
+    Txt(
+        signUpMessage(code, signUp) ?: signInMessage(code, backup),
+        Type.xs,
+        LocalColors.current.destructive,
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"),
+        maxLines = 4,
+    )
 }
 
 /** The second step: the code from the authenticator app, or a backup code. */
 @Composable
 internal fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit, onBack: () -> Unit) {
     var code by remember { mutableStateOf("") }
-    SheetTitle("Two-step sign-in")
+    // Only the words change: the server takes either code.
+    var backup by rememberSaveable { mutableStateOf(false) }
+    // The last code's error is about that code: gone once the other kind is asked for.
+    var switched by remember(state.signInError) { mutableStateOf(false) }
+    val muted = LocalColors.current.mutedForeground
+    SheetTitle(stringResource(R.string.two_step_login_title))
     Txt(
-        "Enter the code from your authenticator app, or a backup code.",
+        stringResource(if (backup) R.string.two_step_login_backup_sub else R.string.two_step_login_sub),
         Type.body,
-        LocalColors.current.mutedForeground,
+        muted,
         Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         maxLines = 3,
     )
     // Not autofilled: the authenticator's code, not an SMS one (the web's autocomplete="off").
-    SheetField("Code", code, { code = it.trim() }, "signin-code", keyboard = KeyboardType.Ascii, ime = ImeAction.Done)
-    SignInError(state.signInError)
-    PrimaryButton(
-        if (state.signingIn) "Signing in…" else "Continue",
-        "signin-code-submit",
-        enabled = !state.signingIn && code.isNotBlank(),
-    ) { onSubmit(code) }
+    SheetField(
+        stringResource(if (backup) R.string.two_step_login_backup_label else R.string.two_step_login_label),
+        code,
+        { code = it.trim() },
+        "signin-code",
+        keyboard = KeyboardType.Ascii,
+        ime = ImeAction.Done,
+    )
+    if (!switched) SignInError(state.signInError, backup = backup)
+    PrimaryButton(stringResource(R.string.action_login), "signin-code-submit", enabled = !state.signingIn && code.isNotBlank()) { onSubmit(code) }
     Txt(
-        "Back",
+        stringResource(if (backup) R.string.two_step_login_use_app else R.string.two_step_login_use_backup),
         Type.row,
-        LocalColors.current.mutedForeground,
-        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = onBack).testTag("signin-code-back"),
+        muted,
+        Modifier
+            .align(Alignment.CenterHorizontally)
+            .tap(enabled = !state.signingIn) {
+                backup = !backup
+                code = ""
+                switched = true
+            }
+            .padding(8.dp)
+            .testTag("signin-code-other"),
+    )
+    Txt(
+        stringResource(R.string.action_back),
+        Type.row,
+        muted,
+        Modifier.align(Alignment.CenterHorizontally).tap(onClick = onBack).padding(8.dp).testTag("signin-code-back"),
     )
     Spacer(Modifier.height(8.dp))
 }
@@ -99,12 +128,12 @@ internal fun ColumnScope.SignInBody(
     if (up && join != null) {
         JoinHeader(join)
     } else {
-        SheetTitle(if (up) stringResource(R.string.login_title_signup) else "Sign in")
-        SheetField("Server", server, { server = it.trim() }, "signin-server", keyboard = KeyboardType.Uri)
+        SheetTitle(if (up) stringResource(R.string.login_title_signup) else stringResource(R.string.login_title))
+        SheetField(stringResource(R.string.login_server), server, { server = it.trim() }, "signin-server", keyboard = KeyboardType.Uri)
     }
-    SheetField("Email", email, { email = it.trim() }, "signin-email", EmailKind, KeyboardType.Email)
+    SheetField(stringResource(R.string.login_email), email, { email = it.trim() }, "signin-email", EmailKind, KeyboardType.Email)
     SheetField(
-        "Password",
+        stringResource(R.string.login_password),
         password,
         { password = it },
         "signin-password",
@@ -155,7 +184,7 @@ internal fun ColumnScope.SignInBody(
         // @feature:account.privacy-note
         EncryptedNote(onPrivacy = { privacy = true })
     } else {
-        PrimaryButton(if (state.signingIn) "Signing in…" else "Sign in", "signin-submit", enabled = ready) {
+        PrimaryButton(stringResource(R.string.login_title), "signin-submit", enabled = ready) {
             onSubmit(server, email, password)
         }
     }
