@@ -4,6 +4,7 @@
   import TaskCheckbox from './TaskCheckbox.svelte';
   import { NOTE_MARK, TASK_CHECKBOX } from '#lib/checkbox.js';
   import { cn } from '#lib/utils.js';
+  import { hidesElsewhere } from '#lib/add-rows.js';
   import NoteMark from './NoteMark.svelte';
   import Sprout from '@lucide/svelte/icons/sprout';
   import { tip } from '#lib/tip.js';
@@ -80,6 +81,7 @@
     data-add-row
     data-kinds
     data-fallback={fallback || undefined}
+    {@attach fallback && hidesElsewhere}
     data-dragging={drag.dragging || undefined}
     data-adding={adding || undefined}
     data-testid={testid}
@@ -123,6 +125,7 @@
     aria-label={label}
     data-add-row
     data-fallback={fallback || undefined}
+    {@attach fallback && hidesElsewhere}
     data-dragging={drag.dragging || undefined}
     data-adding={adding || undefined}
     data-testid={testid}

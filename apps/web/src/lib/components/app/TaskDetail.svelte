@@ -191,13 +191,16 @@
         lines.band ?? foot.getBoundingClientRect().top,
         ...(lines.line === null ? [] : [lines.line]),
       ]);
-      barEnd?.();
       const props = lines.line !== null;
       const line = props ? lines.line! + FOOT_FADE.propsInto : lines.band;
-      if (line === null) return;
+      if (line === null) return barEnd?.();
       // (Its own bottom without what it was moved by: from the reach it had)
       const was = parseFloat(el.style.getPropertyValue('--foot-reach')) || 0;
       const own = el.getBoundingClientRect().bottom - was;
+      const footStatic = getComputedStyle(foot).position === 'static';
+      // (All read by now, then written: it runs as the card is built, and each read after a write
+      // restyled what scrolls again, in the tap that opens it, aKZOf0oA.)
+      barEnd?.();
       const reach = Math.max(0, line - own);
       el.style.setProperty('--foot-reach', `${reach}px`);
       el.style.marginBottom = `-${reach}px`;
@@ -211,7 +214,7 @@
         props ? 'transparent' : `rgb(0 0 0 / ${FOOT_FADE.floor}%)`,
       );
       // (Over what scrolls, so what reaches under it is under it, to see and to tap.)
-      if (getComputedStyle(foot).position === 'static') {
+      if (footStatic) {
         (foot as HTMLElement).style.position = 'relative';
         (foot as HTMLElement).style.zIndex = '1';
       }
