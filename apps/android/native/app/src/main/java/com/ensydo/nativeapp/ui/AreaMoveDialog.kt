@@ -38,13 +38,13 @@ data class AreaMove(
 
 /**
  * Arrange's drop of list [id] into [area] at [to], with what it asks first as Browse's model
- * [browse] says (the list's `asks` and `leaves`); null when the list or the area isn't there.
+ * [browse] says (the list's `asks`, the core's); null when the list or the area isn't there.
  */
 fun arrangeMove(browse: BrowseModel, id: String, area: String?, to: Int): AreaMove? {
     val from = browse.areas.firstOrNull { g -> g.lists.any { it.id == id } } ?: return null
     val place = from.lists.first { it.id == id }
     val into = browse.areas.firstOrNull { it.id == area && (area != null || !it.shared) } ?: return null
-    return AreaMove(id, area, to, if (into === from) null else place.askInto(into, browse.areas), place.name, into.name.orEmpty())
+    return AreaMove(id, area, to, if (into === from) null else place.asks[into.id], place.name, into.name.orEmpty())
 }
 
 /**
