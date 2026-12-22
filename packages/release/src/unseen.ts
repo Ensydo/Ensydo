@@ -59,7 +59,7 @@ const MARKETING = /^apps\/web\/(e2e-marketing\/|playwright\.(marketing|play)\.co
  * the import scan keeps them seen).
  */
 const LABS = [
-  /^apps\/web\/src\/routes\/dev\/(?!(diagram|layout|motion|motion-conform|row-wrap)\/)/,
+  /^apps\/web\/src\/routes\/dev\/(?!(diagram|motion|motion-conform|row-wrap)\/)/,
   /^apps\/web\/src\/lib\/dev-labs\.ts$/,
 ];
 

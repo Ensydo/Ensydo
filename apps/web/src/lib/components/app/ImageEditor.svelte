@@ -40,7 +40,7 @@
 
   /**
    * The picture editor (lib/image-editor.svelte.ts opens it; task NuaCwapz,
-   * "Crop · Draw" of /dev/image-edit): full screen and dark like the viewer, over it.
+   * "Crop · Draw"): full screen and dark like the viewer, over it.
    * Two tabs: Crop (aspect, rotate) shows the whole picture with the crop on it; Draw (pen, arrow,
    * box, blur; colour and width) shows what's cropped, one finger draws, two pinch and pan (the
    * wheel zooms). Undo and redo at the top, ⌘Z too. The edits stay a list (lib/image-edit.ts)
