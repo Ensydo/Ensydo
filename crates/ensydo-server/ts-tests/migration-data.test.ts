@@ -171,6 +171,36 @@ const CHECKS: Record<number, (before: Snapshot, after: Snapshot) => void> = {
     );
     expect(got).toEqual(want);
   },
+  // Every space's records without content, counted beside the ones with it.
+  66: (before, after) => {
+    const want = new Map(
+      before
+        .get('space_usage')!
+        .map((u) => [
+          u.space_id as string,
+          { records: Number(u.records), bytes: Number(u.bytes), markers: 0 },
+        ]),
+    );
+    let markers = 0;
+    for (const r of before.get('records')!) {
+      if (r.ciphertext !== null) continue;
+      const space = r.space_id as string;
+      const n = want.get(space) ?? { records: 0, bytes: 0, markers: 0 };
+      n.markers += 1;
+      markers += 1;
+      want.set(space, n);
+    }
+    expect(markers).toBeGreaterThan(0);
+    const got = new Map(
+      after
+        .get('space_usage')!
+        .map((u) => [
+          u.space_id as string,
+          { records: Number(u.records), bytes: Number(u.bytes), markers: Number(u.markers) },
+        ]),
+    );
+    expect(got).toEqual(want);
+  },
   // Addresses known before count as verified.
   14: (_, after) => {
     for (const user of after.get('users')!)
