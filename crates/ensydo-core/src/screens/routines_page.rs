@@ -1240,7 +1240,6 @@ pub fn page(
             kinds: &sw.kinds,
             hidden: &sw.hidden,
             solo: &look.solo,
-            kinds_hidden: &look.kinds_hidden,
             place_solo: sw.place_solo,
             cat_solo: sw.cat_solo,
             kind_solo: sw.kind_solo,

@@ -4,6 +4,7 @@
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, reason = "tests")]
 
+use ensydo_core::screens::routine_layers::LayerAct;
 use ensydo_core::screens::routines::Progress;
 use ensydo_core::screens::routines_page::{
     GroupBy, GroupKind, Label, OftenSays, RECENT_DAYS, RoutineCard, RoutinesLook, RoutinesView,
@@ -806,19 +807,23 @@ fn the_switches_say_what_a_tap_changes_and_habits_hidden_comes_from_the_settings
     assert!(l.titled && l.hidden == 0 && !l.today_only);
     // A tap on Home hides it in habitsHidden; nothing of this device's changes.
     let home = l.lists.iter().find(|r| r.key == "list:home").unwrap();
-    assert_eq!(home.toggle.hidden.hide, ["list:home"]);
-    assert!(home.toggle.solo.is_none() && home.toggle.kinds_hidden.is_none());
+    assert_eq!(home.hide.hidden.hide, ["list:home"]);
+    assert!(home.hide.solo.is_none() && home.hide.kinds_hidden.is_none());
+    // Its show says so too, for a tap the model doesn't show yet.
+    assert_eq!(home.show.hidden.show, ["list:home"]);
     // Show only this: Only me hides.
     assert_eq!(home.only.as_ref().unwrap().hidden.hide, ["mine"]);
     // A kind: this device's.
     let avoid = &l.kinds[1];
+    let kinds = |a: &LayerAct, now: &[&str]| {
+        let now: Vec<String> = now.iter().map(|k| (*k).to_owned()).collect();
+        a.kinds_hidden.as_ref().unwrap().apply(&now)
+    };
+    assert_eq!(kinds(&avoid.hide, &[]), ["avoid"]);
+    assert_eq!(kinds(&avoid.show, &["avoid"]), Vec::<String>::new());
     assert_eq!(
-        avoid.toggle.kinds_hidden.as_deref(),
-        Some(&["avoid".to_owned()][..])
-    );
-    assert_eq!(
-        avoid.only.as_ref().unwrap().kinds_hidden.as_deref(),
-        Some(&["build".to_owned(), "chore".to_owned()][..])
+        kinds(avoid.only.as_ref().unwrap(), &["avoid"]),
+        ["build", "chore"]
     );
 
     // Home hidden in the settings record: its routines go, the row's off, Show all brings it.
@@ -829,8 +834,9 @@ fn the_switches_say_what_a_tap_changes_and_habits_hidden_comes_from_the_settings
     assert_eq!(l.hidden, 1);
     assert!(!l.lists.iter().find(|r| r.key == "list:home").unwrap().shown);
     assert_eq!(l.show_all.hidden.show, ["list:home"]);
-    assert_eq!(l.show_all.solo.as_deref(), Some(&[][..]));
-    assert_eq!(l.show_all.kinds_hidden.as_deref(), Some(&[][..]));
+    let mine = vec!["mine".to_owned(), "kind:build".to_owned()];
+    assert!(l.show_all.solo.as_ref().unwrap().apply(&mine).is_empty());
+    assert!(kinds(&l.show_all, &["avoid"]).is_empty());
     assert_eq!(p.places.iter().filter(|s| !s.shown).count(), 1);
 
     // Soloing Only me: only it shows, and a tap on Home solos it too, writing nothing.
@@ -847,13 +853,18 @@ fn the_switches_say_what_a_tap_changes_and_habits_hidden_comes_from_the_settings
         .find(|r| r.key == "list:home")
         .unwrap();
     assert!(!home.shown && !home.soloed);
-    assert!(home.toggle.hidden.show.is_empty() && home.toggle.hidden.hide.is_empty());
+    assert!(home.show.hidden.show.is_empty() && home.show.hidden.hide.is_empty());
+    let solo = vec!["mine".to_owned()];
     assert_eq!(
-        home.toggle.solo.as_deref(),
-        Some(&["mine".to_owned(), "list:home".to_owned()][..])
+        home.show.solo.as_ref().unwrap().apply(&solo),
+        ["mine", "list:home"]
     );
-    // Hide all: the places' solos go, every place off.
-    assert_eq!(p.layers.hide_all.solo.as_deref(), Some(&[][..]));
+    // Hide all: the places' solos go (a category's stays), every place off.
+    let solo = vec!["mine".to_owned(), "cat:health".to_owned()];
+    assert_eq!(
+        p.layers.hide_all.solo.as_ref().unwrap().apply(&solo),
+        ["cat:health"]
+    );
     assert_eq!(p.layers.hide_all.hidden.hide, ["mine", "list:home"]);
 
     // Avoid switched off on this device: Floss goes.
@@ -865,6 +876,46 @@ fn the_switches_say_what_a_tap_changes_and_habits_hidden_comes_from_the_settings
     assert_eq!(names(&p).len(), 2);
     assert!(!p.layers.kinds[1].shown);
     assert_eq!(p.layers.hidden, 1);
+}
+
+/// Two quick taps on the same model add up: each says what it changes, applied to the look as it
+/// is at the tap (the shell's), not the whole list the model had.
+// @feature:habits.sidebar
+#[test]
+fn two_taps_on_one_model_add_up() {
+    let (v, cx) = three();
+    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None, None, &[]);
+    let l = &p.layers;
+    let row = |k: &str| {
+        l.lists
+            .iter()
+            .chain(&l.categories)
+            .chain(&l.kinds)
+            .find(|r| r.key == k)
+            .unwrap()
+    };
+    // Solo Only me, then Home: both soloed.
+    let mut solo: Vec<String> = Vec::new();
+    for a in [&row("mine").solo, &row("list:home").solo] {
+        solo = a.solo.as_ref().unwrap().apply(&solo);
+    }
+    assert_eq!(solo, ["mine", "list:home"]);
+    // Avoid off, then Build off: both off.
+    let mut kinds: Vec<String> = Vec::new();
+    for a in [&row("kind:avoid").hide, &row("kind:build").hide] {
+        kinds = a.kinds_hidden.as_ref().unwrap().apply(&kinds);
+    }
+    assert_eq!(kinds, ["avoid", "build"]);
+    // Avoid off and on again: the row's show undoes its hide.
+    for a in [&row("kind:avoid").hide, &row("kind:avoid").show] {
+        kinds = a.kinds_hidden.as_ref().unwrap().apply(&kinds);
+    }
+    assert_eq!(kinds, ["build"]);
+    // Home off, then on again before the model says so: its hide, then its show, both from
+    // the one model.
+    let home = row("list:home");
+    assert_eq!(home.hide.hidden.hide, ["list:home"]);
+    assert_eq!(home.show.hidden.show, ["list:home"]);
 }
 
 /// The native app's sample of the Layers sheet: `routine-layers.json` (Home hidden in the settings

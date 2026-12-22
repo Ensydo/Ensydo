@@ -7,12 +7,19 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.core.ScreenSource
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /** The Routines page's Layers sheet, from the core's sample (src/test/resources/routine-layers.json). */
 class RoutineLayersTest : NotesComposeTest() {
@@ -36,9 +43,10 @@ class RoutineLayersTest : NotesComposeTest() {
         assertEquals(listOf("list:home"), home.toggle.show)
         assertTrue(home.toggle.writes)
         assertNull(home.toggle.kindsHidden)
+        assertEquals(listOf("list:home"), home.hide.hide)
         // A kind's is this device's alone: nothing to write.
         assertFalse(m.kinds[1].toggle.writes)
-        assertEquals(emptyList<String>(), m.kinds[1].toggle.kindsHidden)
+        assertEquals(emptyList<String>(), m.kinds[1].toggle.kindsHidden!!.apply(listOf("avoid")))
         assertEquals(listOf("list:home"), m.showAll.show)
     }
 
@@ -73,6 +81,62 @@ class RoutineLayersTest : NotesComposeTest() {
         assertEquals(sampleLayers.showAll, acts.last())
         rule.onNodeWithTag("routine-layers-hide-all").performClick()
         assertEquals(sampleLayers.hideAll, acts.last())
+    }
+}
+
+/** The page's view model over a core that never answers a tap: its taps all land on the one model. */
+@RunWith(RobolectricTestRunner::class)
+class RoutineLayersTapsTest {
+    private class Core : ScreenSource {
+        val sent = mutableListOf<JSONObject>()
+        val page = JSONObject().put("screen", "routines").put("groups", JSONArray()).put("layers", JSONObject(RoutineLayersTest::class.java.getResource("/routine-layers.json")!!.readText())).toString()
+
+        override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+            onChange()
+            return AutoCloseable {}
+        }
+
+        override fun read(key: String) = page
+
+        override fun send(event: () -> JSONObject) {
+            sent += event()
+        }
+    }
+
+    private fun RoutinesViewModel.row(key: String, shown: Boolean? = null): RoutineLayerRow {
+        val l = runBlocking { withTimeout(5_000) { layers.first { l -> l != null && (shown == null || l.row(key).shown == shown) }!! } }
+        return l.row(key)
+    }
+
+    private fun RoutineLayersModel.row(key: String) = (kinds + categories + lists).first { it.key == key }
+
+    // @feature:habits.sidebar
+    @Test
+    fun quickTapsBeforeTheModelComesAddUp() {
+        val core = Core()
+        val vm = RoutinesViewModel(core)
+        // Solo Only me, then Home: both soloed.
+        vm.solo(vm.row("mine"))
+        vm.solo(vm.row("list:home"))
+        assertEquals(listOf("mine", "list:home"), vm.look.value!!.solo)
+        // Avoid (off) on, Build off, Avoid off again, each tap on the row as first drawn: as tapped.
+        val avoid = vm.row("kind:avoid")
+        assertFalse(avoid.shown)
+        vm.toggle(avoid)
+        vm.toggle(vm.row("kind:build"))
+        assertEquals(listOf("build"), vm.look.value!!.kindsHidden)
+        vm.toggle(avoid)
+        assertEquals(listOf("build", "avoid"), vm.look.value!!.kindsHidden)
+        // The sheet draws the last taps.
+        assertFalse(vm.row("kind:avoid", shown = false).shown)
+        assertFalse(vm.row("kind:build", shown = false).shown)
+        // Home (hidden) shown, then hidden again from the same drawn row: the second tap isn't lost.
+        val home = vm.row("list:home")
+        vm.toggle(home)
+        vm.toggle(home)
+        val changes = core.sent.map { it.getJSONObject("changes") }
+        assertEquals(listOf("list:home"), changes[0].getJSONArray("show").let { a -> List(a.length()) { a.getString(it) } })
+        assertEquals(listOf("list:home"), changes[1].getJSONArray("hide").let { a -> List(a.length()) { a.getString(it) } })
     }
 }
 
