@@ -41,7 +41,9 @@ class DraftPicksTest {
             // A `~garden` in the title sends it there (the core's `goes`).
             val text = i.optJSONObject("title")?.getJSONObject("input")?.optString("text").orEmpty()
             return JSONObject().put("picks", fields).put("card", JSONObject().put("row", row))
-                .put("goes", if ("~garden" in text) "garden" else JSONObject.NULL).toString()
+                .put("goes", if ("~garden" in text) "garden" else JSONObject.NULL)
+                // `~journal` is a notebook here: the core says it's a note.
+                .put("note", "~journal" in text).toString()
         }
     }
 
@@ -102,4 +104,19 @@ class DraftPicksTest {
         job.cancel()
     }
 
+    /** Sent into a notebook, the card is a note's, and stays one when the mark goes (the web's `kind`). */
+    // @feature:tasks.quick-add-parsing
+    @Test
+    fun aNotebookMakesItANoteForGood() {
+        val core = Core()
+        val job = Job()
+        val picks = DraftPicks(core, "inbox", AddFrom { JSONObject().put("from", "other") }, CoroutineScope(job), now = { 1L })
+        picks.retitle("Ideas ~journal", emptyList())
+        until { picks.note }
+        picks.retitle("Ideas", emptyList())
+        until { core.inputs.size == 3 }
+        until { picks.card != null && core.inputs.last().getJSONObject("title").getJSONObject("input").getBoolean("note") }
+        assertEquals(true, picks.note)
+        job.cancel()
+    }
 }
