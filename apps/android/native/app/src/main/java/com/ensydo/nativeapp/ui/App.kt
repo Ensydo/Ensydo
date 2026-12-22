@@ -77,6 +77,7 @@ import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineEditorSheet
 import com.ensydo.nativeapp.screens.share.ListShareHost
+import com.ensydo.nativeapp.screens.share.PeopleDone
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -853,14 +854,17 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val areaOpen = areaMenus.open?.let { id -> state.browse?.areas?.firstOrNull { it.id == id } }
         LaunchedEffect(areaMenus.open != null && areaOpen == null) { if (areaOpen == null) areaMenus.open = null }
         EnsydoSheet(visible = areaOpen != null, onDismiss = { areaMenus.open = null }) {
-            if (areaOpen != null) AreaMenu(areaOpen) { areaMenus.pick(areaOpen, it) }
+            if (areaOpen != null) AreaMenu(areaOpen, canShare = state.session != null) { areaMenus.pick(areaOpen, it) }
         }
         // @feature:areas.archive-delete
         areaMenus.ask?.let { ask -> AreaListsDialog(ask, { areaMenus.answer(it) }, { areaMenus.answer(null) }) }
 
         // Share… (the list's ⋮): inviting people to it.
         val sharing = ui.listShown.takeIf { ui.sheet == SheetKind.ShareList }
-        ListShareHost(sharing?.id, sharing?.name.orEmpty(), vm.screens, state.session?.server) { ui.sheet = null }
+        ListShareHost(sharing?.id, sharing?.name.orEmpty(), vm.screens, state.session?.server, onPeople = { if (it == PeopleDone.Left) vm.leftList() else vm.sync() }) { ui.sheet = null }
+        // An area's Share… (its ⋯ in Browse): its lists go along.
+        val areaShared = areaMenus.sharing
+        ListShareHost(areaShared?.id, areaShared?.name.orEmpty(), vm.screens, state.session?.server, area = true, onPeople = { if (it == PeopleDone.Left) vm.leftList() else vm.sync() }) { areaMenus.sharing = null }
 
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
