@@ -94,8 +94,8 @@ pub fn agent_pairing(engine: &SyncEngineJs, agent_id: String, owner: &JsValue) -
     })
 }
 
-/// `addAgentKey(engine, api, agentId, owner, name)`: `{ id, agentKey }`. `api` is the TS
-/// `AgentKeysApi`.
+/// `addAgentKey(engine, api, agentId, owner, name)`: `{ id, agentKey }`, the kernel's
+/// [`agents::add_agent_key`]. `api` is the TS `AgentKeysApi`.
 #[wasm_bindgen(js_name = "agents__addAgentKey")]
 pub fn add_agent_key(
     engine: &SyncEngineJs,
@@ -107,20 +107,17 @@ pub fn add_agent_key(
     let owner = owner_in(owner);
     with_engine(engine, api, |e, api| async move {
         let (id, email) = owner.map_err(|err| api.keep(err))?;
-        let key =
-            agents::new_key_for_agent(&mut HostRandom, &e, &agent_id, &id, email.as_deref(), &name)
-                .await?;
-        let sent = (|| {
-            object(&[
-                ("id", key.id.clone().into()),
-                ("auth", key.auth.clone().into()),
-                ("sealed", to_js(&key.sealed)?),
-                ("name", to_js(&key.name)?),
-            ])
-        })()
-        .map_err(|err| api.keep(err))?;
-        api.ask("create", &[&agent_id.into(), &sent]).await?;
-        object(&[("id", key.id.into()), ("agentKey", key.agent_key.into())])
+        let (key_id, agent_key) = agents::add_agent_key(
+            &mut HostRandom,
+            &e,
+            api.as_ref(),
+            &agent_id,
+            &id,
+            email.as_deref(),
+            &name,
+        )
+        .await?;
+        object(&[("id", key_id.into()), ("agentKey", agent_key.as_str().into())])
             .map_err(|err| api.keep(err))
     })
 }

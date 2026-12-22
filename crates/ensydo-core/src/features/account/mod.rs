@@ -1087,7 +1087,7 @@ pub(crate) fn key_failure(err: &KeyError) -> Failure {
 /// `loginParams(email)`: what the account's login keys are derived with. A server without the
 /// route (404) has [`PARAMS_BEFORE`]; parameters weaker than `LOGIN_KDF` are refused
 /// (`weak_params`), so a server can't make the client hash the password cheaper.
-async fn login_params(api: &Api, email: &str) -> Result<LoginParams, Failure> {
+pub(crate) async fn login_params(api: &Api, email: &str) -> Result<LoginParams, Failure> {
     let body = json!({ "email": email });
     let (status, json) = api
         .fetch(Method::Post, "/auth/password/params", Some(&body))

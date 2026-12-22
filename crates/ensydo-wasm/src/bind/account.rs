@@ -239,6 +239,37 @@ impl ensydo_kernel::share_requests::ShareRequestApi for JsApi {
     }
 }
 
+/// `{ id, auth, sealed, name }`, as the TS key APIs take a new key.
+fn key_request(api: &JsApi, key: &ensydo_kernel::api_keys::KeyRequest<'_>) -> KResult<JsValue> {
+    (|| {
+        object(&[
+            ("id", key.id.into()),
+            ("auth", key.auth.into()),
+            ("sealed", to_js(key.sealed)?),
+            ("name", to_js(key.name)?),
+        ])
+    })()
+    .map_err(|e| api.failed(e))
+}
+
+impl ensydo_kernel::api_keys::ApiKeysApi for JsApi {
+    async fn create(&self, key: ensydo_kernel::api_keys::KeyRequest<'_>) -> KResult<()> {
+        let key = key_request(self, &key)?;
+        self.ask("create", &[&key]).await.map(drop)
+    }
+}
+
+impl ensydo_kernel::agents::AgentKeysApi for JsApi {
+    async fn create(
+        &self,
+        agent_id: &str,
+        key: ensydo_kernel::api_keys::KeyRequest<'_>,
+    ) -> KResult<()> {
+        let key = key_request(self, &key)?;
+        self.ask("create", &[&agent_id.into(), &key]).await.map(drop)
+    }
+}
+
 impl ensydo_kernel::agents::AgentsApi for JsApi {
     async fn create(&self, public_key: &str, kem_public_key: &str) -> KResult<String> {
         let keys = object(&[
