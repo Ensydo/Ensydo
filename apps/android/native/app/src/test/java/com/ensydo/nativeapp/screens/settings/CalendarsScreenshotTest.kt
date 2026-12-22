@@ -77,6 +77,12 @@ class CalendarsScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = page("calendars-dark")
 
+    // @feature:calendars.manage
+    /** German at a large text size: the planning hours go under the days' names, none cut. */
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun germanLarge() = page("calendars-de-large")
+
     // @feature:calendars.add-ics
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
