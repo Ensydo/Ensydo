@@ -1554,6 +1554,7 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap();
     assert!(!e.creating);
@@ -1597,6 +1598,7 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap();
     assert!(s.limit && s.panel.shapes.is_empty() && s.panel.at_most);
@@ -1607,6 +1609,7 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap();
     assert!(new.creating && new.once);
@@ -1624,9 +1627,124 @@ fn the_editor_opens_a_routine_as_it_is_and_a_new_one_every_day_once() {
             id: Some("nope".into()),
             now: NOW,
             list: None,
-            category: None
+            category: None,
+            given: None
         }),
         None
+    );
+}
+
+/// What the native app asks for a new routine that starts with `given`, as it writes it.
+fn given(w: &World, given: &Value) -> Editor {
+    let input = json!({ "op": "start", "id": null, "now": NOW, "given": given });
+    w.editor(serde_json::from_value(input).unwrap()).unwrap()
+}
+
+// @feature:habits.create
+#[test]
+fn a_new_routine_starts_with_what_its_given_and_nothing_is_written() {
+    let w = World::new(&[]);
+    let e = given(
+        &w,
+        &json!({
+            "name": "Water the plants", "icon": "sprout", "color": "green",
+            "often": { "type": "times", "per": "week", "count": 2 },
+        }),
+    );
+    assert!(e.creating && e.once && e.custom);
+    assert_eq!(e.draft.id, None);
+    assert_eq!(e.draft.name, "Water the plants");
+    assert_eq!(e.draft.icon.as_deref(), Some("lucide:sprout"));
+    assert_eq!(e.draft.color.as_deref(), Some("green"));
+    assert_eq!(
+        e.draft.often,
+        DraftOften::Times {
+            per: Per::Week,
+            count: 2,
+            days: None
+        }
+    );
+    assert!(w.records.is_empty());
+    // Only a name (a task's title: its links as their text, on one line); the rest as any new one's.
+    // An icon or a colour this version doesn't know is left out.
+    let plain = new_in(&w, None, None).draft;
+    let e = given(
+        &w,
+        &json!({ "name": " Read [the book](https://example.com)\nagain ", "icon": "Not one", "color": "nope" }),
+    );
+    assert_eq!(
+        e.draft,
+        Draft {
+            name: "Read the book again".into(),
+            ..plain
+        }
+    );
+}
+
+// @feature:habits.create @feature:tasks.repeat
+#[test]
+fn a_tasks_repeat_becomes_how_often_as_far_as_a_routine_can_say_it() {
+    let w = World::new(&[]);
+    let often = |freq: &str, interval: i64, days: &[i64], own: &[i64], from_done: bool| {
+        given(
+            &w,
+            &json!({ "name": "x", "repeat": {
+                "freq": freq, "interval": interval, "days": days, "ownDays": own, "fromDone": from_done,
+            } }),
+        )
+        .draft
+        .often
+    };
+    let on = |days: Option<Vec<i64>>| DraftOften::Times {
+        per: Per::Day,
+        count: 1,
+        days,
+    };
+    let every =
+        |n: i64, unit: Per, from: routine_editor::Anchor| DraftOften::Every { n, unit, from };
+    let (schedule, done) = (
+        routine_editor::Anchor::Schedule,
+        routine_editor::Anchor::Done,
+    );
+    assert_eq!(often("daily", 1, &[], &[], false), on(None));
+    assert_eq!(
+        often("daily", 3, &[], &[], false),
+        every(3, Per::Day, schedule)
+    );
+    assert_eq!(often("daily", 3, &[], &[], true), every(3, Per::Day, done));
+    // Every week on its days, in the week's order; all seven are every day.
+    assert_eq!(
+        often("weekly", 1, &[5, 0, 1], &[5, 0, 1], false),
+        on(Some(vec![0, 1, 5]))
+    );
+    assert_eq!(often("weekly", 1, &[4], &[], false), on(Some(vec![4])));
+    let all = [1, 2, 3, 4, 5, 6, 0];
+    assert_eq!(often("weekly", 1, &all, &all, false), on(None));
+    // After it's done: on its own days, else a week later.
+    assert_eq!(
+        often("weekly", 1, &[1, 3], &[1, 3], true),
+        on(Some(vec![1, 3]))
+    );
+    assert_eq!(
+        often("weekly", 1, &[4], &[], true),
+        every(1, Per::Week, done)
+    );
+    // A routine has no days in every second week, no day of the month and no years.
+    assert_eq!(
+        often("weekly", 2, &[1, 3], &[1, 3], false),
+        every(2, Per::Week, schedule)
+    );
+    assert_eq!(
+        often("monthly", 1, &[], &[], false),
+        every(1, Per::Month, schedule)
+    );
+    assert_eq!(
+        often("yearly", 1, &[], &[], true),
+        every(12, Per::Month, done)
+    );
+    assert_eq!(
+        often("yearly", 999, &[], &[], false),
+        every(999, Per::Month, schedule)
     );
 }
 
@@ -1640,6 +1758,7 @@ fn the_editors_changes_follow_the_webs_rules() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap()
         .draft;
@@ -1729,6 +1848,7 @@ fn every_goes_up_to_999_and_no_days_is_every_day() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap();
     assert_eq!((new.panel.min_every, new.panel.max_every), (1, 999));
@@ -1770,6 +1890,7 @@ fn the_icon_colour_and_reminders_are_picked_as_on_the_web() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap()
         .draft;
@@ -1915,6 +2036,7 @@ fn the_icon_colour_and_reminders_are_picked_as_on_the_web() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap()
         .draft;
@@ -1933,6 +2055,7 @@ fn save_keeps_a_chores_who_and_only_the_users_categories() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap()
         .draft;
@@ -1976,6 +2099,7 @@ fn a_new_routine_is_saved_last_starting_today() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap()
         .draft;
@@ -2025,6 +2149,7 @@ fn an_edit_saves_the_routines_changes() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap();
     let mut d = w
@@ -2060,6 +2185,7 @@ fn an_edit_saves_the_routines_changes() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap();
     assert_eq!(
@@ -2082,6 +2208,7 @@ fn a_draft_without_a_name_or_of_a_routine_that_isnt_there_writes_nothing() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap()
         .draft;
@@ -2186,6 +2313,7 @@ fn new_in(w: &World, list: Option<&str>, category: Option<&str>) -> Editor {
         now: NOW,
         list: list.map(Into::into),
         category: category.map(Into::into),
+        given: None,
     })
     .unwrap()
 }
@@ -2433,6 +2561,7 @@ fn editing_shows_no_list_or_mode_and_keeps_the_routines_list() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap();
     assert!(!e.creating && !e.show_list && !e.in_list && !e.show_mode);
@@ -2471,6 +2600,7 @@ fn an_edits_who_follows_the_routines_list_as_it_is_now() {
         now: NOW,
         list: None,
         category: None,
+        given: None,
     };
     let d = opened.editor(start).unwrap().draft;
     assert_eq!(d.list.as_deref(), Some("l1"));
@@ -2501,6 +2631,7 @@ fn the_native_apps_editor_sample_is_the_cores() {
         now: NOW,
         list: None,
         category: None,
+        given: None,
     };
     let opened = w.editor(start.clone()).unwrap();
     let kind = EditorInput::Change {
@@ -2521,6 +2652,7 @@ fn the_native_apps_editor_sample_is_the_cores() {
             now: NOW,
             list: None,
             category: None,
+            given: None,
         })
         .unwrap();
     let save = Event::Routine(RoutineEvent::Save {
@@ -2558,6 +2690,7 @@ fn the_native_apps_editor_sample_is_the_cores() {
         now: NOW,
         list: Some("l1".into()),
         category: None,
+        given: None,
     };
     let placed = h.editor(place_start.clone()).unwrap();
     let place_changes = [

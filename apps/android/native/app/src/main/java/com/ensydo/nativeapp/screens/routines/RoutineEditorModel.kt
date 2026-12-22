@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.ui.ColorPanel
+import com.ensydo.nativeapp.ui.dates.RepeatFacts
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -32,13 +34,46 @@ import org.json.JSONObject
 sealed interface RoutineEditing {
     /**
      * A new routine (the + on the Routines page, the hold menu's Routine): going into [list]
-     * (none: the user's own) and [category] when a place's + opened it.
+     * (none: the user's own) and [category] when a place's + opened it, filled in with what's
+     * [given]. Nothing is made until it's saved.
      */
-    data class New(val list: String? = null, val category: String? = null) : RoutineEditing
+    data class New(val list: String? = null, val category: String? = null, val given: RoutineGiven? = null) : RoutineEditing
 
     /** Routine [id] (its ⋯ menu's Edit routine). */
     data class Edit(val id: String) : RoutineEditing
 }
+
+/**
+ * What a new routine's editor starts with (the core's `routine_editor::Given`): its [name] (or a
+ * task's title), a Lucide [icon] by its name, a palette [color] and how [often], or a task's
+ * [repeat], which the core turns into how often. What's null is a new routine's own.
+ */
+@Immutable
+data class RoutineGiven(
+    val name: String,
+    val icon: String? = null,
+    val color: String? = null,
+    val often: GivenTimes? = null,
+    val repeat: RepeatFacts? = null,
+) {
+    /** Build it off the main thread. */
+    fun json(): JSONObject = JSONObject().put("name", name).apply {
+        icon?.let { put("icon", it) }
+        color?.let { put("color", it) }
+        often?.let { put("often", JSONObject().put("type", "times").put("per", it.per).put("count", it.count)) }
+        repeat?.let {
+            put(
+                "repeat",
+                JSONObject().put("freq", it.freq).put("interval", it.interval)
+                    .put("days", JSONArray(it.days)).put("ownDays", JSONArray(it.ownDays)).put("fromDone", it.fromDone),
+            )
+        }
+    }
+}
+
+/** [count] times a [per] (`day`, `week` or `month`). */
+@Immutable
+data class GivenTimes(val count: Int, val per: String)
 
 /** A preset of How often, or Custom… ([says] null). */
 @Immutable
@@ -341,6 +376,7 @@ class RoutineEditorViewModel(private val screens: ScreenSource, editing: Routine
                 // (Left out when there's none, as the core writes it.)
                 new?.list?.let { put("list", it) }
                 new?.category?.let { put("category", it) }
+                new?.given?.let { put("given", it.json()) }
             }
         }
     }

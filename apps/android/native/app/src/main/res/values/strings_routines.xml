@@ -224,4 +224,11 @@
     <string name="habit_delete_category">Delete category</string>
     <string name="toast_habit_category_deleted">Category deleted; its routines stay</string>
     <string name="crash_happened">Something went wrong.</string>
+    <!-- The page without routines: three to start from (native only) -->
+    <string name="habits_none">No routines yet</string>
+    <string name="habits_none_text">Routines are things you want to do regularly: you check them off here or in Today, and see your streaks.</string>
+    <string name="routine_idea_read">Read</string>
+    <string name="routine_idea_plants">Water the plants</string>
+    <string name="routine_idea_stretch">Stretch</string>
+    <string name="often_twice_week">Twice a week</string>
 </resources>

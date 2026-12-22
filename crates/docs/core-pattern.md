@@ -443,7 +443,9 @@ add's parser for nothing).
   `routine_editor(json)`, `screens/routine_editor.rs`): `{"op":"start","id":…,"now":…}` opens a
   routine's draft (or a new one's, `id` null), and `{"op":"change","draft":…,"change":…}` applies a
   tap by the web's rules (`routine-editor.ts`: a switch of kind keeps how often where it can, how
-  much stays within a check-in). The shell keeps the draft while the editor is open (the name and
+  much stays within a check-in). A new one's start may carry `given` (a name, icon, colour and how
+  often, or a task's `repeat`, which the core turns into how often as far as a routine can say it).
+  The shell keeps the draft while the editor is open (the name and
   description as typed) and draws what comes back: every row's words, the presets, Custom…'s panel.
 - Search reads typed words as the dialog's chips (`#tag`, `in:list`, `@me`, `is:open`); with
   nothing typed it shows recent tasks and the tags, with counts of what's hidden. Its matches are
