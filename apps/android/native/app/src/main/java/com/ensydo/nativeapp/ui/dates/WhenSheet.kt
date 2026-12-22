@@ -1,5 +1,14 @@
 package com.ensydo.nativeapp.ui.dates
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.DatePickerState
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ensydo.nativeapp.regionWeekStart
+import com.ensydo.nativeapp.screens.settings.LocalSynced
+import com.ensydo.nativeapp.screens.settings.PlanHours
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarArrowRight
@@ -227,7 +236,7 @@ private fun MainPage(
     // The quick starts: Today, This Evening, Tomorrow, next Monday.
     val joined = sheetLook()?.joined == true
     val gap = if (joined) 2.dp else 8.dp
-    if (reader == null || typed.isBlank()) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+    if (reader == null || typed.isBlank()) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
         m.quick.forEach { q ->
             val (label, icon) = when (q.kind) {
                 "today" -> stringResource(R.string.day_today) to LucidePaths.Sun
@@ -254,7 +263,7 @@ private fun MainPage(
     }
     Calendar(selected = m.pickerStart?.date, deadline = false, tag = "when-calendar") { onEdit(WhenEdit.Start(it)) }
     // The start's time and the deadline, then the repeat and the reminders, two by two.
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = gap), horizontalArrangement = Arrangement.spacedBy(gap)) {
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = gap).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
         PageTile(
             name = "time",
             ink = c.info,
@@ -279,7 +288,7 @@ private fun MainPage(
             onClick = { show(WhenPage.Deadline) },
         )
     }
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
         // @feature:tasks.repeat
         PageTile(
             name = "repeat",
@@ -332,7 +341,7 @@ private fun TypedField(text: String, onChange: (String) -> Unit, invalid: Boolea
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .heightIn(min = 44.dp)
                     .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
@@ -354,7 +363,7 @@ private fun TypedField(text: String, onChange: (String) -> Unit, invalid: Boolea
 private fun TypedReading(read: Pair<String, WhenReading?>?, onApply: () -> Unit) {
     val c = LocalColors.current
     val words = currentRowWords()
-    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().height(56.dp)) {
+    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).fillMaxWidth().heightIn(min = 56.dp)) {
         // Still being read (a moment): the place stays, empty.
         if (read == null) return@Box
         val reading = read.second
@@ -378,7 +387,7 @@ private fun TypedReading(read: Pair<String, WhenReading?>?, onApply: () -> Unit)
         }
         PressBox(
             onClick = onApply,
-            modifier = Modifier.fillMaxWidth().height(56.dp).testTag("when-typed"),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("when-typed"),
             shape = RoundedCornerShape(EnsydoTokens.radius.control),
             fill = c.accent,
             pressed = c.accent,
@@ -403,7 +412,7 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
     val gap = if (joined) 2.dp else 8.dp
     PageHead(stringResource(R.string.deadline), deadline = true) { show(WhenPage.Main) }
     Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         m.deadlineQuick.forEach { q ->
@@ -416,7 +425,7 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
             }
             val note = date?.let { if (q.note == "weekday") it.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) else it.format(pattern(locale, "dMMM")) }
             QuickTile(label = label, shape = tileShape(joined, 0, 1, m.deadlineQuick.indexOf(q), m.deadlineQuick.size), on = q.on, red = true, tag = "deadline-${q.kind}", onClick = { onEdit(WhenEdit.Deadline(q.date)) }) {
-                if (note != null) Txt(note, Type.xs, if (q.on) c.onPrimary.copy(alpha = 0.8f) else c.mutedForeground)
+                if (note != null) Txt(note, Type.xs, if (q.on) c.onDestructive.copy(alpha = 0.8f) else c.mutedForeground)
             }
         }
     }
@@ -430,7 +439,7 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
         }
         Txt(text, Type.body, if (m.tone == "late") c.foreground else c.destructive, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp).testTag("deadline-words"))
     }
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(gap)) {
+    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
         PageTile(
             name = "deadline-time",
             ink = c.destructive,
@@ -490,7 +499,7 @@ private fun TimePage(time: String?, deadline: Boolean, onEdit: (WhenEdit) -> Uni
                 val on = t == time
                 PressBox(
                     onClick = { set(t) },
-                    modifier = Modifier.weight(1f).height(40.dp).semantics { selected = on }.testTag("time-$t"),
+                    modifier = Modifier.weight(1f).heightIn(min = 40.dp).semantics { selected = on }.testTag("time-$t"),
                     shape = RoundedCornerShape(EnsydoTokens.radius.control),
                     fill = if (on) c.state else c.fillQuiet,
                 ) { Txt(words.time(t), Type.body, if (on) c.stateForeground else c.foreground) }
@@ -514,11 +523,11 @@ internal fun PageHead(title: String, deadline: Boolean, onBack: () -> Unit) {
     Row(
         Modifier
             .padding(start = 8.dp, top = 4.dp, bottom = 6.dp)
-            .height(36.dp)
+            .heightIn(min = 36.dp)
             .semantics { contentDescription = "$back: $title" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PressBox(onClick = onBack, shape = RoundedCornerShape(EnsydoTokens.radius.control), modifier = Modifier.height(36.dp).testTag("page-back")) {
+        PressBox(onClick = onBack, shape = RoundedCornerShape(EnsydoTokens.radius.control), modifier = Modifier.heightIn(min = 36.dp).testTag("page-back")) {
             Row(Modifier.padding(start = 8.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Ico(LucidePaths.ChevronLeft, c.mutedForeground, 16.dp)
                 Spacer(Modifier.width(4.dp))
@@ -547,14 +556,14 @@ private fun RowScope.QuickTile(label: String, shape: Shape, on: Boolean, tag: St
     }
     PressBox(
         onClick = onClick,
-        modifier = Modifier.weight(1f).height(56.dp).semantics { selected = on }.testTag(tag),
+        modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 56.dp).semantics { selected = on }.testTag(tag),
         shape = shape,
         fill = fill,
         pressed = if (on && red) fill else c.accent,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (!red) extra()
-            Txt(label, Type.meta, if (on && red) c.onPrimary else c.foreground, maxLines = 1)
+            Txt(label, Type.meta, if (on && red) c.onDestructive else c.foreground, maxLines = 1)
             if (red) extra()
         }
     }
@@ -582,15 +591,15 @@ private fun RowScope.PageTile(
     val clear = stringResource(R.string.clear_named, label)
     val joined = sheetLook()?.joined == true
     val height = if (joined) 56.dp else 48.dp
-    Box(Modifier.weight(1f).height(height)) {
+    Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = height), propagateMinConstraints = true) {
         PressBox(
             onClick = { if (enabled) onClick() },
-            modifier = Modifier.fillMaxWidth().height(height).testTag("tile-$name").semantics { contentDescription = if (value != null) "$label: $value" else label },
+            modifier = Modifier.fillMaxWidth().testTag("tile-$name").semantics { contentDescription = if (value != null) "$label: $value" else label },
             shape = shape,
             fill = c.fillQuiet,
             contentAlignment = Alignment.CenterStart,
         ) {
-            Row(Modifier.padding(start = 14.dp, end = if (value != null) 36.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(vertical = 4.dp).padding(start = 14.dp, end = if (value != null) 36.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val own = ink
                 val ink = if (joined && enabled) own else if (!enabled) c.mutedForeground.copy(alpha = 0.5f) else if (value == null) c.mutedForeground else if (red) c.destructive else c.foreground
                 Ico(icon, ink, if (joined) 20.dp else 16.dp)
@@ -605,10 +614,10 @@ private fun RowScope.PageTile(
                 }
             }
         }
-        if (value != null && enabled) {
+        if (value != null && enabled) Box(contentAlignment = Alignment.CenterEnd) {
             PressBox(
                 onClick = onClear,
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).size(32.dp).testTag("$name-clear").semantics { contentDescription = clear },
+                modifier = Modifier.padding(end = 6.dp).size(32.dp).testTag("$name-clear").semantics { contentDescription = clear },
                 shape = CircleShape,
             ) { Ico(LucidePaths.X, c.mutedForeground, 14.dp) }
         }
@@ -617,14 +626,21 @@ private fun RowScope.PageTile(
 
 /**
  * The stock M3 date grid (docs/components.md), in the theme's colours: the picked day in the
- * state colour (the deadline's in red). A tap on a day is [onPick] with its `YYYY-MM-DD`.
+ * state colour (the deadline's in red), its weeks from the day Settings › General says. A tap on a day is [onPick] with its `YYYY-MM-DD`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Calendar(selected: String?, deadline: Boolean, tag: String, onPick: (String) -> Unit) {
     val c = LocalColors.current
     val millis = selected?.let { runCatching { LocalDate.parse(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull() }
-    val state = rememberDatePickerState(initialSelectedDateMillis = millis, initialDisplayedMonthMillis = millis)
+    val firstDay = PlanHours.firstDay(LocalSynced.current.weekStart, locale())
+    val config = LocalConfiguration.current
+    val weeks = remember(config, firstDay) { Configuration(config).apply { setLocale(weekLocale(config.locales[0] ?: Locale.getDefault(), firstDay)) } }
+    // The picker takes its first weekday from the locale alone.
+    lateinit var state: DatePickerState
+    CompositionLocalProvider(LocalConfiguration provides weeks) {
+        state = rememberDatePickerState(initialSelectedDateMillis = millis, initialDisplayedMonthMillis = millis)
+    }
     val shown by rememberUpdatedState(millis)
     val pick by rememberUpdatedState(onPick)
     // The core's answer (or another tile) moves the picked day; a day tapped here is sent.
@@ -640,7 +656,7 @@ internal fun Calendar(selected: String?, deadline: Boolean, tag: String, onPick:
         }
     }
     val pickedFill = if (deadline) c.destructive else c.state
-    val pickedInk = if (deadline) c.onPrimary else c.stateForeground
+    val pickedInk = if (deadline) c.onDestructive else c.stateForeground
     DatePicker(
         state = state,
         modifier = Modifier.padding(horizontal = 4.dp).testTag(tag),
@@ -680,7 +696,7 @@ private fun DoneBar(page: WhenPage, model: WhenModel, onClear: () -> Unit, onRem
         }
         if (clear != null) {
             val label = stringResource(clear.first)
-            PressBox(onClick = clear.third, shape = RoundedCornerShape(EnsydoTokens.radius.control), modifier = Modifier.height(44.dp).testTag(clear.second)) {
+            PressBox(onClick = clear.third, shape = RoundedCornerShape(EnsydoTokens.radius.control), modifier = Modifier.heightIn(min = 44.dp).testTag(clear.second)) {
                 Txt(label, Type.bodyMedium, c.destructive, Modifier.padding(horizontal = 14.dp))
             }
         }
@@ -694,6 +710,14 @@ private fun DoneBar(page: WhenPage, model: WhenModel, onClear: () -> Unit, onRem
             pressed = c.primary.copy(alpha = 0.88f),
         ) { Ico(LucidePaths.Check, c.onPrimary, 18.dp, stroke = 2.5f) }
     }
+}
+
+/** [locale] with its weeks from [firstDay] (0 Sunday, 1 Monday): the language stays, the region gives way where its weeks differ. */
+internal fun weekLocale(locale: Locale, firstDay: Int): Locale {
+    if (regionWeekStart(locale) == firstDay) return locale
+    // The device's own first day (`-u-fw-`, Android 14's regional preferences) would win over the region.
+    val bare = Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("fw", null)
+    return bare.setRegion(if (firstDay == 0) "US" else "GB").build()
 }
 
 @Composable
