@@ -5,6 +5,7 @@ import {
   cellAttributes,
   looksLikeMarkdown,
   markdownSchema,
+  ownMarkdown,
   textOnlyHtml,
 } from './markdown-schema.js';
 import { SafeCodeBlock } from './safe-markdown.js';
@@ -103,6 +104,24 @@ describe('a description read and written back', () => {
     expect(attrs.colspan!.parseHTML!(el)).toBe(1);
     expect(attrs.rowspan!.parseHTML!(el)).toBe(1);
     expect(attrs.colwidth!.parseHTML!(el)).toBe(null);
+  });
+});
+
+describe("an editor's Markdown parser", () => {
+  // Tiptap's own way adds them to the one parser every editor shares, for good (tPOajhXZ).
+  it('has its own rules only, however many editors were opened before', () => {
+    const rules = () => {
+      const { marked } = ownMarkdown().options as { marked: typeof manager.instance };
+      const own = new MarkdownManager({ extensions, marked });
+      expect(own.parse('- [x] a\n- b').content?.map((n) => n.type)).toEqual([
+        'taskList',
+        'bulletList',
+      ]);
+      return own.instance.defaults.extensions?.block?.length;
+    };
+    const first = rules();
+    expect(first).toBeGreaterThan(0);
+    for (let i = 0; i < 5; i++) expect(rules()).toBe(first);
   });
 });
 

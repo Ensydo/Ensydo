@@ -5,7 +5,6 @@
   import { splitBlock } from '@tiptap/pm/commands';
   import { flushSync, untrack } from 'svelte';
   import { Placeholder } from '@tiptap/extensions';
-  import { Markdown } from '@tiptap/markdown';
   import { cn } from '#lib/utils.js';
   import { LINK_REST_MS, safeHref } from '#lib/links.js';
   import { openLink } from '#lib/open.js';
@@ -17,7 +16,7 @@
   import { LinkTitles } from '#lib/link-title-marks.js';
   import { linkTitlesOn } from '#lib/link-titles.js';
   import { SafeCodeBlock } from '#lib/safe-markdown.js';
-  import { MarkdownPaste, markdownSchema } from '#lib/markdown-schema.js';
+  import { MarkdownPaste, markdownSchema, ownMarkdown } from '#lib/markdown-schema.js';
   import { DiagramCodeBlock } from '#lib/diagram-node-view.svelte.js';
   import { diagrams } from '#lib/diagrams.js';
   import { app } from '#lib/app.svelte.js';
@@ -104,7 +103,7 @@
       // Editing: ```mermaid as its diagram (Wg6OcCgl); read only, diagrams.ts after it's shown.
       readonly ? SafeCodeBlock : DiagramCodeBlock,
       Placeholder.configure({ placeholder }),
-      Markdown,
+      ownMarkdown(),
       ...(readonly
         ? []
         : [
