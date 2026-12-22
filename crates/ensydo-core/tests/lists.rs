@@ -357,6 +357,7 @@ fn a_new_list_goes_after_the_others_with_its_looks() {
         Some(SyncOp::Done {
             call: Call::Lists {
                 made_area: false,
+                made_inbox: false,
                 ..
             },
             ..
@@ -2056,7 +2057,20 @@ fn an_undo_that_fails_partway_stays_to_try_again() {
 #[test]
 fn a_device_without_an_inbox_gets_one() {
     let mut w = world(&[]);
-    let (made, ids, error) = done(&w.lists(ListsEvent::EnsureInbox { now: NOON }));
+    let notes = w.lists(ListsEvent::EnsureInbox { now: NOON });
+    // Said to be the Inbox, so the shell takes it as the Inbox rather than opening it as a list.
+    assert!(matches!(
+        notes.first(),
+        Some(SyncOp::Done {
+            call: Call::Lists {
+                made_inbox: true,
+                made_area: false,
+                ..
+            },
+            ..
+        })
+    ));
+    let (made, ids, error) = done(&notes);
     assert_eq!(error, None);
     let id = made.unwrap();
     assert_eq!(ids, std::slice::from_ref(&id));

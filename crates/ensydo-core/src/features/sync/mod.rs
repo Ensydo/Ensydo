@@ -141,6 +141,10 @@ pub enum Call {
         /// shows it where areas show rather than opening it as a list.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         made_area: bool,
+        /// What it names is the Inbox ([`crate::features::lists::Event::EnsureInbox`], made now
+        /// or there already): the shell takes it as the Inbox rather than opening it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        made_inbox: bool,
         /// The file [`crate::features::lists::Event::Export`] made, for the shell to save; none
         /// when it failed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
