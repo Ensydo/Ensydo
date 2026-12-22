@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The recovery key in Settings: a new one, saved as text or PDF, and its check (KeySettings.svelte, RecoveryKeyForm.svelte, RecoveryCheckDialog.svelte); words from apps/web/messages. -->
+<resources>
+    <string name="action_download">Download</string>
+    <string name="status_saving">Saving…</string>
+    <string name="settings_backup_ways">If you have nothing else</string>
+    <string name="settings_recovery_desc_password">Unlocks your data if you forget your password.</string>
+    <string name="keys_new">New key</string>
+    <string name="keys_recovery_intro">A new recovery key replaces the one you have. Confirm it\'s you first.</string>
+    <string name="keys_recovery_new_desc">This is your new recovery key. Once you confirm it, the old one stops working. Older backups only open with the old key, so keep it until you\'ve made a new backup.</string>
+    <string name="keys_recovery_save">Use the new key</string>
+    <string name="keys_recovery_saved">New recovery key saved. The old one no longer unlocks.</string>
+    <string name="rk_confirm">Recovery key</string>
+    <string name="rk_confirm_title">Type your recovery key</string>
+    <string name="rk_confirm_desc">To make sure it\'s saved. Paste it or type it: the dashes are added for you.</string>
+    <string name="rk_not_same">That\'s not the same key. Check it and try again.</string>
+    <string name="rk_save_failed">Couldn\'t save your keys: the server didn\'t answer. Your recovery key is still the right one. Try again in a moment.</string>
+    <string name="rk_show_again">Show the key again</string>
+    <string name="rk_save_pdf">Save as PDF</string>
+    <string name="rk_pdf_failed">Couldn\'t make the PDF. Copy the key or download it as a text file instead.</string>
+    <string name="rk_copy_failed">Copying failed. Select the key and copy it by hand.</string>
+    <string name="rk_file_title">Ensydo recovery key</string>
+    <string name="rk_file_account">Account: %1$s</string>
+    <string name="rk_file_created">Created: %1$s</string>
+    <string name="rk_file_only_way">If you forget your passphrase or password, this key is the only way to get your data back. Nobody else can, not even the server\'s admin.</string>
+    <string name="rk_file_only_way_password">If you forget your password, this key is the only way to get your data back. Nobody else can, not even the server\'s admin.</string>
+    <string name="rk_file_keep">Keep it somewhere safe, e.g. in a password manager.</string>
+    <string name="rk_check_offer_title">Still have your recovery key?</string>
+    <string name="rk_check_offer_text_password">It\'s the only way back in if you forget your password.</string>
+    <string name="rk_check_offer_check">Check it</string>
+    <string name="rk_check_offer_lost">I can\'t find it</string>
+    <string name="rk_check_offer_later">Not now</string>
+    <string name="rk_check_offer_closed">We\'ll ask again in a week.</string>
+    <string name="rk_check_title">Check your recovery key</string>
+    <string name="rk_check_desc">Paste or type it. It\'s checked on this device and isn\'t sent anywhere.</string>
+    <string name="rk_check_label">Recovery key</string>
+    <string name="rk_check_submit">Check</string>
+    <string name="rk_check_wrong">That\'s not your recovery key. Check it and try again, or make a new one.</string>
+    <string name="rk_check_failed">Couldn\'t check it just now. Try again later.</string>
+    <string name="rk_check_ok">That\'s your recovery key. Keep it somewhere safe.</string>
+</resources>
