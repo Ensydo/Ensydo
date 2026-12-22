@@ -69,6 +69,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.Type
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -133,6 +134,9 @@ internal fun DaysGrid(
 ) {
     val c = LocalColors.current
     val add by rememberUpdatedState(onAdd)
+    // @feature:calendar.plan-mode
+    val plan by rememberUpdatedState(LocalPlan.current)
+    val free = c.success.copy(alpha = 0.4f)
     val line = c.border.copy(alpha = c.border.alpha * 0.8f)
     val n = model.days.size.coerceAtLeast(1)
     val density = LocalDensity.current
@@ -167,7 +171,13 @@ internal fun DaysGrid(
                             .pointerInput(model.days) {
                                 detectTapGestures { at ->
                                     val i = (at.x / size.width * n).toInt()
-                                    if (i in model.days.indices) add(CalendarSpot(model.days[i].date, (at.y / HOUR.toPx() * 60).toInt()))
+                                    if (i in model.days.indices) {
+                                        val minute = (at.y / HOUR.toPx() * 60).toInt()
+                                        // Plan mode: a task waiting goes to the half hour tapped.
+                                        if (plan?.placeAt(model.days[i].date, halfHourOf(minute)) != true) {
+                                            add(CalendarSpot(model.days[i].date, minute))
+                                        }
+                                    }
                                 }
                             }
                             .testTag("calendar-hours")
@@ -180,6 +190,12 @@ internal fun DaysGrid(
                             for (i in 0 until n) {
                                 val x = col.toPx() * i + w / 2
                                 drawLine(line, Offset(x, 0f), Offset(x, size.height), w)
+                            }
+                            // Plan mode: each day's free stretches, dashed.
+                            if (plan?.showing == true) {
+                                model.days.forEachIndexed { i, day ->
+                                    day.plan?.let { freeStretches(it.gaps, col.toPx() * i, col.toPx(), HOUR.toPx(), free) }
+                                }
                             }
                         },
                     ) {
@@ -238,7 +254,14 @@ private fun NowLine(now: () -> LocalTime, modifier: Modifier) {
 @Composable
 private fun DayHead(day: DaysDay, routines: List<RingRoutine>, modifier: Modifier) {
     val c = LocalColors.current
-    Column(modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // @feature:calendar.plan-mode
+    // A task waiting to be placed: the day's head puts it there, all day.
+    val plan = LocalPlan.current
+    val placing = plan?.state?.placing != null
+    Column(
+        modifier.then(if (plan != null && placing) Modifier.tap { plan.placeAt(day.date, null) } else Modifier).padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Txt(weekdayName(day.weekday), Type.micro, if (day.today) c.today else c.mutedForeground)
         Box(
             Modifier.size(26.dp).then(if (day.today) Modifier.background(c.today, CircleShape) else Modifier),
@@ -248,6 +271,7 @@ private fun DayHead(day: DaysDay, routines: List<RingRoutine>, modifier: Modifie
         }
         // @feature:calendar.routine-rings
         RingBeside(day.ring, routines, day.date, day.today)
+        if (plan?.showing == true) day.plan?.let { BookedLine(it.booked, Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) }
     }
 }
 
@@ -451,6 +475,7 @@ internal fun Schedule(model: CalendarDaysModel, bottom: Dp, modifier: Modifier =
     val heading = remember(locale) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale) }
     // The time column once anything in the run is timed, on every day: the checkboxes line up.
     val timed = model.days.any { it.blocks.isNotEmpty() }
+    val plan = LocalPlan.current
     LazyColumn(modifier.fillMaxSize().testTag("calendar-schedule"), contentPadding = PaddingValues(bottom = bottom)) {
         for (day in model.days) {
             item(key = day.date) {
@@ -462,15 +487,34 @@ internal fun Schedule(model: CalendarDaysModel, bottom: Dp, modifier: Modifier =
                             if (day.today) c.today else c.foreground,
                             Modifier.weight(1f).testTag("calendar-schedule-day"),
                         )
-                        // @feature:calendar.routine-rings
-                        RingBeside(day.ring, model.routines, day.date, day.today)
+                        // @feature:calendar.plan-mode
+                        // Plan mode: the next days' booked hours where the ring is.
+                        val booked = day.plan?.takeIf { plan?.showing == true && it.soon }?.booked
+                        if (booked != null) {
+                            Txt(
+                                if (booked > 0) stringResource(R.string.calendar_booked, hoursText(booked)) else stringResource(R.string.calendar_free),
+                                Type.xs,
+                                c.mutedForeground,
+                                Modifier.padding(end = 8.dp).testTag("calendar-booked"),
+                            )
+                        } else {
+                            // @feature:calendar.routine-rings
+                            RingBeside(day.ring, model.routines, day.date, day.today)
+                        }
                     }
-                    val empty = day.spans.isEmpty() && day.untimed.isEmpty() && day.blocks.isEmpty()
+                    val gaps = day.plan?.takeIf { plan?.showing == true && it.soon }?.gaps.orEmpty()
+                    val empty = day.spans.isEmpty() && day.untimed.isEmpty() && day.blocks.isEmpty() && gaps.isEmpty()
                     if (empty) Txt(stringResource(R.string.calendar_nothing), Type.meta, c.subtleForeground, Modifier.padding(start = 12.dp))
                     // A little air between the rows: their colours don't run into each other.
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         for (item in day.spans + day.untimed) AgendaRow(item, timed, null)
-                        for (b in day.blocks) AgendaRow(b.item, timed, b)
+                        // Plan mode: the free stretches among the timed rows (first on a tie).
+                        var g = 0
+                        for (b in day.blocks) {
+                            while (g < gaps.size && gaps[g].start <= b.start) GapRow(day.date, gaps[g++])
+                            AgendaRow(b.item, timed, b)
+                        }
+                        while (g < gaps.size) GapRow(day.date, gaps[g++])
                     }
                 }
             }
