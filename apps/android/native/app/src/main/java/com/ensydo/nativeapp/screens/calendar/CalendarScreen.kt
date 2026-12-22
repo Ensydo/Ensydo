@@ -117,14 +117,16 @@ fun CalendarScreen(
     /** False: the host keeps the status bar's room, so the header doesn't add it. */
     statusInset: Boolean = true,
     onRoutine: (id: String, date: String, ring: Boolean) -> Unit = { _, _, _ -> },
+    /** The day it opens at (in Day when its view is the month, as a day tapped there); null: today. */
+    openAt: String? = null,
 ) {
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
     // The view chosen last (kept on the device); known at once but for the first open after the
     // app started, when nothing is drawn until it's read.
     val chosen = vm.range.collectAsState().value ?: return
-    var anchor by rememberSaveable { mutableStateOf<String?>(null) }
+    var anchor by rememberSaveable { mutableStateOf(openAt) }
     // A day opened from the month: Day at it, not the calendar's view; Back goes to the month again.
-    var peeking by rememberSaveable { mutableStateOf(false) }
+    var peeking by rememberSaveable { mutableStateOf(openAt != null) }
     val range = if (peeking && chosen == CalendarRange.Month) CalendarRange.Day else chosen
     val scope = rememberCoroutineScope()
     BackHandler(enabled = range != chosen) {
