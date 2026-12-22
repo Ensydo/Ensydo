@@ -580,10 +580,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (state.phase != Phase.SignedOut || state.signingIn || flow != null) return
         state = state.copy(signingIn = true, signInError = null)
         viewModelScope.launch {
-            val session = Session.local()
-            val saved = withContext(Dispatchers.IO) { runCatching { keys.save(session) } }
-            if (saved.isFailure) {
-                Log.w(TAG, "the local profile couldn't be kept: ${saved.exceptionOrNull()?.let { it::class.simpleName }}")
+            val session = withContext(Dispatchers.IO) { runCatching { keys.localProfile() } }.getOrElse {
+                Log.w(TAG, "the local profile couldn't be read or kept: ${it::class.simpleName}")
                 state = state.copy(signingIn = false, signInError = "device")
                 return@launch
             }
