@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.rememberPageFilter
 import com.ensydo.nativeapp.screens.smart.SmartViewCard
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.HeaderMenu
@@ -27,11 +28,13 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TodayScreenshotTest {
-    private fun capture(name: String, model: TodayModel = sampleToday, now: Long = 0, card: Boolean = false) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, model: TodayModel = sampleToday, now: Long = 0, card: Boolean = false, typed: String? = null) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             val ui = remember { Chrome().apply { if (card) headerMenu = HeaderMenu.View } }
+            // What the look holds opens the page filter's field with it.
+            val filter = typed?.let { rememberPageFilter(ui, it, {}) }
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                TodayContent(ScreenState.Ready(model), ui, rememberLazyListState(), {}, { _, _ -> }, now = now, onView = {})
+                TodayContent(ScreenState.Ready(model), ui, rememberLazyListState(), {}, { _, _ -> }, now = now, onView = {}, pageFilter = filter)
                 SmartViewCard(ui, model.options, {}, overdue = true)
             }
         }
@@ -48,6 +51,23 @@ class TodayScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun light() = capture("today-light")
+
+    // The page filter's field open under the title, what's typed matching one task (6mdGTUh4).
+    // @feature:views.page-filter
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun pageFilterLight() = capture("today-page-filter-light", samplePageFiltered, typed = "dent")
+
+    // @feature:views.page-filter
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun pageFilterDark() = capture("today-page-filter-dark", samplePageFiltered, typed = "dent")
+
+    /** [sampleToday] as the core lays it out for "dent": the Inbox's Call the dentist alone. */
+    private val samplePageFiltered = sampleToday.copy(
+        groups = sampleToday.groups.filter { it.key == "list:inbox" }.map { g -> g.copy(rows = g.rows.take(1)) },
+        doneCount = 0,
+    )
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")

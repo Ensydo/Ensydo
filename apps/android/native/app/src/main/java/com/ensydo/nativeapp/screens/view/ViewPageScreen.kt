@@ -29,6 +29,9 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.PageFilter
+import com.ensydo.nativeapp.screens.list.rememberPageFilter
+import com.ensydo.nativeapp.screens.list.underHead
 import com.ensydo.nativeapp.screens.list.DoneChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListNotes
@@ -159,11 +162,14 @@ fun ViewPageScreen(
     val described = (state as? ScreenState.Ready)?.model?.takeIf { it.filter }?.description?.isNotBlank()
     LaunchedEffect(ui, described) { ui.listDescribed = described }
     DisposableEffect(ui) { onDispose { ui.listDescribed = null } }
+    // @feature:views.page-filter
+    val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     Box(Modifier.fillMaxSize()) {
         ViewPageContent(
             state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDescribe, notesCore,
             onView = if (smart) ({ ui.headerMenu = HeaderMenu.View }) else null,
             onCycleDone = if (smart) vm::cycleDone else null,
+            pageFilter = pageFilter,
         )
         // @feature:views.options
         if (smart) SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView)
@@ -193,6 +199,8 @@ fun ViewPageContent(
     onView: (() -> Unit)? = null,
     /** The Completed chip's tap; null: no chip (a tag's view, a saved filter's). */
     onCycleDone: (() -> Unit)? = null,
+    /** The page filter (⋮'s Filter tasks): its field under the title while it's open. */
+    pageFilter: PageFilter? = null,
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val chip = onCycleDone != null && model?.doneChip == true
@@ -229,6 +237,7 @@ fun ViewPageContent(
         Modifier.testTag(tag),
         flat = headerLook(),
         onView = onView,
+        underHead = pageFilter.underHead(),
         section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
         onSection = { sectionsOpen = true },
         sectionMenu = model?.let { m ->

@@ -86,7 +86,7 @@ private fun rememberListViewModel(vm: AppViewModel, listId: String): ListViewMod
     val store = remember { PrefsListStore(context) }
     val holder = viewModel { ListOwner() }
     val owner = remember(holder, listId) { holder.of(listId) }
-    return viewModel(owner) { ListViewModel(vm.screens, listId, store) }
+    return viewModel(owner) { ListViewModel(vm.screens, listId, store, tasksAdded = vm.addEnds.added) }
 }
 
 /** Holds the store of a route's list, one list at a time. */

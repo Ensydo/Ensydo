@@ -37,9 +37,12 @@ enum class SmartView(val id: String) {
     }
 }
 
-/** [base], a screen key, with [look] in it as the core takes it (none while it's empty). */
+/**
+ * [base], a screen key, with [look] in it as the core takes it (none while it's empty): its
+ * filter too (what's typed in the page filter), which [SmartLookStore] doesn't keep.
+ */
 fun lookKey(base: JSONObject, look: ListLook): String {
-    if (!look.isEmpty) base.put("look", look.toJson(keep = true))
+    if (!look.isEmpty) base.put("look", look.toJson())
     return base.toString()
 }
 

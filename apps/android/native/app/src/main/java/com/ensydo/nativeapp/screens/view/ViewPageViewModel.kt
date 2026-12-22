@@ -8,9 +8,13 @@ import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.LookedScreen
+import com.ensydo.nativeapp.screens.smart.lookKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import org.json.JSONObject
 
 /**
  * A view (the core's `{"screen":"view",…}` key: a tag's, Anytime, Someday, later a saved filter)
@@ -20,20 +24,34 @@ import kotlinx.coroutines.flow.StateFlow
  * screen is shown; [window] moves it as the page scrolls. Parsing runs off the main thread;
  * ticking goes through the app's write. Anytime's and Someday's look (View options, the
  * Completed chip) is this device's ([kept], 4jaNp1Lu) and travels in the key ([keyOf]); a tag's
- * view has a key of its own and no look.
+ * view has a key of its own and no look kept. What's typed in the page filter rides in the look
+ * on every view ([setQuery]).
  */
 class ViewPageViewModel(
     screens: ScreenSource,
     keyOf: (ListLook) -> String,
     kept: KeptLook? = null,
     io: CoroutineDispatcher = Dispatchers.IO,
+    /** The new tasks' ids, as their adds end (the app's `AddEnds.added`): kept shown while filtering. */
+    tasksAdded: Flow<String> = emptyFlow(),
 ) : ViewModel() {
-    /** A view with a key of its own and no look (a tag's). */
-    constructor(screens: ScreenSource, key: String) : this(screens, { key })
+    /**
+     * A view with a key of its own and no look kept (a tag's, a saved filter's): [key] carries
+     * only the page filter's look, for the session.
+     */
+    constructor(screens: ScreenSource, key: String, tasksAdded: Flow<String> = emptyFlow()) :
+        this(screens, { look -> lookKey(JSONObject(key), look) }, tasksAdded = tasksAdded)
 
-    private val screen = LookedScreen(viewModelScope, screens, keyOf, kept, io, { ViewPageModel.parse(it) }, { it.count })
+    private val screen = LookedScreen(viewModelScope, screens, keyOf, kept, io, { ViewPageModel.parse(it) }, { it.count }, tasksAdded)
 
     val state: StateFlow<ScreenState<ViewPageModel>> = screen.state
+
+    /** The look the key carries now (its filter's query is what's typed in the page filter). */
+    val look: StateFlow<ListLook?> = screen.look
+
+    /** What's typed in the page filter: in the key's look, never kept on the device. */
+    // @feature:views.page-filter
+    fun setQuery(query: String) = screen.setQuery(query)
 
     /** The page shows the core's items [lo] to before [hi] (on the main thread: it only sends). */
     fun window(lo: Int, hi: Int) = screen.window(lo, hi)

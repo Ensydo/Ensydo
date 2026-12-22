@@ -59,6 +59,9 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.PageFilter
+import com.ensydo.nativeapp.screens.list.rememberPageFilter
+import com.ensydo.nativeapp.screens.list.underHead
 import com.ensydo.nativeapp.screens.calendar.EventSheet
 import com.ensydo.nativeapp.screens.calendar.ScheduleDayView
 import com.ensydo.nativeapp.screens.calendar.heldEvent
@@ -128,6 +131,8 @@ fun UpcomingScreen(
 ) {
     val state by vm.state.collectAsState()
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
+    // @feature:views.page-filter
+    val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     Box(Modifier.fillMaxSize()) {
         UpcomingContent(
             state, ui, listState, onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },
@@ -135,6 +140,7 @@ fun UpcomingScreen(
             onCycleDone = vm::cycleDone,
             headerStart = headerStart,
             strip = strip,
+            pageFilter = pageFilter,
         )
         // View options (4jaNp1Lu): Upcoming's sort and grouping, kept on this device.
         SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView)
@@ -170,6 +176,8 @@ fun UpcomingContent(
     headerStart: (@Composable () -> Unit)? = null,
     /** With [headerStart]: the week under the header ([WeekStrip]), from these days. */
     strip: StripSource? = null,
+    /** The page filter (⋮'s Filter tasks): its field under the title while it's open. */
+    pageFilter: PageFilter? = null,
 ) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.view_upcoming), LucidePaths.CalendarRange, c.red500, subtitle = stringResource(R.string.view_upcoming_subtitle))
@@ -408,6 +416,7 @@ fun UpcomingContent(
                     }
                 }
             },
+            underHead = pageFilter.underHead(),
             section = currentPart?.takeIf { !pinned }?.let { p -> p.head?.let { headIsland(p.key, it) } },
             onSection = { sectionsOpen = true },
             sectionMenu = {

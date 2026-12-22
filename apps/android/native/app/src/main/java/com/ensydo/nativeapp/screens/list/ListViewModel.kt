@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -42,6 +43,8 @@ class ListViewModel(
     private val listId: String,
     private val store: ListStore,
     io: CoroutineDispatcher = Dispatchers.IO,
+    /** The new tasks' ids, as their adds end (the app's `AddEnds.added`): kept shown while filtering ([keepAdded]). */
+    tasksAdded: Flow<String> = emptyFlow(),
 ) : ViewModel() {
     /** One at a time, so the last write is the one that stays. */
     private val io = io.limitedParallelism(1)
@@ -102,12 +105,14 @@ class ListViewModel(
     init {
         // Past midnight, the core works the list out again: its routines check in on the new day.
         viewModelScope.tickAtDayEnd(screens, _state.map { (it as? ScreenState.Ready)?.model?.nextDayAt })
+        // @feature:views.page-filter
+        viewModelScope.launch(io) { tasksAdded.collect(::keepAdded) }
         viewModelScope.launch(io) {
             _folded.value = store.folded()
             // This device's defaults for lists travel in every list's look (the core measures against them).
             val stored = store.look(listId).copy(defaultView = store.defaultView(), defaultColumnWidth = store.defaultColumnWidth())
             // What was typed before the look was read (a restored filter field) isn't dropped.
-            _look.value = withQuery(stored, typed)
+            _look.value = stored.withQuery(typed)
         }
         // Use for new lists on another list (this one kept open behind it) re-keys this one too.
         viewModelScope.launch(io) {
@@ -296,13 +301,16 @@ class ListViewModel(
      * What's typed in the page filter: it rides in the look's filter, as the chips' choices do,
      * and isn't kept on the device (nor written there on each keystroke).
      */
-    private fun withQuery(look: ListLook, query: String): ListLook =
-        look.copy(filter = (look.filter ?: ListFilter()).copy(query = query).takeIf { !it.isEmpty })
-
     // @feature:views.page-filter
     fun setQuery(query: String) {
         typed = query
-        _look.update { look -> look?.let { withQuery(it, query) } }
+        _look.update { look -> look?.withQuery(query) }
+    }
+
+    /** Task [id] was added (anywhere): shown while the filter's on, though it may not match ([ListLook.withAdded]). */
+    // @feature:views.page-filter
+    fun keepAdded(id: String) {
+        _look.update { look -> look?.withAdded(id) }
     }
 
     /**

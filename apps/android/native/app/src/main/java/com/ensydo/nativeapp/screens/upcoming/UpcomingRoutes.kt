@@ -15,7 +15,7 @@ import com.ensydo.nativeapp.ui.devOn
 fun RouteScope.upcomingRoutes() {
     on<Route.Upcoming> {
         // Its look (View options, the Completed chip) is kept on this device (4jaNp1Lu).
-        val upcoming = LocalContext.current.let { context -> viewModel { UpcomingViewModel(vm.screens, PrefsSmartLookStore(context)) } }
+        val upcoming = LocalContext.current.let { context -> viewModel { UpcomingViewModel(vm.screens, PrefsSmartLookStore(context), tasksAdded = vm.addEnds.added) } }
         if (devOn(DevSwitches.BarTrial)) {
             val context = LocalContext.current.applicationContext
             CalendarRoutines { onRoutine ->
