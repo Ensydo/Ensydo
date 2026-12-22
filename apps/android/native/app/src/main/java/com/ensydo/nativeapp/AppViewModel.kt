@@ -184,6 +184,7 @@ import uniffi.ensydo_core_uniffi.deviceLink
 import uniffi.ensydo_core_uniffi.ScannedLink
 import uniffi.ensydo_core_uniffi.scanDeviceLink
 import uniffi.ensydo_core_uniffi.qrCode
+import uniffi.ensydo_core_uniffi.linksToTitle
 import uniffi.ensydo_core_uniffi.resetLink
 import uniffi.ensydo_core_uniffi.loginRedirect
 import java.io.File
@@ -4285,8 +4286,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             JSONObject().put("feature", "add").put("event", "add").put("input", input).put("from", from.json()).put("notebooks", JSONArray(listStore.notebooks()))
                 .apply { if (draft != null) put("draft", draft.json()) }
         }
-        // (Counted once it's on its way: its end comes after, on this thread.)
-        if (sent) addEnds.sent()
+        // (Counted once it's on its way: its end comes after, on this thread. Its links wait for
+        // that end, so they're asked for first.)
+        if (sent) {
+            titleLinks(title, draft?.body.orEmpty())
+            addEnds.sent()
+        }
         return sent
     }
 
@@ -4312,6 +4317,38 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             if (added != null) attachments.attachStaged(added, files, at) else attachments.rehome(key, files, at)
         }
         return sent
+    }
+
+    /** Reads the pages of links typed into a new task, on the phone ([LinkTitles]). */
+    private val linkTitles = LinkTitles()
+
+    /**
+     * Links typed into the task about to be added get their pages' titles (the web's
+     * `#titleLinks`, u16iJLeB): the core names the links ([linksToTitle]), the phone reads the
+     * pages while the add runs, then the core's `add` `linkTitles` puts the titles into the new
+     * task as it is by then. Called once the add is on its way, before it's counted (its end is
+     * the next one).
+     */
+    // @feature:tasks.link-titles
+    private fun titleLinks(title: String, body: String) {
+        val text = "$title\n$body"
+        // Most titles have no address: the core isn't asked.
+        if (!text.contains("http", ignoreCase = true)) return
+        val server = state.session?.server.orEmpty()
+        val added = viewModelScope.async(start = CoroutineStart.UNDISPATCHED) { addEnds.next() }
+        viewModelScope.launch {
+            val urls = withContext(Dispatchers.Default) { rust { linksToTitle(text, server) } }
+            if (urls.isEmpty()) return@launch added.cancel()
+            val titles = linkTitles.titles(urls)
+            val id = added.await() ?: return@launch
+            if (titles.isEmpty()) return@launch
+            val at = now()
+            driver?.send {
+                val found = JSONObject()
+                for ((url, t) in titles) found.put(url, t)
+                event("add", "linkTitles").put("now", at).put("id", id).put("titles", found)
+            }
+        }
     }
 
     /**
