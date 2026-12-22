@@ -19,6 +19,9 @@ import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -205,4 +208,36 @@ class CalendarDragTest {
         assertEquals(listOf(lunch.key to "Untitled"), made)
         compose.onNodeWithTag("event-details", useUnmergedTree = true).assertDoesNotExist()
     }
+
+    // @feature:calendar.views
+    @Test
+    fun todaysColumnHasTheNowLine() {
+        show()
+        compose.onAllNodesWithTag("calendar-now", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    // @feature:calendar.views
+    @Test
+    fun theSchedulesRowsAreFingerSizedSayTheirTimesAndTickTasks() {
+        val ticked = mutableListOf<Pair<String, Boolean>>()
+        compose.setContent {
+            EnsydoTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalCheckTask provides { id, done -> ticked += id to done }) {
+                    Schedule(days, 0.dp)
+                }
+            }
+        }
+        val rows = compose.onAllNodesWithTag("calendar-schedule-row", useUnmergedTree = true).fetchSemanticsNodes()
+        val min = with(compose.density) { 44.dp.toPx() }
+        assertTrue(rows.isNotEmpty() && rows.all { it.size.height >= min - 0.5f })
+        // An event says its times; a task its length.
+        compose.onAllNodesWithText("–", substring = true, useUnmergedTree = true).assertCountEquals(2)
+        compose.onAllNodesWithText("30 min", useUnmergedTree = true).assertCountEquals(1)
+        // Tasks have their checkbox (Plan the sprint, Review PR, Call mom, Release); a tap ticks it.
+        compose.onAllNodesWithTag("calendar-schedule-check", useUnmergedTree = true).assertCountEquals(4)
+        compose.onAllNodesWithTag("calendar-schedule-check", useUnmergedTree = true).onFirst().performClick()
+        assertEquals(1, ticked.size)
+        assertTrue(ticked.single().second)
+    }
+
 }

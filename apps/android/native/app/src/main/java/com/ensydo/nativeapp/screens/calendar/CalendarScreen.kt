@@ -155,6 +155,7 @@ fun CalendarScreen(
         onLayers = vm::layers,
         headerStart = headerStart,
         statusInset = statusInset,
+        onCheck = vm::setDone,
     )
 }
 
@@ -247,11 +248,13 @@ fun CalendarContent(
     headerStart: @Composable RowScope.() -> Unit = {},
     /** False: the host keeps the status bar's room, so the header doesn't add it. */
     statusInset: Boolean = true,
+    /** A task's checkbox in the Schedule: its id and whether it's now done. */
+    onCheck: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     // The event whose details are open, and whether the layers' sheet is (kept across a rotation).
     var event by rememberSaveable { mutableStateOf<String?>(null) }
     var layers by rememberSaveable { mutableStateOf(false) }
-    CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }) {
+    CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck) {
         CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, headerStart, statusInset) { layers = true }
     }
     EventSheet(event, eventOf, onMakeTask) { event = null }

@@ -3,9 +3,16 @@ package com.ensydo.nativeapp.screens.calendar
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Ico
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -176,6 +183,10 @@ internal fun DaysGrid(
                             }
                         },
                     ) {
+                        // Now: under the blocks, so an event at this minute isn't struck through;
+                        // its dot at the column's edge stays in sight (the web's).
+                        val today = model.days.indexOfFirst { it.today }
+                        if (today >= 0) NowLine(now, Modifier.offset(x = col * today).width(col))
                         val colPx = with(density) { col.toPx() }
                         val hourPx = with(density) { HOUR.toPx() }
                         model.days.forEachIndexed { i, day ->
@@ -203,6 +214,25 @@ internal fun DaysGrid(
             }
         }
     }
+}
+
+/** The time of day now as a line across today's column, moved on each minute. */
+// @feature:calendar.views
+@Composable
+private fun NowLine(now: () -> LocalTime, modifier: Modifier) {
+    val c = LocalColors.current
+    val minute by produceState(now().let { it.hour * 60 + it.minute }, now) {
+        while (true) {
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
+            value = now().let { it.hour * 60 + it.minute }
+        }
+    }
+    Box(
+        modifier.offset(y = HOUR * (minute / 60f) - 1.dp).height(2.dp).testTag("calendar-now").drawBehind {
+            drawRect(c.today)
+            drawCircle(c.today, 4.dp.toPx(), Offset(0f, size.height / 2))
+        },
+    )
 }
 
 @Composable
@@ -417,21 +447,24 @@ internal fun Schedule(model: CalendarDaysModel, bottom: Dp, modifier: Modifier =
     val c = LocalColors.current
     val locale = locale()
     val heading = remember(locale) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale) }
+    // The time column once anything in the run is timed, on every day: the checkboxes line up.
+    val timed = model.days.any { it.blocks.isNotEmpty() }
     LazyColumn(modifier.fillMaxSize().testTag("calendar-schedule"), contentPadding = PaddingValues(bottom = bottom)) {
         for (day in model.days) {
             item(key = day.date) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = if (timed) 8.dp else 4.dp, vertical = 8.dp)) {
                     Txt(
                         LocalDate.parse(day.date).format(heading).replaceFirstChar { it.titlecase(locale) },
                         Type.section,
                         if (day.today) c.today else c.foreground,
-                        Modifier.padding(bottom = 6.dp).testTag("calendar-schedule-day"),
+                        Modifier.padding(start = 8.dp, bottom = 6.dp).testTag("calendar-schedule-day"),
                     )
                     val empty = day.spans.isEmpty() && day.untimed.isEmpty() && day.blocks.isEmpty()
-                    if (empty) Txt(stringResource(R.string.calendar_nothing), Type.meta, c.subtleForeground)
-                    Column {
-                        for (item in day.spans + day.untimed) AgendaRow(null, item)
-                        for (b in day.blocks) AgendaRow(clock(b.start), b.item)
+                    if (empty) Txt(stringResource(R.string.calendar_nothing), Type.meta, c.subtleForeground, Modifier.padding(start = 12.dp))
+                    // A little air between the rows: their colours don't run into each other.
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (item in day.spans + day.untimed) AgendaRow(item, timed, null)
+                        for (b in day.blocks) AgendaRow(b.item, timed, b)
                     }
                 }
             }
@@ -439,31 +472,72 @@ internal fun Schedule(model: CalendarDaysModel, bottom: Dp, modifier: Modifier =
     }
 }
 
+/** "45 min", "1 h", "1 h 30 min" (the web's `hoursText`). */
+internal fun hoursText(min: Int): String =
+    if (min >= 60) "${min / 60} h" + (if (min % 60 != 0) " ${min % 60} min" else "") else "$min min"
+
+/** Ticks or unticks a task (its id): the calendar page gives it. */
+internal val LocalCheckTask = staticCompositionLocalOf<(String, Boolean) -> Unit> { { _, _ -> } }
+
 /**
- * A row of the agenda: its time, a strip in the item's colour (dashed items' and deadlines' in
- * their ink), and its title, struck through when done.
+ * A row of the agenda (the web's `agendaRow`), at least 44 high: its start in the time column
+ * when the run has one, then the item filled in its colour. An event says its title and times; a
+ * task has its checkbox, its title and its length; deadlines and repeats are drawn in their ink.
  */
+// @feature:calendar.views
 @Composable
-private fun AgendaRow(time: String?, item: MonthItem) {
+private fun AgendaRow(item: MonthItem, timed: Boolean, block: DayBlock?) {
     val c = LocalColors.current
     val look = lookOf(c, item)
-    val strip = if (look.fill.alpha > 0.5f) look.fill else look.ink
-    val ink = when (item.kind) {
-        ItemKind.Ghost -> c.mutedForeground
-        ItemKind.Deadline -> look.ink
-        else -> c.foreground
+    val ink = if (look.fill.alpha > 0.5f) look.ink else if (item.kind == ItemKind.Ghost) c.mutedForeground else look.ink
+    Row(Modifier.fillMaxWidth().testTag("calendar-schedule-row"), verticalAlignment = Alignment.CenterVertically) {
+        if (timed) {
+            Txt(block?.let { clock(it.start) }.orEmpty(), Type.xs, c.mutedForeground, Modifier.width(64.dp).padding(end = 8.dp), align = TextAlign.End)
+        }
+        Row(
+            Modifier
+                .weight(1f)
+                .heightIn(min = 44.dp)
+                .background(look.fill, RoundedCornerShape(8.dp))
+                .then(if (look.dashed != null || look.ring != null) Modifier.border(1.dp, look.dashed ?: look.ring!!, RoundedCornerShape(8.dp)) else Modifier)
+                .opens(item.task(), item.event())
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (item.kind == ItemKind.Task && item.taskId != null) AgendaCheck(item.taskId, item.done, ink, if (look.fill.alpha > 0.5f) look.fill else c.background)
+            Column(Modifier.weight(1f)) {
+                Txt(
+                    item.title.ifEmpty { stringResource(R.string.untitled) },
+                    if (item.done) Type.row.copy(textDecoration = TextDecoration.LineThrough) else Type.row,
+                    if (item.done) ink.copy(alpha = 0.75f) else ink,
+                )
+                // A time but no length: the time beside it says it all.
+                val sub = when {
+                    block == null || block.point -> null
+                    item.kind == ItemKind.Event -> "${clock(block.start)}–${clock(block.end)}"
+                    else -> hoursText(block.end - block.start)
+                }
+                if (sub != null) Txt(sub, Type.xs, ink.copy(alpha = 0.75f), Modifier.testTag("calendar-schedule-sub"))
+            }
+        }
     }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 32.dp).opens(item.task(), item.event()).testTag("calendar-schedule-row"),
-        verticalAlignment = Alignment.CenterVertically,
+}
+
+/** A task's checkbox on its colour's fill: outlined in the fill's text colour, filled once ticked. */
+@Composable
+private fun AgendaCheck(id: String, done: Boolean, ink: Color, tick: Color) {
+    val check = LocalCheckTask.current
+    val label = stringResource(if (done) R.string.mark_not_done else R.string.mark_done)
+    Box(
+        Modifier
+            .size(20.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .then(if (done) Modifier.background(ink) else Modifier.border(1.5.dp, ink.copy(alpha = 0.75f), RoundedCornerShape(6.dp)))
+            .clickable(role = Role.Checkbox, onClickLabel = label) { check(id, !done) }
+            .testTag("calendar-schedule-check"),
+        contentAlignment = Alignment.Center,
     ) {
-        Txt(time.orEmpty(), Type.meta, c.mutedForeground, Modifier.width(72.dp))
-        Box(Modifier.width(3.dp).height(18.dp).background(strip, RoundedCornerShape(2.dp)))
-        Txt(
-            item.title.ifEmpty { stringResource(R.string.untitled) },
-            if (item.done) Type.row.copy(textDecoration = TextDecoration.LineThrough) else Type.row,
-            if (item.done) c.mutedForeground else ink,
-            Modifier.weight(1f).padding(start = 10.dp),
-        )
+        if (done) Ico(LucidePaths.Check, tick, 14.dp, stroke = 3f)
     }
 }
