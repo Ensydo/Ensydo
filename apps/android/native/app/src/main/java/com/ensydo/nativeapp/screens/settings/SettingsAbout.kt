@@ -15,9 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,16 +31,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Group
-import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.LinkRow
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.OutlineAction
 import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.BookOpen
-import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Code
-import com.ensydo.nativeapp.ui.lucide.ExternalLink
 import com.ensydo.nativeapp.ui.lucide.Globe
 import com.ensydo.nativeapp.ui.lucide.MonitorSmartphone
 import com.ensydo.nativeapp.ui.lucide.Scale
@@ -103,34 +99,34 @@ internal fun LazyListScope.about(version: String, onLink: (SettingsLink) -> Unit
     item(key = "about-links", contentType = "group") {
         Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("about-links")) {
             // @feature:settings.about
-            LinkRow(LucidePaths.Globe, stringResource(R.string.about_website), "ensydo.com", "about-website") { onLink(SettingsLink.Website) }
+            LinkRow(stringResource(R.string.about_website), "ensydo.com", "about-website", LucidePaths.Globe) { onLink(SettingsLink.Website) }
             Rule()
             // @feature:settings.about
-            LinkRow(LucidePaths.BookOpen, stringResource(R.string.about_guide), "ensydo.com/guide", "about-guide") { onLink(SettingsLink.Guide) }
+            LinkRow(stringResource(R.string.about_guide), "ensydo.com/guide", "about-guide", LucidePaths.BookOpen) { onLink(SettingsLink.Guide) }
             Rule()
             // @feature:settings.about
-            LinkRow(LucidePaths.Code, stringResource(R.string.about_source), stringResource(R.string.about_source_desc), "about-source") {
+            LinkRow(stringResource(R.string.about_source), stringResource(R.string.about_source_desc), "about-source", LucidePaths.Code) {
                 onLink(SettingsLink.Source)
             }
             Rule()
             // The apps are on the website's download page (the web's Apps & devices went there).
             // @feature:settings.get-apps
-            LinkRow(LucidePaths.MonitorSmartphone, stringResource(R.string.settings_get_apps), stringResource(R.string.settings_get_apps_desc), "settings-get-apps") {
+            LinkRow(stringResource(R.string.settings_get_apps), stringResource(R.string.settings_get_apps_desc), "settings-get-apps", LucidePaths.MonitorSmartphone) {
                 onLink(SettingsLink.Apps)
             }
             Rule()
             // @feature:settings.about
-            LinkRow(LucidePaths.Star, stringResource(R.string.about_rate), "play.google.com", "about-rate") { onLink(SettingsLink.Rate) }
+            LinkRow(stringResource(R.string.about_rate), "play.google.com", "about-rate", LucidePaths.Star) { onLink(SettingsLink.Rate) }
         }
     }
     item(key = "about-licenses", contentType = "group") {
         Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
             // @feature:settings.licenses
             LinkRow(
-                LucidePaths.Scale,
                 stringResource(R.string.about_licenses),
                 stringResource(R.string.about_licenses_desc),
                 "about-licenses-open",
+                LucidePaths.Scale,
                 out = false,
             ) { onLink(SettingsLink.Licenses) }
         }
@@ -149,7 +145,7 @@ internal fun LazyListScope.help(synced: SettingsModel?, onSync: (String, Any) ->
     item(key = "help-guide", contentType = "group") {
         Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
             // @feature:settings.help
-            LinkRow(LucidePaths.BookOpen, stringResource(R.string.about_guide), "ensydo.com/guide", "help-guide") { onLink(SettingsLink.Guide) }
+            LinkRow(stringResource(R.string.about_guide), "ensydo.com/guide", "help-guide", LucidePaths.BookOpen) { onLink(SettingsLink.Guide) }
         }
     }
     if (synced == null) return
@@ -171,39 +167,11 @@ internal fun LazyListScope.help(synced: SettingsModel?, onSync: (String, Any) ->
             ) {
                 Txt(label, Type.row, c.foreground, Modifier.weight(1f).testTag("settings-reset-tips-label"), maxLines = 2)
                 // @feature:settings.tips-reset
-                OutlinedButton(
-                    onClick = {
-                        reset = true
-                        onResetTips()
-                    },
-                    enabled = !reset,
-                    modifier = Modifier.testTag("settings-reset-tips"),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = c.foreground),
-                ) { Txt(stringResource(R.string.tips_reset_go), Type.rowMedium, if (reset) c.mutedForeground else c.foreground) }
+                OutlineAction(stringResource(R.string.tips_reset_go), "settings-reset-tips", enabled = !reset) {
+                    reset = true
+                    onResetTips()
+                }
             }
         }
-    }
-}
-
-/** A row that leads somewhere (AboutPage.svelte's `row`): icon, name, where, and ↗ ([out]) or ›. */
-@Composable
-private fun LinkRow(icon: List<String>, label: String, desc: String, tag: String, out: Boolean = true, onClick: () -> Unit) {
-    val c = LocalColors.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = ControlsTouch.control)
-            .tap(onClick = onClick)
-            .testTag(tag)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Ico(icon, c.mutedForeground, 18.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(label, Type.rowMedium, c.foreground)
-            Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
-        }
-        Ico(if (out) LucidePaths.ExternalLink else LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
     }
 }

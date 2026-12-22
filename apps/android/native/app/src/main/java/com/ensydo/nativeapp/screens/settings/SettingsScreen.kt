@@ -69,6 +69,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
+import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.isPlace
 import com.ensydo.nativeapp.ui.placeLabel
 import com.ensydo.nativeapp.ui.Rule
@@ -245,7 +246,7 @@ private fun LazyListScope.appearance(
     item(key = "theme", contentType = "group") {
         val c = LocalColors.current
         Group(stringResource(R.string.settings_theme)) {
-            Box(Modifier.padding(12.dp)) {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                 // @feature:settings.theme
                 Choice(
                     ThemeChoice.all,
@@ -407,8 +408,9 @@ internal fun <T> SelectRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Titled(title, desc, Modifier.weight(1f))
-        Txt(label(on), Type.row, c.mutedForeground, Modifier.testTag("$tag-value"))
+        TitleAndValue(Modifier.weight(1f), gap = 6.dp, title = { Titled(title, desc) }) {
+            Txt(label(on), Type.row, c.mutedForeground, Modifier.testTag("$tag-value"))
+        }
         Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
     }
     if (open) {
@@ -520,7 +522,7 @@ internal fun SwitchRow(title: String, on: Boolean, tag: String, desc: String? = 
 
 /** A row's name, and what it does under it ([desc], SettingsRow's `desc`). */
 @Composable
-private fun Titled(title: String, desc: String?, modifier: Modifier) {
+private fun Titled(title: String, desc: String?, modifier: Modifier = Modifier) {
     val c = LocalColors.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Txt(title, Type.row, c.foreground, maxLines = Int.MAX_VALUE)

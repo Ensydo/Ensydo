@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +32,7 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.OutlineAction
 import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -164,11 +163,7 @@ internal fun LazyListScope.data(onDelete: () -> Unit) {
             ) {
                 Txt(stringResource(R.string.local_delete_row), Type.row, c.foreground, Modifier.weight(1f), maxLines = 2)
                 // @feature:settings.local-delete
-                OutlinedButton(
-                    onClick = { asking = true },
-                    modifier = Modifier.testTag("settings-local-delete-button"),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = c.destructive),
-                ) { Txt(stringResource(R.string.local_delete_go), Type.rowMedium, c.destructive) }
+                OutlineAction(stringResource(R.string.local_delete_go), "settings-local-delete-button", destructive = true) { asking = true }
             }
         }
         if (asking) {

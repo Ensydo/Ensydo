@@ -49,12 +49,7 @@ internal fun ColumnScope.JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Uni
         maxLines = 4,
     )
     PrimaryButton(stringResource(R.string.join_expired_start), "join-expired-start", onClick = onStart)
-    Txt(
-        stringResource(R.string.action_login),
-        Type.row,
-        LocalColors.current.mutedForeground,
-        Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(onClick = onLogin).testTag("join-expired-login"),
-    )
+    TextAction(stringResource(R.string.action_login), "join-expired-login", Modifier.align(Alignment.CenterHorizontally), onClick = onLogin)
     Spacer(Modifier.height(8.dp))
 }
 

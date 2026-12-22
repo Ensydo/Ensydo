@@ -9,15 +9,22 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.lucide.ExternalLink
+import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
 
@@ -63,4 +70,82 @@ internal fun Group(
 @Composable
 internal fun Rule() {
     Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(Dp.Hairline).background(LocalColors.current.border))
+}
+
+/** A row's action: a small outlined button (the web's `variant="outline" size="sm"`). */
+@Composable
+internal fun OutlineAction(text: String, tag: String, enabled: Boolean = true, modifier: Modifier = Modifier, destructive: Boolean = false, onClick: () -> Unit) {
+    val c = LocalColors.current
+    val shape = RoundedCornerShape(Radii.radiusControl)
+    PressBox(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .heightIn(min = ControlsTouch.controlSm)
+            .border(1.dp, c.outline, shape)
+            .testTag(tag),
+        shape = shape,
+    ) {
+        val color = when {
+            !enabled -> c.mutedForeground
+            destructive -> c.destructive
+            else -> c.foreground
+        }
+        Txt(text, Type.rowMedium, color, Modifier.padding(horizontal = 12.dp))
+    }
+}
+
+/** A row that leads somewhere: its [icon] (or none), its name and a line below, and ↗ ([out]: the browser) or ›. */
+@Composable
+internal fun LinkRow(label: String, desc: String, tag: String, icon: List<String>? = null, out: Boolean = true, onClick: () -> Unit) {
+    val c = LocalColors.current
+    PressBox(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag(tag),
+        shape = RectangleShape,
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (icon != null) Ico(icon, c.mutedForeground, 18.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Txt(label, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
+                Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
+            }
+            Ico(if (out) LucidePaths.ExternalLink else LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
+        }
+    }
+}
+
+/**
+ * A row's name and its value: the value at the end, and the name wraps beside it. Where that leaves
+ * the name less than half the row (large text, a long value), the value goes under it.
+ */
+@Composable
+internal fun TitleAndValue(modifier: Modifier = Modifier, gap: Dp, title: @Composable () -> Unit, value: @Composable () -> Unit) {
+    Layout(contents = listOf(title, value), modifier) { (titles, values), constraints ->
+        val name = titles.first()
+        val set = values.firstOrNull()
+        val width = constraints.maxWidth
+        val between = gap.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val wanted = set?.maxIntrinsicWidth(Constraints.Infinity) ?: 0
+        val beside = set == null || wanted + between + minOf(name.maxIntrinsicWidth(Constraints.Infinity), width / 2) <= width
+        val v = set?.measure(loose)
+        val n = name.measure(if (beside && v != null) loose.copy(maxWidth = width - v.width - between) else loose)
+        val under = 2.dp.roundToPx()
+        val height = if (beside) maxOf(n.height, v?.height ?: 0) else n.height + under + v!!.height
+        layout(width, maxOf(height, constraints.minHeight)) {
+            if (beside) {
+                n.placeRelative(0, (height - n.height) / 2)
+                v?.placeRelative(width - v.width, (height - v.height) / 2)
+            } else {
+                n.placeRelative(0, 0)
+                v!!.placeRelative(0, n.height + under)
+            }
+        }
+    }
 }

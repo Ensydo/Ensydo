@@ -50,7 +50,7 @@
     <string name="privacy_extension_title">Browser extension</string>
     <string name="privacy_extension_text">The extension reads a page only when you save it: its title, address and the selected text or article. It sends them only end-to-end encrypted, to this server, like any task. It keeps today\'s tasks in the browser\'s extension storage for its popup until you sign out, and sends no diagnostics.</string>
     <string name="privacy_backup_title">Backups</string>
-    <string name="privacy_backup_text">The operator backs up what the server holds, usually daily for 30 days. Your own backups (Settings › Your data) are encrypted files only your recovery key opens.</string>
+    <string name="privacy_backup_text">The operator backs up what the server holds, usually daily for 30 days. Your own backups (Settings › Backup &amp; export) are encrypted files only your recovery key opens.</string>
     <string name="privacy_delete_title">Deleting your account</string>
     <string name="privacy_delete_text">Settings › Privacy &amp; security › Delete account removes your account and everything only you have. Shared lists go to another member or are deleted. Your comments in others\' lists stay, as a deleted user\'s. Server backups keep your encrypted data until they rotate. Can\'t sign in? Ask the operator.</string>
     <string name="privacy_server_notice">This server’s privacy notice</string>
