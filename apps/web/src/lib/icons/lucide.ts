@@ -9,8 +9,6 @@ export type IconNode = LucideIconNode[];
 export interface LucideSet {
   nodes: Record<string, IconNode>;
   tags: Record<string, string[]>;
-  /** Category -> icon names (src/lib/icons/lucide-categories.json) */
-  categories: Record<string, string[]>;
   /** Names Lucide renamed -> their current name (music -> eighth-notes; lucide-aliases.json) */
   aliases: Record<string, string>;
   /** Search words in the app's other languages: icon name -> "word word …" */
@@ -40,13 +38,11 @@ export function loadLucide(): Promise<LucideSet> {
   loading ??= Promise.all([
     import('lucide-static/icon-nodes.json'),
     import('lucide-static/tags.json'),
-    import('./lucide-categories.json'),
     import('./lucide-aliases.json'),
     Promise.all(KEYWORDS.map((load) => load())),
-  ]).then(([nodes, tags, categories, aliases, languages]) => ({
+  ]).then(([nodes, tags, aliases, languages]) => ({
     nodes: nodes.default as unknown as Record<string, IconNode>,
     tags: tags.default as Record<string, string[]>,
-    categories: categories.default as Record<string, string[]>,
     aliases: aliases.default as Record<string, string>,
     keywords: joinWords(languages.map((l) => l.default)),
   }));

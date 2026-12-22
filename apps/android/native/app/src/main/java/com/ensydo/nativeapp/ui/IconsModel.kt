@@ -25,7 +25,11 @@ import org.json.JSONObject
 internal fun fold(s: String): String =
     Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "").replace("ß", "ss")
 
-/** Lucide's icons: their paths, words, old names, categories and the Popular ones. */
+/** A group of icons the picker shows while browsing (the web's `icon-groups.json`). */
+@Immutable
+data class IconGroup(val id: String, val icons: List<String>)
+
+/** Lucide's icons: their paths, words and old names, and the everyday [groups] shown while browsing. */
 @Immutable
 class LucideSet(
     /** name → its paths (`LucidePaths`' form). */
@@ -33,10 +37,8 @@ class LucideSet(
     /** name → its tags, German keywords and old names, folded. */
     private val words: Map<String, List<String>>,
     private val aliases: Map<String, String>,
-    private val categories: Map<String, List<String>>,
-    /** The category row's order per language. */
-    private val order: Map<String, List<String>>,
-    val popular: List<String>,
+    /** In the chip row's order; each icon in one, under its current name. */
+    val groups: List<IconGroup>,
 ) {
     val size: Int get() = icons.size
 
@@ -46,10 +48,17 @@ class LucideSet(
     /** The icon's paths, under its old name too; null for a name Lucide doesn't have. */
     fun paths(name: String): List<String>? = icons[current(name)]
 
-    /** The category row, in [lang]'s order. */
-    fun categories(lang: String): List<String> = order[lang] ?: order.getValue("en")
+    /** The group [name] (its current name) is in; null for one only the search finds. */
+    fun groupOf(name: String): IconGroup? = groups.firstOrNull { name in it.icons }
 
-    fun category(id: String): List<String> = categories[id].orEmpty()
+    /**
+     * The Recent icons (`recentIcons`): the [picked] ones, and an icon in no group that the picker
+     * [opened] with or that is [selected], so it shows as picked and can be gone back to.
+     */
+    fun recent(picked: List<String>, opened: String?, selected: String?): List<String> {
+        val own = { name: String? -> listOfNotNull(name?.let(::current)?.takeIf { groupOf(it) == null }) }
+        return (own(opened) + picked.map(::current) + own(selected)).distinct().filter { paths(it) != null }
+    }
 
     /**
      * The icons [query] finds (`searchIcons`): each word in the name, or in a tag, keyword or old
@@ -82,15 +91,12 @@ class LucideSet(
             val old = aliases.keys().asSequence().associateWith { aliases.getString(it) }
             // An old name finds the icon it became.
             old.forEach { (was, now) -> its[now]?.add(was) }
-            val categories = json.getJSONObject("categories")
-            val order = json.getJSONObject("order")
+            val groups = json.getJSONArray("groups")
             return LucideSet(
                 icons = paths,
                 words = its,
                 aliases = old,
-                categories = categories.keys().asSequence().associateWith { strings(categories.getJSONArray(it)) },
-                order = order.keys().asSequence().associateWith { strings(order.getJSONArray(it)) },
-                popular = strings(json.getJSONArray("popular")),
+                groups = (0 until groups.length()).map(groups::getJSONObject).map { IconGroup(it.getString("id"), strings(it.getJSONArray("icons"))) },
             )
         }
     }

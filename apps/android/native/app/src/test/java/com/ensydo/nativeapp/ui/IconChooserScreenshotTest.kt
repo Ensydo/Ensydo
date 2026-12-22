@@ -44,6 +44,20 @@ class IconChooserScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun iconsDark() = picker("icon-chooser-dark", "lucide:dumbbell")
 
+    /** The first group, as a new list opens it. */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun firstLight() = picker("icon-chooser-first-light", "lucide:list")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun firstDark() = picker("icon-chooser-first-dark", "lucide:list")
+
+    /** An icon in no group: among the recent ones, picked. */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun outsideLight() = picker("icon-chooser-outside-light", "lucide:biohazard")
+
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun emojiLight() = picker("icon-chooser-emoji-light", "emoji:🏃")

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EMOJI_OUT, emoji, LUCIDE_OUT, lucide, pathOf } from './icons.ts';
 
 describe('the native app’s icon and emoji data', () => {
-  it('is the web’s: run `pnpm icons:android` after a Lucide or emoji-mart update', () => {
+  it('is the web’s: run `pnpm icons:android` after a Lucide or emoji-mart update, or a change to the groups', () => {
     expect(readFileSync(LUCIDE_OUT, 'utf8') === lucide(), 'lucide.json is stale').toBe(true);
     expect(readFileSync(EMOJI_OUT, 'utf8') === emoji(), 'emoji.json is stale').toBe(true);
   });
