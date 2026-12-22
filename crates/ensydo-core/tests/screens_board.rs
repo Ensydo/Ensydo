@@ -90,6 +90,8 @@ fn laid(s: &BoardScreen) -> Value {
                 ColumnKey::NoSection => Value::Null,
                 ColumnKey::Section { id } => json!(id),
                 ColumnKey::Group { group } => json!(web_key(group)),
+                // (A smart view's board's, never a list's.)
+                ColumnKey::Evening => json!("evening"),
             };
             json!({ "key": key, "ids": ids, "rows": rows })
         })
