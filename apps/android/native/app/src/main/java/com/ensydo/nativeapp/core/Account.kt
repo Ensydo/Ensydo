@@ -42,6 +42,8 @@ class DeviceKeys(context: Context) {
     private val dir by lazy { File(context.noBackupFilesDir, "device").apply { mkdirs() } }
     private val sessionFile by lazy { File(dir, "session") }
     private val storageFile by lazy { File(dir, "storage-key") }
+    /** Start syncing's kept move ([LocalMoves]): the profile's tasks while they're on their way into an account. */
+    val localMoveFile: File by lazy { File(dir, "local-move") }
 
     /** The session, or null when signed out (or the Keystore key is gone). */
     fun session(): Session? {
@@ -93,15 +95,21 @@ class DeviceKeys(context: Context) {
     }
 
     /**
-     * Local mode's Delete everything, once the store [db] is closed: the profile, the storage key
-     * and the store's files go, so nothing of the profile is left on this phone. The next Get
-     * started makes a new profile.
+     * Local mode's Delete everything, once the store [db] is closed: the store's files, a kept
+     * Start syncing's move of this profile ([move]: the profile's tasks too), the storage key and the profile go, in that
+     * order (a step cut short leaves a profile that still opens, or nothing), so nothing of the
+     * profile is left on this phone. The next Get started makes a new profile.
      */
-    fun deleteLocal(db: File) {
+    fun deleteLocal(db: File, move: Boolean, delete: (File) -> Boolean = File::delete) {
         OffMain.check("DeviceKeys.deleteLocal")
-        for (f in listOf(db, File("${db.path}-wal"), File("${db.path}-shm"), File("${db.path}-journal"))) f.delete()
-        storageFile.delete()
-        sessionFile.delete()
+        for (f in listOf(db, File("${db.path}-wal"), File("${db.path}-shm"), File("${db.path}-journal"))) delete(f)
+        // Only this profile's: another's (or one that can't be read) stays.
+        if (move) {
+            delete(localMoveFile)
+            delete(File(localMoveFile.path + ".tmp"))
+        }
+        delete(storageFile)
+        delete(sessionFile)
     }
 
     companion object {

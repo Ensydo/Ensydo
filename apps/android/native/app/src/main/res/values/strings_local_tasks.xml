@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Start syncing for a profile on this phone only, and the question after the log-in (a1jkqT0O). The web's messages of the same name (apps/web/messages/en.json). -->
+<resources>
+    <string name="sync_start">Start syncing</string>
+    <string name="local_tasks_title_phone">This phone already has tasks</string>
+    <plurals name="local_tasks_made">
+        <item quantity="one">%1$s was made here before you logged in to %2$s.</item>
+        <item quantity="other">%1$s were made here before you logged in to %2$s.</item>
+    </plurals>
+    <string name="local_tasks_made_unknown">Tasks were made here before you logged in to %1$s.</string>
+    <plurals name="local_n_tasks">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+    <plurals name="local_n_lists">
+        <item quantity="one">%d list</item>
+        <item quantity="other">%d lists</item>
+    </plurals>
+    <string name="local_and">%1$s and %2$s</string>
+    <string name="local_tasks_inbox">Inbox tasks go into your Inbox</string>
+    <string name="local_tasks_lists">Lists come over as they are, next to yours</string>
+    <string name="local_tasks_unchanged">Nothing in your account is changed or replaced</string>
+    <string name="local_tasks_add">Add them to my account</string>
+    <string name="local_tasks_adding">Adding…</string>
+    <string name="local_tasks_keep_phone">Keep using this phone only</string>
+    <string name="local_tasks_delete_phone">Delete them from this phone…</string>
+    <string name="local_tasks_delete_title">Delete the tasks made here?</string>
+    <string name="local_tasks_delete_text">They\'re only here: without a backup they\'re gone for good. Nothing in your account changes.</string>
+    <string name="local_tasks_delete_action">Delete them</string>
+    <string name="local_tasks_offline">You\'re offline. They stay on this phone and go into your account once you\'re online.</string>
+    <string name="local_tasks_failed">That didn\'t work. They stay on this phone until you try again.</string>
+    <string name="sync_start_failed">Start syncing didn\'t work. Your tasks are all still on this phone.</string>
+    <string name="sync_start_files">Tasks with attachments can\'t move into an account from this phone yet. Your tasks are all still here.</string>
+    <string name="local_tasks_skipped">Some of them couldn\'t be added; the others are in your account already. They all stay on this phone too: try again, or keep or delete them.</string>
+    <string name="sync_start_kept">Some tasks from an earlier Start syncing couldn\'t be added and are still kept on this phone, so it can\'t start again yet.</string>
+    <string name="local_move_broken">Your tasks from before couldn\'t be brought back: the copy kept on this phone is damaged. Delete it to start this profile fresh.</string>
+    <string name="local_move_back">Your tasks didn\'t come back this time. They\'re still kept on this phone, and the app tries again when it next starts.</string>
+    <string name="start_move_locked">Your tasks are kept on this phone, but they can\'t be read right now. Try again in a moment.</string>
+    <string name="start_move_broken">Your tasks kept on this phone can\'t be read any more.</string>
+    <string name="start_open_as_is">Open as it is</string>
+    <string name="start_delete_kept">Delete the kept tasks…</string>
+    <string name="local_delete_moving">Your tasks are moving right now. Wait until they\'ve moved, then delete.</string>
+    <string name="start_move_back">Your tasks didn\'t come back just now. They\'re still kept on this phone: try again.</string>
+    <string name="local_moving_title">Moving your tasks</string>
+    <string name="local_moving_text">Keep this open for a moment.</string>
+    <string name="local_tasks_not_now">Not now</string>
+    <string name="local_tasks_partly">Some of them are in this account already. Adding them again doesn\'t copy those, and keeping this phone only leaves them in the account too.</string>
+    <plurals name="local_waiting">
+        <item quantity="one">%d task from this phone will be added when you\'re online.</item>
+        <item quantity="other">%d tasks from this phone will be added when you\'re online.</item>
+    </plurals>
+    <string name="local_waiting_lists">The lists from this phone will be added when you\'re online.</string>
+    <string name="start_move_bound">This phone holds another profile now, so your kept tasks can\'t come back into it. Delete them, or log in to add them to an account.</string>
+    <string name="start_move_bound_only">This phone holds another profile now, so your kept tasks can\'t come back into it. Delete them to go on.</string>
+    <string name="local_tasks_not_pulled">Still fetching your account… Your tasks stay on this phone: try again in a moment.</string>
+    <string name="sync_start_photos">Photos or scans taken here haven\'t been attached yet, and they can\'t move with your tasks. Save or discard them on their tasks first. Your tasks are all still here.</string>
+    <plurals name="sync_start_drafts">
+        <item quantity="one">%d unsent comment will be lost.</item>
+        <item quantity="other">%d unsent comments will be lost.</item>
+    </plurals>
+    <string name="sync_start_drafts_continue">Continue</string>
+    <string name="start_move_unreadable_account">Tasks kept on this phone from Start syncing can\'t be read right now. Nothing was deleted.</string>
+    <string name="start_move_broken_account">Tasks kept on this phone from Start syncing can\'t be read any more.</string>
+</resources>

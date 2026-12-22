@@ -217,9 +217,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
     val signedOut = state.phase == Phase.SignedOut
     // Signed out: the start screen (the web's); Get started on it waits behind the switch, unless a
-    // local profile kept here is to be opened again.
+    // local profile kept here (or one whose tasks wait from Start syncing) is to be opened again.
     val startScreen = signedOut
-    val startLocal = state.keptLocal || devOn(DevSwitches.LocalMode)
+    val startLocal = state.keptLocal || state.localMoving || devOn(DevSwitches.LocalMode)
     // Signed out: back to the Inbox's page, the one that offers signing in again.
     LaunchedEffect(signedOut) { if (signedOut) vm.nav.start(Route.Inbox) }
 
@@ -1279,7 +1279,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 busy = state.signingIn,
                 error = state.signInError,
                 local = startLocal,
-                accounts = !state.keptLocal,
+                accounts = !state.keptLocal || state.localMoving,
                 ways = state.startWays,
                 kept = state.keptLocal,
                 playTick = playTick,
@@ -1295,12 +1295,22 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             ui.sheet = SheetKind.SignIn
                         },
                         onRestore = { vm.restoreOpen(merge = false) },
+                        onOpenAsItIs = vm::openAsItIs,
+                        onDeleteKept = vm::deleteKeptMove,
                     )
                 },
+                keptMove = state.keptMove,
+                // Not while Start syncing keeps a profile's tasks aside (a1jkqT0O).
+                restore = !state.localMoving,
             )
         }
         // @feature:backup.restore
         RestoreBackupSheet(state.restore, remember(vm) { vm.restoreActions() })
+
+        // After a log-in, the question about the tasks Start syncing kept aside.
+        state.localTasks?.let { ask ->
+            if (!signedOut) LocalTasksScreen(ask, state.session?.email.orEmpty(), remember(vm) { LocalTasksActions(vm::addLocalTasks, vm::keepLocalTasks, vm::deleteLocalTasks, vm::notNowLocalTasks) })
+        }
 
         // The account menu (Browse's head opens it).
         // @feature:account.menu
@@ -1311,8 +1321,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // The theme is this device's, as Settings › Appearance keeps it: one store for both.
                 val appearance = remember(context) { AppearanceStore.of(context) }
                 val theme = appearance.state.collectAsState().value?.theme ?: ThemeChoice.SYSTEM
-                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, state.feedbackThreads.unread, state.browse?.me) {
-                    AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit).copy(local = session.local, reply = state.feedbackThreads.unread, avatar = state.browse?.me)
+                val waiting = state.localWaiting?.tasks
+                val unreadable = state.keptMove?.takeIf { !session.local }?.broken
+                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, waiting, unreadable, state.feedbackThreads.unread, state.browse?.me) {
+                    AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit)
+                        .copy(local = session.local, waiting = waiting, unreadable = unreadable, reply = state.feedbackThreads.unread, avatar = state.browse?.me)
                 }
                 val actions = remember(vm, context) {
                     AccountActions(
@@ -1328,6 +1341,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             ui.sheet = null
                             vm.logout()
                         },
+                        onStartSync = {
+                            ui.sheet = null
+                            vm.startSyncing()
+                        },
                     )
                 }
                 AccountSheetBody(view, actions) { StartMenuRow(ui.start) { ui.sheet = null; openPlace(Place.Inbox) } }
@@ -1338,6 +1355,22 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         LaunchedEffect(state.join?.token) { if (state.join != null) ui.sheet = SheetKind.SignIn }
         if (state.joinSignedIn) JoinSignedInDialog(onDone = vm::joinSignedInSeen, text = if (state.localProfile) R.string.join_local else R.string.join_signed_in)
         state.linkAsk?.let { ask -> LinkAskDialog(ask, onAnswer = vm::answerLink) }
+        // @feature:sync.start
+        state.localMoveError?.let { code ->
+            // The profile's tasks that can't be added back: their Delete (the word typed) is here too.
+            var deleting by rememberSaveable(code) { mutableStateOf(false) }
+            if (deleting) {
+                LocalTasksDeleteDialog(onDelete = vm::deleteKeptMove, onCancel = { deleting = false })
+            } else {
+                JoinSignedInDialog(
+                    onDone = vm::localMoveErrorSeen,
+                    text = localMoveErrorText(code),
+                    tag = "local-move-failed",
+                    other = if (code == "broken") R.string.local_tasks_delete_phone to { deleting = true } else null,
+                )
+            }
+        }
+        state.unsentComments?.let { n -> UnsentCommentsDialog(n, onContinue = vm::startSyncingAnyway, onCancel = vm::unsentCommentsSeen) }
         // @feature:account.forgot-password
         // A reset link the app was opened with opens its steps.
         LaunchedEffect(state.reset?.token) { if (state.reset != null) ui.sheet = SheetKind.SignIn }
@@ -1409,6 +1442,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         EnsydoSheet(visible = state.recoveryKey != null, onDismiss = {}, dismissible = false) {
             state.recoveryKey?.let { SheetForm { RecoveryKeyBody(it, state.session?.email.orEmpty(), onDone = vm::recoveryKeyDone) } }
         }
+        // Start syncing packs the profile and clears its store: over everything, taking every tap.
+        if (state.localMoveBusy) LocalMovingScreen()
     }
 }
 

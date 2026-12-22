@@ -20,11 +20,11 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AccountSheetScreenshotTest {
-    private fun capture(name: String, view: AccountView) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, view: AccountView, actions: AccountActions = noAccountActions) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             // Animations off: the syncing arrows hold still for the picture.
             CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
-                Box(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { AccountSheetBody(view, noAccountActions) }
+                Box(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { AccountSheetBody(view, actions) }
             }
         }
     }
@@ -75,10 +75,16 @@ class AccountSheetScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun updateDark() = capture("account-sheet-update-dark", previewAccount.copy(sync = SyncShown.Error, limit = SyncLimit.Update, theme = ThemeChoice.DARK))
 
+    /** With Start syncing (`sync.start`), its one way to an account. */
     // @feature:onboarding.local-mode
+    // @feature:sync.start
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun localLight() = capture("account-sheet-local-light", previewAccount.copy(email = "", server = "", local = true))
+    fun localLight() = capture(
+        "account-sheet-local-light",
+        previewAccount.copy(email = "", server = "", local = true),
+        AccountActions({}, {}, {}, {}, {}, {}, onStartSync = {}),
+    )
 
     // @feature:account.logout
     @Test

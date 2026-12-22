@@ -231,10 +231,10 @@ export const FEATURES: Feature[] = [
   { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'done' },
   // Android: the phone's cards with Try it, without the web's looping demo on each card
   { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'done' },
-  // Android: everything a local profile has on the web (no account or server, This device · Only on this device, Settings without the account's sections, backup with its recovery key, Delete everything) except moving it into an account (Start syncing, a1jkqT0O, not on next yet); until that lands, Get started stays behind the developer switch Just this device (DevSwitches.LocalMode), which goes once it does. The web's backup reminder is Get started's backup step (onboarding.get-started).
+  // Android: everything a local profile has on the web (no account or server, This device · Only on this device, Settings without the account's sections, backup with its recovery key, Delete everything) except moving a profile with attachments into an account (sync.start); Get started stays behind the developer switch Just this device (DevSwitches.LocalMode) until the start screen's part of a1jkqT0O is done. The web's backup reminder is Get started's backup step (onboarding.get-started).
   { id: 'onboarding.local-mode', title: 'Use every feature without an account or server, with a local-only banner', web: 'done', android: 'partial:VGdZPQAR', ios: 'partial:K5EMCfye' },
   { id: 'onboarding.plus-drag-demo', title: '+ shows once, by itself, that it can be dragged into the list', web: 'done', android: 'done' },
-  // Android: the web's screen (mark, tagline, ways in from the server's answer, Restore from backup), but Get started shows only with the developer switch Just this device until Start syncing (a1jkqT0O) lands; Sync my devices opens sign-up, where the web makes a local profile and opens Start syncing over it, and over a kept local profile Sync my devices and Log in are hidden, where the web offers them (Log in then asks about its tasks, sync.local-tasks-choice).
+  // Android: the web's screen (mark, tagline, ways in from the server's answer, Restore from backup), but Get started shows only with the developer switch Just this device until its part of a1jkqT0O is done; Sync my devices opens sign-up, where the web makes a local profile and opens Start syncing over it, and over a kept local profile Sync my devices and Log in are hidden, where the web offers them (Log in then asks about its tasks, sync.local-tasks-choice).
   { id: 'onboarding.start-choice', title: 'First start: choose Sync my devices or Just this device', web: 'done', android: 'partial:VGdZPQAR' },
   { id: 'onboarding.support-offer', title: 'One-time request to support Ensydo, and a Support row in the sidebar', web: 'done', android: 'n/a:this app is the Play build, where the web never asks for support either (support.ts: no links to pay there)' },
   // Android: the bubbles at the faster way's button and Show all tips again; the quick-add tip comes only from its Help card, a board's jump menu isn't a tip's anchor, and the checklist's, subtask's and nest-drag's bubbles aren't made yet
@@ -317,9 +317,10 @@ export const FEATURES: Feature[] = [
   { id: 'sync.first-sync', title: 'First sync on a new device explains it is fetching the tasks', web: 'done', android: 'done' },
   { id: 'sync.limits', title: 'Notices when storage, list or write limits stop syncing', web: 'done', android: 'done' },
   { id: 'sync.live', title: 'Changes from other devices arrive live', web: 'done', android: 'done', ios: 'done' },
-  { id: 'sync.local-tasks-choice', title: 'When logging in with local tasks: add to account, keep device only, or delete', web: 'done', android: 'gap:a1jkqT0O' },
+  { id: 'sync.local-tasks-choice', title: 'When logging in with local tasks: add to account, keep device only, or delete', web: 'done', android: 'done' },
   { id: 'sync.merge', title: 'Same task edited on two devices merges without loss', web: 'done', android: 'done', ios: 'done' },
-  { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'gap:a1jkqT0O' },
+  // Android: a profile whose tasks have attachments can't move into an account yet.
+  { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'partial:a1jkqT0O' },
   { id: 'sync.status', title: 'See sync status and sync now', web: 'done', android: 'done', ios: 'done' },
   // Android: no newer version can wait installed in the background (the web's serverRefused() takes one first), so its Update opens the site's download.
   { id: 'sync.update-required', title: 'Prompt to update the app when the server needs a newer version', web: 'done', android: 'done' },

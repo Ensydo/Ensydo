@@ -2,13 +2,22 @@ package com.ensydo.nativeapp.core
 
 import android.app.Application
 import android.os.Looper
+import android.provider.DocumentsContract
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.KeptMove
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.backup.BackupFolderWriteTest
+import com.ensydo.nativeapp.reminders.ReminderActions
+import com.ensydo.nativeapp.writesWhileMoving
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.shared.Vault
 import java.io.File
 import javax.crypto.spec.SecretKeySpec
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,6 +27,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
@@ -31,10 +41,20 @@ class DeviceKeysTest {
         Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
     }
 
+    /** The view models a test made with [vmHere]: cleared after it, their cores closed (none left holding memory). */
+    private val stores = mutableListOf<ViewModelStore>()
+
     @After
     fun noKey() {
         Vault.testKey = null
+        if (stores.isEmpty()) return
+        stores.forEach { it.clear() }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(ReminderActions.closing.await(System.nanoTime() + 5_000_000_000L))
     }
+
+    /** A view model cleared after the test ([noKey]). */
+    private fun vmHere() = vmIn(ViewModelStore().also { stores += it })
 
     // @feature:onboarding.local-mode
     @Test
@@ -219,5 +239,518 @@ class DeviceKeysTest {
         until("started again") { vm.states.value.phase == Phase.Ready }
         assertTrue(vm.states.value.session!!.local)
         assertTrue(vm.states.value.session!!.userId != first)
+    }
+
+    /**
+     * Delete everything also deletes a kept Start syncing's move, the profile's tasks too: after
+     * the store, before the storage key and the profile (lane 5).
+     */
+    // @feature:settings.local-delete
+    @Test
+    fun deleteLocalDeletesAKeptMoveAfterTheStoreBeforeTheKeys() {
+        val keys = DeviceKeys(app)
+        keys.localProfile()
+        val db = File(app.noBackupFilesDir, "order.db").apply { writeText("") }
+        keys.localMoveFile.writeText("sealed")
+        val gone = mutableListOf<String>()
+        keys.deleteLocal(db, move = true) { f -> gone += f.name; f.delete() }
+        assertFalse(keys.localMoveFile.exists())
+        assertEquals(null, keys.session())
+        val at = { name: String -> gone.indexOf(name).also { assertTrue("$name never deleted", it >= 0) } }
+        assertTrue(at("order.db") < at("local-move"))
+        assertTrue(at("local-move") < at("storage-key"))
+        assertTrue(at("storage-key") < at("session"))
+    }
+
+    /** Another profile's kept move, or one that can't be read, isn't this profile's to delete (review H2). */
+    // @feature:settings.local-delete
+    @Test
+    fun deleteLocalKeepsAMoveThatIsntThisProfiles() {
+        val keys = DeviceKeys(app)
+        keys.localProfile()
+        val db = File(app.noBackupFilesDir, "order.db").apply { writeText("") }
+        keys.localMoveFile.writeText("sealed")
+        keys.deleteLocal(db, move = false)
+        assertEquals("sealed", keys.localMoveFile.readText())
+        assertEquals(null, keys.session())
+    }
+
+    /**
+     * A kept move that can't be read (not one that isn't there): Get started makes no new profile
+     * over it; with no profile kept here, the ways with an account stay, and its Delete (the word
+     * typed) lets Get started go on (review H2, round 3 M1).
+     */
+    // @feature:sync.start
+    @Test
+    fun noNewProfileOverAMoveThatCantBeRead() {
+        val keys = DeviceKeys(app)
+        keys.localMoveFile.parentFile?.mkdirs()
+        keys.localMoveFile.writeText("not sealed")
+        val vm = AppViewModel(app)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("refused") { !vm.states.value.signingIn && vm.states.value.keptMove != null }
+        assertFalse(vm.states.value.keptMove!!.open)
+        assertFalse(vm.states.value.keptLocal)
+        assertEquals(null, keys.session())
+        assertEquals("not sealed", keys.localMoveFile.readText())
+        vm.deleteKeptMove()
+        until("deleted") { vm.states.value.keptMove == null }
+        assertFalse(keys.localMoveFile.exists())
+        vm.getStarted()
+        until("a profile") { keys.session()?.local == true }
+    }
+
+    /** A view model of its own, cleared when [store] is (as the activity's goes). */
+    private fun vmIn(store: ViewModelStore) =
+        ViewModelProvider.create(store, viewModelFactory { initializer { AppViewModel(app) } })[AppViewModel::class]
+
+    /** A local profile with its Inbox, then a cold start with a kept move that can't be read; [clear]: its store gone too. */
+    private fun profileWithAnUnreadableMove(clear: Boolean): Pair<AppViewModel, String?> {
+        val first = ViewModelStore()
+        val vm = vmIn(first)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox?.id != null }
+        val inbox = vm.states.value.browse?.inbox?.id
+        first.clear()
+        shadowOf(Looper.getMainLooper()).idle()
+        // Its store closed before its files go (no fixed wait).
+        assertTrue(ReminderActions.closing.await(System.nanoTime() + 5_000_000_000L))
+        if (clear) for (suffix in listOf("", "-wal", "-shm")) File(app.noBackupFilesDir, AppViewModel.DB + suffix).delete()
+        DeviceKeys(app).localMoveFile.writeText("not sealed")
+        val again = AppViewModel(app)
+        until("stopped at the start") { again.states.value.phase == Phase.SignedOut && again.states.value.keptMove != null }
+        assertTrue(again.states.value.keptMove!!.open)
+        assertTrue(again.states.value.keptLocal)
+        return again to inbox
+    }
+
+    /** The profile's store still holds it: Open as it is opens it, its Inbox the same, the kept move left alone (round 3, M1). */
+    // @feature:sync.start
+    @Test
+    fun aProfileOpensAsItIsOverItsOwnStore() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, inbox) = profileWithAnUnreadableMove(clear = false)
+        vm.openAsItIs()
+        until("open") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox?.id != null }
+        assertEquals(inbox, vm.states.value.browse?.inbox?.id)
+        assertEquals("not sealed", DeviceKeys(app).localMoveFile.readText())
+    }
+
+    /** Its store cleared (its tasks only in the kept move): no new key over it, and opening it isn't offered again (round 3, M1). */
+    // @feature:sync.start
+    @Test
+    fun aClearedStoreDoesntOpenAsItIs() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, _) = profileWithAnUnreadableMove(clear = true)
+        val session = DeviceKeys(app).session()
+        vm.openAsItIs()
+        until("refused") { vm.states.value.phase == Phase.SignedOut && vm.states.value.keptMove?.open == false && !vm.states.value.signingIn }
+        assertTrue(vm.states.value.keptLocal)
+        assertEquals(session, DeviceKeys(app).session())
+        assertEquals("not sealed", DeviceKeys(app).localMoveFile.readText())
+    }
+
+    /** Delete everything while a Start syncing runs: refused, with what to do (lane 5). */
+    // @feature:settings.local-delete
+    @Test
+    fun deleteEverythingWaitsForAMoveThatRuns() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.inboxId != null }
+        val db = File(app.noBackupFilesDir, AppViewModel.DB)
+        vm.startSyncing()
+        vm.deleteEverything()
+        assertEquals("moving", vm.states.value.localMoveError)
+        assertTrue(db.exists())
+        // The move goes on to its end: the start screen, the tasks kept aside.
+        until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.localMoveBusy }
+        assertTrue(DeviceKeys(app).localMoveFile.exists())
+        // Get started brings the profile back, and the kept move goes once its tasks are in.
+        vm.getStarted()
+        until("back") { vm.states.value.phase == Phase.Ready && !vm.states.value.localMoving }
+        until("the move done") { !DeviceKeys(app).localMoveFile.exists() }
+    }
+
+    /** The kept move's spaces (the profile's lists, its Inbox among them), read back from the file. */
+    private fun keptSpaces(): Int {
+        val move = LocalMoves(DeviceKeys(app).localMoveFile).let { m -> m.read() }
+        return org.json.JSONObject(move!!.bundle).getJSONObject("spaces").length()
+    }
+
+    /**
+     * Start syncing, then Get started back: the profile's own Inbox comes back, and no second one
+     * is made beside it (review H1: the Inbox was made before the profile's records were in).
+     */
+    // @feature:sync.start
+    @Test
+    fun goingBackMakesNoSecondInbox() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.inboxId != null }
+        val inbox = vm.states.value.inboxId
+        vm.startSyncing()
+        until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.signingIn && !vm.states.value.localMoveBusy }
+        val spaces = keptSpaces()
+        vm.getStarted()
+        until("back") { vm.states.value.phase == Phase.Ready && !vm.states.value.localMoving }
+        until("its tasks in") { !DeviceKeys(app).localMoveFile.exists() }
+        until("the Inbox named") { vm.states.value.browse?.inbox?.id != null }
+        assertEquals(inbox, vm.states.value.browse?.inbox?.id)
+        // Packed again: the same lists, no new Inbox among them.
+        vm.startSyncing()
+        until("moved out again") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.signingIn && !vm.states.value.localMoveBusy }
+        assertEquals(spaces, keptSpaces())
+    }
+
+    /** A sealed move kept on this phone whose bundle the core can't read: its tasks never come back. */
+    private fun keepABrokenMove(userId: String) =
+        LocalMoves(DeviceKeys(app).localMoveFile).write(PendingMove("{}", LocalCounts(1, emptyList(), 0, 0), userId))
+
+    /**
+     * Get started back from kept tasks that can't come back (bad_bundle): said on the start
+     * screen with their Delete, not a silent tap that fails again each time (round 4, M-a).
+     */
+    // @feature:sync.start
+    @Test
+    fun getStartedBackFromABrokenMoveSaysSoAndOffersItsDelete() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        keepABrokenMove("profile-x")
+        val vm = vmHere()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        assertTrue(vm.states.value.localMoving)
+        vm.getStarted()
+        until("refused") { vm.states.value.keptMove != null && !vm.states.value.signingIn }
+        assertEquals(KeptMove(broken = true, open = false), vm.states.value.keptMove)
+        assertTrue(DeviceKeys(app).localMoveFile.exists())
+        vm.deleteKeptMove()
+        until("deleted") { vm.states.value.keptMove == null }
+        assertFalse(DeviceKeys(app).localMoveFile.exists())
+        vm.getStarted()
+        until("a profile") { vm.states.value.phase == Phase.Ready }
+    }
+
+    /**
+     * A start that goes back to the profile whose move was cut short (its session still kept):
+     * no log-in or sign-up over its store meanwhile (round 4, L-a), and one that fails says so
+     * with the Delete (M-a).
+     */
+    // @feature:sync.start
+    @Test
+    fun aMoveCutShortOffersNoAccountAndSaysWhyItDidntComeBack() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val profile = DeviceKeys(app).localProfile()
+        val sealed = File(app.noBackupFilesDir, "device/session").readText()
+        keepABrokenMove(profile.userId)
+        val vm = vmHere()
+        until("stopped at the start") { vm.states.value.phase == Phase.SignedOut && vm.states.value.keptMove != null && !vm.states.value.signingIn }
+        assertTrue(vm.states.value.keptLocal)
+        assertEquals(KeptMove(broken = true, open = false), vm.states.value.keptMove)
+        vm.signIn("https://ensydo.example.org", "a@example.org", "password")
+        assertFalse(vm.states.value.signingIn)
+        vm.startSignUp("https://ensydo.example.org")
+        vm.signUp("https://ensydo.example.org", "a@example.org", "password")
+        assertFalse(vm.states.value.signingIn)
+        assertEquals(sealed, File(app.noBackupFilesDir, "device/session").readText())
+    }
+
+    /**
+     * While Start syncing packs the profile and clears its store, the app says so and takes no new
+     * task: one added then would be lost with the store (round 4, M-c).
+     */
+    // @feature:sync.start
+    @Test
+    fun nothingIsWrittenWhileTheTasksMove() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = vmHere()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.inboxId != null }
+        vm.startSyncing()
+        assertTrue(vm.states.value.localMoveBusy)
+        assertFalse(vm.addTask("Bought in the move", inbox = true))
+        until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.signingIn && !vm.states.value.localMoveBusy }
+        assertFalse(vm.states.value.localMoveBusy)
+        assertEquals(0L, LocalMoves(DeviceKeys(app).localMoveFile).read()!!.counts.tasks)
+    }
+
+    /**
+     * The folder's backup doesn't start while Start syncing packs the profile and clears its store:
+     * one of the cleared store would be empty and push out a full one.
+     */
+    // @feature:sync.start
+    // @feature:backup.auto-folder
+    @Test
+    fun noBackupIntoTheFolderWhileTheTasksMove() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        BackupFolderWriteTest.FakeFolder.dir = File(app.cacheDir, "folder-${System.nanoTime()}").apply { mkdirs() }
+        Robolectric.setupContentProvider(BackupFolderWriteTest.FakeFolder::class.java, "folder.test")
+        val vm = profileOpen()
+        vm.backupFolderChosen(DocumentsContract.buildTreeDocumentUri("folder.test", "root"))
+        until("the first backup") { vm.states.value.backup.run { folder != null && !running && (done != null || failed) } }
+        vm.startSyncing()
+        assertTrue(vm.states.value.localMoveBusy)
+        vm.backupNow()
+        assertFalse(vm.states.value.backup.running)
+        movedOut(vm)
+    }
+
+    /**
+     * A core of the reminders' own (a Done, the quick-add notification, the job) never gives the
+     * store a Start syncing cleared a new key, whatever is kept: the profile's session still there
+     * (the app killed before it went, or the button beside the app's leave), with the kept move or
+     * even without it in sight. The action waits on disk, and the next start brings the profile
+     * back from its kept tasks (round 5, H1).
+     */
+    // @feature:sync.start
+    @Test
+    fun aCoreOfTheRemindersNeverGivesAClearedStoreAKey() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val first = ViewModelStore()
+        val vm = vmIn(first)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox?.id != null }
+        val inbox = vm.states.value.browse?.inbox?.id
+        val profile = vm.states.value.session!!
+        vm.startSyncing()
+        until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.signingIn && !vm.states.value.localMoveBusy }
+        // The session went before the core did.
+        assertEquals(null, DeviceKeys(app).session())
+        first.clear()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(ReminderActions.closing.await(System.nanoTime() + 5_000_000_000L))
+        // Killed before it went: the profile's session over the cleared store.
+        DeviceKeys(app).save(profile)
+        val done = org.json.JSONObject().put("feature", "reminder").put("event", "done").put("now", 1L).put("id", "t").put("occ", "o")
+        fun background(): Boolean? {
+            var added: Boolean? = true
+            Thread { added = ReminderActions.add(app, "Bought meanwhile") }.apply { start() }.join()
+            Thread { ReminderActions.write(app) }.apply { start() }.join()
+            return added
+        }
+        fun waiting(): Int {
+            var n = -1
+            Thread { n = com.ensydo.nativeapp.reminders.PendingActions.all(app).size }.apply { start() }.join()
+            return n
+        }
+        Thread { com.ensydo.nativeapp.reminders.PendingActions.add(app, done) }.apply { start() }.join()
+        assertEquals(false, background())
+        assertEquals(1, waiting())
+        // Even with the kept move out of sight: only the key the store holds (`kept`), none here.
+        val move = DeviceKeys(app).localMoveFile
+        val aside = File(move.parentFile, "aside")
+        assertTrue(move.renameTo(aside))
+        assertEquals(false, background())
+        assertEquals(1, waiting())
+        assertTrue(aside.renameTo(move))
+        // The next start goes back to the profile, its own Inbox and all.
+        val again = vmHere()
+        until("back") { again.states.value.phase == Phase.Ready && !again.states.value.localMoving && again.states.value.session?.local == true }
+        assertEquals(null, again.states.value.keptMove)
+        until("its tasks in") { !move.exists() }
+        until("the Inbox named") { again.states.value.browse?.inbox?.id != null }
+        assertEquals(inbox, again.states.value.browse?.inbox?.id)
+        assertEquals(profile.userId, again.states.value.session?.userId)
+    }
+
+    /**
+     * A cold start with no profile kept here and a kept move that can't be read: the start screen
+     * says so at once, with its Delete, not only once Get started is tapped (round 5, M3).
+     */
+    // @feature:sync.start
+    @Test
+    fun aMoveThatCantBeReadIsSaidAtAColdStartWithoutAProfile() {
+        val keys = DeviceKeys(app)
+        keys.localMoveFile.parentFile?.mkdirs()
+        keys.localMoveFile.writeText("not sealed")
+        val vm = vmHere()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        val move = vm.states.value.keptMove
+        assertTrue("said: $move", move != null && !move.open)
+        assertTrue(vm.states.value.localMoving)
+        assertFalse(vm.states.value.keptLocal)
+        assertEquals(null, keys.session())
+        assertEquals("not sealed", keys.localMoveFile.readText())
+    }
+
+    /**
+     * What the core is refused while a profile leaves its store: every write (each event of a
+     * feature that writes records, `sync`'s write, a comment draft or calendar kept, every account
+     * event but the move's own and a backup written: no other key, no sign-out); reads and what
+     * the screens draw go on (round 5, L1).
+     */
+    // @feature:sync.start
+    @Test
+    fun onlyWritesAreRefusedWhileTheTasksMove() {
+        fun e(feature: String, event: String) = org.json.JSONObject().put("feature", feature).put("event", event)
+        for (a in listOf("packLocal", "leaveLocal", "restoreLocal", "addLocal", "checkLocal", "writeBackup")) assertFalse(a, writesWhileMoving(e("account", a)))
+        for (a in listOf("openBackup", "restoreBackup", "startLocal", "signOut", "deleteLocal", "backupState")) assertTrue(a, writesWhileMoving(e("account", a)))
+        for (screen in listOf("start", "show", "hide", "window", "tick", "keep", "cardTask", "changed", "noticesTold", "ownGone", "refreshCalendars", "forgetCalendarCheck")) {
+            assertFalse(screen, writesWhileMoving(e("screens", screen)))
+        }
+        assertTrue(writesWhileMoving(e("screens", "commentDraft")))
+        assertTrue(writesWhileMoving(e("screens", "tryCalendar")))
+        assertFalse(writesWhileMoving(e("list", "open")))
+        assertFalse(writesWhileMoving(e("sync", "sync")))
+        assertFalse(writesWhileMoving(e("sync", "open")))
+        assertTrue(writesWhileMoving(e("sync", "write")))
+        for (f in com.ensydo.nativeapp.WRITE_FEATURES) assertTrue(f, writesWhileMoving(e(f, "any")))
+        assertTrue(writesWhileMoving(e("add", "add")))
+        assertTrue(writesWhileMoving(e("reminder", "done")))
+    }
+
+    /**
+     * Every feature of the core's `Event` is either a write ([com.ensydo.nativeapp.WRITE_FEATURES])
+     * or one the hold lets through on purpose: a new feature fails this until it's placed (L1).
+     */
+    // @feature:sync.start
+    @Test
+    fun everyCoreFeatureIsPlacedForTheHold() {
+        var dir: File? = File(System.getProperty("user.dir")!!).absoluteFile
+        while (dir != null && !File(dir, "crates/ensydo-core/src/core.rs").exists()) dir = dir.parentFile
+        val core = File(requireNotNull(dir) { "the core's sources" }, "crates/ensydo-core/src/core.rs").readText()
+        val body = core.substringAfter("pub enum Event {").substringBefore("\n}")
+        val features = Regex("""^    ([A-Z][A-Za-z]*)\(""", RegexOption.MULTILINE).findAll(body).map { it.groupValues[1].replaceFirstChar(Char::lowercaseChar) }.toSet()
+        assertTrue(features.size > 10)
+        // Let through: reads (`list`), the engine's own (`sync`: its write is refused by event),
+        // what's drawn (`screens`: likewise), the move's own (`account`: likewise), this device's
+        // choice (`usage`), the server's keys (`access`, never a local profile's) and a crash
+        // report (`report`: never in local mode, it writes nothing).
+        val through = setOf("list", "sync", "screens", "account", "usage", "access", "report")
+        assertEquals(features, com.ensydo.nativeapp.WRITE_FEATURES + through)
+    }
+
+    /** A local profile opened with its Inbox, in a view model cleared after the test. */
+    private fun profileOpen(): AppViewModel {
+        val vm = vmHere()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.inboxId != null }
+        return vm
+    }
+
+    private fun movedOut(vm: AppViewModel) =
+        until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.signingIn && !vm.states.value.localMoveBusy }
+
+    /**
+     * A photo taken in a local profile isn't attached (its upload has no server): it's only in the
+     * taken files, which the leave deletes, and the bundle can't carry it. Start syncing says so,
+     * and the profile and the photo stay as they are (round 6, M-1).
+     */
+    // @feature:sync.start
+    @Test
+    fun aPhotoNotAttachedYetKeepsTheProfileHere() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = profileOpen()
+        val photo = TakenFiles(TakenFiles.dirOf(app)).create("Photo 2026-12-23 10.00.jpg", "task-1")!!.apply { writeText("jpeg") }
+        vm.startSyncing()
+        until("refused") { vm.states.value.localMoveError != null && !vm.states.value.localMoveBusy }
+        assertEquals("photos", vm.states.value.localMoveError)
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        assertTrue(photo.exists())
+        assertFalse(DeviceKeys(app).localMoveFile.exists())
+        assertTrue(DeviceKeys(app).session()?.local == true)
+        // Discarded: it goes.
+        TakenFiles(TakenFiles.dirOf(app)).discard(photo)
+        vm.localMoveErrorSeen()
+        vm.startSyncing()
+        movedOut(vm)
+        assertTrue(DeviceKeys(app).localMoveFile.exists())
+    }
+
+    /**
+     * Comments typed and not sent aren't carried: Start syncing asks first, Cancel leaves
+     * everything as it is, Continue moves (round 6, L-b).
+     */
+    // @feature:sync.start
+    @Test
+    fun unsentCommentsAreAskedAboutBeforeStartSyncing() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = profileOpen()
+        vm.keepCommentDraft("task-1", "Not sent yet")
+        vm.keepCommentDraft("task-2", " ")
+        vm.startSyncing()
+        assertEquals(1, vm.states.value.unsentComments)
+        assertFalse(vm.states.value.localMoveBusy)
+        vm.unsentCommentsSeen()
+        assertEquals(null, vm.states.value.unsentComments)
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        vm.startSyncing()
+        vm.startSyncingAnyway()
+        assertEquals(null, vm.states.value.unsentComments)
+        movedOut(vm)
+    }
+
+    /**
+     * Start syncing tapped while a cold start's unlock runs (it waits for it), which then fails and
+     * closes the core: the step that waited ends with it, so Start syncing works again once the
+     * profile opens (round 6, L-a).
+     */
+    // @feature:sync.start
+    @Test
+    fun startSyncingDuringAFailingUnlockDoesntStayBusy() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val first = ViewModelStore()
+        val vm = vmIn(first)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.inboxId != null }
+        val profile = vm.states.value.session!!
+        first.clear()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(ReminderActions.closing.await(System.nanoTime() + 5_000_000_000L))
+        // A session the store's key doesn't open: the cold start's unlock fails.
+        DeviceKeys(app).save(profile.copy(userId = "someone-else"))
+        val again = vmHere()
+        // One task at a time, up to the one that shows the app and sends the unlock: its answer
+        // hasn't come yet.
+        val main = shadowOf(Looper.getMainLooper())
+        val end = System.currentTimeMillis() + 20_000
+        while (again.states.value.phase != Phase.Ready) {
+            check(System.currentTimeMillis() < end) { "never ready" }
+            if (main.isIdle) Thread.sleep(2) else main.runOneTask()
+        }
+        again.startSyncing()
+        until("the unlock failed") { again.states.value.phase == Phase.SignedOut && again.states.value.keptLocal }
+        // The profile's own session again: Get started opens it, and Start syncing goes.
+        DeviceKeys(app).save(profile)
+        again.getStarted()
+        until("open") { again.states.value.phase == Phase.Ready && again.states.value.session?.userId == profile.userId }
+        again.startSyncing()
+        movedOut(again)
+        assertTrue(DeviceKeys(app).localMoveFile.exists())
+    }
+
+    /**
+     * The profile's session file goes before its core closes once its tasks are packed and its
+     * store cleared, so no core of the reminders' own opens the cleared store meanwhile (round 5;
+     * round 6 asked for the order's own test). Watched from another thread: the moment the core
+     * closes (the app lets go of the comments typed, in the same step), the file is gone already.
+     */
+    // @feature:sync.start
+    @Test
+    fun theSessionGoesBeforeTheCoreCloses() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = profileOpen()
+        val session = File(app.noBackupFilesDir, "device/session")
+        assertTrue(session.exists())
+        vm.keepCommentDraft("task-1", "Not sent yet")
+        var thereAtClose: Boolean? = null
+        val watch = Thread {
+            val end = System.currentTimeMillis() + 20_000
+            while (vm.commentDrafts.value.isNotEmpty() && System.currentTimeMillis() < end) Unit
+            thereAtClose = session.exists()
+        }.apply { start() }
+        vm.startSyncing()
+        vm.startSyncingAnyway()
+        movedOut(vm)
+        watch.join()
+        assertEquals(false, thereAtClose)
     }
 }

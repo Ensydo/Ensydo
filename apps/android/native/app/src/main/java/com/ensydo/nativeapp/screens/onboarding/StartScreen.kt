@@ -28,7 +28,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -66,6 +70,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.ensydo.nativeapp.KeptMove
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.HttpResponse
@@ -73,6 +78,7 @@ import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalTasksDeleteDialog
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Ok
 import com.ensydo.nativeapp.ui.PrimaryButton
@@ -96,6 +102,10 @@ class StartActions(
     val onLogin: () -> Unit,
     /** Restore from backup: a local profile made from a backup file (backup.restore). */
     val onRestore: () -> Unit = {},
+    /** The profile kept here, opened as its store holds it ([KeptMove.open]). */
+    val onOpenAsItIs: () -> Unit = {},
+    /** The kept move that can't be read deleted, once the word was typed. */
+    val onDeleteKept: () -> Unit = {},
 )
 
 /**
@@ -111,14 +121,27 @@ class StartActions(
  * while that isn't decided yet: their place is kept empty, so nothing moves when they appear.
  * [kept]: a local profile is kept here (its tasks from before): Get started says Continue, as the
  * web's does after leaving one. [playTick]: the icon's tick draws in ([StartMark], once a start).
- * [busy]: a start was tapped (a moment). [error]: why the last start didn't open.
+ * [busy]: a start was tapped (a moment). [error]: why the last start didn't open. [keptMove]: a
+ * Start syncing's kept move that can't be read: said, with its Delete (only when it never will be
+ * read, or its store is another's) and, for the profile kept here, opening it as it is.
  * Restore from backup, the quietest link at the foot, makes a local profile from a backup file
- * (with Get started; not over a profile kept here, whose Settings restore into it).
+ * (with Get started; not over a profile kept here, whose Settings restore into it, nor while
+ * Start syncing keeps a profile's tasks aside: [restore]).
  */
 // @feature:onboarding.start-choice
 @Composable
-fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false) {
+fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false, keptMove: KeptMove? = null, restore: Boolean = true) {
     val c = LocalColors.current
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    if (deleting) {
+        LocalTasksDeleteDialog(
+            onDelete = {
+                deleting = false
+                actions.onDeleteKept()
+            },
+            onCancel = { deleting = false },
+        )
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(c.background).testTag("start-screen")) {
         // The web's on phones: Engraving at 240 px, 64 px past the right edge and 40 px above the top.
         Engraving(Modifier.align(Alignment.TopEnd).offset(x = 64.dp, y = (-40).dp).requiredSize(240.dp))
@@ -157,10 +180,17 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
             }
             // "device": the session kept here (a local profile's or an account's) or a new one
             // couldn't be read or written for now (the Keystore); Get started tries it again.
-            val said = when (error) {
-                "local_keys" -> R.string.local_keys_missing
-                "device" -> R.string.start_kept_unreadable
-                else -> null
+            val said = when {
+                // Into a store that holds another's key: trying again never helps.
+                keptMove?.bound == true -> if (accounts) R.string.start_move_bound else R.string.start_move_bound_only
+                keptMove != null -> if (keptMove.broken) R.string.start_move_broken else R.string.start_move_locked
+                else -> when (error) {
+                    "local_keys" -> R.string.local_keys_missing
+                    "device" -> R.string.start_kept_unreadable
+                    // The profile didn't come back from its kept tasks (sync.start), for now.
+                    "back" -> R.string.start_move_back
+                    else -> null
+                }
             }
             if (said != null) {
                 Txt(
@@ -221,8 +251,21 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                         else -> Unit
                     }
                 }
+                // @feature:sync.start
+                // Delete only for kept tasks that will never come back here (they can't be read
+                // any more, or the store is another's): not beside "try again in a moment".
+                val deletes = keptMove != null && (keptMove.broken || keptMove.bound)
+                if (keptMove != null && (keptMove.open || deletes)) Row(
+                    Modifier.padding(top = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (keptMove.open) QuietLink(stringResource(R.string.start_open_as_is), "start-open-as-is", !busy, actions.onOpenAsItIs)
+                    if (keptMove.open && deletes) Txt("·", Type.body, c.mutedForeground)
+                    if (deletes) QuietLink(stringResource(R.string.start_delete_kept), "start-delete-kept", !busy) { deleting = true }
+                }
                 // @feature:backup.restore
-                if (local && accounts) Box(Modifier.padding(top = 8.dp)) {
+                if (local && accounts && restore && keptMove == null) Box(Modifier.padding(top = 8.dp)) {
                     FootLink(stringResource(R.string.backup_restore), "start-restore", !busy, actions.onRestore)
                 }
             }

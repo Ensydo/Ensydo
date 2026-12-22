@@ -59,7 +59,7 @@ internal fun ColumnScope.JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Uni
  */
 // @feature:account.sign-up-invite-only
 @Composable
-internal fun JoinSignedInDialog(onDone: () -> Unit, text: Int = R.string.join_signed_in, tag: String = "join-signed-in") {
+internal fun JoinSignedInDialog(onDone: () -> Unit, text: Int = R.string.join_signed_in, tag: String = "join-signed-in", other: Pair<Int, () -> Unit>? = null) {
     val c = LocalColors.current
     AlertDialog(
         onDismissRequest = onDone,
@@ -71,6 +71,13 @@ internal fun JoinSignedInDialog(onDone: () -> Unit, text: Int = R.string.join_si
         confirmButton = {
             TextButton(onClick = onDone, modifier = Modifier.testTag("$tag-done")) {
                 Text(stringResource(R.string.action_done), color = c.foreground)
+            }
+        },
+        dismissButton = other?.let { (label, onOther) ->
+            {
+                TextButton(onClick = onOther, modifier = Modifier.testTag("$tag-other")) {
+                    Text(stringResource(label), color = c.destructive)
+                }
             }
         },
     )

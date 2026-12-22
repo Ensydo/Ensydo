@@ -39,6 +39,10 @@ import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.core.nextSyncLimit
 import com.ensydo.nativeapp.core.syncLimit
 import com.ensydo.nativeapp.core.AccountNote
+import com.ensydo.nativeapp.core.LocalMove
+import com.ensydo.nativeapp.core.LocalMoves
+import com.ensydo.nativeapp.core.LocalTasksAsk
+import com.ensydo.nativeapp.core.LocalCounts
 import com.ensydo.nativeapp.ui.Picked
 import com.ensydo.nativeapp.ui.dates.OtherReminder
 import com.ensydo.nativeapp.ui.dates.OtherWheel
@@ -195,6 +199,14 @@ import java.io.File
 enum class Phase { Starting, SignedOut, Ready }
 
 /**
+ * A kept move that can't be read, or whose tasks can't come back ([UiState.keptMove]): [broken] for
+ * good; [open]: the profile kept here may be opened as it is; [bound]: they can't come back because
+ * the store holds another profile's or an account's key (`restoreLocal`'s `bound`).
+ */
+@Immutable
+data class KeptMove(val broken: Boolean, val open: Boolean, val bound: Boolean = false)
+
+/**
  * The app's own state, as an immutable snapshot: the session, the open list's id, sync and
  * sign-in. What a screen lists comes from the core's screen for it (`screens/`), never from here.
  */
@@ -227,6 +239,30 @@ data class UiState(
     val keptLocal: Boolean = false,
     /** The ways with an account the start screen offers, once decided ([AppViewModel.askStartWays]); null until then. */
     val startWays: StartWays? = null,
+    /**
+     * A Start syncing's kept move that can't be read (`sync.start`): nothing starts over it. The
+     * start screen says so, and offers its Delete (the word typed) and, with the profile kept
+     * here ([KeptMove.open]), opening the profile as its store holds it.
+     */
+    val keptMove: KeptMove? = null,
+    /** Start syncing left the profile's tasks kept aside (`sync.start`): the start screen offers to go back too. */
+    val localMoving: Boolean = false,
+    /** After a log-in, what to do with the profile's tasks (`sync.local-tasks-choice`). */
+    val localTasks: LocalTasksAsk? = null,
+    /**
+     * The profile's tasks go into the account once it's online (an Add answered for it failed only
+     * for the network): the account sheet says so, nothing covers the app ([LocalMove.Host.waiting]).
+     */
+    val localWaiting: LocalCounts? = null,
+    /** Start syncing (or Delete everything during it) couldn't go on: the code, until seen; the profile stays as it was. */
+    val localMoveError: String? = null,
+    /** Start syncing asks first: this many comment drafts not sent would be lost (`sync.start`). */
+    val unsentComments: Int? = null,
+    /**
+     * Start syncing packs the profile and clears its store (`sync.start`): the app says its tasks
+     * are moving and takes no taps, and nothing new is written ([LocalMove.Host.moving]).
+     */
+    val localMoveBusy: Boolean = false,
     /** The Inbox's list (its space id) once the core's Browse named it; until then the account's id. */
     val inboxId: String? = null,
     /** The sign-in asks for its second step's code. */
@@ -910,17 +946,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private val heldLink = HeldLink(viewModelScope, _states.map { it.phase == Phase.Ready && !it.signingIn }) { links.open(it, fresh = false) }
 
     /**
-     * Whether Start syncing can open here (`sync.start`, a1jkqT0O): until that flow is in the app,
-     * false, so the buttons that lead to it (Share's in a local profile) stay hidden and only say why.
+     * Whether Start syncing can open here (`sync.start`): a profile on this device only, open. The
+     * buttons that lead to it (Share's in a local profile) show then.
      */
-    val canStartSyncing: Boolean get() = false
-
-    /**
-     * Start syncing (the web's `openSyncFlow(entry)`): step 1 of moving this device's profile to an
-     * account, from [entry] (`share`: a Share in a local profile). Filled in by `sync.start` (a1jkqT0O).
-     */
-    @Suppress("UNUSED_PARAMETER")
-    fun startSyncing(entry: String) {}
+    val canStartSyncing: Boolean get() = state.phase == Phase.Ready && state.session?.local == true
 
     /**
      * Copies the link of list [list], or of its task [task] (the ⋯ menus' Copy link): on the
@@ -956,6 +985,93 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
 
     private val keys = DeviceKeys(app)
+
+    /** Before `init`, which reads the kept move. Start syncing for a profile on this device only, and the question after the log-in ([LocalMove]). */
+    private val localMove: LocalMove by lazy {
+        LocalMove(viewModelScope, LocalMoves(keys.localMoveFile), localMoveHost)
+    }
+
+    private val localMoveHost = object : LocalMove.Host {
+        override fun run(event: (Long) -> JSONObject): Boolean {
+            val d = driver ?: return false
+            if (flow != null) {
+                // Its core may be gone by its turn: the step ends then, nothing stays busy.
+                queuedFlows[Flow.LocalMove] = { if (!run(event)) localMove.dropped(queued = true) }
+                return true
+            }
+            flow = Flow.LocalMove
+            val at = now()
+            d.send { event(at) }
+            return true
+        }
+
+        override fun moving(on: Boolean) {
+            state = state.copy(localMoveBusy = on)
+            // Ordered with what's sent: what was sent before still goes in (and is packed).
+            driver?.hold(if (on) ::writesWhileMoving else null)
+            // The profile stays (the move didn't go on): the reminder buttons held meanwhile are written now.
+            if (!on && unlockedAs != null) {
+                for (e in waitingActions) driver?.send { e }
+                waitingActions.clear()
+            }
+        }
+
+        override fun notBack(kept: Boolean, broken: Boolean, bound: Boolean) {
+            state = if (kept) {
+                state.copy(signingIn = false, signInError = null, keptMove = KeptMove(broken, open = false, bound = bound))
+            } else {
+                state.copy(signingIn = false, signInError = "back")
+            }
+        }
+
+        override suspend fun unsentFiles(): Boolean =
+            withContext(Dispatchers.IO) { runCatching { attachments.unsent() }.getOrDefault(true) }
+
+        override suspend fun left() {
+            // The session file goes before the core does: with it gone, no core of the reminders'
+            // own opens this store (ReminderActions.open), which may be the one just cleared.
+            withContext(Dispatchers.IO + NonCancellable) { runCatching { keys.forget() }.onFailure { Log.w(TAG, "the session couldn't be forgotten: ${it::class.simpleName}") } }
+            forgetHere().join()
+        }
+
+        override suspend fun reopen(): Boolean {
+            closeDriver()
+            state = state.copy(signingIn = true, signInError = null)
+            return openCore("", null) != null
+        }
+
+        override suspend fun openLocal(userId: String, first: JSONObject): Boolean {
+            val session = Session("", "", userId, "", local = true)
+            if (withContext(Dispatchers.IO) { runCatching { keys.save(session) } }.isFailure) {
+                failed("device")
+                return false
+            }
+            unlockedAs = session
+            state = state.copy(phase = Phase.Ready, session = session, spaceId = userId, signingIn = false, localMoving = false, keptLocal = false, keptMove = null)
+            driver?.let { startScreens(session, it) }
+            // Its Inbox only once its own records are in ([ownAdded]): made before, it would be a second one.
+            startLocal(userId, inbox = false)
+            return run { at -> first.put("now", at) }
+        }
+
+        override fun ownAdded() {
+            val at = now()
+            driver?.send { event("lists", "ensureInbox").put("now", at) }
+        }
+
+        override fun ask(ask: LocalTasksAsk?) {
+            state = state.copy(localTasks = ask)
+        }
+
+        override fun waiting(counts: LocalCounts?) {
+            if (state.localWaiting != counts) state = state.copy(localWaiting = counts)
+        }
+
+        override fun failed(code: String) {
+            state = if (state.phase == Phase.Ready) state.copy(localMoveError = code) else state.copy(signingIn = false, signInError = code)
+        }
+    }
+
 
     // Lazy: SharedPreferences are read and written on Dispatchers.IO only.
     private val prefs by lazy { app.getSharedPreferences("ensydo", 0) }
@@ -1059,7 +1175,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private val reminderActions = object : ReminderActions.Live {
         override fun reminder(event: JSONObject) {
             viewModelScope.launch {
-                if (unlockedAs != null) driver?.send { event } else waitingActions += event
+                // A profile leaving its store takes none ([LocalMove.Host.moving]): it waits, and stays on disk.
+                if (unlockedAs != null && !state.localMoveBusy) driver?.send { event } else waitingActions += event
             }
         }
 
@@ -1236,7 +1353,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * Its second half, on the main thread: the app is ready, and the core's `unlock` (the master
      * key's device copy, else the session) runs; the sync engine opens once that's done.
      */
-    private fun started(kept: Kept, result: Result<Pair<Driver, Http>>) {
+    private fun started(kept: Kept, result: Result<Pair<Driver, Http>>, keptOnly: Boolean = false) {
         val session = kept.session ?: return
         val d = opened(result) ?: run {
             if (session.local) state = state.copy(keptLocal = true)
@@ -1255,7 +1372,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (!screens.on(d)) startScreens(session, d)
         val at = now()
         // Just this device: the core opens the profile's key kept here (or makes it), never a server.
-        d.send { event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId) }
+        d.send {
+            event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId)
+                // Opened as it is: only the key its store holds, never a new one.
+                .apply { if (keptOnly) put("kept", true) }
+        }
     }
 
     /**
@@ -1264,18 +1385,60 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * here; the Inbox is made once the engine is open. Nothing waits for a network.
      */
     // @feature:onboarding.local-mode
-    fun getStarted() {
+    fun getStarted() = start(asItIs = false)
+
+    /**
+     * The profile kept here opened as its store holds it, its kept move that can't be read left
+     * alone ([UiState.keptMove]): only a store still bound to it opens (`startLocal`'s `kept`),
+     * never a new key over a cleared one.
+     */
+    // @feature:sync.start
+    fun openAsItIs() {
+        if (state.keptMove?.open == true) start(asItIs = true)
+    }
+
+    /** The kept move's Delete, once the word was typed: it can't be read, or its tasks can't be added back. */
+    // @feature:sync.start
+    fun deleteKeptMove() {
+        if (localMove.busy) return
+        viewModelScope.launch {
+            localMove.discard()
+            val ready = state.phase == Phase.Ready && state.session?.local == true
+            state = state.copy(keptMove = null, localMoveError = null, signInError = null, localMoving = false)
+            // The profile waited for its own Inbox ([LocalMove.Host.ownAdded]): made now.
+            if (ready) localMoveHost.ownAdded()
+        }
+    }
+
+    private fun start(asItIs: Boolean) {
         if (state.phase != Phase.SignedOut || state.signingIn || flow != null) return
         state = state.copy(signingIn = true, signInError = null)
         viewModelScope.launch {
-            val session = withContext(Dispatchers.IO) { runCatching { keys.localProfile() } }.getOrElse {
-                Log.w(TAG, "the local profile couldn't be read or kept: ${it::class.simpleName}")
+            if (!asItIs) {
+                // The kept move read again: one that didn't open at the start may now.
+                localMove.load()
+                // Start syncing given up: the profile comes back from its kept tasks.
+                if (localMove.pending != null) {
+                    state = state.copy(signingIn = false, keptMove = null)
+                    return@launch localMove.restore()
+                }
+                // A move kept that can't be read: no new profile over it (its tasks may be in it
+                // only). Without a profile kept here, the ways with an account stay.
+                if (localMove.unreadable) {
+                    state = state.copy(signingIn = false, keptMove = KeptMove(localMove.broken, open = state.keptLocal))
+                    return@launch
+                }
+                state = state.copy(keptMove = null)
+            }
+            val read = withContext(Dispatchers.IO) { runCatching { if (asItIs) keys.session()?.takeIf { it.local } else keys.localProfile() } }
+            val session = read.getOrNull() ?: run {
+                Log.w(TAG, "the local profile couldn't be read or kept: ${read.exceptionOrNull()?.let { it::class.simpleName }}")
                 state = state.copy(signingIn = false, signInError = "device")
                 return@launch
             }
             state = state.copy(signingIn = false)
             val kept = withContext(Dispatchers.IO) { Kept(session, prefs.getString(LAST_SPACE, null), prefs.getString(INBOX, null)) }
-            started(kept, withContext(Dispatchers.IO + NonCancellable) { openEarly(session, kept.inbox) })
+            started(kept, withContext(Dispatchers.IO + NonCancellable) { openEarly(session, kept.inbox) }, keptOnly = asItIs)
         }
     }
 
@@ -1283,12 +1446,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * A local profile unlocked: its engine opens with no sync and no poll (the web's local mode
      * never asks a server), and the Inbox is made when this device has none.
      */
-    private fun startLocal(userId: String) {
+    private fun startLocal(userId: String, inbox: Boolean = true) {
         val at = now()
         driver?.let { openEngine(it, userId, at) }
         for (e in waitingActions) driver?.send { e }
         waitingActions.clear()
-        driver?.send { event("lists", "ensureInbox").put("now", at) }
+        // A profile coming back makes it once its own records are in (LocalMove.Host.ownAdded).
+        if (inbox) driver?.send { event("lists", "ensureInbox").put("now", at) }
     }
 
     /**
@@ -1605,6 +1769,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** Local mode's Delete everything (`deleteLocal`). */
         data object DeleteLocal : Flow
+        /** Start syncing and what follows ([LocalMove]). */
+        data object LocalMove : Flow
 
         /** A sign-in waiting for its recovery key, put aside: its session ends. */
         data object DropSignIn : Flow
@@ -1744,6 +1910,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             Flow.ApproveLink -> linkApproved(note)
             is Flow.AskLink -> if (note is AccountNote.SignedIn) signedIn(f.signIn, note) else linkAsked(note)
             is Flow.CheckLink -> if (note is AccountNote.SignedIn) signedIn(f.signIn, note) else linkChecked(note)
+            Flow.LocalMove -> localMove.done(note)
             is Flow.ForgotMethods -> forgotMethods(f, note)
             is Flow.Forgot -> forgotSent(f, note)
             is Flow.CheckReset -> resetChecked(f, note)
@@ -1889,7 +2056,17 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             state = state.copy(phase = Phase.Ready, session = session, spaceId = session.userId, signingIn = false)
             driver?.let { startScreens(session, it) }
             startSync(session.userId)
+            localMove.opened(session, newAccount = f.signUp)
+            keptMoveSaid(session)
         }
+    }
+
+    /** Signed in to an account with a kept move that can't be read: the account sheet says so too ([UiState.keptMove]). */
+    // @feature:sync.start
+    private fun keptMoveSaid(session: Session) {
+        if (session.local) return
+        val kept = if (localMove.unreadable) KeptMove(localMove.broken, open = false) else null
+        if (state.keptMove != kept) state = state.copy(keptMove = kept)
     }
 
     private fun unlocked(session: Session, note: AccountNote) {
@@ -1897,13 +2074,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             note is AccountNote.Unlocked && note.unlocked -> {
                 unlockedAs = session
                 if (session.local) startLocal(session.userId) else startSync(session.userId)
+                localMove.opened(session, newAccount = false)
+                keptMoveSaid(session)
             }
             // A local profile whose key this device can't open (the keystore lost it): nothing
             // to sign in to; the data stays as it is, and the start screen says so.
             session.local -> {
                 Log.w(TAG, "the local profile didn't open: $note")
                 closeDriver()
-                state = UiState(phase = Phase.SignedOut, signInError = "local_keys", keptLocal = true, startWays = state.startWays)
+                // Opened as it is over a store that holds none of it: the kept move stays, and
+                // opening it again isn't offered.
+                val move = state.keptMove?.copy(open = false)
+                state = UiState(phase = Phase.SignedOut, signInError = if (move != null) null else "local_keys", keptLocal = true, keptMove = move, startWays = state.startWays)
             }
             // The master key can't be opened here (no device copy, the session refused): the
             // session goes and the password is asked for again.
@@ -1955,9 +2137,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * and profile go once the store is closed; until then nothing can start on this phone.
      */
     @VisibleForTesting
-    internal fun forgetHere(local: Boolean = false) {
+    internal fun forgetHere(local: Boolean = false): Job {
+        // A move's step that waited for the core goes with it: it isn't running any more.
+        localMove.dropped(queued = queuedFlows.containsKey(Flow.LocalMove))
+        // An account's store goes: an Add into it that wasn't all pushed is added again.
+        if (state.session?.local != true) localMove.storeCleared()
         queuedFlows.clear()
         wakeKept = null
+        // Delete everything takes the kept move only when it's this profile's (and could be read).
+        val move = local && !localMove.unreadable && localMove.pending?.userId == state.session?.userId
+        if (move) localMove.dropped()
         accountSettingsAsked = false
         twoStepSettings.reset()
         passkeySettings.reset()
@@ -1967,7 +2156,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         closeDriver(
             then = if (!local) null else {
                 {
-                    deletedLocally(getApplication(), keys, File(dbPath()))
+                    deletedLocally(getApplication(), keys, File(dbPath()), move)
                     viewModelScope.launch(Dispatchers.Main) { state = state.copy(signingIn = false) }
                 }
             },
@@ -1980,14 +2169,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         syncedOnce.value = false
         signOuts.value++
         val app = getApplication<Application>()
-        viewModelScope.launch(Dispatchers.IO) {
+        val forgotten = viewModelScope.launch(Dispatchers.IO) {
             // A local profile's goes with its store (above), after it.
             if (!local) runCatching { keys.forget() }
             signedOutHere(app, prefs)
         }
         // Signing in or Get started waits for a deleted profile's files (signingIn).
+        // A profile that leaves its store is still moving until this is done ([LocalMove.Host.moving]).
         // The start screen's ways, once decided, stay: they aren't asked again ([askStartWays]).
-        state = UiState(phase = Phase.SignedOut, signingIn = local, startWays = state.startWays)
+        state = UiState(phase = Phase.SignedOut, signingIn = local, localMoving = localMove.pending != null, localMoveBusy = state.localMoveBusy, startWays = state.startWays)
+        return forgotten
     }
 
     /**
@@ -2004,12 +2195,17 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     private fun deleteLocal() {
         if (state.loggingOut || state.phase != Phase.Ready || state.session?.local != true) return
+        // Its tasks may be half way into an account or back (lane 5): finish or cancel that first.
+        if (localMove.busy) {
+            state = state.copy(localMoveError = "moving")
+            return
+        }
         // Its unlock is on the core now: the delete follows its end.
         if (flow != null) {
             logoutWaiting = true
             return
         }
-        val d = driver ?: return forgetHere(local = true)
+        val d = driver ?: run { forgetHere(local = true); return }
         state = state.copy(loggingOut = true)
         flow = Flow.DeleteLocal
         val at = now()
@@ -2019,8 +2215,61 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The core cleared the local profile's store: everything else of it goes (a failure too: the files go anyway). */
     private fun localDeleted(note: AccountNote) {
         if (note !is AccountNote.SignedOut) Log.w(TAG, "delete local: $note")
+        // A kept move of this profile's goes with the store (forgetHere, DeviceKeys.deleteLocal).
         forgetHere(local = true)
     }
+
+    /** [UiState.localMoveError] was seen. */
+    fun localMoveErrorSeen() {
+        state = state.copy(localMoveError = null)
+    }
+
+    /**
+     * Start syncing (the web's `openSyncFlow(entry)`): this device's profile moves out of the store
+     * ([LocalMove]), then the start screen offers an account. [entry]: where it was tapped
+     * (`settings`: the account sheet; `share`: a Share in a local profile); no telemetry is sent.
+     */
+    // @feature:sync.start
+    @Suppress("UNUSED_PARAMETER")
+    fun startSyncing(entry: String = "settings") = startSyncing(lose = false)
+
+    /** Start syncing once [UiState.unsentComments] was answered with Continue: they're lost. */
+    // @feature:sync.start
+    fun startSyncingAnyway() {
+        state = state.copy(unsentComments = null)
+        startSyncing(lose = true)
+    }
+
+    /** [UiState.unsentComments] answered with Cancel: nothing moves. */
+    fun unsentCommentsSeen() {
+        state = state.copy(unsentComments = null)
+    }
+
+    /**
+     * Unsent comment drafts aren't carried by the bundle (they're this device's, not records):
+     * asked about first ([UiState.unsentComments]), unless [lose]. (Not kept in the store first:
+     * it's cleared.)
+     */
+    private fun startSyncing(lose: Boolean) {
+        if (!canStartSyncing || localMove.busy) return
+        val drafts = unsentComments(_commentDrafts.value)
+        if (drafts > 0 && !lose) {
+            state = state.copy(unsentComments = drafts)
+            return
+        }
+        localMove.startSyncing()
+    }
+
+    // @feature:sync.local-tasks-choice
+    fun addLocalTasks() = localMove.add()
+
+    /** Not now (or Back) after an Add that failed only for the network: they go in once online. */
+    // @feature:sync.local-tasks-choice
+    fun notNowLocalTasks() = localMove.notNow()
+
+    fun keepLocalTasks() = localMove.keep()
+
+    fun deleteLocalTasks() = localMove.delete()
 
     /**
      * Logs out (`{"feature":"account","event":"signOut"}`): the core syncs first, refuses while
@@ -2036,7 +2285,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             logoutWaiting = true
             return
         }
-        val d = driver ?: return forgetHere()
+        val d = driver ?: run { forgetHere(); return }
         state = state.copy(loggingOut = true, logoutUnsynced = null)
         // No sync starts while the core signs out (it syncs once itself first).
         stopSync()
@@ -2451,6 +2700,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private fun writeBackup(uri: String?) {
         val session = state.session ?: return
         if (state.backup.running || state.phase != Phase.Ready || driver == null) return
+        // Not into the folder while a profile leaves its store ([LocalMove.Host.moving]): an empty
+        // backup of the store just cleared would take the place of a full one.
+        if (uri == null && state.localMoveBusy) return
         val id = java.util.UUID.randomUUID().toString()
         val f = Flow.WriteBackup(uri, "backup-$id.json", "backup-$id.msgpack", files = prefs.getBoolean(BACKUP_FILES, true))
         state = state.copy(backup = state.backup.copy(running = true, failed = false, done = null, missing = 0, skipped = 0))
@@ -2647,6 +2899,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun restoreOpen(merge: Boolean) {
         if (state.restore.busy || restoringFiles) return
         if (!merge && (state.phase != Phase.SignedOut || state.keptLocal || state.signingIn)) return
+        // A profile's tasks kept aside by Start syncing (or a kept move that can't be read): Get
+        // started brings them back, or they're deleted first; no other profile over them.
+        if (!merge && (state.localMoving || state.keptMove != null || localMove.pending != null || localMove.unreadable)) return
         if (merge && state.phase != Phase.Ready) return
         state = state.copy(restore = RestoreUi(open = true, merge = merge))
     }
@@ -2713,6 +2968,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             return
         }
         if (state.phase != Phase.SignedOut || state.keptLocal || state.signingIn || flow != null) return
+        // Never a new profile's key over a store a Start syncing cleared (its tasks kept aside).
+        if (state.localMoving || state.keptMove != null || localMove.pending != null || localMove.unreadable) return
         state = state.copy(signingIn = true, signInError = null, restore = r.copy(busy = true, error = null))
         restoreKey = key
         viewModelScope.launch {
@@ -2974,6 +3231,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The core closes; [then] runs once its store is closed, off the main thread. */
     private fun closeDriver(then: (() -> Unit)? = null) {
+        // A move's step that waited for this core goes with it (a failed unlock closes it too).
+        if (queuedFlows.remove(Flow.LocalMove) != null) localMove.dropped(queued = true)
         Tips.detach()
         Guide.detach()
         // Before a reminder's button can open its own core (live gone): it waits for this store to close.
@@ -3088,6 +3347,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     }
                     SyncNote.Synced -> {
                         syncDone(true)
+                        // An Add of a profile's tasks that failed for now tries once more.
+                        localMove.synced()
                         uploadReminders()
                         wakeOnce()
                         backupOnce()
@@ -4281,7 +4542,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * or closing), so no add's end will come for it ([addEnds]).
      */
     fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false): Boolean {
-        if (title.isBlank() && draft?.filled != true || unlockedAs == null) return false
+        // A profile leaving its store takes no new task (told as not written: [LocalMove.Host.moving]).
+        if (title.isBlank() && draft?.filled != true || unlockedAs == null || state.localMoveBusy) return false
         val d = driver ?: return false
         val from = addedFrom(section, spot, beside, pinned, inbox)
         val at = now()
@@ -5084,15 +5346,44 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // store and the first screens' events never wait for it.
             val (kept, opened) = withContext(Dispatchers.IO + NonCancellable) {
                 val kept = ColdStart.kept(app)
-                kept to kept.session?.let { openEarly(it, kept.inbox) }
+                val opened = kept.session?.let { openEarly(it, kept.inbox) }
+                kept to opened
             }
+            // A Start syncing that's under way (its kept tasks): read once the store opens, before
+            // anything is sent to the core (started), where the move's file is written.
+            withContext(NonCancellable) { localMove.load() }
+            val local = kept.session?.local == true
             when {
-                opened != null -> started(kept, opened)
+                // The profile whose move was cut short (before or after the store was cleared):
+                // it comes back from its kept tasks, never as a new profile over an empty store.
+                kept.session?.let(localMove::resumes) == true -> {
+                    opened?.let { this@AppViewModel.opened(it) }
+                    // The store may still be bound to the profile (cut short before the clear): no
+                    // log-in or sign-up over it (keptLocal) until it's back or its tasks deleted.
+                    state = state.copy(phase = Phase.SignedOut, keptLocal = true, signingIn = true)
+                    localMove.restore()
+                }
+                // A move kept that can't be read now: the profile doesn't start over it (its store may
+                // be the one the move cleared); Get started reads it again.
+                local && localMove.unreadable -> {
+                    opened?.let { this@AppViewModel.opened(it) }
+                    closeDriver()
+                    state = state.copy(phase = Phase.SignedOut, keptLocal = true, keptMove = KeptMove(localMove.broken, open = true))
+                }
+                // A local profile while a move is kept (its own, added back with some left out):
+                // only the key its store holds, never a new one (`startLocal`'s `kept`).
+                opened != null -> started(kept, opened, keptOnly = local && localMove.pending != null)
                 // Kept but not readable for now (the Keystore failed): it may be a local profile,
                 // whose tasks are nowhere else, so no log-in or sign-up over it; Get started tries
                 // it again (DeviceKeys.localProfile opens whatever is kept, never a new one over it).
                 kept.unreadable -> state = state.copy(phase = Phase.SignedOut, signInError = "device", keptLocal = true)
-                else -> state = state.copy(phase = Phase.SignedOut)
+                // No profile kept here: a move kept aside (or one that can't be read) is said, with
+                // its Delete, and Get started goes back to it (or reads it again).
+                else -> state = state.copy(
+                    phase = Phase.SignedOut,
+                    localMoving = localMove.pending != null || localMove.unreadable,
+                    keptMove = if (localMove.unreadable) KeptMove(localMove.broken, open = false) else null,
+                )
             }
         }
     }
@@ -5118,9 +5409,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** How long the app's start waits for a store still closing before it opens all the same. */
         private const val CLOSING_WAIT_MS = 15_000L
 
-        /** Delete everything of a local profile: its store, its keys and its attachments. Blocking, off the main thread. */
-        internal fun deletedLocally(app: Application, keys: DeviceKeys, db: File) {
-            runCatching { keys.deleteLocal(db) }.onFailure { Log.w(TAG, "the local profile's files: ${it::class.simpleName}") }
+        /** Delete everything of a local profile: its store, its kept [move], its keys and its attachments. Blocking, off the main thread. */
+        internal fun deletedLocally(app: Application, keys: DeviceKeys, db: File, move: Boolean) {
+            runCatching { keys.deleteLocal(db, move) }.onFailure { Log.w(TAG, "the local profile's files: ${it::class.simpleName}") }
             // Its attachments, kept on this phone (sealed).
             runCatching { Transfers.localOf(app).deleteRecursively() }
         }
@@ -5257,6 +5548,46 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
     }
 }
+
+/** The comment drafts typed and not sent ([AppViewModel.commentDrafts]: "" is none). */
+internal fun unsentComments(drafts: Map<String, String>) = drafts.values.count { it.isNotBlank() }
+
+/**
+ * What a local profile leaving its store refuses ([LocalMove.Host.moving], `sync.start`): every
+ * write, which would be lost with the store (the driver ends each with a failure, so nothing waits
+ * for it). The move's own account events, reads and what the screens draw still go.
+ */
+internal fun writesWhileMoving(event: JSONObject): Boolean {
+    val name = event.optString("event")
+    return when (val feature = event.optString("feature")) {
+        // Only the move's own steps, and a backup written (it reads): no sign-out, no other key
+        // (openBackup binds one), nothing restored into the store.
+        "account" -> name !in MOVE_ACCOUNT
+        "sync" -> name == "write"
+        "screens" -> name in SCREEN_WRITES
+        else -> feature in WRITE_FEATURES
+    }
+}
+
+/** The account events a move sends while it holds the core ([writesWhileMoving]), and a backup written. */
+private val MOVE_ACCOUNT = setOf("packLocal", "leaveLocal", "restoreLocal", "addLocal", "checkLocal", "writeBackup")
+
+/**
+ * The core's features whose events write records (the core's `Event`): every event of theirs is
+ * refused while a profile leaves its store, as it would be lost with the store (or keep the store
+ * from being cleared). Those that only read or draw go on: `list`, `screens` (but
+ * [SCREEN_WRITES]), `sync` (but its `write`), `usage` (this device's choice, not the profile's
+ * data), `access` (the server's, never a local profile's) and `report` (a crash report, never in
+ * local mode, writes nothing). `feedback` keeps its reply key in the store: held too.
+ */
+internal val WRITE_FEATURES = setOf(
+    "lists", "add", "batch", "complete", "reminder", "routine", "when", "calendar", "checklist", "settings",
+    "comments", "history", "files", "sharing", "groups", "updates", "tips", "import", "viewLinks",
+    "feedback", "guide",
+)
+
+/** The screens' events that write: a comment draft kept, a calendar added. */
+private val SCREEN_WRITES = setOf("commentDraft", "tryCalendar")
 
 /** The region's first day of the week as the web's `autoWeekStart`: 0 Sunday, else 1 Monday. */
 internal fun regionWeekStart(locale: Locale): Int = if (WeekFields.of(locale).firstDayOfWeek == DayOfWeek.SUNDAY) 0 else 1
