@@ -41,6 +41,39 @@ test('text typed just before the page is hidden is saved', async ({ browser }) =
   await ctx.close();
 });
 
+test('text typed right before a reload or before the tab is closed is kept (en3EsuCf)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  let page = await ctx.newPage();
+  await setUp(page, `e2e-typed-${Date.now()}`, (s) => s.tasks(s.inbox, ['Groceries']));
+  const detail = () => page.getByTestId('task-detail');
+  await tasks(page).filter({ hasText: 'Groceries' }).getByTestId('task-title').click();
+  await detail().getByLabel('Title', { exact: true }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' and more');
+  await page.reload();
+  await expect(tasks(page).filter({ hasText: 'Groceries and more' })).toBeVisible();
+
+  await detail().getByLabel('Description', { exact: true }).click();
+  await page.keyboard.type('Milk and bread');
+  const closed = page.waitForEvent('close');
+  await page.close({ runBeforeUnload: true });
+  await closed;
+  page = await ctx.newPage();
+  await page.goto('/');
+  await tasks(page).filter({ hasText: 'Groceries and more' }).getByTestId('task-title').click();
+  await expect(detail()).toContainText('Milk and bread');
+  // Stored for good: nothing left waiting for the next start.
+  await saved(page);
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter((k) => k.startsWith('ensydo:typed:')),
+    ),
+  ).toEqual([]);
+  await ctx.close();
+});
+
 test('an older version opened after a newer one keeps the data and asks for an update (0pTdpHbX)', async ({
   browser,
 }) => {

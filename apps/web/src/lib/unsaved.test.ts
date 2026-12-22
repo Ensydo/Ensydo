@@ -1,8 +1,28 @@
 import { describe, expect, it, vi } from 'vitest';
 import { saving } from './saving';
-import { holdUnsaved, saveUnsaved, storePending } from './unsaved';
+
+// The page's events, there before the module looks for them
+const page = new EventTarget();
+vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+vi.stubGlobal('document', document);
+const { holdUnsaved, onGoing, saveUnsaved, storePending } = await import('./unsaved');
 
 describe('unsaved', () => {
+  it('as the page goes away: typed text first, then what keeps it, in the same turn (en3EsuCf)', () => {
+    const order: string[] = [];
+    const typed = holdUnsaved(() => order.push('typed'));
+    onGoing(() => order.push('kept'));
+    page.dispatchEvent(new Event('pagehide'));
+    expect(order).toEqual(['typed', 'kept']);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(order).toHaveLength(2);
+    document.visibilityState = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(order).toEqual(['typed', 'kept', 'typed', 'kept']);
+    typed();
+  });
+
   it('waits for every pending save, also when one fails, and forgets removed ones', async () => {
     const saved: string[] = [];
     const slow = holdUnsaved(

@@ -23,6 +23,7 @@ import {
 } from '../backup';
 import { feedback } from '../feedback.svelte';
 import { m } from '../i18n';
+import { keptEdits } from '../kept-edits';
 import { localStarted } from '../local-card';
 import {
   forgetMove,
@@ -383,6 +384,7 @@ export class LocalMode {
     if (move && move.me.id === profile.id) await forgetMove(true);
     if (leftLocal()?.id === profile.id) keepLeftLocal(null);
     await EnsydoDb.delete(dbName(profile.id)).catch(() => {});
+    keptEdits.forget(dbName(profile.id));
     this.app.moving = false;
     feedback.clear('move');
   }
