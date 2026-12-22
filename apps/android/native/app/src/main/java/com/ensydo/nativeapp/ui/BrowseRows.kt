@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.ensydo.nativeapp.screens.invitations.InvitationRows
 import com.ensydo.nativeapp.ui.lucide.ArrowUpDown
 import com.ensydo.nativeapp.ui.lucide.List
 import androidx.compose.foundation.layout.Spacer
@@ -88,7 +89,7 @@ typealias BrowseRows = @Composable BrowseRowsScope.() -> Unit
 internal val browseHeadRows: List<BrowseRows> by lazy { listOf(routinesRow, calendarRow) }
 
 /** Browse's rows on the sheet, top to bottom: each feature's rows are one entry, defined below. */
-internal val browseRows: List<BrowseRows> by lazy { listOf(inboxRow, smartRows, viewRows, filterRows, areaRows, toolRows) }
+internal val browseRows: List<BrowseRows> by lazy { listOf({ InvitationRows() }, inboxRow, smartRows, viewRows, filterRows, areaRows, toolRows) }
 
 /** Routines. */
 private val routinesRow: BrowseRows = {

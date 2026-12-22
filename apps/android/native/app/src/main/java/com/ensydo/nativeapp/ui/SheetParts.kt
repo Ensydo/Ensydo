@@ -84,6 +84,8 @@ internal fun SheetField(
     outlined: Boolean = false,
     /** A button at its end (a search's clear). */
     trailing: (@Composable () -> Unit)? = null,
+    /** Off: shown, not typed in (what it's for isn't here yet). */
+    enabled: Boolean = true,
 ) {
     val c = LocalColors.current
     // A password shows what's typed on request (the web's PasswordInput): a typo can be seen.
@@ -93,8 +95,9 @@ internal fun SheetField(
         BasicTextField(
             value = value,
             onValueChange = onChange,
+            enabled = enabled,
             singleLine = true,
-            textStyle = Type.input.copy(color = c.foreground),
+            textStyle = Type.input.copy(color = if (enabled) c.foreground else c.mutedForeground),
             cursorBrush = SolidColor(c.primary),
             keyboardOptions = KeyboardOptions(
                 keyboardType = keyboard,
