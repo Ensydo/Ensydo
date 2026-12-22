@@ -25,6 +25,8 @@ import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.account.AccountSettingsSection
 import com.ensydo.nativeapp.ui.account.DeleteAccountSheet
 import com.ensydo.nativeapp.ui.account.TwoStepRow
+import com.ensydo.nativeapp.ui.account.PasskeysGroup
+import com.ensydo.nativeapp.ui.account.ReauthPasskeyButton
 import com.ensydo.nativeapp.ui.account.actions
 import com.ensydo.nativeapp.screens.ScreenState
 import org.json.JSONObject
@@ -129,7 +131,12 @@ fun RouteScope.settingsRoutes() {
                         // @feature:account.reauth
                         twoStep = {
                             val twoStep by vm.twoStepSettings.state.collectAsState()
-                            TwoStepRow(twoStep, remember(vm, session.email) { vm.twoStepSettings.actions(session.email) })
+                            TwoStepRow(twoStep, remember(vm, session.email) { vm.twoStepSettings.actions(session.email) { busy -> ReauthPasskeyButton(busy, vm::twoStepReauthPasskey) } })
+                        },
+                        // @feature:account.passkeys
+                        passkeys = { modifier ->
+                            val passkeys by vm.passkeySettings.state.collectAsState()
+                            PasskeysGroup(passkeys, remember(vm, session.email) { vm.passkeySettings.actions(session.email) }, modifier)
                         },
                     )
                 }

@@ -76,14 +76,15 @@ class TwoStepActions(
     val close: () -> Unit = {},
     /**
      * "Confirm it's you" with a passkey instead (the web's ReauthDialog offers both): its button,
-     * drawn under the password's; null without one. Its re-check ends as the core's `reauthed`,
-     * after which the shell calls [TwoStepFlows.reauthed].
+     * drawn under the password's, given whether a check is on the core (`busy`); null without
+     * one. Its re-check ends as the core's `reauthed`, after which the shell calls
+     * [TwoStepFlows.reauthed].
      */
-    val passkey: (@Composable ColumnScope.() -> Unit)? = null,
+    val passkey: (@Composable ColumnScope.(busy: Boolean) -> Unit)? = null,
 )
 
 /** The [TwoStepFlows]' taps, for [TwoStepRow]; the password goes with the account's [email]. */
-fun TwoStepFlows.actions(email: String, passkey: (@Composable ColumnScope.() -> Unit)? = null) = TwoStepActions(
+fun TwoStepFlows.actions(email: String, passkey: (@Composable ColumnScope.(busy: Boolean) -> Unit)? = null) = TwoStepActions(
     shown = ::shown,
     setUp = ::setUp,
     confirm = ::confirm,
@@ -179,6 +180,7 @@ private fun twoStepMessage(code: String): String = stringResource(
         "wrong_code" -> R.string.two_step_wrong_code
         "too_many_attempts" -> R.string.login_too_many
         "reauth_cancelled" -> R.string.reauth_cancelled
+        "reauth_passkey_failed" -> R.string.reauth_passkey_failed
         else -> R.string.settings_offline
     },
 )
@@ -209,7 +211,7 @@ internal fun ColumnScope.ReauthBody(state: TwoStepState, on: TwoStepActions) {
     )
     state.error?.let { FormError(twoStepMessage(it), "reauth-error") }
     PrimaryButton(stringResource(R.string.reauth_confirm), "reauth-confirm", enabled = !busy && password.isNotEmpty()) { on.reauth(password) }
-    on.passkey?.invoke(this)
+    on.passkey?.invoke(this, busy)
     Cancel(busy, "reauth-cancel", on.close)
 }
 

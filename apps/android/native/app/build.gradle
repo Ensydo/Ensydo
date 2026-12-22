@@ -110,6 +110,9 @@ tasks.named('preBuild') {
 
 dependencies {
     implementation project(':shared')
+    // Passkeys (:shared's Passkeys, core/PasskeyHost): Credential Manager's provider before Android 14
+    // is Play services' (the app needs them already, for the document scanner).
+    implementation "androidx.credentials:credentials-play-services-auth:$credentialsVersion"
     // UniFFI's Kotlin bindings call the Rust library through JNA.
     implementation "net.java.dev.jna:jna:$jnaVersion@aar"
     implementation "androidx.activity:activity-compose:$activityComposeVersion"

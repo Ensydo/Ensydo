@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Passkeys: signing in, Settings › Account › Passkeys, a reset opened with one (m6z6i52m). The web's messages of the same name. -->
+<resources>
+    <string name="settings_passkeys">Passkeys</string>
+    <string name="settings_passkeys_desc_password">Melde dich mit Fingerabdruck, Gesicht oder Displaysperre an. Auf einem neuen Gerät entsperrt der Passkey auch deine Aufgaben, du brauchst dort kein Passwort. Passwort und Wiederherstellungsschlüssel funktionieren weiter.</string>
+    <string name="passkeys_add">Passkey hinzufügen</string>
+    <string name="passkeys_adding">Warte auf deinen Passkey…</string>
+    <string name="passkeys_none">Noch keine Passkeys.</string>
+    <string name="passkeys_unlocks">Meldet an und entsperrt</string>
+    <string name="passkeys_signs_in">Meldet nur an</string>
+    <string name="passkeys_enable_unlock">Auch damit entsperren</string>
+    <string name="passkeys_no_prf">Dieser Passkey kann nicht entsperren: Sein Passwortmanager oder Browser unterstützt das nicht (PRF). Anmelden geht weiterhin.</string>
+    <string name="passkeys_added">Passkey hinzugefügt. Er meldet dich an und entsperrt deine Daten.</string>
+    <string name="passkeys_added_signin_password">Passkey hinzugefügt. Er meldet dich an; entsperren musst du weiter mit dem Passwort, weil dieser Passkey das nicht kann (kein PRF).</string>
+    <string name="passkeys_times">Hinzugefügt %1$s · zuletzt benutzt %2$s</string>
+    <string name="passkeys_times_unused">Hinzugefügt %1$s · noch nicht benutzt</string>
+    <string name="passkeys_generic">Passkey</string>
+    <string name="passkeys_remove">Entfernen</string>
+    <string name="passkeys_remove_title">Diesen Passkey entfernen?</string>
+    <string name="passkeys_remove_desc">Er kann dich hier nicht mehr anmelden und deine Daten nicht mehr entsperren. Lösche ihn auch in %1$s, sonst wird er weiter angeboten.</string>
+    <string name="passkeys_remove_desc_generic">Er kann dich hier nicht mehr anmelden und deine Daten nicht mehr entsperren. Lösche ihn auch in deinem Passwortmanager, sonst wird er weiter angeboten.</string>
+    <string name="passkeys_load_failed">Deine Passkeys konnten nicht geladen werden. Bist du offline?</string>
+    <string name="passkeys_failed">Das hat nicht geklappt. Nochmal versuchen?</string>
+    <string name="passkeys_exists">Dieser Passwortmanager oder Schlüssel hat schon einen Passkey für dein Konto.</string>
+    <string name="passkeys_unknown">Diesen Passkey kennt der Server nicht mehr (entfernt oder von einem anderen Konto). Lösche ihn in deinem Passwortmanager.</string>
+    <string name="passkeys_none_here">Auf diesem Gerät gibt es keinen Passkey für Ensydo.</string>
+    <string name="passkeys_too_many">Zu viele Versuche. Warte ein paar Minuten.</string>
+    <string name="login_passkey">Mit Passkey anmelden</string>
+    <string name="pass_passkey_cant_password">Dieser Passkey kann nicht entsperren. Nimm dein Passwort.</string>
+    <string name="pass_passkey_wrong">Dieser Passkey entsperrt dieses Konto nicht.</string>
+    <string name="reset_use_passkey">Stattdessen einen Passkey verwenden</string>
+    <string name="reset_passkey_cant">Dieser Passkey kann nicht entsperren. Verwende deinen Wiederherstellungsschlüssel.</string>
+    <string name="reauth_passkey">Mit Passkey</string>
+    <string name="reauth_passkey_failed">Der Passkey hat nicht funktioniert. Noch mal?</string>
+</resources>
