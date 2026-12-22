@@ -245,7 +245,12 @@ fn screens(v: &ViewData) -> Vec<(String, Value)> {
     }
     let mut add = |name: String, screen: &dyn erased::Json| out.push((name, screen.json()));
     add("browse".into(), &browse::build(v, &cx));
-    add("area".into(), &area::build(v, &cx, &[], "l2"));
+    let plain = list::ListLook::default();
+    add("area".into(), &area::build(v, &cx, &[], "l2", &plain));
+    add(
+        "area board".into(),
+        &area::build_board(v, &cx, &[], "l2", &plain),
+    );
     add("settings".into(), &settings::build(v, None));
     add("trash".into(), &bins::build(v, &cx, bins::Which::Trash));
     add("search".into(), &search::build(v, &cx, "task", &ids[..3]));

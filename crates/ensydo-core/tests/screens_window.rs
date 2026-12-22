@@ -471,7 +471,10 @@ fn area_records() -> Vec<LocalRecord> {
 
 #[test]
 fn an_area_reads_by_windows_each_lists_heading_among_its_rows() {
-    let key = ScreenKey::Area { id: "home".into() };
+    let key = ScreenKey::Area {
+        id: "home".into(),
+        look: Default::default(),
+    };
     let mut core = shown_of(std::slice::from_ref(&key), None, area_records());
     // Until the shell asks for a window, the whole model.
     let whole = json_of(&core, &key);

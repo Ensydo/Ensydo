@@ -8,7 +8,9 @@
     reason = "tests"
 )]
 
-use ensydo_core::screens::area::{self, AreaScreen};
+use ensydo_core::screens::area::{self, AreaBoardScreen, AreaScreen};
+use ensydo_core::screens::board::ColumnKey;
+use ensydo_core::screens::list::{Layout, ListLook};
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{self, Cx, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, StorageOp};
@@ -79,7 +81,47 @@ fn page_with(records: Vec<Record>, spaces: &[SpaceInfo], id: &str) -> Option<Are
             watched: &watched,
         },
     );
-    area::build(&view, &cx(), spaces, id)
+    area::build(&view, &cx(), spaces, id, &ListLook::default())
+}
+
+fn board(records: Vec<Record>, id: &str, look: &ListLook) -> Option<AreaBoardScreen> {
+    let watched = IndexMap::new();
+    let view = project(
+        records,
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: Some("u1"),
+            watched: &watched,
+        },
+    );
+    area::build_board(&view, &cx(), &[], id, look)
+}
+
+/// Each column's list, and its parts as `section: id:depth…` (`-` for no section).
+fn columns(b: &AreaBoardScreen) -> Vec<(String, Vec<String>)> {
+    b.columns
+        .iter()
+        .map(|c| {
+            (
+                c.id.clone(),
+                c.columns
+                    .iter()
+                    .map(|p| {
+                        let key = match &p.key {
+                            ColumnKey::Section { id } => id.clone(),
+                            _ => "-".to_owned(),
+                        };
+                        let rows: Vec<String> = p
+                            .rows
+                            .iter()
+                            .map(|r| format!("{}:{}", r.task.id, r.depth))
+                            .collect();
+                        format!("{key}: {}", rows.join(" "))
+                    })
+                    .collect(),
+            )
+        })
+        .collect()
 }
 
 /// Each part's list and its rows as `id:depth`.
@@ -178,7 +220,13 @@ fn a_list_or_a_deleted_area_has_no_area_page() {
 #[test]
 fn the_area_screens_key() {
     let key: ScreenKey = serde_json::from_value(json!({ "screen": "area", "id": "home" })).unwrap();
-    assert_eq!(key, ScreenKey::Area { id: "home".into() });
+    assert_eq!(
+        key,
+        ScreenKey::Area {
+            id: "home".into(),
+            look: Default::default()
+        }
+    );
 }
 
 fn space(id: &str, role: SpaceRole, members: u32) -> SpaceInfo {
@@ -431,7 +479,10 @@ fn shown_parts(core: &Core, key: &ScreenKey) -> Vec<(String, Vec<String>)> {
 // @feature:areas.page
 #[test]
 fn the_shown_page_follows_its_lists_tasks_alone() {
-    let key = ScreenKey::Area { id: "home".into() };
+    let key = ScreenKey::Area {
+        id: "home".into(),
+        look: Default::default(),
+    };
     let records = vec![
         area_rec("home", "a"),
         area_rec("work", "b"),
@@ -466,4 +517,176 @@ fn the_shown_page_follows_its_lists_tasks_alone() {
         shown_parts(&core, &key),
         [("chores".to_owned(), vec!["d1:0".to_owned()])]
     );
+}
+
+fn section(id: &str, list: &str, order: &str) -> Record {
+    rec(
+        id,
+        list,
+        &payload("section", &json!({ "name": id, "order": order })),
+    )
+}
+
+fn board_records() -> Vec<Record> {
+    vec![
+        area_rec("work", "a"),
+        in_area("site", "a", "work", &json!({})),
+        section("design", "site", "a"),
+        section("build", "site", "b"),
+        section("later", "site", "c"),
+        in_area("ops", "b", "work", &json!({})),
+        in_area("quiet", "c", "work", &json!({})),
+        task("mood", "site", "a", &json!({ "section": "design" })),
+        task(
+            "cms",
+            "site",
+            "b",
+            &json!({ "section": "build", "title": "b-cms" }),
+        ),
+        task(
+            "redirects",
+            "site",
+            "c",
+            &json!({ "section": "build", "title": "a-redirects" }),
+        ),
+        task(
+            "sub",
+            "site",
+            "d",
+            &json!({ "parent": "cms", "section": "build" }),
+        ),
+        task("loose", "site", "e", &json!({})),
+        task("cert", "ops", "a", &json!({})),
+        task(
+            "keys",
+            "ops",
+            "b",
+            &json!({ "completedAt": "2026-12-14T00:00:00.000Z" }),
+        ),
+    ]
+}
+
+// An area's board (the web's `AreaBoardView`): a column per list in the sidebar's order, each
+// with its sections inside (the tasks without one first, only while there are any; empty
+// sections too), cards with their subtasks; nothing completed; a list without sections has its
+// cards alone, one with nothing open an empty column.
+// @feature:areas.board
+#[test]
+fn an_areas_board_has_a_column_per_list_with_its_sections_inside() {
+    let b = board(board_records(), "work", &ListLook::default()).unwrap();
+    assert_eq!(b.name, "work");
+    assert_eq!(
+        columns(&b),
+        vec![
+            (
+                "site".into(),
+                vec![
+                    "-: loose:0".into(),
+                    "design: mood:0".into(),
+                    "build: cms:0 sub:1 redirects:0".into(),
+                    "later: ".into(),
+                ]
+            ),
+            ("ops".into(), vec!["-: cert:0".into()]),
+            ("quiet".into(), vec![]),
+        ]
+    );
+    let site = &b.columns[0];
+    assert_eq!(site.open, 4);
+    assert_eq!(site.sections.len(), 3);
+    assert_eq!(site.columns[2].count, 2);
+    assert!(b.columns[1].sections.is_empty());
+    assert_eq!(b.columns[1].open, 1);
+    // View options: no grouping to choose, no Completed column.
+    assert!(b.options.groupings.is_empty());
+    assert!(board(board_records(), "site", &ListLook::default()).is_none());
+}
+
+// The area's sorting sorts each column's sections; its layout is the look's, else the record's.
+// @feature:areas.board
+#[test]
+fn an_areas_board_sorts_as_the_area_and_its_layout_is_the_looks_or_the_records() {
+    let look: ListLook = serde_json::from_value(json!({
+        "layout": "board",
+        "view": { "group": "section", "sort": "title", "dir": "asc" }
+    }))
+    .unwrap();
+    let b = board(board_records(), "work", &look).unwrap();
+    assert_eq!(
+        columns(&b)[0].1[2],
+        "build: redirects:0 cms:0 sub:1",
+        "sorted by title"
+    );
+    let a = area::build(
+        &project(
+            board_records(),
+            &ViewOptions {
+                inbox_name: "Inbox",
+                me: Some("u1"),
+                watched: &IndexMap::new(),
+            },
+        ),
+        &cx(),
+        &[],
+        "work",
+        &look,
+    )
+    .unwrap();
+    assert_eq!(a.layout, Layout::Board);
+    assert!(a.options.groupings.is_empty());
+    // No look: the record's layout.
+    let a = page(board_records(), "work").unwrap();
+    assert_eq!(a.layout, Layout::List);
+    let mut records = board_records();
+    records[0] = rec(
+        "work",
+        "work",
+        &payload(
+            "list",
+            &json!({ "name": "work", "kind": "area", "order": "a", "layout": "board" }),
+        ),
+    );
+    assert_eq!(page(records, "work").unwrap().layout, Layout::Board);
+}
+
+// The shell asks for it as `{"screen":"areaBoard","id":…,"look":…}`; the area's page takes a look too.
+// @feature:areas.board
+#[test]
+fn the_area_boards_key() {
+    let key: ScreenKey = serde_json::from_value(
+        json!({ "screen": "areaBoard", "id": "work", "look": { "layout": "board" } }),
+    )
+    .unwrap();
+    let ScreenKey::AreaBoard { id, look } = key else {
+        panic!("{key:?}")
+    };
+    assert_eq!(id, "work");
+    assert_eq!(look.layout, Some(Layout::Board));
+    let key: ScreenKey = serde_json::from_value(
+        json!({ "screen": "area", "id": "work", "look": { "layout": "board" } }),
+    )
+    .unwrap();
+    assert!(matches!(key, ScreenKey::Area { look, .. } if look.layout == Some(Layout::Board)));
+}
+
+// Shown through the screens: a task added to one of its lists changes the board.
+// @feature:areas.board
+#[test]
+fn the_shown_board_follows_its_lists_tasks() {
+    let key = ScreenKey::AreaBoard {
+        id: "work".into(),
+        look: ListLook::default(),
+    };
+    let mut core = showing(
+        &key,
+        board_records().into_iter().map(|r| local(r, 1)).collect(),
+    );
+    let ops = |core: &Core| match core.screen(&key) {
+        Some(Screen::AreaBoard(b)) => columns(b)[1].1.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(ops(&core), ["-: cert:0"]);
+    let out = changed(&mut core, local(task("new", "ops", "c", &json!({})), 2));
+    assert!(told(&out).contains(&key));
+    assert_eq!(ops(&core), ["-: cert:0 new:0"]);
 }

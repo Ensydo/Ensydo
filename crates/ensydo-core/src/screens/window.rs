@@ -482,6 +482,8 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             name: a.name.clone(),
             icon: a.icon.clone(),
             color: a.color.clone(),
+            layout: a.layout,
+            options: a.options.clone(),
         })),
         Screen::Today(t) => Screen::Today(Box::new(Today {
             today: t.today.clone(),
