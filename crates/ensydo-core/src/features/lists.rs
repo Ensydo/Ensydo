@@ -1,5 +1,5 @@
 //! Making and changing lists (YAFjltcK): the web's `workspace/list-actions.svelte.ts`
-//! `ListActions.newList` (a plain list or a board, at the end, from a template or not; no area), `saveList`
+//! `ListActions.newList` (a plain list or a board, at the end, from a template or not, into an area or not), `saveList`
 //! for one that exists (its name, icon and colour), `ListDescription.svelte`'s field under the
 //! list's title (`data.updateList(id, { description })`) and under a saved filter's
 //! (`describeFilter`, through the kernel's `update_fields` as `updateFilter`), `#archive` (a list, not an area) and
@@ -80,6 +80,12 @@ pub enum Event {
         /// today; an empty name takes the template's. None: an empty list.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         template: Option<String>,
+        /// The area it goes in (`newList`'s `into`: the New list sheet's Area, the area shown
+        /// by default): nested there as `nestInto` does (`nestList`: into a shared area it's
+        /// shared with the area's people, as the web's New list does without asking). None: no
+        /// area (the sidebar's first area takes it, as any list with none).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        into: Option<String>,
         /// Made for one routine (`ListFields.forRoutine`): a routine's Share made it, so it's
         /// never shown as a list (`createList(…, { forRoutine: true })`); no looks are written.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -714,6 +720,7 @@ async fn run(
             icon,
             color,
             board,
+            into,
             for_routine,
             ..
         } => {
@@ -752,6 +759,12 @@ async fn run(
                 looks.insert("layout".into(), Value::String("board".into()));
             }
             update_list(engine, &id, looks).await.map_err(err)?;
+            // `if (area) await nestInto(view, { id, name, parent: null, sharedParent: null }, area)`.
+            if let Some(area) = into.filter(|a| !a.is_empty()) {
+                on.flows
+                    .nest(Rc::clone(on.engine), on.bridge, &id, Some(&area))
+                    .await?;
+            }
         }
         Event::EnsureInbox { .. } => {
             let records = engine
