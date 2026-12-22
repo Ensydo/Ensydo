@@ -73,9 +73,15 @@ struct World {
     pulls: Vec<PullRequest>,
     /// The status and body the server answers every request with, while set.
     refuse: Option<(u16, Vec<u8>)>,
+    /// The spaces a push answers are at their owner's storage limit (`full`).
+    full: Vec<String>,
+    /// Spaces a pull lists besides the personal one.
+    spaces: Vec<Value>,
     /// Requests with an id, not answered yet, in the order they came.
     open: Vec<Request>,
     notes: Vec<SyncOp>,
+    /// What the engine's open told.
+    notes_at_open: Vec<SyncOp>,
     trace: Vec<Step>,
     now: i64,
 }
@@ -92,18 +98,33 @@ impl World {
     }
 
     fn opened(seed: [u8; 32], before_merge: bool) -> Self {
+        // Moved to keyed ids already: no rekey of the personal space in these tests.
+        Self::with_meta(seed, before_merge, [("keyedIds", "2")])
+    }
+
+    /// A world whose store holds `meta` as the engine opens.
+    fn with_meta<const N: usize>(
+        seed: [u8; 32],
+        before_merge: bool,
+        meta: [(&str, &str); N],
+    ) -> Self {
         let mut w = Self {
             core: Core::with_secrets(secrets(seed)),
             records: BTreeMap::new(),
-            // Moved to keyed ids already: no rekey of the personal space in these tests.
-            meta: BTreeMap::from([("keyedIds".into(), "2".into())]),
+            meta: meta
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect(),
             server: BTreeMap::new(),
             seq: 0,
             incoming: Vec::new(),
             pulls: Vec::new(),
             refuse: None,
+            full: Vec::new(),
+            spaces: Vec::new(),
             open: Vec::new(),
             notes: Vec::new(),
+            notes_at_open: Vec::new(),
             trace: Vec::new(),
             now: T0,
         };
@@ -114,7 +135,8 @@ impl World {
         });
         w.settle();
         assert_eq!(w.done(), [(Call::Open, None)]);
-        w.notes.clear();
+        // `notes_at_open` keeps what the open told besides its end.
+        w.notes_at_open = std::mem::take(&mut w.notes);
         w
     }
 
@@ -341,12 +363,12 @@ impl World {
                 self.pulls.push(request);
                 ok(&PullResponse {
                     // The personal space, as every server lists it.
-                    spaces: vec![
-                        serde_json::from_value(
-                            json!({"id": USER, "kind": "personal", "role": "owner", "members": 1}),
-                        )
-                        .unwrap(),
-                    ],
+                    spaces: std::iter::once(
+                        json!({"id": USER, "kind": "personal", "role": "owner", "members": 1}),
+                    )
+                    .chain(self.spaces.iter().cloned())
+                    .map(|s| serde_json::from_value(s).unwrap())
+                    .collect(),
                     records: std::mem::take(&mut self.incoming),
                     purged: vec![],
                     cursors: Record(vec![(USER.into(), self.seq)]),
@@ -387,7 +409,7 @@ impl World {
                     purged: vec![],
                     deleted_spaces: vec![],
                     refused: None,
-                    full: None,
+                    full: (!self.full.is_empty()).then(|| self.full.clone()),
                     paused: None,
                 })
             }
@@ -1384,4 +1406,114 @@ fn a_write_asks_for_a_push_soon() {
     });
     w.settle();
     assert!(!w.notes.contains(&SyncOp::PushSoon), "{:?}", w.notes);
+}
+
+/// What [`SyncOp::FirstSync`] said, in order.
+fn first_sync(notes: &[SyncOp]) -> Vec<(bool, u64)> {
+    notes
+        .iter()
+        .filter_map(|n| match n {
+            SyncOp::FirstSync { on, pulled } => Some((*on, *pulled)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `sync.first-sync`: an engine opened with nothing pulled yet (a new device) says its first sync
+/// is on, counts what each page brings, and says once it's through; the next sync says nothing.
+#[test]
+fn a_new_devices_first_sync_is_told_with_what_it_pulled_until_it_is_through() {
+    let mut w = World::new(SEED);
+    assert_eq!(first_sync(&w.notes_at_open), [(true, 0)]);
+    let stamp = stamp();
+    w.incoming = vec![incoming("a", "A", &stamp, 1), incoming("b", "B", &stamp, 2)];
+    w.seq = 2;
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(w.done(), [SYNC_OK]);
+    assert_eq!(first_sync(&w.notes), [(true, 2), (false, 2)]);
+    // Through before the sync's end, so the shell shows the tasks as it hears the sync worked.
+    let through = w
+        .notes
+        .iter()
+        .position(|n| matches!(n, SyncOp::FirstSync { on: false, .. }));
+    let done = w
+        .notes
+        .iter()
+        .position(|n| matches!(n, SyncOp::Done { .. }));
+    assert!(through < done);
+    w.notes.clear();
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(first_sync(&w.notes), []);
+}
+
+/// A first sync that can't reach the server stays on (the shell says so, and the next sync
+/// tries again); a device that has pulled before has no first sync.
+#[test]
+fn a_failed_first_sync_stays_on_and_a_device_that_synced_before_has_none() {
+    let mut w = World::new(SEED);
+    w.refuse = Some((502, b"<html>Bad gateway</html>".to_vec()));
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(first_sync(&w.notes), []);
+    w.refuse = None;
+    w.notes.clear();
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(first_sync(&w.notes), [(true, 0), (false, 0)]);
+
+    let cursors = format!(r#"{{"{USER}":1}}"#);
+    let w = World::with_meta(SEED, false, [("keyedIds", "2"), ("cursors", &cursors)]);
+    assert_eq!(first_sync(&w.notes_at_open), []);
+}
+
+/// What [`SyncOp::LeftOut`] said.
+fn left_out(notes: &[SyncOp]) -> Vec<&str> {
+    notes
+        .iter()
+        .filter_map(|n| match n {
+            SyncOp::LeftOut { code } => Some(code.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `sync.limits`: a sync that left lists out at their owner's storage limit says which limit,
+/// after its `idle` status: the user's own account, or only a shared list's owner's. A sync that
+/// left nothing out says nothing.
+#[test]
+fn lists_left_out_at_the_storage_limit_name_whose_account_is_full() {
+    let mut w = World::new(SEED);
+    w.spaces = vec![json!({"id": "shared1", "kind": "list", "role": "editor", "members": 2})];
+    w.write("a", "A");
+    w.settle();
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(left_out(&w.notes), Vec::<&str>::new());
+
+    w.full = vec!["shared1".into()];
+    w.write("b", "B");
+    w.settle();
+    w.notes.clear();
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(left_out(&w.notes), ["shared_storage_full"]);
+    let idle = w
+        .notes
+        .iter()
+        .position(|n| matches!(n, SyncOp::Status { status, .. } if status == "idle"));
+    let told = w
+        .notes
+        .iter()
+        .position(|n| matches!(n, SyncOp::LeftOut { .. }));
+    assert!(idle < told);
+
+    w.full = vec!["shared1".into(), USER.into()];
+    w.write("c", "C");
+    w.settle();
+    w.notes.clear();
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(left_out(&w.notes), ["storage_full"]);
 }
