@@ -73,6 +73,7 @@ pub mod row;
 pub mod search;
 pub mod selection;
 pub mod settings;
+pub mod start;
 mod state;
 pub mod tag_picker;
 pub mod task;
@@ -408,6 +409,13 @@ pub enum ScreenKey {
     },
     /// Settings: the settings record's preferences, and the tags.
     Settings,
+    /// Get started atop the Inbox and Today ([`start`]), for what this device is and has. A
+    /// change of the device's facts is a new key: hide the old one.
+    Start {
+        /// What this device is and has.
+        #[serde(default, flatten)]
+        device: start::StartDevice,
+    },
     /// Delete account: the shared lists the user owns, each handed to a member or deleted
     /// ([`delete_account`]); the core asks the server for their people while it's shown.
     /// Picking is a new key: hide the old one.
@@ -594,6 +602,8 @@ pub enum Screen {
     Notes(Box<notes::NotesScreen>),
     /// [`ScreenKey::Settings`].
     Settings(Box<settings::SettingsScreen>),
+    /// [`ScreenKey::Start`].
+    Start(Box<start::StartScreen>),
     /// [`ScreenKey::SettingsSearch`].
     SettingsSearch(Box<settings::SettingsHits>),
     /// [`ScreenKey::Selection`].
@@ -884,6 +894,12 @@ impl Screens {
             ScreenKey::Settings => {
                 Screen::Settings(Box::new(settings::build(v, self.settings_fields())))
             }
+            ScreenKey::Start { device } => Screen::Start(Box::new(start::build(
+                v,
+                self.settings_fields(),
+                cx,
+                device,
+            ))),
             ScreenKey::SettingsSearch {
                 query,
                 labels,
