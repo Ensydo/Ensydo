@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Rule
+import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 

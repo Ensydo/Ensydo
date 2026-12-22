@@ -18,6 +18,7 @@ import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.nativeapp.ui.Rule
+import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
