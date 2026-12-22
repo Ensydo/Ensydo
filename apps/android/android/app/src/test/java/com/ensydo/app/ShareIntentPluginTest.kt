@@ -40,6 +40,9 @@ class ShareIntentPluginTest {
             Uri.parse("file:///data/data/com.ensydo.app/files/native/snapshot.json"),
             Uri.parse("content://com.ensydo.app.fileprovider/x"),
             Uri.parse("content://com.ensydo.app/x"),
+            // With a user in front, Android opens the same provider.
+            Uri.parse("content://0@com.ensydo.app.fileprovider/x"),
+            Uri.parse("content://0%40com.ensydo.app.fileprovider/x"),
             Uri.parse("content:///no-authority"),
         )
         val intent = Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, list)
