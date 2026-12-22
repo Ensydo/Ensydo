@@ -506,7 +506,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         ui.searchLifted = true
                     },
                     // On Routines the + makes a routine (`Nav.svelte`: habits.create).
-                    onNewTask = { if (place == Place.Routines) vm.routineEditor.open(RoutineEditing.New()) else newTask() },
+                    onNewTask = { if (place == Place.Routines || stack.last() == Route.Routines) vm.routineEditor.open(RoutineEditing.New()) else newTask() },
                     onHoldPick = { k ->
                         when {
                             k == "add:routine" -> vm.routineEditor.open(RoutineEditing.New())
