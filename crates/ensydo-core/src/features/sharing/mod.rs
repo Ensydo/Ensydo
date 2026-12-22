@@ -865,7 +865,8 @@ impl Flows {
     /// members dropped.
     ///
     /// # Errors
-    /// When its members can't be fetched or someone can't be removed, as a message.
+    /// When its members can't be fetched or someone can't be removed: the code a sharing flow's
+    /// [`Outcome::Failed`] would have (`unreachable`, `still_in_lists`, the server's, …).
     #[cfg(feature = "screens")]
     pub(crate) async fn stop_sharing(
         &self,
@@ -881,14 +882,14 @@ impl Flows {
                 } => members.into_iter().chain(invited).map(|m| m.id),
                 _ => return Ok(()),
             };
+            // (Removing someone changes keys, not how the lists nest: one read does for all.)
+            let lists = lists_of(&s).await.map_err(|f| f.code)?;
             for person in people.filter(|p| *p != s.me).collect::<Vec<_>>() {
-                let lists = lists_of(&s).await.map_err(|f| f.code)?;
                 remove_from_list(&s, &lists, id, &person)
                     .await
                     .map_err(|e| match e {
-                        RemoveError::StillInLists { lists, .. } => {
-                            format!("still in {}", lists.join(","))
-                        }
+                        // The Remove flow's code ([`Event::Remove`]), for the shell to word.
+                        RemoveError::StillInLists { .. } => "still_in_lists".to_owned(),
                         RemoveError::Sharing(e) => sharing_failure(&e).code,
                     })?;
             }

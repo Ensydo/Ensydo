@@ -94,6 +94,14 @@ impl Lists {
             .is_some_and(|s| s.members > 1)
     }
 
+    /// Whether moving list `id` into `area` may stop sharing it (the web's `areaMove` with `ask:
+    /// 'unshare'`): the user owns it, it's shared through its `sharedParent`, an area others are
+    /// in, and `area` is another one.
+    fn may_stop(&self, id: &str, area: Option<&str>) -> bool {
+        let from = self.text(id, "sharedParent");
+        self.mine(id) && from.is_some_and(|p| self.is_area(p) && self.shared(p)) && area != from
+    }
+
     /// `view.lists.filter((x) => x.parent === area)`: the live lists right inside it, as this
     /// user sees them.
     pub(super) fn inside(&self, area: &str) -> Vec<String> {
@@ -292,20 +300,28 @@ pub(super) async fn move_area(
 /// (owner or editor: its order is everyone's).
 ///
 /// Not here: the question the web asks first when the move changes who sees the list
-/// (AreaMoveDialog, `areaMove`): the shell asks it; this is its "move".
+/// (AreaMoveDialog, `areaMove`): the shell asks it; this is its "move". With `stop` (its "Stop
+/// sharing") the move must be the one that question is about: the user's own list out of the
+/// shared area that shares it ([`Lists::may_stop`]); the caller then removes its people.
 ///
 /// # Errors
-/// `No list …` when there's no live list `id`; the engine's and the server's.
+/// `No list …` when there's no live list `id`; `Can't stop sharing …` for a `stop` the question
+/// doesn't ask (nothing moves then); the engine's and the server's.
 pub(super) async fn move_to_area(
     engine: Rc<Engine>,
     flows: &Flows,
     bridge: &Rc<Bridge>,
-    (id, area, to): (&str, Option<&str>, Option<u32>),
+    (id, area, to, stop): (&str, Option<&str>, Option<u32>, bool),
     wrote: &mut Vec<String>,
 ) -> Result<(), String> {
     let lists = Lists::read(&engine).await?;
     if !lists.view.lists.iter().any(|l| l == id) {
         return Err(format!("No list {id}"));
+    }
+    if stop && !lists.may_stop(id, area) {
+        return Err(format!(
+            "Can't stop sharing {id}: it doesn't leave a shared area of its own"
+        ));
     }
     // Dragged to `to`: among the lists the sidebar shows there. Else after the lists right
     // inside the area, or the loose ones for no area (the ⋯'s and the sheet's `there`).
