@@ -66,7 +66,15 @@ object DevSwitches {
         options = listOf("A", "B", "C"),
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups)
+    val ListTree = DevSwitch(
+        "list-tree",
+        "Areas and their lists",
+        "How Browse shows which lists belong to an area. A: a step in. B: each area on its own surface. C: large area names. D: a step in, area names in ink",
+        "6mdGTUh4",
+        options = listOf("A", "B", "C", "D"),
+    )
+
+    val all: List<DevSwitch> = listOf(BarTrial, ListTree, Sheets, ListHeader, ListGroups)
 }
 
 /**
