@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseTemplate
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
@@ -16,15 +17,24 @@ class ListEditComposeTest : NotesComposeTest() {
     private val looks = mutableListOf<Pair<String?, String?>>()
     private val changed = mutableListOf<Pair<Boolean, Boolean>>()
     private val templated = mutableListOf<String?>()
+    private val placed = mutableListOf<String?>()
 
-    private fun show(name: String?, color: String? = null, icon: String? = null, templates: List<BrowseTemplate> = emptyList()) {
+    private fun show(
+        name: String?,
+        color: String? = null,
+        icon: String? = null,
+        templates: List<BrowseTemplate> = emptyList(),
+        areas: List<BrowseArea> = emptyList(),
+        startArea: String? = null,
+    ) {
         rule.setContent {
             EnsydoTheme {
-                ListEditBody(name, color, icon, FakeColorPicker, templates = templates) { n, board, c, i, t ->
+                ListEditBody(name, color, icon, FakeColorPicker, templates = templates, areas = areas, startArea = startArea) { n, board, c, i, t, into ->
                     saved += n to board
                     looks += c?.value to i?.value
                     changed += (c != null) to (i != null)
                     templated += t
+                    placed += into
                 }
             }
         }
@@ -58,8 +68,11 @@ class ListEditComposeTest : NotesComposeTest() {
     fun noTemplatesNoPickAndEditHasNone() {
         show(null)
         assertEquals(0, count("list-template"))
+        assertEquals(0, count("list-area"))
         rule.onNodeWithTag("list-save").performClick()
         assertEquals(listOf<String?>(null), templated)
+        // No area shown: none (a list without one shows in the first area).
+        assertEquals(listOf<String?>(null), placed)
     }
 
     // @feature:tasks.templates
@@ -148,5 +161,40 @@ class ListEditComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("list-icon-done").performClick()
         rule.onNodeWithTag("list-save").performClick()
         assertEquals(listOf<Pair<String?, String?>>("teal" to null), looks)
+    }
+
+    private fun area(id: String, name: String) = BrowseArea(id, name, false, emptyList(), color = "green", mine = true)
+
+    /** New list's Area: it starts in the area shown (else the first), a pick puts it in another; Create hands it on. */
+    // @feature:lists.create
+    @Test
+    fun aNewListGoesInTheAreaShownOrTheOnePicked() {
+        val areas = listOf(area("a1", "Home"), area("a2", "Work"))
+        show(null, areas = areas, startArea = "a2")
+        rule.onNodeWithTag("list-area").performClick()
+        rule.onNodeWithTag("list-area-a2").assertExists()
+        rule.onNodeWithTag("list-area-a1").performClick()
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<String?>("a1"), placed)
+    }
+
+    /** One area (or none): no Area row; the list goes in the area shown, or none. */
+    // @feature:lists.create
+    @Test
+    fun oneAreaNoPickTheAreaShownTakesIt() {
+        show(null, areas = listOf(area("a1", "Home")), startArea = "a1")
+        assertEquals(0, count("list-area"))
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<String?>("a1"), placed)
+    }
+
+    /** The areas New list offers: the user's own, not Shared with you, a legacy heading or another's. */
+    // @feature:lists.create
+    @Test
+    fun newListOffersTheUsersOwnAreas() {
+        val shared = BrowseArea(null, null, true, emptyList())
+        val legacy = area("l", "Old").copy(legacy = true)
+        val theirs = area("t", "Theirs").copy(mine = false)
+        assertEquals(listOf("a1"), newListAreas(listOf(area("a1", "Home"), shared, legacy, theirs)).map { it.id })
     }
 }

@@ -111,7 +111,7 @@ class SheetsAccessibilityTest : NotesComposeTest() {
     // @feature:lists.edit
     @Test
     fun `a field has its label`() {
-        show { Column { ListEditBody("Work", colors = FakeColorPicker) { _, _, _, _, _ -> } } }
+        show { Column { ListEditBody("Work", colors = FakeColorPicker) { _, _, _, _, _, _ -> } } }
         assertNamed()
         assertEquals(listOf("Edit list"), headings())
         val name = rule.onNodeWithTag("list-name").fetchSemanticsNode()
