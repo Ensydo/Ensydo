@@ -6,8 +6,17 @@ import { createCn } from 'cn/config';
  * sizes"). Shared by `cn` and `tv` (lib/tv.ts). */
 export const mergeTheme = {
   radius: ['control', 'surface', 'sheet', 'pill', 'check', 'page'],
-  spacing: ['control', 'control-xs', 'control-sm', 'control-lg', 'control-bar', 'control-icon'],
-  text: ['row', 'row-meta', 'body', 'check', 'meta', 'micro', 'tiny'],
+  spacing: [
+    'control',
+    'control-xs',
+    'control-sm',
+    'control-lg',
+    'control-bar',
+    'control-icon',
+    'section-icon',
+    'section-mark',
+  ],
+  text: ['row', 'row-meta', 'body', 'check', 'section', 'meta', 'micro', 'tiny'],
   color: [
     'success',
     'warning',

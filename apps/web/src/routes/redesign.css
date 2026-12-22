@@ -776,16 +776,8 @@ html
 
 /* ================================================================== Section headings */
 
-/* A section's or a board column's name as it is written, its count by the name, the rule after
-   it to the edge a touch of its colour */
-html :is([data-list-pane], main) [data-section-heading] {
-  & :is(h2, [data-section-toggle])::after {
-    background: color-mix(in oklab, currentColor 30%, var(--border));
-  }
-}
-
 /* A list's heading reaches as far right as its rows' hover (wash and ⋯ hang 1.75rem beyond the
-   rows, TaskRow's HOVER_PART), so the rule and the heading's ⋯ end where the rows' ⋯
+   rows, TaskRow's HOVER_PART), so the heading's ⋯ ends where the rows' ⋯
    does. Not on touch: it has no hanging parts. */
 html:not([data-glass-phone]):not([data-pointer='touch'])
   :is([data-list-pane], main)
