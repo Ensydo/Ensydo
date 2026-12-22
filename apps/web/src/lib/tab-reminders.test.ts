@@ -134,6 +134,28 @@ describe('reminders from an open tab', () => {
     tab.stop();
   });
 
+  it('a new title or description keeps the schedule, and is what the reminder says', async () => {
+    allow();
+    const tab = new TabReminders(storage(), 'me', () => {});
+    tab.update(records());
+    const schedule = (tab as unknown as { schedule: unknown }).schedule;
+    const [pill, done] = records();
+    const fields = { ...(pill!.payload as { fields: ItemFields }).fields, title: 'Pill, blue' };
+    const renamed = { ...pill!, payload: { ...pill!.payload, fields } } as LocalRecord;
+    tab.update([renamed, done!]);
+    // Not worked out again: that read every task with a date, at each pause in typing.
+    expect((tab as unknown as { schedule: unknown }).schedule).toBe(schedule);
+    vi.setSystemTime(new Date(2026, 9, 19, 9, 0, 10));
+    await tab.tick();
+    expect(shown).toEqual(['Pill, blue']);
+    // Another time: a new schedule.
+    tab.update([task('Pill', { start: { date: '2026-10-19', time: '10:00' }, reminders: [0] })]);
+    vi.setSystemTime(new Date(2026, 9, 19, 10, 0, 10));
+    await tab.tick();
+    expect(shown).toEqual(['Pill, blue', 'Pill']);
+    tab.stop();
+  });
+
   it('not when the service worker (or another tab) showed it already', async () => {
     allow();
     const s = storage();

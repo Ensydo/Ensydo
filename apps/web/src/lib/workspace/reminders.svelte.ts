@@ -1,5 +1,11 @@
-import { markReminderSeen, reminderTimeline, type TimelineEntry } from '@ensydo/kernel';
+import {
+  markReminderSeen,
+  reminderTimeline,
+  type LocalRecord,
+  type TimelineEntry,
+} from '@ensydo/kernel';
 import { weekStartsOn } from '#lib/format.svelte.js';
+import { sameReminderTimes } from '#lib/reminder-records.js';
 import type { Workspace } from './workspace.svelte.js';
 
 /** How far back the Reminders tool looks for missed ones, and how far ahead it shows */
@@ -33,8 +39,15 @@ export class Reminders {
     return this.#w.data;
   }
 
-  /** The same array until a record that has a part in reminders changes (core's ViewBuilder) */
-  readonly #records = $derived(this.#data.view.reminderRecords);
+  #timed: LocalRecord[] = [];
+  /**
+   * The same array until something that moves a reminder changes: core's ViewBuilder makes a new
+   * one for any change to a record that has a part in them, a description written in too.
+   */
+  readonly #records = $derived.by(() => {
+    const now = this.#data.view.reminderRecords;
+    return sameReminderTimes(this.#timed, now) ? this.#timed : (this.#timed = now);
+  });
 
   readonly #timeline = $derived(
     this.#data.loaded

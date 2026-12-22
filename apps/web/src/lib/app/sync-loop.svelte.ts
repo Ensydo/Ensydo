@@ -74,6 +74,7 @@ import type { Boot, Ended } from './boot.svelte';
 import type { Launch } from './launch.svelte';
 import type { LocalMode } from './local-mode.svelte';
 import type { Profiles } from './profiles.svelte';
+import { habitRecords, misplacedSubtasks } from './housekeeping-records';
 import { keepMe, knownMe, localRecords, ownOf } from './records';
 import type { Sharing } from './sharing.svelte';
 import type { SyncTriggers } from './sync-triggers.svelte';
@@ -511,8 +512,10 @@ export class SyncLoop {
     {
       name: 'habit fold',
       run: async ({ engine }) => {
-        if (await foldOldHabits(engine, (await this.app.readLocal()) ?? undefined))
-          this.app.changed();
+        const records = await this.app.readLocal();
+        const habits = records ? habitRecords(records) : undefined;
+        if (habits?.length === 0) return;
+        if (await foldOldHabits(engine, habits)) this.app.changed();
       },
     },
     // Lists Share made for a routine before they were marked as such: marked (hidden as lists).
@@ -541,7 +544,9 @@ export class SyncLoop {
       name: 'subtask sections',
       when: (c) => !!c.records,
       run: async (c) => {
-        if (await alignSubtaskSections(c.engine, c.records)) this.app.changed();
+        const misplaced = misplacedSubtasks(c.records!);
+        if (!misplaced.length) return;
+        if (await alignSubtaskSections(c.engine, misplaced)) this.app.changed();
       },
     },
     {
