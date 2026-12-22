@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.ui.dates.WhenModel
 import org.json.JSONObject
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.CardModel
+import com.ensydo.nativeapp.screens.members.AssigneesModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,7 +48,7 @@ class CardActionsTest {
     private val event = """{"title":"Send the invoice","description":null,"allDay":false,"begin":1797928200000,"end":1797930000000,"ics":"BEGIN:VCALENDAR","name":"Send the invoice.ics"}"""
     private val added = mutableListOf<TaskCalendarModel>()
 
-    private fun show(task: TaskRow? = this.task, card: CardModel? = this.card, shared: Boolean = false) {
+    private fun show(task: TaskRow? = this.task, card: CardModel? = this.card, canFollow: Boolean = false) {
         compose.setContent {
             EnsydoTheme {
                 val fake = CardActionCalls(
@@ -55,7 +56,7 @@ class CardActionsTest {
                     addToCalendar = { _, e -> added += e },
                     follow = { id, on -> calls += "follow:$id:$on" },
                 )
-                val entries = cardActionEntries(task, card, fake, shared)
+                val entries = cardActionEntries(task, card, fake, canFollow)
                 CardMoreSheet(visible = true, entries = entries, onPick = { it.onClick() }, onDismiss = {})
             }
         }
@@ -86,14 +87,14 @@ class CardActionsTest {
     // @feature:tasks.follow
     @Test
     fun aTaskInASharedListIsFollowedFromTheMenu() {
-        show(shared = true)
+        show(canFollow = true)
         compose.onNodeWithTag("menu-follow").assertTextContains("Follow").performClick()
         assertEquals(listOf("follow:t1:true"), calls)
     }
 
     @Test
     fun aFollowedTaskIsUnfollowed() {
-        show(card = card.copy(following = true), shared = true)
+        show(card = card.copy(following = true), canFollow = true)
         compose.onNodeWithTag("menu-follow").assertTextContains("Unfollow").performClick()
         assertEquals(listOf("follow:t1:false"), calls)
     }
@@ -104,16 +105,24 @@ class CardActionsTest {
         compose.onNodeWithTag("menu-follow").assertDoesNotExist()
     }
 
+    // @feature:tasks.follow
+    @Test
+    fun followIsOfferedWhereTheCoreSaysTheListIsShared() {
+        val members = JSONObject("""{"list":"l1","assignees":[],"canAssign":true,"canFollow":true}""")
+        assertTrue(AssigneesModel.parse(members).canFollow)
+        assertEquals(false, AssigneesModel.parse(members.put("canFollow", false)).canFollow)
+    }
+
     @Test
     fun aNewTaskHasNone() {
-        show(task = null, card = dated, shared = true)
+        show(task = null, card = dated, canFollow = true)
         compose.onNodeWithTag("menu-add-to-calendar").assertDoesNotExist()
         compose.onNodeWithTag("menu-follow").assertDoesNotExist()
     }
 
     @Test
     fun noneBeforeTheCoresCardIsThere() {
-        show(card = null, shared = true)
+        show(card = null, canFollow = true)
         compose.onNodeWithTag("menu-follow").assertDoesNotExist()
     }
 }
