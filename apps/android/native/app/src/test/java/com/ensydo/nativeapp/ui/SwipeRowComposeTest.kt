@@ -88,7 +88,7 @@ class SwipeRowComposeTest : NotesComposeTest() {
     @Test
     fun on_a_done_task_the_action_says_it_unticks() {
         show(task = task.copy(done = true))
-        val said = rule.onNodeWithTag("swipe").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label }
+        val said = rule.onNodeWithTag("task-t1").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label }
         assertEquals(listOf("Mark as not done"), said)
     }
 
@@ -216,14 +216,14 @@ class SwipeRowComposeTest : NotesComposeTest() {
     @Test
     fun a_row_is_selected_when_the_cores_selection_has_it() {
         show(RowSelection(setOf("t1"), toggle = { picked += it }))
-        rule.onNodeWithTag("swipe").assertIsSelected()
+        rule.onNodeWithTag("task-t1").assertIsSelected()
     }
 
     // @feature:tasks.selection
     @Test
     fun a_row_the_selection_does_not_have_is_not_selected() {
         show(RowSelection(setOf("other"), toggle = { picked += it }))
-        rule.onNodeWithTag("swipe").assertIsNotSelected()
+        rule.onNodeWithTag("task-t1").assertIsNotSelected()
     }
 
     // @feature:tasks.selection

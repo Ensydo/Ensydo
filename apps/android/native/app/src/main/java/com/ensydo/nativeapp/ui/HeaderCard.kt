@@ -25,8 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
 
 /**
  * A card that pops from the page header's right edge (the ⋮ menu, a list's View options; the
@@ -63,8 +67,9 @@ fun HeaderCard(
     if (!shown) return
     PeekBack(peek, enabled = open, onBack = onDismiss)
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val closeLabel = stringResource(R.string.close_menu)
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().tap(role = null, onClick = onDismiss))
+        Box(Modifier.fillMaxSize().tap(role = null, onClick = onDismiss).semantics { contentDescription = closeLabel })
         Column(
             modifier
                 .align(Alignment.TopEnd)

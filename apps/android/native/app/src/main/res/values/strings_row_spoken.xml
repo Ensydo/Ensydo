@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What TalkBack reads for a row's marks and a menu's backdrop: the web's messages of the same name. -->
+<resources>
+    <string name="deadline_label">Deadline %1$s</string>
+    <string name="close_menu">Close menu</string>
+    <string name="has_notes">Has notes</string>
+    <plurals name="comments_badge">
+        <item quantity="one">%1$d comment</item>
+        <item quantity="other">%1$d comments</item>
+    </plurals>
+    <plurals name="comments_badge_unread">
+        <item quantity="one">%1$d comment, %2$d new</item>
+        <item quantity="other">%1$d comments, %2$d new</item>
+    </plurals>
+</resources>

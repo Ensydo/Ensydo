@@ -142,6 +142,7 @@ private fun SublistHeading(part: AreaPart, onOpenList: (String) -> Unit, modifie
         PartHead.Section(part.id, part.name.ifEmpty { stringResource(R.string.untitled) }),
         folded = false,
         onTap = { onOpenList(part.id) },
+        folds = false,
         modifier = modifier,
         end = { Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp) },
         lead = { ListMark(false, part.color, part.icon, size = 16.dp) },

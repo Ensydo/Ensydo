@@ -51,6 +51,28 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /** OKLab / OKLCH to sRGB and back (Björn Ottosson's formulas), clipped to the sRGB gamut. */
+/** WCAG's contrast of two opaque colours, 1 to 21. */
+internal fun contrast(a: Color, b: Color): Float {
+    val x = a.luminance() + 0.05f
+    val y = b.luminance() + 0.05f
+    return maxOf(x, y) / minOf(x, y)
+}
+
+/** Small text's least contrast (WCAG AA), and large text's and icons'. */
+internal const val READS = 4.5f
+internal const val SHOWS = 3f
+
+/** This colour, moved towards [to] only as far as it takes to reach [least] against [ground]. */
+internal fun Color.readOn(ground: Color, to: Color, least: Float = READS): Color {
+    var by = 0f
+    var ink = this
+    while (contrast(ink, ground) < least && by < 1f) {
+        by = (by + 0.04f).coerceAtMost(1f)
+        ink = Ok.mix(to, this, by)
+    }
+    return ink
+}
+
 object Ok {
     fun lab(l: Float, a: Float, b: Float, alpha: Float = 1f): Color {
         val l_ = l + 0.3963377774f * a + 0.2158037573f * b
@@ -122,11 +144,13 @@ private val DARK_INK = LightColors.foreground
  * (priorities), never a hand-copied value.
  */
 @Immutable
-class EnsydoColors(val dark: Boolean, private val page: String? = null, onTint: Boolean = false) {
+class EnsydoColors(val dark: Boolean, private val page: String? = null, private val ground: Color? = null) {
     private val t = pageTokens(dark, page)
 
-    /** These colours on a tinted surface (ListGroups): the quiet texts a step stronger, as readable there as on the page. */
-    fun onTint() = EnsydoColors(dark, page, onTint = true)
+    /** These colours on the tinted surface [fill] (ListGroups): the quiet and coloured texts as much stronger as they need to read there. */
+    fun onTint(fill: Color) = EnsydoColors(dark, page, ground = fill)
+
+    private fun quiet(ink: Color) = if (ground == null) ink else Ok.mix(t.foreground, ink, TINT_QUIET).readOn(ground, t.foreground)
 
     val background = t.background
     val foreground = t.foreground
@@ -139,7 +163,7 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, onTint: 
     val muted = t.muted
     // The picked segment of a segmented control (`.segment-on`).
     val segmentOn = t.segmentOn
-    val mutedForeground = if (onTint) Ok.mix(t.foreground, t.mutedForeground, TINT_QUIET) else t.mutedForeground
+    val mutedForeground = quiet(t.mutedForeground)
     val subtleForeground = t.subtleForeground
     val border = t.border
     /** A task's fill when its list has no colour (`bg-neutral-solid`). */
@@ -167,7 +191,13 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, onTint: 
     val success = t.success
     val info = t.info
     /** A row's details, a step quieter than other secondary text (`.row-details`, layout.css). */
-    val rowDetails = if (onTint) Ok.mix(t.foreground, t.rowDetails, TINT_QUIET) else t.rowDetails
+    val rowDetails = quiet(t.rowDetails)
+    /** How much of their text's colour a row's detail icons have: a step more on a group's surface, where 70 % is too faint. */
+    val detailIcon = if (ground == null) 0.7f else 0.8f
+
+    /** An overdue date's text and today's: [destructive] and [info], as readable on a group's surface. */
+    val lateText = if (ground == null) t.destructive else t.destructive.readOn(ground, t.foreground)
+    val todayText = if (ground == null) t.info else t.info.readOn(ground, t.foreground)
 
     /** Bottom sheets' scrim. */
     val sheetScrim = t.scrim

@@ -42,10 +42,19 @@ import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -103,6 +112,12 @@ fun TaskRow(
     val flash = remember { Animatable(0f) }
     var checking by remember { mutableStateOf(false) }
     val pickLabel = stringResource(R.string.swipe_select)
+    val checkLabel = stringResource(if (task.done) R.string.mark_not_done else R.string.mark_done)
+    // What TalkBack says and offers on the row: its priority (else only the ring's colour), whether
+    // it's selected, and its swipes and the hold that selects, which it can't do itself.
+    val swipes = LocalRowActions.current
+    val selecting = LocalRowSelection.current
+    val urgency = priorityWord(task.priority)?.let { stringResource(R.string.group_priority) + ": " + it }
 
     suspend fun checkOff() {
         if (checking) return
@@ -184,6 +199,15 @@ fun TaskRow(
                 if (flash.value > 0f) drawRect(c.state.copy(alpha = (if (c.dark) 0.18f else 0.12f) * flash.value))
             }
             .tap(onClick = onOpen)
+            .semantics {
+                // (A state in words would hide whether it's selected.)
+                if (selecting.picked.isNotEmpty()) selected = task.id in selecting.picked else if (urgency != null) stateDescription = urgency
+                customActions = buildList {
+                    listOfNotNull(swipes?.right, swipes?.left).forEach { a -> add(CustomAccessibilityAction(a.label) { a.run(); true }) }
+                    val pick = selecting.toggle
+                    if (pick != null && none { it.label == pickLabel }) add(CustomAccessibilityAction(pickLabel) { pick(task.id); true })
+                }
+            }
             .testTag("task-${task.id}")
             // (The card rides from the row's own box, which is inside its item.)
             .then(if (ground != null) Modifier.padding(start = GROUP_PAD + 24.dp * depth, end = GROUP_PAD, top = GROUP_AIR, bottom = GROUP_AIR).then(bounds) else Modifier)
@@ -197,12 +221,16 @@ fun TaskRow(
                 Modifier
                     .width(30.dp)
                     .height(firstLine)
-                    .tap {
+                    .tap(role = Role.Checkbox) {
                         if (task.done) {
                             onCheck(task, false)
                         } else {
                             scope.launch { checkOff() }
                         }
+                    }
+                    .semantics {
+                        contentDescription = checkLabel
+                        toggleableState = ToggleableState(task.done || checking)
                     }
                     .testTag("check-${task.id}"),
                 contentAlignment = Alignment.CenterStart,
@@ -354,7 +382,7 @@ private sealed interface Detail {
     data class ListName(val name: String) : Detail
     data class Tags(val first: String, val more: Int, val color: String?) : Detail
     /** The marks at the end: icons only. */
-    data class Marks(val comments: Boolean, val unread: Boolean, val attachments: Boolean, val notes: Boolean) : Detail
+    data class Marks(val comments: Int, val unread: Int, val attachments: Boolean, val notes: Boolean) : Detail
 }
 
 /**
@@ -365,8 +393,8 @@ private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: Ensydo
     val out = ArrayList<Detail>(5)
     task.`when`?.let { w ->
         val color = when (w.tone) {
-            "late" -> c.destructive
-            "today" -> c.info
+            "late" -> c.lateText
+            "today" -> c.todayText
             else -> c.rowDetails
         }
         val text = when (w.said) {
@@ -384,9 +412,21 @@ private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: Ensydo
     if (showList && !task.listName.isNullOrEmpty()) out += Detail.ListName(task.listName)
     task.tags.firstOrNull()?.let { out += Detail.Tags(it, task.tags.size - 1, task.tagColor) }
     // (The notes' mark says it has a description: not while it shows.)
-    val marks = Detail.Marks(task.comments > 0, task.unread > 0, task.attachments > 0, task.hasNotes && !described)
-    if (marks.comments || marks.unread || marks.attachments || marks.notes) out += marks
+    val marks = Detail.Marks(task.comments, task.unread, task.attachments > 0, task.hasNotes && !described)
+    if (marks.comments > 0 || marks.unread > 0 || marks.attachments || marks.notes) out += marks
     return out
+}
+
+/** What TalkBack reads in place of a mark (as text, so it's read in the row's order, after the title). */
+private fun said(words: String?): Modifier = if (words == null) Modifier else Modifier.clearAndSetSemantics { text = AnnotatedString(words) }
+
+/** A priority as the sort and group menus name it; null for none. */
+@Composable
+private fun priorityWord(priority: Int): String? = when (priority) {
+    1 -> stringResource(R.string.priority_low)
+    2 -> stringResource(R.string.priority_medium)
+    3 -> stringResource(R.string.priority_high)
+    else -> null
 }
 
 /** The details as one line: 10 dp apart, 12.5 sp, 12 dp icons at 70 %, tabular figures. */
@@ -400,7 +440,12 @@ private fun RowDetails(items: List<Detail>) {
             when (item) {
                 is Detail.When -> Row(verticalAlignment = Alignment.CenterVertically) {
                     for (icon in item.icons) {
-                        Ico(icon, item.color.copy(alpha = item.color.alpha * 0.7f), 12.dp)
+                        val said = when (icon) {
+                            LucidePaths.RefreshCw -> stringResource(R.string.repeats)
+                            LucidePaths.Bell -> stringResource(R.string.reminder)
+                            else -> null
+                        }
+                        Ico(icon, item.color.copy(alpha = item.color.alpha * c.detailIcon), 12.dp, modifier = said(said))
                         Spacer(Modifier.width(4.dp))
                     }
                     item.trailing?.let {
@@ -408,7 +453,7 @@ private fun RowDetails(items: List<Detail>) {
                         Spacer(Modifier.width(4.dp))
                     }
                     if (item.text.isNotEmpty()) {
-                        Txt(item.text, meta.copy(fontWeight = if (item.strong) FontWeight.Medium else meta.fontWeight), item.color)
+                        Txt(item.text, meta.copy(fontWeight = if (item.strong) FontWeight.Medium else meta.fontWeight), item.color, if (item.trailing != null) said(stringResource(R.string.deadline_label, item.text)) else Modifier)
                     }
                 }
                 is Detail.Progress -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -429,9 +474,9 @@ private fun RowDetails(items: List<Detail>) {
                 is Detail.Marks -> Row(Modifier.testTag("row-marks"), verticalAlignment = Alignment.CenterVertically) {
                     var first = true
                     val gap = @Composable { if (!first) Spacer(Modifier.width(10.dp)); first = false }
-                    if (item.unread) {
+                    if (item.unread > 0) {
                         gap()
-                        Box(Modifier.size(12.dp)) {
+                        Box(Modifier.size(12.dp).then(said(pluralStringResource(R.plurals.comments_badge_unread, item.comments, item.comments, item.unread)))) {
                             Ico(LucidePaths.MessageSquareDot, quiet.copy(alpha = 0.85f), 12.dp)
                             // The dot filled in the state colour (its circle: centre 19,6, r 3 of 24).
                             Canvas(Modifier.size(12.dp)) {
@@ -439,17 +484,17 @@ private fun RowDetails(items: List<Detail>) {
                                 drawCircle(c.state, radius = 4f * k, center = Offset(19f * k, 6f * k))
                             }
                         }
-                    } else if (item.comments) {
+                    } else if (item.comments > 0) {
                         gap()
-                        Ico(LucidePaths.MessageSquare, quiet.copy(alpha = 0.7f), 12.dp)
+                        Ico(LucidePaths.MessageSquare, quiet.copy(alpha = c.detailIcon), 12.dp, modifier = said(pluralStringResource(R.plurals.comments_badge, item.comments, item.comments)))
                     }
                     if (item.attachments) {
                         gap()
-                        Ico(LucidePaths.File, quiet.copy(alpha = 0.7f), 12.dp)
+                        Ico(LucidePaths.File, quiet.copy(alpha = c.detailIcon), 12.dp, modifier = said(stringResource(R.string.attachments)))
                     }
                     if (item.notes) {
                         gap()
-                        Ico(LucidePaths.TextAlignStart, quiet.copy(alpha = 0.7f), 12.dp)
+                        Ico(LucidePaths.TextAlignStart, quiet.copy(alpha = c.detailIcon), 12.dp, modifier = said(stringResource(R.string.has_notes)))
                     }
                 }
             }

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -68,7 +69,7 @@ fun pageInset(): Dp {
 
 /** A header's colours: its surface, its text, its icon's tile ([mark] on it) and its buttons. */
 @Immutable
-private class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val tile: Color, val mark: Color, val button: Color)
+internal class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val tile: Color, val mark: Color, val button: Color)
 
 /** The readable one of the theme's two inks on [tone]: the light one while it holds against a bright colour, else the dark. */
 private fun inkOn(tone: Color, c: EnsydoColors): Color {
@@ -83,16 +84,21 @@ private const val MIN_LIGHT_INK = 2.6f
 /** A page's own colour: its icon's, or the app's accent when that is only the text's. */
 fun EnsydoColors.pageTone(head: PageHead): Color = if (head.color == foreground || head.color == mutedForeground) primary else head.color
 
-private fun tones(look: String, head: PageHead, c: EnsydoColors): HeaderTones {
+internal fun headerTones(look: String, head: PageHead, c: EnsydoColors): HeaderTones {
     val tone = c.pageTone(head)
     val on = inkOn(tone, c)
+    // The other ink, which a surface moves towards when [on] doesn't show enough on it.
+    val away = if (on == c.foreground) c.background else c.foreground
     fun tint(light: Float, dark: Float) = Ok.mix(tone, c.background, if (c.dark) dark else light)
     return if (look == "B") {
         // The dark ink shows more on a bright colour than the light one does on a deep one.
         val soft = if (on.luminance() < 0.5f) 0.12f else 0.18f
-        HeaderTones(tone, on, Ok.mix(on, tone, 0.85f), Ok.mix(on, tone, soft), on, Ok.mix(on, tone, soft))
+        // As deep (or as bright) as its small text needs.
+        val surface = tone.readOn(on, away)
+        val tile = Ok.mix(on, surface, soft)
+        HeaderTones(surface, on, on, tile, on, tile)
     } else {
-        HeaderTones(tint(0.14f, 0.20f), c.foreground, Ok.mix(c.foreground, tone, 0.7f), tone, on, tint(0.28f, 0.36f))
+        HeaderTones(tint(0.14f, 0.20f), c.foreground, Ok.mix(c.foreground, tone, 0.7f).readOn(tint(0.14f, 0.20f), c.foreground), tone.readOn(on, away, SHOWS), on, tint(0.28f, 0.36f))
     }
 }
 
@@ -100,7 +106,7 @@ private fun tones(look: String, head: PageHead, c: EnsydoColors): HeaderTones {
 @Composable
 internal fun FlatHeader(look: String, head: PageHead, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit) {
     val c = LocalColors.current
-    val t = remember(look, head.color, c) { tones(look, head, c) }
+    val t = remember(look, head.color, c) { headerTones(look, head, c) }
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val island = EnsydoTokens.radius.island
     when (look) {
@@ -163,7 +169,7 @@ private fun Mark(head: PageHead, t: HeaderTones, size: Dp, corner: Dp) {
 @Composable
 private fun Title(head: PageHead, t: HeaderTones, modifier: Modifier, align: TextAlign = TextAlign.Unspecified) {
     Column(modifier, horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
-        Txt(head.title, TITLE, t.ink, Modifier.testTag("list-title"), maxLines = 2, align = align)
+        Txt(head.title, TITLE, t.ink, Modifier.testTag("list-title").semantics { heading() }, maxLines = 2, align = align)
         if (head.subtitle != null) Txt(head.subtitle, Type.body, t.quiet, Modifier.padding(top = 2.dp).testTag("view-subtitle"), maxLines = 2, align = align)
     }
 }

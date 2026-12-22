@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.semantics.heading
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.R
 import androidx.compose.ui.res.stringResource
@@ -271,7 +272,7 @@ fun Page(
                                 }
                                 // The pill's title (below) is this one while the pill shows.
                                 .graphicsLayer { alpha = if (pillT > 0f) 0f else 1f },
-                            Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) text = AnnotatedString(head.title) },
+                            Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) { text = AnnotatedString(head.title); heading() } },
                         )
                         if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
                         if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, onView)
