@@ -3,7 +3,7 @@
   import { Separator } from '#lib/components/ui/separator/index.js';
   import { resolve } from '$app/paths';
   import { androidApp, appLink, type AndroidApp } from '#lib/android-app.js';
-  import { appJoinIntent } from '#lib/join-link.js';
+  import { appJoinIntent, sameServer } from '#lib/join-link.js';
   import { tick, untrack } from 'svelte';
   import type { AuthMethods, InvitationPreview, LoginKeys, LoginParams } from '@ensydo/kernel';
   import { getLocale, m } from '#lib/i18n.js';
@@ -84,14 +84,6 @@
 
   // In the app, autofill offers what the password manager saved for this server's website.
   $effect(() => native.autofillDomain(server));
-
-  function sameServer(a: string, b: string) {
-    try {
-      return new URL(a).origin === new URL(b).origin;
-    } catch {
-      return false;
-    }
-  }
 
   function revealServer() {
     showServer = true;

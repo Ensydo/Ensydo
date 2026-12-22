@@ -36,10 +36,14 @@ export type FirstStart =
   | { join: string; server: string }
   /** Log in on `server`, Continue with the browser first */
   | { browser: string }
+  /** Another server than the app's: the user says first (`declined`: not asked again) */
+  | { ask: PlayReferrer; declined: () => void }
   /** The normal start */
   | null;
 
 export interface FirstStartDeps {
+  /** Whether `server` is the one the app uses anyway: another one is asked about first */
+  ours: (server: string) => boolean;
   /** Play's install referrer, or null (InstallReferrer.kt through the bridge) */
   referrer: () => Promise<string | null>;
   /** The handle's token on `server`: null when it's used or expired; throws when unreachable */
@@ -64,7 +68,8 @@ const within = <T>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
  * becomes the invitation (the login screen signs up with it, as from the email's link), a
  * signed-in browser's link offers Continue with the browser first. Anything else, or no answer in
  * time (offline: the first screen never waits long), is the normal start; a handle the server
- * didn't answer for is tried again at the next start.
+ * didn't answer for is tried again at the next start. A link naming another server than the app's
+ * is only handed back to ask about: nothing is sent there before a yes.
  */
 export async function firstStart(deps: FirstStartDeps): Promise<FirstStart> {
   const ref = parsePlayReferrer(
@@ -75,6 +80,11 @@ export async function firstStart(deps: FirstStartDeps): Promise<FirstStart> {
     ),
   );
   if (!ref) return null;
+  if (!deps.ours(ref.server)) {
+    const key = ref.kind === 'invite' ? ref.handle : `from ${ref.server}`;
+    if (deps.claimed.get() === key) return null;
+    return { ask: ref, declined: () => deps.claimed.set(key) };
+  }
   if (ref.kind === 'browser') return { browser: ref.server };
   if (deps.claimed.get() === ref.handle) return null;
   const server = ref.server;

@@ -23,6 +23,31 @@ export function appServer(url: string): string | null {
   return null;
 }
 
+/**
+ * What a link from outside would do, asked about first (JoinAskDialog): take the app to `server`,
+ * or move the local tasks there. Nothing is kept, switched, moved or sent before `yes`.
+ */
+export interface JoinAsk {
+  server: string;
+  /** No invitation: installed from a signed-in browser on that server (play-first-start.ts) */
+  login?: boolean;
+  yes: () => void;
+  no?: () => void;
+}
+
+/**
+ * Whether the app may go to a link's server without a question: only when it's the one it uses
+ * already (`current`, '' when none is set). Any page can make such a link, and a password typed on
+ * another server's login screen is that server's.
+ */
+export function sameServer(server: string, current: string): boolean {
+  try {
+    return new URL(server).origin === new URL(current).origin;
+  } catch {
+    return false;
+  }
+}
+
 /** The app's package (ANDROID_PACKAGE in crates/ensydo-server/src/config.rs). */
 const PACKAGE = 'com.ensydo.app';
 
