@@ -17,7 +17,7 @@ use ensydo_server::db;
 use ensydo_server::email_codes::{
     CODE_ATTEMPTS, CodeCheck, CodePurpose, check_email_code, create_email_code,
 };
-use ensydo_server::limits::{PgCounter, SharedLimiter};
+use ensydo_server::limits::{PgCounter, SharedLimiter, sweep_rate_limits};
 use ensydo_server::passwords::LoginThrottle;
 use ensydo_server::random;
 use uuid::Uuid;
@@ -352,7 +352,7 @@ async fn counters_throttles_and_limiters_count_in_the_database() {
     counter.reset("k").await.unwrap();
     assert_eq!(counter.get("k", window).await.unwrap(), 0);
 
-    // A window that has ended starts over, and `sweep` drops day-old rows.
+    // A window that has ended starts over, and `sweep_rate_limits` drops day-old rows.
     counter.add("old", window, 3).await.unwrap();
     let client = db.pool.get().await.unwrap();
     client
@@ -371,7 +371,7 @@ async fn counters_throttles_and_limiters_count_in_the_database() {
         )
         .await
         .unwrap();
-    assert_eq!(counter.sweep().await.unwrap(), 1);
+    assert_eq!(sweep_rate_limits(&**client).await.unwrap(), 1);
 
     let throttle = LoginThrottle::with(counter.clone(), "login", 2, 60_000);
     assert!(!throttle.blocked("a").await.unwrap());

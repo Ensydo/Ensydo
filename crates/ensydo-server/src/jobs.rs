@@ -1,6 +1,6 @@
 //! The server's periodic jobs that the TypeScript server ran (main.ts) and that were missing here
 //! (Sv7ZqwDn): the trash purge (trash.ts), the usage sweep (usage.ts), the daily stats report
-//! (funnel.ts), the handshake sweep (handshakes.ts), plus the feedback purge on a timer (it runs
+//! (funnel.ts), the handshake sweep (handshakes.ts), the rate limit sweep (limits.rs), plus the feedback purge on a timer (it runs
 //! after each new thread too, routes/feedback.rs) and the reconcile of the usage counters
 //! (migration 065). The trial sweep, billing recheck, file cleanup and reminders have their own
 //! modules.
@@ -60,6 +60,16 @@ pub fn start(state: &Arc<AppState>) {
         |pool| async move {
             let n = sweep_handshakes(&**pool.get().await?).await?;
             Ok((n > 0).then(|| format!("handshake sweep: {n} expired handshake(s)")))
+        },
+    );
+    every(
+        pool,
+        "rate limit sweep",
+        locks::RATE_LIMIT_SWEEP,
+        HOUR,
+        |pool| async move {
+            crate::limits::sweep_rate_limits(&**pool.get().await?).await?;
+            Ok(None)
         },
     );
     if state.config.usage_stats {
