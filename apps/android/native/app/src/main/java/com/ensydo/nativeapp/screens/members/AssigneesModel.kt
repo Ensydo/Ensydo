@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 /**
  * Whom a list's tasks can be assigned to (the core's members screen, `{"screen":"members"}`: its
- * `assignees` and `canAssign`, the web's `app.membersOf`), for the member picker.
+ * `assignees`, `canAssign` and `canFollow`, the web's `app.membersOf`), for the member picker.
  */
 @Immutable
 data class AssigneesModel(
@@ -15,6 +15,8 @@ data class AssigneesModel(
     val people: List<Pair<CardAssignee, Boolean>>,
     /** It's shared: Assign is offered. */
     val canAssign: Boolean,
+    /** It's shared: Follow is offered on its tasks' cards (the web's `members.length > 1`). */
+    val canFollow: Boolean = false,
 ) {
     companion object {
         fun parse(json: JSONObject): AssigneesModel {
@@ -27,6 +29,7 @@ data class AssigneesModel(
                     CardAssignee.parse(r.put("you", r.optBoolean("me"))) to r.optBoolean("agent")
                 },
                 canAssign = json.optBoolean("canAssign"),
+                canFollow = json.optBoolean("canFollow"),
             )
         }
 

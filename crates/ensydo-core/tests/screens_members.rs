@@ -391,6 +391,35 @@ fn the_members_are_whom_its_tasks_go_to() {
     );
 }
 
+// @feature:tasks.follow
+#[test]
+fn a_shared_lists_tasks_can_be_followed() {
+    // The web's `members.length > 1`: anyone of two members or more, invited ones not counted.
+    let mut s = Shell::started();
+    s.members = (200, alice_owns());
+    s.show();
+    assert!(s.screen().can_follow);
+    let mut invited = Shell::started();
+    invited.members = (
+        200,
+        json!({
+            "members": [person(ME, Some("alice@example.com"), Some("owner"))],
+            "invited": [ { "id": "u4", "email": "dave@example.com", "publicKey": "",
+                           "role": "viewer", "invitedBy": ME } ],
+            "pending": [],
+        }),
+    );
+    invited.show();
+    assert!(
+        !invited.screen().can_follow,
+        "one member and one only invited"
+    );
+    let mut alone = Shell::started();
+    alone.members = (404, json!({}));
+    alone.show();
+    assert!(!alone.screen().can_follow, "a list of one's own");
+}
+
 #[test]
 fn a_change_to_the_people_asks_again_and_keeps_the_rows_meanwhile() {
     let mut s = Shell::started();

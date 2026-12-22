@@ -41,8 +41,8 @@ class CardActionCalls(
 
 /** [cardActionEntries] with the app's own calls. */
 @Composable
-fun cardActionEntries(vm: AppViewModel, task: TaskRow?, card: CardModel?, shared: Boolean): List<CardMenuEntry> =
-    cardActionEntries(task, card, remember(vm) { CardActionCalls.of(vm) }, shared)
+fun cardActionEntries(vm: AppViewModel, task: TaskRow?, card: CardModel?, canFollow: Boolean): List<CardMenuEntry> =
+    cardActionEntries(task, card, remember(vm) { CardActionCalls.of(vm) }, canFollow)
 
 /**
  * The task card's ⋯ entries for what a task does beyond its own fields (the web's TaskMenuBody's
@@ -54,8 +54,8 @@ fun cardActionEntries(
     task: TaskRow?,
     card: CardModel?,
     calls: CardActionCalls,
-    /** Its list is shared: Follow is offered (the web's, with more than one member). */
-    shared: Boolean = false,
+    /** Its list is shared: Follow is offered (the core's members screen's `canFollow`). */
+    canFollow: Boolean = false,
 ): List<CardMenuEntry> {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -80,7 +80,7 @@ fun cardActionEntries(
             )
         }
         // @feature:tasks.follow
-        if (shared) {
+        if (canFollow) {
             val on = card.following
             add(CardMenuEntry("follow", follow, if (on) LucidePaths.BellOff else LucidePaths.Bell) { calls.follow(task.id, !on) })
         }
