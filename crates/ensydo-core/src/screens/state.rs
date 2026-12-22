@@ -403,11 +403,15 @@ impl Screens {
     }
 
     /// Patches shown screen `key`'s model with what `touched` touched ([`list_patch`],
-    /// [`views_patch`], [`upcoming_patch`]).
+    /// [`views_patch`], [`upcoming_patch`], [`list_progress::patch`]).
     pub(super) fn patch(&mut self, key: &ScreenKey, touched: &Touched) -> list_patch::Patched {
         let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
             return list_patch::Patched::Not;
         };
+        if let Some(Screen::ListProgress(model)) = self.shown.get_mut(key) {
+            let told = list_progress::patch(model, &touched.tasks, self.builder.view());
+            return list_patch::Patched::Done(told);
+        }
         if let Some(picker @ (Picker::View(_) | Picker::Upcoming)) = Picker::of(key) {
             let view = self.builder.view();
             let current = self.view_picked.as_ref().is_some_and(|(generation, day)| {

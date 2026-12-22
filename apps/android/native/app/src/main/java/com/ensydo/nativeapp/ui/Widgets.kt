@@ -36,7 +36,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.R
 import org.json.JSONObject
 
 // A number of path data, and the commands with the numbers after them.
@@ -258,6 +262,19 @@ fun ListMark(inbox: Boolean, color: String?, glyph: ListGlyph? = null, size: Dp 
         else -> c.tint(color)
     }
     GlyphMark(glyph ?: ListGlyph.Lucide(if (inbox) LucidePaths.Inbox else LucidePaths.List), tint, size)
+}
+
+/** How far a list is (the web's ListPie): a thin ring that fills as a wedge from the top, clockwise. */
+@Composable
+fun ListPie(percent: Int, tint: Color, size: Dp = 14.dp) {
+    val label = stringResource(R.string.list_progress, percent)
+    Canvas(Modifier.size(size).testTag("list-progress").semantics { contentDescription = label }) {
+        // The web's 14-unit drawing: the ring's radius 6.25 and width 1.25, the wedge's radius 3.75.
+        val u = this.size.minDimension / 14f
+        drawCircle(tint.copy(alpha = tint.alpha * 0.55f), radius = 6.25f * u, style = Stroke(1.25f * u))
+        val r = 3.75f * u
+        if (percent > 0) drawArc(tint, -90f, 3.6f * percent, useCenter = true, topLeft = Offset(center.x - r, center.y - r), size = Size(2 * r, 2 * r))
+    }
 }
 
 /**
