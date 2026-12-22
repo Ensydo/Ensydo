@@ -380,7 +380,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.phone-bar', title: 'Phone bottom bar: four places, slide to choose, Browse sheet, Search', web: 'done', android: 'done' },
   { id: 'views.saved-filters', title: 'Create, edit and delete saved filters (tags, lists, priority, dates, assignee, status) shown in the sidebar', web: 'done', android: 'gap:6mdGTUh4' },
   { id: 'views.shared-with-you', title: 'Lists shared with me listed apart from my areas', web: 'done', android: 'gap:6mdGTUh4' },
-  { id: 'views.show-older', title: 'Show older completed tasks on demand', web: 'done', android: 'gap:6mdGTUh4' },
+  { id: 'views.show-older', title: 'Show older completed tasks on demand', web: 'done', android: 'n/a:the native app reads every record at start, so older completed tasks are always there' },
   { id: 'views.sidebar', title: 'Sidebar with views, areas, lists and routines; hide, pin, resize, counts and progress', web: 'done', android: 'done' },
   { id: 'views.smart-board', title: 'Show Today, Upcoming or a tag as a board', web: 'done', android: 'gap:6mdGTUh4' },
   { id: 'views.someday', title: 'Someday: parked tasks', web: 'done', android: 'done' },
