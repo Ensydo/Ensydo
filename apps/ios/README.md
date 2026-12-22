@@ -20,6 +20,8 @@ apps/ios/scripts/build.sh         # the app, for the simulator
 apps/ios/scripts/shots.sh out     # screenshots and the videos
 ```
 
+With an account, on a server of its own: `apps/ios/inspect` (its scripts say what they need).
+
 Without a Mac: the workflow **iOS app** (`.github/workflows/ios.yml`) does the same on GitHub and
 keeps the pictures as an artifact. `EnsydoKit` is tested on Linux as well, with a Swift 6.2 toolchain:
 
