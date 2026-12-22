@@ -48,4 +48,10 @@ class RemindersScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun remindersEmptyLight() = capture("reminders-empty-light", RemindersModel(emptyList(), 0, emptyList(), emptyList(), null))
+
+    /** A bigger font: the times stay whole. */
+    // @feature:reminders.page
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun germanLarge() = capture("reminders-de-large", sampleReminders)
 }

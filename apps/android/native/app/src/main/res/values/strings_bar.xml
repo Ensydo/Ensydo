@@ -3,4 +3,5 @@
 <resources>
     <string name="view_search">Search</string>
     <string name="nav_slot_opens">This button opens</string>
+    <string name="nav_browse">Browse</string>
 </resources>

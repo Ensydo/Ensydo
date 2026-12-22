@@ -601,7 +601,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 TaskCardOverlay(
                     req = req,
                     startMore = req.more,
-                    listName = state.browse?.name(cardList) ?: "Inbox",
+                    listName = state.browse?.name(cardList) ?: stringResource(R.string.list_inbox),
                     inInbox = cardList == null || cardList == state.inboxId || cardList == state.session?.userId,
                     rowRect = { id -> ui.rowBounds[id] },
                     rowLines = { id -> ui.rowLines[id] ?: 2 },
