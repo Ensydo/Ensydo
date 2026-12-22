@@ -45,6 +45,20 @@ class DropShiftsTest {
         assertEquals(mapOf("r1" to -44), dropShifts(items, from = 0, h = 44, slotY = 88))
     }
 
+    // Before itself, or after itself and its subtasks: the row stays where it is.
+    // @feature:tasks.move
+    @Test
+    fun aSlotAtTheRowsOwnPlaceKeepsIt() {
+        fun keeps(id: String, slot: DropSlot) = keepsPlace(sampleList, id, slot)
+        assertEquals(true, keeps("a1", DropSlot("sec:s1", "a1", 0)))
+        assertEquals(true, keeps("a1", DropSlot("sec:s1", "a3", 0)))
+        assertEquals(true, keeps("a3", DropSlot("sec:s1", null, 0, end = true)))
+        assertEquals(false, keeps("a1", DropSlot("sec:s1", null, 0, end = true)))
+        assertEquals(false, keeps("a3", DropSlot("sec:s1", "a1", 0)))
+        assertEquals(false, keeps("a3", DropSlot("sec:s2", "b1", 0)))
+        assertEquals(false, keeps("n1", DropSlot("sec:s3", null, 0)))
+    }
+
     @Test
     fun theLetGoRowRestsInTheGap() {
         // The gap the others left: below, it ends at the slot's line; above, it starts there.

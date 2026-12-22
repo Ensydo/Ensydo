@@ -408,7 +408,7 @@ fun ListContent(
         if (gap.settled.value) {
             clearLift()
         } else if (landing != null) {
-            delay(DROP_ANSWER_MS) // No new order came (a drop where it was, or refused): glide back.
+            delay(DROP_ANSWER_MS) // No new order came (refused): glide back.
             clearLift()
         }
     }
@@ -464,7 +464,12 @@ fun ListContent(
                         aim()
                     }
                 },
-                end = { dropped ->
+                end = { dropped, top ->
+                    // Scrolled off, its place is where it's kept (its layout), not where it was last seen.
+                    liftedPlace()
+                    if (listState.layoutInfo.visibleItemsInfo.none { it.key == lifted?.first }) {
+                        liftedAt[1] = (top - listTop).toInt() + listState.layoutInfo.viewportStartOffset
+                    }
                     val d = dragging
                     val s = slot
                     dragging = null
@@ -472,7 +477,8 @@ fun ListContent(
                     val moved = listDrop?.end(dropped && d != null) == true
                     gone = moved
                     if (!moved && dropped && d != null && s != null) {
-                        landing = shownModel
+                        // Back at its own place nothing moves and no new order comes: nothing to wait for.
+                        if (shownModel?.let { keepsPlace(it, d.first, s) } == true) clearLift() else landing = shownModel
                         drop?.invoke(d.first, s)
                     } else {
                         clearLift()
@@ -481,6 +487,7 @@ fun ListContent(
                 step = { id, up -> shownModel?.let { dropStep(it, id, up) }?.let { s -> { drop?.invoke(id, s) } } },
                 glide = glide,
                 rest = { if (gone) null else gap.rest.value?.second?.toFloat() ?: 0f },
+                waits = { landing != null },
             )
         }
     }

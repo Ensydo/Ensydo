@@ -376,7 +376,7 @@ private class TodayDragState(
     private val groups = HashMap<String, RowDrag>()
 
     /** The drag of group [key]'s rows; none for Completed's. */
-    fun forGroup(key: String): RowDrag? = if (key == DONE) null else groups.getOrPut(key) { RowDrag({ true }, { id -> start(id, key) }, move, end) }
+    fun forGroup(key: String): RowDrag? = if (key == DONE) null else groups.getOrPut(key) { RowDrag({ true }, { id -> start(id, key) }, move, { dropped, _ -> end(dropped) }) }
 }
 
 /** Completed's group key ([TodayModel.groups]): its rows don't lift. */

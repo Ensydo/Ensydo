@@ -414,7 +414,12 @@ fun UpcomingContent(
                         aim()
                     }
                 },
-                end = { dropped ->
+                end = { dropped, top ->
+                    // Scrolled off, its place is where it's kept (its layout), not where it was last seen.
+                    liftedPlace()
+                    if (listState.layoutInfo.visibleItemsInfo.none { it.key == lifted?.first }) {
+                        liftedAt[1] = (top - listTop).toInt() + listState.layoutInfo.viewportStartOffset
+                    }
                     val d = dragging
                     val s = slot
                     dragging = null
@@ -431,6 +436,7 @@ fun UpcomingContent(
                 },
                 glide = glide,
                 rest = { if (gone) null else gap.rest.value?.second?.toFloat() ?: 0f },
+                waits = { landing != null },
             )
         }
     }
