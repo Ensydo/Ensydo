@@ -1012,7 +1012,14 @@ fn a_screen_that_tells_lists_apart_by_role_reads_the_spaces() {
     let keys = [
         ScreenKey::Alarms,
         ScreenKey::CalendarLayers,
-        ScreenKey::Area { id: "l1".into() },
+        ScreenKey::Area {
+            id: "l1".into(),
+            look: ListLook::default(),
+        },
+        ScreenKey::AreaBoard {
+            id: "l1".into(),
+            look: ListLook::default(),
+        },
         ScreenKey::Bar {
             slots: vec![],
             opens: vec![],

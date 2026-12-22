@@ -4,6 +4,9 @@
 //! subtasks under them. No view options apply, nothing is pinned apart, nothing completed shows;
 //! a part's heading opens its list. Not yet ported: completed subtasks under their tasks and
 //! the page's Done section (the web's `SublistSections` with completed tasks shown).
+//!
+//! Laid out as a board (`AreaBoardView.svelte`, owXoeCwF): [`build_board`], a column per list
+//! with that list's sections inside.
 
 use ensydo_kernel::areas::{AreaList, area_groups};
 use ensydo_kernel::js::truthy;
@@ -13,8 +16,10 @@ use ensydo_types::protocol::{SpaceInfo, SpaceRole};
 use serde::{Deserialize, Serialize};
 
 use super::Cx;
+use super::arrange::{Grouping, ViewConfig};
+use super::board::{self, BoardColumn, ColumnKey};
 use super::browse::{ListIcon, listed_lists};
-use super::list::{ListRow, text};
+use super::list::{DoneMode, Layout, ListLook, ListOptions, ListRow, Section, text};
 use super::routine_move::{role_in, shared_in};
 use super::row::Rows;
 
@@ -32,6 +37,49 @@ pub struct AreaScreen {
     pub color: Option<String>,
     /// Its lists, in the sidebar's order.
     pub lists: Vec<AreaPart>,
+    /// Its layout on this device: the look's, else the record's (View options' List or Board).
+    /// A board's columns are the [`build_board`] screen's.
+    #[serde(default)]
+    pub layout: Layout,
+    /// View options as they apply to its board: no grouping (the columns are the lists) and no
+    /// Completed column; its sorting sorts each column's sections.
+    pub options: ListOptions,
+}
+
+/// An area as a board (`AreaBoardView.svelte`): a column per list.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AreaBoardScreen {
+    /// The area's id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// View options as they apply ([`AreaScreen::options`]).
+    pub options: ListOptions,
+    /// A column per list, in the sidebar's order.
+    pub columns: Vec<AreaColumn>,
+}
+
+/// A list's column on an area's board.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AreaColumn {
+    /// The list's id (its heading opens it).
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Its icon.
+    pub icon: ListIcon,
+    /// Its colour as stored, `None` for none.
+    pub color: Option<String>,
+    /// Its open top-level tasks (the heading's count).
+    pub open: u32,
+    /// Its sections, in order (a part's heading shows while it has any).
+    pub sections: Vec<Section>,
+    /// Its parts, as its own board's columns by section (`sectionGroups`): the tasks without a
+    /// section while there are any, then every section, empty ones too; each card with its open
+    /// subtasks under it, sorted by the area's sorting.
+    pub columns: Vec<BoardColumn>,
 }
 
 /// A list of an area, on its page.
@@ -115,15 +163,47 @@ pub(super) fn lists_of(view: &ViewData, spaces: &[SpaceInfo], id: &str) -> Optio
     )
 }
 
-/// Area `id`'s page; `None` when it isn't an area (or is gone). `spaces`: the stored roles.
+/// Area `id`'s page; `None` when it isn't an area (or is gone). `spaces`: the stored roles;
+/// `look`: how this device shows it.
 #[must_use]
-pub fn build(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo], id: &str) -> Option<AreaScreen> {
+pub fn build(
+    view: &ViewData,
+    cx: &Cx,
+    spaces: &[SpaceInfo],
+    id: &str,
+    look: &ListLook,
+) -> Option<AreaScreen> {
     build_with(
         &Rows::fresh(view, &cx.today, cx.me.as_deref()),
         view,
         spaces,
         id,
+        look,
     )
+}
+
+/// The area's view config as it applies (a list's: the look's, the record's, this device's
+/// defaults), its grouping by section; its layout; and View options as they apply.
+fn arranged(f: &Obj, look: &ListLook) -> (ViewConfig, Layout, ListOptions) {
+    let record = ViewConfig::of_record(f.get("view"));
+    let mut config = look
+        .view
+        .or(record)
+        .or(look.default_view)
+        .unwrap_or(ViewConfig::LIST);
+    config.group = Grouping::Section;
+    let layout = look
+        .layout
+        .unwrap_or_else(|| Layout::of_record(f.get("layout")));
+    let options = ListOptions::of_list(
+        config,
+        look,
+        record,
+        DoneMode::Off,
+        Vec::new(),
+        layout == Layout::Board,
+    );
+    (config, layout, options)
 }
 
 /// [`build`] with the screens' rows.
@@ -132,6 +212,7 @@ pub(super) fn build_with(
     view: &ViewData,
     spaces: &[SpaceInfo],
     id: &str,
+    look: &ListLook,
 ) -> Option<AreaScreen> {
     let all = listed(view, spaces);
     let lists = members(view, &all, spaces, id)?
@@ -180,12 +261,91 @@ pub(super) fn build_with(
         })
         .collect();
     let area = view.all_lists.get(id)?;
+    let (_, layout, options) = arranged(&area.fields, look);
     Some(AreaScreen {
         id: id.to_owned(),
         name: text(&area.fields, "name").unwrap_or_default(),
         icon: ListIcon::of(stored(&area.fields, "icon").as_deref(), false),
         color: stored(&area.fields, "color"),
         lists,
+        layout,
+        options,
+    })
+}
+
+/// Area `id`'s board (`AreaBoardView.svelte`); `None` when it isn't an area (or is gone).
+/// `look`: how this device shows the area (its sorting sorts every column).
+#[must_use]
+pub fn build_board(
+    view: &ViewData,
+    cx: &Cx,
+    spaces: &[SpaceInfo],
+    id: &str,
+    look: &ListLook,
+) -> Option<AreaBoardScreen> {
+    build_board_with(
+        &Rows::fresh(view, &cx.today, cx.me.as_deref()),
+        view,
+        cx,
+        spaces,
+        id,
+        look,
+    )
+}
+
+/// [`build_board`] with the screens' rows.
+pub(super) fn build_board_with(
+    rows: &Rows<'_>,
+    view: &ViewData,
+    cx: &Cx,
+    spaces: &[SpaceInfo],
+    id: &str,
+    look: &ListLook,
+) -> Option<AreaBoardScreen> {
+    let all = listed(view, spaces);
+    let members = members(view, &all, spaces, id)?;
+    let area = view.all_lists.get(id)?;
+    let (config, _, options) = arranged(&area.fields, look);
+    // Each list as its own board by section, sorted as the area is, without completed tasks.
+    let each = ListLook {
+        view: Some(config),
+        ..ListLook::default()
+    };
+    let columns = members
+        .into_iter()
+        .filter_map(|l| {
+            let list = view.all_lists.get(&l.id)?;
+            let b = board::build_with(rows, view, cx, &l.id, &each)?;
+            // `sectionGroups(sub).filter((g) => g.section || g.tasks.length)`.
+            let columns: Vec<BoardColumn> = b
+                .columns
+                .into_iter()
+                .filter(|c| c.key != ColumnKey::NoSection || !c.rows.is_empty())
+                .collect();
+            Some(AreaColumn {
+                id: l.id.clone(),
+                name: l.name.clone(),
+                icon: ListIcon::of(stored(&list.fields, "icon").as_deref(), false),
+                color: stored(&list.fields, "color"),
+                // `sub.open.filter((t) => !t.parent).length`.
+                open: u32::try_from(
+                    list.open
+                        .iter()
+                        .filter_map(|t| view.tasks.get(t))
+                        .filter(|t| text(t, "parent").is_none_or(|p| p.is_empty()))
+                        .count(),
+                )
+                .unwrap_or(u32::MAX),
+                sections: b.sections,
+                columns,
+            })
+        })
+        .collect();
+    Some(AreaBoardScreen {
+        id: id.to_owned(),
+        name: text(&area.fields, "name").unwrap_or_default(),
+        options,
+        columns,
     })
 }
 

@@ -250,6 +250,19 @@ pub enum ScreenKey {
     Area {
         /// The area's id.
         id: String,
+        /// How this device shows it (View options' layout, sorting, column width): kept per
+        /// area as a list's look. Changing it is a new key.
+        #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
+        look: list::ListLook,
+    },
+    /// An area as a board: a column per list, its sections inside. Takes the same look as
+    /// [`ScreenKey::Area`]; an area shows as one or the other.
+    AreaBoard {
+        /// The area's id.
+        id: String,
+        /// How this device shows it.
+        #[serde(default, skip_serializing_if = "list::ListLook::is_empty")]
+        look: list::ListLook,
     },
     /// A list as a board: its columns and Completed column. Takes the same look as
     /// [`ScreenKey::List`]; a list shows as one or the other.
@@ -546,6 +559,8 @@ pub enum Screen {
     Board(Box<board::BoardScreen>),
     /// [`ScreenKey::Area`].
     Area(Box<area::AreaScreen>),
+    /// [`ScreenKey::AreaBoard`].
+    AreaBoard(Box<area::AreaBoardScreen>),
     /// [`ScreenKey::Task`].
     Task(Box<task::TaskCard>),
     /// [`ScreenKey::Upcoming`].
@@ -932,8 +947,12 @@ impl Screens {
             }
             ScreenKey::Board { id, look } => board::build_with(&rows, v, cx, id, look)
                 .map_or(Screen::Missing, |b| Screen::Board(Box::new(b))),
-            ScreenKey::Area { id } => area::build_with(&rows, v, &self.spaces, id)
+            ScreenKey::Area { id, look } => area::build_with(&rows, v, &self.spaces, id, look)
                 .map_or(Screen::Missing, |a| Screen::Area(Box::new(a))),
+            ScreenKey::AreaBoard { id, look } => {
+                area::build_board_with(&rows, v, cx, &self.spaces, id, look)
+                    .map_or(Screen::Missing, |a| Screen::AreaBoard(Box::new(a)))
+            }
             ScreenKey::CalendarLayers => Screen::CalendarLayers(Box::new(calendar_layers::build(
                 v,
                 self.settings_fields(),
@@ -1070,7 +1089,7 @@ impl Screens {
             ScreenKey::List { id, .. } | ScreenKey::Board { id, .. } => {
                 any(&|t| t.get("listId").and_then(serde_json::Value::as_str) == Some(id.as_str()))
             }
-            ScreenKey::Area { id } => {
+            ScreenKey::Area { id, .. } | ScreenKey::AreaBoard { id, .. } => {
                 // Its lists (a list moved into or out of it is a list change: every screen is
                 // worked out again; a task moved out is touched as it was too).
                 let lists = area::lists_of(v, &self.spaces, id).unwrap_or_default();
@@ -1139,6 +1158,7 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::Routine { .. }
             | ScreenKey::Routines { .. }
             | ScreenKey::Area { .. }
+            | ScreenKey::AreaBoard { .. }
             | ScreenKey::CalendarLayers
             | ScreenKey::Alarms
     )
