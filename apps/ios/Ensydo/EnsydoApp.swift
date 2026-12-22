@@ -38,6 +38,8 @@ enum Launch {
   static let demo = UserDefaults.standard.bool(forKey: "demo")
   /// `-fresh YES`: a throwaway profile, still to be started.
   static let fresh = UserDefaults.standard.bool(forKey: "fresh")
+  /// `-signin YES`: the welcome page with the sign-in open.
+  static let signIn = UserDefaults.standard.bool(forKey: "signin")
   /// `-tab lists`, `-list Home`, `-card "Water the plants"` (one on Today): where it opens.
   static let tab = UserDefaults.standard.string(forKey: "tab")
   static let list = UserDefaults.standard.string(forKey: "list")

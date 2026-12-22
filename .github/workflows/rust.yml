@@ -1,6 +1,6 @@
 # The Rust workspace's checks (crates/, crates/AGENTS.md) that ci.yml doesn't run: the WASM build
 # and its size budget, the guardrails firing on a deliberate violation each, the CLI on
-# the kernel and the core's web and Kotlin shells. Formatting, clippy, the tests and cargo-deny are
+# the kernel and the core's web, Kotlin and Swift shells. Formatting, clippy, the tests and cargo-deny are
 # ci.yml's (`rust-lint`, `rust-test`, `test-rust-server`), under `gate`, so the merge queue runs
 # them too.
 # Like Android unit, main's ruleset doesn't require it: a path-filtered workflow that doesn't run
@@ -25,6 +25,8 @@ on:
       - '.github/workflows/rust.yml'
       # core-web drives the core against @ensydo/kernel's MemoryStorage.
       - 'packages/kernel/**'
+      # core-swift: the iOS app's driver, tested on Linux.
+      - 'apps/ios/EnsydoKit/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     branches:
@@ -34,6 +36,8 @@ on:
       - '.github/workflows/rust.yml'
       # core-web drives the core against @ensydo/kernel's MemoryStorage.
       - 'packages/kernel/**'
+      # core-swift: the iOS app's driver, tested on Linux.
+      - 'apps/ios/EnsydoKit/**'
   workflow_dispatch:
 
 defaults:
@@ -181,3 +185,32 @@ jobs:
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
+
+  # The iOS app's driver (apps/ios/EnsydoKit) against the real core, on Linux: the app itself is
+  # built on a Mac (ios.yml), seldom. Swift comes with the runner's image.
+  core-swift:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: core-swift
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      # The generator must be the uniffi version in Cargo.lock.
+      - name: Install uniffi-bindgen
+        run: |
+          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
+
+      - name: The Swift driver's tests
+        run: |
+          swift --version
+          ../apps/ios/scripts/core.sh host
+          swift test --package-path ../apps/ios/EnsydoKit

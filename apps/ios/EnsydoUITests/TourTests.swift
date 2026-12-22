@@ -18,6 +18,14 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(e.waitForExistence(timeout: 15), "not there: \(what)")
   }
 
+  // @feature:tasks.complete
+  // @feature:tasks.undo
+  // @feature:tasks.add
+  // @feature:tasks.quick-add-parsing
+  // @feature:tasks.open-details
+  // @feature:tasks.due-date
+  // @feature:views.today
+  // @feature:views.upcoming
   @MainActor func testTour() {
     let app = launch("-demo", "YES")
     let plants = app.buttons["check Water the plants"]
@@ -71,6 +79,8 @@ nonisolated final class TourTests: XCTestCase {
     look(1.8)
   }
 
+  // @feature:onboarding.local-mode
+  // @feature:tasks.instant-edits
   /// Without an account: Get started, a first task, and it's still there after a restart. The
   /// profile's key goes through the real Keychain.
   @MainActor func testLocalProfileSurvivesARestart() {
