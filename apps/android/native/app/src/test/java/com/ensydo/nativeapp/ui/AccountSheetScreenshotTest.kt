@@ -69,6 +69,11 @@ class AccountSheetScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun updateDark() = capture("account-sheet-update-dark", previewAccount.copy(sync = SyncShown.Error, limit = SyncLimit.Update, theme = ThemeChoice.DARK))
 
+    // @feature:onboarding.local-mode
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun localLight() = capture("account-sheet-local-light", previewAccount.copy(email = "", server = "", local = true))
+
     // @feature:account.logout
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")

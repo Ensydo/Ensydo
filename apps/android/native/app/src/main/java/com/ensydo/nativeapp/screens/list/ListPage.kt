@@ -84,7 +84,6 @@ import com.ensydo.nativeapp.screens.board.BoardColumns
 import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
-import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.HeaderCard
 import com.ensydo.nativeapp.ui.HeaderMenu
 import com.ensydo.nativeapp.ui.IslandSection
@@ -669,7 +668,7 @@ private fun LazyListScope.list(
         )
     }
     if (isEmpty(model)) {
-        item(key = "empty") { EmptyState("What's up next?", "Tap + to add a task.") }
+        item(key = "empty") { com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox) }
     }
     for (part in model.parts) {
         val isFolded = isFolded(model, part, folded)

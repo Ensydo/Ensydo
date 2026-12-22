@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_tagline">Clear your head. Ensydo keeps the list.</string>
+    <string name="start_get_started">Get started</string>
+    <string name="start_caption">Free, all features, private to this device</string>
+    <string name="start_sync_link">Sync my devices</string>
+    <string name="local_keys_missing">This device\'s keys are missing. Start over, or restore a backup.</string>
+    <string name="local_only_here">Only on this device</string>
+    <string name="local_this_device">This device</string>
+    <string name="empty_list_inbox">What\'s up next?</string>
+    <string name="empty_list">No tasks or notes yet</string>
+    <string name="empty_plus_any">Tap + to add a task or note.</string>
+    <string name="empty_today_done">All done for today.</string>
+    <string name="new_task">New task</string>
+</resources>

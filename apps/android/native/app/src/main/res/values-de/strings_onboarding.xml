@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="start_tagline">Kopf frei. Ensydo behält die Liste.</string>
+    <string name="start_get_started">Loslegen</string>
+    <string name="start_caption">Kostenlos, alle Funktionen, privat auf diesem Gerät</string>
+    <string name="start_sync_link">Geräte synchronisieren</string>
+    <string name="local_keys_missing">Die Schlüssel dieses Geräts fehlen. Fang neu an oder stelle eine Sicherung wieder her.</string>
+    <string name="local_only_here">Nur auf diesem Gerät</string>
+    <string name="local_this_device">Dieses Gerät</string>
+    <string name="empty_list_inbox">Was steht an?</string>
+    <string name="empty_list">Noch keine Aufgaben oder Notizen</string>
+    <string name="empty_plus_any">Tippe auf +, um eine Aufgabe oder Notiz hinzuzufügen.</string>
+    <string name="empty_today_done">Alles erledigt für heute.</string>
+    <string name="new_task">Neue Aufgabe</string>
+</resources>

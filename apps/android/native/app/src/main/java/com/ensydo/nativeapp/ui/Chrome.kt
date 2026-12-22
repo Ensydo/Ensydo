@@ -51,6 +51,8 @@ class Chrome {
     var openRoutineEditor: (RoutineEditing) -> Unit = {}
     /** Opens a new task's card for a day (and an hour) tapped on the calendar. */
     var newTaskAt: (CalendarSpot) -> Unit = {}
+    /** Opens a new task's card, as the + does (an empty Today's New task). */
+    var newTask: () -> Unit = {}
     var listDragging by mutableStateOf(false)
 
     /** A list's page is on screen: whether its list has a description (⋮ says Add or Edit); null: none is. */

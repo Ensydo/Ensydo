@@ -129,4 +129,17 @@ class AccountSheetComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("sync-icon-offline").assertExists()
         rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.sync_offline))
     }
+
+    // @feature:onboarding.local-mode
+    @Test
+    fun aProfileOnThisDeviceSaysSoWithNoSyncOrLogOut() {
+        rule.setContent { EnsydoTheme { AccountSheetBody(previewAccount.copy(email = "", server = "", local = true), actions) } }
+        rule.onNodeWithText(str(R.string.local_this_device)).assertExists()
+        rule.onNodeWithText(str(R.string.local_only_here)).assertExists()
+        rule.onNodeWithTag("account-email").assertDoesNotExist()
+        rule.onNodeWithTag("account-sync").assertDoesNotExist()
+        rule.onNodeWithTag("logout").assertDoesNotExist()
+        rule.onNodeWithTag("open-settings").performClick()
+        assertEquals(listOf("settings"), taps)
+    }
 }
