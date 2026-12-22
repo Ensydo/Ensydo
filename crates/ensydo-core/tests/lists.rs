@@ -351,6 +351,7 @@ fn a_new_list_goes_after_the_others_with_its_looks() {
         color: Some("green".into()),
         board: true,
         template: None,
+        into: None,
         for_routine: false,
     });
     assert!(matches!(
@@ -392,6 +393,7 @@ fn a_plain_new_list_has_no_layout_and_no_looks() {
         color: None,
         board: false,
         template: None,
+        into: None,
         for_routine: false,
     }));
     assert_eq!(error, None);
@@ -413,6 +415,7 @@ fn a_list_made_for_a_routine_is_marked_and_has_no_looks() {
         color: None,
         board: false,
         template: None,
+        into: None,
         for_routine: true,
     });
     let (made, ids, error) = done(&notes);
@@ -443,6 +446,7 @@ fn a_list_made_for_a_routine_is_marked_and_has_no_looks() {
         color: None,
         board: false,
         template: None,
+        into: None,
         for_routine: false,
     })
     .unwrap();
@@ -2156,6 +2160,7 @@ fn a_new_list_from_a_template_has_its_sections_and_tasks_with_dates_moved() {
         color: Some("teal".into()),
         board: false,
         template: Some("tp".into()),
+        into: None,
         for_routine: false,
     }));
     assert_eq!(error, None);
@@ -2200,6 +2205,7 @@ fn a_template_that_isnt_there_fails() {
         color: None,
         board: false,
         template: Some("gone".into()),
+        into: None,
         for_routine: false,
     }));
     assert_eq!(made, None);
@@ -2213,4 +2219,73 @@ fn days_after(day: &str, n: i64) -> String {
     d.checked_add(jiff::Span::new().days(n))
         .unwrap()
         .to_string()
+}
+
+// New list into an area (`newList`'s `into`, `nestInto`): one of the user's own places it there
+// for them; from a template as a board, it has the template's content and the board's layout.
+// @feature:tasks.templates
+#[test]
+fn a_new_board_from_a_template_goes_into_the_area_picked() {
+    let mut w = world(&[
+        area("a1"),
+        list("a2", &json!({ "parent": "a1" })),
+        packing(),
+    ]);
+    let (made, _, error) = done(&w.lists(ListsEvent::Create {
+        now: NOON,
+        name: "Trip".into(),
+        icon: None,
+        color: None,
+        board: true,
+        template: Some("tp".into()),
+        into: Some("a1".into()),
+        for_routine: false,
+    }));
+    assert_eq!(error, None);
+    let id = made.unwrap();
+    let f = w.fields(&id);
+    assert_eq!(f["name"], "Trip");
+    assert_eq!(f["layout"], "board");
+    assert_eq!(placed(&w, &id), Some(json!("a1")));
+    assert!(f.get("parent").is_none_or(Value::is_null));
+    let sections = w
+        .records
+        .values()
+        .filter(|r| r.space_id == id && r.payload.as_ref().unwrap()["type"] == "section")
+        .count();
+    assert_eq!(sections, 1, "the template's section");
+}
+
+// Into a shared area: its `parent` for everyone, shared with the area's people (the web's New
+// list doesn't ask first). The shell sends `into` as JSON, left out for none.
+// @feature:lists.create
+#[test]
+fn a_new_list_into_a_shared_area_is_shared_there() {
+    let mut w = world(&[area("a7")]);
+    spaces(&mut w, &[("a7", "owner", 2)]);
+    let e: ListsEvent = serde_json::from_value(json!({
+        "event": "create", "now": NOON, "name": "Plans", "into": "a7",
+    }))
+    .unwrap();
+    let (made, _, error) = done(&w.lists(e));
+    assert_eq!(error, None);
+    let id = made.unwrap();
+    assert_eq!(w.fields(&id)["parent"], "a7");
+    assert!(
+        w.asked.iter().any(|p| p.ends_with("/spaces/a7/members")),
+        "{:?}",
+        w.asked
+    );
+    let plain = serde_json::to_value(ListsEvent::Create {
+        now: 1,
+        name: String::new(),
+        icon: None,
+        color: None,
+        board: false,
+        template: None,
+        into: None,
+        for_routine: false,
+    })
+    .unwrap();
+    assert!(plain.get("into").is_none(), "{plain}");
 }
