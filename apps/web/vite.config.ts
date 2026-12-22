@@ -9,6 +9,7 @@ import { excalidrawAssets } from './dev/excalidraw-assets.js';
 import { licenses } from './dev/licenses.js';
 import { noGzAssets } from './dev/no-gz-assets.js';
 import { sitesPreprocess } from './dev/sites.js';
+import { staticIcons } from './dev/static-icons.js';
 import { wholePixels } from './src/lib/whole-pixels.js';
 
 /** The commit this build is from, shown in the app: from the Docker build, else from git. */
@@ -132,6 +133,8 @@ export default defineConfig({
     noGzAssets(),
     // Excalidraw's fonts from us, not a CDN (XHNK3oSe).
     excalidrawAssets(),
+    // Lucide's icons as plain markup: a list's rows build faster (TvcCSzE8).
+    staticIcons(),
     sveltekit({
       // The coverage build (SOURCEMAP=1) only: every element tagged with its place in the source,
       // for the coverage map's element sites (dev/sites.ts, iycdHf3G).
