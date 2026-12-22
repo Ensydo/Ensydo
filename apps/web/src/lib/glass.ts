@@ -13,6 +13,7 @@
 
 import { onSettle } from '#lib/layout-settle.js';
 import { readThenWrite } from '#lib/frame-batch.js';
+import { ROWS_REST_MS, onlyRows } from '#lib/row-mutations.js';
 
 /** The view's scroller in the list pane: the one the header is laid over */
 const VIEW_SCROLLERS = [
@@ -396,12 +397,23 @@ export function wearGlass(doc: Document): () => void {
   // into the tap (open-cost: 1,600 elements in a tap that opens a task).
   const kick = new win.ResizeObserver(() => {
     kick.disconnect();
-    now();
+    // Only a list's rows changed: that moves its sticky headings, and nothing else measured here.
+    // (The rest once the scroll that brings them rests: the room Undo left at a list's end.)
+    if (rowsOnly && view?.pane.isConnected && view.scroller?.isConnected) {
+      scrolledPart()();
+      clearTimeout(rest);
+      rest = setTimeout(schedule, ROWS_REST_MS);
+    } else now();
+    rowsOnly = true;
   });
+  let rest: ReturnType<typeof setTimeout> | undefined;
+  /** What changed since the last note was only a list's rows */
+  let rowsOnly = true;
   // A view that has just come in (its scroller not marked yet) right away, though: a link to a task
   // far down scrolls there in the app's own frame callback, before that note, and the room under
   // the header coming after it moved the rows.
-  const mo = new win.MutationObserver(() => {
+  const mo = new win.MutationObserver((records) => {
+    rowsOnly &&= records.every(onlyRows);
     const scroller = doc.querySelector('[data-list-pane]')?.querySelector(VIEW_SCROLLERS);
     if (scroller && !scroller.hasAttribute('data-glass-scroller')) return now();
     kick.disconnect();
@@ -417,6 +429,7 @@ export function wearGlass(doc: Document): () => void {
     unsettle();
     win.cancelAnimationFrame(frame);
     scrollFrame?.();
+    clearTimeout(rest);
     ro.disconnect();
     kick.disconnect();
     mo.disconnect();

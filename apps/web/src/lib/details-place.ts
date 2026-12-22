@@ -39,7 +39,7 @@ export const placeDetails: Attachment<HTMLElement> = (paragraph) => {
     characterData: true,
     attributeFilter: ['data-clamped', 'data-details-own-line'],
   });
-  const group = groupOf(paragraph);
+  join(paragraph);
   mark(paragraph, 'attach');
   return () => {
     resize?.unobserve(paragraph);
@@ -58,6 +58,7 @@ export const placeDetails: Attachment<HTMLElement> = (paragraph) => {
     // The others in its section may decide differently without it: decided again once, after
     // all that go now are gone (a whole list leaving looked up each section's rows once per row
     // that left it, ~40 ms for a phone's board, rSjV8LNi).
+    const group = leave(paragraph);
     if (group) {
       regroup.add(group);
       schedule();
@@ -192,10 +193,36 @@ function schedule() {
 }
 
 const groupOf = (p: HTMLElement) => p.closest('[data-details-group]');
-const members = (group: Element) =>
-  [...group.querySelectorAll<HTMLElement>('[data-details-place]')].filter(
-    (p) => groupOf(p) === group,
-  );
+/**
+ * Each section's paragraphs, kept as they come and go: looked up in the page on each flush (one per
+ * row that comes near as a list scrolls), a section of hundreds of rows was walked whole for every
+ * one of them (TvcCSzE8).
+ */
+const sections = new WeakMap<Element, Set<HTMLElement>>();
+/** The section each paragraph is kept under */
+const sectionOf = new WeakMap<HTMLElement, Element>();
+/** Whether each section's rule put all its details below, as last decided */
+const allBelow = new WeakMap<Element, boolean>();
+const members = (group: Element) => [...(sections.get(group) ?? [])].filter((p) => p.isConnected);
+/** Keeps `p` under the section it's in now, and returns that */
+function join(p: HTMLElement): Element | null {
+  const group = groupOf(p);
+  if (group === (sectionOf.get(p) ?? null)) return group;
+  leave(p);
+  if (!group) return null;
+  let ps = sections.get(group);
+  if (!ps) sections.set(group, (ps = new Set()));
+  ps.add(p);
+  sectionOf.set(p, group);
+  return group;
+}
+/** Takes `p` out of its section, and returns that */
+function leave(p: HTMLElement): Element | undefined {
+  const group = sectionOf.get(p);
+  if (group) sections.get(group)?.delete(p);
+  sectionOf.delete(p);
+  return group;
+}
 
 function flush() {
   queued = false;
@@ -233,7 +260,7 @@ function flush() {
     if (fit === undefined && kept !== undefined) cutRoom.set(p, kept);
     if (fit !== undefined) fits.set(p, fit);
     redo.add(p);
-    const g = groupOf(p);
+    const g = join(p);
     if (g) groups.add(g);
     else alone.push(p);
   }
@@ -255,7 +282,12 @@ function flush() {
     if (all)
       for (const p of ps)
         if (fits.get(p) === true) bySection.set(p, { misfits, of: withDetails.length });
-    for (const p of ps) place(p, all ? fits.get(p) != null && !stays(p) : fits.get(p) === false);
+    // The others stay as they are while the section's rule says the same.
+    const same = allBelow.get(g) === all;
+    allBelow.set(g, all);
+    for (const p of ps)
+      if (!same || redo.has(p))
+        place(p, all ? fits.get(p) != null && !stays(p) : fits.get(p) === false);
   }
   reasons.clear();
   bySection.clear();
