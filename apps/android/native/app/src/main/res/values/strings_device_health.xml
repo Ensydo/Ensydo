@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Notifications › On this phone (screens/settings/SettingsHealth.kt): the web's messages of the same name (NativeHealth.svelte). -->
+<resources>
+    <string name="native_check">On this phone</string>
+    <string name="native_check_notifications">Notifications are allowed</string>
+    <string name="native_check_notifications_off">Notifications are off for the app</string>
+    <string name="native_check_exact">Reminders come on the minute</string>
+    <string name="native_check_exact_off">Exact alarms are off: reminders may come a few minutes late</string>
+    <string name="native_check_battery">Background use isn\'t restricted</string>
+    <string name="native_check_battery_off">Battery optimised: background syncs may wait (reminders still come)</string>
+    <string name="native_check_unused">Kept active even if you don\'t open it for months</string>
+    <string name="native_check_unused_off">Android pauses the app if it isn\'t opened for a few months, and its reminders with it</string>
+    <string name="native_check_restricted">Android restricts the app in the background: syncs and notifications from others are late</string>
+    <string name="native_check_fix">Fix</string>
+    <string name="native_check_next">Next reminder: %1$s, %2$s</string>
+    <string name="native_check_next_none">No reminders coming up</string>
+    <string name="native_check_test">Send a test reminder in a minute</string>
+    <string name="native_check_test_sent">A test reminder comes in a minute.</string>
+</resources>

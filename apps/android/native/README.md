@@ -70,8 +70,11 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   `alarms` screen, sealed on the phone and armed through `Alarms` in `:shared` (one exact alarm).
   Done, Snooze 15 min and Tomorrow morning on the notification write through the core without
   opening the app (within one broadcast's time: about 10 s, else the next sync pushes it). The
-  emulator smoke run fires one with the app's process gone and taps its Done. Not yet: the
-  Capacitor app's richer body lines (due label, routine progress) and the test notification.
+  emulator smoke run fires one with the app's process gone and taps its Done. The permission
+  (Android 13 on) is asked once, with why first (`NotifyExplain`, "Turn on reminders"), when the
+  phone first has a reminder to fire; a task's Reminders page says when they can't show here, with
+  Turn on (`NotificationsOffNote`). Not yet: the Capacitor app's richer body lines (due label,
+  routine progress).
 - Upcoming (`screens/upcoming/`): the core's Upcoming, read by windows as a list is, its groups
   (pinned, overdue, each day of the week ahead, later, no date) with the list's headings and rows.
 - **Settings, its sections** (`SettingsSections.kt`; FBi7xRUQ): the web's phone layout, the
@@ -124,8 +127,12 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   notifications (whether Android allows them, read off the main thread and again on resume; the
   switch asks with Android's prompt, else opens its notification settings) and the test one
   (`Notices.test`, on the reminders' channel); the synced default reminder, overdue digest and
-  streak reminder, whose choices and picked one are the core's (`notify`, `reminderWords`), and the
-  activity and own-devices switches.
+  streak reminder, whose choices and picked one are the core's (`notify`, `reminderWords`); On this
+  phone (`SettingsHealth.kt`, `reminders/DeviceHealth.kt`, the Capacitor app's health check):
+  notifications (the reminders' channel included), exact alarms, battery optimisation, the unused-app
+  pause and a restricted standby bucket, each with Fix (the system's page for it), the next
+  reminder, and a test reminder in a minute through an exact alarm; and the activity and own-devices
+  switches.
 - **Settings › Language** (`ui/Language.kt`; FBi7xRUQ): System, English or Deutsch, Android's
   per-app language (`LocaleManager`, `res/xml/locales_config.xml`), which the system keeps and
   applies at once by starting the activity again; `AppViewModel.languageShown` then starts the

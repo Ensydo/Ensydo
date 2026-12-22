@@ -37,6 +37,9 @@ class AlarmReceiver : BroadcastReceiver() {
         /** A reminder swiped away: seen, so other devices drop theirs. */
         const val SEEN = "com.ensydo.nativeapp.REMINDER_SEEN"
 
+        /** Settings' test reminder, a minute after it was asked for ([Health.testLater]). */
+        const val TEST = "com.ensydo.nativeapp.REMINDER_TEST"
+
         private const val EXTRA_ID = "id"
         private const val EXTRA_IDS = "ids"
         private const val EXTRA_OCC = "occ"
@@ -64,6 +67,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     val ids = intent.getStringArrayExtra(EXTRA_IDS).orEmpty()
                     if (ids.isNotEmpty()) ReminderActions.run(c, event("seen").put("now", now).put("ids", JSONArray(ids.toList())).put("at", intent.getLongExtra(EXTRA_AT, 0L)))
                 }
+                TEST -> Notices.test(c)
                 // FIRE, a restart, an update, the clock, the zone, the exact-alarm permission.
                 else -> Notices.arm(c)
             }
@@ -76,6 +80,9 @@ class AlarmReceiver : BroadcastReceiver() {
 
         /** The alarm's: one for the app, set again for each next reminder. */
         fun fire(c: Context): PendingIntent = broadcast(c, 0, Intent(FIRE))
+
+        /** Settings' test reminder's alarm. */
+        fun test(c: Context): PendingIntent = broadcast(c, 5, Intent(TEST))
 
         /** Done on reminder [a]'s notification [code]. */
         fun done(c: Context, a: Alarm, code: Int): PendingIntent =

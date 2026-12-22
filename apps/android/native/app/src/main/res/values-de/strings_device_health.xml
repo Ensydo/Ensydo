@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="native_check">Auf diesem Handy</string>
+    <string name="native_check_notifications">Benachrichtigungen sind erlaubt</string>
+    <string name="native_check_notifications_off">Benachrichtigungen sind für die App aus</string>
+    <string name="native_check_exact">Erinnerungen kommen auf die Minute</string>
+    <string name="native_check_exact_off">Genaue Wecker sind aus: Erinnerungen kommen vielleicht ein paar Minuten zu spät</string>
+    <string name="native_check_battery">Hintergrundnutzung ist nicht eingeschränkt</string>
+    <string name="native_check_battery_off">Akku-optimiert: Synchronisieren im Hintergrund kann warten (Erinnerungen kommen trotzdem)</string>
+    <string name="native_check_unused">Bleibt aktiv, auch wenn du sie monatelang nicht öffnest</string>
+    <string name="native_check_unused_off">Android pausiert die App, wenn sie ein paar Monate nicht geöffnet wird, und ihre Erinnerungen mit</string>
+    <string name="native_check_restricted">Android schränkt die App im Hintergrund ein: Synchronisieren und Benachrichtigungen von anderen kommen spät</string>
+    <string name="native_check_fix">Beheben</string>
+    <string name="native_check_next">Nächste Erinnerung: %1$s, %2$s</string>
+    <string name="native_check_next_none">Keine Erinnerungen geplant</string>
+    <string name="native_check_test">Test-Erinnerung in einer Minute</string>
+    <string name="native_check_test_sent">In einer Minute kommt eine Test-Erinnerung.</string>
+</resources>

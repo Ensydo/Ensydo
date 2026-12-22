@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.reminders.DeviceHealth
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DensityChoice
@@ -44,6 +45,12 @@ class SettingsScreenshotTest {
                 }
             }
         }
+
+    /** Allowed, and On this phone with battery optimisation on (its Fix). */
+    private val healthSample = DeviceNotify(
+        allowed = true,
+        health = DeviceHealth(notifications = true, exactAlarms = true, unrestricted = false, keptIfUnused = true, restricted = false, next = null),
+    )
 
     private fun home(name: String) =
         captureRoboImage("screenshots/$name.png") {
@@ -125,18 +132,18 @@ class SettingsScreenshotTest {
         SettingsModel(darkBackground = "graphite"),
     )
 
-    // The whole page, to its Notifications and Language & region.
-    // @feature:settings.notifications @feature:settings.language
+    // The whole page, to its Notifications (On this phone with a check to fix) and Language & region.
+    // @feature:settings.notifications @feature:settings.language @feature:reminders.device-health
     @Test
     @Config(qualifiers = "w412dp-h2600dp-xxhdpi")
     fun notificationsAndLanguage() =
-        capture("settings-notifications", synced = notifySample(), language = LanguageChoice.System, device = DeviceNotify(allowed = true), page = "notifications")
+        capture("settings-notifications", synced = notifySample(), language = LanguageChoice.System, device = healthSample, page = "notifications")
 
-    // @feature:settings.notifications @feature:settings.language
+    // @feature:settings.notifications @feature:settings.language @feature:reminders.device-health
     @Test
     @Config(qualifiers = "w412dp-h2600dp-night-xxhdpi")
     fun notificationsAndLanguageDark() =
-        capture("settings-notifications-dark", synced = notifySample(), language = LanguageChoice.System, device = DeviceNotify(allowed = true), page = "notifications")
+        capture("settings-notifications-dark", synced = notifySample(), language = LanguageChoice.System, device = healthSample, page = "notifications")
 
     // The language, then the synced formats.
     // @feature:settings.language @feature:settings.formats

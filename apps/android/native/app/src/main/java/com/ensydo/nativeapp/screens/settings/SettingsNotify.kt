@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.reminders.HealthFix
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
@@ -26,12 +27,12 @@ import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import org.json.JSONObject
 
 /** Settings › Notifications. */
-internal val notificationsPage: SettingsPage = { a -> notifications(a.synced, a.device, a.onSync, a.onSyncAll, a.onDevice, a.onTest) }
+internal val notificationsPage: SettingsPage = { a -> notifications(a.synced, a.device, a.onSync, a.onSyncAll, a.onDevice, a.onTest, a.onFix, a.onTestLater) }
 
 /**
  * Settings › Notifications (NotificationsPage.svelte): Reminders, with this device's
  * notifications (allowed, the test one) and the synced pickers (the default reminder, the overdue
- * digest, the streak reminder, as the core lists them); then the activity in shared lists and the
+ * digest, the streak reminder, as the core lists them); On this phone ([deviceHealth]); then the activity in shared lists and the
  * user's other devices, synced switches. The synced rows wait for the core's model.
  */
 internal fun LazyListScope.notifications(
@@ -41,6 +42,8 @@ internal fun LazyListScope.notifications(
     onSyncAll: (Map<String, Any>) -> Unit,
     onDevice: () -> Unit,
     onTest: () -> Unit,
+    onFix: (HealthFix) -> Unit = {},
+    onTestLater: () -> Unit = {},
 ) {
     item(key = "reminders", contentType = "group") {
         val c = LocalColors.current
@@ -111,6 +114,7 @@ internal fun LazyListScope.notifications(
             )
         }
     }
+    deviceHealth(device, onFix, onTestLater)
     if (synced == null) return
     // Worked out on each device (the web's lib/activity.ts): the defaults; a list can say otherwise.
     item(key = "activity", contentType = "group") {
