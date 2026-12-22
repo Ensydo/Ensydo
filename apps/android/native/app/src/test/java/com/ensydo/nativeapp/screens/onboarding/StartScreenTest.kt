@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.onboarding
 
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -29,5 +30,28 @@ class StartScreenTest : NotesComposeTest() {
         rule.onNodeWithTag("start-error").assertExists()
         rule.onNodeWithTag("start-go").performClick()
         assertEquals(emptyList<String>(), taps)
+    }
+
+    // Get started stays off until a local profile can be backed up, moved and deleted (VGdZPQAR):
+    // Sync my devices is then the big button, and Log in is still there.
+    // @feature:onboarding.start-choice
+    @Test
+    fun withoutGetStartedTheWaysWithAnAccountRemain() {
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, local = false) } }
+        assertEquals(0, rule.onAllNodesWithTag("start-go").fetchSemanticsNodes().size)
+        for (tag in listOf("start-create", "start-login")) rule.onNodeWithTag(tag).performClick()
+        assertEquals(listOf("sync", "login"), taps)
+    }
+
+    // A local profile kept here whose start failed: only opening it again, never a log-in that
+    // would replace its key.
+    // @feature:onboarding.local-mode
+    @Test
+    fun aKeptLocalProfileIsOnlyOpenedAgain() {
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = "local_keys", actions = actions, local = true, accounts = false) } }
+        assertEquals(0, rule.onAllNodesWithTag("start-create").fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodesWithTag("start-login").fetchSemanticsNodes().size)
+        rule.onNodeWithTag("start-go").performClick()
+        assertEquals(listOf("start"), taps)
     }
 }

@@ -66,7 +66,19 @@ object DevSwitches {
         options = listOf("A", "B", "C"),
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups)
+    /**
+     * The start screen's "Get started on this device only" (onboarding.local-mode): off until a
+     * local profile can be backed up, moved to an account and deleted (VGdZPQAR's review). A device
+     * that already keeps one still opens it.
+     */
+    val LocalMode = DevSwitch(
+        "local-mode",
+        "Just this device",
+        "The start screen offers Get started without an account. Not yet safe: no backup, no move to an account, no delete.",
+        "VGdZPQAR",
+    )
+
+    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, LocalMode)
 }
 
 /**

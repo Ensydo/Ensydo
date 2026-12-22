@@ -896,6 +896,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             StartScreen(
                 busy = state.signingIn,
                 error = state.signInError,
+                local = state.keptLocal || devOn(DevSwitches.LocalMode),
+                accounts = !state.keptLocal,
                 actions = remember(vm) {
                     StartActions(
                         onStart = vm::getStarted,
