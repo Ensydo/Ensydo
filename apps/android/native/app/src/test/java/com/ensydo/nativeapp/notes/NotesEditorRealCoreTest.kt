@@ -105,8 +105,8 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.onNodeWithTag("notes-row-0").performTextInput("#")
         rule.onNodeWithTag("notes-row-0").performTextInput(" ")
         rule.onNodeWithTag("notes-row-0").performTextInput("Title")
-        settle(3)
-        assertEquals("# Title\n\n", heard.last())
+        // (Not a count: an answer that a newer keystroke has overtaken isn't heard.)
+        await { heard.lastOrNull() == "# Title\n\n" }
     }
 
     // Backspace right after an input rule undoes it, as on the web: the text as typed, the rule not run.
