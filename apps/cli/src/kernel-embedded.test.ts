@@ -1,14 +1,19 @@
-import { existsSync, mkdtempSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { brotliCompressSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { kernelFromPayload } from './kernel-embedded';
+import { kernelFromPayload, packKernel } from './kernel-embedded';
 
-const pack = (bytes: Uint8Array) => brotliCompressSync(bytes).toString('base64');
-const wasm = Uint8Array.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]);
+const wasm = Uint8Array.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, 0]);
 const payloadOf = (marker: string) =>
-  `${pack(Buffer.from(`export const marker = '${marker}';`))}:${pack(wasm)}`;
+  packKernel(Buffer.from(`export const marker = '${marker}';`), wasm);
 
 describe('the unpacked kernel cache', () => {
   let cache: string;
@@ -43,6 +48,21 @@ describe('the unpacked kernel cache', () => {
     writeFileSync(join(cache, 'ensydo', dir!, 'kernel.wasm'), 'junk');
     const again = await kernelFromPayload(payload);
     expect(Array.from(again!.wasm)).toEqual(Array.from(wasm));
+  });
+
+  it("runs only the glue it carries, not another file in the cache's place", async () => {
+    const payload = payloadOf('ours');
+    await kernelFromPayload(payload);
+    const [dir] = dirs();
+    // In another cache, as a new process finds it: Node keeps a module it loaded, by its path.
+    cache = process.env.XDG_CACHE_HOME = mkdtempSync(join(tmpdir(), 'ensydo-cache-'));
+    mkdirSync(join(cache, 'ensydo', dir!), { recursive: true });
+    writeFileSync(join(cache, 'ensydo', dir!, 'kernel.wasm'), wasm);
+    const planted = join(cache, 'ensydo', dir!, 'glue.mjs');
+    writeFileSync(planted, "export const marker = 'theirs';");
+    const again = await kernelFromPayload(payload);
+    expect((again!.glue as unknown as { marker: string }).marker).toBe('ours');
+    expect(readFileSync(planted, 'utf8')).toBe("export const marker = 'ours';");
   });
 
   it('falls back to the unpack when the cache dir is unusable', async () => {
