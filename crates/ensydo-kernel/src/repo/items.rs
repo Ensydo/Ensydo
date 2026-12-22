@@ -7,7 +7,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 
 use super::comments::comments_of;
-use super::write::{fresh, key_id_for, update_entries, update_fields, update_fields_many};
+use super::write::{fresh, key_id_for, update_entries_and, update_fields, update_fields_many};
 use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, truthy, type_of};
 use crate::ids::new_id;
 use crate::js::{canonical_json, cmp_utf16};
@@ -305,20 +305,50 @@ pub async fn update_checklist<St: StorageAdapter, T: Transport, Sh: Shell>(
     changes: &IndexMap<String, Obj>,
     now: f64,
 ) -> Result<()> {
-    let create = |c: &Obj| -> Option<Obj> {
-        if !c.contains_key("order") {
-            return None;
-        }
-        let mut line = Obj::new();
-        line.insert("text".into(), json!(""));
-        line.insert("done".into(), Value::Null);
-        line.insert("deletedAt".into(), Value::Null);
-        for (k, v) in c {
-            line.insert(k.clone(), v.clone());
-        }
-        Some(line)
-    };
-    update_entries(engine, id, "checklist", changes, &create, now).await
+    update_checklist_and(engine, id, changes, &Obj::new(), now).await
+}
+
+/// [`update_checklist`] with the task's own fields `also` set in the same write: turning a
+/// checklist on or off moves its lines between the notes and the checklist, and half of that
+/// loses or doubles them.
+///
+/// # Errors
+/// As [`update_checklist`].
+pub async fn update_checklist_and<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    id: &str,
+    changes: &IndexMap<String, Obj>,
+    also: &Obj,
+    now: f64,
+) -> Result<()> {
+    let create = |c: &Obj| c.contains_key("order").then(|| new_line(c));
+    update_entries_and(engine, id, "checklist", changes, &create, also, now).await
+}
+
+/// A new checklist line's values: `given` over an empty, open one's.
+fn new_line(given: &Obj) -> Obj {
+    let mut line = Obj::new();
+    line.insert("text".into(), json!(""));
+    line.insert("done".into(), Value::Null);
+    line.insert("deletedAt".into(), Value::Null);
+    line.extend(given.iter().map(|(k, v)| (k.clone(), v.clone())));
+    line
+}
+
+/// A new task's `checklist` value: `lines` by their IDs, stamped `t`, as [`update_checklist`]
+/// writes new ones. For [`create_item`]'s values, so the task and its lines are one write.
+#[must_use]
+pub fn new_checklist(lines: &IndexMap<String, Obj>, t: &str) -> Value {
+    let entries = lines
+        .iter()
+        .map(|(id, l)| {
+            (
+                id.clone(),
+                Value::Object(fresh(&new_line(l), t, "checklist")),
+            )
+        })
+        .collect();
+    Value::Object(entries)
 }
 
 /// `deleteItem`: moves an item to the trash. `now` in ms.
