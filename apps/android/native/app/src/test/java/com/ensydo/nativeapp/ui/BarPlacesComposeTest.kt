@@ -12,6 +12,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -83,7 +85,7 @@ class BarPlacesComposeTest : NotesComposeTest() {
 
     private val opened = mutableListOf<BarChoice>()
 
-    private fun show(vm: BarViewModel, ui: Chrome) {
+    private fun show(vm: BarViewModel, ui: Chrome, current: Int? = null) {
         rule.setContent {
             EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -93,7 +95,7 @@ class BarPlacesComposeTest : NotesComposeTest() {
                     BarLayer(
                         ui = ui,
                         cards = remember { BarCardState(scope) },
-                        current = null,
+                        current = current,
                         barAlpha = 1f,
                         barSink = 0f,
                         onPlace = { _, c -> opened += c },
@@ -136,6 +138,16 @@ class BarPlacesComposeTest : NotesComposeTest() {
         // Its page lights it (the place the stack's first route shows).
         assertEquals("garden", shownPlace(Route.List("garden"), "in"))
         assertEquals("inbox", shownPlace(Route.List("in"), "in"))
+    }
+
+    // TalkBack says which place is shown, not only the lit capsule.
+    // @feature:views.phone-bar
+    @Test
+    fun thePlaceShownIsSelected() {
+        show(BarViewModel(Core(), BarSlotsStore.Memory()), Chrome(), current = 1)
+        rule.onNodeWithTag("nav-slot-1").assertIsSelected()
+        rule.onNodeWithTag("nav-slot-0").assertIsNotSelected()
+        rule.onNodeWithTag("nav-browse").assertIsNotSelected().assert(named("Browse"))
     }
 
     // @feature:views.phone-bar

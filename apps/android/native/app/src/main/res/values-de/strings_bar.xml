@@ -4,4 +4,10 @@
     <string name="view_search">Suche</string>
     <string name="nav_slot_opens">Diese Taste öffnet</string>
     <string name="nav_browse">Übersicht</string>
+    <string name="add_drag_hint">Oder zieh + in die Liste</string>
+    <string name="add_kind_section">Abschnitt</string>
+    <string name="add_kind_ask">Fragen</string>
+    <string name="add_kind_habit">Routine</string>
+    <string name="add_kind_note">Notiz</string>
+    <string name="add_kind_task">Aufgabe</string>
 </resources>
