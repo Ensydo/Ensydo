@@ -29,7 +29,7 @@ fun takesDrop(model: ListModel, part: String): Boolean =
  */
 fun canDrag(model: ListModel, part: String, id: String): Boolean =
     takesDrop(model, part) &&
-        model.parts.firstOrNull { it.key == part }?.rows?.any { it.task.id == id && it.depth == 0 } == true
+        model.parts.firstOrNull { it.key == part }?.rows?.let { rows -> rows.indexOfTask(id).let { it >= 0 && rows[it].depth == 0 } } == true
 
 /**
  * The places a top-level task of part [from] can be let go among [items] on screen:
@@ -61,7 +61,7 @@ fun dropSlots(model: ListModel, folded: Set<String>, from: String, items: List<L
         val part = key.substring(0, cut)
         if (!everyPlace(part) || !takesDrop(model, part)) continue
         val rows = byKey[part]?.rows ?: continue
-        val at = rows.indexOfFirst { !it.placeholder && it.task.id == key.substring(cut + 1) }
+        val at = rows.indexOfTask(key.substring(cut + 1))
         if (at < 0) continue
         if (rows[at].depth == 0) out += DropSlot(part, rows[at].task.id, item.top)
         // After the part's last row.

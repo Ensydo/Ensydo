@@ -125,8 +125,7 @@ fun AreaContent(
         sectionMenu = {
             model?.let { m ->
                 val untitled = stringResource(R.string.untitled)
-                val sections = m.lists.map { p -> JumpSection(p.id, p.name.ifEmpty { untitled }, p.open) }
-                SectionJumpMenu(sections, { id -> starts.firstOrNull { it.second == id }?.first }, listState, linePx, currentId, sectionsOpen) { sectionsOpen = false }
+                SectionJumpMenu({ m.lists.map { p -> JumpSection(p.id, p.name.ifEmpty { untitled }, p.open) } }, { id -> starts.firstOrNull { it.second == id }?.first }, listState, linePx, currentId, sectionsOpen) { sectionsOpen = false }
             }
         },
     ) {

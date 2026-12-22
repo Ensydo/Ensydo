@@ -67,6 +67,7 @@ import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.JumpSection
 import com.ensydo.nativeapp.screens.list.SectionJumpMenu
 import com.ensydo.nativeapp.screens.list.headIsland
+import com.ensydo.nativeapp.screens.list.indexOfTask
 import com.ensydo.nativeapp.screens.list.headingText
 import com.ensydo.nativeapp.screens.list.sectionAt
 import com.ensydo.nativeapp.ui.Chrome
@@ -274,8 +275,7 @@ fun UpcomingContent(
             onSection = { sectionsOpen = true },
             sectionMenu = {
                 model?.let { m ->
-                    val sections = m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } }
-                    SectionJumpMenu(sections, { k -> starts.firstOrNull { it.second == k }?.first }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
+                    SectionJumpMenu({ m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } } }, { k -> starts.firstOrNull { it.second == k }?.first }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
                 }
             },
             overlay = {
@@ -301,7 +301,7 @@ fun UpcomingContent(
 
 /** The part of [model] task [id]'s row is in, null when it isn't read. */
 private fun partOf(model: UpcomingModel, id: String): String? =
-    model.parts.firstOrNull { p -> p.rows.any { !it.placeholder && it.task.id == id } }?.key
+    model.parts.firstOrNull { p -> p.rows.indexOfTask(id) >= 0 }?.key
 
 /**
  * Where a task dragged out of part [from] can drop among the laid-out [items]: under the heading of
