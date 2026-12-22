@@ -1058,7 +1058,24 @@ opens the master key, which goes back wrapped with the new password's login key 
 unchanged recovery slot, or `startOver` loses the data for a new, empty account (the device's
 store is cleared once the server took it, never before; `signedIn` then holds its new recovery
 key; `revoked` says what else the reset ended). Their failures carry the `step` they go back
-to (`key`, `code`, or `forgot` for a link that no longer works). Each is a future on the
+to (`key`, `code`, or `forgot` for a link that no longer works). A sign-in whose password
+doesn't open the data (an admin set a new one, or a separate passphrase from before wraps it;
+a login slot under other parameters than this login's is first tried with its own, the web's
+`openLoginSlot`) ends as `needsRecoveryKey` (`reason`: `passwordReset` or `passphrase`) and keeps its session and
+login keys in the core; `unlockWithRecoveryKey` opens the recovery slot (one with todo's labels is sealed anew, best
+effort), saves the master key
+under the password's login key against the blob's rev (`keys_changed` otherwise) and ends as
+`signedIn` (a wrong key may be typed again), and `dropSignIn` puts it aside and ends that
+session (the web's PassphraseScreen in `recover` mode, `account.recover`). Instead of the key,
+`askLink` opens a device link for that waiting sign-in (`linkAsked`, its `<server>/link#…` URL
+to show as a QR code), `checkLink` polls it (`linkWaiting`, `expired` once the server dropped it;
+a sealed key is opened with the link's secret, its identity checked, and ends as `signedIn`
+like the recovery key; `wrong_link` otherwise) and `dropLink` closes it (taking only the link out of the waiting sign-in; a master key that
+arrived but couldn't end the sign-in, offline, is kept for the next check or `askLink`); on the unlocked device
+`approveLink` (the link's `server`, `id`, `keyHash` and `secret`, parsed by `device_link`, and
+the account's `home`; another server is `other_server`) checks the key
+against the hash and seals the master key to it (`linkApproved`, `approved: false` when the link
+is gone; `locked` without the master key). Each is a future on the
 host's executor, built from the kernel's `account.rs` and `keys.rs`; its server calls are
 `ServerOp::Fetch` requests with JSON bodies (`features/account/api.rs`, the kernel's
 `AccountApi` among them) and its meta reads and writes storage requests. Each ends with one
@@ -1091,7 +1108,9 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
   for the engine's.
 - **Only with the `screens` feature** (the native apps'; the web runs these in TS, and its core
   would carry them for nothing): two-step sign-in's settings and the password's re-check, passkeys,
-  the devices signed in, reminder emails and the instance.
+  the devices signed in, reminder emails and the instance; and a sign-in's recovery step
+  (`needsRecoveryKey`, `unlockWithRecoveryKey`, `dropSignIn`, the login slot's retry with its
+  own parameters) and the device link (`approveLink`, `askLink`, `checkLink`, `dropLink`).
 - **Two-step sign-in's settings** (`account/two_step.rs`, the web's `TwoStepSettings` and
   `ReauthDialog`): `twoStepInfo` (`on`, `since` in ms, `backupCodes`), `startTwoStep` (the
   `secret`, `grouped` in fours for typing, and the `otpauth://` `uri`, all `Sensitive`),

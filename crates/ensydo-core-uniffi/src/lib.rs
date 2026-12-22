@@ -493,6 +493,60 @@ pub fn reset_link(url: &str) -> Option<ResetLink> {
     })
 }
 
+/// A link to add a device with (`<server>/link#<id>.<key hash>.<secret>`), for
+/// `{"feature":"account","event":"approveLink"}`. The generated class's `toString` shows the
+/// secret: never log it (the app keeps it in `LinkAsk`, whose `toString` leaves it out).
+#[derive(uniffi::Record)]
+pub struct DeviceLink {
+    /// The server's origin.
+    pub server: String,
+    /// The link's id.
+    pub id: String,
+    /// The hash of the new device's key.
+    pub key_hash: String,
+    /// The secret to seal with (none from builds before device link v3).
+    pub secret: Option<String>,
+}
+
+/// The device link in a link the app was opened with
+/// (`ensydo_core::features::account::device_link`); none for any other link. Pure and quick.
+#[uniffi::export]
+#[must_use]
+pub fn device_link(url: &str) -> Option<DeviceLink> {
+    ensydo_core::features::account::device_link::device_link(url).map(|l| DeviceLink {
+        server: l.server,
+        id: l.id,
+        key_hash: l.key_hash,
+        secret: l.secret,
+    })
+}
+
+/// A QR code's modules, row by row (`size` × `size`, true for dark), without the quiet zone.
+#[derive(uniffi::Record)]
+pub struct QrCode {
+    /// Modules per side.
+    pub size: u32,
+    /// `size * size` modules, row by row.
+    pub modules: Vec<bool>,
+}
+
+/// The QR code of `text` (a device link), at error correction level M;
+/// none if it doesn't fit in one. Pure; quick for a link.
+#[uniffi::export]
+#[must_use]
+pub fn qr_code(text: &str) -> Option<QrCode> {
+    let qr = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).ok()?;
+    let size = qr.size();
+    let modules = (0..size)
+        .flat_map(|y| (0..size).map(move |x| (x, y)))
+        .map(|(x, y)| qr.get_module(x, y))
+        .collect();
+    Some(QrCode {
+        size: u32::try_from(size).ok()?,
+        modules,
+    })
+}
+
 /// A refused call of [`SqliteStore`], as a Kotlin exception with a subclass per case.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum StoreError {
