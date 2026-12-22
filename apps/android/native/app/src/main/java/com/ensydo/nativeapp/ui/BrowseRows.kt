@@ -235,6 +235,8 @@ private val areaRows: BrowseRows = {
                     color = area.color,
                     legacy = area.legacy,
                 )
+            } else if (area.shared) {
+                SharedWithYouHeading(heading)
             } else {
                 Txt(heading, Type.rowSemibold, c.foreground, Modifier.padding(start = BrowseEdge.START, top = 14.dp, bottom = 4.dp))
             }

@@ -380,6 +380,54 @@ fn lists_without_an_area_are_in_a_personal_one() {
     assert_eq!(names, ["work", "home"]);
 }
 
+// Lists someone shared with the user alone (not through an area) are listed apart from the
+// user's areas, under "Shared with you" after them all, someone else's area included; that
+// heading has no page, menu or icon of an area's.
+// @feature:views.shared-with-you
+#[test]
+fn lists_shared_with_the_user_alone_are_listed_apart_after_the_areas() {
+    let mut r = base();
+    r.push(list("chores", "a2", false));
+    r.push(area("home", "b1"));
+    r.push(area("club", "b2"));
+    r.push(list("loose", "a3", false));
+    let spaces = spaces(&json!([
+        { "id": "chores", "kind": "list", "role": "editor", "members": 2 },
+        { "id": "club", "kind": "list", "role": "editor", "members": 2 }
+    ]));
+    let b = browse::build_with(&view_of(r.clone()), &cx(), &spaces);
+    assert!(b.headings);
+    let shape: Vec<_> = b
+        .areas
+        .iter()
+        .map(|a| {
+            (
+                a.id.as_deref(),
+                a.shared,
+                a.lists.iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shape,
+        vec![
+            (Some("home"), false, vec!["work", "loose"]),
+            (Some("club"), false, vec![]),
+            (None, true, vec!["chores"]),
+        ]
+    );
+    let theirs = &b.areas[2];
+    assert!(theirs.name.is_none() && theirs.icon.is_none());
+    assert!(!theirs.mine && theirs.movable.is_none());
+    assert_eq!(
+        serde_json::to_value(theirs).unwrap()["shared"],
+        Value::Bool(true)
+    );
+    // Without shares it's the user's own list, in their first area.
+    let own = browse::build_with(&view_of(r), &cx(), &[]);
+    assert!(own.areas.iter().all(|a| !a.shared));
+}
+
 #[test]
 fn a_plain_list_heading_a_group_is_marked_legacy() {
     // Nesting from before areas: a list's sublists group under it (3KkysFsI: its icon is drawn
