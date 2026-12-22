@@ -52,6 +52,9 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
         rule.waitForIdle()
         rule.onNodeWithTag("new-task-input").performTextInput("Buy milk")
         rule.onNodeWithTag("new-task-save").performClick()
+        // The add waits for the notes' thread, in real time: the clock moves on only once it's sent,
+        // or the card's wait for its row could be over before (seen on a busy machine).
+        await { saved.isNotEmpty() }
         await {
             // Past the wait for its row, when there's none.
             rule.mainClock.advanceTimeBy(100)
