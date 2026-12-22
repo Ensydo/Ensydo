@@ -33,7 +33,7 @@
     {#snippet act()}
       {#if n.action}
         <Button
-          class="rounded-full px-3.5 text-sm font-semibold"
+          class="px-3.5 text-sm font-semibold"
           variant={n.tone === 'offer' || n.update ? 'default' : 'destructive'}
           onclick={() => {
             feedback.clear(n.key);
@@ -44,7 +44,7 @@
       {#each n.more ?? [] as b (b.label)}
         <Button
           class={[
-            'rounded-full px-3.5 text-sm',
+            'px-3.5 text-sm',
             b.faint ? 'text-muted-foreground hover:text-foreground font-normal' : 'font-semibold',
           ]}
           variant={b.faint ? 'ghost' : 'secondary'}
@@ -57,7 +57,7 @@
       {/each}
       {#if isProblem(n)}
         <Button
-          class="rounded-full px-3.5 text-sm font-semibold"
+          class="px-3.5 text-sm font-semibold"
           variant="secondary"
           data-testid="notice-tell-us"
           onclick={() => sendFeedback.open(told(n))}>{m.notice_tell_us()}</Button

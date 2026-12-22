@@ -242,7 +242,6 @@
           {@const action = notice.action}
           <Button
             variant="soft"
-            size="pill"
             class={cn('crash-action', phone.current && 'text-row')}
             onclick={() => {
               feedback.clear(key);
@@ -254,7 +253,6 @@
           {@const n = notice}
           <Button
             variant="soft"
-            size="pill"
             class={cn('crash-action', phone.current && 'text-row')}
             data-testid="notice-tell-us"
             onclick={() => sendFeedback.open(told(n))}>{m.notice_tell_us()}</Button
@@ -263,7 +261,6 @@
         {#if ask}
           <Button
             variant="soft"
-            size="pill"
             class={cn('crash-action', phone.current ? 'text-row' : 'ms-3')}
             data-testid="crash-send-report"
             onclick={() => sendReport(reload)}>{m.report_send()}</Button
@@ -272,7 +269,6 @@
         {#if reload}
           <Button
             variant="soft"
-            size="pill"
             class={cn('crash-action', phone.current && 'text-row')}
             onclick={() => reloadPage()}>{m.action_reload()}</Button
           >
@@ -296,7 +292,7 @@
 
 <style>
   /* Phones: across the top, 10 px from the screen's edges as every island (the activity card's
-     place), the Undo card's height (66 px), an 8 px rim, buttons concentric. Desktops: the Undo
+     place), the Undo card's height (66 px), an 8 px rim, the × concentric. Desktops: the Undo
      pill's place (UndoDock), 48 px tall. */
   .crash-phone {
     --card-h: 66px;
@@ -319,10 +315,12 @@
   .crash-words {
     flex-basis: 8rem;
   }
-  .crash-phone .crash-card :global(.crash-action) {
-    height: calc(var(--card-h) - 2 * var(--rim));
-  }
   .crash-phone .crash-card :global(.crash-action[data-size='icon']) {
     width: calc(var(--card-h) - 2 * var(--rim));
+    height: calc(var(--card-h) - 2 * var(--rim));
+  }
+  /* A button with words at the card's round end: room for its corners */
+  .crash-phone .crash-card :global(.crash-action:not([data-size='icon']):last-child) {
+    margin-inline-end: 6px;
   }
 </style>
