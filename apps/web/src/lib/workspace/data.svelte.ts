@@ -733,7 +733,7 @@ export class LocalData {
                       detail: { rows: document.querySelectorAll('[data-testid=task]').length },
                     });
                     this.painted = true;
-                    this.#rest(this.#openings);
+                    this.#rest(this.openings);
                     startLater();
                   }),
                 );
@@ -982,9 +982,10 @@ export class LocalData {
   opened = () => {
     if (!this.painted) return;
     this.#first = new FirstRows(screenRows(), PHONE_FIRST_COLUMNS, cardRows());
-    this.#rest(++this.#openings);
+    this.#rest(++this.openings);
   };
-  #openings = 0;
+  /** How many lists and views were opened: another one now (WindowedRows starts over) */
+  openings = $state.raw(0);
 
   /**
    * Every row of the lists shown now, in this frame, instead of the batches still to come after
@@ -1014,7 +1015,7 @@ export class LocalData {
       requestAnimationFrame(() =>
         setTimeout(() => {
           const first = this.#first;
-          if (opening !== this.#openings || !first) return;
+          if (opening !== this.openings || !first) return;
           // Rows out of sight wait for a motion playing now (the list switch's fade, the phone
           // bar's pill, a card): a batch a frame took those motions' frames (vfiGcwN6: desktop
           // lists dropped 36–43 %, the phone bar ran at half rate). At most HOLD_MAX_MS in all.
@@ -1030,7 +1031,7 @@ export class LocalData {
             // once the browser has drawn them (a second on).
             setTimeout(() => {
               const main = document.querySelector('main');
-              if (main && opening === this.#openings) rememberCards(main);
+              if (main && opening === this.openings) rememberCards(main);
             }, 1000);
             return;
           }

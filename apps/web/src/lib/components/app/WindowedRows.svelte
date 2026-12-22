@@ -1,5 +1,7 @@
 <script lang="ts" module>
+  import { HOLD_MAX_MS, animationsBusyFor, calm } from '#lib/calm.js';
   import { cardRows, screenRows } from '#lib/first-rows.js';
+  import { motionBusyFor } from '#lib/motion-label.js';
   import { hiddenIds, wanted } from '#lib/rows-window.svelte.js';
 
   /**
@@ -21,6 +23,12 @@
   const staged: Staged[] = [];
   let staging = false;
   /**
+   * Until when staged chunks wait for a motion playing (performance.now()): right after another
+   * list opened, so they don't take the frames of its fade, as the rest of a short one's rows
+   * don't (data.#rest, vfiGcwN6). One scrolled into sight comes at once all the same.
+   */
+  let holdUntil = 0;
+  /**
    * Builds a chunk that came near out of sight (a screen ahead) in a frame of its own, one a frame
    * on the whole page: those that came together (the next chunk of each of a board's columns
    * right after the first screen) were built in one IntersectionObserver callback, ~a screen of
@@ -33,6 +41,9 @@
     const next = () =>
       requestAnimationFrame(() =>
         setTimeout(() => {
+          const left = holdUntil - performance.now();
+          const busy = left > 0 ? (calm() ? animationsBusyFor() : motionBusyFor()) : 0;
+          if (busy > 0) return void setTimeout(next, Math.min(busy, left));
           let job = staged.shift();
           while (job?.cancelled) job = staged.shift();
           if (!job) return void (staging = false);
@@ -205,6 +216,12 @@
     measured.row = h / rows;
   };
 
+  /** The list is at its top, as last seen where its layout is up to date (a scroll, a report) */
+  let atTop = true;
+  const seeTop = () => {
+    atTop = (scrolled instanceof HTMLElement ? scrolled.scrollTop : scrollY) < ROW_ESTIMATE;
+  };
+
   let observer: IntersectionObserver | undefined;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- the observer's bookkeeping, not shown
   const watched = new Map<Element, { index: number; rows: number }>();
@@ -213,6 +230,7 @@
   const ensureObserver = (el: HTMLElement) => {
     observer ??= new IntersectionObserver(
       (entries) => {
+        seeTop();
         for (const e of entries) {
           const c = watched.get(e.target);
           if (!c) continue;
@@ -284,6 +302,7 @@
    */
   let scrolled: HTMLElement | Window | undefined;
   const buildInSight = () => {
+    seeTop();
     const v =
       scrolled instanceof HTMLElement
         ? scrolled.getBoundingClientRect()
@@ -349,17 +368,36 @@
   /** Chunks that came near out of sight, waiting for their frame (stage) */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- the observer's bookkeeping, not shown
   const waiting = new Map<number, Staged>();
+  /** Back to the first chunk; the others come as the observer says */
+  const startOver = () => {
+    for (const i of [...near]) if (i !== 0) near.delete(i);
+    near.add(0);
+    release();
+    for (const job of waiting.values()) job.cancelled = true;
+    waiting.clear();
+    sight?.disconnect();
+  };
   // Folded: back to the first chunk. Its boxes, of no height, were all near once it was (an
   // observer counts one touching its margin), and unfolding built every row in one frame.
   // (After `waiting`: folded from the start, it runs before what's declared below it.)
   $effect.pre(() => {
     if (!folded) return;
+    untrack(startOver);
+  });
+  // Another list in the same place (a list's sections stay mounted as it changes): the chunks near
+  // in the one before were all built in the tap that opened this one, 90 rows for a screen of 21.
+  // Only at the top, where the first chunk fills the screen: scrolled down, the list keeps its
+  // place, and without the chunks there it showed empty boxes until the observer had reported.
+  let opening = untrack(() => data.openings);
+  $effect.pre(() => {
+    if (data.openings === opening) return;
+    opening = data.openings;
+    if (!atTop) return;
     untrack(() => {
-      for (const i of [...near]) if (i !== 0) near.delete(i);
-      release();
-      for (const job of waiting.values()) job.cancelled = true;
-      waiting.clear();
-      sight?.disconnect();
+      startOver();
+      holdUntil = performance.now() + HOLD_MAX_MS;
+      late.clear();
+      heights.clear();
     });
   });
   $effect(() => () => {
