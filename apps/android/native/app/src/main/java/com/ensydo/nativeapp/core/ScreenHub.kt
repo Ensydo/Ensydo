@@ -95,7 +95,7 @@ class ScreenHub : ScreenSource {
      * The task the card shows (null: it closed): while it's open the smart views keep it where it
      * was, even once it no longer belongs, as the web's (the core's `cardTask`, dZMelzwY).
      */
-    fun cardTask(id: String?) = send { screens("cardTask").put("id", id ?: JSONObject.NULL) }
+    fun cardTask(id: String?) = send { cardTaskEvent(id) }
 
     private val ended = MutableSharedFlow<String>(extraBufferCapacity = 16)
 
@@ -125,6 +125,8 @@ class ScreenHub : ScreenSource {
     }
 
     companion object {
+        internal fun cardTaskEvent(id: String?) = screens("cardTask").put("id", id ?: JSONObject.NULL)
+
         private fun screens(event: String) = JSONObject().put("feature", "screens").put("event", event)
 
         /** A JSON value with its objects' fields sorted, as one string: equal keys, equal strings. */

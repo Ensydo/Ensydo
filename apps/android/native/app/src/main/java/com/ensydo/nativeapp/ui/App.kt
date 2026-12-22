@@ -572,8 +572,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             FloatSearch(search, searchPick, recents = trial, onClose = { ui.searchLifted = false })
         }
 
-        // The task the card shows: the core keeps it in the smart views until it closes (dZMelzwY).
-        LaunchedEffect(ui.card?.task?.id) { vm.screens.cardTask(ui.card?.task?.id) }
+        TellCardTask(ui, vm.screens::cardTask)
         ui.card?.let { req ->
             key(req.nonce) {
                 // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.
