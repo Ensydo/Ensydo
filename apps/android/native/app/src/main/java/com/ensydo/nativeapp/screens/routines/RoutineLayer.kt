@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,7 +37,11 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.NOTE_MS
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetPages
 import com.ensydo.nativeapp.ui.UNDO_MS
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.sheetLook
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -111,16 +116,34 @@ fun BoxScope.RoutineLayer(
         )
     }
     if (open == null) toastHere(bottom)
-    EnsydoSheet(visible = open != null, onDismiss = { onOpen(null) }) {
-        val id = open ?: return@EnsydoSheet
+    val look = sheetLook()
+    // On its way down (a look's) it still shows the routine it had, on the page it was on.
+    val shown = rememberHeld(open != null, open)
+    EnsydoSheet(
+        visible = open != null,
+        onDismiss = {
+            // Share's picks go with its page.
+            if (look != null && sharing) vm.closeShare()
+            onOpen(null)
+        },
+        look = look,
+    ) {
+        val id = shown ?: return@EnsydoSheet
         val routine = rememberRoutine(id, vm::details)
-        Box {
-            var month by rememberSaveable(id) { mutableStateOf<String?>(null) }
+        val m = (routine as? ScreenState.Ready)?.model
+        // Kept while another page is over the details, so they come back as they were.
+        var month by rememberSaveable(id) { mutableStateOf<String?>(null) }
+        val monthShown = rememberMonth(id, month, vm)
+        val closeShare = {
+            sharing = false
+            vm.closeShare()
+        }
+        val details: @Composable () -> Unit = {
             RoutineDetails(
                 routine,
                 onTap = { date, tap -> vm.checkin(id, date, tap) },
                 onAdd = { date -> ask = DayAsk(id, date, DaySheet.Add) },
-                month = rememberMonth(id, month, vm),
+                month = monthShown,
                 onMonth = { month = it },
                 onMonthDay = { date, tap ->
                     when (tap) {
@@ -132,12 +155,9 @@ fun BoxScope.RoutineLayer(
                 onShare = { sharing = true },
                 onJoin = { vm.join(id, it) },
             )
-            toastHere(16.dp)
         }
         // @feature:habits.archive-delete
-        val m = (routine as? ScreenState.Ready)?.model
-        EnsydoSheet(visible = menu && m != null, onDismiss = { menu = false }) {
-            if (m == null) return@EnsydoSheet
+        val menuPage: @Composable (RoutineDetailsModel) -> Unit = { m ->
             RoutineMenu(
                 m.routine.name,
                 m.archived,
@@ -147,53 +167,48 @@ fun BoxScope.RoutineLayer(
                     ui.openRoutineEditor(RoutineEditing.Edit(id))
                 },
                 onMove = {
-                    menu = false
+                    // As a page over the menu, back leads to it.
+                    if (look == null) menu = false
                     moving = true
                 },
             ) { set ->
-                menu = false
+                // Archiving and deleting take the sheet away as it is; it opens on the details again.
+                if (look == null || set == RoutineSet.Archived(false)) menu = false
                 // Archiving and deleting close the details (`habits.svelte.ts` `archive`, `remove`); Restore leaves them open.
                 if (set != RoutineSet.Archived(false)) onOpen(null)
                 vm.set(id, set)
             }
         }
         // @feature:habits.move
-        EnsydoSheet(visible = moving, onDismiss = { moving = false }) {
+        val movePage: @Composable ColumnScope.() -> Unit = move@{
             // The sheet's picks, sent to the core with its key: it says what they do.
             var pick by remember(id) { mutableStateOf<MovePick?>(null) }
-            val sheet = rememberMove(id, pick, vm) ?: return@EnsydoSheet
-            RoutineMove(sheet, onPick = { pick = it }) { p ->
+            val sheet = rememberMove(id, pick, vm) ?: return@move
+            RoutineMove(sheet, onPick = { pick = it }, title = look == null) { p ->
+                menu = false
                 moving = false
-                pick = null
                 vm.move(id, p.list, p.mode)
             }
         }
         // @feature:habits.share @feature:share.routines
-        EnsydoSheet(
-            visible = sharing,
-            onDismiss = {
-                sharing = false
-                vm.closeShare()
-            },
-        ) {
+        val sharePage: @Composable ColumnScope.() -> Unit = share@{
             // The sheet's picks, way and In a list's pick: the view model's, so a rotation keeps them.
             LaunchedEffect(id) { vm.openShare(id) }
-            val draft = vm.draft.collectAsState().value?.takeIf { it.id == id } ?: ShareDraft(id)
+            // Closed, the page slides out with the picks it had.
+            val live = vm.draft.collectAsState().value?.takeIf { it.id == id }
+            val draft = rememberHeld(live != null, live) ?: ShareDraft(id)
             val picks = draft.picks
-            val shown = rememberShare(id, picks, vm::shareSheet) ?: return@EnsydoSheet
+            val shown = rememberShare(id, picks, vm::shareSheet) ?: return@share
             val sheet = shown.model
             // The core's picks for the picks now (an address it found someone for is that person): changes start from them.
             LaunchedEffect(shown) {
                 if (shown.current && picks.picks != null && picks.picks != sheet.picks) vm.editShare { it.copy(picks = it.picks.copy(picks = sheet.picks)) }
             }
-            val close = {
-                sharing = false
-                vm.closeShare()
-            }
             RoutineShareTabs(
                 sheet.name,
                 draft.way ?: sheet.opens,
                 onWay = { w -> vm.editShare { it.copy(way = w) } },
+                title = look == null,
                 people = {
                     RoutineShare(
                         sheet,
@@ -202,7 +217,7 @@ fun BoxScope.RoutineLayer(
                         onPicks = { p -> vm.editShare { it.copy(picks = it.picks.copy(picks = p)) } },
                         onMode = { m -> vm.editShare { it.copy(picks = it.picks.copy(mode = m)) } },
                         onShare = { widen ->
-                            close()
+                            closeShare()
                             vm.share(id, sheet.picks, sheet.mode, widen, local)
                         },
                         modifier = Modifier.weight(1f, fill = false),
@@ -211,12 +226,58 @@ fun BoxScope.RoutineLayer(
             ) {
                 rememberMove(id, draft.place, vm)?.let { m ->
                     RoutineMove(m, onPick = { p -> vm.editShare { it.copy(place = p) } }, title = false) { p ->
-                        close()
+                        closeShare()
                         vm.move(id, p.list, p.mode)
                     }
                 }
             }
         }
+        if (look != null) {
+            val pages = listOfNotNull(
+                RoutinePage.Details,
+                RoutinePage.Menu.takeIf { menu && m != null },
+                RoutinePage.Move.takeIf { moving },
+                RoutinePage.Share.takeIf { sharing },
+            )
+            val stack = rememberHeld(open != null, pages)
+            val back = {
+                when (stack.last()) {
+                    RoutinePage.Share -> closeShare()
+                    RoutinePage.Move -> moving = false
+                    RoutinePage.Menu -> menu = false
+                    RoutinePage.Details -> {}
+                }
+            }
+            val name = m?.routine?.name?.ifEmpty { null } ?: stringResource(R.string.untitled)
+            Box {
+                SheetPages(stack, back) { page ->
+                    when (page) {
+                        RoutinePage.Details -> details()
+                        RoutinePage.Menu -> {
+                            SheetHead(name, back)
+                            if (m != null) menuPage(m)
+                        }
+                        RoutinePage.Move -> {
+                            SheetHead(stringResource(R.string.habit_move), back)
+                            movePage()
+                        }
+                        RoutinePage.Share -> {
+                            SheetHead(stringResource(R.string.habit_share_title, name), back)
+                            sharePage()
+                        }
+                    }
+                }
+                toastHere(16.dp)
+            }
+            return@EnsydoSheet
+        }
+        Box {
+            details()
+            toastHere(16.dp)
+        }
+        EnsydoSheet(visible = menu && m != null, onDismiss = { menu = false }) { if (m != null) menuPage(m) }
+        EnsydoSheet(visible = moving, onDismiss = { moving = false }) { movePage() }
+        EnsydoSheet(visible = sharing, onDismiss = closeShare) { sharePage() }
     }
     asks.firstOrNull()?.let { a ->
         ShareAskDialog(a, onYes = { vm.answer(a, yes = true) }, onNo = { vm.answer(a, yes = false) })
@@ -226,6 +287,9 @@ fun BoxScope.RoutineLayer(
         RoutineDaySheet(a.sheet, rememberDay(a, vm), onTap = { vm.checkin(a.id, a.date, it) }, onClose = { ask = null })
     }
 }
+
+/** The pages of a routine's sheet in a [com.ensydo.nativeapp.ui.SheetLook]. */
+private enum class RoutinePage { Details, Menu, Move, Share }
 
 /** The Routines page's toast: a check-in's or a routine write's ([CheckinEnd]), or Share's ([ShareToast]). */
 @androidx.compose.runtime.Immutable
