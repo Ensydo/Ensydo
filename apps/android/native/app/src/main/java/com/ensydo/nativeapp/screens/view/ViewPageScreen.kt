@@ -65,6 +65,7 @@ import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.ListFilter
 import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Tag
+import com.ensydo.nativeapp.ui.lucide.UserRoundCheck
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.CompositionLocalProvider
@@ -94,13 +95,15 @@ fun tagHead(tag: String): PageHead = PageHead(tag, LucidePaths.Tag, LocalColors.
 @Composable
 fun tagEmpty(tag: String): ViewEmpty = ViewEmpty(tag, stringResource(R.string.empty_tag))
 
-/** Anytime's or Someday's page head: its name by its icon, in the web's colour (`VIEW_COLOURS`), and what it is. */
+/** Anytime's, Someday's or Assigned's page head: its name by its icon, in the web's colour (`VIEW_COLOURS`), and what it is. */
 @Composable
 fun viewHead(kind: Route.ViewKind): PageHead {
     val c = LocalColors.current
     return when (kind) {
         Route.ViewKind.Anytime -> PageHead(stringResource(R.string.view_anytime), LucidePaths.Layers, c.anytime, subtitle = stringResource(R.string.view_anytime_subtitle))
         Route.ViewKind.Someday -> PageHead(stringResource(R.string.view_someday), LucidePaths.Sofa, c.someday, subtitle = stringResource(R.string.view_someday_subtitle))
+        // @feature:views.assigned-to-me
+        Route.ViewKind.Assigned -> PageHead(stringResource(R.string.view_assigned), LucidePaths.UserRoundCheck, c.violet500, subtitle = stringResource(R.string.view_assigned_subtitle))
     }
 }
 
@@ -120,9 +123,10 @@ fun filterHead(name: String?): PageHead = PageHead(
 @Composable
 fun filterEmpty(name: String?): ViewEmpty = ViewEmpty(filterHead(name).title, stringResource(R.string.empty_filter))
 
-/** Anytime's or Someday's empty state (the web's SmartEmpty: `empty_all` for both). */
+/** Anytime's, Someday's or Assigned's empty state (the web's SmartEmpty, `EMPTY`: `empty_all`, Assigned its own). */
 @Composable
-fun viewEmpty(kind: Route.ViewKind): ViewEmpty = ViewEmpty(viewHead(kind).title, stringResource(R.string.empty_all))
+fun viewEmpty(kind: Route.ViewKind): ViewEmpty =
+    ViewEmpty(viewHead(kind).title, stringResource(if (kind == Route.ViewKind.Assigned) R.string.empty_assigned else R.string.empty_all))
 
 /**
  * A view from its view model: the screen's state in, taps out. [tag] is the route's testTag. A
