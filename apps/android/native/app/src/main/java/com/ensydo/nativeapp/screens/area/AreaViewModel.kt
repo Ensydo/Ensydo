@@ -7,6 +7,7 @@ import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
+import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.ListStore
 import com.ensydo.nativeapp.screens.list.ViewConfig
@@ -33,8 +34,8 @@ import java.util.concurrent.atomic.AtomicReference
  * however many tasks the area's lists hold. The window is asked for before the screen is shown;
  * [window] moves it as the page scrolls. Parsing runs off the main thread.
  *
- * How this device shows the area (View options: List or Board, sorting, column width) is its
- * look, kept per area in [store] as a list's; a new look is a new key. While the core's model
+ * How this device shows the area (View options: List or Board, sorting, column width; the
+ * Completed chip) is its look, kept per area in [store] as a list's; a new look is a new key. While the core's model
  * says it's a board, the core's area board screen is read into [board] too.
  */
 class AreaViewModel(private val screens: ScreenSource, private val id: String, private val store: ListStore? = null) : ViewModel() {
@@ -194,6 +195,14 @@ class AreaViewModel(private val screens: ScreenSource, private val id: String, p
         setLook { it.copy(columnWidth = w) }
     }
 
+    /** The Completed chip's next stop (off, inline, section), kept for the area on this device. */
+    // @feature:areas.page
+    fun cycleDone() {
+        setDoneMode((look.value ?: return).doneMode.next())
+    }
+
+    fun setDoneMode(mode: DoneMode) = setLook { it.withDoneMode(mode) }
+
     private fun setLook(change: (ListLook) -> ListLook) {
         val next = change(look.value ?: return)
         look.value = next
@@ -208,4 +217,11 @@ class AreaViewModel(private val screens: ScreenSource, private val id: String, p
         const val AROUND = 40
         const val SLACK = 10
     }
+}
+
+/** The core's key for area [id]'s page as [look] shows it (`ScreenKey::Area`). */
+internal fun areaKey(id: String, look: ListLook): String {
+    val o = JSONObject().put("screen", "area").put("id", id)
+    if (!look.isEmpty) o.put("look", look.toJson())
+    return o.toString()
 }

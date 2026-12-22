@@ -249,7 +249,7 @@ private fun personLabel(p: PersonOption, pick: FilterPick?): String {
 
 /** One stock filter chip; [menu] chips carry the chevron of the sheet they open. */
 @Composable
-private fun Chip(
+internal fun Chip(
     label: String,
     on: Boolean,
     tag: String,
@@ -280,7 +280,7 @@ private fun Chip(
 }
 
 @Composable
-private fun ChipIcon(icon: List<String>, on: Boolean) {
+internal fun ChipIcon(icon: List<String>, on: Boolean) {
     val c = LocalColors.current
     Ico(icon, if (on) c.foreground else c.mutedForeground, 14.dp)
 }

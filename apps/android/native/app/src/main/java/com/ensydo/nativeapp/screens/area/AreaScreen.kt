@@ -43,6 +43,10 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import androidx.compose.foundation.layout.Row
+import com.ensydo.nativeapp.screens.list.Chip
+import com.ensydo.nativeapp.screens.list.ChipIcon
+import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
@@ -65,7 +69,9 @@ import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import com.ensydo.nativeapp.ui.listHead
+import com.ensydo.nativeapp.ui.lucide.ArrowDownToLine
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.lucide.CircleCheck
 
 /** An area's page from its view model: the screen's state in, taps out. */
 // @feature:areas.page
@@ -89,6 +95,8 @@ fun AreaScreen(
         state, ui, rememberLazyListState(), onOpenList, onOpenTask, onCheck, vm::window,
         board = board,
         view = AreaViewTaps(vm::setLayout, vm::setView, vm::resetView, vm::useForNewLists, width, vm::setColumnWidth, vm::dragColumnWidth),
+        onCycleDone = vm::cycleDone,
+        onSetDone = vm::setDoneMode,
     )
 }
 
@@ -124,6 +132,8 @@ fun AreaContent(
     board: ScreenState<AreaBoardModel> = ScreenState.Loading,
     /** Its View options; null: none (previews). */
     view: AreaViewTaps? = null,
+    onCycleDone: () -> Unit = {},
+    onSetDone: (DoneMode) -> Unit = {},
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val head = listHead(model?.name?.ifEmpty { stringResource(R.string.untitled) } ?: "", model?.icon, model?.color)
@@ -185,7 +195,7 @@ fun AreaContent(
                 )
             }
         } else if (model != null) {
-            area(model, ui, onOpenList, onOpenTask, onCheck)
+            area(model, ui, onOpenList, onOpenTask, onCheck, onCycleDone, onSetDone)
         }
     }
     // View options: as a list's, without grouping or a Completed column (the columns are the lists).
@@ -238,14 +248,27 @@ private fun LazyListScope.area(
     onOpenList: (String) -> Unit,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
+    onCycleDone: () -> Unit,
+    onSetDone: (DoneMode) -> Unit,
 ) {
+    // The Completed chip (the web's filter bar on an area's page): completed subtasks under their
+    // tasks, and the area's own completed tasks in a Completed section.
+    // @feature:areas.page
+    if (model.chip) {
+        item(key = "chip", contentType = "chip") { AreaDoneChip(model, onCycleDone) }
+    }
     if (model.lists.isEmpty()) {
         item(key = "empty") { EmptyState(model.name, stringResource(R.string.area_lists_empty)) }
     }
-    for (part in model.lists) {
+    for (part in model.parts) {
         item(key = "gap:" + part.id, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
         item(key = "head:" + part.id, contentType = "head") {
-            SublistHeading(part, onOpenList, Modifier.testTag("area-list-" + part.id))
+            if (part.id == AreaModel.DONE) {
+                // Its heading turns the chip off, as a list's Completed heading does.
+                PartHeadingRow(PartHead.Completed, false, { onSetDone(DoneMode.Off) }, Modifier.testTag("area-completed"))
+            } else {
+                SublistHeading(part, onOpenList, Modifier.testTag("area-list-" + part.id))
+            }
         }
         items(part.rows, key = { part.id + "/" + it.task.id }, contentType = { if (it.placeholder) "placeholder" else "task" }) { row ->
             // A row not read yet: its room, until its window comes.
@@ -279,13 +302,13 @@ private val SECTION_GAP = 16.dp
 private val INDENT = 24.dp
 private val ROW_HEIGHT = 44.dp
 
-/** The items above the first part: the page's header, and the empty state when there is one. */
-private fun itemsAbove(model: AreaModel) = 1 + if (model.lists.isEmpty()) 1 else 0
+/** The items above the first part: the page's header, the Completed chip and the empty state when they're there. */
+private fun itemsAbove(model: AreaModel) = 1 + (if (model.chip) 1 else 0) + if (model.lists.isEmpty()) 1 else 0
 
 /** Calls [on] with each part and the list index of its heading, as [area] lays the items out. */
 private inline fun walk(model: AreaModel, on: (AreaPart, Int) -> Unit) {
     var i = itemsAbove(model)
-    for (part in model.lists) {
+    for (part in model.parts) {
         i++ // the gap
         on(part, i)
         i += 1 + part.rows.size
@@ -339,5 +362,21 @@ internal val sampleArea = AreaModel(
 private fun AreaPreview() {
     EnsydoTheme {
         AreaContent(ScreenState.Ready(sampleArea), remember { Chrome() }, rememberLazyListState(), {}, {}, { _, _ -> })
+    }
+}
+
+/** The area's Completed chip: cycles off, inline, section; counts what it would show. */
+@Composable
+private fun AreaDoneChip(model: AreaModel, onCycleDone: () -> Unit) {
+    val mode = model.doneMode
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).testTag("filter-bar")) {
+        Chip(
+            stringResource(R.string.view_completed),
+            mode != DoneMode.Off,
+            "filter-completed",
+            onCycleDone,
+            count = model.doneTotal,
+            icon = { ChipIcon(if (mode == DoneMode.Section) LucidePaths.ArrowDownToLine else LucidePaths.CircleCheck, mode != DoneMode.Off) },
+        )
     }
 }
