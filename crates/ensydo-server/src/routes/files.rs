@@ -108,8 +108,14 @@ async fn get_file(
     Path(path): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
     let (space, id) = params(&path)?;
-    let db = state.pool.get().await?;
-    let file = files::get_file(&**db, files_on(&state)?, space, id, caller.session.user.id).await?;
+    let file = files::get_file(
+        &state.pool,
+        files_on(&state)?,
+        space,
+        id,
+        caller.session.user.id,
+    )
+    .await?;
     let mut res = (StatusCode::OK, file.stream).into_response();
     let headers = res.headers_mut();
     headers.insert(
@@ -132,8 +138,14 @@ async fn delete_file(
     Path(path): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
     let (space, id) = params(&path)?;
-    let db = state.pool.get().await?;
-    files::delete_file(&**db, files_on(&state)?, space, id, caller.session.user.id).await?;
+    files::delete_file(
+        &state.pool,
+        files_on(&state)?,
+        space,
+        id,
+        caller.session.user.id,
+    )
+    .await?;
     Ok(no_content())
 }
 
