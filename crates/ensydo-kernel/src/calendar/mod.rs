@@ -9,7 +9,10 @@
 mod details;
 mod ics;
 mod recur;
+mod task_event;
 mod vtimezone;
+
+pub use task_event::{IcsTask, IcsTaskStart, TASK_MINUTES, ics_name, task_event};
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -999,7 +1002,7 @@ fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
 // ---- Writing ----
 
 /// `IcsEvent`: an event or a dated task as an .ics file carries it
-#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IcsEvent {
     /// UID
@@ -1024,7 +1027,7 @@ pub struct IcsEvent {
 }
 
 /// `string | number`
-#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, serde::Serialize)]
 #[serde(untagged)]
 pub enum IcsWhen {
     /// A date

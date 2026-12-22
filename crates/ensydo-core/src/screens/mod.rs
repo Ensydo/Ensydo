@@ -76,6 +76,7 @@ pub mod settings;
 mod state;
 pub mod tag_picker;
 pub mod task;
+pub mod task_calendar;
 pub mod tiles;
 #[cfg(feature = "markdown")]
 mod title_links;
