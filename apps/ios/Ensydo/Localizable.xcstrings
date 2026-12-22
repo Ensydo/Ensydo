@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ um %2$@"
+          }
+        }
+      }
+    },
     "%@ priority": {
       "localizations": {
         "de": {
@@ -17,6 +27,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@. Rückgängig"
+          }
+        }
+      }
+    },
+    "%@: due %lld days ago": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: %2$lld Tag überfällig"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: %2$lld Tage überfällig"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: due %2$lld day ago"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: due %2$lld days ago"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%@: missed %lld times in a row": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: %2$lld-mal in Folge verpasst"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: %2$lld-mal in Folge verpasst"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: missed %2$lld time in a row"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$@: missed %2$lld times in a row"
+                }
+              }
+            }
           }
         }
       }
@@ -111,6 +201,86 @@
         }
       }
     },
+    "%lld routines behind": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Routine im Rückstand"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Routinen im Rückstand"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld routine behind"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld routines behind"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld routines to do": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Routine steht an"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Routinen stehen an"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld routine to do"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld routines to do"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld tasks deleted": {
       "localizations": {
         "de": {
@@ -201,6 +371,16 @@
         }
       }
     },
+    "+%lld more": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld weitere"
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "de": {
@@ -251,12 +431,32 @@
         }
       }
     },
+    "All day %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ganztägig"
+          }
+        }
+      }
+    },
     "All done for today": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Alles erledigt für heute"
+          }
+        }
+      }
+    },
+    "At %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um %@"
           }
         }
       }
@@ -531,12 +731,32 @@
         }
       }
     },
+    "Inbox": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingang"
+          }
+        }
+      }
+    },
     "Item": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Punkt"
+          }
+        }
+      }
+    },
+    "Last day to keep your streak": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Tag, um deine Serie zu halten"
           }
         }
       }
@@ -761,6 +981,16 @@
         }
       }
     },
+    "Overdue tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überfällige Aufgaben"
+          }
+        }
+      }
+    },
     "Overdue, %@": {
       "localizations": {
         "de": {
@@ -821,6 +1051,16 @@
         }
       }
     },
+    "Reminder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerung"
+          }
+        }
+      }
+    },
     "Remove deadline": {
       "localizations": {
         "de": {
@@ -851,6 +1091,26 @@
         }
       }
     },
+    "Routine": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine"
+          }
+        }
+      }
+    },
+    "Routine reminder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine-Erinnerung"
+          }
+        }
+      }
+    },
     "Server": {
       "localizations": {
         "de": {
@@ -867,6 +1127,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mit dir geteilt"
+          }
+        }
+      }
+    },
+    "Snooze 15 min": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 Min. schlummern"
+          }
+        }
+      }
+    },
+    "Snoozed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschlummert"
           }
         }
       }
@@ -1111,6 +1391,16 @@
         }
       }
     },
+    "Tomorrow morning": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Morgen früh"
+          }
+        }
+      }
+    },
     "Too many attempts. Wait 15 minutes, then try again.": {
       "localizations": {
         "de": {
@@ -1157,6 +1447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ohne Titel"
+          }
+        }
+      }
+    },
+    "Untitled task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe ohne Titel"
           }
         }
       }
@@ -1227,6 +1527,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Aufgaben, verschlüsselt und deine.\nAuch ohne Konto."
+          }
+        }
+      }
+    },
+    "notice.done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erledigt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "heute"
+          }
+        }
+      }
+    },
+    "tomorrow": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "morgen"
+          }
+        }
+      }
+    },
+    "yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gestern"
           }
         }
       }

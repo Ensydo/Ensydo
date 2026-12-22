@@ -103,7 +103,7 @@ enum Words {
 
   /// A day as the core takes it, `2026-12-22`.
   static func iso(_ day: Date) -> String {
-    let c = Calendar.current.dateComponents([.year, .month, .day], from: day)
+    let c = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: day)
     return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
   }
 
@@ -133,6 +133,86 @@ enum Words {
     case "done": String(localized: "\(done.count) tasks done")
     case "trashed": String(localized: "\(done.count) tasks deleted")
     default: nil
+    }
+  }
+
+  // MARK: Notifications
+
+  static func notice(_ notice: Notice) -> NoticeWords {
+    switch notice.subject {
+    case .one(let a):
+      let line =
+        switch a.source {
+        case .deadline: String(localized: "Deadline")
+        case .snooze: String(localized: "Snoozed")
+        case .streak: String(localized: "Last day to keep your streak")
+        case .start, .habit: String(localized: "Reminder")
+        }
+      return NoticeWords(
+        title: titled(a.subject?.title),
+        body: [line, a.subject.map(place)].compactMap { $0 }.joined(separator: " · "))
+    case .routines(let all):
+      return NoticeWords(
+        title: String(localized: "\(all.count) routines to do"),
+        body: all.map { titled($0.subject?.title) }.joined(separator: "\n"))
+    case .nudge(let n): return nudge(n)
+    case .event(let e):
+      return NoticeWords(
+        title: titled(e.title),
+        body: [event(e), e.location, e.calendar].compactMap { $0 }.filter { !$0.isEmpty }
+          .joined(separator: " · "))
+    }
+  }
+
+  private static func titled(_ title: String?) -> String {
+    if let title, !title.isEmpty { title } else { String(localized: "Untitled task") }
+  }
+
+  private static func place(_ of: Alarms.Subject) -> String {
+    if of.habit { return String(localized: "Routine") }
+    if let name = of.listName, !name.isEmpty, !of.inbox { return name }
+    return String(localized: "Inbox")
+  }
+
+  /// "3 overdue, 1 routine behind", the tasks' titles on one line and a line per routine.
+  private static func nudge(_ n: Alarms.Nudge) -> NoticeWords {
+    var title: [String] = []
+    var lines: [String] = []
+    if n.tasks > 0 {
+      title.append(String(localized: "\(n.tasks) overdue"))
+      var names = n.titles.map(titled)
+      let more = n.tasks - names.count
+      if more > 0 { names.append(String(localized: "+\(more) more")) }
+      lines.append(names.joined(separator: " · "))
+    }
+    if !n.routines.isEmpty {
+      title.append(String(localized: "\(n.routines.count) routines behind"))
+      lines += n.routines.map { r in
+        let name = titled(r.name)
+        return r.why == "due"
+          ? String(localized: "\(name): due \(r.days) days ago")
+          : String(localized: "\(name): missed \(r.days) times in a row")
+      }
+    }
+    return NoticeWords(title: title.joined(separator: ", "), body: lines.joined(separator: "\n"))
+  }
+
+  /// "All day today", "At 14:00", "tomorrow at 00:30".
+  private static func event(_ e: Alarms.Event) -> String {
+    guard !e.allDay, let start = e.start.time.map(time) else {
+      return String(localized: "All day \(within(e.start))")
+    }
+    return e.start.days == 0
+      ? String(localized: "At \(start)") : String(localized: "\(day(e.start)) at \(start)")
+  }
+
+  /// A day inside a sentence.
+  private static func within(_ fact: DateFact) -> String {
+    switch fact.word {
+    case .today: String(localized: "today")
+    case .tomorrow: String(localized: "tomorrow")
+    case .yesterday: String(localized: "yesterday")
+    default: day(fact)
     }
   }
 }

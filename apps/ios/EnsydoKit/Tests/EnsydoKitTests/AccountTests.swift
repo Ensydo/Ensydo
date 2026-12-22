@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
 import Testing
 
 @testable import EnsydoKit
@@ -102,5 +105,63 @@ struct AccountTests {
     #expect(
       await s.signIn(server: nowhere, email: email, password: password) == .failed("unreachable"))
     #expect(s.phase == .welcome)
+  }
+
+  /// The password, then the code of the authenticator app: a mistyped one can be typed again.
+  @Test func twoStepAsksForTheCode() async throws {
+    let server = try #require(server)
+    let device = Device()
+    let one = await device.session()
+    #expect(await one.signUp(server: server, email: email, password: password) == .signedIn)
+    let profile = try JSON(text: String(decoding: #require(device.keys.read("profile")), as: UTF8.self))
+    let token = try #require(profile["token"]?.string)
+    func post(_ path: String, _ body: JSON) async throws -> JSON {
+      var request = URLRequest(url: server.appendingPathComponent(path))
+      request.httpMethod = "POST"
+      request.httpBody = Data(body.text.utf8)
+      request.setValue("application/json", forHTTPHeaderField: "content-type")
+      request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+      return try JSON(text: String(decoding: await URLSession.shared.data(for: request).0, as: UTF8.self))
+    }
+    let secret = try #require(try await post("api/two-step/setup", [:])["secret"]?.string)
+    let now = Int64(Date.now.timeIntervalSince1970) / 30
+    let on = try await post("api/two-step/confirm", ["code": .string(try Self.totp(secret, now))])
+    #expect(on["error"] == nil)
+
+    let two = await Device().session()
+    #expect(await two.signIn(server: server, email: email, password: password) == .twoStep)
+    #expect(two.phase == .welcome)
+    #expect(await two.signIn(code: "000 000") == .failed("wrong_code"))
+    // The code after the one used above: each counts once, and the next is taken early.
+    #expect(await two.signIn(code: try Self.totp(secret, now + 1)) == .signedIn)
+    #expect(two.phase == .open)
+  }
+
+  /// What the authenticator app shows (RFC 6238), its HMAC by openssl: Linux's Swift has none.
+  private static func totp(_ base32: String, _ step: Int64) throws -> String {
+    let letters = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567")
+    var bits = "", key = ""
+    for c in base32 {
+      let n = String(try #require(letters.firstIndex(of: c)), radix: 2)
+      bits += String(repeating: "0", count: 5 - n.count) + n
+    }
+    while bits.count >= 8 {
+      key += String(format: "%02x", Int(bits.prefix(8), radix: 2)!)
+      bits.removeFirst(8)
+    }
+    let openssl = Process()
+    openssl.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    openssl.arguments = ["openssl", "dgst", "-sha1", "-mac", "HMAC", "-macopt", "hexkey:\(key)", "-binary"]
+    let (typed, said) = (Pipe(), Pipe())
+    openssl.standardInput = typed
+    openssl.standardOutput = said
+    try openssl.run()
+    typed.fileHandleForWriting.write(withUnsafeBytes(of: step.bigEndian) { Data($0) })
+    try typed.fileHandleForWriting.close()
+    let mac = [UInt8](said.fileHandleForReading.readDataToEndOfFile())
+    try #require(mac.count == 20)
+    let at = Int(mac[19] & 15)
+    let word = mac[at..<at + 4].reduce(UInt32(0)) { $0 << 8 | UInt32($1) } & 0x7fff_ffff
+    return String(format: "%06d", Int(word % 1_000_000))
   }
 }
