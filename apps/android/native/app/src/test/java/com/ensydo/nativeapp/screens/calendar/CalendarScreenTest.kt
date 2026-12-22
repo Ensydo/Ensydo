@@ -101,8 +101,9 @@ class CalendarScreenTest : NotesComposeTest() {
         // Opened again: Week from the first frame (known without reading storage), no month first.
         core.keys.clear()
         show(store)
-        rule.waitForIdle()
-        assertTrue(shown("calendar-days"))
+        assertEquals(CalendarRange.Week, vm!!.range.value)
+        // Its days come from the core's thread: wait for them, not for idle.
+        await { shown("calendar-days") }
         assertEquals(7, core.lastCount())
         assertTrue(core.keys.none { JSONObject(it).getString("screen") == "calendar" })
     }
