@@ -45,13 +45,19 @@ const BLOCKED_V4: [(Ipv4Addr, u8); 10] = [
 
 /// IPv6 networks: unique local, link-local, multicast, and the forms that carry an IPv4
 /// address (IPv4-compatible `::/96`, NAT64, 6to4).
-const BLOCKED_V6: [(Ipv6Addr, u8); 6] = [
+const BLOCKED_V6: [(Ipv6Addr, u8); 10] = [
     (Ipv6Addr::UNSPECIFIED, 96),
     (Ipv6Addr::new(0xfc00, 0, 0, 0, 0, 0, 0, 0), 7),
     (Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 0), 10),
     (Ipv6Addr::new(0xff00, 0, 0, 0, 0, 0, 0, 0), 8),
     (Ipv6Addr::new(0x64, 0xff9b, 0, 0, 0, 0, 0, 0), 96),
     (Ipv6Addr::new(0x2002, 0, 0, 0, 0, 0, 0, 0), 16),
+    // The rarer ways to an IPv4 address or a private network: IPv4-translated, a network's own
+    // NAT64, Teredo, and the old site-local range.
+    (Ipv6Addr::new(0, 0, 0, 0, 0xffff, 0, 0, 0), 96),
+    (Ipv6Addr::new(0x64, 0xff9b, 1, 0, 0, 0, 0, 0), 48),
+    (Ipv6Addr::new(0x2001, 0, 0, 0, 0, 0, 0, 0), 32),
+    (Ipv6Addr::new(0xfec0, 0, 0, 0, 0, 0, 0, 0), 10),
 ];
 
 fn in_net(addr: u128, net: u128, bits: u8, width: u8) -> bool {

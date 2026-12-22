@@ -1286,3 +1286,133 @@ with_db!(
         assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
     }
 );
+
+with_db!(removing_someone_removes_their_agent, async |url: String| {
+    let w = world(&url);
+    let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+    let list = w.list(&ann).await;
+    {
+        let db = w.pool.get().await.unwrap();
+        let agent: Uuid = db
+            .query_one(
+                "insert into users (owner_id) values ($1) returning id",
+                &[&bob.id],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        for member in [bob.id, agent] {
+            db.execute(
+                "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+                &[&list, &member],
+            )
+            .await
+            .unwrap();
+        }
+    }
+    let path = format!("/api/spaces/{list}/members/{}", bob.id);
+    let a = w.call(&ann, "DELETE", &path, None).await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(w.member_ids(&ann, list).await, [json!(ann.sid)]);
+});
+
+with_db!(
+    a_withdrawn_group_invitation_can_t_be_accepted_meanwhile,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let group = new_id();
+        let list = w.list(&ann).await;
+        for (path, body) in [
+            (
+                "/api/groups".to_owned(),
+                json!({ "id": group.to_string(), "sealed": NAME }),
+            ),
+            (
+                format!("/api/spaces/{list}/groups"),
+                json!({ "group": group.to_string() }),
+            ),
+            (
+                format!("/api/groups/{group}/invites"),
+                json!({ "to": bob.sid, "sealed": SEALED,
+                        "shares": [{ "spaceId": list.to_string(), "sealed": SEALED }] }),
+            ),
+        ] {
+            let a = w.call(&ann, "POST", &path, Some(body)).await;
+            assert_eq!(a.status, StatusCode::NO_CONTENT, "{path}: {}", a.body);
+        }
+        let id = w.groups(&bob).await["invites"][0]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let mut db = w.pool.get().await.unwrap();
+        // What the withdrawal does, holding the group's lock while bob accepts.
+        let withdrawal = async {
+            let tx = db.transaction().await.unwrap();
+            tx.execute(
+                "select 1 from groups where id = $1 for no key update",
+                &[&group],
+            )
+            .await
+            .unwrap();
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            tx.execute(
+                "delete from space_shares where group_invite_id in
+                   (select id from group_invites where group_id = $1)",
+                &[&group],
+            )
+            .await
+            .unwrap();
+            tx.execute("delete from group_invites where group_id = $1", &[&group])
+                .await
+                .unwrap();
+            tx.commit().await.unwrap();
+        };
+        let path = format!("/api/groups/invites/{id}/accept");
+        let accept = async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            w.call(&bob, "POST", &path, None).await
+        };
+        let ((), a) = tokio::join!(withdrawal, accept);
+        assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
+        assert_eq!(w.groups(&bob).await["groups"], json!([]));
+    }
+);
+
+with_db!(a_viewer_s_agent_only_reads_too, async |url: String| {
+    let w = world(&url);
+    let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+    let list = w.list(&ann).await;
+    let db = w.pool.get().await.unwrap();
+    let agent: Uuid = db
+        .query_one(
+            "insert into users (owner_id) values ($1) returning id",
+            &[&bob.id],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    for member in [bob.id, agent] {
+        db.execute(
+            "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+            &[&list, &member],
+        )
+        .await
+        .unwrap();
+    }
+    let path = format!("/api/spaces/{list}/members/{}", bob.id);
+    let a = w
+        .call(&ann, "PUT", &path, Some(json!({ "role": "viewer" })))
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    let role: String = db
+        .query_one(
+            "select role from space_members where space_id = $1 and user_id = $2",
+            &[&list, &agent],
+        )
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(role, "viewer");
+});

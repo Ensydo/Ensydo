@@ -19,7 +19,7 @@ use tokio_postgres::GenericClient;
 use tokio_postgres::Row;
 use uuid::Uuid;
 
-use super::lists::{join_space, mark_rekey, membership, open_email, refused};
+use super::lists::{drop_agents, join_space, mark_rekey, membership, open_email, refused};
 use super::pending::{group_requests, pending_group_done, pending_of_group};
 use super::{Limits, MAX_SHARE_SEALED};
 use crate::config::discovery_on;
@@ -137,6 +137,7 @@ async fn drop_from_space(
         &[&space, &user],
     )
     .await?;
+    drop_agents(tx, space, user).await?;
     mark_rekey(tx, space).await?;
     Ok(true)
 }
@@ -529,15 +530,35 @@ async fn accept_group_invite(
     let from: Uuid = gi.try_get("from_user")?;
     let sealed: String = gi.try_get("sealed")?;
     lock_group(&*tx, group).await?;
+    // Withdrawn while this waited for the lock?
+    if tx
+        .query_opt(
+            "select 1 from group_invites where id = $1 for update",
+            &[&invite],
+        )
+        .await?
+        .is_none()
+    {
+        return Err(not_found());
+    }
     let shares = tx
         .query(
             "select sh.id, sh.space_id from space_shares sh join spaces s on s.id = sh.space_id
-             where sh.group_invite_id = $1 and s.deleted_at is null",
+             where sh.group_invite_id = $1 and s.deleted_at is null order by s.id",
             &[&invite],
         )
         .await?;
-    for space in ids(&shares, "space_id")? {
-        join_space(&*tx, space, user, Some(group), "editor").await?;
+    for share in &shares {
+        let (id, space): (Uuid, Uuid) = (share.try_get("id")?, share.try_get("space_id")?);
+        tx.execute("select 1 from spaces where id = $1 for update", &[&space])
+            .await?;
+        // Under the list's lock: only if the list is still shared with them.
+        let open = tx
+            .execute("delete from space_shares where id = $1", &[&id])
+            .await?;
+        if open > 0 {
+            join_space(&*tx, space, user, Some(group), "editor").await?;
+        }
     }
     tx.execute(
         "delete from space_shares where group_invite_id = $1",

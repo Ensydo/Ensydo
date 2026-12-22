@@ -1089,6 +1089,18 @@ fn add_once(list: &mut Vec<String>, item: &str) {
     }
 }
 
+/// Locks these spaces for this transaction, sorted so two can't deadlock. A statement of its own:
+/// roles read by the next one are those after whoever held the lock before (a removal), where a
+/// join that waits for the lock itself would still see the roles from before.
+async fn lock_spaces(tx: &impl GenericClient, ids: &[Uuid]) -> Result<(), ApiError> {
+    tx.execute(
+        "select 1 from spaces where id = any($1) order by id for update",
+        &[&ids],
+    )
+    .await?;
+    Ok(())
+}
+
 /// `push`: applies a push in one transaction (see sync.ts for the rules: space deletions,
 /// purges, writes at their base_seq, new lists, the record quota, shadowed copies).
 ///
@@ -1146,11 +1158,12 @@ async fn push_in(
     // Serialise writes per space, so seq order equals commit order within a space. Sorted, so
     // two pushes touching the same spaces can't deadlock.
     let ids = uuids(space_ids.iter().copied())?;
+    lock_spaces(&**tx, &ids).await?;
     let rows = tx
         .query(
             "select s.id, s.kind, s.deleted_at is not null as deleted, m.role, s.seq from spaces s
              left join space_members m on m.space_id = s.id and m.user_id = $1
-             where s.id = any($2) order by s.id for update of s",
+             where s.id = any($2)",
             &[&user, &ids],
         )
         .await?;
@@ -1612,12 +1625,12 @@ async fn forget_in(
             .iter()
             .map(|id| Uuid::parse_str(id).map_err(bad))
             .collect::<Result<_, _>>()?;
+        lock_spaces(&**tx, &ids).await?;
         let rows = tx
             .query(
                 "select s.id, s.kind, m.role, s.seq from spaces s
                  join space_members m on m.space_id = s.id and m.user_id = $1
-                 where s.id = any($2) and s.deleted_at is null
-                 order by s.id for update of s",
+                 where s.id = any($2) and s.deleted_at is null",
                 &[&user, &ids],
             )
             .await?;
