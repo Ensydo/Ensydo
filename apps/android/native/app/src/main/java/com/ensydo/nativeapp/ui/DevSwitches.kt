@@ -80,14 +80,6 @@ object DevSwitches {
         "VGdZPQAR",
     )
 
-    /** Layers and pages follow the back gesture (ui/BackPeek.kt); the web has none. */
-    val PredictiveBack = DevSwitch(
-        "predictive-back",
-        "Predictive back",
-        "While you swipe back, the open card, search and pages shrink under your finger and show what's below.",
-        "8Etc6fBo",
-    )
-
     /**
      * Sync in the background (reminders.push-choice, step 1): a periodic job syncs while the app
      * is closed, tells the server the reminders' schedule and sets the alarms again
@@ -100,7 +92,7 @@ object DevSwitches {
         "a1jkqT0O",
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, PredictiveBack, LocalMode, BackgroundSync)
+    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, LocalMode, BackgroundSync)
 }
 
 /**
