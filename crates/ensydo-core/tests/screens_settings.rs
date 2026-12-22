@@ -6,7 +6,9 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::screens::settings::{SectionWords, build, search};
+use ensydo_core::screens::settings::{
+    DETAIL_ACTIONS, SectionWords, build, detail_shown, search, toggle_detail_action,
+};
 use ensydo_kernel::view::{Record, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -59,6 +61,9 @@ fn the_settings_screen_is_the_webs() {
         got.as_object_mut().unwrap().remove("search");
         // The user's own profile is the screens' (from their profile space): screens_invitations.rs.
         got.as_object_mut().unwrap().remove("profile");
+        // The detail actions' row: checked below.
+        got.as_object_mut().unwrap().remove("detailOptions");
+        got.as_object_mut().unwrap().remove("detailShown");
         let want = case.as_object().unwrap();
         got.as_object_mut()
             .unwrap()
@@ -303,4 +308,36 @@ fn search_is_a_screen_of_its_own() {
             "hits": [{ "section": "appearance", "title": "Thème", "setting": true }],
         })
     );
+}
+
+// @feature:tasks.detail-actions
+#[test]
+fn the_detail_actions_shown_are_the_chosen_ones_in_the_rows_order() {
+    let view = project(
+        Vec::new(),
+        &ViewOptions {
+            inbox_name: "Inbox",
+            me: Some("u1"),
+            watched: &IndexMap::new(),
+        },
+    );
+    let s = build(&view, None);
+    assert_eq!(s.detail_options, DETAIL_ACTIONS);
+    assert_eq!(s.detail_shown, ["due", "checklist"]);
+    let fields = json!({ "detailActions": ["pin", "later-app", "due", "tags"] });
+    let s = build(&view, fields.as_object());
+    assert_eq!(s.detail_shown, ["due", "tags", "pin"]);
+
+    let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    assert_eq!(detail_shown(&v(&["x", "link"])), ["link"]);
+    // On: in the row's order, a newer app's name kept after the known ones.
+    assert_eq!(
+        toggle_detail_action(&v(&["checklist", "later-app", "due"]), "priority", true),
+        ["due", "priority", "checklist", "later-app"]
+    );
+    assert_eq!(
+        toggle_detail_action(&v(&["due", "checklist"]), "due", false),
+        ["checklist"]
+    );
+    assert_eq!(toggle_detail_action(&v(&["due"]), "due", true), ["due"]);
 }
