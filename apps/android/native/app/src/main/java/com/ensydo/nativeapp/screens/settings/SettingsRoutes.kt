@@ -41,8 +41,8 @@ fun RouteScope.settingsRoutes() {
         val look by AppearanceStore.of(context).state.collectAsState()
         val settings by synced.state.collectAsState()
         val language = LanguageStore.of(context)
-        LaunchedEffect(language) { language?.load() }
-        val spoken = language?.state?.collectAsState()?.value
+        LaunchedEffect(language) { language.load() }
+        val spoken = language.state.collectAsState().value
         // A local profile's Settings name and show no account (LocalNoAccount).
         CompositionLocalProvider(LocalNoAccount provides state.localProfile) {
             SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken), LocalDev.current.shown) { id ->

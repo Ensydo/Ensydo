@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.view.KeyEvent
@@ -22,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -50,7 +53,10 @@ import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalDev
+import com.ensydo.nativeapp.ui.AppMotionScale
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
+import com.ensydo.nativeapp.ui.TextScaleContext
+import com.ensydo.nativeapp.ui.LegacyLanguage
 import com.ensydo.nativeapp.ui.isDark
 import com.ensydo.nativeapp.ui.KeyMap
 import com.ensydo.nativeapp.ui.KeyRouter
@@ -67,6 +73,10 @@ class MainActivity : ComponentActivity() {
     // @feature:attachments.camera-scan
     /** The attach button's other apps, registered as the activity is made, so their results come back to a new one too. */
     private val launchers = AttachLaunchers(this) { ViewModelProvider(this)[AppViewModel::class.java].attachments }
+    // Before Android 13, Settings › Language's choice is the app's own: the activity is made in it.
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LegacyLanguage.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         StartMarks.mark("activity")
@@ -93,8 +103,19 @@ class MainActivity : ComponentActivity() {
         // A crash ends the process: noted, and told of once at the next start (the crash card).
         Crashes.install(this)
         if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { Crashes.check(applicationContext) }
+        // Compose's own animations (the stock sheets, menus, switches) follow Settings › Animations
+        // as well as the system's scale.
+        val motionScale = AppMotionScale()
+        AppMotionScale.install(window.decorView, lifecycle, lifecycleScope, motionScale)
+        lifecycleScope.launch { appearance.state.collect { motionScale.follow(it?.animations) } }
         // Settings › Language starts the activity again in the new language: the screens follow.
+        LegacyLanguage.shown(this)
         ViewModelProvider(this)[AppViewModel::class.java].languageShown()
+        // Settings › Text size on top of the system's font scale, for every window the app opens:
+        // setContent draws into this view.
+        val textScale = TextScaleContext(this)
+        val root = ComposeView(textScale)
+        setContentView(root)
         keepClearOfSides(findViewById(android.R.id.content))
         setContent {
             val vm = viewModel<AppViewModel>()
@@ -107,7 +128,6 @@ class MainActivity : ComponentActivity() {
             }
             val loaded = appearance.state.collectAsState().value
             val dev = developer.state.collectAsState().value
-            if (loaded != null && dev != null) SideEffect { lookApplied = true }
             // Sync in the background (a1jkqT0O, step 1): the job is set while the switch is on, taken away when it's off.
             val backgroundSync = dev?.isOn(DevSwitches.BackgroundSync)
             LaunchedEffect(backgroundSync) {
@@ -120,6 +140,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val look = loaded ?: Appearance()
+            // A new text size reaches the content's context; the frame waits for the density it makes.
+            val density = LocalDensity.current
+            SideEffect {
+                if (textScale.set(look.textSize.scale)) {
+                    root.dispatchConfigurationChanged(textScale.resources.configuration)
+                } else if (loaded != null && dev != null && density.fontScale > 0f) {
+                    lookApplied = true
+                }
+            }
             // The system bars' icons follow the picked theme, not only the system's night mode.
             val dark = isDark(look.theme)
             LaunchedEffect(dark) {
@@ -139,7 +168,7 @@ class MainActivity : ComponentActivity() {
                 LocalAttachLaunchers provides launchers,
                 LocalKeyRouter provides keys,
             ) {
-                EnsydoTheme(look) {
+                EnsydoTheme(look, scaleText = false) {
                     // What shows beside the app on a phone on its side (keepClearOfSides).
                     val page = LocalColors.current.background.toArgb()
                     LaunchedEffect(page) { window.setBackgroundDrawable(page.toDrawable()) }

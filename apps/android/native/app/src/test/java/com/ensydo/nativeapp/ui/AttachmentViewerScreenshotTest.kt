@@ -33,7 +33,7 @@ class AttachmentViewerScreenshotTest {
     }
 
     @Composable
-    private fun theme(content: @Composable () -> Unit) = EnsydoTheme(Appearance(animations = AnimationsChoice.Off), content)
+    private fun theme(content: @Composable () -> Unit) = EnsydoTheme(Appearance(animations = AnimationsChoice.Off), content = content)
 
     @Test
     @Config(qualifiers = "w412dp-h892dp-xxhdpi")

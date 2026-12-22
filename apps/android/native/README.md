@@ -163,8 +163,14 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
 - **Settings › Language** (`ui/Language.kt`; FBi7xRUQ): System, English or Deutsch, Android's
   per-app language (`LocaleManager`, `res/xml/locales_config.xml`), which the system keeps and
   applies at once by starting the activity again; `AppViewModel.languageShown` then starts the
-  core's screens again in it. Android 12 and older have no per-app language: no row there, the
-  app follows the system's.
+  core's screens again in it. Android 12 and older have no per-app language: the app keeps the
+  choice itself (`LegacyLanguage`: its preferences, the activity's context made in it from
+  `attachBaseContext`, the activity started again on a change), as AppCompat does.
+- **Settings › Text size and Animations** (`ui/TextScale.kt`, `ui/MotionScale.kt`; FBi7xRUQ): the
+  text size multiplies the system's font scale in the content's context (`TextScaleContext`), so
+  the stock sheets, menus and dialogs, which are windows of their own, follow it too. Animations
+  Off stops ours (`LocalMotion`) and Compose's own: the window's recomposer takes
+  `AppMotionScale`, the system's animator duration scale, or 0 while Off.
 - **Search** (`screens/search/`, `ui/Search.kt`): the core's search, one screen per text typed
   (the results stay until the next text's are in). The bar's card shows the recently changed tasks
   and the tags; the lifted field the tags, lists and tasks found, each task with its marked words
