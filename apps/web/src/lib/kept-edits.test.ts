@@ -1,0 +1,195 @@
+import {
+  createItem,
+  createList,
+  generateKey,
+  localCrypto,
+  MemoryStorage,
+  SyncEngine,
+  updateItem,
+} from '@ensydo/kernel';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KeptEdits } from './kept-edits';
+import { setSealedItem, useLocalSealer } from './sealed-local';
+
+// Its values are its own keys, as a browser's (Object.keys).
+const storage = Object.create({
+  getItem(this: Record<string, string>, k: string) {
+    return this[k] ?? null;
+  },
+  setItem(this: Record<string, string>, k: string, v: string) {
+    this[k] = v;
+  },
+  removeItem(this: Record<string, string>, k: string) {
+    delete this[k];
+  },
+}) as Record<string, string>;
+vi.stubGlobal('localStorage', storage);
+const DB = 'ensydo-u1';
+const never = new Promise<void>(() => {});
+let engine: SyncEngine;
+let id: string;
+
+const task = (title = 'Groceries', body = 'Milk') => ({ id, title, body });
+const stored = async () => {
+  const p = (await engine.storage.get(id))?.payload;
+  return p?.type === 'item' ? { title: p.fields.title, body: p.fields.body } : null;
+};
+
+beforeEach(async () => {
+  const c = await localCrypto();
+  useLocalSealer({ c, k: c.key(c.newKey()) });
+  engine = await SyncEngine.create({
+    storage: new MemoryStorage(),
+    transport: {
+      pull: () => Promise.reject(new TypeError('offline')),
+      push: () => Promise.reject(new TypeError('offline')),
+    },
+    userId: '00000000-0000-4000-8000-000000000001',
+    masterKey: await generateKey(),
+  });
+  const list = await createList(engine, { name: 'Home', order: 'a' });
+  id = await createItem(engine, list, { title: 'Groceries', body: 'Milk', order: 'a' });
+});
+afterEach(() => {
+  for (const k of Object.keys(storage)) delete storage[k];
+});
+
+describe('text edits the page went away with', () => {
+  it('are written at the next start, sealed until then', async () => {
+    const page = new KeptEdits();
+    page.note(DB, task(), { title: 'Groceries and more' }, never);
+    page.note(DB, task('Groceries and more'), { title: 'Groceries and more yet' }, never);
+    page.note(DB, task(), { body: 'Milk\nBread' }, never);
+    expect(Object.keys(storage)).toEqual([]);
+    page.keep();
+    expect(Object.keys(storage)).toHaveLength(1);
+    expect(Object.values(storage).join()).not.toContain('more');
+
+    await new KeptEdits().restore(DB, engine);
+    expect(await stored()).toEqual({ title: 'Groceries and more yet', body: 'Milk\nBread' });
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
+  it('are gone once their write is done; a failed one stays', async () => {
+    const page = new KeptEdits();
+    let done!: () => void;
+    let fail!: (e: Error) => void;
+    page.note(DB, task(), { title: 'A' }, new Promise<void>((r) => (done = r)));
+    page.keep();
+    expect(Object.keys(storage)).toHaveLength(1);
+    done();
+    await vi.waitFor(() => expect(Object.keys(storage)).toEqual([]));
+    page.note(DB, task(), { title: 'B' }, new Promise<void>((_, r) => (fail = r)));
+    page.keep();
+    fail(new Error('the page goes'));
+    await new Promise((r) => setTimeout(r));
+    expect(Object.keys(storage)).toHaveLength(1);
+  });
+
+  it("don't write over a title changed since; a description is merged", async () => {
+    const page = new KeptEdits();
+    page.note(DB, task(), { title: 'Mine', body: 'Milk\nBread' }, never);
+    page.keep();
+    await updateItem(engine, id, { title: 'Newer', body: 'Eggs\nMilk' });
+    await new KeptEdits().restore(DB, engine);
+    expect(await stored()).toEqual({ title: 'Newer', body: 'Eggs\nMilk\nBread' });
+  });
+
+  it('that were stored after all are not merged in twice', async () => {
+    const page = new KeptEdits();
+    page.note(DB, task(), { body: 'Milk and' }, never);
+    page.note(DB, task('Groceries', 'Milk and'), { body: 'Milk and bread' }, never);
+    page.keep();
+    const [key, value] = Object.entries(storage)[0]!;
+    // Both stored, then only the first
+    for (const body of ['Milk and bread', 'Milk and']) {
+      storage[key] = value;
+      await updateItem(engine, id, { body });
+      await new KeptEdits().restore(DB, engine);
+      expect((await stored())!.body).toBe('Milk and bread');
+    }
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
+  it('go with a later one that was stored, also when they had failed', async () => {
+    const page = new KeptEdits();
+    page.note(DB, task(), { title: 'Old' }, Promise.reject(new Error('no')));
+    page.note(DB, task(), { body: 'Bread' }, never);
+    page.note(DB, task(), { title: 'New' }, Promise.resolve());
+    await new Promise((r) => setTimeout(r));
+    page.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect(await stored()).toEqual({ title: 'Groceries', body: 'Bread' });
+  });
+
+  it('typed over a text that came in after a failed edit are kept, that text once', async () => {
+    const page = new KeptEdits();
+    const no = () => Promise.reject(new Error('no'));
+    page.note(DB, task(), { title: 'Failed', body: 'Milk\nEggs' }, no());
+    const came = { title: 'Remote', body: 'Milk\nRemote' };
+    await updateItem(engine, id, came);
+    const typed = { title: 'Remote typed', body: 'Milk\nRemote\nBread' };
+    page.note(DB, task(came.title, came.body), typed, never);
+    page.keep();
+    await new KeptEdits().restore(DB, engine);
+    expect(await stored()).toEqual(typed);
+  });
+
+  it('are merged from the text they were typed over, not from a failed edit before it', async () => {
+    const page = new KeptEdits();
+    page.note(DB, task(), { body: 'Milk\nEggs' }, Promise.reject(new Error('no')));
+    page.note(DB, task('', 'Milk\nRemote'), { body: 'Milk\nRemote\nBread' }, never);
+    page.keep();
+    await updateItem(engine, id, { body: 'Juice\nMilk\nRemote' });
+    await new KeptEdits().restore(DB, engine);
+    expect((await stored())!.body).toBe('Juice\nMilk\nRemote\nBread');
+  });
+
+  it('are merged once when the start that writes them is cut off', async () => {
+    const page = new KeptEdits();
+    page.note(DB, task(), { body: 'Milk\nEggs' }, never);
+    page.keep();
+    const [key] = Object.keys(storage);
+    await updateItem(engine, id, { body: 'Milk\nRemote' });
+    // The write goes through, the page is gone before the key is cleared.
+    const remove = vi.spyOn(Object.getPrototypeOf(storage), 'removeItem');
+    remove.mockImplementation(() => {});
+    await new KeptEdits().restore(DB, engine);
+    remove.mockRestore();
+    expect(Object.keys(storage)).toEqual([key]);
+    await new KeptEdits().restore(DB, engine);
+    expect((await stored())!.body).toBe('Milk\nRemote\nEggs');
+    expect(Object.keys(storage)).toEqual([]);
+  });
+
+  it("are written even when another page's can't be read", async () => {
+    setSealedItem(`ensydo:typed:${DB}:broken`, 'no JSON');
+    const page = new KeptEdits();
+    page.note(DB, task(), { title: 'Mine' }, never);
+    page.keep();
+    await expect(new KeptEdits().restore(DB, engine)).rejects.toThrow();
+    expect((await stored())!.title).toBe('Mine');
+  });
+
+  it("stay when they can't be opened yet", async () => {
+    const page = new KeptEdits();
+    page.note(DB, task(), { title: 'Mine' }, never);
+    page.keep();
+    useLocalSealer(null);
+    await new KeptEdits().restore(DB, engine);
+    expect(Object.keys(storage)).toHaveLength(1);
+  });
+
+  it("leave another database's alone, and go when theirs is deleted", async () => {
+    const page = new KeptEdits();
+    page.note(DB, task(), { title: 'Mine' }, never);
+    page.note(DB, task(), { priority: 3 }, never);
+    page.keep();
+    const next = new KeptEdits();
+    await next.restore('ensydo-u2', engine);
+    expect(Object.keys(storage)).toHaveLength(1);
+    next.forget(DB);
+    expect(Object.keys(storage)).toEqual([]);
+    expect((await stored())!.title).toBe('Groceries');
+  });
+});
