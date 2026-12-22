@@ -653,7 +653,7 @@ private fun LazyListScope.list(
 ) {
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
-    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, groups, ROUTINES_GROUP) {
+    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, groups, ROUTINES_GROUP, above = groups?.look?.between ?: SECTION_GAP) {
         val add = routineTaps.add
         HeadingRow(
             stringResource(R.string.list_habits),

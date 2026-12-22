@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
@@ -55,7 +57,6 @@ import com.ensydo.nativeapp.screens.settings.LocalSynced
 import kotlin.math.abs
 import kotlin.math.min
 import kotlinx.coroutines.launch
-import androidx.compose.animation.core.animateFloatAsState
 
 /** The side a row is swiped to. */
 enum class SwipeSide { Left, Right }
@@ -195,8 +196,10 @@ fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): S
     val writes = LocalRowWrites.current
     val right = swipe?.right ?: "none"
     val left = swipe?.left ?: "none"
-    val rightLabel = stringResource(swipeLabel(right))
-    val leftLabel = stringResource(swipeLabel(left))
+    // On a done task Mark as done unticks, and says so.
+    val said = { key: String -> if (key == "complete" && task.done) R.string.mark_not_done else swipeLabel(key) }
+    val rightLabel = stringResource(said(right))
+    val leftLabel = stringResource(said(left))
     return remember(task, right, left, rightLabel, leftLabel, c, toggle, writes) {
         fun action(key: String, label: String): SwipeAction? = when (key) {
             "complete" -> SwipeAction(label, c.success) {
@@ -413,16 +416,17 @@ fun SwipeRow(
         if (moved) {
             val action = if (toRight) actions.right else actions.left
             if (action != null) {
+                // Not armed yet, the colour is 60 % over the page; the label stays whole and readable on it.
+                val fill = if (armed) action.color else action.color.copy(alpha = 0.6f).compositeOver(c.background)
                 Box(
                     Modifier
                         .matchParentSize()
                         .padding(horizontal = if (item != null) GROUP_MARGIN else 8.dp)
-                        .graphicsLayer { alpha = if (armed) 1f else 0.6f }
-                        .then(if (item != null) Modifier.groundFill(item, action.color, inset = 0.dp) else Modifier.background(action.color, RoundedCornerShape(EnsydoTokens.radius.row)))
+                        .then(if (item != null) Modifier.groundFill(item, fill, inset = 0.dp) else Modifier.background(fill, RoundedCornerShape(EnsydoTokens.radius.row)))
                         .padding(horizontal = 16.dp),
                     contentAlignment = if (toRight) Alignment.CenterStart else Alignment.CenterEnd,
                 ) {
-                    Txt(action.label, Type.bodyMedium, Color.White)
+                    Txt(action.label, Type.bodyMedium, c.inkOn(fill))
                 }
             }
         }

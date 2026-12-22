@@ -80,6 +80,14 @@ class SwipeRowComposeTest : NotesComposeTest() {
         assertEquals(0, opened)
     }
 
+    // @feature:tasks.swipe-actions
+    @Test
+    fun on_a_done_task_the_action_says_it_unticks() {
+        show(task = task.copy(done = true))
+        val said = rule.onNodeWithTag("swipe").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].map { it.label }
+        assertEquals(listOf("Mark as not done"), said)
+    }
+
     // @feature:settings.swipe-actions
     @Test
     fun today_starts_it_today_and_nothing_does_nothing() {

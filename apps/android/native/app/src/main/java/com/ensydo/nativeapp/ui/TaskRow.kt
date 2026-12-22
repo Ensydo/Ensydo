@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -184,11 +185,13 @@ fun TaskRow(
             .then(if (ground != null) Modifier.padding(start = GROUP_PAD + 24.dp * depth, end = GROUP_PAD, top = GROUP_AIR, bottom = GROUP_AIR).then(bounds) else Modifier)
             .padding(start = 8.dp, end = 8.dp, top = rowDensity.top, bottom = rowDensity.bottom),
     ) {
+        // As tall as the title's first line with its 4 dp above and below, so the boxes stand level with it at any font size.
+        val firstLine = with(LocalDensity.current) { Type.rowTitle.lineHeight.toDp() } + 8.dp
         Row(verticalAlignment = Alignment.Top) {
             Box(
                 Modifier
                     .width(30.dp)
-                    .height(30.dp)
+                    .height(firstLine)
                     .tap {
                         if (task.done) {
                             onCheck(task, false)
@@ -220,7 +223,7 @@ fun TaskRow(
                 Box(
                     Modifier
                         .width(30.dp)
-                        .height(30.dp)
+                        .height(firstLine)
                         .toggleable(picked, interactionSource = null, indication = null, role = Role.Checkbox) { pick(task.id) }
                         .semantics { contentDescription = pickLabel }
                         .testTag("pick-${task.id}"),

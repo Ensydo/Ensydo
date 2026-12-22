@@ -270,8 +270,8 @@ fun Page(
                             Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) text = AnnotatedString(head.title) },
                         )
                         if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
-                        if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "view-options", if (pill) null else viewMenu, onView)
-                        HeaderButton(LucidePaths.EllipsisVertical, "More", "more") { ui.headerMenu = HeaderMenu.More }
+                        if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, onView)
+                        HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
                     }
                     if (head.subtitle != null) {
                         Txt(
@@ -294,7 +294,7 @@ fun Page(
 
         overlay()
 
-        if (flat != null) {
+        run {
             // Under the status bar's bottom, the header's gone (read as on or off only).
             val statusPx = with(density) { status.roundToPx() }
             val gone by remember(listState, statusPx) {
@@ -348,8 +348,8 @@ fun Page(
                         Spacer(Modifier.weight(1f))
                     }
                     if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "pill-page-search", onClick = onSearch)
-                    if (onView != null) HeaderButton(LucidePaths.Settings2, "View", "pill-view-options", if (pill) viewMenu else null, onView)
-                    HeaderButton(LucidePaths.EllipsisVertical, "More", "pill-more") { ui.headerMenu = HeaderMenu.More }
+                    if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "pill-view-options", if (pill) viewMenu else null, onView)
+                    HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "pill-more") { ui.headerMenu = HeaderMenu.More }
                 }
             }
         }
@@ -511,7 +511,7 @@ private fun SignedOut(onSignIn: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Txt("Sign in to see your tasks", Type.rowSemibold, c.foreground)
+        Txt(stringResource(R.string.signed_out_tasks), Type.rowSemibold, c.foreground)
         PressBox(
             onClick = onSignIn,
             modifier = Modifier.padding(top = 8.dp).widthIn(min = 200.dp).height(48.dp).testTag("signin-open"),
@@ -519,7 +519,7 @@ private fun SignedOut(onSignIn: () -> Unit) {
             fill = c.primary,
             pressed = Ok.mix(Color.Black, c.primary, 0.1f),
         ) {
-            Txt("Sign in", Type.rowSemibold, c.onPrimary)
+            Txt(stringResource(R.string.action_login), Type.rowSemibold, c.onPrimary)
         }
     }
 }
