@@ -126,6 +126,20 @@ export const TARGETS: Target[] = [
   // iOS home screens (web app and site)
   { kind: 'png', out: web + 'icons/apple-touch-icon.png', from: 'tile', size: 180 },
   { kind: 'png', out: site + 'apple-touch-icon.png', from: 'tile', size: 180 },
+  // The iOS app's icon: the tile, which iOS cuts to its shape (no transparency allowed)
+  {
+    kind: 'png',
+    out: 'apps/ios/Ensydo/Assets.xcassets/AppIcon.appiconset/icon.png',
+    from: 'tile',
+    size: 1024,
+  },
+  // Its welcome screen: 108 pt at 3x
+  {
+    kind: 'png',
+    out: 'apps/ios/Ensydo/Assets.xcassets/Mark.imageset/mark.png',
+    from: 'mark',
+    size: 324,
+  },
   // The desktop app's window and tray icon (apps/desktop/src/main.ts)
   { kind: 'png', out: web + 'icons/mark-64.png', from: 'mark', size: 64 },
   // The badge next to web push notifications on Android: one colour, the system tints it

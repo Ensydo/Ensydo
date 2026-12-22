@@ -1,0 +1,235 @@
+import EnsydoKit
+import SwiftUI
+
+/// Every Lucide icon a list can have, by name: the shapes `pnpm icons:android` writes
+/// (lucide.json, copied into the app by scripts/build.sh). Read once, off the main thread.
+actor LucideSet {
+  static let shared = LucideSet()
+  private var icons: [String: [String]]?
+
+  func shapes(_ name: String) -> [String]? {
+    if icons == nil {
+      struct File: Decodable { let icons: [String: [String]] }
+      let url = Bundle.main.url(forResource: "lucide", withExtension: "json")
+      icons =
+        url.flatMap { try? Data(contentsOf: $0) }
+        .flatMap { try? JSONDecoder().decode(File.self, from: $0) }?.icons ?? [:]
+    }
+    return icons?[name]
+  }
+}
+
+/// A list's icon in its colour: a Lucide icon or an emoji.
+struct ListIconView: View {
+  let icon: ListIcon
+  let color: Color
+  var size: CGFloat = 20
+  @State private var path: Path?
+  @ScaledMetric(relativeTo: .body) private var scale = 1.0
+
+  var body: some View {
+    let side = size * scale
+    Group {
+      switch icon {
+      case .emoji(let emoji):
+        Text(emoji).font(.system(size: side * 0.85))
+      case .lucide(let name):
+        SVGShape(path: path ?? Path())
+          .stroke(color, style: .init(lineWidth: 2 / 24 * side, lineCap: .round, lineJoin: .round))
+          .task(id: name) {
+            guard let shapes = await LucideSet.shared.shapes(name) else { return }
+            path = SVGPath.path(shapes)
+          }
+      }
+    }
+    .frame(width: side, height: side)
+    .accessibilityHidden(true)
+  }
+}
+
+/// A path drawn on a 24 × 24 field, in whatever size it gets.
+struct SVGShape: Shape {
+  let path: Path
+  nonisolated func path(in rect: CGRect) -> Path {
+    path.applying(
+      CGAffineTransform(translationX: rect.minX, y: rect.minY)
+        .scaledBy(x: rect.width / 24, y: rect.height / 24))
+  }
+}
+
+/// Reads SVG path data (all commands but none of SVG's other shapes: lucide.json has paths only).
+enum SVGPath {
+  static func path(_ shapes: [String]) -> Path {
+    var out = Path()
+    for d in shapes { append(d, to: &out) }
+    return out
+  }
+
+  private static func append(_ d: String, to path: inout Path) {
+    var scan = Scan(d)
+    var at = CGPoint.zero
+    var start = CGPoint.zero
+    /// The last curve's second control point, for `S` and `T`.
+    var control: CGPoint?
+    var last: Character = "M"
+    while let command = scan.command(after: last) {
+      let relative = command.isLowercase
+      let from = relative ? at : .zero
+      func point() -> CGPoint? {
+        guard let x = scan.number(), let y = scan.number() else { return nil }
+        return CGPoint(x: from.x + x, y: from.y + y)
+      }
+      var next: CGPoint?
+      switch command.uppercased() {
+      case "M":
+        guard let p = point() else { return }
+        path.move(to: p)
+        at = p
+        start = p
+      case "L":
+        guard let p = point() else { return }
+        path.addLine(to: p)
+        at = p
+      case "H":
+        guard let x = scan.number() else { return }
+        at.x = from.x + x
+        path.addLine(to: at)
+      case "V":
+        guard let y = scan.number() else { return }
+        at.y = from.y + y
+        path.addLine(to: at)
+      case "C":
+        guard let a = point(), let b = point(), let p = point() else { return }
+        path.addCurve(to: p, control1: a, control2: b)
+        at = p
+        next = b
+      case "S":
+        guard let b = point(), let p = point() else { return }
+        let a = "CS".contains(last.uppercased()) ? mirror(control, at) : at
+        path.addCurve(to: p, control1: a, control2: b)
+        at = p
+        next = b
+      case "Q":
+        guard let a = point(), let p = point() else { return }
+        path.addQuadCurve(to: p, control: a)
+        at = p
+        next = a
+      case "T":
+        guard let p = point() else { return }
+        let a = "QT".contains(last.uppercased()) ? mirror(control, at) : at
+        path.addQuadCurve(to: p, control: a)
+        at = p
+        next = a
+      case "A":
+        guard let rx = scan.number(), let ry = scan.number(), let turn = scan.number(),
+          let large = scan.flag(), let sweep = scan.flag(), let p = point()
+        else { return }
+        arc(&path, from: at, to: p, rx: rx, ry: ry, turn: turn, large: large, sweep: sweep)
+        at = p
+      case "Z":
+        path.closeSubpath()
+        at = start
+      default: return
+      }
+      control = next
+      last = command
+    }
+  }
+
+  private static func mirror(_ control: CGPoint?, _ at: CGPoint) -> CGPoint {
+    guard let control else { return at }
+    return CGPoint(x: 2 * at.x - control.x, y: 2 * at.y - control.y)
+  }
+
+  /// An SVG arc as cubic curves (the SVG specification, "Elliptical arc implementation notes").
+  private static func arc(
+    _ path: inout Path, from a: CGPoint, to b: CGPoint, rx: Double, ry: Double, turn: Double,
+    large: Bool, sweep: Bool
+  ) {
+    var rx = abs(rx)
+    var ry = abs(ry)
+    guard rx > 0, ry > 0, a != b else { return path.addLine(to: b) }
+    let phi = turn * .pi / 180
+    let (dx, dy) = ((a.x - b.x) / 2, (a.y - b.y) / 2)
+    let x = cos(phi) * dx + sin(phi) * dy
+    let y = -sin(phi) * dx + cos(phi) * dy
+    let grow = x * x / (rx * rx) + y * y / (ry * ry)
+    if grow > 1 {
+      rx *= grow.squareRoot()
+      ry *= grow.squareRoot()
+    }
+    let below = rx * rx * y * y + ry * ry * x * x
+    let k = max(0, (rx * rx * ry * ry - below) / below).squareRoot() * (large == sweep ? -1 : 1)
+    let (cx, cy) = (k * rx * y / ry, -k * ry * x / rx)
+    let from = atan2((y - cy) / ry, (x - cx) / rx)
+    var by = atan2((-y - cy) / ry, (-x - cx) / rx) - from
+    if sweep, by < 0 { by += 2 * .pi }
+    if !sweep, by > 0 { by -= 2 * .pi }
+    let place = CGAffineTransform(
+      translationX: (a.x + b.x) / 2 + cos(phi) * cx - sin(phi) * cy,
+      y: (a.y + b.y) / 2 + sin(phi) * cx + cos(phi) * cy
+    ).rotated(by: phi).scaledBy(x: rx, y: ry)
+    let steps = max(1, Int((abs(by) / (.pi / 2)).rounded(.up)))
+    let step = by / Double(steps)
+    let reach = 4 / 3 * tan(step / 4)
+    for i in 0..<steps {
+      let t = from + Double(i) * step
+      let u = t + step
+      func on(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x, y: y).applying(place) }
+      path.addCurve(
+        to: i == steps - 1 ? b : on(cos(u), sin(u)),
+        control1: on(cos(t) - reach * sin(t), sin(t) + reach * cos(t)),
+        control2: on(cos(u) + reach * sin(u), sin(u) - reach * cos(u)))
+    }
+  }
+
+  private struct Scan {
+    private let text: [Character]
+    private var i = 0
+    init(_ d: String) { text = Array(d) }
+
+    private mutating func skip() {
+      while i < text.count, text[i] == "," || text[i].isWhitespace { i += 1 }
+    }
+
+    /// The next command; numbers without one repeat the last (a line after a move).
+    mutating func command(after last: Character) -> Character? {
+      skip()
+      guard i < text.count else { return nil }
+      if text[i].isLetter {
+        i += 1
+        return text[i - 1]
+      }
+      return last == "M" ? "L" : last == "m" ? "l" : last.uppercased() == "Z" ? nil : last
+    }
+
+    mutating func number() -> Double? {
+      skip()
+      let from = i
+      if i < text.count, "+-".contains(text[i]) { i += 1 }
+      var dot = false
+      while i < text.count {
+        if text[i] == ".", !dot {
+          dot = true
+        } else if !text[i].isASCII || !text[i].isNumber {
+          break
+        }
+        i += 1
+      }
+      if i < text.count, "eE".contains(text[i]) {
+        i += 1
+        if i < text.count, "+-".contains(text[i]) { i += 1 }
+        while i < text.count, text[i].isNumber { i += 1 }
+      }
+      return Double(String(text[from..<i]))
+    }
+
+    /// An arc's flag, which may stand right before the next number (`01.5`).
+    mutating func flag() -> Bool? {
+      skip()
+      guard i < text.count, "01".contains(text[i]) else { return nil }
+      i += 1
+      return text[i - 1] == "1"
+    }
+  }
+}

@@ -1,0 +1,67 @@
+import Foundation
+
+#if canImport(FoundationNetworking)
+  import FoundationNetworking
+#endif
+
+/// A request of the core's `server` effect, as it asked for it.
+public struct ServerRequest: Sendable {
+  public let method: String
+  /// Below the server's `/api`.
+  public let path: String
+  public let headers: [(String, String)]
+  public let body: Data?
+}
+
+/// Sends the core's requests to the server. Throws when nothing came back (offline, a timeout);
+/// a refusal is an answer like any other.
+public protocol Transport: Sendable {
+  func send(_ request: ServerRequest) async throws -> (status: Int, body: Data)
+}
+
+/// Local mode: no server, every request fails as offline.
+public struct NoServer: Transport {
+  public init() {}
+  public func send(_ request: ServerRequest) async throws -> (status: Int, body: Data) {
+    throw URLError(.notConnectedToInternet)
+  }
+}
+
+/// The user's server over HTTPS, with the session's token once there is one.
+public final class Http: Transport {
+  private let base: String
+  private let token: String?
+  private let session: URLSession
+
+  public init(server: URL, token: String?) {
+    base = server.absoluteString.trimmingCharacters(in: ["/"]) + "/api"
+    self.token = token
+    // Nothing of the account on disk outside the store: no cache, no cookies.
+    let config = URLSessionConfiguration.ephemeral
+    config.timeoutIntervalForRequest = 60
+    config.urlCache = nil
+    config.httpShouldSetCookies = false
+    session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+  }
+
+  public func send(_ request: ServerRequest) async throws -> (status: Int, body: Data) {
+    guard let url = URL(string: base + request.path) else { throw URLError(.badURL) }
+    var r = URLRequest(url: url)
+    r.httpMethod = request.method
+    if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+    for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }
+    if request.method != "GET" { r.httpBody = request.body }
+    let (data, response) = try await session.data(for: r)
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    return (http.statusCode, data)
+  }
+}
+
+/// A redirect is handed back as it is: the token never follows one to another host.
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+    completionHandler: @escaping @Sendable (URLRequest?) -> Void
+  ) { completionHandler(nil) }
+}

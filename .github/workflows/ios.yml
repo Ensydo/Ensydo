@@ -71,7 +71,8 @@ jobs:
         run: |
           rustup target add aarch64-apple-ios-sim
           version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
+          uniffi-bindgen --version 2>/dev/null | grep -q "$version" ||
+            CARGO_PROFILE_RELEASE_OPT_LEVEL=1 cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
           ../apps/ios/scripts/core.sh sim
 
       - name: Save the core
