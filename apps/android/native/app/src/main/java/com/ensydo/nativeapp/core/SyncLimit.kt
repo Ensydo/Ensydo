@@ -32,3 +32,20 @@ fun nextSyncLimit(shown: SyncLimit?, status: String, code: String?): SyncLimit? 
     "error" -> syncLimit(code) ?: shown
     else -> shown
 }
+
+/**
+ * Which limit's banner the user closed (its ×): it stays closed while syncs keep running into the
+ * same limit (a full account's lists are left out at every sync), and comes back only for another
+ * one.
+ */
+class ClosedLimit {
+    private var closed: SyncLimit? = null
+
+    /** The banner of [limit] was closed. */
+    fun close(limit: SyncLimit?) {
+        closed = limit
+    }
+
+    /** Whether [limit]'s banner stays closed. */
+    fun closes(limit: SyncLimit?): Boolean = limit != null && limit == closed
+}

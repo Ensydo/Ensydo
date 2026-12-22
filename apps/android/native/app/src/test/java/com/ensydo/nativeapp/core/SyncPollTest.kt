@@ -264,4 +264,25 @@ class SyncPollTest {
         assertEquals(1, reconnects)
         poll.stop()
     }
+
+    // The app closing the stream (off screen) isn't a cut: back within a short while, the new
+    // stream's `ready` catches up at once, not at a random moment as after a server's restart.
+    // @feature:sync.live
+    @Test
+    fun aStreamTheAppClosedCatchesUpAtOnceWhenItComesBack() = runTest {
+        val s = Setup(this, random = 0.25)
+        s.poll.heard("ready")
+        runCurrent()
+        after(20_000)
+        s.poll.closed()
+        s.poll.visible(false)
+        after(5_000)
+        s.poll.visible(true)
+        runCurrent()
+        assertEquals(2, s.syncs)
+        s.poll.heard("ready")
+        runCurrent()
+        assertEquals(3, s.syncs)
+        s.poll.stop()
+    }
 }

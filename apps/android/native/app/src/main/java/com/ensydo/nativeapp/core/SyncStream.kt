@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.core
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -76,7 +77,8 @@ class SyncStream(
 
         fun close() {
             closed = true
-            current?.close()
+            // Closing a socket blocks: never on the caller's (main) thread.
+            current?.let { s -> scope.launch(io) { s.close() } }
         }
 
         /** The server's `retry:` (spread out per app): the wait after a stream that worked. */
@@ -104,7 +106,9 @@ class SyncStream(
         private fun connect(): Boolean {
             val source = try {
                 open()
-            } catch (_: IOException) {
+            } catch (e: Exception) {
+                // Whatever went wrong with one connection (not only I/O) is a failed connection, never a crash.
+                if (e is CancellationException) throw e
                 return false
             }
             current = source
@@ -122,11 +126,13 @@ class SyncStream(
                     val line = source.readLine() ?: break
                     val block = blocks.line(line) ?: continue
                     block.retry?.let { retry = it }
-                    block.event?.let { type -> scope.launch { onEvent(type) } }
+                    // Not after [close]: a closed stream says nothing more.
+                    block.event?.let { type -> scope.launch { if (!closed) onEvent(type) } }
                     failures = 0
                 }
-            } catch (_: IOException) {
-                // Dropped, timed out, or closed: connected anew (unless closed).
+            } catch (e: Exception) {
+                // Dropped, timed out, closed, or anything else that broke it: connected anew (unless closed).
+                if (e is CancellationException) throw e
             } finally {
                 source.close()
                 current = null
