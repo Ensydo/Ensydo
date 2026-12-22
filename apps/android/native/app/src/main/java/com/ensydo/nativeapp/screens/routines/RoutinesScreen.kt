@@ -132,7 +132,8 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
         )
         RoutineLayer(layer, ui, open, { open = it }, local)
     }
-    RoutineLayersSheet(layers, (state as? ScreenState.Ready)?.model?.layers, vm::act, vm::setTodayOnly) { layers = false }
+    val layersModel by vm.layers.collectAsState()
+    RoutineLayersSheet(layers, layersModel, vm, vm::setTodayOnly) { layers = false }
 }
 
 /** Which routines the page shows, in a sheet (the web's phone `HabitsLayers`). */
@@ -141,14 +142,14 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
 private fun RoutineLayersSheet(
     visible: Boolean,
     model: RoutineLayersModel?,
-    onAct: (LayerAct) -> Unit,
+    vm: RoutinesViewModel,
     onTodayOnly: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     EnsydoSheet(visible = visible, onDismiss = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).testTag("habits-layers-sheet")) {
-            if (model != null) RoutineLayers(model, onAct, onTodayOnly)
+            if (model != null) RoutineLayers(model, { vm.act(it) }, onTodayOnly, onToggle = vm::toggle, onSolo = vm::solo)
             Spacer(Modifier.height(nav + 12.dp))
         }
     }

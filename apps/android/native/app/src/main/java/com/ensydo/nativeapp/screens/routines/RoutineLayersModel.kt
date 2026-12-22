@@ -7,17 +7,49 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
+ * A change to this device's soloed rows (the core's `SoloChange`): the rows of [clear]'s kind lose
+ * their solos (`place`, `cat`, `kind`, `all`), then [remove] go and [add] come, each once.
+ */
+@Immutable
+data class SoloChange(val clear: String?, val add: List<String>, val remove: List<String>) {
+    /** The solos after it, from [solo] as they are now. */
+    fun apply(solo: List<String>): List<String> {
+        val kept = solo.filter { !clears(it) && it !in remove }
+        return kept + add.filter { it !in kept }.distinct()
+    }
+
+    private fun clears(key: String) = when (clear) {
+        "all" -> true
+        "kind" -> key.startsWith("kind:")
+        "cat" -> key.startsWith("cat:")
+        "place" -> !key.startsWith("kind:") && !key.startsWith("cat:")
+        else -> false
+    }
+}
+
+/** A change to this device's kinds switched off (the core's `KindsChange`): [set] them all, else [remove] then [add]. */
+@Immutable
+data class KindsChange(val set: List<String>?, val add: List<String>, val remove: List<String>) {
+    /** The kinds off after it, from [hidden] as they are now. */
+    fun apply(hidden: List<String>): List<String> {
+        val kept = set ?: hidden.filter { it !in remove }
+        return kept + add.filter { it !in kept }.distinct()
+    }
+}
+
+/**
  * What a tap on a switch changes, as the core worked it out
  * (crates/ensydo-core/src/screens/routine_layers.rs `LayerAct`): the keys the settings record's
- * `habitsHidden` shows again and hides (sent back to the core), and this device's solos and kinds
- * switched off after it (null: as they are), kept here in the page's look.
+ * `habitsHidden` shows again and hides (sent back to the core), and what changes in this device's
+ * solos and kinds switched off (null: nothing), applied to the page's look as it is at the tap, so
+ * quick taps on the same model add up.
  */
 @Immutable
 data class LayerAct(
     val show: List<String>,
     val hide: List<String>,
-    val solo: List<String>?,
-    val kindsHidden: List<String>?,
+    val solo: SoloChange?,
+    val kindsHidden: KindsChange?,
 ) {
     /** The synced part is there to write. */
     val writes: Boolean get() = show.isNotEmpty() || hide.isNotEmpty()
@@ -59,11 +91,27 @@ data class RoutineLayerRow(
     val soloed: Boolean,
     val heading: Boolean,
     val nested: Boolean,
-    val toggle: LayerAct,
+    /** A tap while it's off. */
+    val show: LayerAct,
+    /** A tap while it shows. */
+    val hide: LayerAct,
     /** "Show only this"; null for an area's heading. */
     val only: LayerAct?,
+    /** Its solo button while it isn't soloed. */
     val solo: LayerAct,
-)
+    /** Its solo button while it's soloed. */
+    val unsolo: LayerAct,
+) {
+    /** What a tap on it changes now. */
+    val toggle: LayerAct get() = if (shown) hide else show
+
+    /** What its solo button changes now. */
+    val soloTap: LayerAct get() = if (soloed) unsolo else solo
+}
+
+/** A row as a tap set it ([shown], [soloed]; null: as the model has it), drawn until the model says so. */
+@Immutable
+data class RowSet(val shown: Boolean? = null, val soloed: Boolean? = null)
 
 /** Which routines the Routines page shows (the core's `RoutineLayers`): its Layers sheet. */
 @Immutable
@@ -79,6 +127,22 @@ data class RoutineLayersModel(
     val showAll: LayerAct,
     val hideAll: LayerAct,
 ) {
+    /** The rows as the sheet's taps [set] them, until the core's model says so ([RowSet]). */
+    fun with(set: Map<String, RowSet>): RoutineLayersModel {
+        if (set.isEmpty()) return this
+        fun rows(rs: kotlin.collections.List<RoutineLayerRow>) = rs.map { r ->
+            val s = set[r.key] ?: return@map r
+            r.copy(shown = s.shown ?: r.shown, soloed = s.soloed ?: r.soloed)
+        }
+        return copy(kinds = rows(kinds), categories = rows(categories), lists = rows(lists))
+    }
+
+    /** The rows in [set] this model already agrees with (its taps came through). */
+    fun agrees(set: Map<String, RowSet>): Set<String> = (kinds + categories + lists)
+        .filter { r -> set[r.key]?.let { (it.shown == null || it.shown == r.shown) && (it.soloed == null || it.soloed == r.soloed) } == true }
+        .map { it.key }
+        .toSet()
+
     companion object {
         val EMPTY = RoutineLayersModel(false, emptyList(), emptyList(), emptyList(), false, 0, LayerAct.NONE, LayerAct.NONE)
 
@@ -91,9 +155,13 @@ data class RoutineLayersModel(
         private fun JSONObject.strings(key: String): kotlin.collections.List<String>? =
             if (!has(key) || isNull(key)) null else getJSONArray(key).strings()
 
+        private fun JSONObject.list(key: String) = strings(key) ?: emptyList()
+
         fun act(o: JSONObject): LayerAct {
             val hidden = o.getJSONObject("hidden")
-            return LayerAct(hidden.getJSONArray("show").strings(), hidden.getJSONArray("hide").strings(), o.strings("solo"), o.strings("kindsHidden"))
+            val solo = o.optJSONObject("solo")?.let { SoloChange(it.text("clear"), it.list("add"), it.list("remove")) }
+            val kinds = o.optJSONObject("kindsHidden")?.let { KindsChange(it.strings("set"), it.list("add"), it.list("remove")) }
+            return LayerAct(hidden.getJSONArray("show").strings(), hidden.getJSONArray("hide").strings(), solo, kinds)
         }
 
         private fun mark(m: JSONObject): RoutineLayerMark = when (val kind = m.getString("mark")) {
@@ -117,9 +185,11 @@ data class RoutineLayersModel(
             soloed = r.getBoolean("soloed"),
             heading = r.getBoolean("heading"),
             nested = r.getBoolean("nested"),
-            toggle = act(r.getJSONObject("toggle")),
+            show = act(r.getJSONObject("show")),
+            hide = act(r.getJSONObject("hide")),
             only = r.optJSONObject("only")?.let(::act),
             solo = act(r.getJSONObject("solo")),
+            unsolo = act(r.getJSONObject("unsolo")),
         )
 
         fun parse(json: JSONObject) = RoutineLayersModel(

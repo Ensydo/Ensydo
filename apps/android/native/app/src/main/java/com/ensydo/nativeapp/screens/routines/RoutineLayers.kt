@@ -77,11 +77,20 @@ private fun rowName(r: RoutineLayerRow): String {
  * `HabitsLayers.svelte`): Relevant today and a switch per kind, then the user's categories, then
  * the places (Only me, the areas' lists, Shared with people), each row a switch with its solo at
  * its end; a long press has Hide or Show, Show only this and Show all. At the foot how many are
- * hidden with Show all, and Hide all. What a tap changes is the core's: [onAct] hands it on.
+ * hidden with Show all, and Hide all. What a tap changes is the core's: [onToggle] and [onSolo]
+ * hand on a row's, [onAct] Show only this, Show all and Hide all.
  */
 // @feature:habits.sidebar
 @Composable
-internal fun RoutineLayers(model: RoutineLayersModel, onAct: (LayerAct) -> Unit, onTodayOnly: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun RoutineLayers(
+    model: RoutineLayersModel,
+    onAct: (LayerAct) -> Unit,
+    onTodayOnly: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    onToggle: (RoutineLayerRow) -> Unit = { onAct(it.toggle) },
+    onSolo: (RoutineLayerRow) -> Unit = { onAct(it.soloTap) },
+) {
+    val taps = RowTaps(onToggle, onSolo, onAct)
     val c = LocalColors.current
     val showAll = model.showAll.takeIf { model.hidden > 0 }
     Column(modifier.fillMaxWidth().testTag("habits-layers-content")) {
@@ -101,13 +110,13 @@ internal fun RoutineLayers(model: RoutineLayersModel, onAct: (LayerAct) -> Unit,
                 modifier = Modifier.semantics { contentDescription = today }.testTag("routine-layers-today-switch"),
             )
         }
-        for (r in model.kinds) key(r.key) { LayerRowItem(r, showAll, onAct) }
+        for (r in model.kinds) key(r.key) { LayerRowItem(r, showAll, taps) }
         if (model.categories.isNotEmpty()) {
             if (model.titled) Title(stringResource(R.string.routines_group_categories))
-            for (r in model.categories) key(r.key) { LayerRowItem(r, showAll, onAct) }
+            for (r in model.categories) key(r.key) { LayerRowItem(r, showAll, taps) }
         }
         if (model.titled) Title(stringResource(R.string.routines_group_lists))
-        for (r in model.lists) key(r.key) { LayerRowItem(r, showAll, onAct) }
+        for (r in model.lists) key(r.key) { LayerRowItem(r, showAll, taps) }
         // How many are hidden with Show all, and Hide all (the web's ShowStatus).
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp).testTag("routine-layers-status"),
@@ -128,6 +137,10 @@ internal fun RoutineLayers(model: RoutineLayersModel, onAct: (LayerAct) -> Unit,
     }
 }
 
+/** What a row's taps do: its switch, its solo, and a whole act (Show only this, Show all). */
+@androidx.compose.runtime.Immutable
+private class RowTaps(val toggle: (RoutineLayerRow) -> Unit, val solo: (RoutineLayerRow) -> Unit, val act: (LayerAct) -> Unit)
+
 @Composable
 private fun Title(text: String) {
     val c = LocalColors.current
@@ -141,7 +154,7 @@ private fun Title(text: String) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, onAct: (LayerAct) -> Unit) {
+private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps) {
     val c = LocalColors.current
     var menu by remember { mutableStateOf(false) }
     val name = rowName(r)
@@ -164,7 +177,7 @@ private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, onAct: (LayerAc
                         role = Role.Switch,
                         onLongClickLabel = stringResource(R.string.show_row_only),
                         onLongClick = { menu = true },
-                        onClick = { onAct(r.toggle) },
+                        onClick = { taps.toggle(r) },
                     )
                     .semantics { toggleableState = ToggleableState(r.shown) }
                     .testTag("routine-layer-switch"),
@@ -183,7 +196,7 @@ private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, onAct: (LayerAc
             // Solo, as a mixer's: faint until on (the web's touch look). A stock icon button.
             val solo = stringResource(R.string.show_row_solo, name)
             IconButton(
-                onClick = { onAct(r.solo) },
+                onClick = { taps.solo(r) },
                 modifier = Modifier
                     .size(40.dp)
                     .semantics {
@@ -203,17 +216,17 @@ private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, onAct: (LayerAc
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.popover) {
-            val items = buildList {
-                add(Triple(stringResource(if (r.shown) R.string.show_row_hide else R.string.show_row_show), r.toggle, "routine-layer-toggle"))
-                r.only?.let { add(Triple(stringResource(R.string.show_row_only), it, "routine-layer-only")) }
-                showAll?.let { add(Triple(stringResource(R.string.calendar_show_all), it, "routine-layer-show-all")) }
+            val items = buildList<Triple<String, () -> Unit, String>> {
+                add(Triple(stringResource(if (r.shown) R.string.show_row_hide else R.string.show_row_show), { taps.toggle(r) }, "routine-layer-toggle"))
+                r.only?.let { add(Triple(stringResource(R.string.show_row_only), { taps.act(it) }, "routine-layer-only")) }
+                showAll?.let { add(Triple(stringResource(R.string.calendar_show_all), { taps.act(it) }, "routine-layer-show-all")) }
             }
-            for ((label, act, tag) in items) {
+            for ((label, tap, tag) in items) {
                 DropdownMenuItem(
                     text = { Txt(label, Type.row, c.foreground) },
                     onClick = {
                         menu = false
-                        onAct(act)
+                        tap()
                     },
                     modifier = Modifier.testTag(tag),
                 )

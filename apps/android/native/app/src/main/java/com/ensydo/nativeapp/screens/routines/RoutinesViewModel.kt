@@ -20,6 +20,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -39,8 +42,8 @@ data class PageLook(
     val kindsHidden: List<String> = emptyList(),
     val todayOnly: Boolean = false,
 ) {
-    /** The look after a switch's [act]: its device part. */
-    fun after(act: LayerAct) = copy(solo = act.solo ?: solo, kindsHidden = act.kindsHidden ?: kindsHidden)
+    /** The look after a switch's [act]: its device part, applied to this look. */
+    fun after(act: LayerAct) = copy(solo = act.solo?.apply(solo) ?: solo, kindsHidden = act.kindsHidden?.apply(kindsHidden) ?: kindsHidden)
 }
 
 /**
@@ -60,6 +63,14 @@ class RoutinesViewModel(
 
     private val _state = MutableStateFlow<ScreenState<RoutinesModel>>(ScreenState.Loading)
     val state: StateFlow<ScreenState<RoutinesModel>> = _state.asStateFlow()
+
+    /** The Layers sheet's rows as its taps set them, until a model says so (a new look's comes a moment later). */
+    private val sets = MutableStateFlow<Map<String, RowSet>>(emptyMap())
+
+    /** The Layers sheet's model: the page's, with the rows its last taps set. */
+    val layers: StateFlow<RoutineLayersModel?> = combine(_state, sets) { st, set -> (st as? ScreenState.Ready)?.model?.layers?.with(set) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         viewModelScope.launch(Dispatchers.Default) {
@@ -87,7 +98,11 @@ class RoutinesViewModel(
                     ScreenState.Failed
                 }
                 // Nothing yet for a new key: the last model stays.
-                if (next != null) _state.value = next
+                if (next != null) {
+                    _state.value = next
+                    // The rows it agrees with are its own again.
+                    (next as? ScreenState.Ready)?.model?.layers?.let { l -> sets.update { it - l.agrees(it) } }
+                }
             }
         } finally {
             watch.close()
@@ -112,7 +127,7 @@ class RoutinesViewModel(
      * A switch's tap, Show only this, solo, Show all or Hide all, as the core worked it out: the
      * synced rows to the core (`habitsHidden`), the solos and kinds into this device's look.
      */
-    fun act(act: LayerAct) {
+    fun act(act: LayerAct, set: Map<String, RowSet> = emptyMap()) {
         if (act.writes) {
             val now = System.currentTimeMillis()
             screens.send {
@@ -121,6 +136,25 @@ class RoutinesViewModel(
             }
         }
         change { it.after(act) }
+        // Show only this, Show all, Hide all: every row the model's again.
+        sets.update { if (set.isEmpty()) emptyMap() else it + set }
+    }
+
+    /**
+     * A tap on [row]: shown, it hides; hidden, it shows. Shown as the last tap set it, when the
+     * sheet hasn't drawn that yet (a second tap before the model comes).
+     */
+    fun toggle(row: RoutineLayerRow) {
+        val set = sets.value[row.key]
+        val shown = set?.shown ?: row.shown
+        act(if (shown) row.hide else row.show, mapOf(row.key to RowSet(shown = !shown, soloed = set?.soloed)))
+    }
+
+    /** [row]'s solo button, soloed as the last tap set it (as [toggle]). */
+    fun solo(row: RoutineLayerRow) {
+        val set = sets.value[row.key]
+        val soloed = set?.soloed ?: row.soloed
+        act(if (soloed) row.unsolo else row.solo, mapOf(row.key to RowSet(shown = set?.shown, soloed = !soloed)))
     }
 
     companion object {

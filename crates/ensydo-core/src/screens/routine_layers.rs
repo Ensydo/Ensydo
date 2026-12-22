@@ -9,7 +9,11 @@
 //! record's `habitsHidden` (synced, written by [`crate::features::routine::Event::Shown`]) and
 //! this device's solos and kinds switched off (the web's `prefs.habitsSolo`,
 //! `prefs.habitKindsHidden`), which the shell keeps and puts in the page's
-//! [`super::routines_page::RoutinesLook`].
+//! [`super::routines_page::RoutinesLook`]. Each says what changes, not the whole list after it,
+//! so the shell applies it to the look as it is at the tap (the web's `soloMany` and `setMany`
+//! on the current prefs): two quick taps on the model before the first one's add up. A row
+//! offers both ways ([`LayerRow::show`] and [`LayerRow::hide`], [`LayerRow::solo`] and
+//! [`LayerRow::unsolo`]): the shell picks by what it last set, before the model says so.
 
 use std::collections::BTreeSet;
 
@@ -30,12 +34,110 @@ pub struct LayerAct {
     /// The settings record's `habitsHidden`: the keys shown again and hidden (sent back in
     /// [`crate::features::routine::Event::Shown`] when either has any).
     pub hidden: Changes,
-    /// This device's soloed rows after it; none: as they are.
+    /// What changes in this device's soloed rows; none: nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub solo: Option<Vec<String>>,
-    /// This device's kinds switched off after it; none: as they are.
+    pub solo: Option<SoloChange>,
+    /// What changes in this device's kinds switched off; none: nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kinds_hidden: Option<Vec<String>>,
+    pub kinds_hidden: Option<KindsChange>,
+}
+
+/// Which soloed rows [`SoloChange::clear`] takes out (`#clearSolo`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SoloClear {
+    /// The places' (Only me, the lists, Shared with people: keys without `cat:` or `kind:`).
+    Place,
+    /// The categories' (`cat:…`).
+    Cat,
+    /// The kinds' (`kind:…`).
+    Kind,
+    /// All of them.
+    All,
+}
+
+impl SoloClear {
+    /// `key` is one this takes out.
+    #[must_use]
+    pub fn takes(self, key: &str) -> bool {
+        match self {
+            Self::All => true,
+            Self::Kind => key.starts_with("kind:"),
+            Self::Cat => key.starts_with("cat:"),
+            Self::Place => is_place(key),
+        }
+    }
+}
+
+/// A change to the soloed rows, applied in order: [`Self::clear`], then [`Self::remove`], then
+/// [`Self::add`] (each key once, at the end).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoloChange {
+    /// Rows whose solos go first; none: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clear: Option<SoloClear>,
+    /// Soloed now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub add: Vec<String>,
+    /// No longer soloed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remove: Vec<String>,
+}
+
+impl SoloChange {
+    /// The solos after it.
+    #[must_use]
+    pub fn apply(&self, solo: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = solo
+            .iter()
+            .filter(|k| !self.clear.is_some_and(|c| c.takes(k)))
+            .filter(|k| !self.remove.contains(k))
+            .cloned()
+            .collect();
+        for k in &self.add {
+            if !out.contains(k) {
+                out.push(k.clone());
+            }
+        }
+        out
+    }
+}
+
+/// A change to the kinds switched off: [`Self::set`] all of them, else [`Self::remove`] then
+/// [`Self::add`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KindsChange {
+    /// The kinds off after it, whatever they were.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<Vec<String>>,
+    /// Switched off now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub add: Vec<String>,
+    /// Switched on again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub remove: Vec<String>,
+}
+
+impl KindsChange {
+    /// The kinds off after it.
+    #[must_use]
+    pub fn apply(&self, hidden: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = self.set.clone().unwrap_or_else(|| {
+            hidden
+                .iter()
+                .filter(|k| !self.remove.contains(k))
+                .cloned()
+                .collect()
+        });
+        for k in &self.add {
+            if !out.contains(k) {
+                out.push(k.clone());
+            }
+        }
+        out
+    }
 }
 
 /// A row's mark (`{"mark":"list",…}`): the shell draws it and words the rows without a name.
@@ -96,12 +198,16 @@ pub struct LayerRow {
     pub heading: bool,
     /// A step in, under an area's heading.
     pub nested: bool,
-    /// What a tap changes.
-    pub toggle: LayerAct,
+    /// What a tap on it while it's off changes (an area: all its lists on).
+    pub show: LayerAct,
+    /// What a tap on it while it shows changes.
+    pub hide: LayerAct,
     /// What "Show only this" changes; none for an area's heading.
     pub only: Option<LayerAct>,
-    /// What its solo button changes.
+    /// What its solo button changes while it isn't soloed.
     pub solo: LayerAct,
+    /// What its solo button changes while it's soloed.
+    pub unsolo: LayerAct,
 }
 
 /// What the switches show.
@@ -139,8 +245,6 @@ pub(super) struct State<'a> {
     pub hidden: &'a BTreeSet<&'a str>,
     /// The look's solos.
     pub solo: &'a [String],
-    /// The look's kinds switched off.
-    pub kinds_hidden: &'a [String],
     /// A place is soloed.
     pub place_solo: bool,
     /// A category is soloed.
@@ -159,72 +263,60 @@ fn is_place(key: &str) -> bool {
     !key.starts_with("cat:") && !key.starts_with("kind:")
 }
 
-/// Which solos `clearSolo` takes out.
-#[derive(Clone, Copy)]
-enum Clear {
-    Place,
-    Cat,
-    Kind,
-    All,
-}
-
 impl State<'_> {
     fn soloed(&self, key: &str) -> bool {
         self.solo.iter().any(|k| k == key)
     }
 
-    /// `#clearSolo`.
-    fn cleared(&self, which: Clear) -> Vec<String> {
-        self.solo
-            .iter()
-            .filter(|k| match which {
-                Clear::All => false,
-                Clear::Kind => !k.starts_with("kind:"),
-                Clear::Cat => !k.starts_with("cat:"),
-                Clear::Place => !is_place(k),
-            })
-            .cloned()
-            .collect()
-    }
-
-    /// `soloMany` on `solo`.
-    fn solo_many(solo: &mut Vec<String>, keys: &[String], on: bool) {
-        for k in keys {
-            if on {
-                if !solo.contains(k) {
-                    solo.push(k.clone());
-                }
-            } else {
-                solo.retain(|s| s != k);
-            }
-        }
-    }
-
-    fn solo_act(&self, keys: &[String], on: bool) -> LayerAct {
-        let mut solo = self.solo.to_vec();
-        Self::solo_many(&mut solo, keys, on);
+    fn solo_act(keys: &[String], on: bool) -> LayerAct {
+        let (add, remove) = if on {
+            (keys.to_vec(), Vec::new())
+        } else {
+            (Vec::new(), keys.to_vec())
+        };
         LayerAct {
-            solo: Some(solo),
+            solo: Some(SoloChange {
+                clear: None,
+                add,
+                remove,
+            }),
             ..LayerAct::default()
         }
     }
 
-    /// `setMany` with the solos as they are (`soloing`: as the web reads them).
-    fn set_many(&self, changes: &[(String, bool)], mut solo: Option<Vec<String>>) -> LayerAct {
-        let place_solo = solo.as_ref().map_or(self.place_solo, |s| {
-            self.places.iter().any(|k| s.contains(k))
-        });
-        let cat_solo = solo
-            .as_ref()
-            .map_or(self.cat_solo, |s| self.cats.iter().any(|k| s.contains(k)));
+    /// `setMany` with the solos as they are; `cleared`: after `#clearSolo` of the keys' own
+    /// kind of row, so none of them is soloing. A key already as it should be is left out, but
+    /// for a row's own [`LayerRow::show`] and [`LayerRow::hide`] (`every`): the shell sends
+    /// those by what it last set, which the model may not show yet (the core's write keeps
+    /// `habitsHidden` as it is when nothing changes).
+    fn set_many(
+        &self,
+        changes: &[(String, bool)],
+        cleared: Option<SoloClear>,
+        every: bool,
+    ) -> LayerAct {
         let mut hidden = Changes::default();
+        let mut solo: Option<SoloChange> = cleared.map(|c| SoloChange {
+            clear: Some(c),
+            ..SoloChange::default()
+        });
         for (key, on) in changes {
-            if if is_place(key) { place_solo } else { cat_solo } {
-                let s = solo.get_or_insert_with(|| self.solo.to_vec());
-                Self::solo_many(s, std::slice::from_ref(key), *on);
+            let soloing = cleared.is_none()
+                && if is_place(key) {
+                    self.place_solo
+                } else {
+                    self.cat_solo
+                };
+            if soloing {
+                let s = solo.get_or_insert_with(SoloChange::default);
+                if *on {
+                    s.add.push(key.clone());
+                } else {
+                    s.remove.push(key.clone());
+                }
                 continue;
             }
-            if *on == !self.hidden.contains(key.as_str()) {
+            if !every && *on == !self.hidden.contains(key.as_str()) {
                 continue;
             }
             if *on {
@@ -243,46 +335,56 @@ impl State<'_> {
     /// `only`: `key` shows, the rest of its kind of row hides, their solos gone.
     fn only(&self, key: &str) -> LayerAct {
         let place = is_place(key);
-        let solo = self.cleared(if place { Clear::Place } else { Clear::Cat });
         let keys = if place { self.places } else { self.cats };
         let changes: Vec<(String, bool)> = keys.iter().map(|k| (k.clone(), k == key)).collect();
-        self.set_many(&changes, Some(solo))
+        let clear = if place {
+            SoloClear::Place
+        } else {
+            SoloClear::Cat
+        };
+        self.set_many(&changes, Some(clear), false)
     }
 
-    fn toggle_kind(&self, kind: &str) -> LayerAct {
-        let key = format!("kind:{kind}");
+    /// A kind's switch to `on`: a solo while a kind is soloed, else this device's kinds off.
+    fn set_kind(&self, kind: &str, on: bool) -> LayerAct {
         if self.kind_solo {
-            return self.solo_act(std::slice::from_ref(&key), !self.soloed(&key));
+            return Self::solo_act(&[format!("kind:{kind}")], on);
         }
-        let mut hidden = self.kinds_hidden.to_vec();
-        if hidden.iter().any(|k| k == kind) {
-            hidden.retain(|k| k != kind);
-        } else {
-            hidden.push(kind.to_owned());
-        }
+        let k = vec![kind.to_owned()];
+        let (add, remove) = if on { (Vec::new(), k) } else { (k, Vec::new()) };
         LayerAct {
-            kinds_hidden: Some(hidden),
+            kinds_hidden: Some(KindsChange {
+                set: None,
+                add,
+                remove,
+            }),
             ..LayerAct::default()
         }
     }
 
-    fn only_kind(&self, kind: &str) -> LayerAct {
+    fn only_kind(kind: &str) -> LayerAct {
         LayerAct {
-            solo: Some(self.cleared(Clear::Kind)),
-            kinds_hidden: Some(
-                KINDS
-                    .iter()
-                    .filter(|k| **k != kind)
-                    .map(|k| (*k).to_owned())
-                    .collect(),
-            ),
+            solo: Some(SoloChange {
+                clear: Some(SoloClear::Kind),
+                ..SoloChange::default()
+            }),
+            kinds_hidden: Some(KindsChange {
+                set: Some(
+                    KINDS
+                        .iter()
+                        .filter(|k| **k != kind)
+                        .map(|k| (*k).to_owned())
+                        .collect(),
+                ),
+                ..KindsChange::default()
+            }),
             ..LayerAct::default()
         }
     }
 
     fn hide_all(&self) -> LayerAct {
         let changes: Vec<(String, bool)> = self.places.iter().map(|k| (k.clone(), false)).collect();
-        self.set_many(&changes, Some(self.cleared(Clear::Place)))
+        self.set_many(&changes, Some(SoloClear::Place), false)
     }
 
     fn show_all(&self) -> LayerAct {
@@ -293,25 +395,30 @@ impl State<'_> {
             .map(|k| (k.clone(), true))
             .collect();
         LayerAct {
-            kinds_hidden: Some(Vec::new()),
-            ..self.set_many(&changes, Some(self.cleared(Clear::All)))
+            kinds_hidden: Some(KindsChange {
+                set: Some(Vec::new()),
+                ..KindsChange::default()
+            }),
+            ..self.set_many(&changes, Some(SoloClear::All), false)
         }
     }
 
     /// A place's or a category's row.
     fn row(&self, key: &str, name: Option<String>, mark: LayerMark, nested: bool) -> LayerRow {
-        let shown = (self.shown)(key);
+        let keys = [key.to_owned()];
         LayerRow {
             key: key.to_owned(),
             name,
             mark,
-            shown,
+            shown: (self.shown)(key),
             soloed: self.soloed(key),
             heading: false,
             nested,
-            toggle: self.set_many(&[(key.to_owned(), !shown)], None),
+            show: self.set_many(&[(key.to_owned(), true)], None, true),
+            hide: self.set_many(&[(key.to_owned(), false)], None, true),
             only: Some(self.only(key)),
-            solo: self.solo_act(&[key.to_owned()], !self.soloed(key)),
+            solo: Self::solo_act(&keys, true),
+            unsolo: Self::solo_act(&keys, false),
         }
     }
 }
@@ -323,10 +430,12 @@ pub(super) fn build(view: &ViewData, s: &State<'_>, mine: &dyn Fn(&str) -> bool)
             .iter()
             .map(|kind| {
                 let key = format!("kind:{kind}");
+                let keys = [key.clone()];
                 LayerRow {
                     shown: (s.kind_shown)(kind),
                     soloed: s.soloed(&key),
-                    solo: s.solo_act(std::slice::from_ref(&key), !s.soloed(&key)),
+                    solo: State::solo_act(&keys, true),
+                    unsolo: State::solo_act(&keys, false),
                     key,
                     name: None,
                     mark: LayerMark::Kind {
@@ -334,8 +443,9 @@ pub(super) fn build(view: &ViewData, s: &State<'_>, mine: &dyn Fn(&str) -> bool)
                     },
                     heading: false,
                     nested: false,
-                    toggle: s.toggle_kind(kind),
-                    only: Some(s.only_kind(kind)),
+                    show: s.set_kind(kind, true),
+                    hide: s.set_kind(kind, false),
+                    only: Some(State::only_kind(kind)),
                 }
             })
             .collect()
@@ -398,8 +508,9 @@ pub(super) fn build(view: &ViewData, s: &State<'_>, mine: &dyn Fn(&str) -> bool)
         if headings {
             let any_shown = keys.iter().any(|k| (s.shown)(k));
             let all_soloed = keys.iter().all(|k| s.soloed(k));
-            let changes: Vec<(String, bool)> =
-                keys.iter().map(|k| (k.clone(), !any_shown)).collect();
+            let all = |on: bool| -> Vec<(String, bool)> {
+                keys.iter().map(|k| (k.clone(), on)).collect()
+            };
             lists.push(LayerRow {
                 key: format!("area:{}", g.key),
                 name: g
@@ -414,9 +525,11 @@ pub(super) fn build(view: &ViewData, s: &State<'_>, mine: &dyn Fn(&str) -> bool)
                 soloed: all_soloed,
                 heading: true,
                 nested: false,
-                toggle: s.set_many(&changes, None),
+                show: s.set_many(&all(true), None, true),
+                hide: s.set_many(&all(false), None, true),
                 only: None,
-                solo: s.solo_act(&keys, !all_soloed),
+                solo: State::solo_act(&keys, true),
+                unsolo: State::solo_act(&keys, false),
             });
         }
         for (i, name) in &g.lists {
