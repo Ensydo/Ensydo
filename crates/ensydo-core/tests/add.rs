@@ -16,7 +16,7 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::add::{
-    AddedFrom, AssigneePick, Draft, DraftLine, Event as AddEvent, Filter,
+    AddedFrom, AssigneePick, Beside, Draft, DraftLine, Event as AddEvent, Filter, Place,
 };
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::quick_add::QuickAddInput;
@@ -431,7 +431,10 @@ fn the_event_as_json() {
             },
             from: AddedFrom::List {
                 id: "l".into(),
-                place: Some(ensydo_core::features::add::Place { section: None }),
+                place: Some(Place {
+                    section: None,
+                    beside: None,
+                }),
             },
             notebooks: vec![],
             filter: Some(Filter {
@@ -687,4 +690,60 @@ fn a_card_without_picks_takes_the_titles_marks() {
         fields["priority"].as_i64().unwrap_or(0) == 0,
         "no priority picked"
     );
+}
+
+/// Shift+Enter's next task and + dragged into a list (`Place.beside`): right below (or above) a
+/// task of its section, between it and the next one, as `besideOrder` puts it (hkuvXXNi).
+#[test]
+fn a_task_beside_another_goes_right_next_to_it() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    let add = |w: &mut World, text: &str, from: AddedFrom| {
+        w.event(Event::Add(AddEvent::Add {
+            input: QuickAddInput {
+                text: text.into(),
+                ignored: vec![],
+                now,
+                note: false,
+            },
+            from,
+            notebooks: vec![],
+            filter: None,
+            draft: None,
+        }));
+        w.settle();
+        let ids = added_ids(&std::mem::take(&mut w.notes));
+        assert_eq!(ids.len(), 1, "{text} added");
+        ids[0].clone()
+    };
+    let a = add(&mut w, "Book flights", AddedFrom::Today);
+    let list = w.records[&a].space_id.clone();
+    let b = add(&mut w, "Pack", AddedFrom::Today);
+    let beside = |id: &str, before: bool| AddedFrom::List {
+        id: list.clone(),
+        place: Some(Place {
+            section: None,
+            beside: Some(Box::new(Beside {
+                id: id.into(),
+                before,
+            })),
+        }),
+    };
+    let order = |w: &World, id: &str| {
+        w.records[id].payload.as_ref().unwrap()["fields"]["order"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let car = add(&mut w, "Rent a car", beside(&a, false));
+    let hotel = add(&mut w, "Book the hotel", beside(&car, false));
+    let first = add(&mut w, "Renew passport", beside(&a, true));
+    let mut by_order = [&a, &b, &car, &hotel, &first].map(|id| (order(&w, id), id.clone()));
+    by_order.sort();
+    let ids: Vec<String> = by_order.into_iter().map(|(_, id)| id).collect();
+    let last = order(&w, &b);
+    assert_eq!(ids, [first, a, car, hotel, b]);
+    // A task that's gone: at the end, as any other add.
+    let end = add(&mut w, "Water the plants", beside("gone", false));
+    assert!(order(&w, &end) > last);
 }
