@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -278,6 +279,21 @@ class SettingsComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(listOf<Pair<String, Any>>("swipeRight" to "delete"), sent)
         assertEquals(0, count("settings-swipe-right-dialog"))
+    }
+
+    // @feature:settings.notes-view
+    @Test
+    fun theNotesViewIsShownOrHiddenOnThisDevice() {
+        show(SettingsModel())
+        scrollTo("settings-notes-view")
+        rule.onNodeWithTag("settings-notes-view").assertIsOn()
+        rule.onNodeWithTag("settings-notes-view").performClick()
+        rule.waitForIdle()
+        assertEquals(false, store.state.value?.notesView)
+        rule.onNodeWithTag("settings-notes-view").assertIsOff()
+        await { !prefs.getBoolean(AppearanceStore.NOTES_VIEW, true) }
+        // Not synced: nothing went to the core.
+        assertEquals(emptyList<Pair<String, Any>>(), sent)
     }
 
     // @feature:settings.theme

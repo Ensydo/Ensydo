@@ -348,6 +348,11 @@ private fun LazyListScope.appearance(
                 SwitchRow(stringResource(R.string.settings_progress), synced.showProgress, "settings-show-progress") {
                     onSync("showProgress", it)
                 }
+                // @feature:settings.notes-view
+                // The Notes view among the smart views, on this device (the web's ensydo:notes-view).
+                SwitchRow(stringResource(R.string.settings_notes_view), look.notesView, "settings-notes-view") { on ->
+                    onChange { it.copy(notesView = on) }
+                }
             }
         }
         // Swipes. Synced, so a computer can set the phone's too.
