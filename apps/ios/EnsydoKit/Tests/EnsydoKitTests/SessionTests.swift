@@ -223,7 +223,7 @@ struct SessionTests {
     #expect(places.map(\.name) == ["Home", "Moving to the new flat", "Work", "Groceries"])
     #expect(places.first?.icon == .lucide("house"))
     let today = try await screen(s, .today, as: Today.self) { $0.done.count == 1 }
-    let titles = today.groups.flatMap { g in g.rows.map { "\(g.name): \($0.title)" } }
+    let titles = today.groups.flatMap { g in g.rows.map { "\(g.list?.name ?? "-"): \($0.title)" } }
     #expect(
       titles.sorted() == [
         "Home: Pay the electricity bill", "Home: Water the plants", "Inbox: Book a table for four",
