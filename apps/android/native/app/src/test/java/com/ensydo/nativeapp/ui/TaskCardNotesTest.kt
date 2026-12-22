@@ -137,6 +137,58 @@ class TaskCardNotesTest : NotesComposeTest() {
         assertTrue(text("notes-row-0").contains("edit20"))
     }
 
+    private var stored by mutableStateOf<String?>("hello")
+
+    private fun showStored() = rule.setContent {
+        EnsydoTheme {
+            TaskCardOverlay(
+                req = CardRequest(task, CardOrigin.None),
+                listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {}, onRename = { _, _ -> },
+                body = stored, onBody = { t, md -> written += t.id to md }, notesCore = core,
+                onDone = {}, onCheckOff = {}, onUncheck = {},
+            )
+        }
+    }
+
+    private fun shows(words: String) = text("notes-row-0").removePrefix(SENTINEL.toString()) == words
+
+    // Another device's change arrives between two keystrokes: the editor keeps what's being typed, and that's what is saved.
+    // @feature:tasks.description
+    @Test
+    fun aChangeFromElsewhereDoesNotReplaceWhatIsBeingTyped() {
+        showStored()
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("notes-row-0").performTextInput("a")
+        await { shows("edit1") }
+        stored = "from the tablet"
+        repeat(5) { rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); Thread.sleep(20) }
+        assertTrue(shows("edit1"))
+        // Typing goes on in the same document.
+        rule.onNodeWithTag("notes-row-0").performTextInput("b")
+        await { shows("edit2") }
+        await { rule.mainClock.advanceTimeBy(100); written.lastOrNull() == "t1" to "md2" }
+        // Left, it's still what was typed, though the core's answer to it isn't there yet.
+        rule.onNodeWithTag("card-title").performClick()
+        repeat(5) { rule.waitForIdle(); rule.mainClock.advanceTimeBy(100); Thread.sleep(20) }
+        assertTrue(shows("edit2"))
+    }
+
+    // Only looked at with the caret in it, the note waits too, and shows the change once the caret has left.
+    // @feature:tasks.description
+    @Test
+    fun aChangeFromElsewhereShowsOnceTheEditorIsLeft() {
+        showStored()
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("notes-row-0").performClick()
+        rule.waitForIdle()
+        stored = "from the tablet"
+        repeat(5) { rule.waitForIdle(); rule.mainClock.advanceTimeByFrame(); Thread.sleep(20) }
+        assertTrue(shows("hello"))
+        rule.onNodeWithTag("card-title").performClick()
+        await { rule.mainClock.advanceTimeByFrame(); shows("from the tablet") }
+        assertTrue(written.isEmpty())
+    }
+
     // A chip opens its task through the card's own close, so a title typed meanwhile is kept.
     // @feature:tasks.task-links
     @Test
