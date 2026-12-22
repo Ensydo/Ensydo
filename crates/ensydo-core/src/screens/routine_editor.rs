@@ -1658,7 +1658,7 @@ fn who_panel(who: &Value, people: Vec<Person>) -> WhoPanel {
 }
 
 /// `oneLine`: line breaks and tabs become spaces, other control characters go; trimmed.
-fn one_line(s: &str) -> String {
+pub(crate) fn one_line(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {

@@ -647,6 +647,10 @@ pub struct RoutineDetails {
     pub file_in: Vec<CategoryChoice>,
     /// Its people (`HabitPeople.svelte`); `None` outside a list.
     pub people: Option<super::routine_people::RoutinePeople>,
+    /// Its rows among the Routines page's switches (its place's and its category's: `keyOf`,
+    /// `catKeyOf`): the ⋯'s All routines shows them again (`habits.svelte.ts` `showAll`).
+    #[serde(default)]
+    pub rows: Vec<String>,
 }
 
 fn text<'a>(h: &'a Obj, k: &str) -> Option<&'a str> {
@@ -664,7 +668,39 @@ struct Facts<'a> {
     me: Option<&'a str>,
 }
 
-impl Facts<'_> {
+impl<'a> Facts<'a> {
+    /// What the page knows of the lists: `not_owned` besides the spaces the user doesn't own.
+    fn of(
+        view: &'a ViewData,
+        cx: &'a Cx,
+        not_owned: &'a [String],
+        spaces: &'a [ensydo_types::protocol::SpaceInfo],
+    ) -> Self {
+        Facts {
+            not_owned: not_owned
+                .iter()
+                .map(String::as_str)
+                .chain(
+                    spaces
+                        .iter()
+                        .filter(|s| s.role != ensydo_types::protocol::SpaceRole::Owner)
+                        .map(|s| s.id.as_str()),
+                )
+                .collect(),
+            marked: view
+                .lists
+                .iter()
+                .filter(|id| {
+                    view.all_lists
+                        .get(*id)
+                        .is_some_and(|l| truthy(l.fields.get("forRoutine")))
+                })
+                .map(String::as_str)
+                .collect(),
+            me: cx.me.as_deref(),
+        }
+    }
+
     /// `sharedWithMe`.
     fn shared_with_me(&self, h: &Obj) -> bool {
         let Some(list) = list_of(h) else { return false };
@@ -1023,30 +1059,7 @@ pub fn page(
         .and_then(Value::as_array)
         .map(|a| a.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default();
-    let facts = Facts {
-        not_owned: look
-            .not_owned
-            .iter()
-            .map(String::as_str)
-            .chain(
-                spaces
-                    .iter()
-                    .filter(|s| s.role != ensydo_types::protocol::SpaceRole::Owner)
-                    .map(|s| s.id.as_str()),
-            )
-            .collect(),
-        marked: view
-            .lists
-            .iter()
-            .filter(|id| {
-                view.all_lists
-                    .get(*id)
-                    .is_some_and(|l| truthy(l.fields.get("forRoutine")))
-            })
-            .map(String::as_str)
-            .collect(),
-        me: cx.me.as_deref(),
-    };
+    let facts = Facts::of(view, cx, &look.not_owned, spaces);
     let habits: Vec<&Obj> = view.habits.iter().collect();
     // `HabitUi.keys`: Only me first, Shared with people last, the rest as met.
     let mut places: Vec<String> = Vec::new();
@@ -1373,7 +1386,10 @@ pub fn details<'a>(
     } else {
         Vec::new()
     };
+    let page = Facts::of(view, cx, &[], spaces);
+    let rows = vec![page.list_key(h), format!("cat:{}", page.category_key(h))];
     Some(RoutineDetails {
+        rows,
         can_leave,
         file_in,
         shared_with: facts.shared_with,

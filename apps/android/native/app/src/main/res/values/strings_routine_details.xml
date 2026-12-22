@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="habit_description_add">Add description</string>
+    <string name="habit_all">All routines</string>
+</resources>

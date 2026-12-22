@@ -71,6 +71,10 @@ class Chrome {
     var boardSection: String? = null
     /** A routine whose details the Routines page opens as it shows (a reminder's row was tapped); it clears it. */
     var openRoutine by mutableStateOf<String?>(null)
+    /** The rows (the Routines page's switches) its details' All routines shows again as the page opens; it clears them. */
+    var showRoutineRows by mutableStateOf<List<String>?>(null)
+    /** Goes to the Routines page (a routine's All routines); null: no page to go to (a preview). */
+    var openRoutines: (() -> Unit)? = null
     /** Opens the routine editor's sheet: a new routine, or one to edit. */
     var openRoutineEditor: (RoutineEditing) -> Unit = {}
     /** Opens a new task's card for a day (and an hour) tapped on the calendar. */

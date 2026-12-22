@@ -4664,6 +4664,73 @@ fn the_page_shows_shared_routines_under_shared_with_me_from_its_first_model() {
     assert!(seen.iter().all(|g| g == "shared"), "{seen:?}");
 }
 
+// @feature:habits.description
+#[test]
+fn describe_writes_one_line_and_the_same_text_writes_nothing() {
+    let mut w = World::new(&[("h", plain())]);
+    let describe = |text: &str| RoutineEvent::Describe {
+        id: "h".into(),
+        description: text.into(),
+        now: NOW,
+    };
+    let saved = |written: Vec<String>| {
+        (
+            Call::RoutineSaved {
+                id: Some("h".into()),
+                created: false,
+                written,
+            },
+            None,
+        )
+    };
+    assert_eq!(
+        w.routine(describe("  Around\n  the block ")),
+        [saved(vec!["h".into()])]
+    );
+    assert_eq!(w.fields("h")["description"], json!("Around the block"));
+    // The same again: nothing to write.
+    assert_eq!(w.routine(describe("Around the block")), [saved(vec![])]);
+    // Cut to its length.
+    w.routine(describe(&"x".repeat(600)));
+    assert_eq!(
+        w.fields("h")["description"].as_str().map(str::len),
+        Some(500)
+    );
+    // Cleared.
+    w.routine(describe(""));
+    assert_eq!(w.fields("h")["description"], json!(""));
+    // One that isn't there is refused.
+    let calls = w.routine(RoutineEvent::Describe {
+        id: "nope".into(),
+        description: "x".into(),
+        now: NOW,
+    });
+    assert!(matches!(&calls[..], [(Call::RoutineSaved { .. }, Some(_))]));
+    let e: RoutineEvent = serde_json::from_value(
+        json!({ "event": "describe", "id": "h", "description": "x", "now": NOW }),
+    )
+    .unwrap();
+    assert!(matches!(e, RoutineEvent::Describe { .. }));
+}
+
+// @feature:habits.description
+#[test]
+fn a_description_cleared_before_its_first_write_lands_stays_cleared() {
+    let mut w = World::new(&[("h", plain())]);
+    let describe = |text: &str| {
+        Event::Routine(RoutineEvent::Describe {
+            id: "h".into(),
+            description: text.into(),
+            now: NOW,
+        })
+    };
+    // Typed, then cleared, before either is written.
+    w.event(describe("Around the block"));
+    w.event(describe(""));
+    w.settle();
+    assert_eq!(w.fields("h")["description"], json!(""));
+}
+
 /// Someone else's list the user only watches (a viewer), with their routine `w`, and one of the
 /// user's categories, `cat`.
 fn watching() -> World {

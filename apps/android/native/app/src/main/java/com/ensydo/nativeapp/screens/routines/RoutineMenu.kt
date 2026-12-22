@@ -31,6 +31,8 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.ArchiveRestore
+import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.lucide.TextAlignStart
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.EyeOff
 import com.ensydo.nativeapp.ui.lucide.FolderInput
@@ -43,13 +45,15 @@ import com.ensydo.nativeapp.ui.sheetLook
 
 /**
  * A routine's ⋯ menu on a phone (`HabitDetail.svelte` `menuItems` in a `MenuSheet`, here the app's
- * stock sheet): its name, Edit routine ([onEdit]), Move to a list… ([onMove], its sheet), then
+ * stock sheet): its name, Edit routine ([onEdit]), Add description while it has none
+ * ([onDescribe]: it's typed in place in the details), All routines when it's open outside the
+ * Routines page ([onAll]), Move to a list… ([onMove], its sheet), then
  * Archive (Take out of the archive when it's archived), a line, Leave routine ([onLeave], when
  * [canLeave]) and Delete routine. One the user only [watching]: Category ([onFile], its picker:
  * where the web drags it onto a heading) and Stop watching ([onLeave]) alone. Picking one closes
  * the sheet ([onPick]).
  */
-// @feature:habits.archive-delete @feature:habits.move @feature:habits.watch
+// @feature:habits.archive-delete @feature:habits.move @feature:habits.watch @feature:habits.description
 @Composable
 fun RoutineMenu(
     name: String,
@@ -60,6 +64,8 @@ fun RoutineMenu(
     canLeave: Boolean = false,
     onLeave: () -> Unit = {},
     onFile: () -> Unit = {},
+    onDescribe: (() -> Unit)? = null,
+    onAll: (() -> Unit)? = null,
     onPick: (RoutineSet) -> Unit,
 ) {
     val c = LocalColors.current
@@ -79,8 +85,10 @@ fun RoutineMenu(
             ink = c.warning,
             quick = true,
         ) { onPick(RoutineSet.Archived(!archived)) }
-        val change = listOf(
+        val change = listOfNotNull(
             SheetAction("routine-menu-edit", stringResource(R.string.habit_edit), LucidePaths.Pencil, ink = c.info, quick = true, onClick = onEdit),
+            onDescribe?.let { SheetAction("routine-menu-describe", stringResource(R.string.habit_description_add), LucidePaths.TextAlignStart, onClick = it) },
+            onAll?.let { SheetAction("routine-menu-all", stringResource(R.string.habit_all), LucidePaths.Repeat, onClick = it) },
             SheetAction("routine-menu-move", stringResource(R.string.habit_move), LucidePaths.FolderInput, ink = c.primaryText, opens = true, quick = true, onClick = onMove),
         )
         val leave = if (canLeave) listOf(SheetAction("routine-menu-leave", stringResource(R.string.routine_leave), LucidePaths.LogOut, destructive = true, onClick = onLeave)) else emptyList()
@@ -103,6 +111,8 @@ fun RoutineMenu(
             return@Column
         }
         Item(LucidePaths.Pencil, stringResource(R.string.habit_edit), c.foreground, "routine-menu-edit", onEdit)
+        onDescribe?.let { Item(LucidePaths.TextAlignStart, stringResource(R.string.habit_description_add), c.foreground, "routine-menu-describe", it) }
+        onAll?.let { Item(LucidePaths.Repeat, stringResource(R.string.habit_all), c.foreground, "routine-menu-all", it) }
         Item(LucidePaths.FolderInput, stringResource(R.string.habit_move), c.foreground, "routine-menu-move", onMove)
         Item(
             if (archived) LucidePaths.ArchiveRestore else LucidePaths.Archive,

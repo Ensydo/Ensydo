@@ -251,6 +251,8 @@ data class RoutineDetailsModel(
     val canLeave: Boolean = false,
     /** Only watched: the user's categories to file it in (its ⋯'s Category), its own [CategoryChoice.on]. */
     val fileIn: List<CategoryChoice> = emptyList(),
+    /** Its rows among the Routines page's switches (its place's, its category's): All routines shows them again. */
+    val rows: List<String> = emptyList(),
     /** Its category's id, if any. */
     val category: String? = null,
 ) {
@@ -281,6 +283,7 @@ data class RoutineDetailsModel(
                 canLeave = json.optBoolean("canLeave"),
                 category = json.str("category"),
                 fileIn = (json.optJSONArray("fileIn") ?: JSONArray()).objects().map { CategoryChoice(it.getString("id"), it.getString("name"), it.getString("id") == json.str("category")) },
+                rows = (json.optJSONArray("rows") ?: JSONArray()).let { a -> List(a.length()) { a.getString(it) } },
             )
         }
     }
