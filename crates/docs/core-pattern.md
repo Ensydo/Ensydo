@@ -1035,6 +1035,15 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
   (and told the shell the token in `SignedIn`), it sends the token itself
   (`Authorization: Bearer`); afterwards the shell sends it with every request, as it does
   for the engine's.
+- **Two-step sign-in's settings** (`account/two_step.rs`, the web's `TwoStepSettings` and
+  `ReauthDialog`): `twoStepInfo` (`on`, `since` in ms, `backupCodes`), `startTwoStep` (the
+  `secret`, `grouped` in fours for typing, and the `otpauth://` `uri`, all `Sensitive`),
+  `confirmTwoStep` and `newBackupCodes` (the backup codes, `Sensitive`; a refused code is
+  `wrong_code`), `turnOffTwoStep`. Each change needs a recent sign-in: the server's
+  `reauth_required` comes back as the failure's code, the shell asks for the password
+  (`reauthPassword`: the login keys derived by `compute` as a sign-in does, checked by
+  `/auth/password/verify`; `invalid_credentials` when wrong) and, on `reauthed`, sends the change
+  again. A passkey's re-check is to end as `reauthed` too.
 - Not yet in the core: strengthening a weak
   login, passkeys (and so deleting a passkey-only account, or opening the data with one in a
   password reset), email changes (sharing and attachments are covered by their sections below).

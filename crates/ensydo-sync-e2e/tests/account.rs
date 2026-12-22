@@ -494,6 +494,121 @@ fn two_step_sign_in() {
     signed_in(&out);
 }
 
+/// Settings › Two-step sign-in through the core's events: an old session must confirm it's
+/// the user first (`reauth_required`, then the password), then the secret, the first code, the
+/// backup codes, new ones, and off.
+#[test]
+fn two_step_settings() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut phone, email) = signed_up(&server, &clock, "one", true);
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::TwoStepInfo { now });
+    let Outcome::TwoStepInfo { info } = &out else {
+        panic!("{out:?}")
+    };
+    assert!(!info.on && info.since.is_none(), "{info:?}");
+
+    // A sign-in from long ago: every change asks first.
+    server.exec("update sessions set authed_at = now() - interval '1 day'");
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::StartTwoStep { now });
+    assert_eq!(failed(&out), "reauth_required");
+    let now = phone.now();
+    let out = phone.account(
+        &server,
+        AccountEvent::ReauthPassword {
+            now,
+            email: email.clone(),
+            password: "not it".into(),
+        },
+    );
+    assert_eq!(failed(&out), "invalid_credentials");
+    let now = phone.now();
+    let out = phone.account(
+        &server,
+        AccountEvent::ReauthPassword {
+            now,
+            email: email.clone(),
+            password: PW.as_str().into(),
+        },
+    );
+    assert_eq!(out, Outcome::Reauthed);
+
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::StartTwoStep { now });
+    let Outcome::TwoStepSetup { setup } = &out else {
+        panic!("{out:?}")
+    };
+    assert!(setup.uri.expose().starts_with("otpauth://totp/"));
+    assert_eq!(
+        setup.grouped.expose().replace(' ', ""),
+        setup.secret.expose()
+    );
+    let secret = decode_base32(setup.secret.expose());
+    let step = ensydo_server::two_step::step_of(ensydo_server::two_step::now_ms());
+    let good = ensydo_server::two_step::totp_at(&secret, step);
+    let wrong = if good == "000000" { "000001" } else { "000000" };
+    let now = phone.now();
+    let out = phone.account(
+        &server,
+        AccountEvent::ConfirmTwoStep {
+            now,
+            code: wrong.into(),
+        },
+    );
+    assert_eq!(failed(&out), "wrong_code");
+    let now = phone.now();
+    let out = phone.account(
+        &server,
+        AccountEvent::ConfirmTwoStep {
+            now,
+            code: good.into(),
+        },
+    );
+    let Outcome::BackupCodes { codes } = &out else {
+        panic!("{out:?}")
+    };
+    assert!(!codes.is_empty());
+    let first: Vec<String> = codes.iter().map(|c| c.expose().to_owned()).collect();
+
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::TwoStepInfo { now });
+    let Outcome::TwoStepInfo { info } = &out else {
+        panic!("{out:?}")
+    };
+    assert!(info.on && info.since.is_some(), "{info:?}");
+    assert_eq!(info.backup_codes, first.len() as u64);
+
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::NewBackupCodes { now });
+    let Outcome::BackupCodes { codes } = &out else {
+        panic!("{out:?}")
+    };
+    assert!(
+        codes
+            .iter()
+            .all(|c| !first.contains(&c.expose().to_owned()))
+    );
+
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::TurnOffTwoStep { now });
+    assert_eq!(out, Outcome::TwoStepOff);
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::TwoStepInfo { now });
+    assert!(
+        matches!(&out, Outcome::TwoStepInfo { info } if !info.on),
+        "{out:?}"
+    );
+    assert!(
+        phone.warnings.iter().all(|w| !w.contains(&*PW)),
+        "{:?}",
+        phone.warnings
+    );
+}
+
 #[test]
 fn delete_account() {
     let Some(server) = Server::start() else {
