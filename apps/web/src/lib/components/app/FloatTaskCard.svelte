@@ -331,6 +331,7 @@
     reducedMotion,
     UNFOLD_MS,
   } from '#lib/motion.svelte.js';
+  import { scrollGlide } from '#lib/scroll-glide.js';
   import { keepLayers } from '#lib/motion/layers.svelte.js';
   import { standIn, type StandIn } from '#lib/motion/grow-shadow.js';
   import { takePlusTap } from '#lib/mobile-nav/plus-tap.js';
@@ -4409,26 +4410,12 @@
     dismiss();
   }
   /** The text scrolling on after the finger, `v` px/ms down its text, slowing as iOS's scrollers do */
-  let scrollGlide = 0;
+  let stopGlide = () => {};
   function glide(el: HTMLElement, v: number) {
     stopGlide();
-    let last = performance.now();
-    const step = (now: number) => {
-      const dt = Math.min(64, now - last);
-      last = now;
-      v *= 0.998 ** dt;
-      const was = el.scrollTop;
-      el.scrollTop = was + v * dt;
-      if (Math.abs(v) < 0.02 || el.scrollTop === was) scrollGlide = 0;
-      else scrollGlide = requestAnimationFrame(step);
-    };
-    scrollGlide = requestAnimationFrame(step);
+    stopGlide = scrollGlide(el, v, { slowing: 0.998, longest: 64 });
   }
-  function stopGlide() {
-    cancelAnimationFrame(scrollGlide);
-    scrollGlide = 0;
-  }
-  $effect(() => stopGlide);
+  $effect(() => () => stopGlide());
   function onpointercancel(e: PointerEvent) {
     if (!g || e.pointerId !== g.id) return;
     const was = g;
