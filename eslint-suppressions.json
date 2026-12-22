@@ -388,7 +388,7 @@
       "count": 2
     },
     "ensydo-style/primitive-looks": {
-      "count": 9
+      "count": 7
     },
     "svelte/no-restricted-html-elements": {
       "count": 1
@@ -857,7 +857,7 @@
       "count": 2
     },
     "ensydo-style/primitive-looks": {
-      "count": 12
+      "count": 9
     }
   },
   "apps/web/src/lib/components/app/PageHeader.svelte": {
