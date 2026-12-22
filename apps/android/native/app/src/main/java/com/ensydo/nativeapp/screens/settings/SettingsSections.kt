@@ -48,6 +48,7 @@ import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
+import com.ensydo.nativeapp.ui.lucide.Code
 import com.ensydo.nativeapp.ui.lucide.Download
 import com.ensydo.nativeapp.ui.lucide.Info
 import com.ensydo.nativeapp.ui.lucide.LayoutTemplate
@@ -85,6 +86,8 @@ internal fun sectionLook(id: String): SectionLook? = when (id) {
     "yourfeedback" -> SectionLook(R.string.settings_feedback, R.string.feedback_page_desc, LucidePaths.MessageSquareText)
     "help" -> SectionLook(R.string.help, null, LucidePaths.CircleQuestionMark)
     "about" -> SectionLook(R.string.settings_about, null, LucidePaths.Info)
+    // This app's own (SettingsDeveloper.kt): the core doesn't list it.
+    "developer" -> SectionLook(R.string.settings_developer, null, LucidePaths.Code)
     else -> null
 }
 
@@ -135,6 +138,8 @@ fun SettingsHome(
     synced: SettingsModel?,
     ui: Chrome,
     values: Map<String, String> = emptyMap(),
+    /** Developer is shown on this device: its row comes last. */
+    developer: Boolean = false,
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
@@ -167,12 +172,12 @@ fun SettingsHome(
                 singleLine = true,
             )
         }
-        if (query.isNotBlank()) results(query, found, onOpen) else sectionList(sections, values, onOpen)
+        if (query.isNotBlank()) results(query, found, onOpen) else sectionList(sections, values, developer, onOpen)
     }
 }
 
 /** The sections, the profile's card first, then each group's under its name. */
-private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: Map<String, String>, onOpen: (String) -> Unit) {
+private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: Map<String, String>, developer: Boolean, onOpen: (String) -> Unit) {
     val groups = sections.map { it.group }.distinct()
     for (group in groups) {
         item(key = "group-${group ?: "top"}", contentType = "group") {
@@ -187,6 +192,13 @@ private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: M
                     // @feature:settings.sections-nav
                     SectionRow(look.icon, stringResource(look.label), values[s.id], "settings-section-${s.id}") { onOpen(s.id) }
                 }
+            }
+        }
+    }
+    if (developer) {
+        item(key = "group-developer", contentType = "group") {
+            Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
+                SectionRow(LucidePaths.Code, stringResource(R.string.settings_developer), null, "settings-section-developer") { onOpen("developer") }
             }
         }
     }

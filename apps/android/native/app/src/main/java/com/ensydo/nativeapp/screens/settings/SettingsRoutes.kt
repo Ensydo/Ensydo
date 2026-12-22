@@ -11,7 +11,9 @@ import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.ui.AppearanceStore
+import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.LanguageStore
+import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.SITE
 import com.ensydo.nativeapp.ui.SITE_GUIDE
 import com.ensydo.nativeapp.ui.openInBrowser
@@ -29,7 +31,7 @@ fun RouteScope.settingsRoutes() {
         val language = LanguageStore.of(context)
         LaunchedEffect(language) { language?.load() }
         val spoken = language?.state?.collectAsState()?.value
-        SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken)) { id ->
+        SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken), LocalDev.current.shown) { id ->
             // Calendars is a page of its own (CalendarsScreen), the others the core's sections.
             vm.nav.go(if (id == "calendars") Route.Calendars else Route.SettingsPage(id))
         }
@@ -47,6 +49,7 @@ fun RouteScope.settingsRoutes() {
             ui,
             LanguageStore.of(context),
             viewModel { NotifyDevice(app) },
+            dev = DevStore.of(context),
             onBack = { vm.nav.back() },
             onLink = { followLink(context, it, vm.nav) },
             // As the web's deleteLocal: the core syncs first; changes still unsent ask again (LogoutDialog).

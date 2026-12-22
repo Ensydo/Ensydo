@@ -33,7 +33,10 @@ import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.ui.EnsydoApp
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.AppearanceStore
+import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.Icons
 import com.ensydo.nativeapp.ui.isDark
 import kotlinx.coroutines.flow.first
@@ -51,6 +54,9 @@ class MainActivity : ComponentActivity() {
         // starts. The first frame waits for it (a few ms), so a dark choice never flashes light.
         val appearance = AppearanceStore.of(this)
         appearance.load()
+        // And its developer switches: a switched look is there from the first frame.
+        val developer = DevStore.of(this)
+        developer.load()
         holdFirstFrame()
         // Lucide's whole set, read off the main thread now, so a list's icon the app doesn't bundle draws at once.
         lifecycleScope.launch { Icons.lucide(applicationContext) }
@@ -68,7 +74,8 @@ class MainActivity : ComponentActivity() {
                 if (settings != null) appearance.followPages(settings.lightBackground, settings.darkBackground)
             }
             val loaded = appearance.state.collectAsState().value
-            if (loaded != null) SideEffect { lookApplied = true }
+            val dev = developer.state.collectAsState().value
+            if (loaded != null && dev != null) SideEffect { lookApplied = true }
             val look = loaded ?: Appearance()
             // The system bars' icons follow the picked theme, not only the system's night mode.
             val dark = isDark(look.theme)
@@ -80,7 +87,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             // Around the theme: its row words follow the synced time and date formats.
-            CompositionLocalProvider(LocalSynced provides (settings ?: SettingsModel())) {
+            CompositionLocalProvider(LocalSynced provides (settings ?: SettingsModel()), LocalDev provides (dev ?: DevState())) {
                 EnsydoTheme(look) {
                     // The cold-start report: the open list is on screen as stored, and a frame has drawn it.
                     LaunchedEffect(Unit) {

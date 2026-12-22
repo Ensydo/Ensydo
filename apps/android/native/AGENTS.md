@@ -31,6 +31,10 @@ how the app is put together, and how to add a screen without inventing a pattern
   `val LucidePaths.<Name>`), imported where it's drawn.
 - **Every screen's root and every control a test taps has a `testTag`** (they're resource ids for
   UI Automator: the smoke run finds them by tag).
+- **A look or feature in the making stays behind a developer switch** (`ui/DevSwitches.kt`, the
+  web's `devFlag`): a `DevSwitch` in `DevSwitches`, `devOn(DevSwitches.Foo)` where the UI branches,
+  off by default, on this device only. It shows in Settings › Developer, which five taps on About's
+  version list. Done = the switch and its `devOn` checks are removed.
 - **Mark the feature** a screen or control implements with `// @feature:<id>` (the parity
   manifest's ids) on the line above it.
 
