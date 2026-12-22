@@ -351,6 +351,8 @@ fun ListContent(
 
     // A row dragged into place: the task and its part, the finger (root y) and the slot it would drop in.
     var dragging by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // The dragged row is a subtask going out of its parent (tasks.unnest), read when it lifts.
+    var draggingOut by remember { mutableStateOf(false) }
     var slot by remember { mutableStateOf<DropSlot?>(null) }
     // The lifted row's item (its key and height): the rows make room where it would drop. Its index
     // and top are read from the layout each time (rows load or sync in during a drag), the last
@@ -426,7 +428,7 @@ fun ListContent(
         val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
         val y = (finger - listTop).toInt() + info.viewportStartOffset
         val h = lifted?.second ?: 0
-        val next = nearestGap(dropSlots(m, shownFolded, from, items), y, liftedPlace()[1], h)
+        val next = nearestGap(dropSlots(m, shownFolded, from, items, id.takeIf { draggingOut }), y, liftedPlace()[1], h)
         if (next != null && next.copy(y = 0) != slot?.copy(y = 0)) haptics.tick()
         slot = next
     }
@@ -444,13 +446,15 @@ fun ListContent(
                     val part = m?.parts?.firstOrNull { canDrag(m, it.key, id) }?.key
                     if (part != null) {
                         dragging = id to part
+                        draggingOut = draggedOut(m, part, id)
                         landing = null
                         lifted = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "$part/$id" }?.let {
                             liftedAt[0] = it.index
                             liftedAt[1] = it.offset
                             it.key to it.size
                         }
-                        listDrop?.start(id)
+                        // A subtask goes out of its parent on this list only, not onto Browse's lists.
+                        if (!draggingOut) listDrop?.start(id)
                     }
                 },
                 move = { p ->
@@ -476,7 +480,8 @@ fun ListContent(
                     away = false
                     val moved = listDrop?.end(dropped && d != null) == true
                     gone = moved
-                    if (!moved && dropped && d != null && s != null) {
+                    // Let go where a subtask started, it stays one (the web's `staysNested`).
+                    if (!moved && dropped && d != null && s != null && !s.stays) {
                         // Back at its own place nothing moves and no new order comes: nothing to wait for.
                         if (shownModel?.let { keepsPlace(it, d.first, s) } == true) clearLift() else landing = shownModel
                         drop?.invoke(d.first, s)
@@ -791,6 +796,7 @@ internal fun liftPlaces(parts: List<ListPart>, key: String, slot: DropSlot, head
         val at = when {
             part.key != slot.part -> null
             slot.end -> size
+            slot.stays -> removed
             slot.before == null -> 0
             else -> part.rows.indexOfTask(slot.before).coerceIn(0, size)
         }

@@ -14,6 +14,11 @@ data class DropSlot(
     val y: Int,
     /** At the part's end (after its last row). */
     val end: Boolean = false,
+    /**
+     * Where a subtask dragged out of its parent started (tasks.unnest): let go there, it stays a
+     * subtask and nothing is dropped (the web's `staysNested`).
+     */
+    val stays: Boolean = false,
 )
 
 /** A laid-out item of the list's page: its key, top and bottom in the list's offset space. */
@@ -24,12 +29,42 @@ fun takesDrop(model: ListModel, part: String): Boolean =
     model.options.group == "section" && (part == "none" || part.startsWith("sec:"))
 
 /**
- * Whether the row of [id] in [part] can be dragged: a top-level task of a part that takes drops.
+ * Whether the row of [id] in [part] can be dragged: a task of a part that takes drops, top-level
+ * or an open subtask (dragged out of its parent, tasks.unnest: the web's `canDragOut`).
  * A list read by windows too: a slot names the task it goes before, which is always read.
  */
-fun canDrag(model: ListModel, part: String, id: String): Boolean =
-    takesDrop(model, part) &&
-        model.parts.firstOrNull { it.key == part }?.rows?.let { rows -> rows.indexOfTask(id).let { it >= 0 && rows[it].depth == 0 } } == true
+fun canDrag(model: ListModel, part: String, id: String): Boolean {
+    if (!takesDrop(model, part)) return false
+    val rows = model.parts.firstOrNull { it.key == part }?.rows ?: return false
+    val at = rows.indexOfTask(id)
+    if (at < 0) return false
+    if (rows[at].depth == 0) return true
+    // A subtask: open, under an open task (the web's `canDragOut`; the part is the list's).
+    val top = topOf(rows, at)
+    return !rows[at].task.done && top != null && !rows[top].task.done
+}
+
+/** The next top-level row after row [at]: its index, [rows]' size past the end; null when a row between isn't read. */
+private fun nextTop(rows: List<PartRow>, at: Int): Int? {
+    var k = at + 1
+    while (k < rows.size) {
+        if (rows[k].placeholder) return null
+        if (rows[k].depth == 0) return k
+        k++
+    }
+    return k
+}
+
+/** The top-level row a subtask's row [at] is under; null when it isn't read. */
+private fun topOf(rows: List<PartRow>, at: Int): Int? {
+    var k = at
+    while (k >= 0 && rows[k].depth > 0) k--
+    return k.takeIf { it >= 0 && !rows[it].placeholder }
+}
+
+/** Whether [id]'s row in [part] is a subtask under its parent: dragged, it goes out of it (tasks.unnest). Read once, when it lifts. */
+fun draggedOut(model: ListModel, part: String, id: String): Boolean =
+    model.parts.firstOrNull { it.key == part }?.rows?.let { rows -> rows.indexOfTask(id).let { it >= 0 && rows[it].depth > 0 } } == true
 
 /**
  * The places a top-level task of part [from] can be let go among [items] on screen:
@@ -39,7 +74,23 @@ fun canDrag(model: ListModel, part: String, id: String): Boolean =
  * offers every place; into another part only the section changes, so only the other parts'
  * tops are offered. Sorted otherwise, a task keeps its place in its own part.
  */
-fun dropSlots(model: ListModel, folded: Set<String>, from: String, items: List<LaidOut>): List<DropSlot> {
+fun dropSlots(model: ListModel, folded: Set<String>, from: String, items: List<LaidOut>, out: String? = null): List<DropSlot> {
+    // A subtask [out] dragged out of its parent (tasks.unnest) becomes a task of the part it shows
+    // in: in manual order every place there, sorted only its top (the sorting places it); none in
+    // the others (the core's drop takes it out only there). Where it started, it stays.
+    if (out != null) {
+        val manual = model.options.sort == "manual"
+        val own = items.firstOrNull { it.key == "$from/$out" }
+        // Anywhere between its top task and the next one is where it is now: there it stays too
+        // (the web's same place in the drag order).
+        val rows = model.parts.firstOrNull { it.key == from }?.rows.orEmpty()
+        val after = rows.indexOfTask(out).let { at -> if (at < 0) null else nextTop(rows, at) }
+        val places = dropSlots(model.copy(options = model.options.copy(sort = "manual")), folded, from, items)
+            .filter { it.part == from && !(after != null && (if (after < rows.size) it.before == rows[after].task.id else it.end)) }
+            .let { all -> if (manual) all else all.take(1).map { it.copy(before = null, end = false) } }
+        // First, so a tie stays.
+        return listOfNotNull(own?.let { DropSlot(from, null, it.top, stays = true) }) + places
+    }
     val manual = model.options.sort == "manual"
     val adopts = model.options.sort == "due" || model.options.sort == "priority"
     // Every place of a part: in manual order, or its own part when a place takes a neighbour's value.
@@ -79,6 +130,8 @@ fun dropStep(model: ListModel, id: String, up: Boolean): DropSlot? {
     val at = model.parts.indexOfFirst { canDrag(model, it.key, id) }
     if (at < 0) return null
     val part = model.parts[at]
+    // A subtask isn't stepped out of its parent.
+    if (draggedOut(model, part.key, id)) return null
     val manual = model.options.sort == "manual"
     if (manual || model.options.sort == "due" || model.options.sort == "priority") {
         val rows = part.rows
