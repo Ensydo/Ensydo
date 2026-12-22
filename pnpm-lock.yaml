@@ -472,6 +472,9 @@ importers:
       ical.js:
         specifier: 2.2.1
         version: 2.2.1
+      marked:
+        specifier: 17.0.6
+        version: 17.0.6
       mermaid:
         specifier: ^12.3.0
         version: 12.3.0
