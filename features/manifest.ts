@@ -460,7 +460,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   setAttachmentDeleted: { pending: 'm6z6i52m', feature: 'attachments.remove' },
   setAttachmentText: { bookkeeping: 'the text found in a file, kept for search' },
   setCheckin: { pending: 'cF33YnGC', feature: 'habits.check-in' },
-  setFollow: { pending: 'hkuvXXNi', feature: 'tasks.follow' },
+  setFollow: { core: ['comments::Follow'] },
   setHabitDay: { pending: 'cF33YnGC', feature: 'habits.past-days' },
   setNotifyLevel: { pending: 'YAFjltcK', feature: 'lists.notifications' },
   setPlacement: { pending: 'fYlVvK8D', feature: 'import.ticktick' },
