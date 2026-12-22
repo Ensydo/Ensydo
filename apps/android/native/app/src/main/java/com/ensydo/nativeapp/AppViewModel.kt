@@ -561,8 +561,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // A removal the core did: its toast with the Undo (a failed one says nothing here).
         viewModelScope.launch { files.ended.collect { e -> attachments.removed(e)?.let { _undo.value = it } } }
         viewModelScope.launch {
-            val session = withContext(Dispatchers.IO) { runCatching { keys.session() }.getOrNull() }
-            if (session == null) state = state.copy(phase = Phase.SignedOut) else start(session)
+            val read = withContext(Dispatchers.IO) { runCatching { keys.session() } }
+            val session = read.getOrNull()
+            when {
+                session != null -> start(session)
+                // Kept but not readable for now (the Keystore failed): it may be a local profile,
+                // whose tasks are nowhere else, so no log-in or sign-up over it; Get started tries
+                // it again (DeviceKeys.localProfile opens whatever is kept, never a new one over it).
+                read.isFailure -> {
+                    Log.w(TAG, "the session couldn't be read for now: ${read.exceptionOrNull()?.let { it::class.simpleName }}")
+                    state = state.copy(phase = Phase.SignedOut, signInError = "device", keptLocal = true)
+                }
+                else -> state = state.copy(phase = Phase.SignedOut)
+            }
         }
     }
 
@@ -609,7 +620,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         flow = Flow.Unlock(session)
-        state = state.copy(phase = Phase.Ready, session = session, spaceId = space)
+        state = state.copy(phase = Phase.Ready, session = session, spaceId = space, keptLocal = false)
         // The screens first: their kept models are read before every record.
         startScreens(session)
         val at = now()
@@ -1424,6 +1435,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * to the core and nowhere else.
      */
     fun signIn(server: String, email: String, password: String) {
+        if (state.keptLocal) return // never an account over a kept local profile (UiState.keptLocal)
         if (state.signingIn) return
         twoStep = null
         state = state.copy(signingIn = true, signInError = null, twoStep = false, forgotAdmin = false)
@@ -1447,6 +1459,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The second step of a sign-in: the code (`{"feature":"account","event":"twoStep"}`). */
     fun signInCode(code: String) {
+        if (state.keptLocal) return
         val (f, challenge) = twoStep ?: return
         if (state.signingIn || code.isBlank()) return
         state = state.copy(signingIn = true, signInError = null)
@@ -1475,6 +1488,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * sign-up goes back to signing in, with why (invite-only, or no new accounts).
      */
     fun startSignUp(server: String) {
+        if (state.keptLocal) return // never an account over a kept local profile (UiState.keptLocal)
         if (state.signingIn) return
         twoStep = null
         pendingSignUp = null
@@ -1516,7 +1530,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
-            if (ready.session != null) {
+            // Signed in, or a local profile kept here: an invitation can't sign up over it.
+            if (ready.session != null || ready.keptLocal) {
                 state = state.copy(joinSignedIn = true)
                 return@launch
             }
@@ -1540,7 +1555,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         linkYes = null
         state = state.copy(linkAsk = null)
         // (Signed in, or signing in, meanwhile: not under it.)
-        if (yes && go != null && state.session == null && !state.signingIn) viewModelScope.launch { go() }
+        if (yes && go != null && state.session == null && !state.signingIn && !state.keptLocal) viewModelScope.launch { go() }
     }
 
     private suspend fun openJoin(server: String, token: String) {
@@ -1620,6 +1635,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * code (or at once when the server mails none), `signUp`. The password goes to the core only.
      */
     fun signUp(server: String, email: String, password: String) {
+        if (state.keptLocal) return // never an account over a kept local profile (UiState.keptLocal)
         if (state.signingIn) return
         state = state.copy(signingIn = true, signInError = null)
         val s = server.trim().trimEnd('/')
@@ -1661,6 +1677,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Sign-up's second step: the code from the email. */
     fun signUpWithCode(code: String) {
+        if (state.keptLocal) return
         if (state.signingIn || code.isBlank()) return
         sendSignUp(code.filterNot(Char::isWhitespace))
     }
@@ -1798,7 +1815,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun openReset(server: String, token: String, email: String) {
         val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
-        if (ready.session != null) {
+        if (ready.session != null || ready.keptLocal) {
             state = state.copy(resetSignedIn = true)
             return
         }
