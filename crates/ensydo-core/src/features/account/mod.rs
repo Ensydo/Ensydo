@@ -307,6 +307,24 @@ pub enum Event {
         /// The time.
         now: i64,
     },
+    /// Whether this server can email reminders to the account, and whether it does
+    /// (`GET /api/me`'s `reminderEmails`, with the address and whether it's confirmed: the web's
+    /// Settings › Notifications); [`Outcome::ReminderEmails`].
+    ReminderEmails {
+        /// The time.
+        now: i64,
+    },
+    /// Reminder emails on or off (`PUT /api/me/reminder-emails`, the web's `setReminderEmails`),
+    /// written in `locale` (`en` or `de`); [`Outcome::ReminderEmailsSet`]. `unavailable` (no mail
+    /// here, or no address) and `unverified` fail with that code.
+    SetReminderEmails {
+        /// The time.
+        now: i64,
+        /// On or off.
+        on: bool,
+        /// The language the emails are written in: the app's.
+        locale: String,
+    },
     /// Mails a code (`POST /api/auth/email/code`, the web's `requestEmailCode`): to confirm the
     /// account's address, or to the new address of a change. [`Outcome::CodeSent`] says whether
     /// it was mailed; `email_taken`, `same_email` and `already_verified` fail with that code.
@@ -445,6 +463,8 @@ impl Event {
             | Self::SignUpCode { now, .. }
             | Self::Invitation { now, .. }
             | Self::EmailStatus { now }
+            | Self::ReminderEmails { now }
+            | Self::SetReminderEmails { now, .. }
             | Self::EmailCode { now, .. }
             | Self::ConfirmEmail { now, .. }
             | Self::Sessions { now }
@@ -478,6 +498,8 @@ impl Event {
             Self::SignUpCode { .. } => Call::SignUpCode,
             Self::Invitation { .. } => Call::Invitation,
             Self::EmailStatus { .. } => Call::EmailStatus,
+            Self::ReminderEmails { .. } => Call::ReminderEmails,
+            Self::SetReminderEmails { .. } => Call::SetReminderEmails,
             Self::EmailCode { .. } => Call::EmailCode,
             Self::ConfirmEmail { .. } => Call::ConfirmEmail,
             Self::Sessions { .. } => Call::Sessions,
@@ -545,6 +567,10 @@ pub enum Call {
     Invitation,
     /// [`Event::EmailStatus`]
     EmailStatus,
+    /// [`Event::ReminderEmails`]
+    ReminderEmails,
+    /// [`Event::SetReminderEmails`]
+    SetReminderEmails,
     /// [`Event::EmailCode`]
     EmailCode,
     /// [`Event::ConfirmEmail`]
@@ -759,6 +785,23 @@ pub enum Outcome {
     EmailStatus {
         /// Whether it is.
         verified: bool,
+    },
+    /// [`Event::ReminderEmails`]: whether reminders can be emailed, and whether they are.
+    ReminderEmails {
+        /// This server mails and the account has an address.
+        available: bool,
+        /// They're on.
+        on: bool,
+        /// The address is confirmed (none go to one that isn't).
+        verified: bool,
+        /// The address.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        email: Option<String>,
+    },
+    /// [`Event::SetReminderEmails`]: they're on or off as asked.
+    ReminderEmailsSet {
+        /// Which.
+        on: bool,
     },
     /// [`Event::ConfirmEmail`]: the address is confirmed.
     EmailConfirmed,
@@ -1015,6 +1058,34 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 .and_then(Value::as_bool)
                 .ok_or_else(|| Failure::code("bad_answer"))?;
             Ok(Outcome::EmailStatus { verified })
+        }
+        Event::ReminderEmails { .. } => {
+            let me = ctx.api.ok(Method::Get, "/me", None).await?;
+            let emails = me.get("reminderEmails");
+            let flag = |key: &str| {
+                emails
+                    .and_then(|e| e.get(key))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+            };
+            Ok(Outcome::ReminderEmails {
+                available: flag("available"),
+                on: flag("on"),
+                verified: me
+                    .get("emailVerified")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                email: me.get("email").and_then(Value::as_str).map(str::to_owned),
+            })
+        }
+        Event::SetReminderEmails { on, locale, .. } => {
+            // What the web sends: on and the language, nothing else.
+            let locale = if locale == "de" { "de" } else { "en" };
+            let body = serde_json::json!({ "on": on, "locale": locale });
+            ctx.api
+                .ok(Method::Put, "/me/reminder-emails", Some(&body))
+                .await?;
+            Ok(Outcome::ReminderEmailsSet { on })
         }
         Event::EmailCode {
             purpose,

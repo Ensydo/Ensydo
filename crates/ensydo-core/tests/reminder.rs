@@ -16,9 +16,10 @@ use std::collections::BTreeMap;
 use ensydo_core::features::reminder::{Event as ReminderEvent, Snooze};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
-use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
-use ensydo_kernel::keys::{derive_id_key, record_ids};
+use ensydo_kernel::keys::{derive_id_key, derive_reminder_key, record_ids, reminder_token};
+use ensydo_kernel::nudge::NUDGE_ITEM;
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -36,6 +37,8 @@ struct World {
     open: Vec<Request>,
     notes: Vec<SyncOp>,
     now: i64,
+    /// What was asked of the server: method, path and JSON body; each answered 204.
+    fetched: Vec<(String, String, Value)>,
 }
 
 impl World {
@@ -96,6 +99,7 @@ impl World {
             open: Vec::new(),
             notes: Vec::new(),
             now,
+            fetched: Vec::new(),
         };
         w.event(Event::Sync(SyncEvent::Open {
             now,
@@ -149,7 +153,19 @@ impl World {
             };
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
-                other => panic!("not a storage request: {other:?}"),
+                Effect::Server(ServerOp::Fetch {
+                    method, path, body, ..
+                }) => {
+                    let method = serde_json::to_value(method).unwrap();
+                    let body = serde_json::from_slice(body).unwrap_or(Value::Null);
+                    self.fetched
+                        .push((method.as_str().unwrap().to_owned(), path.clone(), body));
+                    Answer::Response {
+                        status: 204,
+                        body: Vec::new(),
+                    }
+                }
+                other => panic!("not a storage or server request: {other:?}"),
             };
             let requests = self
                 .core
@@ -506,4 +522,73 @@ fn the_screens_follow_what_it_wrote() {
         occ: "2026-12-16".into(),
     }));
     assert!(alarms(&w).is_empty());
+}
+
+fn uploaded(notes: &[SyncOp]) -> bool {
+    notes
+        .iter()
+        .find_map(|n| match n {
+            SyncOp::Done {
+                call: Call::RemindersUploaded { sent },
+                error: None,
+            } => Some(*sent),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no upload without an error: {notes:?}"))
+}
+
+/// a1jkqT0O: what the server is told is what the web's `uploadReminders` sends (each reminder's
+/// time and a token made with the reminder key, no task), and only when it changed.
+#[test]
+fn upload_tells_the_server_times_and_tokens_only_when_they_changed() {
+    let reminded = json!({ "start": { "date": "2026-12-16", "time": "15:00" },
+                           "reminders": [0] });
+    let mut w = world(&[list("l1"), item("a", "l1", &reminded)]);
+    assert!(uploaded(&w.reminder(ReminderEvent::Upload { now: NOON })));
+    let [(method, path, body)] = w.fetched.as_slice() else {
+        panic!("one fetch: {:?}", w.fetched)
+    };
+    assert_eq!((method.as_str(), path.as_str()), ("PUT", "/reminders"));
+    let key = derive_reminder_key(&MASTER).unwrap();
+    // 15:00 in Berlin.
+    let at = NOON + 3 * HOUR;
+    let token = reminder_token(key.as_slice(), "a", at).unwrap();
+    let reminders = body["reminders"].as_array().unwrap();
+    assert_eq!(
+        reminders[0],
+        json!({ "token": token, "fire_at": "2026-12-16T14:00:00.000Z" })
+    );
+    // Then the overdue nudge's mornings (9:00 in Berlin) while it stays open.
+    let nudge = reminder_token(key.as_slice(), NUDGE_ITEM, NOON + 21 * HOUR).unwrap();
+    assert_eq!(
+        reminders[1],
+        json!({ "token": nudge, "fire_at": "2026-12-17T08:00:00.000Z" })
+    );
+    assert_eq!(
+        body["protocol"],
+        json!(ensydo_types::protocol::SYNC_PROTOCOL)
+    );
+    // No calendar notifies: none, as the web sends then.
+    assert_eq!(body["events"], json!([]));
+    assert_eq!(body.as_object().unwrap().len(), 3, "{body}");
+    assert!(!body.to_string().contains("\"a\""), "no task id: {body}");
+    // The same again: not sent.
+    w.fetched.clear();
+    assert!(!uploaded(&w.reminder(ReminderEvent::Upload { now: NOON })));
+    assert!(w.fetched.is_empty());
+    // Done: the next upload has none.
+    wrote(&w.reminder(ReminderEvent::Done {
+        now: NOON,
+        id: "a".into(),
+        occ: "2026-12-16".into(),
+    }));
+    assert!(uploaded(&w.reminder(ReminderEvent::Upload { now: NOON })));
+    assert_eq!(w.fetched[0].2["reminders"], json!([]));
+}
+
+#[test]
+fn upload_as_json() {
+    let e: Event =
+        serde_json::from_value(json!({"feature":"reminder","event":"upload","now":NOON})).unwrap();
+    assert_eq!(e, Event::Reminder(ReminderEvent::Upload { now: NOON }));
 }
