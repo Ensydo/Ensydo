@@ -2275,13 +2275,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** New list's Create: the core's `lists` feature puts it after the others; it opens once written. */
-    fun createList(name: String, board: Boolean, color: String?, icon: String?) {
+    fun createList(name: String, board: Boolean, color: String?, icon: String?, template: String? = null) {
         if (unlockedAs == null) return
         val clean = name.trim()
         val at = now()
         driver?.send {
             event("lists", "create").put("now", at).put("name", clean).put("board", board)
                 .put("color", color ?: JSONObject.NULL).put("icon", icon ?: JSONObject.NULL)
+                // @feature:tasks.templates
+                .apply { if (template != null) put("template", template) }
         }
     }
 
