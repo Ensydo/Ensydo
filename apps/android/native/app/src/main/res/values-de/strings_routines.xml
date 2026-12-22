@@ -224,4 +224,11 @@
     <string name="habit_delete_category">Kategorie löschen</string>
     <string name="toast_habit_category_deleted">Kategorie gelöscht; ihre Routinen bleiben</string>
     <string name="crash_happened">Etwas ist schiefgelaufen.</string>
+    <!-- The page without routines: three to start from (native only) -->
+    <string name="habits_none">Noch keine Routinen</string>
+    <string name="habits_none_text">Routinen sind Dinge, die du regelmäßig tun willst: Du hakst sie hier oder unter Heute ab und siehst deine Serien.</string>
+    <string name="routine_idea_read">Lesen</string>
+    <string name="routine_idea_plants">Pflanzen gießen</string>
+    <string name="routine_idea_stretch">Dehnen</string>
+    <string name="often_twice_week">Zweimal pro Woche</string>
 </resources>
