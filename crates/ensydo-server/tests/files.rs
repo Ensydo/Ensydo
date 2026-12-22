@@ -315,3 +315,31 @@ async fn a_copy_over_a_smaller_file_counts_its_size_within_the_quota() {
     std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
+
+#[tokio::test]
+async fn the_cleanup_takes_a_deleted_lists_files_at_once() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let (list, other) = (db.list(ann).await, db.list(ann).await);
+    let (files, dir) = files();
+    let id = new_id();
+    for space in [list, other] {
+        let up = upload(space, id, ann);
+        put_file(&db.pool, &files, up, Body::from("sealed"))
+            .await
+            .unwrap();
+    }
+    let mut conn = db.pool.get().await.unwrap();
+    let tx = conn.transaction().await.unwrap();
+    ensydo_server::sync::delete_list_space(&*tx, list)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(clean_up_files(&mut conn, &files, 24).await.unwrap(), 1);
+    assert!(db.rows(list).await.is_empty());
+    assert!(!dir.join(list.to_string()).join(id.to_string()).exists());
+    assert_eq!(db.rows(other).await, [id], "within its day");
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
+    db.finish().await;
+}
