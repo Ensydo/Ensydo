@@ -652,6 +652,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // on the app's scope, so taps still queued when ✓ closes the card are answered first.
                 val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at, req.beside), scope, note = req.note) else null }
                 DisposableEffect(picks) { onDispose { picks?.close() } }
+                // @feature:tasks.quick-add-parsing
+                // Its title sent it into a notebook: a note's card from now on (the same card).
+                LaunchedEffect(picks?.note) { if (picks?.note == true && !req.note && ui.card?.nonce == req.nonce) ui.card = req.copy(note = true) }
                 val body = card?.body
                 // The When picker over the card, and the page it opened on.
                 var whenPage by remember { mutableStateOf<WhenPage?>(null) }

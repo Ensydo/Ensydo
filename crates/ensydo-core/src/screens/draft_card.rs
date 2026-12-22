@@ -47,6 +47,10 @@ pub struct Title {
     pub input: QuickAddInput,
     /// The screen it's added from.
     pub from: AddedFrom,
+    /// The lists this device shows as notebooks (the add's `notebooks`): written into one
+    /// (`~name`), it's a note.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notebooks: Vec<String>,
 }
 
 /// A tap on a new task's card.
@@ -96,6 +100,11 @@ pub struct DraftCard {
     /// The list the title sends it to (a `~list` mark: `NewTaskDraft.svelte`'s `goesTo`), where
     /// that isn't the card's list; none: the card's.
     pub goes: Option<String>,
+    /// It's a note (`NewTaskDraft.svelte`'s `kind`): it started as one (the title's `note`, the
+    /// Notes view), or the title sends it into a notebook. Its title's words stay words (no dates
+    /// read from them), and it shows as a note's card.
+    #[serde(default)]
+    pub note: bool,
 }
 
 /// The dates' keys a tap in the When picker starts from and keeps (`NewTaskDraft.svelte`
@@ -120,7 +129,7 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
         now,
         edit,
     } = input;
-    let (base, goes) = title.map(|t| from_title(view, cx, t)).unwrap_or_default();
+    let (base, goes, note) = title.map(|t| from_title(view, cx, t)).unwrap_or_default();
     let goes = goes.filter(|g| list.as_ref() != Some(g));
     let task = as_task(&base, &picks, list.as_deref());
     let changed = match edit {
@@ -174,29 +183,32 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
         card: card_of(view, cx, "", &task),
         picks,
         goes,
+        note,
     }
 }
 
 /// What the title and the screen give the task, as the add reads them ([`plan`]): its dates,
-/// tags and priority, and the list it goes to. A blank title gives only the screen's (Today's
-/// date, Someday).
-fn from_title(view: &ViewData, cx: &Cx, t: Title) -> (Obj, Option<String>) {
+/// tags and priority, the list it goes to, and whether it's a note ([`DraftCard::note`]). A
+/// blank title gives only the screen's (Today's date, Someday).
+fn from_title(view: &ViewData, cx: &Cx, t: Title) -> (Obj, Option<String>, bool) {
     let mut input = t.input;
+    let started = input.note || t.from == AddedFrom::Notes;
     let blank = input.text.trim().is_empty();
     if blank {
         input.text = "-".into();
     }
-    let Ok(plan) = plan(view, cx, &input, &t.from, &[], None) else {
-        return (Obj::new(), None);
+    let Ok(plan) = plan(view, cx, &input, &t.from, &t.notebooks, None) else {
+        return (Obj::new(), None, started);
     };
     let goes = (!blank).then(|| plan.list_id.clone());
+    let note = started || goes.as_ref().is_some_and(|g| t.notebooks.contains(g));
     let mut base: Obj = plan
         .values
         .into_iter()
         .filter(|(k, _)| DATES.contains(&k.as_str()) || k == "tags" || k == "priority")
         .collect();
     base.insert("someday".into(), json!(plan.someday));
-    (base, goes)
+    (base, goes, note)
 }
 
 /// The task the card shows: what the title gives, the picks over it, untitled, in `list`; the

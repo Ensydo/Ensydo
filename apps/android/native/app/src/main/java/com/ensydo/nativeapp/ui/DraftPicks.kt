@@ -34,7 +34,7 @@ class DraftPicks(
     scope: CoroutineScope,
     private val now: () -> Long = System::currentTimeMillis,
     /** A new note's card: its title is read as a note's. */
-    private val note: Boolean = false,
+    note: Boolean = false,
 ) {
     /** The picks as the core keeps them (its JSON, not read here). */
     var picks: String by mutableStateOf("{}")
@@ -47,6 +47,14 @@ class DraftPicks(
     /** The list a `~list` in the title sends it to, where that isn't [list] (the core's `goes`); null: [list]. */
     // @feature:tasks.quick-add-parsing
     var goes: String? by mutableStateOf(null)
+        private set
+
+    /**
+     * It's a note (the core's `note`): it started as one, or the title sent it into a notebook;
+     * once one, it stays one (`NewTaskDraft.svelte`'s `kind`), its title read as a note's.
+     */
+    // @feature:tasks.quick-add-parsing
+    var note: Boolean by mutableStateOf(note)
         private set
 
     private sealed interface Step {
@@ -116,23 +124,25 @@ class DraftPicks(
         val at = now()
         val text = title
         val kept = ignored
+        val asNote = note
         val out = withContext(Dispatchers.Default) {
             val input = JSONObject()
                 .put("picks", JSONObject(given))
-                .put("title", JSONObject().put("input", JSONObject().put("text", text).put("ignored", JSONArray(kept)).put("now", at).put("note", note)).put("from", from.json()))
+                .put("title", JSONObject().put("input", JSONObject().put("text", text).put("ignored", JSONArray(kept)).put("now", at).put("note", asNote)).put("from", from.json()))
                 .put("list", list ?: JSONObject.NULL)
                 .put("now", at)
                 .apply { if (edit != null) put("edit", edit) }
                 .toString()
             screens.draftCard(input)?.let { json ->
                 val o = JSONObject(json)
-                Answer(o.getJSONObject("picks").toString(), CardModel.parse(o.getJSONObject("card")), o.optString("goes").takeIf { !o.isNull("goes") && it.isNotEmpty() })
+                Answer(o.getJSONObject("picks").toString(), CardModel.parse(o.getJSONObject("card")), o.optString("goes").takeIf { !o.isNull("goes") && it.isNotEmpty() }, o.optBoolean("note"))
             }
         } ?: return
         picks = out.picks
         card = out.card
         goes = out.goes
+        if (out.note) note = true
     }
 }
 
-private class Answer(val picks: String, val card: CardModel, val goes: String?)
+private class Answer(val picks: String, val card: CardModel, val goes: String?, val note: Boolean)
