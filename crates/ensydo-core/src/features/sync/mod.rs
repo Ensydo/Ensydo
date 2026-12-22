@@ -154,6 +154,11 @@ pub enum Call {
         /// when it failed: the shell says so); none for any other lists event.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         export: Option<crate::features::lists::ExportKind>,
+        /// The list a [`crate::features::lists::Event::MoveToArea`] with `stop` was to stop
+        /// sharing, on its every end: when it failed (its people couldn't be removed, offline),
+        /// the shell says so and offers the list's Share sheet to remove them there.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unshare: Option<String>,
         /// The records it wrote, also when it failed after some.
         ids: Vec<String>,
         /// An Archive's or Delete's toast and the number its Undo sends back.
