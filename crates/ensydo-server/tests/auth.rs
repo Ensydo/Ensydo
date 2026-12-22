@@ -553,3 +553,38 @@ async fn passkeys_and_their_challenges() {
     assert!(passkeys::delete(c, id, "pk-1").await.unwrap());
     assert!(passkeys::find(c, "pk-1").await.unwrap().is_none());
 }
+
+#[tokio::test]
+async fn two_first_sign_ups_at_once_make_one_admin() {
+    let Some(base) = base_url() else { return };
+    let db = TestDb::create(&base).await;
+    let sign_up = async |email: &str, start: u64, hold: u64| {
+        let mut client = db.pool.get().await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(start)).await;
+        let tx = tokio_postgres::Client::transaction(&mut client)
+            .await
+            .unwrap();
+        create_password_user(&tx, &key(), email, "hash", None, true, None)
+            .await
+            .unwrap()
+            .unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(hold)).await;
+        tx.commit().await.unwrap();
+    };
+    // The second starts while the first hasn't committed.
+    tokio::join!(
+        sign_up("a@example.test", 0, 500),
+        sign_up("b@example.test", 200, 0)
+    );
+    let admins: i64 = db
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("select count(*) from users where role = 'admin'", &[])
+        .await
+        .unwrap()
+        .get(0);
+    assert_eq!(admins, 1);
+    db.finish().await;
+}

@@ -454,7 +454,8 @@ pub enum Answer {
     TooMany,
 }
 
-/// The code for a pending login; `take` counts an attempt for the user (false: throttled).
+/// The code for a pending login; `take` counts an attempt for the user (false: throttled). After
+/// [`Answer::Done`], [`finish_challenge`] uses it up.
 ///
 /// # Errors
 /// The database fails, or the secret doesn't open.
@@ -488,12 +489,30 @@ where
     let Some(used) = check_code(db, key, user_id, code, now).await? else {
         return Ok(Answer::Wrong);
     };
-    db.execute(
-        "delete from totp_challenges where token_hash = $1",
-        &[&hash_token(token)],
-    )
-    .await?;
     Ok(Answer::Done(user_id, used))
+}
+
+/// Uses up the challenge of a second step that was right, in the transaction that makes its
+/// session. False when a password change (which ends the logins with the old one) took it
+/// meanwhile; one that comes now waits for the session, and ends it.
+///
+/// # Errors
+/// The database fails.
+pub async fn finish_challenge(
+    tx: &tokio_postgres::Transaction<'_>,
+    user_id: Uuid,
+    token: &str,
+) -> Result<bool, ApiError> {
+    // The user first, as a password change locks them.
+    tx.execute("select 1 from users where id = $1 for share", &[&user_id])
+        .await?;
+    let open = tx
+        .execute(
+            "delete from totp_challenges where token_hash = $1",
+            &[&hash_token(token)],
+        )
+        .await?;
+    Ok(open > 0)
 }
 
 #[cfg(test)]

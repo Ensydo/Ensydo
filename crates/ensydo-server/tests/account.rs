@@ -1335,3 +1335,54 @@ with_db!(starting_over_keeps_the_login, async |url: String| {
         DeleteError::NotFound
     );
 });
+
+with_db!(
+    signing_an_agent_out_everywhere_ends_its_open_code,
+    async |url: String| {
+        let w = world(&url);
+        let (_, token) = w.person("ann@example.com").await;
+        let made = w
+            .call(
+                "POST",
+                "/api/agents",
+                Some(json!({ "publicKey": key32('a'), "kemPublicKey": kem() })),
+                &token,
+            )
+            .await;
+        assert_eq!(made.status, StatusCode::CREATED, "{}", made.body);
+        let agent = made.json()["id"].as_str().unwrap().to_owned();
+        let open = w
+            .call(
+                "POST",
+                &format!("/api/agents/{agent}/pairing"),
+                Some(json!({
+                    "auth": key32('p'),
+                    "sealed": { "nonce": "AAAA", "ciphertext": "AAAAAA==" },
+                })),
+                &token,
+            )
+            .await;
+        assert_eq!(open.status, StatusCode::CREATED, "{}", open.body);
+        let out = w
+            .call(
+                "DELETE",
+                &format!("/api/agents/{agent}/sessions"),
+                None,
+                &token,
+            )
+            .await;
+        assert_eq!(out.status, StatusCode::NO_CONTENT, "{}", out.body);
+        let a = w
+            .call(
+                "POST",
+                "/api/auth/agent",
+                Some(json!({ "auth": key32('p') })),
+                "",
+            )
+            .await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::NOT_FOUND, r#"{"error":"invalid_code"}"#)
+        );
+    }
+);

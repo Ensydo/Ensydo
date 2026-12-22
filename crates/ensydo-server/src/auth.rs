@@ -379,6 +379,13 @@ pub async fn create_password_user(
     verified: bool,
     signup_ref: Option<&str>,
 ) -> Result<Option<Uuid>, ApiError> {
+    // One sign-up at a time looks for an admin, as role changes do: two first ones at once mustn't
+    // both be it.
+    tx.execute(
+        "select pg_advisory_xact_lock(hashtext('ensydo admin roles'))",
+        &[],
+    )
+    .await?;
     let row = tx
         .query_opt(
             "insert into users (password_hash, login_kdf, email_verified, role, email_enc,
@@ -460,14 +467,15 @@ pub async fn upgrade_hash(
     user_id: Uuid,
     old_hash: &str,
     new_hash: &str,
-) -> Result<(), ApiError> {
-    db.execute(
-        "update users set password_hash = $1, password_labels = 2
-         where id = $2 and password_hash = $3",
-        &[&new_hash, &user_id, &old_hash],
-    )
-    .await?;
-    Ok(())
+) -> Result<bool, ApiError> {
+    let n = db
+        .execute(
+            "update users set password_hash = $1, password_labels = 2
+             where id = $2 and password_hash = $3",
+            &[&new_hash, &user_id, &old_hash],
+        )
+        .await?;
+    Ok(n > 0)
 }
 
 /// The value of the cookie `name` in a `Cookie` header, as hono/cookie's `getCookie` reads it:
