@@ -25,6 +25,7 @@ import {
   peekShare,
   sharedFileSource,
   sharedFilesTask,
+  sharedSummary,
   sharedTask,
   type SharedFiles,
 } from '../share';
@@ -37,8 +38,8 @@ export interface Focus {
   taskId: string;
   /** The caret goes to its title's end */
   title?: boolean;
-  /** A link to the app just made it (`Shared.fromLink`): says so, with Undo */
-  fromLink?: boolean;
+  /** A link to the app just made it (`Shared.fromLink`): what it saved, said with Undo */
+  fromLink?: string;
 }
 
 /**
@@ -190,7 +191,7 @@ export class Launch {
     this.focus = {
       ...(await this.newInboxTask(engine, sharedTask(shared))),
       title: true,
-      ...(shared.fromLink ? { fromLink: true } : {}),
+      ...(shared.fromLink ? { fromLink: sharedSummary(shared) } : {}),
     };
     this.changed();
   }

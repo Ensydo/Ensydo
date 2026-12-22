@@ -1,3 +1,5 @@
+import { plainTitle } from './links';
+
 /** Shared content from the Android share sheet (Web Share Target), turned into a task. */
 export interface Shared {
   title: string;
@@ -72,7 +74,7 @@ export function linkedTitle(label: string, link: string): string {
  * else the site's name); a link too long for a title goes into the description.
  */
 export function sharedTask({ title, text, url }: Shared): { title: string; body: string } {
-  const link = url.trim() || /https?:\/\/\S+/.exec(text)?.[0] || '';
+  const link = linkIn({ text, url });
   let rest = (link ? text.replace(link, '') : text).trim();
   let name = title.trim();
   if (!name) {
@@ -91,6 +93,19 @@ export function sharedTask({ title, text, url }: Shared): { title: string; body:
     name = `${name.slice(0, MAX_TITLE - 1)}…`;
   }
   return withLink(name, link, rest);
+}
+
+/** The link shared: apps put it in `url`, or somewhere in the text. */
+function linkIn({ text, url }: Pick<Shared, 'text' | 'url'>): string {
+  return url.trim() || /https?:\/\/\S+/.exec(text)?.[0] || '';
+}
+
+/** What was saved, in one line of plain words: its title, and where its link goes. */
+export function sharedSummary(shared: Shared): string {
+  const name = plainTitle(sharedTask(shared).title).trim();
+  const link = linkIn(shared);
+  const to = link ? host(link) : '';
+  return [name, to].filter((part, i, all) => part && all.indexOf(part) === i).join(' · ');
 }
 
 /** A task's title linking to `link`, or the link at the top of the description when it's too long. */
