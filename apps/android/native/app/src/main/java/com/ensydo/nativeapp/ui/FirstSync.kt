@@ -42,6 +42,8 @@ data class FirstSyncView(val pulled: Long, val still: Boolean, val sync: SyncSho
          * views: the web's main pane), else null.
          */
         fun of(route: Route, state: UiState): FirstSyncView? {
+            // A profile on this device only never syncs: its tasks are all here (the web's `!local`).
+            if (state.session?.local == true) return null
             val pulled = state.firstSyncPulled ?: return null
             val fills = route is Route.Inbox || route is Route.Today || route is Route.Upcoming ||
                 route is Route.List || route is Route.Area || route is Route.View || route is Route.Tag

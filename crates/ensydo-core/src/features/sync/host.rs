@@ -140,6 +140,9 @@ pub struct Bridge {
     told: RefCell<BTreeSet<String>>,
     /// While this device's first sync is on ([`SyncOp::FirstSync`]): the records pulled so far.
     pub first_sync: Cell<Option<u64>>,
+    /// Whether this engine's first [`SyncOp::FirstSync`] check ran: at its first sync, never at
+    /// open (a local profile opens and never syncs, so it has no first sync to show).
+    pub first_sync_checked: Cell<bool>,
     /// The lists the last sync left out at their owner's storage limit (`onFull`), for
     /// [`SyncOp::LeftOut`].
     pub full: RefCell<Vec<String>>,

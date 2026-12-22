@@ -508,14 +508,6 @@ impl Host {
             let created = SyncEngine::create(storage, transport, shell, opts).await;
             let error = match created {
                 Ok(engine) => {
-                    // Nothing pulled yet: a new device's first sync (the web's `cursors()` check).
-                    if engine.cursors().await.is_ok_and(|c| c.is_empty()) {
-                        bridge.first_sync.set(Some(0));
-                        bridge.tell(Effect::Sync(SyncOp::FirstSync {
-                            on: true,
-                            pulled: 0,
-                        }));
-                    }
                     *slot.borrow_mut() = Some(Rc::new(engine));
                     None
                 }
@@ -630,6 +622,18 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
             host.set_now(now);
             let bridge = host.bridge();
             host.spawn(Call::Sync, |e| async move {
+                // Nothing pulled yet at this engine's first sync: a new device's first sync (the
+                // web's `cursors()` check). Asked at the first sync, not at open: a local profile
+                // opens and never syncs (the web's `!local`).
+                if !bridge.first_sync_checked.replace(true)
+                    && e.cursors().await.is_ok_and(|c| c.is_empty())
+                {
+                    bridge.first_sync.set(Some(0));
+                    bridge.tell(Effect::Sync(SyncOp::FirstSync {
+                        on: true,
+                        pulled: 0,
+                    }));
+                }
                 let synced = e.sync().await;
                 // The first sync is through once one worked, or its pull did and only the push
                 // after it failed: all of the account is here (the web's `pulledAll`, fyo3RSDk).
