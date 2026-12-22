@@ -130,6 +130,40 @@ class DeviceHealthTest : NotesComposeTest() {
 
     // @feature:reminders.device-health
     @Test
+    fun theRoutinesChannelAndABlockedGroupCountToo() {
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(Alarms.CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH))
+        // A routine's reminders come on their own channel: that one off is off too, and its Fix opens it.
+        nm.createNotificationChannel(NotificationChannel(Alarms.ROUTINES_CHANNEL, "Routines", NotificationManager.IMPORTANCE_NONE))
+        assertFalse(offMain { Health.read(app) }.notifications)
+        assertEquals(Alarms.ROUTINES_CHANNEL, offMain { Health.fix(app, HealthFix.Notifications) }.first().getStringExtra(Settings.EXTRA_CHANNEL_ID))
+        // (Only the user turns a channel back on: here, gone and made again.)
+        nm.deleteNotificationChannel(Alarms.ROUTINES_CHANNEL)
+        assertTrue(offMain { Health.read(app) }.notifications)
+        // A channel in a group the system blocked (Android 9 on).
+        val group = android.app.NotificationChannelGroup("g", "Group")
+        org.robolectric.util.ReflectionHelpers.setField(group, "mBlocked", true)
+        nm.createNotificationChannelGroup(group)
+        nm.createNotificationChannel(NotificationChannel(Alarms.CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply { this.group = "g" })
+        assertEquals(Alarms.CHANNEL, offMain { NotifyAsk.offChannel(app) })
+    }
+
+    // @feature:reminders.device-health
+    @Test
+    fun theTestReminderIsntSentWhileNotificationsAreOff() {
+        shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        val vm = com.ensydo.nativeapp.screens.settings.NotifyDevice(app)
+        vm.testLater()
+        await { vm.state.value.testFailed }
+        val s = vm.state.value
+        assertFalse(s.testSent)
+        assertEquals(false, s.allowed)
+        assertEquals(false, s.health?.notifications)
+        assertTrue(shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.isEmpty())
+    }
+
+    // @feature:reminders.device-health
+    @Test
     fun theNextReminderIsTheAlarmsNext() {
         val at = (System.currentTimeMillis() / 60_000L + 90) * 60_000L
         val alarm = JSONObject().put("id", "t1").put("at", at).put("source", "start").put("occ", "")
