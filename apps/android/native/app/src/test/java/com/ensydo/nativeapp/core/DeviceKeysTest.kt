@@ -5,13 +5,16 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.shared.Vault
 import java.io.File
 import javax.crypto.spec.SecretKeySpec
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -76,5 +79,49 @@ class DeviceKeysTest {
         assertEquals(sealed, file.readText())
         key()
         assertEquals(kept, DeviceKeys(app).localProfile())
+    }
+
+    /**
+     * A kept profile the Keystore can't read at this start (VGdZPQAR's review): signed out, but
+     * neither a log-in, a sign-up nor an invitation or reset link may go over it.
+     */
+    // @feature:onboarding.local-mode
+    @Test
+    fun noAccountOverAProfileThatCantBeReadForNow() {
+        val file = File(app.noBackupFilesDir, "device/session")
+        DeviceKeys(app).localProfile()
+        val sealed = file.readText()
+        Vault.testKey = null // Robolectric has no AndroidKeyStore: reading throws.
+        val vm = AppViewModel(app)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        assertTrue(vm.states.value.keptLocal)
+
+        vm.signIn("https://ensydo.example.org", "a@example.org", "password")
+        assertFalse(vm.states.value.signingIn)
+        vm.startSignUp("https://ensydo.example.org")
+        vm.signUp("https://ensydo.example.org", "a@example.org", "password")
+        assertFalse(vm.states.value.signingIn)
+        assertEquals(sealed, file.readText())
+    }
+
+    /** Nor an invitation or a reset link (they're read by the core, on the JVM only with -PrustLib). */
+    // @feature:onboarding.local-mode
+    @Test
+    fun noLinkOverAProfileThatCantBeReadForNow() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val file = File(app.noBackupFilesDir, "device/session")
+        DeviceKeys(app).localProfile()
+        val sealed = file.readText()
+        Vault.testKey = null
+        val vm = AppViewModel(app)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+
+        vm.openLink("com.ensydo.app://join?server=https%3A%2F%2Fensydo.example.org&token=tok")
+        until("the invitation refused") { vm.states.value.joinSignedIn }
+        assertEquals(null, vm.states.value.join)
+        vm.openLink("https://ensydo.example.org/reset-password#token=t&email=a%40example.org")
+        until("the reset refused") { vm.states.value.resetSignedIn }
+        assertEquals(null, vm.states.value.linkAsk)
+        assertEquals(sealed, file.readText())
     }
 }
