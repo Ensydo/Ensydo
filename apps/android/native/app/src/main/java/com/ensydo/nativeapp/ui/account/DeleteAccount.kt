@@ -41,14 +41,15 @@ import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.OutlineAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.menuItemColors
-import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.Radii
 
@@ -191,12 +192,7 @@ internal fun ColumnScope.DeleteAccountBody(
             if (typed.trim().uppercase() != word.uppercase()) typedWrong = true
             else onDelete(password, model!!.handovers)
         }
-        Txt(
-            stringResource(R.string.action_cancel),
-            Type.row,
-            c.mutedForeground,
-            Modifier.align(Alignment.CenterHorizontally).padding(8.dp).tap(enabled = !busy, onClick = onCancel).testTag("delete-account-cancel"),
-        )
+        TextAction(stringResource(R.string.action_cancel), "delete-account-cancel", Modifier.align(Alignment.CenterHorizontally), enabled = !busy, onClick = onCancel)
     }
 }
 

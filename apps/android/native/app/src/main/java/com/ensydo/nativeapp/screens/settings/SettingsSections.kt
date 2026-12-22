@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -30,6 +29,7 @@ import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LanguageChoice
+import com.ensydo.nativeapp.ui.SearchField
 import com.ensydo.nativeapp.ui.ThemeChoice
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
@@ -38,6 +38,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Rule
+import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Archive
@@ -54,7 +55,6 @@ import com.ensydo.nativeapp.ui.lucide.Info
 import com.ensydo.nativeapp.ui.lucide.LayoutTemplate
 import com.ensydo.nativeapp.ui.lucide.MessageSquareText
 import com.ensydo.nativeapp.ui.lucide.Palette
-import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Settings
 import com.ensydo.nativeapp.ui.lucide.Shield
 import com.ensydo.nativeapp.ui.lucide.SlidersHorizontal
@@ -163,14 +163,7 @@ fun SettingsHome(
     Page(head, ui, rememberLazyListState(), Modifier.testTag(Route.Settings.tag)) {
         item(key = "search", contentType = "search") {
             // @feature:settings.sections-nav
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 16.dp).testTag("settings-search"),
-                placeholder = { Txt(stringResource(R.string.settings_search), Type.body, c.mutedForeground) },
-                leadingIcon = { Ico(LucidePaths.Search, c.mutedForeground, 16.dp) },
-                singleLine = true,
-            )
+            SearchField(query, { query = it }, stringResource(R.string.settings_search), "settings-search", Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp))
         }
         if (query.isNotBlank()) results(query, found, onOpen) else sectionList(sections, values, developer, onOpen)
     }
@@ -250,8 +243,9 @@ internal fun SectionRow(icon: List<String>, label: String, value: String?, tag: 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Ico(icon, c.mutedForeground, 18.dp)
-        Txt(label, Type.row, c.foreground, Modifier.weight(1f))
-        if (!value.isNullOrEmpty()) Txt(value, Type.row, c.mutedForeground)
+        TitleAndValue(Modifier.weight(1f), gap = 12.dp, title = { Txt(label, Type.row, c.foreground, maxLines = Int.MAX_VALUE) }) {
+            if (!value.isNullOrEmpty()) Txt(value, Type.row, c.mutedForeground)
+        }
         Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
     }
 }

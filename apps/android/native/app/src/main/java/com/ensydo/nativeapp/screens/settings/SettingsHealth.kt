@@ -3,14 +3,11 @@ package com.ensydo.nativeapp.screens.settings
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +22,7 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.OutlineAction
 import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -85,12 +83,8 @@ private fun Check(ok: Boolean, okText: Int, offText: Int, tag: String, onFix: ()
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Ico(if (ok) LucidePaths.Check else LucidePaths.TriangleAlert, if (ok) c.success else c.warning, 16.dp)
-        Txt(stringResource(if (ok) okText else offText), Type.row, c.foreground, Modifier.weight(1f), maxLines = 4)
-        if (!ok) {
-            OutlinedButton(onFix, Modifier.testTag("$tag-fix"), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                Text(stringResource(R.string.native_check_fix))
-            }
-        }
+        Txt(stringResource(if (ok) okText else offText), Type.row, c.foreground, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
+        if (!ok) OutlineAction(stringResource(R.string.native_check_fix), "$tag-fix", onClick = onFix)
     }
 }
 
