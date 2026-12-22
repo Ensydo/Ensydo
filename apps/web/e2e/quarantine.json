@@ -34,11 +34,5 @@
     "task": "EeVEKqK4",
     "since": "2026-12-05",
     "runs": [10338, 10325]
-  },
-  {
-    "test": "e2e/inline-card-keyboard.spec.ts › phone: a new task's card opens on the coming keyboard and doesn't move",
-    "task": "3Ji6Zj96",
-    "since": "2026-12-05",
-    "runs": [10338, 10325]
   }
 ]
