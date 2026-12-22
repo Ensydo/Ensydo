@@ -43,7 +43,7 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["add"].firstMatch.tap()
     let field = app.textFields["new task"]
     see(field, "quick add")
-    field.typeText("Water the tomatoes tonight #garden")
+    field.enter("Water the tomatoes tonight #garden")
     look(1.2)
     app.buttons["add it"].tap()
     look(0.8)
@@ -93,7 +93,8 @@ nonisolated final class TourTests: XCTestCase {
     see(app.buttons["add"].firstMatch, "Today")
     app.buttons["add"].firstMatch.tap()
     see(app.textFields["new task"], "quick add")
-    app.textFields["new task"].typeText(title + "\n")
+    app.textFields["new task"].enter(title)
+    app.textFields["new task"].typeText("\n")
     see(app.buttons["check \(title)"], "the new task")
     app.terminate()
     app = launch()
@@ -110,16 +111,16 @@ nonisolated final class TourTests: XCTestCase {
     app.buttons["get started"].tap()
     see(app.buttons["add"].firstMatch, "Today")
     // The next full minute that leaves time to type, today's.
-    var at = Date.now.addingTimeInterval(100)
+    var at = Date.now.addingTimeInterval(120)
     if !Calendar.current.isDateInToday(at) {
-      look(110)
-      at = .now.addingTimeInterval(100)
+      look(130)
+      at = .now.addingTimeInterval(120)
     }
     let c = Calendar.current.dateComponents([.hour, .minute], from: at)
     app.buttons["add"].firstMatch.tap()
     let field = app.textFields["new task"]
     see(field, "quick add")
-    field.typeText(String(format: "Call Grandma %02d:%02d", c.hour!, c.minute!))
+    field.enter(String(format: "Call Grandma %02d:%02d", c.hour!, c.minute!))
     app.buttons["add it"].tap()
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     see(home.buttons["Allow"], "iOS's question")
@@ -131,14 +132,13 @@ nonisolated final class TourTests: XCTestCase {
     let banner = home.descendants(matching: .any).matching(
       NSPredicate(format: "label CONTAINS 'Call Grandma'")
     ).firstMatch
-    XCTAssert(banner.waitForExistence(timeout: 130), "no notification")
+    XCTAssert(banner.waitForExistence(timeout: 150), "no notification")
     banner.press(forDuration: 1.5)
     see(home.buttons["Done"], "the buttons")
     look(1)
     home.buttons["Done"].tap()
     look(2)
     app.activate()
-    XCTAssert(
-      app.buttons["check Call Grandma"].waitForNonExistence(timeout: 15), "still to do after Done")
+    see(app.buttons["Reopen Call Grandma"], "the task under Done today")
   }
 }

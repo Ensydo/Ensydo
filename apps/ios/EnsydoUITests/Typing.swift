@@ -1,0 +1,16 @@
+import XCTest
+
+extension XCUIElement {
+  /// Types, and waits until it's all in the field: a simulator's keyboard can take ten seconds and
+  /// more to wake up, and what's tapped meanwhile finds the field empty.
+  @MainActor func enter(_ text: String) {
+    typeText(text)
+    for _ in 0..<80 {
+      let there = value as? String
+      // A password field tells its dots.
+      if there == text || (elementType == .secureTextField && there?.count == text.count) { return }
+      Thread.sleep(forTimeInterval: 0.5)
+    }
+    XCTFail("typed, but it never got into the field")
+  }
+}

@@ -25,14 +25,14 @@ nonisolated final class AccountTests: XCTestCase {
     let field = app.textFields["email"]
     XCTAssert(field.waitForExistence(timeout: 15), "no email field")
     field.tap()
-    field.typeText(email)
+    field.enter(email)
     let secret = app.secureTextFields["password"]
     secret.tap()
-    secret.typeText("wrong")
+    secret.enter("wrong")
     app.buttons["sign in now"].tap()
     XCTAssert(app.staticTexts["problem"].waitForExistence(timeout: 60), "a wrong password went by")
     secret.tap()
-    secret.typeText(password)
+    secret.enter(password)
     app.buttons["sign in now"].tap()
 
     // The account's tasks. What iOS asks meanwhile (save the password, notifications) lies above.
@@ -49,7 +49,8 @@ nonisolated final class AccountTests: XCTestCase {
     // Both ways: the other device answers this task with one of its own.
     app.buttons["add"].firstMatch.tap()
     XCTAssert(app.textFields["new task"].waitForExistence(timeout: 15), "no quick add")
-    app.textFields["new task"].typeText("Added on the iPhone\n")
+    app.textFields["new task"].enter("Added on the iPhone")
+    app.textFields["new task"].typeText("\n")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
     XCTAssert(
       app.buttons["check Added on the other device"].waitForExistence(timeout: 120),
