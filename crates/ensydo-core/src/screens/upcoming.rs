@@ -13,9 +13,13 @@ use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 
 use super::Cx;
-use super::row::{Row, Rows, days_between};
-use super::today::sort_by_date;
-use super::views::ViewPicks;
+use super::arrange::{
+    Dir, GroupKey, Grouping, SORTINGS, Sorting, ViewConfig, arrange_unpinned, sort_tasks,
+};
+use super::list::{DoneMode, ListLook, ListOptions};
+use super::row::{Row, Rows, days_between, list_name};
+use super::today::done_mode;
+use super::views::{VIEW_GROUPINGS, ViewGroup, ViewPicks};
 use crate::features::batch::DropDay;
 
 /// What a group of Upcoming is.
@@ -54,17 +58,26 @@ pub struct DayGroup {
 pub struct Upcoming {
     /// The date, `YYYY-MM-DD`.
     pub today: String,
+    /// View options as they apply (this device's for Upcoming, [`UPCOMING_CONFIG`] until chosen).
+    pub options: ListOptions,
     /// Pinned tasks, by when they were pinned (`arrange`'s Pinned group, above the others).
     pub pinned: Vec<Row>,
-    /// The groups in the web's order: overdue, the days, later, no date.
+    /// Grouped by date (`options.group` `due`): the groups in the web's order: overdue, the
+    /// days, later, no date. Empty under another grouping.
     pub groups: Vec<DayGroup>,
-    /// Completed tasks that were in Upcoming (`doneTasks(view, inUpcoming)`), newest first.
+    /// Grouped otherwise (none, list, priority, tag): the groups as a view's. Empty by date.
+    #[serde(default)]
+    pub parts: Vec<ViewGroup>,
+    /// Completed tasks that were in Upcoming (`doneTasks(view, inUpcoming)`), newest first:
+    /// what the Completed chip counts; in their own section with [`DoneMode::Section`], among
+    /// the others with [`DoneMode::Inline`].
     pub done: Vec<Row>,
     /// The external calendars' events of the week, above the tasks (those with `inToday`).
     #[serde(default)]
     pub events: super::calendars::UpcomingEvents,
     /// The groups a drag shows besides `groups`: every day of the week from today, Later and
     /// No date that has no tasks (`groupSlots` and `withEmptyGroups`), each with where it goes.
+    /// Grouped by date only.
     pub empty: Vec<EmptyGroup>,
 }
 
@@ -198,13 +211,26 @@ pub(super) fn picks_of(view: &ViewData, cx: &Cx, list: &str) -> ViewPicks {
     }
 }
 
+/// `defaultConfig('upcoming')`: grouped and sorted by date.
+pub const UPCOMING_CONFIG: ViewConfig = ViewConfig {
+    group: Grouping::Due,
+    sort: Sorting::Due,
+    dir: Dir::Asc,
+    done: None,
+    lines: None,
+    notes: None,
+    cards: None,
+    overdue: None,
+};
+
 /// Upcoming's model: `upcomingTasks` (every shown list's open tasks that are in Upcoming, as
-/// `picks.ts` collects them), arranged by `arrangeUnpinned` grouped and sorted by due date.
+/// `picks.ts` collects them), arranged by `arrange` as this device's View options say (`look`;
+/// grouped and sorted by date until chosen).
 #[must_use]
-pub fn build(view: &ViewData, cx: &Cx) -> Upcoming {
+pub fn build(view: &ViewData, cx: &Cx, look: &ListLook) -> Upcoming {
     let picks: Vec<ViewPicks> = view.lists.iter().map(|l| picks_of(view, cx, l)).collect();
     let rows = Rows::fresh(view, &cx.today, cx.me.as_deref());
-    build_from(&rows, view, cx, &picks.iter().collect::<Vec<_>>())
+    build_from(&rows, view, cx, &picks.iter().collect::<Vec<_>>(), look)
 }
 
 /// [`build`] of what [`picks_of`] picked from every shown list, in the lists' order, its rows
@@ -214,6 +240,7 @@ pub(super) fn build_from(
     view: &ViewData,
     cx: &Cx,
     picks: &[&ViewPicks],
+    look: &ListLook,
 ) -> Upcoming {
     let today = cx.today.as_str();
     let tasks_of = |ids: &[String]| {
@@ -221,9 +248,20 @@ pub(super) fn build_from(
             .filter_map(|id| view.tasks.get(id))
             .collect::<Vec<&Obj>>()
     };
-    let open: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.shown)).collect();
+    let mut open: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.shown)).collect();
     let mut finished: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.done)).collect();
     finished.sort_by(|a, b| newest_done(a, b));
+    let config = look.view.unwrap_or(UPCOMING_CONFIG);
+    let done_mode = done_mode(look);
+    if done_mode == DoneMode::Inline {
+        open.extend(finished.iter().copied());
+    }
+    let options = ListOptions::of(
+        config,
+        done_mode,
+        VIEW_GROUPINGS.to_vec(),
+        SORTINGS.to_vec(),
+    );
 
     let pinned_all: Vec<&Obj> = open
         .iter()
@@ -239,10 +277,32 @@ pub(super) fn build_from(
         .copied()
         .filter(|t| !truthy(t.get("pinnedAt")))
         .collect();
-    sort_by_date(view, &mut rest, today);
-
     // A day group's rows don't say its day again (`groupDate`).
     let row = |t: &Obj, on: Option<&str>| rows.row_on(t, on);
+    if config.group != Grouping::Due {
+        let parts = arrange_unpinned(view, rest, config, today)
+            .into_iter()
+            .map(|(key, tasks)| ViewGroup {
+                list_name: match &key {
+                    GroupKey::List { id } => Some(list_name(view, id)),
+                    _ => None,
+                },
+                key,
+                rows: tasks.into_iter().map(|t| row(t, None)).collect(),
+            })
+            .collect();
+        return Upcoming {
+            today: cx.today.clone(),
+            options,
+            empty: Vec::new(),
+            pinned: pinned.into_iter().map(|t| row(t, None)).collect(),
+            groups: Vec::new(),
+            parts,
+            done: finished.into_iter().map(|t| row(t, None)).collect(),
+            events: super::calendars::UpcomingEvents::default(),
+        };
+    }
+    sort_tasks(view, &mut rest, config.sort, config.dir, today);
     // Groups in the order their first task came, then by their position (a stable sort).
     let mut groups: Vec<(String, DayGroup)> = Vec::new();
     for t in rest {
@@ -277,9 +337,11 @@ pub(super) fn build_from(
     let groups: Vec<DayGroup> = groups.into_iter().map(|(_, g)| g).collect();
     Upcoming {
         today: cx.today.clone(),
+        options,
         empty: empty_groups(&groups, !pinned.is_empty(), today),
         pinned: pinned.into_iter().map(|t| row(t, None)).collect(),
         groups,
+        parts: Vec::new(),
         done: finished.into_iter().map(|t| row(t, None)).collect(),
         events: super::calendars::UpcomingEvents::default(),
     }

@@ -604,14 +604,14 @@ fn chore_records() -> Vec<LocalRecord> {
 }
 
 fn today_routines(s: &Shell) -> Vec<String> {
-    match s.core.screen(&ScreenKey::Today) {
+    match s.core.screen(&ScreenKey::today()) {
         Some(Screen::Today(t)) => t.routines.iter().map(|r| r.id.clone()).collect(),
         other => panic!("not Today: {other:?}"),
     }
 }
 
 fn today(s: &mut Shell, show: bool) {
-    let key = ScreenKey::Today;
+    let key = ScreenKey::today();
     s.event(Event::Screens(if show {
         screens::Event::Show { key }
     } else {

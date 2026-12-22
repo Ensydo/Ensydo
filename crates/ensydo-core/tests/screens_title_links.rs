@@ -210,8 +210,8 @@ fn a_titles_links_to_the_servers_tasks_are_chips_with_the_tasks_title() {
 /// Every screen of rows reads them so, not only lists (Upcoming here).
 #[test]
 fn upcomings_rows_carry_their_links_and_their_tasks() {
-    let core = loaded_with(&[ScreenKey::Upcoming]);
-    let upcoming = read(&core, &ScreenKey::Upcoming);
+    let core = loaded_with(&[ScreenKey::upcoming()]);
+    let upcoming = read(&core, &ScreenKey::upcoming());
     let links = &row(&upcoming, "taskA").unwrap()["titleLinks"];
     assert_eq!(links[0]["task"], json!("Tr1pPl4n"));
     assert_eq!(links[0]["bare"], json!(true));

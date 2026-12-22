@@ -19,6 +19,7 @@ use ensydo_kernel::tasks::{Obj, newest_done};
 use ensydo_kernel::view::ViewData;
 use serde_json::Value;
 
+use super::list::DoneMode;
 use super::list_patch::Patched;
 use super::row::{Row, Rows, days_between};
 use super::today::DateSort;
@@ -35,7 +36,13 @@ pub(super) fn patch(
     view: &ViewData,
     today: &str,
 ) -> Patched {
-    if model.today != today {
+    // (Patched by date in the default order only: View options' others are laid out again.)
+    let o = &model.options;
+    let default = super::upcoming::UPCOMING_CONFIG;
+    if model.today != today
+        || (o.group, o.sort, o.dir) != (default.group, default.sort, default.dir)
+        || o.done_mode == DoneMode::Inline
+    {
         return Patched::Not;
     }
     let alone = |t: &Obj| {

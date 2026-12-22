@@ -86,7 +86,11 @@ fn cx() -> Cx {
 }
 
 fn upcoming_of(records: Vec<Record>) -> Upcoming {
-    upcoming::build(&view_of(records), &cx())
+    upcoming::build(
+        &view_of(records),
+        &cx(),
+        &ensydo_core::screens::list::ListLook::default(),
+    )
 }
 
 fn browse_of(records: Vec<Record>) -> Browse {

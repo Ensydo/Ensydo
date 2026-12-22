@@ -298,7 +298,7 @@ impl Screens {
         if touched.is_none_or(|t| t.tasks.iter().any(tag_picker::tagged)) {
             self.tags.borrow_mut().take();
         }
-        if self.shown.contains_key(&ScreenKey::Today) {
+        if self.shown.keys().any(ScreenKey::is_today) {
             self.pick_today();
         }
         self.pick_views();
@@ -374,18 +374,27 @@ impl Screens {
         };
         let view = self.builder.view();
         let mut changed = Vec::new();
-        if let Some(Screen::Today(t)) = self.shown.get_mut(&ScreenKey::Today) {
-            let events = calendars::today(&self.calendars, view, cx);
-            if t.events != events {
-                t.events = events;
-                changed.push(ScreenKey::Today);
-            }
-        }
-        if let Some(Screen::Upcoming(u)) = self.shown.get_mut(&ScreenKey::Upcoming) {
-            let events = calendars::upcoming(&self.calendars, view, cx);
-            if u.events != events {
-                u.events = events;
-                changed.push(ScreenKey::Upcoming);
+        let mut today = None;
+        let mut week = None;
+        for (key, screen) in &mut self.shown {
+            match screen {
+                Screen::Today(t) => {
+                    let events =
+                        today.get_or_insert_with(|| calendars::today(&self.calendars, view, cx));
+                    if t.events != *events {
+                        t.events = events.clone();
+                        changed.push(key.clone());
+                    }
+                }
+                Screen::Upcoming(u) => {
+                    let events =
+                        week.get_or_insert_with(|| calendars::upcoming(&self.calendars, view, cx));
+                    if u.events != *events {
+                        u.events = events.clone();
+                        changed.push(key.clone());
+                    }
+                }
+                _ => {}
             }
         }
         if !changed.is_empty() {

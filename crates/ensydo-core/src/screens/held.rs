@@ -74,7 +74,10 @@ use super::{Screen, ScreenKey};
 pub(super) const fn holds(key: &ScreenKey) -> bool {
     matches!(
         key,
-        ScreenKey::Today | ScreenKey::Upcoming | ScreenKey::Notes { .. } | ScreenKey::View { .. }
+        ScreenKey::Today { .. }
+            | ScreenKey::Upcoming { .. }
+            | ScreenKey::Notes { .. }
+            | ScreenKey::View { .. }
     )
 }
 
@@ -118,7 +121,9 @@ pub(super) fn apply(
         (Some(Screen::Upcoming(b)), Screen::Upcoming(n)) => {
             // Pinned is a group of its own, as the web's.
             if b.pinned.iter().any(|r| r.id == id) {
-                if !n.groups.iter().any(|g| g.rows.iter().any(|r| r.id == id)) {
+                let elsewhere = n.groups.iter().any(|g| g.rows.iter().any(|r| r.id == id))
+                    || n.parts.iter().any(|g| g.rows.iter().any(|r| r.id == id));
+                if !elsewhere {
                     let mut one = vec![std::mem::take(&mut n.pinned)];
                     hold(
                         std::slice::from_ref(&b.pinned),
@@ -139,6 +144,16 @@ pub(super) fn apply(
                     |_| rows.row(t),
                     |g| &mut g.rows,
                     |a, b| a.kind == b.kind && a.date == b.date,
+                    |r| &r.id,
+                );
+                // Grouped otherwise (View options), as a view's groups.
+                hold(
+                    &b.parts,
+                    &mut n.parts,
+                    id,
+                    |_| rows.row(t),
+                    |g| &mut g.rows,
+                    |a, b| super::arrange::same_group(&a.key, &b.key),
                     |r| &r.id,
                 );
             }
@@ -165,7 +180,7 @@ pub(super) fn apply(
                     id,
                     fresh,
                     |g| &mut g.rows,
-                    |a, b| a.list_id == b.list_id,
+                    |a, b| super::arrange::same_group(&a.key, &b.key),
                     |r| &r.id,
                 );
                 return;

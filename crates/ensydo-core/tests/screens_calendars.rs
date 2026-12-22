@@ -147,7 +147,7 @@ fn told(requests: &[Request]) -> Vec<ScreenKey> {
 }
 
 fn events(core: &Core) -> TodayEvents {
-    match core.screen(&ScreenKey::Today) {
+    match core.screen(&ScreenKey::today()) {
         Some(Screen::Today(t)) => t.events.clone(),
         other => panic!("{other:?}"),
     }
@@ -187,7 +187,7 @@ fn loaded(now: i64, records: Vec<LocalRecord>) -> (Core, Vec<Request>) {
         panic!("{out:?}")
     };
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Today,
+        key: ScreenKey::today(),
     }));
     core.update(ev(screens::Event::Show {
         key: ScreenKey::Calendars,
@@ -246,7 +246,7 @@ fn a_new_calendar_is_fetched_kept_and_shown_on_today() {
         panic!("{out:?}")
     };
     assert_eq!(**calendar, kept("home", HOME_URL, &body(), NOON));
-    assert!(told(&out).contains(&ScreenKey::Today));
+    assert!(told(&out).contains(&ScreenKey::today()));
     // Due again in 1–2 hours
     let at = wake(&out).flatten().unwrap();
     assert!((NOON + HOUR..=NOON + 2 * HOUR + 1).contains(&at), "{at}");
@@ -289,7 +289,7 @@ fn a_new_calendar_is_fetched_kept_and_shown_on_today() {
     let out = core.update(ev(screens::Event::Tick {
         now: NOON + HOUR + MINUTE,
     }));
-    assert!(told(&out).contains(&ScreenKey::Today));
+    assert!(told(&out).contains(&ScreenKey::today()));
     assert!(events(&core).rows[1].past);
 }
 
@@ -556,7 +556,7 @@ fn the_day_turning_over_moves_today_s_events() {
     let out = core.update(ev(screens::Event::Tick {
         now: NOON + 24 * HOUR,
     }));
-    assert!(told(&out).contains(&ScreenKey::Today));
+    assert!(told(&out).contains(&ScreenKey::today()));
     let e = events(&core);
     assert_eq!(titles(&e.chips), vec!["Trip"]);
     assert!(e.chips[0].began_before && !e.chips[0].ends_after);
@@ -624,7 +624,7 @@ fn the_native_apps_today_sample_is_the_cores() {
         "BEGIN:VEVENT\nUID:p\nSUMMARY:Party\nDTSTART:20261215T200000Z\nDTEND:20261216T010000Z\nEND:VEVENT",
     ]);
     let (core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &file, NOON)]);
-    let screen = core.screen(&ScreenKey::Today).unwrap();
+    let screen = core.screen(&ScreenKey::today()).unwrap();
     let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
     let path = format!(
         "{}/../../apps/android/native/app/src/test/resources/today-events.json",
@@ -641,7 +641,7 @@ fn the_native_apps_today_sample_is_the_cores() {
 }
 
 fn upcoming_events(core: &Core) -> UpcomingEvents {
-    match core.screen(&ScreenKey::Upcoming) {
+    match core.screen(&ScreenKey::upcoming()) {
         Some(Screen::Upcoming(u)) => u.events.clone(),
         other => panic!("{other:?}"),
     }
@@ -685,7 +685,7 @@ fn week_file() -> String {
 fn upcoming_shows_the_week_by_day_seen_from_each_day() {
     let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Upcoming,
+        key: ScreenKey::upcoming(),
     }));
     let e = upcoming_events(&core);
     let day = |date: &str, days: i64, rows: &[(&str, EventTime)]| {
@@ -763,10 +763,10 @@ fn upcoming_shows_the_week_by_day_seen_from_each_day() {
 fn upcoming_s_events_move_with_the_clock() {
     let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Upcoming,
+        key: ScreenKey::upcoming(),
     }));
     let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
-    assert!(told(&out).contains(&ScreenKey::Upcoming), "{out:?}");
+    assert!(told(&out).contains(&ScreenKey::upcoming()), "{out:?}");
     let e = upcoming_events(&core);
     assert!(e.days[0].rows[0].past && !e.days[0].rows[1].past);
     // Then nothing ends before the party, after midnight: midnight comes first.
@@ -831,20 +831,20 @@ fn an_event_ending_moves_only_the_events() {
     )
     .unwrap();
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Upcoming,
+        key: ScreenKey::upcoming(),
     }));
-    let groups = |core: &Core| match core.screen(&ScreenKey::Upcoming) {
+    let groups = |core: &Core| match core.screen(&ScreenKey::upcoming()) {
         Some(Screen::Upcoming(u)) => u.groups.as_ptr(),
         other => panic!("{other:?}"),
     };
     let before = groups(&core);
     assert!(
-        matches!(core.screen(&ScreenKey::Upcoming), Some(Screen::Upcoming(u)) if u.groups.len() == 1)
+        matches!(core.screen(&ScreenKey::upcoming()), Some(Screen::Upcoming(u)) if u.groups.len() == 1)
     );
     let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
     let mut changed = told(&out);
     changed.sort_by_key(|k| format!("{k:?}"));
-    assert_eq!(changed, vec![ScreenKey::Today, ScreenKey::Upcoming]);
+    assert_eq!(changed, vec![ScreenKey::today(), ScreenKey::upcoming()]);
     assert!(upcoming_events(&core).days[0].rows[0].past);
     assert!(events(&core).rows[0].past);
     // The same groups, where they were: not built again.
@@ -856,7 +856,7 @@ fn an_event_ending_moves_only_the_events() {
 #[test]
 fn upcoming_s_events_are_in_its_windowed_head() {
     let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
-    let key = ScreenKey::Upcoming;
+    let key = ScreenKey::upcoming();
     core.update(ev(screens::Event::Window {
         key: key.clone(),
         from: 0,
@@ -882,9 +882,9 @@ fn upcoming_s_events_are_in_its_windowed_head() {
 fn the_native_apps_upcoming_sample_is_the_cores() {
     let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Upcoming,
+        key: ScreenKey::upcoming(),
     }));
-    let screen = core.screen(&ScreenKey::Upcoming).unwrap();
+    let screen = core.screen(&ScreenKey::upcoming()).unwrap();
     let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
     let path = format!(
         "{}/../../apps/android/native/app/src/test/resources/upcoming-events.json",
@@ -1073,7 +1073,7 @@ fn a_kept_today_keeps_its_events_through_the_start() {
         panic!("{out:?}")
     };
     core.update(ev(screens::Event::Show {
-        key: ScreenKey::Today,
+        key: ScreenKey::today(),
     }));
     let out = core
         .resolve(id, Answer::Meta { value: Some(value) })

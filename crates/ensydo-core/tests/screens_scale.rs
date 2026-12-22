@@ -163,13 +163,13 @@ fn asked(requests: &[Request]) -> (u32, StorageOp) {
 fn shown() -> Vec<ScreenKey> {
     let look = screens::list::ListLook::default;
     vec![
-        ScreenKey::Today,
+        ScreenKey::today(),
         ScreenKey::List {
             id: "list0".into(),
             look: look(),
         },
         ScreenKey::Task { id: "task0".into() },
-        ScreenKey::Upcoming,
+        ScreenKey::upcoming(),
         ScreenKey::Browse,
         ScreenKey::Search {
             query: "Task 1".into(),
@@ -401,13 +401,13 @@ fn title_links_cost_the_same_at_2k_and_20k_tasks() {
 fn every() -> Vec<ScreenKey> {
     let look = screens::list::ListLook::default;
     vec![
-        ScreenKey::Today,
+        ScreenKey::today(),
         ScreenKey::List {
             id: "list0".into(),
             look: look(),
         },
         ScreenKey::Task { id: "task0".into() },
-        ScreenKey::Upcoming,
+        ScreenKey::upcoming(),
         ScreenKey::Browse,
         ScreenKey::Search {
             query: "Task 1".into(),
@@ -529,8 +529,8 @@ fn capped() -> Vec<(ScreenKey, usize)> {
     let look = screens::list::ListLook::default;
     let view = |view| ScreenKey::View { view, look: look() };
     vec![
-        (ScreenKey::Today, 48_000),
-        (ScreenKey::Upcoming, 48_000),
+        (ScreenKey::today(), 48_000),
+        (ScreenKey::upcoming(), 48_000),
         (ScreenKey::Browse, 16_000),
         (
             ScreenKey::Search {

@@ -8,8 +8,7 @@ use ensydo_kernel::dates::compare_due;
 use ensydo_kernel::evening::is_evening;
 use ensydo_kernel::js::{cmp_num, cmp_utf16, truthy};
 use ensydo_kernel::tasks::{
-    Obj, When, done_today, in_today, newest_done, overdue_since, overdue_task, pinned_tasks,
-    when_of,
+    Obj, When, done_today, in_today, newest_done, overdue_since, overdue_task, when_of,
 };
 use ensydo_kernel::view::ViewData;
 use ensydo_kernel::zone::Zone as _;
@@ -17,15 +16,19 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Cx;
+use super::arrange::{
+    Dir, GroupKey, Grouping, SORTINGS, Sorting, ViewConfig, arrange, sort_tasks, sort_tasks_tie,
+};
 use super::browse::ListIcon;
-use super::list::text;
+use super::list::{DoneMode, ListLook, ListOptions, text};
 use super::routines::{self, RoutineRow};
 use super::row::{TaskRow, list_name, task_row_on};
+use super::views::VIEW_GROUPINGS;
 
-/// Today's tasks of one list.
+/// The list a group of Today's is, for its heading (grouped by list).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ListGroup {
+pub struct TodayList {
     /// The list's id.
     pub list_id: String,
     /// Its name.
@@ -36,6 +39,16 @@ pub struct ListGroup {
     pub color: Option<String>,
     /// It's the Inbox (its heading in the Inbox's colour when it has none of its own).
     pub inbox: bool,
+}
+
+/// A group of the day's tasks, as View options group them (`arrangeToday`'s day part).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TodayGroup {
+    /// Which (the shell words its heading; [`GroupKey::All`] has none).
+    pub key: GroupKey,
+    /// A list's group: the list, for its heading.
+    pub list: Option<TodayList>,
     /// Its tasks.
     pub rows: Vec<TaskRow>,
 }
@@ -48,15 +61,20 @@ pub struct Today {
     pub today: String,
     /// When the day changes (ms): send a `tick` then.
     pub next_day_at: Option<i64>,
+    /// View options as they apply (this device's for Today, [`TODAY_CONFIG`] until chosen);
+    /// `options.view.overdue` says where the Overdue group goes.
+    pub options: ListOptions,
     /// Pinned tasks, by when they were pinned.
     pub pinned: Vec<TaskRow>,
-    /// Overdue tasks, longest overdue first.
+    /// Overdue tasks, sorted as the options say (by date: longest overdue first).
     pub overdue: Vec<TaskRow>,
-    /// The day's tasks by list, in the lists' order.
-    pub groups: Vec<ListGroup>,
+    /// The day's tasks as the options group and sort them (by list, by date until chosen).
+    pub groups: Vec<TodayGroup>,
     /// This evening's.
     pub evening: Vec<TaskRow>,
-    /// Completed today, newest first.
+    /// Completed today, newest first (what the Completed chip counts). Shown in their own
+    /// section with [`DoneMode::Section`]; with [`DoneMode::Inline`] they're among the groups
+    /// and the evening too.
     pub done: Vec<TaskRow>,
     /// The routines due today, those still to do first ([`routines::today_routines`]).
     pub routines: Vec<RoutineRow>,
@@ -92,34 +110,7 @@ fn priority(t: &Obj) -> f64 {
     t.get("priority").and_then(Value::as_f64).unwrap_or(0.0)
 }
 
-/// `b.priority - a.priority` as an ordering: higher first.
-fn higher_first(a: &Obj, b: &Obj) -> Ordering {
-    cmp_num(priority(b), priority(a))
-}
-
-/// `arrange.ts` `sortTasks` `manual` (the tie-break of every sort): by list in the sidebar's
-/// order, then the task's order, then its id.
-fn manual(view: &ViewData, a: &Obj, b: &Obj) -> Ordering {
-    let index = |t: &Obj| {
-        let id = t.get("listId").and_then(Value::as_str);
-        view.lists
-            .iter()
-            .position(|l| Some(l.as_str()) == id)
-            .unwrap_or(0)
-    };
-    let text = |t: &Obj, k: &str| {
-        t.get(k)
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned()
-    };
-    index(a)
-        .cmp(&index(b))
-        .then_with(|| cmp_utf16(&text(a, "order"), &text(b, "order")))
-        .then_with(|| cmp_utf16(&text(a, "id"), &text(b, "id")))
-}
-
-/// A task's keys for [`sort_by_date`]: worked out once per task, not per comparison.
+/// A task's keys for [`DateSort`]: worked out once per task, not per comparison.
 pub(super) struct DateKeys<'b> {
     when: Option<&'b Obj>,
     priority: f64,
@@ -128,7 +119,7 @@ pub(super) struct DateKeys<'b> {
     id: &'b str,
 }
 
-/// [`sort_by_date`]'s comparison, its keys made by [`DateSort::keys`]: Upcoming sorts thousands,
+/// The date order's comparison, its keys made by [`DateSort::keys`]: Upcoming sorts thousands,
 /// and patches its model by it ([`super::upcoming_patch`]).
 pub(super) struct DateSort<'v> {
     today: &'v str,
@@ -183,32 +174,6 @@ impl<'v> DateSort<'v> {
     }
 }
 
-/// `arrange.ts` `sortTasks` with sort `due`, ascending: by the date that matters (`whenOf`), the
-/// same date putting higher priorities first, then the manual order. (Not `byDue`: it has no
-/// start-date step.)
-pub(super) fn sort_by_date<'a>(view: &ViewData, tasks: &mut [&'a Obj], today: &str) {
-    let sort = DateSort::new(view, today);
-    let mut keyed: Vec<(&'a Obj, DateKeys<'_>)> =
-        tasks.iter().map(|&t| (t, sort.keys(t))).collect();
-    keyed.sort_by(|a, b| DateSort::cmp(&a.1, &b.1));
-    for (slot, (t, _)) in tasks.iter_mut().zip(keyed) {
-        *slot = t;
-    }
-}
-
-/// `arrange.ts` `arrangeToday`'s Overdue group for sort `due`, ascending: by priority, then
-/// (stable) longest overdue first.
-fn sort_overdue(view: &ViewData, tasks: &mut [&Obj]) {
-    tasks.sort_by(|a, b| higher_first(a, b).then_with(|| manual(view, a, b)));
-    let day = Obj::new();
-    tasks.sort_by(|a, b| {
-        compare_due(
-            pick(a, overdue_since(a), &day),
-            pick(b, overdue_since(b), &day),
-        )
-    });
-}
-
 /// `localDate(new Date(iso))` in the user's zone.
 fn day_of(cx: &Cx, iso: &str) -> String {
     #[expect(
@@ -222,17 +187,23 @@ fn day_of(cx: &Cx, iso: &str) -> String {
 }
 
 /// Today's model: `tasks.ts` `todayTasks` and `todayDone` (collected from every shown list as
-/// `picks.ts` does), arranged as `arrange.ts` `arrangeToday` does with the default config, and
-/// the routines due today. `people`: a list's people for turns ([`routines::list_people`]).
+/// `picks.ts` does), arranged as `arrange.ts` `arrangeToday` does with this device's View options
+/// (`look`), and the routines due today. `people`: a list's people for turns
+/// ([`routines::list_people`]).
 #[must_use]
-pub fn build(view: &ViewData, cx: &Cx, people: &dyn Fn(&str) -> Option<Vec<String>>) -> Today {
+pub fn build(
+    view: &ViewData,
+    cx: &Cx,
+    people: &dyn Fn(&str) -> Option<Vec<String>>,
+    look: &ListLook,
+) -> Today {
     let mut picks = TodayPicks::default();
     for id in &view.lists {
         let (open, done) = picks_of(view, cx, id);
         picks.open.extend(open);
         picks.done.extend(done);
     }
-    build_from(view, cx, people, &picks)
+    build_from(view, cx, people, &picks, look)
 }
 
 /// Some tasks Today shows: open ones in Today and ones done today, by id, in their lists' order.
@@ -269,31 +240,59 @@ pub(super) fn concerns(cx: &Cx, t: &Obj) -> bool {
     (open && in_today(t, &cx.today)) || (!open && done_today(t, &cx.today, &|iso| day_of(cx, iso)))
 }
 
-/// [`build`] of the tasks [`picks_of`] picked from every shown list, in the lists' order.
-pub(super) fn build_from(
-    view: &ViewData,
-    cx: &Cx,
-    people: &dyn Fn(&str) -> Option<Vec<String>>,
-    picks: &TodayPicks,
-) -> Today {
-    let today = cx.today.as_str();
-    let tasks_of =
-        |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
-    let open = tasks_of(&picks.open);
-    let mut finished = tasks_of(&picks.done);
-    // `todayDone`: newest first.
-    finished.sort_by(|a, b| newest_done(a, b));
+/// `defaultConfig('today')`: in the lists the tasks come from, each by date.
+pub const TODAY_CONFIG: ViewConfig = ViewConfig {
+    group: Grouping::List,
+    sort: Sorting::Due,
+    dir: Dir::Asc,
+    done: None,
+    lines: None,
+    notes: None,
+    cards: None,
+    overdue: None,
+};
 
-    let pinned_all: Vec<&Obj> = open
-        .iter()
-        .copied()
-        .filter(|t| truthy(t.get("pinnedAt")))
-        .collect();
+/// How a look shows completed tasks (`doneMode`): off unless chosen, then in a section unless
+/// chosen otherwise.
+pub(super) fn done_mode(look: &ListLook) -> DoneMode {
+    match (
+        look.show_done.unwrap_or(false),
+        look.done_section.unwrap_or(true),
+    ) {
+        (false, _) => DoneMode::Off,
+        (true, true) => DoneMode::Section,
+        (true, false) => DoneMode::Inline,
+    }
+}
+
+/// The parts of `arrangeToday`: pinned, overdue, the day's groups and the evening.
+pub(super) struct TodayParts<'a> {
+    pub pinned: Vec<&'a Obj>,
+    pub overdue: Vec<&'a Obj>,
+    pub groups: Vec<(GroupKey, Vec<&'a Obj>)>,
+    pub evening: Vec<&'a Obj>,
+}
+
+/// `arrange.ts` `arrangeToday(tasks, config, { lists, today })`: pinned ones first, then the
+/// Overdue group (started on an earlier day or past the deadline, whatever the grouping; by date
+/// or dragged order longest overdue first, else sorted as the view says with ties longest
+/// overdue first), the day's part as `config` says, then This Evening, sorted the same way. Where
+/// the Overdue group shows (`config.overdue`) is the shell's.
+#[must_use]
+pub(super) fn arrange_today<'a>(
+    view: &ViewData,
+    tasks: &[&'a Obj],
+    config: ViewConfig,
+    today: &str,
+) -> TodayParts<'a> {
+    let pinned_now = |t: &Obj| truthy(t.get("pinnedAt"));
     let mut late: Vec<&Obj> = Vec::new();
     let mut day: Vec<&Obj> = Vec::new();
     let mut evening: Vec<&Obj> = Vec::new();
-    for t in open.iter().copied().filter(|t| !truthy(t.get("pinnedAt"))) {
-        if overdue_task(t, today) {
+    for t in tasks.iter().copied() {
+        if pinned_now(t) {
+            day.push(t);
+        } else if overdue_task(t, today) {
             late.push(t);
         } else if is_evening(
             &json!({ "evening": t.get("evening"), "start": t.get("start") }),
@@ -304,53 +303,107 @@ pub(super) fn build_from(
             day.push(t);
         }
     }
+    let mut groups = arrange(view, &day, config, today);
+    let pinned = match groups.first() {
+        Some((GroupKey::Pinned, _)) => groups.remove(0).1,
+        _ => Vec::new(),
+    };
+    let none = Obj::new();
+    let longest = |a: &Obj, b: &Obj| {
+        compare_due(
+            pick(a, overdue_since(a), &none),
+            pick(b, overdue_since(b), &none),
+        )
+    };
+    if matches!(config.sort, Sorting::Due | Sorting::Manual) {
+        // By date, then by priority (a stable sort keeps that order on ties).
+        sort_tasks(view, &mut late, Sorting::Priority, Dir::Asc, today);
+        let desc = config.sort == Sorting::Due && config.dir == Dir::Desc;
+        late.sort_by(|a, b| {
+            let o = longest(a, b);
+            if desc { o.reverse() } else { o }
+        });
+    } else {
+        sort_tasks_tie(view, &mut late, config.sort, config.dir, today, &longest);
+    }
+    sort_tasks(view, &mut evening, config.sort, config.dir, today);
+    TodayParts {
+        pinned,
+        overdue: late,
+        groups,
+        evening,
+    }
+}
 
-    let pinned: Vec<&Obj> = pinned_tasks(&pinned_all)
-        .into_iter()
-        .filter_map(|i| pinned_all.get(i).copied())
-        .collect();
-    sort_overdue(view, &mut late);
-    sort_by_date(view, &mut day, today);
-    sort_by_date(view, &mut evening, today);
+/// [`build`] of the tasks [`picks_of`] picked from every shown list, in the lists' order.
+pub(super) fn build_from(
+    view: &ViewData,
+    cx: &Cx,
+    people: &dyn Fn(&str) -> Option<Vec<String>>,
+    picks: &TodayPicks,
+    look: &ListLook,
+) -> Today {
+    let today = cx.today.as_str();
+    let tasks_of =
+        |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
+    let mut shown = tasks_of(&picks.open);
+    let mut finished = tasks_of(&picks.done);
+    // `todayDone`: newest first.
+    finished.sort_by(|a, b| newest_done(a, b));
+    let config = look.view.unwrap_or(TODAY_CONFIG);
+    let done_mode = done_mode(look);
+    if done_mode == DoneMode::Inline {
+        shown.extend(finished.iter().copied());
+    }
+    let parts = arrange_today(view, &shown, config, today);
 
     let rows = |ts: &[&Obj]| -> Vec<TaskRow> {
         ts.iter()
             .map(|t| task_row_on(view, t, today, cx.me.as_deref(), Some(today)))
             .collect()
     };
-    // Grouped by list, in the lists' order (the sorted order already puts lists in it).
-    let groups = view
-        .lists
+    let groups = parts
+        .groups
         .iter()
-        .filter_map(|id| {
-            let of_list: Vec<&Obj> = day
-                .iter()
-                .copied()
-                .filter(|t| t.get("listId").and_then(Value::as_str) == Some(id.as_str()))
-                .collect();
-            let fields = view.all_lists.get(id.as_str()).map(|l| &l.fields);
-            let stored = |key| fields.and_then(|f| text(f, key)).filter(|v| !v.is_empty());
-            let inbox = fields.is_some_and(|f| truthy(f.get("inbox")));
-            (!of_list.is_empty()).then(|| ListGroup {
-                list_id: id.clone(),
-                name: list_name(view, id),
-                icon: ListIcon::of(stored("icon").as_deref(), inbox),
-                color: stored("color"),
-                inbox,
-                rows: rows(&of_list),
-            })
+        .map(|(key, ts)| TodayGroup {
+            list: match key {
+                GroupKey::List { id } => Some(today_list(view, id)),
+                _ => None,
+            },
+            key: key.clone(),
+            rows: rows(ts),
         })
         .collect();
     Today {
         today: cx.today.clone(),
         next_day_at: cx.tz.next_midnight(cx.now),
-        pinned: rows(&pinned),
-        overdue: rows(&late),
+        options: ListOptions::of(
+            config,
+            done_mode,
+            VIEW_GROUPINGS.to_vec(),
+            SORTINGS.to_vec(),
+        ),
+        pinned: rows(&parts.pinned),
+        overdue: rows(&parts.overdue),
         groups,
-        evening: rows(&evening),
+        evening: rows(&parts.evening),
         done: rows(&finished),
         routines: routines::today_routines(view, cx, people),
         // The screens add them: they're kept beside the view.
         events: super::calendars::TodayEvents::default(),
+    }
+}
+
+/// List `id` as a heading of Today's.
+fn today_list(view: &ViewData, id: &str) -> TodayList {
+    let fields = view.all_lists.get(id).map(|l| &l.fields);
+    let stored = |key| fields.and_then(|f| text(f, key)).filter(|v| !v.is_empty());
+    let inbox = fields.is_some_and(|f| truthy(f.get("inbox")));
+    TodayList {
+        list_id: id.to_owned(),
+        name: list_name(view, id),
+        icon: ListIcon::of(stored("icon").as_deref(), inbox),
+        color: stored("color"),
+        inbox,
     }
 }
