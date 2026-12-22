@@ -22,10 +22,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,7 +49,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.RotateCcw
-import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.tokens.TextSizes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -134,7 +130,7 @@ private fun IconPicker(value: String?, ink: Color, onPick: (String) -> Unit) {
     // The chip tapped; until then, the one with the icon the picker opened with.
     var tapped by rememberSaveable { mutableStateOf<String?>(null) }
     val opened = rememberSaveable { value.orEmpty() }.ifEmpty { null }
-    Search(
+    SearchField(
         query,
         { query = it },
         if (set != null) stringResource(R.string.icons_search_n, set.size) else stringResource(R.string.icons_search),
@@ -219,7 +215,7 @@ private fun EmojiPicker(value: String?, onPick: (String) -> Unit) {
         onPick(e)
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.weight(1f)) { Search(query, { query = it }, stringResource(R.string.emoji_search), "emoji-search") }
+        Box(Modifier.weight(1f)) { SearchField(query, { query = it }, stringResource(R.string.emoji_search), "emoji-search") }
         SkinTone(skin) { scope.launch { Icons.setSkin(context, it) } }
     }
     if (set == null) return
@@ -301,24 +297,9 @@ private fun SkinTone(tone: Int, onPick: (Int) -> Unit) {
 /** 👋 in each skin tone (none, then the five). */
 private val WAVE = listOf("👋", "👋🏻", "👋🏼", "👋🏽", "👋🏾", "👋🏿")
 
-/** The search field of a picker. */
-@Composable
-private fun Search(query: String, onQuery: (String) -> Unit, placeholder: String, tag: String) {
-    val c = LocalColors.current
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQuery,
-        modifier = Modifier.fillMaxWidth().testTag(tag),
-        placeholder = { Txt(placeholder, Type.body, c.mutedForeground) },
-        leadingIcon = { Ico(LucidePaths.Search, c.mutedForeground, 16.dp) },
-        singleLine = true,
-    )
-}
-
-/** A row of chips (stock M3 filter chips), [on] the one picked. */
+/** A row of chips ([ChoiceChip]), [on] the one picked. */
 @Composable
 private fun Chips(ids: List<String>, on: String?, tag: String, label: @Composable (String) -> String, onPick: (String) -> Unit) {
-    val c = LocalColors.current
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     // The picked chip in view, also when chips come before it (Recent, once something's picked).
     LaunchedEffect(on, ids) {
@@ -332,13 +313,7 @@ private fun Chips(ids: List<String>, on: String?, tag: String, label: @Composabl
         contentPadding = PaddingValues(horizontal = 1.dp),
     ) {
         items(ids, key = { it }) { id ->
-            FilterChip(
-                selected = id == on,
-                onClick = { onPick(id) },
-                label = { Txt(label(id), Type.row, if (id == on) c.stateForeground else c.foreground) },
-                modifier = Modifier.testTag("$tag-$id"),
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.state),
-            )
+            ChoiceChip(label(id), id == on, "$tag-$id") { onPick(id) }
         }
     }
 }

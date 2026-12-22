@@ -9,12 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -36,6 +32,8 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -99,21 +97,22 @@ fun SomeoneNew(
         }
     }
     Row(modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
+        SheetField(
+            label = null,
             value = address,
-            onValueChange = {
+            onChange = {
                 address = it
                 onType(it)
             },
-            modifier = Modifier.weight(1f).testTag("$tag-new-email"),
-            placeholder = { Txt(stringResource(R.string.share_email_placeholder), Type.body, c.mutedForeground) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { add() }),
+            tag = "$tag-new-email",
+            keyboard = KeyboardType.Email,
+            ime = ImeAction.Done,
+            inset = 0.dp,
+            modifier = Modifier.weight(1f),
+            placeholder = stringResource(R.string.share_email_placeholder),
+            onDone = { add() },
         )
-        Button(onClick = add, enabled = address.isNotBlank() && enabled, modifier = Modifier.testTag("$tag-new-add")) {
-            Text(stringResource(R.string.share_add))
-        }
+        PrimaryButton(stringResource(R.string.share_add), "$tag-new-add", enabled = address.isNotBlank() && enabled, modifier = Modifier, onClick = add)
     }
 }
 

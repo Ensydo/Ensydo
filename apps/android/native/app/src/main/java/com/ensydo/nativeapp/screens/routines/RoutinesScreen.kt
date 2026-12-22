@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -203,7 +204,9 @@ fun RoutinesContent(
                 )
             }
             when (state) {
-                ScreenState.Loading, ScreenState.Missing, ScreenState.Failed -> Unit
+                ScreenState.Loading, ScreenState.Missing -> Unit
+                // Not a blank page that looks like it's still loading.
+                ScreenState.Failed -> item(key = "failed") { EmptyState(stringResource(R.string.crash_happened), "") }
                 is ScreenState.Ready -> routines(state.model, c, grid, taps, categories)
             }
         }
@@ -415,7 +418,7 @@ internal fun RoutineRow(r: Routine, c: EnsydoColors, modifier: Modifier = Modifi
             Row(
                 Modifier
                     .weight(1f)
-                    .height(36.dp)
+                    .heightIn(min = 36.dp)
                     .tap { onOpen() }
                     .padding(horizontal = 8.dp)
                     .testTag("routine-name"),
@@ -453,7 +456,7 @@ internal fun Archived(rows: List<ArchivedRoutine>, c: EnsydoColors, onOpen: (Str
     var unfolded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
         Row(
-            Modifier.fillMaxWidth().height(36.dp).tap { unfolded = !unfolded }.padding(horizontal = 16.dp).testTag("routines-archived"),
+            Modifier.fillMaxWidth().heightIn(min = 36.dp).tap { unfolded = !unfolded }.padding(horizontal = 16.dp).testTag("routines-archived"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Ico(if (unfolded) LucidePaths.ChevronDown else LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
@@ -472,7 +475,7 @@ internal fun Archived(rows: List<ArchivedRoutine>, c: EnsydoColors, onOpen: (Str
                     Row(
                         Modifier
                             .weight(1f)
-                            .height(36.dp)
+                            .heightIn(min = 36.dp)
                             .tap { onOpen(a.id) }
                             .padding(horizontal = 8.dp)
                             .testTag("routine-archived"),

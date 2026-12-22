@@ -223,4 +223,5 @@
     <string name="habit_category_menu">Kategoriemenü</string>
     <string name="habit_delete_category">Kategorie löschen</string>
     <string name="toast_habit_category_deleted">Kategorie gelöscht; ihre Routinen bleiben</string>
+    <string name="crash_happened">Etwas ist schiefgelaufen.</string>
 </resources>
