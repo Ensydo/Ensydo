@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A new device's first sync, in place of the screens it fills (a1jkqT0O). The web's messages of the same name (apps/web/messages/de.json). -->
+<resources>
+    <string name="first_sync_title">Deine Aufgaben werden geladen…</string>
+    <string name="first_sync_desc">Die erste Synchronisierung auf diesem Gerät holt alles aus deinem Konto. Danach öffnet sich die App sofort.</string>
+    <plurals name="first_sync_count">
+        <item quantity="one">%s Eintrag empfangen</item>
+        <item quantity="other">%s Einträge empfangen</item>
+    </plurals>
+    <string name="first_sync_still">Deine Aufgaben werden noch geladen</string>
+    <string name="first_sync_offline">Der Server ist nicht erreichbar. Deine Aufgaben erscheinen hier, sobald dieses Gerät wieder online ist.</string>
+    <string name="first_sync_error">Die erste Synchronisierung wurde unterbrochen. Deine Aufgaben erscheinen hier, sobald sie durchkommt.</string>
+</resources>

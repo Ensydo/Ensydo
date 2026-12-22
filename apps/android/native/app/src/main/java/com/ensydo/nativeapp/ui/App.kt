@@ -352,7 +352,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // One per list: another list opens at its top.
         val listState = remember(place, state.spaceId) { LazyListState() }
         PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
-            CompositionLocalProvider(LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch) {
+            CompositionLocalProvider(
+                LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch,
+                LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
+                LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, vm::closeSyncNotice) },
+            ) {
                 Destination(
                     route = r,
                     vm = vm,
