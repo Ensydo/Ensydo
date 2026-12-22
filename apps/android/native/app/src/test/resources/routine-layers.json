@@ -12,35 +12,64 @@
       "soloed": false,
       "heading": false,
       "nested": false,
-      "toggle": {
+      "show": {
         "hidden": {
           "show": [],
           "hide": []
         },
-        "kindsHidden": [
-          "avoid",
-          "build"
-        ]
+        "kindsHidden": {
+          "remove": [
+            "build"
+          ]
+        }
+      },
+      "hide": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "kindsHidden": {
+          "add": [
+            "build"
+          ]
+        }
       },
       "only": {
         "hidden": {
           "show": [],
           "hide": []
         },
-        "solo": [],
-        "kindsHidden": [
-          "avoid",
-          "chore"
-        ]
+        "solo": {
+          "clear": "kind"
+        },
+        "kindsHidden": {
+          "set": [
+            "avoid",
+            "chore"
+          ]
+        }
       },
       "solo": {
         "hidden": {
           "show": [],
           "hide": []
         },
-        "solo": [
-          "kind:build"
-        ]
+        "solo": {
+          "add": [
+            "kind:build"
+          ]
+        }
+      },
+      "unsolo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "remove": [
+            "kind:build"
+          ]
+        }
       }
     },
     {
@@ -54,32 +83,64 @@
       "soloed": false,
       "heading": false,
       "nested": false,
-      "toggle": {
+      "show": {
         "hidden": {
           "show": [],
           "hide": []
         },
-        "kindsHidden": []
+        "kindsHidden": {
+          "remove": [
+            "avoid"
+          ]
+        }
+      },
+      "hide": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "kindsHidden": {
+          "add": [
+            "avoid"
+          ]
+        }
       },
       "only": {
         "hidden": {
           "show": [],
           "hide": []
         },
-        "solo": [],
-        "kindsHidden": [
-          "build",
-          "chore"
-        ]
+        "solo": {
+          "clear": "kind"
+        },
+        "kindsHidden": {
+          "set": [
+            "build",
+            "chore"
+          ]
+        }
       },
       "solo": {
         "hidden": {
           "show": [],
           "hide": []
         },
-        "solo": [
-          "kind:avoid"
-        ]
+        "solo": {
+          "add": [
+            "kind:avoid"
+          ]
+        }
+      },
+      "unsolo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "remove": [
+            "kind:avoid"
+          ]
+        }
       }
     }
   ],
@@ -94,7 +155,15 @@
       "soloed": false,
       "heading": false,
       "nested": false,
-      "toggle": {
+      "show": {
+        "hidden": {
+          "show": [
+            "cat:health"
+          ],
+          "hide": []
+        }
+      },
+      "hide": {
         "hidden": {
           "show": [],
           "hide": [
@@ -109,16 +178,31 @@
             "cat:"
           ]
         },
-        "solo": []
+        "solo": {
+          "clear": "cat"
+        }
       },
       "solo": {
         "hidden": {
           "show": [],
           "hide": []
         },
-        "solo": [
-          "cat:health"
-        ]
+        "solo": {
+          "add": [
+            "cat:health"
+          ]
+        }
+      },
+      "unsolo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "remove": [
+            "cat:health"
+          ]
+        }
       }
     },
     {
@@ -131,7 +215,15 @@
       "soloed": false,
       "heading": false,
       "nested": false,
-      "toggle": {
+      "show": {
+        "hidden": {
+          "show": [
+            "cat:"
+          ],
+          "hide": []
+        }
+      },
+      "hide": {
         "hidden": {
           "show": [],
           "hide": [
@@ -146,16 +238,31 @@
             "cat:health"
           ]
         },
-        "solo": []
+        "solo": {
+          "clear": "cat"
+        }
       },
       "solo": {
         "hidden": {
           "show": [],
           "hide": []
         },
-        "solo": [
-          "cat:"
-        ]
+        "solo": {
+          "add": [
+            "cat:"
+          ]
+        }
+      },
+      "unsolo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "remove": [
+            "cat:"
+          ]
+        }
       }
     }
   ],
@@ -170,7 +277,15 @@
       "soloed": false,
       "heading": false,
       "nested": false,
-      "toggle": {
+      "show": {
+        "hidden": {
+          "show": [
+            "mine"
+          ],
+          "hide": []
+        }
+      },
+      "hide": {
         "hidden": {
           "show": [],
           "hide": [
@@ -183,16 +298,31 @@
           "show": [],
           "hide": []
         },
-        "solo": []
+        "solo": {
+          "clear": "place"
+        }
       },
       "solo": {
         "hidden": {
           "show": [],
           "hide": []
         },
-        "solo": [
-          "mine"
-        ]
+        "solo": {
+          "add": [
+            "mine"
+          ]
+        }
+      },
+      "unsolo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "remove": [
+            "mine"
+          ]
+        }
       }
     },
     {
@@ -210,12 +340,20 @@
       "soloed": false,
       "heading": false,
       "nested": false,
-      "toggle": {
+      "show": {
         "hidden": {
           "show": [
             "list:home"
           ],
           "hide": []
+        }
+      },
+      "hide": {
+        "hidden": {
+          "show": [],
+          "hide": [
+            "list:home"
+          ]
         }
       },
       "only": {
@@ -227,16 +365,31 @@
             "mine"
           ]
         },
-        "solo": []
+        "solo": {
+          "clear": "place"
+        }
       },
       "solo": {
         "hidden": {
           "show": [],
           "hide": []
         },
-        "solo": [
-          "list:home"
-        ]
+        "solo": {
+          "add": [
+            "list:home"
+          ]
+        }
+      },
+      "unsolo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "remove": [
+            "list:home"
+          ]
+        }
       }
     }
   ],
@@ -249,8 +402,12 @@
       ],
       "hide": []
     },
-    "solo": [],
-    "kindsHidden": []
+    "solo": {
+      "clear": "all"
+    },
+    "kindsHidden": {
+      "set": []
+    }
   },
   "hideAll": {
     "hidden": {
@@ -259,6 +416,8 @@
         "mine"
       ]
     },
-    "solo": []
+    "solo": {
+      "clear": "place"
+    }
   }
 }
