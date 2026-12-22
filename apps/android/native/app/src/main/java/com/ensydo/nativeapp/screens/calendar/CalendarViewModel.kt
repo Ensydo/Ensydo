@@ -69,9 +69,16 @@ class CalendarViewModel(
     /** [count] days from [from] (null: today), as [hold]: [releaseDays] it after. */
     @Suppress("UNCHECKED_CAST")
     fun holdDays(from: String?, count: Int): StateFlow<ScreenState<CalendarDaysModel>> =
-        holdKey(Route.Calendar.daysKeyOf(from, count), CalendarDaysModel::parse, { it.nextDayAt }) as StateFlow<ScreenState<CalendarDaysModel>>
+        holdKey(Route.Calendar.daysKeyOf(from, count), CalendarDaysModel::parse, { listOfNotNull(it.nextDayAt, it.planMovesAt).minOrNull() }) as StateFlow<ScreenState<CalendarDaysModel>>
 
     fun releaseDays(from: String?, count: Int) = releaseKey(Route.Calendar.daysKeyOf(from, count))
+
+    /** To schedule (Plan mode), as [hold]: [releasePlan] it after. */
+    @Suppress("UNCHECKED_CAST")
+    fun holdPlan(): StateFlow<ScreenState<CalendarPlanModel>> =
+        holdKey(PLAN_KEY, CalendarPlanModel::parse, { null }) as StateFlow<ScreenState<CalendarPlanModel>>
+
+    fun releasePlan() = releaseKey(PLAN_KEY)
 
     /** Event [key]'s details, as [hold]: [releaseEvent] it after. */
     @Suppress("UNCHECKED_CAST")

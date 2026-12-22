@@ -15,6 +15,7 @@ use super::calendar_page::{
     Collected, ItemKind, Layers, MonthBar, MonthItem, POINT_ROOM, SNAP, Span, Timed, collect,
     on_grid, span_bars,
 };
+use super::calendar_plan::DayPlan;
 use super::calendar_rings::{DayRing, RingRoutine};
 use super::calendars::{Calendars, collate};
 use super::views::ViewPicks;
@@ -61,6 +62,10 @@ pub struct DaysDay {
     /// Its routines' ring (today and before, while a routine shows): the screen's `routines`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ring: Option<DayRing>,
+    /// Plan mode's booked hours and free stretches (today and after; the shell shows them while
+    /// Plan is on).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<DayPlan>,
 }
 
 /// The screen [`super::ScreenKey::CalendarDays`].
@@ -78,6 +83,9 @@ pub struct CalendarDays {
     /// When today ends (epoch ms): the shell sends `tick` then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_day_at: Option<i64>,
+    /// When today's free stretches next move (epoch ms): the shell sends `tick` then too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_moves_at: Option<i64>,
     /// The bars over the run's days (the time grid's all-day row), as the month's per week.
     pub bars: Vec<MonthBar>,
     /// The days, in order.
@@ -233,6 +241,7 @@ fn span_item(s: &Span) -> MonthItem {
 
 /// `count` days from `from` (none: today). A page is `count` days, or 7 for longer runs
 /// (Schedule's 14 move by a week). `picks`: what [`picks_of`] took from each of `view.lists`.
+/// `plan_hours`: the settings' `planHours`.
 #[must_use]
 pub(super) fn build(
     view: &ViewData,
@@ -241,6 +250,7 @@ pub(super) fn build(
     layers: &Layers<'_>,
     (from, count): (Option<&str>, u8),
     picks: &[&ViewPicks],
+    plan_hours: Option<&serde_json::Value>,
 ) -> CalendarDays {
     let days = days_of(cx, from, count);
     let first = days.first().cloned().unwrap_or_default();
@@ -266,6 +276,7 @@ pub(super) fn build(
                     .and_then(|w| u8::try_from(w).ok())
                     .unwrap_or_default(),
                 today: *date == cx.today,
+                plan: super::calendar_plan::day(cx, plan_hours, date, &timed),
                 spans: spans.iter().filter(covers).map(span_item).collect(),
                 untimed,
                 blocks: place(timed),
@@ -280,6 +291,7 @@ pub(super) fn build(
         from: first,
         today: cx.today.clone(),
         next_day_at: cx.tz.next_midnight(cx.now),
+        plan_moves_at: super::calendar_plan::moves_at(cx, plan_hours, &days),
         bars,
         days: out,
         routines: routines.into_iter().map(|(r, _)| r).collect(),

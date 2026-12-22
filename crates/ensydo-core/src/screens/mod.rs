@@ -37,6 +37,7 @@ pub mod calendar_days;
 pub mod calendar_event;
 pub mod calendar_layers;
 pub mod calendar_page;
+pub mod calendar_plan;
 pub mod calendar_rings;
 pub mod calendars;
 pub mod colors;
@@ -371,6 +372,8 @@ pub enum ScreenKey {
         /// How many days (1 to 14).
         count: u8,
     },
+    /// The calendar's Plan mode on phones: To schedule.
+    CalendarPlan,
     /// An external calendar's event, by its key on the calendar page: its details.
     CalendarEvent {
         /// `<calendar id>/<occurrence key>`.
@@ -648,6 +651,8 @@ pub enum Screen {
     Calendar(Box<calendar_page::CalendarMonth>),
     /// [`ScreenKey::CalendarDays`].
     CalendarDays(Box<calendar_days::CalendarDays>),
+    /// [`ScreenKey::CalendarPlan`].
+    CalendarPlan(Box<calendar_plan::CalendarPlan>),
     /// [`ScreenKey::CalendarEvent`].
     CalendarEvent(Box<calendar_event::CalendarEvent>),
     /// [`ScreenKey::CalendarLayers`].
@@ -1041,6 +1046,7 @@ impl Screens {
                     &layers,
                     (from.as_deref(), *count),
                     &picks,
+                    self.settings_fields().and_then(|f| f.get("planHours")),
                 )))
             }
             ScreenKey::List { id, look } => {
@@ -1056,6 +1062,10 @@ impl Screens {
             ScreenKey::AreaBoard { id, look } => {
                 area::build_board_with(&rows, v, cx, &self.spaces, id, look)
                     .map_or(Screen::Missing, |a| Screen::AreaBoard(Box::new(a)))
+            }
+            ScreenKey::CalendarPlan => {
+                let layers = calendar_page::Layers::of(self.settings_fields());
+                Screen::CalendarPlan(Box::new(calendar_plan::build(v, cx, &layers)))
             }
             ScreenKey::CalendarLayers => Screen::CalendarLayers(Box::new(calendar_layers::build(
                 v,

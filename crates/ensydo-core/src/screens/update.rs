@@ -102,7 +102,18 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let card_moved = s.shown.values().any(
                 |v| matches!(v, Screen::Task(t) if t.next_change_at.is_some_and(|at| at <= now_ms)),
             );
-            if new_day || changed || reminder_moved || alarm_came || card_moved || note_aged {
+            // Plan mode's free stretches today start from the next half hour.
+            let plan_moved = s.shown.values().any(|v| {
+                matches!(v, Screen::CalendarDays(d) if d.plan_moves_at.is_some_and(|at| at <= now_ms))
+            });
+            if new_day
+                || changed
+                || reminder_moved
+                || alarm_came
+                || card_moved
+                || note_aged
+                || plan_moved
+            {
                 s.refresh(fx);
             } else if event_ended {
                 // Only the events moved: the tasks' parts stay as they are.
