@@ -1,7 +1,9 @@
 package com.ensydo.nativeapp.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The server's code as the limit it names (the web's `syncLimitNotice`), and how long it shows. */
@@ -61,5 +63,17 @@ class SyncLimitTest {
         assertEquals(SyncLimit.Update, nextSyncLimit(null, "error", "update"))
         assertEquals(SyncLimit.Update, nextSyncLimit(SyncLimit.Update, "syncing", null))
         assertNull(nextSyncLimit(SyncLimit.Update, "idle", null))
+    }
+
+    // Closed, the banner stays closed while syncs keep running into the same limit; another limit shows.
+    // @feature:sync.limits
+    @Test
+    fun aClosedBannerStaysClosedForItsLimit() {
+        val closed = ClosedLimit()
+        assertFalse(closed.closes(SyncLimit.Storage))
+        closed.close(SyncLimit.Storage)
+        assertTrue(closed.closes(SyncLimit.Storage))
+        assertFalse(closed.closes(SyncLimit.SharedStorage))
+        assertFalse(closed.closes(null))
     }
 }
