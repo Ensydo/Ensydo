@@ -78,6 +78,8 @@ data class AccountSettingsState(
     val safetyCode: String? = null,
     /** Diagnostics about this user (`telemetry`); null until the core said. */
     val telemetry: Telemetry? = null,
+    /** What this device chose for anonymous usage statistics (the core's `usage`); null: not asked yet. */
+    val usage: Boolean? = null,
     /** Turning them on or off. */
     val telemetryBusy: Boolean = false,
     /** The last change didn't reach the server. */
@@ -92,9 +94,12 @@ data class AccountSettingsState(
     val recovery: NewRecoveryKeyState = NewRecoveryKeyState(),
 )
 
-/** Diagnostics (the server's `telemetry`): whether the server collects them, and about this user. */
+/**
+ * Diagnostics (the server's `telemetry`): whether the server collects them, and about this user;
+ * [usageStats]: whether it takes anonymous usage statistics (`me.usageStats`).
+ */
 @Immutable
-data class Telemetry(val available: Boolean, val on: Boolean)
+data class Telemetry(val available: Boolean, val on: Boolean, val usageStats: Boolean = false)
 
 /**
  * The Account section of Settings, one item of its list: a heading and the Sign-in group, with a

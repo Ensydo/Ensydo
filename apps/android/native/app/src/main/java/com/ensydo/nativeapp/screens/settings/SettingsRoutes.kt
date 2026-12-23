@@ -164,6 +164,8 @@ fun RouteScope.settingsRoutes() {
                                 vm::setTelemetry,
                                 model,
                                 synced::set,
+                                usage = state.accountSettings.usage,
+                                onUsage = vm::answerUsage,
                             )
                         },
                         // @feature:account.delete
