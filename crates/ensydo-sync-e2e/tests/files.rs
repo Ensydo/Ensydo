@@ -1025,3 +1025,167 @@ fn a_move_whose_subtask_file_cannot_be_copied_moves_nothing() {
     );
     assert_eq!(server.count(&in_list), before, "a copy stayed in the list");
 }
+
+/// A drawing's name and type, as the apps attach one.
+const DRAWING: (&str, &str) = ("Drawing.excalidraw", "application/vnd.excalidraw+json");
+
+impl Phone {
+    /// Saves a drawing over `old`, as the Android app does after its editor closes.
+    fn save_drawing(&mut self, server: &Server, old: &str, data: &[u8]) -> Outcome {
+        let now = self.clock.tick();
+        let source = format!("drawn-{now}");
+        self.disk.insert(source.clone(), data.to_vec());
+        let outcome = self.files(
+            server,
+            FilesEvent::Replace {
+                now,
+                item: TASK.to_owned(),
+                id: old.to_owned(),
+                transfer: format!("t{now}"),
+                source: FileSource(source),
+                size: data.len() as u64,
+                name: FileName(DRAWING.0.to_owned()),
+                kind: DRAWING.1.to_owned(),
+            },
+        );
+        self.assert_no_temporaries();
+        outcome
+    }
+
+    /// The task's drawings that aren't removed, opened: each one's `addedAt` (by which the web
+    /// knows the versions of one drawing, `versionsOf`) and content, sorted by content.
+    fn drawings(&mut self, server: &Server) -> Vec<(String, String)> {
+        let record = self.store.get(TASK).unwrap().unwrap().payload.unwrap();
+        let mut out = Vec::new();
+        for id in self.attachment_ids(TASK) {
+            let entry = &record["fields"]["attachments"][&id]["fields"];
+            if !entry["deletedAt"].is_null() {
+                continue;
+            }
+            let added = entry["addedAt"].as_str().unwrap().to_owned();
+            let outcome = self.open_file(server, TASK, &id);
+            let (name, _, data) = opened(self, outcome);
+            assert_eq!(name, DRAWING.0);
+            out.push((added, String::from_utf8(data).unwrap()));
+        }
+        out.sort_by(|a, b| a.1.cmp(&b.1));
+        out
+    }
+}
+
+fn replaced(outcome: Outcome) -> String {
+    match outcome {
+        Outcome::Replaced { id } => id,
+        other => panic!("not replaced: {other:?}"),
+    }
+}
+
+/// Two phones of one account that both have the task with one drawing, `"first"`: them, the
+/// drawing's id and its `addedAt`.
+fn two_phones_with_a_drawing(server: &Server, clock: &Clock) -> (Phone, Phone, String, String) {
+    let mut ana = signed_up(server, clock, "ana", false);
+    let id = attached(ana.attach(server, TASK, DRAWING.0, b"first"));
+    ana.sync_ok(server);
+    let mut tablet = Phone::new(clock, "tablet");
+    let signed = tablet.sign_in(server, &email("ana"), &PW);
+    assert!(matches!(signed, AccountOutcome::SignedIn { .. }));
+    tablet.open_engine(server);
+    tablet.sync_ok(server);
+    let seen = tablet.drawings(server);
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].1, "first");
+    let added = seen[0].0.clone();
+    (ana, tablet, id, added)
+}
+
+/// Syncs until both have what the other wrote, then expects these drawings on both, all of them
+/// versions of the one added at `added`.
+fn assert_both_have(server: &Server, phones: [&mut Phone; 2], added: &str, contents: &[&str]) {
+    let [a, b] = phones;
+    for _ in 0..2 {
+        a.sync_ok(server);
+        b.sync_ok(server);
+    }
+    let expected: Vec<_> = contents
+        .iter()
+        .map(|c| (added.to_owned(), (*c).to_owned()))
+        .collect();
+    assert_eq!(a.drawings(server), expected);
+    assert_eq!(b.drawings(server), expected);
+    a.assert_no_warnings();
+    b.assert_no_warnings();
+}
+
+#[test]
+fn an_edited_drawing_reaches_the_other_phone_in_the_first_ones_place() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut ana, mut tablet, first, added) = two_phones_with_a_drawing(&server, &clock);
+    let second = replaced(ana.save_drawing(&server, &first, b"first, ana"));
+    assert_both_have(&server, [&mut ana, &mut tablet], &added, &["first, ana"]);
+    // And back: the tablet draws on in what it got.
+    replaced(tablet.save_drawing(&server, &second, b"first, ana, tablet"));
+    let both = ["first, ana, tablet"];
+    assert_both_have(&server, [&mut ana, &mut tablet], &added, &both);
+}
+
+#[test]
+fn a_drawing_edited_on_two_phones_at_once_loses_neither_edit() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut ana, mut tablet, first, added) = two_phones_with_a_drawing(&server, &clock);
+    // Neither has synced the other's edit: both replace the same version.
+    let anas = replaced(ana.save_drawing(&server, &first, b"first, ana"));
+    replaced(tablet.save_drawing(&server, &first, b"first, tablet"));
+    let both = ["first, ana", "first, tablet"];
+    assert_both_have(&server, [&mut ana, &mut tablet], &added, &both);
+    // Drawing on in one of them leaves the other alone.
+    let more = replaced(tablet.save_drawing(&server, &anas, b"first, ana, more"));
+    let both = ["first, ana, more", "first, tablet"];
+    assert_both_have(&server, [&mut ana, &mut tablet], &added, &both);
+    // So does undoing that.
+    let now = clock.tick();
+    let undone = tablet.files(
+        &server,
+        FilesEvent::PutBack {
+            now,
+            item: TASK.to_owned(),
+            id: more,
+            old: anas,
+        },
+    );
+    assert!(!matches!(undone, Outcome::Failed(_)), "{undone:?}");
+    let both = ["first, ana", "first, tablet"];
+    assert_both_have(&server, [&mut ana, &mut tablet], &added, &both);
+}
+
+#[test]
+fn a_drawing_saved_offline_goes_up_hours_later_beside_the_other_phones() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut ana, mut tablet, first, added) = two_phones_with_a_drawing(&server, &clock);
+    // The tablet is offline: the save fails (the app keeps the file and offers it again), and
+    // the drawing it was made from stays.
+    tablet.offline = true;
+    let outcome = tablet.save_drawing(&server, &first, b"first, tablet");
+    assert_eq!(failed(&outcome), ("unreachable", None));
+    let record = tablet.store.get(TASK).unwrap().unwrap().payload.unwrap();
+    assert!(record["fields"]["attachments"][&first]["fields"]["deletedAt"].is_null());
+    // Meanwhile the other phone replaces it, and hours later the replaced file is deleted.
+    replaced(ana.save_drawing(&server, &first, b"first, ana"));
+    ana.sync_ok(&server);
+    clock.advance(3 * 60 * 60 * 1000);
+    assert_eq!(ana.tidy(&server), Outcome::Tidied { deleted: 1 });
+    // Back online, it hears of that first: the kept file goes up beside the other's.
+    tablet.offline = false;
+    tablet.sync_ok(&server);
+    replaced(tablet.save_drawing(&server, &first, b"first, tablet"));
+    let both = ["first, ana", "first, tablet"];
+    assert_both_have(&server, [&mut ana, &mut tablet], &added, &both);
+}
