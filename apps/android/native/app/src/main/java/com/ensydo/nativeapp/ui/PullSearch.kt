@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -225,8 +226,8 @@ fun PullSearch(listState: LazyListState, ui: Chrome, content: @Composable () -> 
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = (shown.value / arm).coerceIn(0f, 1f) * PullTravel.DIM }
-                .background(c.sheetScrim),
+                .overLayer { alpha = (shown.value / arm).coerceIn(0f, 1f) * PullTravel.DIM }
+                .drawBehind { drawRect(c.sheetScrim) },
         )
         val placeholder = stringResource(R.string.search_placeholder)
         Row(

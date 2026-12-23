@@ -416,7 +416,7 @@ fun BarLayer(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer {
+                .overLayer {
                     alpha = barAlpha
                     translationY = barSink * 16.dp.toPx()
                 },
@@ -425,7 +425,7 @@ fun BarLayer(
             // @feature:tasks.add-drag-plus
             val dragging by remember(ui) { derivedStateOf { ui.plus.at != null } }
             val away = animateFloatAsState(if (dragging) 0f else 1f, motion.tween(EnsydoTokens.duration.fade, easing = LinearEasing), label = "barAway")
-            val gone = Modifier.graphicsLayer { alpha = away.value }
+            val gone = Modifier.overLayer { alpha = away.value }
             // The surface: shadow, fill and edge drawn from the morphing shape every frame.
             Canvas(Modifier.fillMaxSize().then(gone)) {
                 // (Browse is a sheet of its own, below: the pill stays a pill under it.)

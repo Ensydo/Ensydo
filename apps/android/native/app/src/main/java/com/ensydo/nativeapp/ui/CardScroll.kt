@@ -172,7 +172,7 @@ internal fun Modifier.stuckTitle(
     write: () -> Unit,
 ): Modifier = this
     .zIndex(1f)
-    .graphicsLayer { translationY = scroll.under }
+    .overLayer { translationY = scroll.under }
     .drawWithContent {
         val s = scroll.under
         if (s <= 0f) return@drawWithContent drawContent()
