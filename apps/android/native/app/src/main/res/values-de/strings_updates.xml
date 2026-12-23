@@ -7,6 +7,8 @@
     <string name="updates_empty">Alles erledigt. Verpasste Erinnerungen und was andere in geteilten Listen tun, erscheinen hier.</string>
     <string name="updates_nothing_new">Nichts Neues. Alles darunter hast du schon gesehen.</string>
     <string name="updates_missed_reminders">Verpasste Erinnerungen</string>
+    <string name="reminders_starts">Geplant %1$s</string>
+    <string name="reminders_habit_open_short">Routine, heute offen</string>
     <string name="updates_seen_line">Bis hier gesehen</string>
     <plurals name="updates_summary">
         <item quantity="one">1 neue Änderung seit deinem letzten Blick</item>
