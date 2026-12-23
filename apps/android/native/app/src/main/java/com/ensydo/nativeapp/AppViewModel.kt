@@ -731,7 +731,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The files picked for each task's next comment, and how sending them goes. */
     // @feature:comments.add
-    val commentFiles = CommentFiles(files::transferName, gone = { sent -> attachments.discardPasted(sent.map { it.uri }) }) { e -> driver?.send(e) ?: false }
+    val commentFiles = CommentFiles(files::transferName, gone = { f ->
+        attachments.discardPasted(f.map { it.uri })
+        attachments.discardTaken(f)
+    }) { e -> driver?.send(e) ?: false }
 
     /** What other apps share into this one, saved as Inbox tasks (MainActivity hands them over). */
     // @feature:capture.share-target

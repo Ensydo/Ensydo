@@ -9,9 +9,9 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A file picked to go with a comment: what the picker gave ([uri], which the core reads), its name, size and type. */
+/** A file picked to go with a comment: what the picker gave ([uri], which the core reads), its name, size and type; [path]: the app's own photo or scan (TakenFiles), deleted once it's gone. */
 @Immutable
-data class PickedFile(val uri: String, val name: String, val size: Long, val kind: String) {
+data class PickedFile(val uri: String, val name: String, val size: Long, val kind: String, val path: String? = null) {
     // A file's name is content: never in a log.
     override fun toString() = "PickedFile($size)"
 }
@@ -64,7 +64,7 @@ data class CommentFilesState(
 class CommentFiles(
     /** A new transfer's name (the files hub's). */
     private val transferName: () -> String,
-    /** Files no comment will send any more (sent with it, taken off, or not taken): a pasted copy of one goes. */
+    /** Files no comment will send any more (sent with it, taken off, or not taken): a pasted copy, or a photo or scan taken for it, goes. */
     private val gone: (List<PickedFile>) -> Unit = {},
     /** Sends an event to the core; false when there's no core to take it. */
     private val send: (() -> JSONObject) -> Boolean,
