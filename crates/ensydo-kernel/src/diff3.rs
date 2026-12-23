@@ -1,6 +1,13 @@
 //! Three-way text merge, a line-for-line port of node-diff3 4.0.0's `diff3Merge` (MIT) with its
 //! default options (`excludeFalseConflicts: true`) and the helpers it needs: `LCS`,
-//! `diffIndices` and `diff3MergeRegions`. The output is the same as the JS one for every input.
+//! `diffIndices` and `diff3MergeRegions`. The output is the same as the JS one for every input
+//! whose comparison stays within [`MAX_CANDIDATES`].
+//!
+//! `LCS` keeps a candidate per pair of equal lines it tries, which grows with the square of a
+//! repetitive text's length. Past [`MAX_CANDIDATES`] the two texts are compared by their fewest
+//! edits instead ([`few_edits`]), and past that one's bounds too, everything between their common
+//! start and end counts as one change. The bounds count work, never time: every device merges the
+//! same versions into the same text.
 //!
 //! The JS code's pointer-linked candidate chain is an arena of [`Candidate`]s linked by index
 //! (`candidates[r] === c` compares indices), and its `Map` of equivalence classes is a
@@ -11,6 +18,14 @@ use std::collections::BTreeMap;
 
 /// `LCS`'s `SMALL_CLASS`: classes with more entries than this use the segment tree.
 const SMALL_CLASS: usize = 16;
+
+/// The most candidates `LCS` may make: more than a checklist of 12,000 lines takes with every
+/// other line of its middle rewritten. In WASM they take 64 MB (16 bytes each).
+const MAX_CANDIDATES: usize = 4_000_000;
+/// The most lines [`few_edits`] may find added and removed, together.
+const MAX_EDITS: usize = 1_000;
+/// The most lines [`few_edits`] may step over.
+const MAX_STEPS: usize = 50_000_000;
 
 /// One block of `diff3Merge`'s result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,8 +190,8 @@ fn set_candidate(
     }
 }
 
-/// node-diff3 `LCS(buffer1, buffer2)`.
-fn lcs(buffer1: &[&str], buffer2: &[&str]) -> Lcs {
+/// node-diff3 `LCS(buffer1, buffer2)`; `None` when it would take more than `most` candidates.
+fn lcs(buffer1: &[&str], buffer2: &[&str], most: usize) -> Option<Lcs> {
     let mut arena = vec![Candidate {
         b1: -1,
         b2: -1,
@@ -195,6 +210,7 @@ fn lcs(buffer1: &[&str], buffer2: &[&str]) -> Lcs {
         prefix_end = arena.len() - 1;
     }
     let prefix_length = arena.len() - 1;
+    let most = most.saturating_add(arena.len());
 
     let mut classes: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     let mut large_classes: Vec<&str> = Vec::new();
@@ -318,6 +334,9 @@ fn lcs(buffer1: &[&str], buffer2: &[&str]) -> Lcs {
                 }
             }
             let s = lo.saturating_sub(1);
+            if arena.len() >= most {
+                return None;
+            }
             arena.push(Candidate {
                 b1: to_isize(i),
                 b2: j,
@@ -335,7 +354,140 @@ fn lcs(buffer1: &[&str], buffer2: &[&str]) -> Lcs {
         set_candidate(&mut candidates, &arena, &mut slots, r, c);
     }
     let last = candidates.last().copied().unwrap_or(0);
-    Lcs { arena, last }
+    Some(Lcs { arena, last })
+}
+
+/// A pair of equal lines: their indices in both texts.
+type Pair = (isize, isize);
+
+/// The pairs of lines `diffIndices` keeps, from the last back to the start's `(-1, -1)`: `LCS`'s,
+/// or for texts too repetitive for it [`by_few_edits`]'s.
+fn matches(buffer1: &[&str], buffer2: &[&str]) -> Vec<Pair> {
+    match lcs(buffer1, buffer2, MAX_CANDIDATES) {
+        Some(lcs) => lcs.walk().map(|c| (c.b1, c.b2)).collect(),
+        None => by_few_edits(buffer1, buffer2),
+    }
+}
+
+/// The common start and end of two texts, and between them [`few_edits`]' pairs, or none when
+/// there are too many edits. In [`matches`]' order.
+fn by_few_edits<'s>(buffer1: &[&'s str], buffer2: &[&'s str]) -> Vec<Pair> {
+    let same = |(x, y): &(&&'s str, &&'s str)| x == y;
+    let start = buffer1.iter().zip(buffer2).take_while(same).count();
+    let (rest1, rest2) = (
+        buffer1.get(start..).unwrap_or_default(),
+        buffer2.get(start..).unwrap_or_default(),
+    );
+    let end = rest1
+        .iter()
+        .rev()
+        .zip(rest2.iter().rev())
+        .take_while(same)
+        .count();
+    let (len1, len2) = (rest1.len() - end, rest2.len() - end);
+    // Lines as numbers: comparing them costs the same however long they are.
+    let mut numbers: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut numbered = |lines: &[&'s str], len: usize| -> Vec<usize> {
+        lines
+            .iter()
+            .take(len)
+            .map(|line| {
+                let next = numbers.len();
+                *numbers.entry(line).or_insert(next)
+            })
+            .collect()
+    };
+    let (middle1, middle2) = (numbered(rest1, len1), numbered(rest2, len2));
+    let middle = few_edits(&middle1, &middle2, MAX_EDITS, MAX_STEPS).unwrap_or_default();
+
+    let at = |i: usize| to_isize(start + i);
+    let mut out: Vec<Pair> = (0..end)
+        .rev()
+        .map(|i| (at(len1 + i), at(len2 + i)))
+        .collect();
+    out.extend(middle.iter().map(|&(x, y)| (at(x), at(y))));
+    out.extend((0..start).rev().map(|i| (to_isize(i), to_isize(i))));
+    out.push((-1, -1));
+    out
+}
+
+/// The pairs of lines that the fewest edits from `a` to `b` keep (Myers' O(ND) difference
+/// algorithm), from the last back; `None` when it would take more than `most_edits` lines added
+/// and removed, or more than `most_steps` lines and diagonals visited.
+fn few_edits(
+    a: &[usize],
+    b: &[usize],
+    most_edits: usize,
+    most_steps: usize,
+) -> Option<Vec<(usize, usize)>> {
+    // `rows[d][removed]`: how many lines of `a` are passed at most with `d` edits, `removed` of
+    // them lines of `a` taken out (the others lines of `b` put in); `None` past either's end.
+    let mut rows: Vec<Vec<Option<usize>>> = Vec::new();
+    // How many lines of `b` are passed where `x` of `a` are.
+    let passed = |x: usize, d: usize, removed: usize| (x + d).checked_sub(2 * removed);
+    // Where the last of `d` edits leads, and whether it took a line of `a` out.
+    let edit = |row: &[Option<usize>], d: usize, removed: usize| -> Option<(usize, bool)> {
+        let put_in = row.get(removed).copied().flatten().map(|x| (x, false));
+        let taken_out = removed
+            .checked_sub(1)
+            .and_then(|r| row.get(r).copied().flatten())
+            .map(|x| (x + 1, true));
+        [put_in, taken_out]
+            .into_iter()
+            .flatten()
+            .filter(|&(x, _)| x <= a.len() && passed(x, d, removed).is_some_and(|y| y <= b.len()))
+            .max()
+    };
+    let mut steps = 0usize;
+    let mut found = None;
+    'edits: for d in 0..=most_edits {
+        let mut row = Vec::with_capacity(d + 1);
+        for removed in 0..=d {
+            steps += 1;
+            let start = match rows.last() {
+                None => Some(0),
+                Some(before) => edit(before, d, removed).map(|(x, _)| x),
+            };
+            let end = start.and_then(|start| {
+                let y = passed(start, d, removed)?;
+                let (rest_a, rest_b) = (a.get(start..)?, b.get(y..)?);
+                let same = rest_a.iter().zip(rest_b).take_while(|(x, y)| x == y);
+                let same = same.count();
+                steps += same;
+                Some((start + same, y + same))
+            });
+            row.push(end.map(|(x, _)| x));
+            if end == Some((a.len(), b.len())) {
+                rows.push(row);
+                found = Some((d, removed));
+                break 'edits;
+            }
+            if steps > most_steps {
+                return None;
+            }
+        }
+        rows.push(row);
+    }
+    // Back from the end: the equal lines after each edit.
+    let (mut d, mut removed) = found?;
+    let mut x = a.len();
+    let mut pairs = Vec::new();
+    loop {
+        let last = d.checked_sub(1).and_then(|before| rows.get(before));
+        let (start, took_out) = match last {
+            None => (0, false),
+            Some(before) => edit(before, d, removed)?,
+        };
+        for x in (start..x).rev() {
+            pairs.push((x, passed(x, d, removed)?));
+        }
+        if d == 0 {
+            return Some(pairs);
+        }
+        d -= 1;
+        x = start - usize::from(took_out);
+        removed -= usize::from(took_out);
+    }
 }
 
 /// One mismatch of `diffIndices` (`buffer1: [start, length]`, `buffer2: [start, length]`).
@@ -349,15 +501,14 @@ struct DiffHunk {
 /// node-diff3 `diffIndices(buffer1, buffer2)` (without the content slices, which
 /// `diff3MergeRegions` doesn't read).
 fn diff_indices(buffer1: &[&str], buffer2: &[&str]) -> Vec<DiffHunk> {
-    let lcs = lcs(buffer1, buffer2);
     let mut result = Vec::new();
     let mut tail1 = to_isize(buffer1.len());
     let mut tail2 = to_isize(buffer2.len());
-    for candidate in lcs.walk() {
-        let mismatch1 = tail1 - candidate.b1 - 1;
-        let mismatch2 = tail2 - candidate.b2 - 1;
-        tail1 = candidate.b1;
-        tail2 = candidate.b2;
+    for (b1, b2) in matches(buffer1, buffer2) {
+        let mismatch1 = tail1 - b1 - 1;
+        let mismatch2 = tail2 - b2 - 1;
+        tail1 = b1;
+        tail2 = b2;
         if mismatch1 != 0 || mismatch2 != 0 {
             result.push(DiffHunk {
                 b1_start: to_usize(tail1 + 1),
@@ -641,5 +792,84 @@ mod tests {
                 conflict(&format!("{}kr", "r".repeat(22)), "r", ""),
             ]
         );
+    }
+
+    /// Texts of `len` lines of a few different ones, from a fixed sequence of numbers.
+    fn texts(rounds: usize) -> Vec<Vec<usize>> {
+        let mut n = 7usize;
+        let mut next = |below: usize| {
+            n = n.wrapping_mul(48_271) % 2_147_483_647;
+            n % below
+        };
+        (0..rounds)
+            .map(|_| {
+                let (len, lines) = (next(14), 1 + next(4));
+                (0..len).map(|_| next(lines)).collect()
+            })
+            .collect()
+    }
+
+    /// The length of the longest common subsequence, by the textbook's table.
+    fn longest(a: &[usize], b: &[usize]) -> usize {
+        let mut row = vec![0; b.len() + 1];
+        for x in a {
+            let mut diagonal = 0;
+            for (j, y) in b.iter().enumerate() {
+                let above = row[j + 1];
+                row[j + 1] = if x == y {
+                    diagonal + 1
+                } else {
+                    above.max(row[j])
+                };
+                diagonal = above;
+            }
+        }
+        row[b.len()]
+    }
+
+    #[test]
+    fn few_edits_keep_the_most_lines_there_are() {
+        let texts = texts(2_000);
+        for (a, b) in texts.iter().zip(texts.iter().skip(1)) {
+            let mut pairs = few_edits(a, b, 100, 10_000).unwrap();
+            assert_eq!(pairs.len(), longest(a, b), "{a:?} {b:?}");
+            assert!(pairs.iter().all(|&(x, y)| a[x] == b[y]));
+            pairs.reverse();
+            assert!(pairs.windows(2).all(|p| p[0].0 < p[1].0 && p[0].1 < p[1].1));
+        }
+    }
+
+    #[test]
+    fn few_edits_stop_at_their_bounds() {
+        let (a, b) = ([1, 2, 3, 4, 5], [1, 9, 3, 4, 8]);
+        assert!(few_edits(&a, &b, 4, 100).is_some());
+        assert_eq!(few_edits(&a, &b, 3, 100), None);
+        assert_eq!(few_edits(&a, &b, 4, 3), None);
+    }
+
+    #[test]
+    fn past_the_most_candidates_there_is_no_lcs() {
+        let (a, b) = (chars("abababab"), chars("babababa"));
+        assert!(lcs(&a, &b, 1_000).is_some());
+        assert!(lcs(&a, &b, 5).is_none());
+        // What both start with costs nothing.
+        assert!(lcs(&a, &a, 0).is_some());
+    }
+
+    #[test]
+    fn past_every_bound_the_middle_is_one_change() {
+        // Nothing in common but the start and the end.
+        let text = |own: &str| -> Vec<String> {
+            let middle = (0..MAX_EDITS).map(|i| format!("{own}{i}"));
+            let start = std::iter::once("start".to_owned());
+            start.chain(middle).chain(["end".to_owned()]).collect()
+        };
+        let (a, b) = (text("a"), text("b"));
+        let (a, b): (Vec<&str>, Vec<&str>) = (
+            a.iter().map(String::as_str).collect(),
+            b.iter().map(String::as_str).collect(),
+        );
+        let last = to_isize(a.len() - 1);
+        assert_eq!(by_few_edits(&a, &b), [(last, last), (0, 0), (-1, -1)]);
     }
 }
