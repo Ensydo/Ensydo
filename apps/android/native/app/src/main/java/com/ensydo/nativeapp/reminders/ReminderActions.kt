@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
@@ -53,6 +54,12 @@ object ReminderActions {
     /** Held while a core of its own is open; the app takes it before it opens its own. */
     val gate = ReentrantLock()
 
+    /**
+     * Raised while the app waits for [gate] to open its core: a background sync holding it
+     * ([BackgroundSync]) ends early, so the app's start never waits for a pull.
+     */
+    val appWaiting = java.util.concurrent.atomic.AtomicInteger()
+
     /** The app's core, while it's open: an action goes there. */
     interface Live {
         /**
@@ -60,6 +67,9 @@ object ReminderActions {
          * [liveEnded] as each of its core's `reminder` calls ends.
          */
         fun reminder(event: JSONObject)
+
+        /** Syncs now, as Sync now does (the background sync's run while the app's core is open: [BackgroundSync]). */
+        fun sync() = Unit
     }
 
     @Volatile
@@ -156,8 +166,8 @@ object ReminderActions {
 
     private val disk = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "ensydo-actions").apply { isDaemon = true } }
 
-    /** What the core said, as the steps wait for it. */
-    private class Notes(private val deadline: Long) : DriverListener {
+    /** What the core said, as the steps wait for it; a wait ends early once [stop] says so. */
+    internal class Notes(private val deadline: Long, private val stop: () -> Boolean = { false }) : DriverListener {
         val queue = LinkedBlockingQueue<Any>()
 
         override fun onSync(note: SyncNote) {
@@ -179,8 +189,8 @@ object ReminderActions {
             val until = minOf(System.nanoTime() + ms * 1_000_000, deadline)
             while (true) {
                 val left = until - System.nanoTime()
-                if (left <= 0) return null
-                val note = queue.poll(left, TimeUnit.NANOSECONDS) ?: return null
+                if (left <= 0 || stop()) return null
+                val note = queue.poll(minOf(left, SLICE_NS), TimeUnit.NANOSECONDS) ?: continue
                 match(note)?.let { return it }
             }
         }
@@ -193,29 +203,11 @@ object ReminderActions {
      */
     private fun alone(c: Context, events: List<Pair<String?, JSONObject>>): Boolean {
         val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
-        val keys = DeviceKeys(c)
         // Signed out: nothing to write to.
-        val session = keys.session() ?: return false
-        val db = File(c.noBackupFilesDir, AppViewModel.DB)
-        CoreLibrary.load()
-        val store = SqliteStore.open(db.absolutePath, keys.storageKey(db), DeviceKeys.random32())
+        val session = DeviceKeys(c).session() ?: return false
         val notes = Notes(deadline)
-        val d = Driver(Core.withSeed(DeviceKeys.random32()), store, Http(session.server, session.token), notes)
+        val d = open(c, session, notes) ?: return false
         try {
-            val at = System.currentTimeMillis()
-            d.send { AppViewModel.screensStart(session, at, c.getString(R.string.list_inbox)) }
-            d.send { AppViewModel.event("screens", "show").put("key", JSONObject(AlarmsModel.KEY)) }
-            d.send { AppViewModel.event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId) }
-            val unlocked = notes.await(STEP_MS) { it as? AccountNote }
-            if (unlocked !is AccountNote.Unlocked || !unlocked.unlocked) {
-                Log.w(TAG, "a reminder's action: not unlocked ($unlocked)")
-                return false
-            }
-            d.send { AppViewModel.event("sync", "open").put("now", at).put("userId", session.userId) }
-            if (notes.await(STEP_MS) { n -> n.takeIf { it is SyncNote.Ended && it.call == "open" || it is SyncNote.Failed && it.call == "open" } } !is SyncNote.Ended) {
-                Log.w(TAG, "a reminder's action: the engine didn't open")
-                return false
-            }
             var all = true
             for ((qid, event) in events) {
                 qid?.let { PendingActions.tried(c, it) }
@@ -242,19 +234,66 @@ object ReminderActions {
         }
     }
 
+    /**
+     * A core of its own over the app's store, as a cold start opens it (the session and the
+     * storage key from the Keystore, the master key from its device copy: offline too), unlocked,
+     * its engine open and its alarms screen shown; null (and closed) when it didn't unlock or the
+     * engine didn't open. Under [gate]; the caller closes it.
+     */
+    internal fun open(c: Context, session: Session, notes: Notes): Driver? {
+        val keys = DeviceKeys(c)
+        val db = File(c.noBackupFilesDir, AppViewModel.DB)
+        CoreLibrary.load()
+        val store = SqliteStore.open(db.absolutePath, keys.storageKey(db), DeviceKeys.random32())
+        val d = Driver(Core.withSeed(DeviceKeys.random32()), store, Http(session.server, session.token), notes)
+        val ready = try {
+            ready(c, d, session, notes)
+        } catch (e: Exception) {
+            d.close()
+            throw e
+        }
+        if (!ready) d.close()
+        return d.takeIf { ready }
+    }
+
+    /** Starts [d]'s screens with the alarms shown, unlocks it and opens its engine; false when one step didn't end well. */
+    private fun ready(c: Context, d: Driver, session: Session, notes: Notes): Boolean {
+        val at = System.currentTimeMillis()
+        d.send { AppViewModel.screensStart(session, at, c.getString(R.string.list_inbox)) }
+        d.send { AppViewModel.event("screens", "show").put("key", JSONObject(AlarmsModel.KEY)) }
+        d.send { AppViewModel.event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId) }
+        val unlocked = notes.await(STEP_MS) { it as? AccountNote }
+        if (unlocked !is AccountNote.Unlocked || !unlocked.unlocked) {
+            Log.w(TAG, "a core of its own: not unlocked ($unlocked)")
+            return false
+        }
+        d.send { AppViewModel.event("sync", "open").put("now", at).put("userId", session.userId) }
+        if (notes.await(STEP_MS) { n -> n.takeIf { it is SyncNote.Ended && it.call == "open" || it is SyncNote.Failed && it.call == "open" } } !is SyncNote.Ended) {
+            Log.w(TAG, "a core of its own: the engine didn't open")
+            return false
+        }
+        return true
+    }
+
     /** Keeps the core's alarms once it has them. */
     private fun keep(c: Context, d: Driver, deadline: Long) {
+        alarms(d, deadline)?.let { AlarmBook.save(c, it) }
+    }
+
+    /** The core's alarms screen once it has worked them out (within a step and [deadline]); null when it didn't. */
+    internal fun alarms(d: Driver, deadline: Long): String? {
         val until = minOf(System.nanoTime() + STEP_MS * 1_000_000, deadline)
         while (System.nanoTime() < until) {
             val json = d.screen(AlarmsModel.KEY)
-            if (json != null && AlarmsModel.parse(JSONObject(json)) != null) {
-                AlarmBook.save(c, json)
-                return
-            }
+            if (json != null && AlarmsModel.parse(JSONObject(json)) != null) return json
             Thread.sleep(POLL_MS)
         }
         Log.w(TAG, "the alarms weren't worked out in time")
+        return null
     }
 
     private const val POLL_MS = 20L
+
+    /** How often a wait looks whether it should stop. */
+    private const val SLICE_NS = 100_000_000L
 }
