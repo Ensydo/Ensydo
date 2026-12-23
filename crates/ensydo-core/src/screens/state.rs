@@ -294,10 +294,13 @@ impl Screens {
     }
 
     /// Routine `h` may be one the user only watches without the screens knowing: the last read
-    /// of the spaces failed, and its list isn't among the spaces known. Writes on it are refused
-    /// until a read works (the user's own routines, in no list, aren't).
+    /// of the spaces failed, no good copy of them is known ([`Self::spaces_good`]: with one, a
+    /// list not among them is the user's own), and its list isn't among them. Writes on it are
+    /// refused until a read works ([`Self::retry_spaces`]); the user's own routines, in no list,
+    /// never are.
     pub(crate) fn watch_unknown(&self, h: &Obj) -> bool {
         self.spaces_failed
+            && !self.spaces_good
             && h.get("listId")
                 .and_then(serde_json::Value::as_str)
                 .filter(|l| !l.is_empty())
@@ -1021,9 +1024,6 @@ impl Screens {
         self.upload_at.take()
     }
 
-    /// Asks for the spaces stored at the last pull ([`Screens::spaces`]), while a screen that
-    /// needs them is shown (a routine's Move sheet, Browse's shared areas): when it's shown, and
-    /// after a sync.
     /// Reads what the engine kept, while Drafts shows ([`Screens::rescued`]).
     pub(super) fn read_rescued(&self, fx: &mut Effects<'_>) {
         if self.cx.is_none() || !self.shown.contains_key(&ScreenKey::Drafts) {
@@ -1039,10 +1039,24 @@ impl Screens {
         );
     }
 
+    /// Asks for the spaces stored at the last pull ([`Screens::spaces`]), while a screen that
+    /// needs them is shown (a routine's Move sheet, Browse's shared areas): when it's shown, and
+    /// after a sync.
     pub(super) fn read_spaces(&self, fx: &mut Effects<'_>) {
-        if !self.shown.keys().any(needs_spaces) {
-            return;
+        if self.shown.keys().any(needs_spaces) {
+            self.ask_spaces(fx);
         }
+    }
+
+    /// Reads the spaces again while the last read failed, whatever is shown: at a tick, and when
+    /// a write was refused for them ([`Self::watch_unknown`]).
+    pub(crate) fn retry_spaces(&self, fx: &mut Effects<'_>) {
+        if self.spaces_failed {
+            self.ask_spaces(fx);
+        }
+    }
+
+    fn ask_spaces(&self, fx: &mut Effects<'_>) {
         fx.ask(
             Effect::Storage(StorageOp::GetMeta {
                 key: ensydo_kernel::sync::engine::meta::SPACES.to_owned(),

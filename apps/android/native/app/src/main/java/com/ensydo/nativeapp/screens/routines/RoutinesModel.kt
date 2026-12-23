@@ -241,6 +241,8 @@ data class RoutinesModel(
 data class RoutineDetailsModel(
     val routine: Routine,
     val description: String,
+    /** The longest description its field lets one type (the core's `DESCRIPTION_MAX`); a longer one stays. */
+    val descriptionMax: Int,
     val archived: Boolean,
     /** Do, times a week or a month: this period's times. */
     val period: Progress?,
@@ -285,6 +287,7 @@ data class RoutineDetailsModel(
             return RoutineDetailsModel(
                 routine = routine(json.getJSONObject("card")),
                 description = json.optString("description"),
+                descriptionMax = json.getInt("descriptionMax"),
                 archived = json.optBoolean("archived"),
                 period = json.optJSONObject("period")?.let(::progress),
                 monthDone = month.getInt("done"),

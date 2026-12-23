@@ -26,6 +26,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                     ..Default::default()
                 };
                 s.groups.forget();
+                // Nor the last one's spaces: the same user's stay, a good copy while a read fails.
+                s.spaces.clear();
+                s.spaces_good = false;
             }
             s.server = server;
             s.zone = zone;
@@ -69,6 +72,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             if s.load_failed {
                 s.reload(fx);
             }
+            s.retry_spaces(fx);
             let Some(cx) = s.cx.as_mut() else { return };
             let now_ms = now;
             #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
@@ -225,7 +229,8 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             };
             let today = (!s.shown.keys().any(ScreenKey::shows_today)).then(|| s.compute(&key));
             let shown = s.shown.iter().chain(today.as_ref().map(|t| (&key, t)));
-            if let Some(value) = kept::write(cx, &s.zone, shown) {
+            let spaces = s.spaces_good.then_some(s.spaces.as_slice());
+            if let Some(value) = kept::write(cx, &s.zone, shown, spaces) {
                 fx.ask(
                     Effect::Storage(StorageOp::SetMeta {
                         key: kept::KEY.to_owned(),
@@ -464,6 +469,14 @@ pub fn resolve(
             }
             if let (Answer::Meta { value: Some(value) }, Some(cx)) = (answer, s.cx.as_ref()) {
                 s.kept = kept::read(&value, cx, &s.zone).into_iter().collect();
+                // The last run's spaces, unless this run read them already: a good copy while
+                // their read fails (a cold start).
+                if !s.spaces_good
+                    && let Some(spaces) = kept::spaces(&value, cx)
+                {
+                    s.spaces = spaces;
+                    s.spaces_good = true;
+                }
             }
             // The shown screens still loading show what was kept.
             let mut changed = Vec::new();
@@ -541,20 +554,30 @@ pub fn resolve(
             if generation != s.generation {
                 return Ok(());
             }
-            // A read that failed is read too, with the spaces known so far: what waits for them
-            // (the Routines page) doesn't wait for good. Whose lists the others are isn't known
-            // then: writes on their routines are refused ([`Screens::watch_unknown`]) until a
-            // later read (after the next sync, or a screen shown again) works.
-            let (spaces, failed) = match answer {
-                Answer::Meta { value } => (
-                    value
-                        .and_then(|v| serde_json::from_str(&v).ok())
-                        .unwrap_or_default(),
-                    false,
-                ),
-                _ => (s.spaces.clone(), true),
+            // A read that failed is read too, with the spaces known so far (a good copy, this
+            // run's or the last's, or none): what waits for them (the Routines page) doesn't
+            // wait for good. Without a good copy, whose lists the routines are in isn't known:
+            // writes on them are refused ([`Screens::watch_unknown`]) until a later read (after
+            // the next sync, a screen shown again, a tick or a refused write) works. Spaces that
+            // don't parse count as a failed read, and a sync is asked for: its pull writes them
+            // again.
+            let read = match answer {
+                Answer::Meta { value: None } => Some(Vec::new()),
+                Answer::Meta { value: Some(v) } => {
+                    let read = serde_json::from_str(&v).ok();
+                    if read.is_none() {
+                        fx.tell(Effect::Sync(SyncOp::PushSoon));
+                    }
+                    read
+                }
+                _ => None,
             };
+            let failed = read.is_none();
+            let spaces = read.unwrap_or_else(|| s.spaces.clone());
             s.spaces_failed = failed;
+            if !failed {
+                s.spaces_good = true;
+            }
             if spaces != s.spaces || !s.spaces_read {
                 // @feature:share.live
                 // Someone joined, left or got another role in a list whose people are shown (a

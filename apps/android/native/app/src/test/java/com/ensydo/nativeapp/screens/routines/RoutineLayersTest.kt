@@ -29,6 +29,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasContentDescription
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -106,14 +109,17 @@ class RoutineLayersTest : NotesComposeTest() {
     @Test
     fun anAreaHeadingFoldsItsListsAway() {
         var folded by mutableStateOf(emptySet<String>())
-        rule.setContent { EnsydoTheme { RoutineLayers(sampleLayers, {}, {}, folded = folded, onFold = { k -> folded = if (k in folded) folded - k else folded + k }) } }
+        // Scrolled as the sheet does (as the test above).
+        rule.setContent { EnsydoTheme { Column(Modifier.verticalScroll(rememberScrollState())) { RoutineLayers(sampleLayers, {}, {}, folded = folded, onFold = { k -> folded = if (k in folded) folded - k else folded + k }) } } }
+        val work = hasTestTag("routine-layer-fold") and hasAnyAncestor(hasTestTag("routine-layer-area:work"))
         rule.onNodeWithTag("routine-layer-list:beds").assertExists()
-        rule.onNode(hasTestTag("routine-layer-fold") and hasAnyAncestor(hasTestTag("routine-layer-area:work"))).performClick()
+        // The chevron says what a tap does, not the row's Show or hide.
+        rule.onNode(work and hasContentDescription("Fold Work")).performScrollTo().performClick()
         assertEquals(setOf("area:work"), folded)
         rule.onNodeWithTag("routine-layer-list:beds").assertDoesNotExist()
         // The other area's lists stay; the heading opens them again.
         rule.onNodeWithTag("routine-layer-list:home").assertExists()
-        rule.onNode(hasTestTag("routine-layer-fold") and hasAnyAncestor(hasTestTag("routine-layer-area:work"))).performClick()
+        rule.onNode(work and hasContentDescription("Unfold Work")).performScrollTo().performClick()
         rule.onNodeWithTag("routine-layer-list:beds").assertExists()
     }
 }
@@ -225,23 +231,112 @@ class RoutineLayersTapsTest {
         assertFalse(vm.row("list:home", shown = false).shown)
     }
 
+    /**
+     * [Core] whose new looks' models come only when [deliver] says, and whose first write blocks
+     * in [send] until [open]: an act is recorded only once it's through.
+     */
+    private class GatedCore : ScreenSource {
+        private val core = Core()
+        private val first = JSONObject(RoutinesViewModel.key(PageLook())).toString()
+        @Volatile private var delivered = false
+        private val watchers = mutableListOf<() -> Unit>()
+        private val latch = CountDownLatch(1)
+        private var gated = true
+
+        /** The writes as they got through: `hide:<key>`, `show:<key>`. */
+        val writes = mutableListOf<String>()
+
+        /** A write is blocked in [send]. */
+        val blocked = CountDownLatch(1)
+
+        override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+            synchronized(watchers) { watchers += onChange }
+            return AutoCloseable { synchronized(watchers) { watchers -= onChange } }
+        }
+
+        override fun read(key: String): String =
+            if (key == first || delivered) core.read(key) else JSONObject().put("screen", "loading").toString()
+
+        /** The new look's model comes. */
+        fun deliver() {
+            delivered = true
+            synchronized(watchers) { watchers.toList() }.forEach { it() }
+        }
+
+        fun open() = latch.countDown()
+
+        override fun send(event: () -> JSONObject) {
+            val e = event()
+            val gate = synchronized(this) { gated.also { gated = false } }
+            if (gate) {
+                blocked.countDown()
+                assertTrue("the write never got through", latch.await(5, TimeUnit.SECONDS))
+            }
+            e.optJSONObject("changes")?.let { c ->
+                synchronized(writes) {
+                    for (k in c.getJSONArray("hide").strings()) writes += "hide:$k"
+                    for (k in c.getJSONArray("show").strings()) writes += "show:$k"
+                }
+            }
+        }
+
+        private fun JSONArray.strings() = List(length()) { getString(it) }
+    }
+
     // @feature:habits.sidebar
     @Test
     fun tapsWhileWaitingTapsRunStayInOrder() {
-        val core = Core().also { this.core = it }
+        val core = GatedCore()
         val vm = RoutinesViewModel(core).also { this.vm = it }
         val mine = vm.row("mine")
-        // Solo and unsolo Only me in quick turns, while the models of the last taps come on the
-        // core's side: a tap that comes as a waiting one is sent mustn't overtake it. An odd
-        // number of taps: soloed at the end.
-        repeat(41) {
-            vm.solo(mine)
-            if (it % 3 == 0) Thread.sleep(1)
+        val health = vm.row("cat:health")
+        assertTrue(health.shown)
+        // Solo Only me: the view model waits for the new look's model, so hiding Health waits too.
+        vm.solo(mine)
+        vm.toggle(health)
+        // The model comes: the waiting tap is sent, and blocks in the core.
+        core.deliver()
+        assertTrue("the waiting tap wasn't sent", core.blocked.await(5, TimeUnit.SECONDS))
+        // Health tapped again meanwhile, on another thread: it mustn't overtake the waiting one.
+        val again = Thread { vm.toggle(health) }
+        again.start()
+        // Until it's through (an overtaking tap) or waits for the first one's lock.
+        val until = System.currentTimeMillis() + 5_000
+        while (again.state != Thread.State.BLOCKED && again.state != Thread.State.TERMINATED) {
+            assertTrue("the second tap neither ran nor waited", System.currentTimeMillis() < until)
+            Thread.sleep(1)
         }
-        waitFor { vm.look.value?.solo?.takeIf { it == listOf("mine") } }
-        Thread.sleep(200)
-        assertEquals(listOf("mine"), vm.look.value?.solo)
-        assertTrue(vm.row("mine").soloed)
+        core.open()
+        again.join(5_000)
+        assertFalse(again.isAlive)
+        assertEquals(listOf("hide:cat:health", "show:cat:health"), synchronized(core.writes) { core.writes.toList() })
+    }
+
+    // @feature:habits.sidebar
+    @Test
+    fun aFoldTappedBeforeTheStoredOnesAreReadIsLaidOverThem() {
+        val read = CountDownLatch(1)
+        val saved = mutableListOf<Set<String>>()
+        val looks = object : RoutinesViewStore {
+            override fun load() = PageLook()
+
+            override fun save(look: PageLook) = Unit
+
+            override fun folded(): Set<String> {
+                assertTrue(read.await(5, TimeUnit.SECONDS))
+                return setOf("area:garden")
+            }
+
+            override fun saveFolded(folded: Set<String>) {
+                synchronized(saved) { saved += folded }
+            }
+        }
+        val vm = RoutinesViewModel(Core(), looks).also { this.vm = it }
+        // Work folded while the stored Garden is still being read: both stay folded.
+        vm.fold("area:work")
+        read.countDown()
+        waitFor { vm.folded.value.takeIf { it == setOf("area:garden", "area:work") } }
+        waitFor { synchronized(saved) { saved.lastOrNull() }?.takeIf { it == setOf("area:garden", "area:work") } }
     }
 
     // @feature:habits.page

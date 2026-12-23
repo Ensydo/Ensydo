@@ -644,6 +644,11 @@ pub struct Month {
     pub slips: f64,
 }
 
+/// [`RoutineDetails::description_max`] (also for a kept model from before it).
+const fn description_max() -> usize {
+    super::routine_editor::DESCRIPTION_MAX
+}
+
 /// A routine's details (`HabitDetail.svelte`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -652,6 +657,9 @@ pub struct RoutineDetails {
     pub card: RoutineCard,
     /// Its description (Markdown).
     pub description: String,
+    /// The longest description its field lets one type ([`super::routine_editor::DESCRIPTION_MAX`]).
+    #[serde(default = "description_max")]
+    pub description_max: usize,
     /// Its category, if any.
     pub category: Option<String>,
     /// It's archived.
@@ -1465,6 +1473,7 @@ pub fn details<'a>(
         owner: facts.owner,
         people: facts.people,
         description: opt(h, "description").unwrap_or_default(),
+        description_max: description_max(),
         category: opt(h, "category"),
         archived,
         period,

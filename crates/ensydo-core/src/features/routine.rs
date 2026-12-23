@@ -660,16 +660,12 @@ pub fn update(
         outcome,
         written,
     };
-    // Whose list it's in isn't known (the spaces couldn't be read): it may be someone else's.
-    if shown.is_some_and(|h| screens.watch_unknown(h)) {
-        fx.tell(Effect::Sync(SyncOp::Done {
-            call: call(None, Vec::new(), &inputs),
-            error: Some(UNKNOWN.to_owned()),
-        }));
-        return;
-    }
+    // Whose list it's in isn't known (the spaces couldn't be read, and no good copy is known): it
+    // may be someone else's. Answered as for one the user watches, not as an error: nothing
+    // changes until a read works, which this asks for.
+    let not_known = unknown(screens, shown, fx).is_some();
     // Someone else's routine the user only watches: theirs to check off.
-    if watching {
+    if watching || not_known {
         fx.tell(Effect::Sync(SyncOp::Done {
             call: call(Some(Outcome::Nothing), Vec::new(), &inputs),
             error: None,
@@ -838,7 +834,7 @@ fn set_routine(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    if let Some(why) = refused(shown, set).or_else(|| unknown(screens, shown)) {
+    if let Some(why) = refused(shown, set).or_else(|| unknown(screens, shown, fx)) {
         fx.tell(Effect::Sync(SyncOp::Done {
             call: Call::RoutineSet {
                 id,
@@ -1294,7 +1290,7 @@ fn describe(
         written,
     };
     if let Some(why) =
-        refused(shown, Set::Archived { archived: false }).or_else(|| unknown(screens, shown))
+        refused(shown, Set::Archived { archived: false }).or_else(|| unknown(screens, shown, fx))
     {
         fx.tell(Effect::Sync(SyncOp::Done {
             call: call(id, Vec::new()),
@@ -1505,9 +1501,8 @@ fn save_routine(
     let list = draft.list.clone().filter(|_| at.in_list);
     let why = match (&changes, shown) {
         (None, _) => Some("a routine needs a name"),
-        (_, Some(shown)) => {
-            refused(shown, Set::Archived { archived: false }).or_else(|| unknown(screens, shown))
-        }
+        (_, Some(shown)) => refused(shown, Set::Archived { archived: false })
+            .or_else(|| unknown(screens, shown, fx)),
         (Some(_), None) => None,
     };
     let call = |id: Option<String>, written: Vec<String>| Call::RoutineSaved {
@@ -1606,7 +1601,7 @@ fn move_routine(
                 .any(|(id, _)| id == l)
     };
     let why = move_refused(shown, m.list.as_deref().map(|l| (l, offered(l))), &m.mode)
-        .or_else(|| unknown(screens, shown));
+        .or_else(|| unknown(screens, shown, fx));
     let list_name = m
         .list
         .as_deref()
@@ -1859,7 +1854,7 @@ fn share_routine(
         _ if !matches!(sh.mode.as_str(), "together" | "each") => Some("no such mode"),
         None => Some("no such routine"),
         Some(w) if w.model.watching => Some("a routine the user only watches"),
-        Some(_) if unknown(screens, shown).is_some() => Some(UNKNOWN),
+        Some(_) if unknown(screens, shown, fx).is_some() => Some(UNKNOWN),
         Some(w) if !w.model.ready => Some("its list's people aren't known yet"),
         Some(w) if sh.widen && w.model.widen.is_none() => {
             Some("adding to all of its list isn't offered")
@@ -2297,18 +2292,23 @@ async fn write_save(
     Ok((id.clone(), vec![id, prefs]))
 }
 
-/// Why [`Event::Set`] can't change `shown` (the routine as the screens have it): someone else's
-/// routine the user only watches is theirs to change, and one that isn't there can't be (a
-/// deleted one's Undo aside: it's gone from the screens, still in storage).
 /// Why a write on a routine is refused while whose list it's in isn't known.
 const UNKNOWN: &str = "whose list the routine is in isn't known yet";
 
 /// [`UNKNOWN`] for routine `shown` while it may be one the user only watches
-/// ([`Screens::watch_unknown`]).
-fn unknown(screens: &Screens, shown: Option<&Obj>) -> Option<&'static str> {
-    shown.filter(|h| screens.watch_unknown(h)).map(|_| UNKNOWN)
+/// ([`Screens::watch_unknown`]); the spaces are read again then, so a read that works lets the
+/// next write through.
+fn unknown(screens: &Screens, shown: Option<&Obj>, fx: &mut Effects<'_>) -> Option<&'static str> {
+    let why = shown.filter(|h| screens.watch_unknown(h)).map(|_| UNKNOWN);
+    if why.is_some() {
+        screens.retry_spaces(fx);
+    }
+    why
 }
 
+/// Why [`Event::Set`] can't change `shown` (the routine as the screens have it): someone else's
+/// routine the user only watches is theirs to change, and one that isn't there can't be (a
+/// deleted one's Undo aside: it's gone from the screens, still in storage).
 fn refused(shown: Option<&Obj>, set: Set) -> Option<&'static str> {
     match shown {
         Some(h) if ensydo_kernel::js::truthy(h.get("watching")) => {

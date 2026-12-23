@@ -18,5 +18,4 @@
     <string name="routine_leave">Routine verlassen</string>
     <string name="leave_title">„%1$s“ verlassen?</string>
     <string name="share_left_name">Du hast %1$s verlassen</string>
-    <string name="toggle_section">%1$s ein- oder ausblenden</string>
 </resources>

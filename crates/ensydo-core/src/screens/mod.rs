@@ -912,11 +912,15 @@ pub struct Screens {
     /// The history of the drafts' lists, by list, read with [`Self::rescued`] (the view keeps
     /// history without its content).
     draft_logs: BTreeMap<String, Vec<LocalRecord>>,
-    /// The last read of the spaces failed: [`Self::spaces`] are the ones known before it (none on
-    /// a cold start), so whether a routine in a list not among them is only watched isn't known
-    /// ([`Screens::watch_unknown`]). Read again after the next sync or when a screen needing them
-    /// is shown.
+    /// The last read of the spaces failed (or didn't parse): [`Self::spaces`] are the ones known
+    /// before it. Read again after the next sync, when a screen needing them is shown, at each
+    /// tick and when a write is refused for it ([`Screens::watch_unknown`]).
     spaces_failed: bool,
+    /// [`Self::spaces`] are a good copy: a read of them that worked, this run or kept from the
+    /// last ([`kept`]), for this user. With one, a list not among them is the user's own (made
+    /// since); without one, whether a routine in a list is only watched isn't known while the
+    /// read fails.
+    spaces_good: bool,
     /// The first read of every record failed: the end of a sync, a write, a tick or a screen
     /// shown tries it again (a profile without an account never syncs).
     load_failed: bool,

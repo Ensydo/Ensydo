@@ -230,7 +230,8 @@ private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps, 
             // An area's heading folds its lists away (the web's ShowRow `onfold`): a stock icon button.
             val fold = taps.fold
             if (r.heading && fold != null) {
-                val label = stringResource(R.string.toggle_section, name)
+                // Says what a tap does (not the row's switch's Show or hide).
+                val label = stringResource(if (folded) R.string.routine_layer_unfold else R.string.routine_layer_fold, name)
                 IconButton(
                     onClick = { fold(r.key) },
                     modifier = Modifier
