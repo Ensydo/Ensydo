@@ -28,9 +28,9 @@
     <string name="background_graphite">Graphite</string>
     <string name="background_charcoal">Charcoal</string>
     <string name="background_ash">Ash</string>
-    <string name="settings_section_sidebar">Sidebar</string>
-    <string name="settings_counts">Show task counts in the sidebar</string>
-    <string name="settings_progress">Show list progress in the sidebar</string>
+    <string name="settings_section_sidebar">Browse</string>
+    <string name="settings_counts">Show task counts in Browse</string>
+    <string name="settings_progress">Show list progress in Browse</string>
     <string name="settings_gestures">Gestures</string>
     <string name="settings_swipe_desc">What swiping a task does on touch screens.</string>
     <string name="settings_swipe_right">Swipe right</string>

@@ -28,9 +28,9 @@
     <string name="background_graphite">Graphit</string>
     <string name="background_charcoal">Kohle</string>
     <string name="background_ash">Asche</string>
-    <string name="settings_section_sidebar">Seitenleiste</string>
-    <string name="settings_counts">Anzahl der Aufgaben in der Seitenleiste zeigen</string>
-    <string name="settings_progress">Fortschritt der Listen in der Seitenleiste zeigen</string>
+    <string name="settings_section_sidebar">Übersicht</string>
+    <string name="settings_counts">Anzahl der Aufgaben in der Übersicht zeigen</string>
+    <string name="settings_progress">Fortschritt der Listen in der Übersicht zeigen</string>
     <string name="settings_gestures">Gesten</string>
     <string name="settings_swipe_desc">Was Wischen über eine Aufgabe auf Touchscreens tut.</string>
     <string name="settings_swipe_right">Nach rechts wischen</string>
