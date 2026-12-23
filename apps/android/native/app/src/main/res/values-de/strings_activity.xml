@@ -15,4 +15,5 @@
     <string name="history_kind_moved">Verschoben</string>
     <string name="history_kind_deleted">Gelöscht</string>
     <string name="history_kind_comment">Kommentare</string>
+    <string name="history_task_empty">Mit dieser Aufgabe ist noch nichts passiert.</string>
 </resources>
