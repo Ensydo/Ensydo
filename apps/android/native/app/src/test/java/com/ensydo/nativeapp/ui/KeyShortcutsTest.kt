@@ -324,6 +324,15 @@ class KeyShortcutsTest {
         assertEquals(listOf("new task"), calls)
     }
 
+    // @feature:notes.notebook
+    @Test
+    fun tInANotebookMakesANoteAsItsPlusDoes() {
+        ui.listShown = ListModel("l1", "Ideas", ListOptions("none", "changed", "asc", DoneMode.Off, emptyList(), emptyList()), emptyList(), doneCount = 0, notebook = true)
+        show()
+        assertTrue(press(KeyEvent.KEYCODE_T))
+        assertEquals(listOf("new note"), calls)
+    }
+
     // @feature:keys.new-note-habit-section
     @Test
     fun iHAndS() {

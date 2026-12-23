@@ -196,7 +196,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // The tasks selected for a bulk action (a left swipe or a long press): for the screen they were picked on,
     // so another screen, or signing out, lets them go (the web clears `picked` on another view).
     // The view model outlives a rotation, and so does the selection.
-    val selection: SelectionViewModel = viewModel { SelectionViewModel(vm.screens) }
+    val selection: SelectionViewModel = viewModel { SelectionViewModel(vm.screens, vm::notebooks) }
     val picked by selection.state.collectAsState()
     LaunchedEffect(route) { selection.onScreen(route) }
     LaunchedEffect(signedOut) { if (signedOut) selection.clear() }
@@ -415,7 +415,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             h - (barBottom + Bar.plusRise(shape) + Bar.plus / 2).value * px,
         )
 
+        val newNoteWord = stringResource(R.string.new_note)
         fun newTask(note: Boolean = false) {
+            // A notebook and the Notes view: the note is made at once and opened (notes.notebook).
+            if (bookLayout(shown, ui)) return vm.newNote(ui, scope, newNoteTitle(newNoteWord), if (shown is Route.List) shown.id else state.inboxId)
             ui.barCard = null
             ui.cardTaskId = null
             // @feature:board.add-card
@@ -827,7 +830,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onDelete = { task -> vm.trash(task.id) },
                     onPriority = { task, p -> BatchEvents.priority(vm.screens, listOf(task.id), p) },
                     onDraftPriority = picks?.let { it::priority },
-                    onConvert = { task, note -> BatchEvents.convert(vm.screens, listOf(task.id), note) },
+                    // (A note in a notebook stays one: notes.notebook.)
+                    onConvert = { task: TaskRow, note: Boolean -> BatchEvents.convert(vm.screens, listOf(task.id), note) }
+                        .takeUnless { req.task?.kind == "note" && ui.listShown?.let { it.notebook && it.id == req.task.listId } == true },
                     onDuplicate = { task -> BatchEvents.duplicate(vm.screens, listOf(task.id)) },
                     // @feature:views.url-links
                     moreEntries = req.task?.let { task -> listOf(copyLinkEntry { vm.copyLink(cardList.orEmpty(), task.id) }) }.orEmpty() +

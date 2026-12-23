@@ -644,7 +644,7 @@ fun ListContent(
             // (Closing after the model went: the last options it had.)
             val last = rememberLast(options) ?: return@HeaderCard
             ViewOptionsCard(
-                last, onView, onResetView, onUseForNew, moreOpen = viewMoreOpen, board = model?.board == true, onLayout = onLayout,
+                last, onView, onResetView, onUseForNew, moreOpen = viewMoreOpen, board = model?.board == true, onLayout = onLayout, notebook = model?.notebook?.takeIf { !model.area },
                 // A phone's columns are its width: only a tablet's take a width (the web's slider, there for any width).
                 columnWidth = if (isPhone()) null else width,
                 onColumnWidth = onColumnWidth,
@@ -758,7 +758,7 @@ private fun LazyListScope.list(
         item(key = "empty") {
             Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) {
                 // @feature:areas.page
-                if (model.area) com.ensydo.nativeapp.screens.area.AreaEmpty { ui.sheet = com.ensydo.nativeapp.ui.SheetKind.NewList } else com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox)
+                if (model.area) com.ensydo.nativeapp.screens.area.AreaEmpty { ui.sheet = com.ensydo.nativeapp.ui.SheetKind.NewList } else com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox, model.notebook)
             }
         }
     }
@@ -806,6 +806,8 @@ private fun LazyListScope.list(
                     // View options: the title's lines and the description's start, as the core says.
                     lines = model.options.lines,
                     description = row.description,
+                    // A notebook's note: its first lines, each on its own (notes.notebook).
+                    descriptionLines = if (model.notebook) 3 else 1,
                     plus = row.plus,
                     // Sorted or grouped another way: into the row's group (Pinned takes it at its end).
                     plusGroup = if (row.plus || row.depth > 0 || part.head == PartHead.Pinned) null else plusGroupOf(part.head),

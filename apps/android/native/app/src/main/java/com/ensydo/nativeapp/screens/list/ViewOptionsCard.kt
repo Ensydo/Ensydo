@@ -90,6 +90,8 @@ internal fun ViewOptionsCard(
     overdue: Boolean = false,
     /** A board's Completed column to choose (an area's board has none). */
     offersDone: Boolean = true,
+    /** Layout offers Notebook too (a list's, 1Gbh2nbZ): whether it's one; null: no Notebook. */
+    notebook: Boolean? = null,
 ) {
     val o = options
     var more by remember { mutableStateOf(moreOpen) }
@@ -100,11 +102,19 @@ internal fun ViewOptionsCard(
                 Field(stringResource(R.string.layout_switch)) {
                     val list = stringResource(R.string.layout_list)
                     val boardWord = stringResource(R.string.layout_board)
+                    // @feature:notes.notebook
+                    val notebookWord = stringResource(R.string.layout_notebook)
                     Choice(
-                        options = listOf("list", "board"),
-                        on = if (board) "board" else "list",
+                        options = if (notebook != null) listOf("list", "board", "notebook") else listOf("list", "board"),
+                        on = if (notebook == true) "notebook" else if (board) "board" else "list",
                         tag = "view-layout",
-                        label = { if (it == "board") boardWord else list },
+                        label = {
+                            when (it) {
+                                "board" -> boardWord
+                                "notebook" -> notebookWord
+                                else -> list
+                            }
+                        },
                     ) { onLayout(it) }
                 }
             }

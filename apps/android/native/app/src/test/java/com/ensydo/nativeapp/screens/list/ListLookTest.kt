@@ -123,4 +123,24 @@ class ListLookTest {
         assertFalse(ViewConfig("list", "due", "asc").toJson().has("overdue"))
         assertNull(ViewConfig.fromJson(JSONObject("""{"group":"list","sort":"due","dir":"asc","overdue":"middle"}"""))!!.overdue)
     }
+
+    // @feature:notes.notebook
+    @Test
+    fun aNotebookIsAListSortedByLastChangeAndLeavingItGivesTheViewBack() {
+        val mine = ListLook(ViewConfig("section", "manual", "asc"), layout = "list")
+        val book = mine.withPreset("notebook")
+        assertEquals(true, book.notebook)
+        assertEquals("list", book.layout)
+        assertEquals(NOTEBOOK_VIEW, book.view)
+        // Kept on the device as the core reads it.
+        assertTrue(book.toJson().getBoolean("notebook"))
+        assertEquals(book, ListLook.fromJson(JSONObject(book.toJson().toString())))
+        // Back to a board: the list's own View options again.
+        val board = book.withPreset("board")
+        assertNull(board.notebook)
+        assertEquals("board", board.layout)
+        assertNull(board.view)
+        // A list that wasn't one keeps its View options.
+        assertEquals(mine.view, mine.withPreset("board").view)
+    }
 }

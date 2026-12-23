@@ -22,7 +22,11 @@ import org.json.JSONObject
  * does, and [state] is the core's model for it (the ones still there, their list, how many are
  * open), null while nothing is selected. The bar's actions send the core's batch events.
  */
-class SelectionViewModel(private val screens: ScreenSource) : ViewModel() {
+class SelectionViewModel(
+    private val screens: ScreenSource,
+    /** The lists this device shows as notebooks (ListStore.notebooks), read on the core's thread. */
+    private val notebooks: () -> List<String> = { emptyList() },
+) : ViewModel() {
     /** The ids picked, in order: the key. Taps change it; the core empties it when every one is gone. */
     private val asked = MutableStateFlow<List<String>>(emptyList())
 
@@ -98,8 +102,8 @@ class SelectionViewModel(private val screens: ScreenSource) : ViewModel() {
     /** Delete: to the trash, each with its subtasks. */
     fun trash() = batch("trash") { it }
 
-    /** Move: into list [listId], without a section (the native app has no notebooks to turn them into notes). */
-    fun move(listId: String) = batch("move") { it.put("listId", listId).put("notebook", false) }
+    /** Move: into list [listId], without a section; into a notebook, tasks become notes (notes.notebook). */
+    fun move(listId: String) = batch("move") { it.put("listId", listId).put("notebook", listId in notebooks()) }
 
     /** Pin: pins them, or unpins them when every one is pinned; they stay selected, as on the web. */
     fun pin() = batch("pin", keep = true) { it }
