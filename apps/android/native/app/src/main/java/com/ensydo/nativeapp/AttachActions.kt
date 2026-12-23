@@ -406,7 +406,8 @@ class AttachActions(
      * taken off ([discardTaken]); left over at a new start, it's in the composer again ([sweep]).
      */
     private fun takenForComment(task: String, file: File) {
-        val uri = runCatching { share(file) }.getOrNull() ?: return forComment(task, emptyList(), "file_io")
+        // Not shareable: it never could be sent, so it doesn't come back at every start.
+        val uri = runCatching { share(file) }.getOrNull() ?: return forComment(task, emptyList(), "file_io").also { taken.discard(file) }
         forComment(task, listOf(PickedFile(uri.toString(), file.name, file.length(), mimeOf(file.name), file.path)), null)
     }
 
