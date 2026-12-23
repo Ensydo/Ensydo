@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { setUp, tasks, test, touchAgain } from './helpers';
 
@@ -19,10 +20,10 @@ const frames = (page: Page, n = 4) =>
     for (let i = 0; i < n; i++) await new Promise((r) => requestAnimationFrame(r));
   }, n);
 
-/** Each pixel's green channel of a screenshot of a box, 0..1 */
+/** A screenshot of a box, and each of its pixels' green channel, 0..1 */
 const shot = async (page: Page, clip: { x: number; y: number; width: number; height: number }) => {
-  const png = (await page.screenshot({ clip, scale: 'css' })).toString('base64');
-  return page.evaluate(async (png) => {
+  const picture = await page.screenshot({ clip, scale: 'css' });
+  const green = await page.evaluate(async (png) => {
     const img = new Image();
     img.src = `data:image/png;base64,${png}`;
     await img.decode();
@@ -35,8 +36,12 @@ const shot = async (page: Page, clip: { x: number; y: number; width: number; hei
     const out: number[] = [];
     for (let j = 0; j < d.length; j += 4) out.push(d[j + 1]! / 255);
     return out;
-  }, png);
+  }, picture.toString('base64'));
+  return { picture, green };
 };
+
+/** The share of the title row's pixels the details may change */
+const LIMIT = 0.003;
 
 /**
  * How much of the details scrolled under the title row shows in it: the share of the row's pixels
@@ -58,19 +63,33 @@ const bleed = async (page: Page, row: Locator) => {
     (r.nextElementSibling as HTMLElement).style.visibility = '';
   });
   let moved = 0;
-  for (let i = 0; i < withText.length; i++)
-    if (Math.abs(withText[i]! - without[i]!) > 0.08) moved++;
-  return moved / withText.length;
+  for (let i = 0; i < withText.green.length; i++)
+    if (Math.abs(withText.green[i]! - without.green[i]!) > 0.08) moved++;
+  const share = moved / withText.green.length;
+  // Too much: both pictures go to the test's results, they show what it was.
+  if (share >= LIMIT)
+    for (const [name, { picture }] of Object.entries({ withText, without }))
+      await writeFile(test.info().outputPath(`title-row-${name}.png`), picture);
+  return share;
 };
+
+/**
+ * Without the sheet's own scroll indicator (SheetScrollIndicator): it lies over the row's right edge
+ * and fades out after a scroll, so it was in one of the two pictures `bleed` compares and not in
+ * the other.
+ */
+const noScrollIndicator = (page: Page) =>
+  page.evaluate(() => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync('[data-testid=sheet-scroll-indicator] { display: none !important; }');
+    document.adoptedStyleSheets.push(sheet);
+  });
 
 /** Scrolls the open task's details so its text lies under the title row */
 const scrollUnder = async (page: Page, row: Locator) => {
   await row.evaluate((r) => {
     let s: HTMLElement | null = r.parentElement;
     while (s && !/(auto|scroll)/.test(getComputedStyle(s).overflowY)) s = s.parentElement;
-    // No scrollbar: a phone's lies over the row's right edge and fades out after a scroll, so on a
-    // busy runner it was in one of the two pictures `bleed` compares and not in the other.
-    s!.style.scrollbarWidth = 'none';
     s!.scrollTop = 400;
   });
   await frames(page, 6);
@@ -110,7 +129,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(row).toBeVisible();
       await expect(panel.getByText('Line 30:')).toBeAttached();
       await scrollUnder(a, row);
-      expect(await bleed(a, row), 'details showing in the title row').toBeLessThan(0.003);
+      expect(await bleed(a, row), 'details showing in the title row').toBeLessThan(LIMIT);
       await ctx.close();
     },
   );
@@ -132,6 +151,7 @@ for (const theme of ['light', 'dark'] as const) {
       });
       await touchAgain(a);
       await expect(a.locator('html')).toHaveAttribute('data-glass', '');
+      await noScrollIndicator(a);
       await tasks(a).filter({ hasText: 'Read me' }).first().tap();
       const row = a.getByTestId('detail-title-row').filter({ visible: true }).first();
       await expect(row).toBeVisible();
@@ -142,7 +162,7 @@ for (const theme of ['light', 'dark'] as const) {
       await sheet.evaluate((el) => el.dispatchEvent(new Event('sheetexpand')));
       await expect(sheet).not.toHaveAttribute('data-half');
       await scrollUnder(a, row);
-      expect(await bleed(a, row), 'details showing in the title row').toBeLessThan(0.003);
+      expect(await bleed(a, row), 'details showing in the title row').toBeLessThan(LIMIT);
       await ctx.close();
     },
   );
