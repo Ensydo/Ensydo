@@ -73,8 +73,8 @@ internal val importPage: SettingsPage = { a ->
 
 /**
  * Settings › Import (ImportPage.svelte): first the source, then its own page with only that
- * source's controls and the preview. This app has Todoist and pasted text (the file importers
- * aren't in it yet); Back from a source goes back to the sources.
+ * source's controls and the preview: a file (TickTick, Google Tasks, .ics: [FileImportPage]),
+ * Todoist or pasted text. Back from a source goes back to the sources.
  */
 @Composable
 fun ImportSettings(vm: ImportViewModel) {
@@ -90,21 +90,28 @@ fun ImportSettings(vm: ImportViewModel) {
             val preview by vm.pasted.collectAsState()
             PastedImportSection(text, preview, running, ended?.takeIf { it.source == PASTED }, vm::type, vm::importPasted)
         }
-        else -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        TODOIST -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SourceBack { source = null }
             val reading by vm.reading.collectAsState()
             val failed by vm.failed.collectAsState()
             val found by vm.found.collectAsState()
             TodoistImportSection(reading, failed, found, running, ended?.takeIf { it.source == TODOIST }, vm::readTodoist, vm::importTodoist)
         }
+        else -> Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            SourceBack { source = null }
+            FileImportPage(vm.files, source!!, vm.run)
+        }
     }
 }
 
-/** The sources, each a row that opens its page. */
+/** The sources, each a row that opens its page (the web's order). */
 @Composable
 internal fun ImportSources(onPick: (String) -> Unit) {
     Group(null, modifier = Modifier.testTag("import-sources")) {
+        SourceRow("TickTick", "import-source-ticktick") { onPick(FileImporter.TICKTICK) }
+        SourceRow("Google Tasks", "import-source-google") { onPick(FileImporter.GOOGLE) }
         SourceRow("Todoist", "import-source-todoist") { onPick(TODOIST) }
+        SourceRow(stringResource(R.string.import_ics), "import-source-ics") { onPick(FileImporter.ICS) }
         SourceRow(stringResource(R.string.import_pasted), "import-source-pasted") { onPick(PASTED) }
     }
 }
@@ -134,7 +141,7 @@ private fun SourceBack(onBack: () -> Unit) {
 
 /** A line under a group: what an import or a read ended with. */
 @Composable
-private fun Said(text: String, error: Boolean, tag: String) {
+internal fun Said(text: String, error: Boolean, tag: String) {
     val c = LocalColors.current
     Txt(text, Type.body, if (error) c.destructive else c.foreground, Modifier.padding(horizontal = 16.dp).testTag(tag), maxLines = Int.MAX_VALUE)
 }
