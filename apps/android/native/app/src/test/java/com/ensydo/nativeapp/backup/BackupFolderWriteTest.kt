@@ -1,0 +1,152 @@
+package com.ensydo.nativeapp.backup
+
+import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.io.FileOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * The folder's daily backups against a documents provider (fYlVvK8D): only this install's own,
+ * of the same account or profile, are ever deleted.
+ */
+// @feature:backup.auto-folder
+@RunWith(RobolectricTestRunner::class)
+class BackupFolderWriteTest {
+    private val c: Application = ApplicationProvider.getApplicationContext()
+    private val tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "root")
+    private val dir get() = FakeFolder.dir
+
+    @Before
+    fun setUpFolder() {
+        FakeFolder.dir = File(c.cacheDir, "folder-${System.nanoTime()}").apply { mkdirs() }
+        Robolectric.setupContentProvider(FakeFolder::class.java, AUTHORITY)
+        c.getSharedPreferences("backup", 0).edit().clear().commit()
+    }
+
+    private fun name(day: Int) = "ensydo-backup-2026-12-$day-0800.zip"
+
+    /** One backup of [owner] named for [day]; [missing]: attachments it couldn't take along. Null when none was written. */
+    private fun backup(day: Int, owner: String = "ada", missing: Int = 0): BackupZip.Written? {
+        val doc = DocumentsContract.buildDocumentUriUsingTree(tree, name(day))
+        // The new file's bytes go to the fake folder's file of the same name.
+        shadowOf(c.contentResolver).registerOutputStreamSupplier(doc) { FileOutputStream(File(dir, name(day))) }
+        return BackupFolder.write(c, owner, name(day)) { out ->
+            out.write(byteArrayOf(1, 2, 3))
+            BackupZip.Written(3, 0, missing)
+        }
+    }
+
+    private fun others(vararg days: Int) = days.forEach { File(dir, name(it)).writeText("another phone's") }
+
+    private fun assertLeft(vararg days: Int) = assertEquals(days.map(::name), dir.list()!!.sorted())
+
+    /** The folder lost its permission, as on a new phone the app's prefs were copied to. */
+    private fun permissionGone() = c.contentResolver.releasePersistableUriPermission(
+        tree,
+        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+    )
+
+    @Test
+    fun anotherAccountSeesNoFolderAndLeavesTheBackupsBefore() {
+        // However the switch went without a log-out: a session the server ended, a restored profile.
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        backup(11)
+        assertNull(BackupFolder.folder(c, "ben"))
+        assertEquals(false, BackupFolder.due(c, "ben"))
+        assertNull(backup(20, owner = "ben"))
+        assertLeft(10, 11)
+        // Once it picks the same folder, only its own go.
+        BackupFolder.chosen(c, tree, "ben")
+        assertNull(BackupFolder.last(c, "ben"))
+        backup(20, owner = "ben")
+        backup(21, owner = "ben")
+        backup(22, owner = "ben")
+        assertLeft(10, 11, 21, 22)
+    }
+
+    @Test
+    fun theSameFolderWithoutItsPermissionForgetsTheBackupsItNamed() {
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        backup(11)
+        permissionGone()
+        assertNull(BackupFolder.folder(c, "ada"))
+        // Picked again: the list was another phone's.
+        BackupFolder.chosen(c, tree, "ada")
+        assertEquals(emptyList<BackupFolder.Made>(), BackupFolder.made(c, "ada"))
+        backup(20)
+        backup(21)
+        backup(22)
+        assertLeft(10, 11, 21, 22)
+    }
+
+    @Test
+    fun theSameFolderPickedAgainWithItsPermissionKeepsTheList() {
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        backup(11)
+        BackupFolder.chosen(c, tree, "ada")
+        backup(12)
+        assertLeft(11, 12)
+    }
+
+    /** A folder of the Storage Access Framework, a file's name being its document ID. */
+    class FakeFolder : ContentProvider() {
+        override fun onCreate() = true
+
+        override fun query(uri: Uri, projection: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor =
+            MatrixCursor(projection!!).apply {
+                for (n in dir.list()!!) addRow(projection.map { n })
+            }
+
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
+            @Suppress("DEPRECATION") val uri = extras!!.getParcelable<Uri>("uri")!!
+            return when (method) {
+                "android:createDocument" -> {
+                    val name = extras.getString(DocumentsContract.Document.COLUMN_DISPLAY_NAME)!!
+                    File(dir, name).createNewFile()
+                    Bundle().apply { putParcelable("uri", DocumentsContract.buildDocumentUriUsingTree(uri, name)) }
+                }
+                "android:deleteDocument" -> {
+                    File(dir, DocumentsContract.getDocumentId(uri)).delete()
+                    Bundle()
+                }
+                else -> null
+            }
+        }
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
+            ParcelFileDescriptor.open(File(dir, DocumentsContract.getDocumentId(uri)), ParcelFileDescriptor.parseMode(mode))
+
+        override fun getType(uri: Uri) = "application/zip"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, s: String?, a: Array<String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, s: String?, a: Array<String>?) = 0
+
+        companion object {
+            lateinit var dir: File
+        }
+    }
+
+    private companion object {
+        const val AUTHORITY = "com.ensydo.test.folder"
+    }
+}

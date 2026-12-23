@@ -15,7 +15,10 @@ import org.json.JSONObject
  * permission is persisted. Each backup is a new `ensydo-backup-<date>-<time>.zip` there; once it's
  * written, the earlier ones this install made go but the one before it and the newest complete
  * one (a run cut off half-way is cleaned up by the next). Backups it didn't make (another phone's,
- * a reinstall's, a download saved there) stay. Blocking: off the main thread.
+ * a reinstall's, a download saved there) stay. The folder and the list of this install's backups
+ * belong to the account or local profile that picked it ([owner], its user ID): another one, however
+ * it came (a log-out, a session the server ended, a restored profile), sees no folder until it picks
+ * one, and never deletes the backups of the one before. Blocking: off the main thread.
  */
 // @feature:backup.auto-folder
 object BackupFolder {
@@ -23,7 +26,8 @@ object BackupFolder {
     private const val PREFS = "backup"
     private const val KEY_TREE = "tree"
     private const val KEY_LAST = "last"
-    private const val KEY_MADE = "made"
+    private const val KEY_OWNER = "owner"
+    private const val MADE = "made:"
     private const val MIME = "application/zip"
 
     /** The folder gets a new backup when the last is older than this (the web's `BACKUP_EVERY_MS`). */
@@ -36,14 +40,16 @@ object BackupFolder {
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    /** The picked folder's URI, if the app may still write there. */
-    private fun tree(c: Context): Uri? {
+    /** The folder [owner] picked, if the app may still write there. */
+    private fun tree(c: Context, owner: String): Uri? {
+        if (prefs(c).getString(KEY_OWNER, null) != owner) return null
         val uri = prefs(c).getString(KEY_TREE, null)?.let(Uri::parse) ?: return null
-        val held = c.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
-        return uri.takeIf { held }
+        return uri.takeIf { held(c, it) }
     }
 
-    fun folder(c: Context): Folder? = tree(c)?.let { Folder(it.toString(), name(c, it)) }
+    private fun held(c: Context, uri: Uri) = c.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+
+    fun folder(c: Context, owner: String): Folder? = tree(c, owner)?.let { Folder(it.toString(), name(c, it)) }
 
     private fun name(c: Context, tree: Uri): String {
         try {
@@ -57,8 +63,15 @@ object BackupFolder {
 
     private fun root(tree: Uri) = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
 
-    /** The folder the user picked (OpenDocumentTree): kept, with the permission; the one before is let go. Null when it can't be kept. */
-    fun chosen(c: Context, uri: Uri): Folder? {
+    /**
+     * The folder [owner] picked (OpenDocumentTree): kept, with the permission; the one before is let
+     * go. Null when it can't be kept. The lists of this install's backups stay only when it's the
+     * same folder and its permission was still held: a prefs file copied to a new phone (which
+     * doesn't get the permission) names the old phone's backups, which aren't this one's to delete.
+     */
+    fun chosen(c: Context, uri: Uri, owner: String): Folder? {
+        val before = prefs(c).getString(KEY_TREE, null)
+        val same = before == uri.toString() && held(c, uri)
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         try {
             c.contentResolver.takePersistableUriPermission(uri, flags)
@@ -66,20 +79,28 @@ object BackupFolder {
             Log.w(TAG, "the folder's permission couldn't be kept")
             return null
         }
-        val before = prefs(c).getString(KEY_TREE, null)
-        if (before != uri.toString()) {
-            release(c, before)
-            // Its backups are another folder's.
-            prefs(c).edit().putString(KEY_TREE, uri.toString()).remove(KEY_LAST).remove(KEY_MADE).apply()
+        val e = prefs(c).edit()
+        if (!same) {
+            if (before != uri.toString()) release(c, before)
+            // Its backups are another folder's, or another phone's.
+            e.putString(KEY_TREE, uri.toString()).remove(KEY_LAST)
+            for (k in madeKeys(c)) e.remove(k)
         }
-        return folder(c)
+        // The last backup was another account's.
+        if (prefs(c).getString(KEY_OWNER, null) != owner) e.remove(KEY_LAST)
+        e.putString(KEY_OWNER, owner).commit()
+        return folder(c, owner)
     }
 
-    /** No more backups to a folder (Stop backing up): the permission let go, the last backup forgotten. */
+    /** No more backups to a folder (Stop backing up, a log-out): the permission let go, the last backup and the lists forgotten. */
     fun forget(c: Context) {
         release(c, prefs(c).getString(KEY_TREE, null))
-        prefs(c).edit().remove(KEY_TREE).remove(KEY_LAST).remove(KEY_MADE).apply()
+        val e = prefs(c).edit().remove(KEY_TREE).remove(KEY_LAST).remove(KEY_OWNER)
+        for (k in madeKeys(c)) e.remove(k)
+        e.apply()
     }
+
+    private fun madeKeys(c: Context) = prefs(c).all.keys.filter { it.startsWith(MADE) }
 
     private fun release(c: Context, uri: String?) {
         uri ?: return
@@ -93,8 +114,8 @@ object BackupFolder {
         }
     }
 
-    fun last(c: Context): Last? = try {
-        prefs(c).getString(KEY_LAST, null)?.let { JSONObject(it) }?.let { o ->
+    fun last(c: Context, owner: String): Last? = try {
+        if (prefs(c).getString(KEY_OWNER, null) != owner) null else prefs(c).getString(KEY_LAST, null)?.let { JSONObject(it) }?.let { o ->
             val ids = o.getJSONArray("ids")
             Last(o.getLong("at"), o.getLong("bytes"), o.optInt("missing"), List(ids.length()) { ids.getString(it) })
         }
@@ -103,21 +124,21 @@ object BackupFolder {
     }
 
     /** A folder is picked and its last backup is a day old (or there's none). */
-    fun due(c: Context, now: Long = System.currentTimeMillis()): Boolean {
-        if (tree(c) == null) return false
-        val last = last(c) ?: return true
+    fun due(c: Context, owner: String, now: Long = System.currentTimeMillis()): Boolean {
+        if (tree(c, owner) == null) return false
+        val last = last(c, owner) ?: return true
         return now - last.at >= EVERY_MS || now < last.at
     }
 
     /**
-     * Writes a backup into the folder: a new file named [name], filled by [write] ([skipped]: the
-     * records it couldn't read); then this install's earlier backups there go but the one before
+     * Writes a backup of [owner] into their folder: a new file named [name], filled by [write] ([skipped]: the
+     * records it couldn't read); then the earlier backups this install made there for [owner] go but the one before
      * it and the newest complete one. The new file's document ID is written down before it's
      * filled, so a run cut off half-way is deleted by a later one. A failure deletes the
      * half-written file and returns null.
      */
-    fun write(c: Context, name: String, skipped: Int = 0, write: (java.io.OutputStream) -> BackupZip.Written): BackupZip.Written? {
-        val tree = tree(c) ?: return null
+    fun write(c: Context, owner: String, name: String, skipped: Int = 0, write: (java.io.OutputStream) -> BackupZip.Written): BackupZip.Written? {
+        val tree = tree(c, owner) ?: return null
         val cr = c.contentResolver
         val doc = try {
             DocumentsContract.createDocument(cr, root(tree), MIME, name)
@@ -126,20 +147,20 @@ object BackupFolder {
             null
         } ?: return null
         val id = DocumentsContract.getDocumentId(doc)
-        saveMade(c, made(c) + Made(id, System.currentTimeMillis(), done = false, complete = false))
+        saveMade(c, owner, made(c, owner) + Made(id, System.currentTimeMillis(), done = false, complete = false))
         val written = try {
             (cr.openOutputStream(doc, "w") ?: throw java.io.IOException("no stream")).use(write)
         } catch (e: Exception) {
             Log.w(TAG, "the backup file couldn't be written: ${e::class.simpleName}")
-            if (delete(c, tree, id)) saveMade(c, made(c).filterNot { it.id == id })
+            if (delete(c, tree, id)) saveMade(c, owner, made(c, owner).filterNot { it.id == id })
             return null
         }
         val complete = written.missing == 0 && skipped == 0
         val now = System.currentTimeMillis()
-        saveMade(c, made(c).map { if (it.id == id) it.copy(at = now, done = true, complete = complete) else it })
-        val gone = toDrop(made(c), id).filter { delete(c, tree, it) }.toSet()
-        val left = made(c).filterNot { it.id in gone }
-        saveMade(c, left)
+        saveMade(c, owner, made(c, owner).map { if (it.id == id) it.copy(at = now, done = true, complete = complete) else it })
+        val gone = toDrop(made(c, owner), id).filter { delete(c, tree, it) }.toSet()
+        val left = made(c, owner).filterNot { it.id in gone }
+        saveMade(c, owner, left)
         val last = Last(now, written.bytes, written.missing, left.filter { it.done }.asReversed().map { it.id })
         prefs(c).edit().putString(
             KEY_LAST,
@@ -169,8 +190,9 @@ object BackupFolder {
         return made.map { it.id }.filterNot { it in keep }
     }
 
-    internal fun made(c: Context): List<Made> = try {
-        val a = JSONArray(prefs(c).getString(KEY_MADE, "[]"))
+    /** The backups this install made in the folder for [owner], in the order they were made. */
+    internal fun made(c: Context, owner: String): List<Made> = try {
+        val a = JSONArray(prefs(c).getString(MADE + owner, "[]"))
         List(a.length()) { i ->
             val o = a.getJSONObject(i)
             Made(o.getString("id"), o.optLong("at"), o.optBoolean("done"), o.optBoolean("complete"))
@@ -180,10 +202,10 @@ object BackupFolder {
     }
 
     /** Written at once: the ID of a file about to be filled must be there if the process dies. */
-    private fun saveMade(c: Context, made: List<Made>) {
+    private fun saveMade(c: Context, owner: String, made: List<Made>) {
         val a = JSONArray()
         for (m in made) a.put(JSONObject().put("id", m.id).put("at", m.at).put("done", m.done).put("complete", m.complete))
-        prefs(c).edit().putString(KEY_MADE, a.toString()).commit()
+        prefs(c).edit().putString(MADE + owner, a.toString()).commit()
     }
 
     /** Deletes this install's backup [id] from the folder: true once it's gone (or was already). */
