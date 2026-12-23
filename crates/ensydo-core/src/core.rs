@@ -189,6 +189,9 @@ pub struct Core {
     /// What this start knows of the tips ([`tips`]).
     #[cfg(feature = "screens")]
     tips: tips::Tips,
+    /// The feedback on its way ([`feedback`]).
+    #[cfg(feature = "screens")]
+    feedback: feedback::Feedback,
     /// The running file transfers ([`files`]), for cancelling them.
     files: files::State,
 }
@@ -226,6 +229,8 @@ impl Core {
             guide: guide::Guide::default(),
             #[cfg(feature = "screens")]
             tips: tips::Tips::default(),
+            #[cfg(feature = "screens")]
+            feedback: feedback::Feedback::default(),
             files: files::State::default(),
         }
     }
@@ -320,7 +325,7 @@ impl Core {
             #[cfg(feature = "screens")]
             Event::Tips(e) => tips::update(&self.tips, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
-            Event::Feedback(e) => feedback::update(&mut self.sync, e, &mut fx),
+            Event::Feedback(e) => feedback::update(&self.feedback, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Report(e) => report::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]

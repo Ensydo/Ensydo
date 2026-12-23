@@ -191,8 +191,17 @@ pub enum Call {
     /// [`crate::features::feedback::Event`] (`screens` feature): how sending feedback ended.
     #[cfg(feature = "screens")]
     Feedback {
-        /// Sent, later or refused.
+        /// Sent, kept, later or refused.
         outcome: crate::features::feedback::Outcome,
+    },
+    /// [`crate::features::feedback::Event`] (`screens` feature): the feedback sent from this
+    /// device, with the team's replies.
+    #[cfg(feature = "screens")]
+    FeedbackThreads {
+        /// The threads, newest first.
+        threads: Vec<crate::features::feedback::threads::Thread>,
+        /// Those with a reply not seen yet.
+        unread: Vec<String>,
     },
     /// [`crate::features::report::Event`] (`screens` feature): a crash's report, and whether it
     /// went (none: only built, or local mode).

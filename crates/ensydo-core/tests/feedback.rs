@@ -1,7 +1,8 @@
 //! Send feedback (`features::feedback`, ouzTWmji; VGdZPQAR) on a core whose engine a [`World`]
 //! answers like a store and a server: the body is the web's new thread (`NewFeedbackSchema`,
 //! `send-feedback.svelte.ts`) field by field; it goes with the session only when signed in on the
-//! server that takes feedback, else without it to that server; the reply key is made once.
+//! server that takes feedback, else without it to that server; the reply key is made once. What
+//! was sent is kept with the team's replies, and what couldn't go waits and goes by itself.
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -11,7 +12,8 @@
 
 use std::collections::BTreeMap;
 
-use ensydo_core::features::feedback::{Device, Event as FeedbackEvent, KEY, Outcome};
+use ensydo_core::features::feedback::threads::Thread;
+use ensydo_core::features::feedback::{ASK_EVERY_MS, Device, Event as FeedbackEvent, KEY, Outcome};
 use ensydo_core::features::report::{self, Crash, Event as ReportEvent};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
@@ -40,6 +42,10 @@ struct World {
     notes: Vec<SyncOp>,
     status: u16,
     offline: bool,
+    /// The server's answers wait: [`World::settle`] leaves its requests open.
+    hold: bool,
+    /// What `/feedback/replies` answers.
+    replies: Value,
     sent: Vec<Sent>,
 }
 
@@ -59,6 +65,8 @@ impl World {
             notes: Vec::new(),
             status: 201,
             offline: false,
+            hold: false,
+            replies: json!({"threads": []}),
             sent: Vec::new(),
         };
         w.event(Event::Sync(SyncEvent::Open {
@@ -87,8 +95,12 @@ impl World {
     }
 
     fn settle(&mut self) {
-        while !self.open.is_empty() {
-            let r = self.open.remove(0);
+        while let Some(i) = self
+            .open
+            .iter()
+            .position(|r| !self.hold || !matches!(r.effect, Effect::Server(_)))
+        {
+            let r = self.open.remove(i);
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
                 Effect::Server(op) => self.serve(op),
@@ -126,6 +138,12 @@ impl World {
         if self.offline {
             return Answer::Failed {
                 message: "offline".into(),
+            };
+        }
+        if path == "/feedback/replies" {
+            return Answer::Response {
+                status: 200,
+                body: serde_json::to_vec(&self.replies).unwrap(),
             };
         }
         Answer::Response {
@@ -324,13 +342,214 @@ fn what_the_answer_means() {
     w.status = 200;
     assert_eq!(w.send(local_send()).0, Outcome::Sent);
     w.status = 429;
-    assert_eq!(w.send(local_send()).0, Outcome::Later);
+    assert_eq!(w.send(local_send()).0, Outcome::Kept);
     w.status = 503;
-    assert_eq!(w.send(local_send()).0, Outcome::Later);
+    assert_eq!(w.send(local_send()).0, Outcome::Kept);
+    w = World::new();
     w.status = 400;
     assert_eq!(w.send(local_send()).0, Outcome::Refused);
     w.offline = true;
-    assert_eq!(w.send(local_send()).0, Outcome::Later);
+    assert_eq!(w.send(local_send()).0, Outcome::Kept);
+}
+
+impl World {
+    /// Runs `e`; the threads told last, and which have a reply not seen yet.
+    fn threads(&mut self, e: FeedbackEvent) -> (Vec<Thread>, Vec<String>) {
+        self.notes.clear();
+        self.event(Event::Feedback(e));
+        self.settle();
+        std::mem::take(&mut self.notes)
+            .into_iter()
+            .rev()
+            .find_map(|n| match n {
+                SyncOp::Done {
+                    call: Call::FeedbackThreads { threads, unread },
+                    error: None,
+                } => Some((threads, unread)),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    fn paths(&self) -> Vec<&str> {
+        self.sent.iter().map(|s| s.path.as_str()).collect()
+    }
+}
+
+fn start(now: i64) -> FeedbackEvent {
+    FeedbackEvent::Start {
+        now,
+        server: HOME.into(),
+        home: String::new(),
+        local: true,
+    }
+}
+
+fn answer(thread: &str, text: &str) -> FeedbackEvent {
+    FeedbackEvent::Answer {
+        now: NOW,
+        server: HOME.into(),
+        home: String::new(),
+        local: true,
+        thread: thread.into(),
+        text: text.into(),
+    }
+}
+
+fn look(now: i64, thread: Option<&str>) -> FeedbackEvent {
+    FeedbackEvent::Look {
+        now,
+        server: HOME.into(),
+        thread: thread.map(Into::into),
+    }
+}
+
+/// The server's thread `id` with the team's reply.
+fn replied(id: &str) -> Value {
+    json!({"threads": [{
+        "id": id, "status": "replied", "fixedIn": null, "createdAt": "2026-12-16T10:00:00.000Z",
+        "messages": [
+            {"id": id, "team": false, "text": "The list jumps when I swipe.",
+             "at": "2026-12-16T10:00:00.000Z", "screenshot": false, "error": false},
+            {"id": "r1", "team": true, "text": "Thanks, looking.",
+             "at": "2026-12-16T11:00:00.000Z", "screenshot": false, "error": false},
+        ],
+    }]})
+}
+
+#[test]
+fn written_offline_it_waits_and_goes_once_at_the_next_start_answers_after_it() {
+    let mut w = World::new();
+    w.offline = true;
+    assert_eq!(w.send(local_send()).0, Outcome::Kept);
+    let (threads, _) = w.threads(start(NOW));
+    assert_eq!(threads.len(), 1);
+    assert_eq!(threads[0].status, "waiting");
+    assert!(threads[0].messages[0].waiting);
+    let id = threads[0].id.clone();
+    let (threads, _) = w.threads(answer(&id, " And on the web. "));
+    assert_eq!(threads[0].messages[1].text, "And on the web.");
+    assert!(threads[0].messages[1].waiting);
+
+    w.sent.clear();
+    w.offline = false;
+    let answer_id = threads[0].messages[1].id.clone();
+    w.replies = json!({"threads": [{
+        "id": id, "status": "sent", "fixedIn": null, "createdAt": threads[0].created_at,
+        "messages": [
+            {"id": id, "team": false, "text": "The list jumps when I swipe.",
+             "at": threads[0].created_at, "screenshot": false, "error": false},
+            {"id": answer_id, "team": false, "text": "And on the web.",
+             "at": threads[0].messages[1].at, "screenshot": false, "error": false},
+        ],
+    }]});
+    let (threads, _) = w.threads(start(NOW + 1000));
+    assert_eq!(
+        w.paths(),
+        [
+            "/feedback".to_owned(),
+            format!("/feedback/threads/{id}"),
+            "/feedback/replies".to_owned()
+        ]
+    );
+    assert_eq!(w.sent[0].body["id"], json!(id));
+    assert_eq!(
+        w.sent[1].body,
+        json!({"key": w.meta[KEY], "messageId": answer_id, "text": "And on the web."})
+    );
+    assert!(w.sent.iter().all(|s| s.anonymous));
+    assert_eq!(threads[0].status, "sent");
+    assert!(threads[0].messages.iter().all(|m| !m.waiting && !m.failed));
+
+    w.sent.clear();
+    w.threads(start(NOW + 2000));
+    assert!(w.sent.is_empty(), "nothing goes twice: {:?}", w.paths());
+}
+
+#[test]
+fn a_message_refused_as_it_s_sent_leaves_no_thread_one_refused_later_is_kept_as_not_sent() {
+    let mut w = World::new();
+    w.status = 400;
+    assert_eq!(w.send(local_send()).0, Outcome::Refused);
+    assert!(w.threads(start(NOW)).0.is_empty());
+    w.offline = true;
+    assert_eq!(w.send(local_send()).0, Outcome::Kept);
+    w.offline = false;
+    let (threads, _) = w.threads(start(NOW));
+    assert_eq!(threads[0].status, "failed");
+    assert!(threads[0].messages[0].failed);
+    w.sent.clear();
+    w.threads(look(NOW + ASK_EVERY_MS, None));
+    assert!(w.sent.is_empty(), "nothing to ask about");
+}
+
+#[test]
+fn the_team_s_reply_comes_unread_until_the_thread_was_open() {
+    let mut w = World::new();
+    w.send(local_send());
+    let id = w.sent[0].body["id"].as_str().unwrap().to_owned();
+    w.replies = replied(&id);
+    w.sent.clear();
+    let later = NOW + 60_000;
+    let (threads, unread) = w.threads(look(later, None));
+    let [ask] = &w.sent[..] else {
+        panic!("one request: {:?}", w.sent)
+    };
+    assert!(ask.anonymous, "the reply key only, never the session");
+    assert_eq!(ask.body, json!({"key": w.meta[KEY]}));
+    assert_eq!(threads[0].status, "replied");
+    assert_eq!(threads[0].messages[1].text, "Thanks, looking.");
+    assert_eq!(unread, std::slice::from_ref(&id));
+
+    let (_, unread) = w.threads(FeedbackEvent::Seen {
+        now: later,
+        thread: id.clone(),
+    });
+    assert!(unread.is_empty());
+    assert_eq!(w.threads(start(later)).1, Vec::<String>::new());
+}
+
+#[test]
+fn replies_are_asked_for_only_as_often_as_needed_and_while_a_thread_is_open() {
+    let mut w = World::new();
+    w.threads(start(NOW));
+    assert!(w.sent.is_empty(), "nothing sent yet: nothing to ask");
+    w.send(local_send());
+    let id = w.sent[0].body["id"].as_str().unwrap().to_owned();
+    w.replies = replied(&id);
+    w.threads(start(NOW));
+    w.sent.clear();
+    w.threads(start(NOW + ASK_EVERY_MS - 1));
+    w.threads(look(NOW + 59_999, None));
+    assert!(w.sent.is_empty(), "asked just now: {:?}", w.paths());
+    w.threads(look(NOW + 60_000, None));
+    w.threads(look(NOW + 60_001, Some(&id)));
+    assert_eq!(w.paths(), ["/feedback/replies", "/feedback/replies"]);
+    w.sent.clear();
+    // 31 days after the last reply it's over.
+    w.threads(start(NOW + 31 * 24 * 60 * 60_000));
+    assert!(w.sent.is_empty());
+}
+
+#[test]
+fn a_refresh_keeps_what_the_server_doesn_t_have_yet() {
+    let mut w = World::new();
+    w.send(local_send());
+    let id = w.sent[0].body["id"].as_str().unwrap().to_owned();
+    w.replies = replied(&id);
+    w.status = 503;
+    w.threads(answer(&id, "More"));
+    let (threads, _) = w.threads(look(NOW + 60_000, None));
+    let texts: Vec<&str> = threads[0]
+        .messages
+        .iter()
+        .map(|m| m.text.as_str())
+        .collect();
+    assert_eq!(
+        texts,
+        ["The list jumps when I swipe.", "Thanks, looking.", "More"]
+    );
+    assert!(threads[0].messages[2].waiting);
 }
 
 #[test]
@@ -558,5 +777,88 @@ fn a_yes_sends_the_report_without_the_session_to_the_app_s_server() {
 fn local_mode_never_sends_a_report() {
     let mut w = World::new();
     assert_eq!(w.report(true, true).1, None);
+    assert!(w.sent.is_empty());
+}
+
+#[test]
+fn a_message_that_goes_while_replies_are_asked_for_stays() {
+    use ensydo_core::features::feedback::threads::Kept;
+    let mut k = Kept::default();
+    k.start("a", "Hi", "2026-12-16T10:00:00.000Z", json!({}));
+    let before = k.outbox.clone();
+    k.went("a", false);
+    // The server answered from before it had it.
+    k.merge(Vec::new(), "2026-12-16T11:00:00.000Z", &before);
+    assert_eq!(k.threads.len(), 1);
+    assert_eq!(k.threads[0].status, "sent");
+}
+
+#[test]
+fn a_reply_seen_while_the_network_fails_stays_seen() {
+    let mut w = World::new();
+    assert_eq!(w.send(local_send()).0, Outcome::Sent);
+    let id = w.sent[0].body["id"].as_str().unwrap().to_owned();
+    w.replies = replied(&id);
+    let (_, unread) = w.threads(look(NOW, None));
+    assert_eq!(unread, std::slice::from_ref(&id));
+    w.hold = true;
+    w.event(Event::Feedback(look(NOW + 1000, Some(&id))));
+    w.settle();
+    w.event(Event::Feedback(FeedbackEvent::Seen {
+        now: NOW + 1000,
+        thread: id.clone(),
+    }));
+    w.settle();
+    w.notes.clear();
+    w.hold = false;
+    w.offline = true;
+    w.settle();
+    let last = w.notes.iter().rev().find_map(|n| match n {
+        SyncOp::Done {
+            call: Call::FeedbackThreads { unread, .. },
+            ..
+        } => Some(unread.clone()),
+        _ => None,
+    });
+    assert_eq!(last, Some(Vec::new()));
+}
+
+#[test]
+fn starts_while_one_sends_become_one_more_try() {
+    let mut w = World::new();
+    w.offline = true;
+    assert_eq!(w.send(local_send()).0, Outcome::Kept);
+    w.sent.clear();
+    w.hold = true;
+    for n in 0..4 {
+        w.event(Event::Feedback(start(NOW + n)));
+        w.settle();
+    }
+    // The first one's request fails; the network is back since.
+    let hung = w.open.remove(0);
+    let failed = Answer::Failed {
+        message: "offline".into(),
+    };
+    let requests = w.core.resolve_at(hung.id.unwrap(), NOW, failed).unwrap();
+    w.take(requests);
+    w.offline = false;
+    w.hold = false;
+    w.settle();
+    let tries = w.sent.iter().filter(|s| s.path == "/feedback").count();
+    assert_eq!(tries, 1, "{:?}", w.paths());
+    assert!(!w.meta[ensydo_core::features::feedback::threads::KEY].contains("waiting\":true"));
+}
+
+#[test]
+fn an_answer_in_a_thread_that_s_gone_says_so() {
+    let mut w = World::new();
+    w.notes.clear();
+    w.event(Event::Feedback(answer("gone", "Hi")));
+    w.settle();
+    assert!(
+        w.notes
+            .iter()
+            .any(|n| matches!(n, SyncOp::Done { error: Some(_), .. }))
+    );
     assert!(w.sent.is_empty());
 }
