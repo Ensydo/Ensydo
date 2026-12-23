@@ -174,9 +174,6 @@ pub fn wide_max(max: i32) -> i32 {
     max.saturating_mul(i32::try_from(WIDE_FACTOR).unwrap_or(i32::MAX))
 }
 
-/// Keys a [`RateLimiter`] holds before it drops the windows that have ended (limits.ts).
-const SWEEP_ABOVE: usize = 10_000;
-
 /// Counts per key in fixed windows that start with their first hit, in this process' memory
 /// only (limits.ts `RateLimiter`): for limits TS keeps in memory too, such as the feedback and
 /// usage routes' per address, which no database may hold.
@@ -184,7 +181,15 @@ const SWEEP_ABOVE: usize = 10_000;
 pub struct RateLimiter {
     max: u64,
     window: Duration,
-    windows: Mutex<BTreeMap<String, (u64, Instant)>>,
+    windows: Mutex<Windows>,
+}
+
+/// The keys' windows: their count and first hit.
+#[derive(Debug)]
+struct Windows {
+    of: BTreeMap<String, (u64, Instant)>,
+    /// When the ended ones were last dropped.
+    swept: Option<Instant>,
 }
 
 impl RateLimiter {
@@ -194,7 +199,10 @@ impl RateLimiter {
         Self {
             max,
             window,
-            windows: Mutex::new(BTreeMap::new()),
+            windows: Mutex::new(Windows {
+                of: BTreeMap::new(),
+                swept: None,
+            }),
         }
     }
 
@@ -216,16 +224,23 @@ impl RateLimiter {
     fn count(&self, key: &str, now: Instant, cost: u64, max: u64) -> bool {
         let mut windows = self.windows.lock().unwrap_or_else(PoisonError::into_inner);
         let window = self.window;
-        if windows.len() > SWEEP_ABOVE {
-            windows.retain(|_, (_, since)| now.duration_since(*since) <= window);
+        // The ended windows go with a hit, at most once per window.
+        if windows
+            .swept
+            .is_none_or(|at| now.duration_since(at) > window)
+        {
+            windows
+                .of
+                .retain(|_, (_, since)| now.duration_since(*since) <= window);
+            windows.swept = Some(now);
         }
-        match windows.get_mut(key) {
+        match windows.of.get_mut(key) {
             Some((count, since)) if now.duration_since(*since) <= window => {
                 *count = count.saturating_add(cost);
                 *count <= max
             }
             _ => {
-                windows.insert(key.to_owned(), (cost, now));
+                windows.of.insert(key.to_owned(), (cost, now));
                 max >= cost
             }
         }
@@ -235,7 +250,7 @@ impl RateLimiter {
     /// (`retryAfter`).
     pub fn retry_after(&self, key: &str, now: Instant) -> u64 {
         let windows = self.windows.lock().unwrap_or_else(PoisonError::into_inner);
-        let left = windows.get(key).map_or(Duration::ZERO, |(_, since)| {
+        let left = windows.of.get(key).map_or(Duration::ZERO, |(_, since)| {
             (*since + self.window).saturating_duration_since(now)
         });
         left.as_millis()
@@ -249,6 +264,18 @@ impl RateLimiter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_goes_once_its_window_has_ended() {
+        let limiter = RateLimiter::new(5, Duration::from_secs(3600));
+        let t0 = Instant::now();
+        let after = |hours: u64| t0 + Duration::from_secs(hours * 3600 + 1);
+        limiter.take_at("a", t0, 1);
+        limiter.take_at("b", after(0), 1);
+        assert!(format!("{limiter:?}").contains("\"a\""));
+        limiter.take_at("b", after(2), 1);
+        assert!(!format!("{limiter:?}").contains("\"a\""));
+    }
 
     #[test]
     fn a_window_counts_then_starts_again() {
