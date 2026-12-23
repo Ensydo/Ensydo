@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.ui.dates.WhenModel
+import com.ensydo.nativeapp.ui.dates.WhenPage
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -77,6 +78,7 @@ class CardDetailActionsTest {
                                 onPin = { t, on -> calls += "pin:${t.id}:$on" },
                                 onDuplicate = { calls += "duplicate:${it.id}" },
                                 onTags = { calls += "tags" },
+                                onWhen = { calls += "when:$it" },
                             )
                         }
                     }
@@ -118,5 +120,31 @@ class CardDetailActionsTest {
     fun aDoneTaskHasNoPinButton() {
         show(listOf("pin"), done = true)
         tag("quick-pin").assertDoesNotExist()
+    }
+
+    // @feature:tasks.detail-actions
+    @Test
+    fun withoutWhenInTheBandMoreOffersTheDates() {
+        show(listOf("checklist"))
+        tag("when-open").assertDoesNotExist()
+        tag("detail-more").performClick()
+        compose.waitForIdle()
+        tag("menu-when").performClick()
+        compose.waitForIdle()
+        tag("detail-more").performClick()
+        compose.waitForIdle()
+        tag("menu-deadline").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("when:${WhenPage.Main}", "when:${WhenPage.Deadline}"), calls)
+    }
+
+    // @feature:tasks.detail-actions
+    @Test
+    fun whatTheBandShowsIsntRepeatedInMore() {
+        show(listOf("due", "checklist"))
+        tag("detail-more").performClick()
+        compose.waitForIdle()
+        tag("menu-when").assertDoesNotExist()
+        tag("menu-deadline").assertExists()
     }
 }
