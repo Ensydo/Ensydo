@@ -39,6 +39,9 @@ interface ScreenSource : ScreenReaders {
 
     /** How groups events ended (the core's `{"effect":"groups","op":"done",…}`), as JSON. */
     val groupsDone: Flow<String> get() = emptyFlow()
+
+    /** How view link events ended (the core's `{"effect":"viewLinks","op":"done",…}`), as JSON. */
+    val viewLinksDone: Flow<String> get() = emptyFlow()
 }
 
 /**
@@ -141,6 +144,15 @@ class ScreenHub : ScreenSource {
     /** A groups event ended, on any thread: passed on to Settings › Groups. */
     fun groups(done: String) {
         groups.tryEmit(done)
+    }
+
+    private val viewLinks = MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    override val viewLinksDone: Flow<String> = viewLinks.asSharedFlow()
+
+    /** A view link event ended, on any thread: passed on to the Share sheet's link. */
+    fun viewLinks(done: String) {
+        viewLinks.tryEmit(done)
     }
 
     companion object {
