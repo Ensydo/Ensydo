@@ -86,6 +86,10 @@ internal fun SheetField(
     trailing: (@Composable () -> Unit)? = null,
     /** Off: shown, not typed in (what it's for isn't here yet). */
     enabled: Boolean = true,
+    /** What's typed looks like this (a name as a title: [Type.titleInput]). */
+    style: TextStyle = Type.input,
+    /** What TalkBack calls it when no [label] is shown. */
+    description: String? = null,
 ) {
     val c = LocalColors.current
     // A password shows what's typed on request (the web's PasswordInput): a typo can be seen.
@@ -97,7 +101,7 @@ internal fun SheetField(
             onValueChange = onChange,
             enabled = enabled,
             singleLine = true,
-            textStyle = Type.input.copy(color = if (enabled) c.foreground else c.mutedForeground),
+            textStyle = style.copy(color = if (enabled) c.foreground else c.mutedForeground),
             cursorBrush = SolidColor(c.primary),
             keyboardOptions = KeyboardOptions(
                 keyboardType = keyboard,
@@ -109,7 +113,9 @@ internal fun SheetField(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(tag)
-                .semantics { if (kind != null) contentType = kind },
+                .semantics {
+                    if (kind != null) contentType = kind
+                },
             decorationBox = { field ->
                 // (The label is part of the field, so TalkBack says it with what's typed.)
                 Column {
@@ -125,7 +131,12 @@ internal fun SheetField(
                     ) {
                         if (leading != null) Ico(leading, c.mutedForeground, 16.dp, modifier = Modifier.padding(end = 10.dp))
                         Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
-                            if (placeholder != null && value.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground, maxLines = 1)
+                            if (placeholder != null && value.isEmpty()) {
+                                Txt(placeholder, style, c.mutedForeground, maxLines = 1)
+                            } else if (label == null && description != null) {
+                                // Unseen, but part of the field like a label: TalkBack says it after what's typed (a content description would replace that).
+                                Txt(description, style, Color.Transparent, maxLines = 1)
+                            }
                             field()
                         }
                         end?.invoke()
