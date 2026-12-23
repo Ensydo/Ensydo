@@ -16,6 +16,8 @@ export default defineConfig({
   root: at('../src/lib/drawing/android'),
   // Not the web app's: only this config decides what the page is.
   envDir: false,
+  // The web app's extends one SvelteKit makes, which the APK's build hasn't.
+  tsconfig: at('./drawing-page.tsconfig.json'),
   publicDir: false,
   plugins: [
     excalidrawAssets(),
