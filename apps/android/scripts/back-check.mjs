@@ -141,10 +141,10 @@ async function layer(name, how, open, isOpen, path) {
 }
 
 const dump = (what) => {
-  console.log(`note ${what}: ${sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -2').replace(/\s+/g, ' ')}`);
-  console.log(`note ${what}: ${sh('dumpsys window windows | grep -iE "Window #|OnBackInvokedCallbackInfo" | grep -iB1 "OnBackInvoked"').replace(/\s+/g, ' ').slice(0, 900)}`);
-  console.log(`note ${what}: ${sh('dumpsys input_method | grep -E "mInputShown|mCurFocusedWindow=|mImeWindowVis"').replace(/\s+/g, ' ').slice(0, 300)}`);
-  console.log(`note ${what}: log ${sh('logcat -d -t 400 -v brief | grep -iE "back(preview|disp|invok)|ImeBack|OnBack" | tail -8').replace(/\n/g, ' | ').slice(0, 1500)}`);
+  console.log(`note ${what}: ${sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -2; true').replace(/\s+/g, ' ')}`);
+  console.log(`note ${what}: ${sh('dumpsys window windows | grep -iE "Window #|OnBackInvokedCallbackInfo" | grep -iB1 "OnBackInvoked"; true').replace(/\s+/g, ' ').slice(0, 900)}`);
+  console.log(`note ${what}: ${sh('dumpsys input_method | grep -E "mInputShown|mCurFocusedWindow=|mImeWindowVis"; true').replace(/\s+/g, ' ').slice(0, 300)}`);
+  console.log(`note ${what}: log ${sh('logcat -d -t 400 -v brief | grep -iE "back(preview|disp|invok)|ImeBack|OnBack" | tail -8; true').replace(/\n/g, ' | ').slice(0, 1500)}`);
 };
 const browse = async (what, how, times) => {
   for (let i = 1; i <= times; i++) {
