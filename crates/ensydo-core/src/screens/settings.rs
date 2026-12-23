@@ -598,13 +598,36 @@ fn by_name(a: &str, b: &str) -> Ordering {
     key(a).cmp(&key(b)).then_with(|| collate(a, b))
 }
 
+/// A tag's colour (`app.tagColor`): the one picked in the settings record's `fields`, else its
+/// automatic one; `picked` when it was picked (`app.tagColorPicked`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagColor {
+    /// A palette name or a custom colour.
+    pub color: String,
+    /// The colour was picked (else it's the automatic one).
+    pub picked: bool,
+}
+
+/// [`TagColor`] of `tag`, in any spelling, from the settings record's `fields`.
+#[must_use]
+pub fn tag_color(fields: Option<&Obj>, tag: &str) -> TagColor {
+    let key = tag_key(tag);
+    let chosen = fields
+        .and_then(|f| f.get("tagColors"))
+        .and_then(Value::as_object)
+        .and_then(|p| p.get(&key))
+        .and_then(Value::as_str);
+    TagColor {
+        color: chosen.map_or_else(|| auto_tag_color(&key).to_owned(), str::to_owned),
+        picked: chosen.is_some(),
+    }
+}
+
 /// Every tag in use (`allTags`), by name, each with its colour: the one picked in the settings
 /// record's `fields`, or its automatic one.
 #[must_use]
 pub fn tag_rows(view: &ViewData, fields: Option<&Obj>) -> Vec<TagRow> {
-    let picked = fields
-        .and_then(|f| f.get("tagColors"))
-        .and_then(Value::as_object);
     let tasks_of =
         |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
     let mut parts: Vec<Vec<&Obj>> = Vec::new();
@@ -616,11 +639,10 @@ pub fn tag_rows(view: &ViewData, fields: Option<&Obj>) -> Vec<TagRow> {
     all_tags(&slices, &by_name)
         .into_iter()
         .map(|(tag, open)| {
-            let key = tag_key(&tag);
-            let chosen = picked.and_then(|p| p.get(&key)).and_then(Value::as_str);
+            let TagColor { color, picked } = tag_color(fields, &tag);
             TagRow {
-                color: chosen.map_or_else(|| auto_tag_color(&key).to_owned(), str::to_owned),
-                picked: chosen.is_some(),
+                color,
+                picked,
                 tag,
                 open,
             }

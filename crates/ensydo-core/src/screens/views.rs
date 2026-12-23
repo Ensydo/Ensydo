@@ -16,6 +16,7 @@ use super::Cx;
 use super::arrange::{Dir, GroupKey, Grouping, SORTINGS, Sorting, ViewConfig, arrange};
 use super::list::{DoneMode, ListLook, ListOptions};
 use super::row::{Row, Rows, list_name};
+use super::settings::TagColor;
 
 /// Which view.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -131,6 +132,10 @@ pub struct ViewScreen {
     pub done: Vec<Row>,
     /// Whether the Completed chip is offered.
     pub offers_done: bool,
+    /// A tag's view: the tag's colour, its heading's icon in it (the web's PageHeader
+    /// `tag-colour`); filled in by the screens' state from the settings record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag_color: Option<TagColor>,
 }
 
 /// Whether task `t` (as it was or is now) can be part of the view, among its tasks or its
@@ -459,5 +464,6 @@ pub(super) fn build_from(
         groups,
         done: done.into_iter().map(row).collect(),
         offers_done,
+        tag_color: None,
     })
 }
