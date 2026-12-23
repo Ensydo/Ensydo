@@ -175,6 +175,12 @@ enum Words {
 
   static func undone(_ done: Undoable) -> String? {
     switch done.kind {
+    case "archived" where done.routine != nil:
+      String(localized: "“\(listName(done))” archived")
+    case "trashed" where done.routine != nil:
+      String(localized: "“\(listName(done))” deleted")
+    case "doneByYou": String(localized: "Done by you")
+    case "slipLogged": String(localized: "Slip logged")
     case "done" where done.movedOn: String(localized: "Done, on to the next date")
     case "done": String(localized: "\(done.count) tasks done")
     case "wontDo" where done.movedOn: String(localized: "Won’t do. Next: \(next(done))")

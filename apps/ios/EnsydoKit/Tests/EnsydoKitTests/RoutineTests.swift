@@ -150,4 +150,21 @@ extension SessionTests {
     #expect(editor.missing)
     #expect(!editor.canSave)
   }
+
+  @Test func theDemosRoutinesHaveDaysBehindThem() async throws {
+    let s = try await started()
+    await s.fillDemoRoutines()
+    let page = try await screen(s, .routines, as: RoutinesPage.self) { page in
+      page.groups.flatMap(\.routines).allSatisfy {
+        ($0.recent ?? []).contains { $0.state == "done" || $0.state == "slip" }
+      }
+    }
+    let cards = page.groups.flatMap(\.routines)
+    #expect(Set(cards.map(\.name)) == ["Stretch", "Read", "Smoking", "Water the plants inside"])
+    #expect(cards.first { $0.name == "Stretch" }?.stats.streak == 4)
+    #expect(cards.first { $0.name == "Read" }?.stats.streak == 2)
+    #expect(s.problem == nil)
+    #expect(s.routineAsk == nil)
+    #expect(s.undoable == nil)
+  }
 }

@@ -46,6 +46,10 @@ for look in light dark; do
   shot "card-$look" -demo YES -card "Order internet for the new flat"
   shot "lists-$look" -demo YES -tab lists
   shot "list-$look" -demo YES -list "Moving to the new flat"
+  shot "routines-$look" -demo YES -routines YES -tab routines
+  shot "routines-today-$look" -demo YES -routines YES
+  shot "routine-$look" -demo YES -routines YES -routine Stretch
+  shot "routine-amount-$look" -demo YES -routines YES -routine Read
 done
 xcrun simctl ui "$sim" appearance light
 xcrun simctl ui "$sim" content_size accessibility-large
@@ -53,6 +57,7 @@ shot today-large-text -demo YES
 xcrun simctl ui "$sim" content_size large
 shot today-german -demo YES -AppleLanguages "(de)" -AppleLocale de_DE
 shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguages "(de)" -AppleLocale de_DE
+shot routine-german -demo YES -routines YES -routine Stretch -AppleLanguages "(de)" -AppleLocale de_DE
 xcrun simctl terminate "$sim" com.ensydo.ios || true
 
 # record <name> <test>: one UI test with its video.
@@ -73,6 +78,7 @@ record() {
 record tour testTour
 record restart testLocalProfileSurvivesARestart
 record reminder testReminder
+record routines testRoutines
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 ls -l "$out"

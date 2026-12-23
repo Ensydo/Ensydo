@@ -8,7 +8,7 @@ struct BrowseView: View {
   @State private var name = ""
   @State private var account = Launch.settings != nil
   @Binding var tab: MainTab
-  @Binding var path: [Browse.Place]
+  @Binding var path: [Place]
 
   var body: some View {
     List {
@@ -33,6 +33,13 @@ struct BrowseView: View {
             .pageRow()
           }
         }
+        row(String(localized: "Routines")) {
+          Glyph(.routines, 20).foregroundStyle(Tone.mutedForeground)
+        } action: {
+          path.append(.routines)
+        }
+        .accessibilityIdentifier("routines")
+        .pageRow()
         ForEach(Array(browse.areas.enumerated()), id: \.offset) { _, area in
           let named = browse.headings || area.shared
           if named { heading(area) }
@@ -114,7 +121,7 @@ struct BrowseView: View {
     row(place.name, count: place.count, indent: area ? 32 : 0) {
       ListIconView(icon: place.icon, color: Tone.list(place.color), size: 20)
     } action: {
-      path.append(place)
+      path.append(.list(place))
     }
     .accessibilityIdentifier("list \(place.name)")
     .pageRow()

@@ -155,4 +155,40 @@ nonisolated final class TourTests: XCTestCase {
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
     see(app.buttons["Reopen Call Grandma"], "the task under Completed")
   }
+
+  // @feature:habits.check-in
+  // @feature:habits.details
+  // @feature:habits.page
+  // @feature:habits.slips
+  @MainActor func testRoutines() {
+    let app = launch("-demo", "YES", "-routines", "YES")
+    let stretch = app.buttons["check Stretch"]
+    see(stretch, "the routines on Today")
+    look(1.5)
+    stretch.tap()
+    XCTAssert(stretch.wait(for: \.isSelected, toEqual: true, timeout: 10), "not checked off")
+    look(1)
+
+    // A slip is asked about first.
+    app.buttons["check Smoking"].tap()
+    see(app.buttons["log slip"], "the slip's question")
+    look(1.2)
+    app.buttons["log slip"].tap()
+    see(app.buttons["undo"], "the toast")
+    look(1)
+    app.buttons["undo"].tap()
+    look(1)
+
+    // The page, and one's details.
+    app.tabBars.buttons["Browse"].tap()
+    see(app.buttons["routines"], "Routines in Browse")
+    look(0.8)
+    app.buttons["routines"].tap()
+    let read = app.descendants(matching: .any)["open Read"].firstMatch
+    see(read, "the Routines page")
+    look(1.5)
+    read.tap()
+    see(app.descendants(matching: .any)["routine details"].firstMatch, "its details")
+    look(2)
+  }
 }

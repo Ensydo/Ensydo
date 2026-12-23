@@ -1,0 +1,189 @@
+import EnsydoKit
+import SwiftUI
+
+/// All routines and their last days, each day a mark to tap.
+struct RoutinesView: View {
+  @State private var model: ScreenModel<RoutinesPage>
+  @State private var width: CGFloat = 0
+  @State private var archive = false
+  @Environment(Session.self) private var session
+  @Environment(OpenRoutine.self) private var open
+
+  private static let nameRoom: CGFloat = 176
+  fileprivate static let column: CGFloat = 32
+
+  init(hub: ScreenHub) { _model = State(initialValue: ScreenModel(.routines, hub)) }
+
+  /// How many days stand beside the names.
+  private func fit(_ days: Int) -> Int {
+    min(days, 14, max(5, Int((width - Self.nameRoom) / Self.column)))
+  }
+
+  var body: some View {
+    List {
+      if let page = model.shown.model {
+        PageTitle(
+          title: String(localized: "Routines"), about: String(localized: "All your routines in one view"),
+          top: 0
+        ) { Glyph(.routines, 24).foregroundStyle(Tone.mutedForeground) }
+        if page.groups.allSatisfy(\.routines.isEmpty) {
+          EmptyPage(
+            title: "No routines yet",
+            text:
+              "Routines are things you want to do regularly: you check them off here or in Today, and see your streaks."
+          )
+        } else if width > 0 {
+          let days = fit(page.days.count)
+          header(page.days.suffix(days))
+          ForEach(page.groups) { group in
+            if page.headed { heading(group) }
+            ForEach(group.routines) { card in row(card, days) }
+          }
+        }
+        if !page.archived.isEmpty { archived(page.archived) }
+      }
+    }
+    .page()
+    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    .animation(.snappy, value: model.shown.model)
+    .titled(String(localized: "Routines"))
+    .task { await model.run() }
+  }
+
+  private func header(_ days: ArraySlice<RoutinesPage.Day>) -> some View {
+    HStack(spacing: 0) {
+      Spacer(minLength: 0)
+      ForEach(days) { day in
+        VStack(spacing: 0) {
+          Text(Words.weekdayLetter(day.weekday)).type(Typography.micro)
+          Text(verbatim: "\(day.day)").type(Typography.micro)
+            .fontWeight(day.today ? .bold : .regular)
+            .foregroundStyle(day.today ? Tone.foreground : Tone.mutedForeground)
+        }
+        .frame(width: Self.column)
+      }
+    }
+    .foregroundStyle(Tone.mutedForeground)
+    .padding(.horizontal, 14)
+    .accessibilityHidden(true)
+    .pageRow()
+  }
+
+  private func heading(_ group: RoutinesPage.Group) -> some View {
+    let name =
+      switch group.kind.type {
+      case "shared": String(localized: "Shared with me")
+      case "mine": String(localized: "Only me")
+      case "people": String(localized: "Shared with people")
+      case "none": String(localized: "No category")
+      default: Words.name(group.kind.name ?? "")
+      }
+    return Heading(name, hint: "\(group.routines.count)")
+  }
+
+  private func row(_ card: RoutineCard, _ days: Int) -> some View {
+    RoutineLine(card: card, days: days) { open.open(card.id) }
+  }
+
+  @ViewBuilder private func archived(_ all: [RoutinesPage.Archived]) -> some View {
+    Button { withAnimation(.snappy) { archive.toggle() } } label: {
+      HStack(spacing: 6) {
+        Text("Archived").type(Typography.listSection)
+        Text(verbatim: "\(all.count)").type(Typography.xs)
+        Glyph(.chevronDown, 14).rotationEffect(.degrees(archive ? 0 : -90))
+        Spacer(minLength: 0)
+      }
+      .foregroundStyle(Tone.mutedForeground)
+      .frame(minHeight: 44)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityValue(archive ? "Expanded" : "Collapsed")
+    .padding(.horizontal, 16)
+    .padding(.top, 28)
+    .pageRow()
+    if archive {
+      ForEach(all) { one in
+        HStack(spacing: 10) {
+          ListIconView(icon: .init(stored: one.icon), color: RoutineInk(one.color).icon, size: 18)
+          Text(Words.name(one.name)).type(Typography.body).foregroundStyle(Tone.mutedForeground)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+            .onTapGesture { open.open(one.id) }
+            .accessibilityAddTraits(.isButton)
+          Button { session.archiveRoutine(one.id, false) } label: {
+            Glyph(.unarchive, 18).foregroundStyle(Tone.mutedForeground)
+              .frame(width: 44, height: 44).contentShape(.rect)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Take out of the archive")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 4)
+        .pageRow()
+      }
+    }
+  }
+}
+
+/// A routine and its last days on a wash of its colour.
+private struct RoutineLine: View {
+  @Environment(Session.self) private var session
+  @Environment(\.colorScheme) private var scheme
+  let card: RoutineCard
+  let days: Int
+  let show: () -> Void
+
+  var body: some View {
+    let ink = RoutineInk(card.color)
+    let name = Words.name(card.name)
+    HStack(spacing: 0) {
+      HStack(spacing: 8) {
+        ListIconView(icon: .init(stored: card.icon), color: ink.icon, size: 18)
+        Text(name).type(Typography.body).foregroundStyle(Tone.foreground).lineLimit(1)
+        if card.kind == .build, let streak = card.stats.streak, streak > 0 {
+          HStack(spacing: 2) {
+            Glyph(.flame, 12).foregroundStyle(Tone.warning)
+            Text(Words.number(streak)).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+          }
+          .fixedSize()
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel("\(Words.number(streak)) \(Words.inARow(streak, card.stats.unit))")
+        }
+      }
+      .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+      .contentShape(.rect)
+      .onTapGesture(perform: show)
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isButton)
+      .accessibilityIdentifier("open \(card.name)")
+      let recent = (card.recent ?? []).suffix(days)
+      ForEach(Array(recent.enumerated()), id: \.element.id) { i, day in
+        let back = i - recent.count + 1
+        Button { session.tap(routine: card.id, on: day.date, .tableDay) } label: {
+          DayMark(
+            state: day.state, pie: day.pie, today: back == 0, tick: card.kind != .avoid, ink: ink
+          ) {}
+          .frame(width: 28, height: 28)
+          .frame(width: RoutinesView.column, height: 44)
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .allowsHitTesting(card.takesPart)
+        .sensoryFeedback(.selection, trigger: day.state)
+        .accessibilityLabel(
+          "\(name), \(Words.routineDay(day.date, days: back, thisYear: true)): \(Words.routineState(day.state))")
+        .accessibilityIdentifier("\(card.name) \(day.date)")
+      }
+    }
+    .padding(.leading, 8)
+    .padding(.trailing, 4)
+    .background(
+      scheme == .dark ? .clear : ink.mark.opacity(0.05),
+      in: .rect(cornerRadius: Corner.row, style: .continuous))
+    .padding(.horizontal, 8)
+    .padding(.vertical, 1)
+    .pageRow()
+  }
+}

@@ -81,6 +81,56 @@
         }
       }
     },
+    "%@ h": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Std."
+          }
+        }
+      }
+    },
+    "%@ h %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ Std. %2$@"
+          }
+        }
+      }
+    },
+    "%@ less": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ weniger"
+          }
+        }
+      }
+    },
+    "%@ more": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ mehr"
+          }
+        }
+      }
+    },
+    "%@ of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ von %2$@"
+          }
+        }
+      }
+    },
     "%@ on %@": {
       "localizations": {
         "de": {
@@ -127,6 +177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ bleiben im Original."
+          }
+        }
+      }
+    },
+    "%@, after it’s done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, nach Erledigung"
           }
         }
       }
@@ -237,6 +297,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%@’s routine. You see it and its check-ins, but can’t check off or change anything here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Routine von %@. Du siehst sie und die Check-ins, abhaken oder ändern kannst du hier nichts."
+          }
+        }
+      }
+    },
+    "%@’s turn. Who did it?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist dran. Wer hat’s gemacht?"
           }
         }
       }
@@ -354,6 +434,86 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld days left"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days overdue": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Seit %lld Tag fällig"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Seit %lld Tagen fällig"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day overdue"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days overdue"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld days without": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Tag ohne"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Tage ohne"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day without"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days without"
                 }
               }
             }
@@ -851,6 +1011,126 @@
         }
       }
     },
+    "%lld times a day": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Einmal am Tag"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld-mal am Tag"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Once a day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld times a day"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld times a month": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Einmal im Monat"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld-mal im Monat"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Once a month"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld times a month"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld times a week": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Einmal pro Woche"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld-mal pro Woche"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Once a week"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld times a week"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld times left": {
       "localizations": {
         "de": {
@@ -1171,6 +1451,16 @@
         }
       }
     },
+    "All %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle %@"
+          }
+        }
+      }
+    },
     "All day": {
       "localizations": {
         "de": {
@@ -1201,12 +1491,32 @@
         }
       }
     },
+    "All your routines in one view": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle deine Routinen in einer Ansicht"
+          }
+        }
+      }
+    },
     "Amber": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Bernstein"
+          }
+        }
+      }
+    },
+    "Amount": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menge"
           }
         }
       }
@@ -1241,12 +1551,172 @@
         }
       }
     },
+    "Archived": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiviert"
+          }
+        }
+      }
+    },
     "At %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Um %@"
+          }
+        }
+      }
+    },
+    "At most %@ a day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höchstens %@ am Tag"
+          }
+        }
+      }
+    },
+    "At most %@ a month": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höchstens %@ pro Monat"
+          }
+        }
+      }
+    },
+    "At most %@ a week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höchstens %@ pro Woche"
+          }
+        }
+      }
+    },
+    "At most %lld times a day": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Höchstens einmal am Tag"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Höchstens %lld-mal am Tag"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "At most once a day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "At most %lld a day"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "At most %lld times a month": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Höchstens einmal im Monat"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Höchstens %lld-mal im Monat"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "At most once a month"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "At most %lld a month"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "At most %lld times a week": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Höchstens einmal pro Woche"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Höchstens %lld-mal pro Woche"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "At most once a week"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "At most %lld a week"
+                }
+              }
+            }
           }
         }
       }
@@ -1271,12 +1741,72 @@
         }
       }
     },
+    "Avoid": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufhören"
+          }
+        }
+      }
+    },
     "Back to notes": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zurück zu Notizen"
+          }
+        }
+      }
+    },
+    "Best": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rekord"
+          }
+        }
+      }
+    },
+    "Best: %lld days": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bestwert: %lld Tag"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Bestwert: %lld Tage"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Best: %lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Best: %lld days"
+                }
+              }
+            }
           }
         }
       }
@@ -1331,12 +1861,32 @@
         }
       }
     },
+    "Change": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändern"
+          }
+        }
+      }
+    },
     "Changed: %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Geändert: %@"
+          }
+        }
+      }
+    },
+    "Check-ins": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgehakt"
           }
         }
       }
@@ -1361,6 +1911,16 @@
         }
       }
     },
+    "Chore": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe"
+          }
+        }
+      }
+    },
     "Clear": {
       "localizations": {
         "de": {
@@ -1377,6 +1937,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Code"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugeklappt"
           }
         }
       }
@@ -1581,6 +2151,16 @@
         }
       }
     },
+    "Delete routine": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine löschen"
+          }
+        }
+      }
+    },
     "Description": {
       "localizations": {
         "de": {
@@ -1621,12 +2201,92 @@
         }
       }
     },
+    "Done by you": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von dir erledigt"
+          }
+        }
+      }
+    },
     "Done, on to the next date": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Erledigt, weiter zum nächsten Termin"
+          }
+        }
+      }
+    },
+    "Don’t skip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht aussetzen"
+          }
+        }
+      }
+    },
+    "Don’t skip today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute nicht aussetzen"
+          }
+        }
+      }
+    },
+    "Due in %lld days": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In %lld Tag fällig"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In %lld Tagen fällig"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Due in %lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Due in %lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Due today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute fällig"
           }
         }
       }
@@ -1717,6 +2377,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Endet"
+          }
+        }
+      }
+    },
+    "Ends the %lld-day run. You can undo it.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Beendet die Serie von %lld Tag. Du kannst es rückgängig machen."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Beendet die Serie von %lld Tagen. Du kannst es rückgängig machen."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ends the %lld-day run. You can undo it."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ends the %lld-day run. You can undo it."
+                }
+              }
+            }
           }
         }
       }
@@ -1941,6 +2641,36 @@
         }
       }
     },
+    "Every few days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle paar Tage"
+          }
+        }
+      }
+    },
+    "Every month": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeden Monat"
+          }
+        }
+      }
+    },
+    "Every week": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Woche"
+          }
+        }
+      }
+    },
     "Every weekday": {
       "localizations": {
         "de": {
@@ -1967,6 +2697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alles ist auf dem Server."
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgeklappt"
           }
         }
       }
@@ -2151,6 +2891,16 @@
         }
       }
     },
+    "Join": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitmachen"
+          }
+        }
+      }
+    },
     "Just this one": {
       "localizations": {
         "de": {
@@ -2187,6 +2937,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sprache & Region"
+          }
+        }
+      }
+    },
+    "Last 12 weeks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 12 Wochen"
+          }
+        }
+      }
+    },
+    "Last 30 days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 30 Tage"
           }
         }
       }
@@ -2281,6 +3051,26 @@
         }
       }
     },
+    "Log a slip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausrutscher eintragen"
+          }
+        }
+      }
+    },
+    "Log a slip: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausrutscher eintragen: %@"
+          }
+        }
+      }
+    },
     "Log in": {
       "localizations": {
         "de": {
@@ -2357,6 +3147,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Manuell"
+          }
+        }
+      }
+    },
+    "Mark %@ done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ als erledigt markieren"
+          }
+        }
+      }
+    },
+    "Mark as done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als erledigt markieren"
+          }
+        }
+      }
+    },
+    "Mark as not done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als nicht erledigt markieren"
           }
         }
       }
@@ -2521,6 +3341,16 @@
         }
       }
     },
+    "No category": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Kategorie"
+          }
+        }
+      }
+    },
     "No colour": {
       "localizations": {
         "de": {
@@ -2567,6 +3397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Erinnerung."
+          }
+        }
+      }
+    },
+    "No routines yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Routinen"
           }
         }
       }
@@ -2761,6 +3601,16 @@
         }
       }
     },
+    "On schedule": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Plan"
+          }
+        }
+      }
+    },
     "On the day": {
       "localizations": {
         "de": {
@@ -2801,12 +3651,62 @@
         }
       }
     },
+    "On weekdays": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An Werktagen"
+          }
+        }
+      }
+    },
+    "One less": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einmal weniger"
+          }
+        }
+      }
+    },
+    "One more": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch eins"
+          }
+        }
+      }
+    },
+    "One more for %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch einmal %@"
+          }
+        }
+      }
+    },
     "One notification with what’s overdue": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Eine Benachrichtigung mit allem, was überfällig ist"
+          }
+        }
+      }
+    },
+    "Only me": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ich"
           }
         }
       }
@@ -3171,6 +4071,26 @@
         }
       }
     },
+    "Routines": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routinen"
+          }
+        }
+      }
+    },
+    "Routines are things you want to do regularly: you check them off here or in Today, and see your streaks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routinen sind Dinge, die du regelmäßig tun willst: Du hakst sie hier oder unter Heute ab und siehst deine Serien."
+          }
+        }
+      }
+    },
     "Sage": {
       "localizations": {
         "de": {
@@ -3291,6 +4211,26 @@
         }
       }
     },
+    "Shared with me": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit mir geteilt"
+          }
+        }
+      }
+    },
+    "Shared with people": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit Personen geteilt"
+          }
+        }
+      }
+    },
     "Shared with you": {
       "localizations": {
         "de": {
@@ -3331,12 +4271,32 @@
         }
       }
     },
+    "Skip this day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag aussetzen"
+          }
+        }
+      }
+    },
     "Skip this one": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Diesen überspringen"
+          }
+        }
+      }
+    },
+    "Skip today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heute aussetzen"
           }
         }
       }
@@ -3367,6 +4327,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schiefer"
+          }
+        }
+      }
+    },
+    "Slip logged": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausrutscher eingetragen"
+          }
+        }
+      }
+    },
+    "Slips": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausrutscher"
           }
         }
       }
@@ -3407,6 +4387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jemand"
+          }
+        }
+      }
+    },
+    "Someone else’s routine. You see it and its check-ins, but can’t check off or change anything here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Routine von jemand anderem. Du siehst sie und die Check-ins, abhaken oder ändern kannst du hier nichts."
           }
         }
       }
@@ -3477,6 +4467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ nicht mehr teilen?"
+          }
+        }
+      }
+    },
+    "Streak": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serie"
           }
         }
       }
@@ -3671,6 +4671,26 @@
         }
       }
     },
+    "Tap a day to change its count or skip it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einen Tag antippen, um seine Anzahl zu ändern oder ihn auszusetzen."
+          }
+        }
+      }
+    },
+    "Tap a day to check it off, again to skip it, a third time to clear it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einen Tag antippen, um ihn abzuhaken, noch einmal zum Aussetzen, ein drittes Mal zum Leeren."
+          }
+        }
+      }
+    },
     "Tasks": {
       "localizations": {
         "de": {
@@ -3851,6 +4871,36 @@
         }
       }
     },
+    "Ticked off for %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für %@ abgehakt."
+          }
+        }
+      }
+    },
+    "Ticked off for %@. The next turn is yours.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für %@ abgehakt. Als Nächstes bist du dran."
+          }
+        }
+      }
+    },
+    "Ticked off for %@. Then it’s %@’s turn.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für %1$@ abgehakt. Danach ist %2$@ dran."
+          }
+        }
+      }
+    },
     "Time": {
       "localizations": {
         "de": {
@@ -3937,6 +4987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Oben"
+          }
+        }
+      }
+    },
+    "Twice a day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zweimal am Tag"
           }
         }
       }
@@ -4131,6 +5191,16 @@
         }
       }
     },
+    "Who did it?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wer hat’s gemacht?"
+          }
+        }
+      }
+    },
     "Without an account your tasks are encrypted on this phone and nowhere else.": {
       "localizations": {
         "de": {
@@ -4221,6 +5291,26 @@
         }
       }
     },
+    "You can undo it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du kannst es rückgängig machen."
+          }
+        }
+      }
+    },
+    "You did it for %@. It stays %@’s turn.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast es für %1$@ gemacht. %2$@ bleibt dran."
+          }
+        }
+      }
+    },
     "Your login ended. Log out and in again to sync.": {
       "localizations": {
         "de": {
@@ -4251,6 +5341,16 @@
         }
       }
     },
+    "You’re not in. Join to get your own track.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du bist nicht dabei. Mach mit, um deine eigene Spur zu bekommen."
+          }
+        }
+      }
+    },
     "assignees": {
       "localizations": {
         "de": {
@@ -4267,6 +5367,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kommentare"
+          }
+        }
+      }
+    },
+    "day in a row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag in Folge"
+          }
+        }
+      }
+    },
+    "days in a row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tage in Folge"
+          }
+        }
+      }
+    },
+    "done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "erledigt"
           }
         }
       }
@@ -4321,6 +5451,66 @@
         }
       }
     },
+    "kept": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gehalten"
+          }
+        }
+      }
+    },
+    "month in a row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monat in Folge"
+          }
+        }
+      }
+    },
+    "months in a row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Monate in Folge"
+          }
+        }
+      }
+    },
+    "not done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nicht erledigt"
+          }
+        }
+      }
+    },
+    "not done yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "noch nicht erledigt"
+          }
+        }
+      }
+    },
+    "not due": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nicht fällig"
+          }
+        }
+      }
+    },
     "notice.done": {
       "localizations": {
         "de": {
@@ -4337,6 +5527,72 @@
         }
       }
     },
+    "over the limit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "über dem Limit"
+          }
+        }
+      }
+    },
+    "overdue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "überfällig"
+          }
+        }
+      }
+    },
+    "partly done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "teilweise erledigt"
+          }
+        }
+      }
+    },
+    "routine.do": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tun"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do"
+          }
+        }
+      }
+    },
+    "skipped": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ausgesetzt"
+          }
+        }
+      }
+    },
+    "slip": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausrutscher"
+          }
+        }
+      }
+    },
     "soon": {
       "localizations": {
         "de": {
@@ -4347,12 +5603,64 @@
         }
       }
     },
+    "stat.thisMonth": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Monat"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This month"
+          }
+        }
+      }
+    },
+    "stat.thisWeek": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Woche"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This week"
+          }
+        }
+      }
+    },
     "tasks of their own, also in %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "eigene Aufgaben, auch in %@"
+          }
+        }
+      }
+    },
+    "time in a row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mal in Folge"
+          }
+        }
+      }
+    },
+    "times in a row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mal in Folge"
           }
         }
       }
@@ -4377,6 +5685,138 @@
         }
       }
     },
+    "unit.glass": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Glas"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glass"
+          }
+        }
+      }
+    },
+    "unit.glasses": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gläser"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glasses"
+          }
+        }
+      }
+    },
+    "unit.min": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Min."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "min"
+          }
+        }
+      }
+    },
+    "unit.page": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seite"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "page"
+          }
+        }
+      }
+    },
+    "unit.pages": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seiten"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pages"
+          }
+        }
+      }
+    },
+    "unit.time": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mal"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "time"
+          }
+        }
+      }
+    },
+    "unit.times": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mal"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "times"
+          }
+        }
+      }
+    },
+    "week in a row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woche in Folge"
+          }
+        }
+      }
+    },
+    "weeks in a row": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wochen in Folge"
+          }
+        }
+      }
+    },
     "yesterday": {
       "localizations": {
         "de": {
@@ -4393,6 +5833,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ archiviert"
+          }
+        }
+      }
+    },
+    "“%@” deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ gelöscht"
           }
         }
       }
