@@ -111,10 +111,13 @@ import com.ensydo.nativeapp.ui.account.PasskeyEnd
 import com.ensydo.nativeapp.ui.account.PasskeyFlows
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
+import com.ensydo.nativeapp.backup.BackupFolder
 import com.ensydo.nativeapp.backup.BackupUi
+import com.ensydo.nativeapp.backup.BackupWork
 import com.ensydo.nativeapp.backup.BackupZip
 import com.ensydo.nativeapp.backup.KeyFor
 import com.ensydo.nativeapp.backup.RestoreUi
+import com.ensydo.nativeapp.backup.backupName
 import com.ensydo.nativeapp.ui.account.RecoveryCheckActions
 import com.ensydo.nativeapp.ui.account.RecoveryCheckState
 import com.ensydo.nativeapp.reminders.AlarmsModel
@@ -1045,6 +1048,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         // Others' news swiped away (ActivityNotices): sent as a reminder's is, once unlocked.
         override fun send(event: JSONObject) = reminder(event)
+        // The folder's daily backup while this core is open (BackupWork), by [until].
+        // @feature:backup.auto-folder
+        override fun backup(until: Long): Boolean = runBlocking(Dispatchers.Main) {
+            withTimeoutOrNull((until - System.nanoTime()) / 1_000_000) { backupIfDue() } == true
+        }
     }
 
     /** The session whose wake subscription this start kept up ([wakeOnce]); main thread only. */
@@ -1069,7 +1077,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     init {
         // Signed in and unlocked: the quick-add notification shows (when it's on).
         viewModelScope.launch {
-            unlockedNow.collect { s -> if (s != null) withContext(Dispatchers.IO) { runCatching { QuickAddNotice.refresh(getApplication()) } } }
+            unlockedNow.collect { s ->
+                // A local profile has no sync to wait for: its daily backup is looked at now.
+                if (s?.local == true) backupOnce()
+                if (s != null) withContext(Dispatchers.IO) { runCatching { QuickAddNotice.refresh(getApplication()) } } }
         }
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
         // What the first screen doesn't need waits for it: these take the processor from it on a slow phone.
@@ -1640,8 +1651,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** Settings › Your data: whether the local profile's recovery key is known (`backupState`). */
         data object BackupState : Flow
 
-        /** A backup's entries written into [manifest] and [records] (`writeBackup`), then zipped into [uri]. */
-        data class WriteBackup(val uri: String, val manifest: String, val records: String, val files: Boolean) : Flow
+        /** A backup's entries written into [manifest] and [records] (`writeBackup`), then zipped into [uri], or a new file in the backup folder (null). */
+        data class WriteBackup(val uri: String?, val manifest: String, val records: String, val files: Boolean) : Flow
 
         /** The start screen's restore: a new local profile [session] with the backup's keys (`openBackup`). */
         data class OpenBackup(val session: Session) : Flow
@@ -2348,6 +2359,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** Settings › Your data shown: whether backups take the attachments along; a local profile asks whether its recovery key is known (`backupState`). */
     fun backupShown() {
+        folderRead()
         val withFiles = prefs.getBoolean(BACKUP_FILES, true)
         if (state.backup.withFiles != withFiles) state = state.copy(backup = state.backup.copy(withFiles = withFiles))
         if (state.session?.local != true) return
@@ -2399,11 +2411,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * the user picked (SAF); the temporaries are deleted.
      */
     // @feature:backup.download
-    fun downloadBackup(uri: android.net.Uri) {
+    fun downloadBackup(uri: android.net.Uri) = writeBackup(uri.toString())
+
+    /** A backup made (`writeBackup`) and zipped into [uri], or into the backup folder (null). */
+    private fun writeBackup(uri: String?) {
         val session = state.session ?: return
         if (state.backup.running || state.phase != Phase.Ready || driver == null) return
         val id = java.util.UUID.randomUUID().toString()
-        val f = Flow.WriteBackup(uri.toString(), "backup-$id.json", "backup-$id.msgpack", files = state.backup.withFiles)
+        val f = Flow.WriteBackup(uri, "backup-$id.json", "backup-$id.msgpack", files = prefs.getBoolean(BACKUP_FILES, true))
         state = state.copy(backup = state.backup.copy(running = true, failed = false, done = null, missing = 0, skipped = 0))
         accountFlow(f, { it }) { at ->
             event("account", "writeBackup").put("now", at).put("local", session.local).put("manifest", f.manifest).put("records", f.records)
@@ -2415,7 +2430,6 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val dir = Transfers.dirOf(app)
         val manifest = File(dir, f.manifest)
         val records = File(dir, f.records)
-        val uri = android.net.Uri.parse(f.uri)
         val local = state.session?.local == true
         viewModelScope.launch {
             // @feature:backup.include-attachments
@@ -2435,14 +2449,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             } else {
                 val kept = Transfers.keptOf(app)
                 val entries = attached?.backupFiles.orEmpty().map { it to File(kept, it.id + ".kept") }
+                val zip = { out: java.io.OutputStream -> BackupZip.write(out, manifest, records, System.currentTimeMillis(), entries) }
                 withContext(Dispatchers.IO) {
+                    // @feature:backup.auto-folder
+                    if (f.uri == null) return@withContext BackupFolder.write(app, backupName(), zip)
+                    val uri = android.net.Uri.parse(f.uri)
                     // Zipped and checked here first: the picked file is written only with a complete backup.
                     var copying = false
                     runCatching {
                         BackupZip.writeVia(File(dir, "backup-${f.manifest}.zip"), {
                             copying = true
                             app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no stream")
-                        }) { BackupZip.write(it, manifest, records, System.currentTimeMillis(), entries) }
+                        }, zip)
                     }.onFailure {
                         Log.w(TAG, "backup file: ${it::class.simpleName}")
                         // Not half a backup where the user looks for one.
@@ -2451,14 +2469,24 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 }
             }
             // The picked file, still empty when the backup failed before it: not left where the user looks.
-            if (written == null) withContext(Dispatchers.IO) { dropIfEmpty(app, uri) }
+            if (written == null && f.uri != null) withContext(Dispatchers.IO) { dropIfEmpty(app, android.net.Uri.parse(f.uri)) }
             withContext(Dispatchers.IO + NonCancellable) {
                 manifest.delete()
                 records.delete()
             }
             val missing = (attached?.missing ?: 0) + (written?.missing ?: 0)
-            val skipped = (note as? AccountNote.BackupWritten)?.skipped ?: 0
-            state = state.copy(backup = state.backup.copy(running = false, failed = written == null, done = written?.bytes, missing = missing, skipped = skipped))
+            state = state.copy(
+                backup = state.backup.copy(
+                    running = false,
+                    failed = written == null,
+                    done = written?.bytes,
+                    missing = missing,
+                    skipped = (note as? AccountNote.BackupWritten)?.skipped ?: 0,
+                    last = if (f.uri == null) withContext(Dispatchers.IO) { BackupFolder.last(app) } else state.backup.last,
+                ),
+            )
+            backupEnded?.complete(written != null)
+            backupEnded = null
         }
     }
 
@@ -2469,6 +2497,92 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             if (size == 0L) android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri)
         }
     }
+
+    /** The backup to the folder under way, which a background run waits for ([ReminderActions.Live.backup]). */
+    private var backupEnded: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
+
+    /** Settings › Your data's folder, as it's kept on this device. */
+    // @feature:backup.auto-folder
+    private fun folderRead() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val (folder, last) = withContext(Dispatchers.IO) { BackupFolder.folder(app) to BackupFolder.last(app) }
+            state = state.copy(backup = state.backup.copy(folder = folder, last = last, folderRead = true))
+        }
+    }
+
+    /** The folder picked (Choose folder, Change folder): kept, the daily job set, and a backup made into it at once (the web's `choose`). */
+    // @feature:backup.auto-folder
+    fun backupFolderChosen(uri: android.net.Uri) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val before = state.backup.folder
+            val folder = withContext(Dispatchers.IO) { BackupFolder.chosen(app, uri) }
+            if (folder == null) {
+                state = state.copy(backup = state.backup.copy(failed = true))
+                return@launch
+            }
+            state = state.copy(backup = state.backup.copy(folder = folder, last = if (folder.uri == before?.uri) state.backup.last else null))
+            withContext(Dispatchers.IO) { BackupWork.schedule(app) }
+            if (folder.uri != before?.uri) writeBackup(null)
+        }
+    }
+
+    /** Back up now: into the folder. */
+    // @feature:backup.auto-folder
+    fun backupNow() {
+        if (state.backup.folder != null) writeBackup(null)
+    }
+
+    /** Stop backing up: the folder forgotten, the daily job taken away (the backups there stay). */
+    // @feature:backup.auto-folder
+    fun backupFolderStop() {
+        if (state.backup.running) return
+        val app = getApplication<Application>()
+        state = state.copy(backup = state.backup.copy(folder = null, last = null))
+        viewModelScope.launch(Dispatchers.IO) {
+            BackupFolder.forget(app)
+            BackupWork.cancel(app)
+        }
+    }
+
+    /**
+     * The folder's daily backup while the app is open: after this start's first sync (the web's
+     * `backupIfDue` at start), and a background run's while the core is open; [BackupWork] makes
+     * it while the app is closed. Ends true once one was written, false when none was or it failed.
+     */
+    // @feature:backup.auto-folder
+    private suspend fun backupIfDue(): Boolean {
+        val app = getApplication<Application>()
+        if (!withContext(Dispatchers.IO) { BackupFolder.due(app) }) return false
+        if (withTimeoutOrNull(STATE_WAIT_MS) { states.first { it.phase == Phase.Ready } } == null) return false
+        // A local profile's backups open with its recovery key: none until it's noted.
+        if (state.session?.local == true && !localKeyKnown()) return false
+        if (state.backup.running) return false
+        val ended = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        backupEnded = ended
+        writeBackup(null)
+        if (!state.backup.running) {
+            backupEnded = null
+            return false
+        }
+        return ended.await()
+    }
+
+    /** Whether a local profile's recovery key is known (`backupState`, asked once). */
+    private suspend fun localKeyKnown(): Boolean {
+        if (state.backup.recoveryKnown == null) accountFlow(Flow.BackupState, { it }) { at -> event("account", "backupState").put("now", at) }
+        return withTimeoutOrNull(STATE_WAIT_MS) { states.first { it.backup.recoveryKnown != null } }?.backup?.recoveryKnown == true
+    }
+
+    /** After this start's first sync: the folder's backup, if it's due. */
+    private fun backupOnce() {
+        if (backupChecked) return
+        backupChecked = true
+        viewModelScope.launch { backupIfDue() }
+    }
+
+    private var backupChecked = false
 
     /**
      * Sends a files event for [transfer] and waits for its end (the core's `Done` for that
@@ -2720,6 +2834,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         onDownload = ::downloadBackup,
         onRestore = { restoreOpen(merge = true) },
         onWithFiles = ::setBackupFiles,
+        onFolder = ::backupFolderChosen,
+        onBackupNow = ::backupNow,
+        onStopFolder = ::backupFolderStop,
         key = RecoveryKeyActionsVm(onNew = {}, onSave = ::saveRecoveryKey, onClose = ::recoveryKeyClosed),
     )
 
@@ -2923,6 +3040,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         syncDone(true)
                         uploadReminders()
                         wakeOnce()
+                        backupOnce()
                         usageSynced()
                         syncedOnce.value = true
                         askRecoveryCheck()
@@ -4939,6 +5057,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** Prefs: backups take the attachments along (on unless turned off). */
         private const val BACKUP_FILES = "backupFiles"
+
+        /** How long the daily backup waits for the app to be ready, or for whether a local profile's key is known. */
+        private const val STATE_WAIT_MS = 30_000L
         private const val RESTORE_MANIFEST = "restore-backup.json"
         private const val RESTORE_RECORDS = "restore-records.msgpack"
 

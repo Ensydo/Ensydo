@@ -35,6 +35,9 @@ class BackupComposeTest : NotesComposeTest() {
         onDownload = { sent += "download" },
         onRestore = { sent += "restore" },
         onWithFiles = { sent += "files:$it" },
+        onFolder = { sent += "folder" },
+        onBackupNow = { sent += "now" },
+        onStopFolder = { sent += "stop" },
         key = keyActions,
     )
     private val restoreActions = RestoreActions(onPick = { sent += "pick" }, onRun = { sent += "run:$it" }, onClose = { sent += "close" })
@@ -127,6 +130,35 @@ class BackupComposeTest : NotesComposeTest() {
             }
         }
         rule.onNodeWithText("Attachments that couldn't be uploaded: 3. Restore again once you're online.").assertIsDisplayed()
+    }
+
+    // @feature:backup.auto-folder
+    @Test
+    fun aFolderIsChosenThenBacksUpByItselfAndCanBeStopped() {
+        var backup by mutableStateOf(BackupUi(folderRead = true))
+        rule.setContent { EnsydoTheme { BackupSection(backup, NewRecoveryKeyState(), local = false, actions) } }
+        rule.onNodeWithText("No folder chosen yet.").assertExists()
+        rule.onNodeWithText("Choose folder").assertExists()
+        assertEquals(0, count("backup-now"))
+        assertEquals(0, count("backup-stop"))
+        backup = BackupUi(folderRead = true, folder = BackupFolder.Folder("content://tree/1", "Backups"), last = BackupFolder.Last(1_797_332_400_000L, 2048, 0, listOf("a")))
+        rule.onNodeWithText("Folder: Backups").assertExists()
+        rule.onNodeWithText("Change folder").assertExists()
+        rule.onNodeWithTag("backup-last").assertExists()
+        tap("backup-now")
+        tap("backup-stop")
+        assertEquals(listOf("shown", "now", "stop"), sent)
+        // While one is made, nothing else starts.
+        backup = backup.copy(running = true)
+        rule.onNodeWithTag("backup-now").assertIsNotEnabled()
+        rule.onNodeWithTag("backup-stop").assertIsNotEnabled()
+    }
+
+    // @feature:backup.auto-folder
+    @Test
+    fun aLocalProfileWithoutItsKeyHasNoFolderYet() {
+        rule.setContent { EnsydoTheme { BackupSection(BackupUi(folderRead = true, recoveryKnown = false), NewRecoveryKeyState(), local = true, actions) } }
+        assertEquals(0, count("backup-folder"))
     }
 
     // @feature:backup.download

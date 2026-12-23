@@ -14,10 +14,12 @@ import com.ensydo.nativeapp.core.CoreLibrary
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
+import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
+import com.ensydo.nativeapp.core.Transfers
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -113,6 +115,8 @@ object ReminderActions {
 
         /** Sends an event that isn't a reminder's (a notification of others' news swiped away) once the core is unlocked. */
         fun send(event: JSONObject) = Unit
+        /** The backup folder's daily backup, if it's due, by [until] ([System.nanoTime]): true once one was written ([com.ensydo.nativeapp.backup.BackupWork]). */
+        fun backup(until: Long): Boolean = false
     }
 
     @Volatile
@@ -362,6 +366,10 @@ object ReminderActions {
             queue.add(changed)
         }
 
+        override fun onFiles(note: FilesNote) {
+            queue.add(note)
+        }
+
         /** The first note [match] takes within [ms] and the deadline, else null (the notes before it are dropped). */
         fun <T> await(ms: Long, match: (Any) -> T?): T? {
             val until = minOf(System.nanoTime() + ms * 1_000_000, deadline)
@@ -416,9 +424,9 @@ object ReminderActions {
      * A core of its own over the app's store, as a cold start opens it (the session and the
      * storage key from the Keystore, the master key from its device copy: offline too), unlocked,
      * its engine open and its alarms screen shown; null (and closed) when it didn't unlock or the
-     * engine didn't open. Under [gate]; the caller closes it.
+     * engine didn't open. Under [gate]; the caller closes it. [files]: with the attachments' streams (a backup's).
      */
-    internal fun open(c: Context, session: Session, notes: Notes): Driver? {
+    internal fun open(c: Context, session: Session, notes: Notes, files: Boolean = false): Driver? {
         val keys = DeviceKeys(c)
         val db = File(c.noBackupFilesDir, AppViewModel.DB)
         // The app's store, if it's still closing: never two cores over it. Waited for only until
@@ -430,7 +438,8 @@ object ReminderActions {
         }
         CoreLibrary.load()
         val store = SqliteStore.open(db.absolutePath, keys.storageKey(db), DeviceKeys.random32())
-        val d = Driver(Core.withSeed(DeviceKeys.random32()), store, Http(session.server, session.token), notes)
+        val http = Http(session.server, session.token)
+        val d = Driver(Core.withSeed(DeviceKeys.random32()), store, http, notes, if (files) Transfers.of(c, http) else null)
         val ready = try {
             ready(c, d, session, notes)
         } catch (e: Exception) {

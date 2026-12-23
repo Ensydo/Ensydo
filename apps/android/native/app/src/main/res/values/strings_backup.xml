@@ -34,4 +34,12 @@
     <string name="backup_with_files_desc">Without them the backup is smaller, but restoring brings tasks back without their files.</string>
     <string name="backup_missing">Attachments left out because they couldn\'t be fetched: %1$d.</string>
     <string name="backup_restored_files_failed">Attachments that couldn\'t be uploaded: %1$d. Restore again once you\'re online.</string>
+    <string name="backup_folder_desc">Once a day the app saves a new backup into this folder and keeps the last two. If the folder syncs to Drive, Nextcloud or Syncthing, your backups are safe even if the phone is lost.</string>
+    <string name="backup_folder_none">No folder chosen yet.</string>
+    <string name="backup_folder_name">Folder: %1$s</string>
+    <string name="backup_choose_folder">Choose folder</string>
+    <string name="backup_change_folder">Change folder</string>
+    <string name="backup_stop">Stop backing up</string>
+    <string name="backup_now">Back up now</string>
+    <string name="backup_last">Last backup: %1$s, %2$s</string>
 </resources>

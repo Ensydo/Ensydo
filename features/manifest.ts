@@ -102,7 +102,7 @@ export const FEATURES: Feature[] = [
   { id: 'attachments.upload-progress', title: 'See upload progress for a task or comment', web: 'done', android: 'done' },
   { id: 'attachments.viewer', title: 'Open pictures, PDFs, video and audio in the app viewer with zoom and actions', web: 'done', android: 'done' },
   { id: 'attachments.viewer-swipe-close', title: 'Swipe a viewed file up or down to close the viewer', web: 'done', android: 'done' },
-  { id: 'backup.auto-folder', title: 'Daily automatic backups into a chosen folder, keep last two, Back up now', web: 'done', android: 'gap:fYlVvK8D' },
+  { id: 'backup.auto-folder', title: 'Daily automatic backups into a chosen folder, keep last two, Back up now', web: 'done', android: 'done' },
   { id: 'backup.download', title: 'Download an encrypted backup file', web: 'done', android: 'done' },
   { id: 'backup.export-json', title: 'Export all data as one JSON file', web: 'done', android: 'done' },
   { id: 'backup.include-attachments', title: 'Choose whether backups include attachments', web: 'done', android: 'done' },
