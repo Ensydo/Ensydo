@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Group
@@ -24,7 +25,7 @@ import com.ensydo.nativeapp.ui.SheetField
 internal val profilePage: SettingsPage = { a ->
     val save = a.onProfileName
     val synced = a.synced
-    if (save != null && synced != null) item(key = "profile", contentType = "section") { ProfileName(synced.profileName, save) }
+    if (save != null && synced != null) item(key = "profile", contentType = "section") { ProfileName(synced.profileName, save, hint = a.profileHint) }
     // With what the people they share with see: they check the user by it.
     a.safetyCode?.let { code -> item(key = "safety-code", contentType = "section") { code() } }
 }
@@ -34,10 +35,11 @@ internal val profilePage: SettingsPage = { a ->
  * field is left, as the web saves it on blur; empty clears it. The core trims it. [saved] null:
  * no profile on this device, so the field is off. The web makes the profile (and a sync brings it
  * here); the core and Android don't make one yet, so an account only used on Android has none.
+ * [hint]: the placeholder, the email's part before the @, as the web's.
  */
 // @feature:account.profile
 @Composable
-fun ProfileName(saved: String?, onSave: (String) -> Unit, modifier: Modifier = Modifier) {
+fun ProfileName(saved: String?, onSave: (String) -> Unit, modifier: Modifier = Modifier, hint: String? = null) {
     val focus = LocalFocusManager.current
     var name by remember(saved) { mutableStateOf(saved.orEmpty()) }
     fun save() {
@@ -54,6 +56,8 @@ fun ProfileName(saved: String?, onSave: (String) -> Unit, modifier: Modifier = M
             onDone = { focus.clearFocus() },
             inset = 12.dp,
             enabled = saved != null,
+            placeholder = hint,
+            capitals = KeyboardCapitalization.Words,
         )
     }
 }

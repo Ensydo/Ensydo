@@ -51,6 +51,8 @@ class SettingsPageArgs(
     val onWake: (String) -> Unit = {},
     /** Your data's backup (backup/BackupSettings.kt); null: none here (a preview). */
     val backup: (@Composable () -> Unit)? = null,
+    /** The name's placeholder (Settings › Profile, the web's): the email's part before the @. */
+    val profileHint: String? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
