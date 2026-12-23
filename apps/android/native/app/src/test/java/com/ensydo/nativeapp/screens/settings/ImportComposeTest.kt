@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
@@ -19,7 +20,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * Settings › Import over a fake core: pasted text read as it's typed and imported into a new list
  * named after its heading; a Todoist account read with a token (the field empties), imported, its
- * progress and how it ended shown; a token Todoist refuses says so.
+ * progress and how it ended shown; a token Todoist refuses says so; a failed paste import keeps
+ * the text; a failed read never shows its message.
  */
 // A tall phone: the page's rows all on screen, as the Settings list scrolls them there.
 @Config(qualifiers = "w412dp-h1400dp")
@@ -80,6 +82,26 @@ class ImportComposeTest : NotesComposeTest() {
         vm.run.end(1, 3, null)
         await { shown("import-pasted-done") }
         rule.onAllNodes(hasTestTag("import-pasted-done"), useUnmergedTree = true)[0].assertTextEquals("Added 3 tasks to Groceries.")
+        // Imported: the text goes.
+        await { vm.text.value.isEmpty() }
+    }
+
+    // @feature:import.text
+    @Test
+    fun aFailedPastedImportKeepsTheTextToTryAgain() {
+        val fake = Fake()
+        val vm = open(fake)
+        tap("import-source-pasted")
+        type("import-pasted-text", "- Milk")
+        await { count("import-pasted-row") == 3 }
+        tap("import-pasted-start")
+        await { fake.sent.isNotEmpty() }
+        // The text stays while it runs, and after the core's Done with an error.
+        assertEquals("- Milk", vm.text.value)
+        vm.run.end(0, 0, "the engine isn't open")
+        await { shown("import-pasted-error") }
+        assertEquals("- Milk", vm.text.value)
+        assertTrue(shown("import-pasted-start"))
     }
 
     // @feature:import.text
@@ -137,5 +159,18 @@ class ImportComposeTest : NotesComposeTest() {
         tap("import-todoist-read")
         await { shown("import-todoist-error") }
         assertEquals(0, count("import-todoist-preview"))
+    }
+
+    /** A failure's own message (a header's error carries the token) is never shown. */
+    // @feature:import.todoist
+    @Test
+    fun aFailedReadNeverShowsItsMessage() {
+        open(Fake(), TodoistReader { throw IllegalArgumentException("Unexpected char in header value: Bearer secret-token") })
+        tap("import-source-todoist")
+        type("import-todoist-token", "secret-token")
+        tap("import-todoist-read")
+        await { shown("import-todoist-error") }
+        assertTrue(rule.onAllNodes(hasText("secret-token", substring = true) and !hasSetTextAction()).fetchSemanticsNodes().isEmpty())
+        assertTrue(rule.onAllNodes(hasText("Couldn't reach Todoist. Check your connection and try again.")).fetchSemanticsNodes().isNotEmpty())
     }
 }
