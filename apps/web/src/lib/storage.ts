@@ -173,6 +173,8 @@ function putNamed(table: EnsydoDb['records'], rows: StoredRecord[]) {
 const MODIFY_PART = 100;
 /** Records per database read of `getManyInSteps` */
 const READ_STEP = 50;
+/** Sealed rows opened at once: a few hundred kB of text to parse */
+const OPEN_ROWS = 200;
 
 /**
  * Whether a row is still the one read before: sealed rows by their nonce (every write seals with
@@ -401,13 +403,33 @@ export class DexieStorage implements StorageAdapter {
   /** A stored record as the engine sees it; sealed ones opened (throws when they don't open). */
   private read({ c, k }: Sealer, row: StoredRecord): LocalRecord {
     if (!isSealedRow(row)) return withStart(unflagged(row));
-    const rec = withStart(c.openRecord(k, row));
+    return this.opened(row, c.openRecord(k, row));
+  }
+  private opened(row: SealedRow, content: LocalRecord): LocalRecord {
+    const rec = withStart(content);
     const { n, seq, rev, dirty, keyId, spaceId } = row;
     openedFrom.set(rec, { n, seq, rev, dirty, keyId, spaceId });
     return rec;
   }
+  /** `read` of many, opened OPEN_ROWS at once: each on its own takes 2.5 times as long. */
+  private readRows({ c, k }: Sealer, rows: StoredRecord[]): LocalRecord[] {
+    const out: LocalRecord[] = [];
+    for (let at = 0; at < rows.length; at += OPEN_ROWS) {
+      const some = rows.slice(at, at + OPEN_ROWS);
+      const sealed = some.filter((r) => isSealedRow(r));
+      const opened = sealed.length ? c.openRows(k, sealed) : [];
+      let next = 0;
+      for (const row of some)
+        out.push(
+          row === sealed[next]
+            ? this.opened(sealed[next]!, opened[next++]!)
+            : withStart(unflagged(row as PlainRecord)),
+        );
+    }
+    return out;
+  }
   private readAll(s: Sealer, rows: StoredRecord[]): LocalRecord[] {
-    return this.opening(() => rows.map((r) => this.read(s, r)));
+    return this.opening(() => this.readRows(s, rows));
   }
   /**
    * `readAll` in steps of READ_STEP, with `pause` between them once a slice took MODIFY_SLICE_MS:
@@ -435,13 +457,18 @@ export class DexieStorage implements StorageAdapter {
     rows: (StoredRecord | undefined)[],
     known?: (id: string) => LocalRecord | undefined,
   ): (LocalRecord | undefined)[] {
-    return this.opening(() =>
-      rows.map((r) => {
-        if (!r) return r;
-        const was = known?.(r.id);
-        return was && sameAs(was, r) ? was : this.read(s, r);
-      }),
-    );
+    return this.opening(() => {
+      const out = rows.map((r) => {
+        const was = r && known?.(r.id);
+        return was && sameAs(was, r) ? was : undefined;
+      });
+      const left = rows.flatMap((r, i) => (r && !out[i] ? [i] : []));
+      this.readRows(
+        s,
+        left.map((i) => rows[i]!),
+      ).forEach((r, at) => (out[left[at]!] = r));
+      return out;
+    });
   }
   /**
    * ms spent opening (decrypting) records in reads so far, for the "data read" span
@@ -573,24 +600,22 @@ export class DexieStorage implements StorageAdapter {
     return {
       add: (rows: StoredRecord[]) =>
         this.opening(() => {
-          for (const row of rows) {
-            if (isSealedRow(row)) {
-              if (row.c !== undefined && row.c < day) continue;
-              if (defer && row.l) {
-                if (row.pa !== undefined) comments.push(row);
-                continue;
-              }
-            }
-            const r = this.read(s, row);
-            if (!isCold(r, cutoff)) hot.push(r);
-          }
+          const open = rows.filter((row) => {
+            if (!isSealedRow(row)) return true;
+            if (row.c !== undefined && row.c < day) return false;
+            if (!defer || !row.l) return true;
+            if (row.pa !== undefined) comments.push(row);
+            return false;
+          });
+          for (const r of this.readRows(s, open)) if (!isCold(r, cutoff)) hot.push(r);
         }),
       done: () => {
         if (comments.length)
           this.opening(() => {
             const tags = new Set<string>();
             for (const r of hot) if (r.payload?.type === 'item') tags.add(s.c.parentTag(s.k, r.id));
-            for (const row of comments) if (tags.has(row.pa!)) hot.push(this.read(s, row));
+            const kept = comments.filter((row) => tags.has(row.pa!));
+            for (const r of this.readRows(s, kept)) hot.push(r);
           });
         return hot;
       },

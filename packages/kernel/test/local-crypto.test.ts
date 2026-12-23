@@ -60,6 +60,43 @@ describe('local records sealed at rest', () => {
     expect(c.openRecord(k, c.sealRecord(k, locked))).toEqual(locked);
   });
 
+  it('opens many at once as it opens each, in their order (zQK6zDIE)', async () => {
+    const c = await localCrypto();
+    const k = c.key(c.newKey());
+    const text = 'Käse \u{1F9C0} "quoted" \\ \u2028 line\nend';
+    const records = [
+      record({ pending: null }),
+      record({ id: 'pending' }),
+      record({
+        id: text,
+        spaceId: text,
+        keyId: text,
+        payload: item({ title: text }),
+        pending: null,
+      }),
+      record({ id: 'locked', payload: null, synced: null, pending: null, dirty: false, seq: 0 }),
+      record({
+        id: 'numbers',
+        payload: item({ order: 1.5e-9, big: 9007199254740991, neg: -0.1, none: null, list: [] }),
+        synced: null,
+        pending: null,
+      }),
+      record({ id: 'last' }),
+    ];
+    const rows = records.map((r) => c.sealRecord(k, r));
+    expect(c.openRows(k, rows)).toEqual(records);
+    // The content down to the order of its keys
+    const contents = (rs: LocalRecord[]) => JSON.stringify(rs.map((r) => [r.payload, r.synced]));
+    expect(contents(c.openRows(k, rows))).toBe(contents(rows.map((row) => c.openRecord(k, row))));
+    expect(c.openRows(k, [])).toEqual([]);
+    expect(() => c.openRows(k, [rows[0]!, { ...rows[1]!, id: 'moved' }])).toThrow(
+      LocalDecryptionError,
+    );
+    expect(() => c.openRows(k, [{ ...rows[0]!, n: new Uint8Array(3) }])).toThrow(
+      LocalDecryptionError,
+    );
+  });
+
   it('shows only IDs, sync columns, the completion day and a keyed parent hash', async () => {
     const c = await localCrypto();
     const k = c.key(c.newKey());
