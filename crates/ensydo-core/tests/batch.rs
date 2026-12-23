@@ -2440,6 +2440,11 @@ fn assign_sets_the_assignee_and_who_assigned_and_unassign_clears_it() {
 
 /// A Drop on list `l1`'s page, shown first.
 fn drop_in(w: &mut World, id: &str, part: &str, place: Place) -> Vec<SyncOp> {
+    drop_with(w, id, &[], part, place)
+}
+
+/// The same with others selected.
+fn drop_with(w: &mut World, id: &str, with: &[&str], part: &str, place: Place) -> Vec<SyncOp> {
     let key = ScreenKey::List {
         id: "l1".into(),
         look: ensydo_core::screens::list::ListLook::default(),
@@ -2452,6 +2457,7 @@ fn drop_in(w: &mut World, id: &str, part: &str, place: Place) -> Vec<SyncOp> {
         list_id: "l1".into(),
         part: part.into(),
         place,
+        with: with.iter().map(|t| (*t).to_owned()).collect(),
     })
 }
 
@@ -2474,6 +2480,7 @@ fn drop_sorted(w: &mut World, id: &str, sort: &str, place: Place) -> Vec<SyncOp>
         list_id: "l1".into(),
         part: "none".into(),
         place,
+        with: vec![],
     })
 }
 
@@ -3251,7 +3258,7 @@ fn drop_into_another_section_moves_it_there_with_its_subtasks() {
 
 // @feature:tasks.move
 #[test]
-fn drop_out_of_pinned_unpins_it_and_pinned_takes_no_drop() {
+fn drop_out_of_pinned_unpins_it_and_without_pinned_ones_there_is_no_pinned_to_drop_in() {
     let mut w = world(
         &[
             list("l1"),
@@ -3264,11 +3271,157 @@ fn drop_out_of_pinned_unpins_it_and_pinned_takes_no_drop() {
         ],
         &json!("unset"),
     );
-    assert!(wrote(&drop_in(&mut w, "a", "pinned", Place::Start)).is_empty());
     let notes = drop_in(&mut w, "p", "none", Place::Start);
     done_well(&notes);
     assert!(w.fields("p")["pinnedAt"].is_null());
     assert!(order_of(&w, "p").as_str() < "a0");
+    assert!(wrote(&drop_in(&mut w, "a", "pinned", Place::Start)).is_empty());
+}
+
+/// Three pinned tasks a second apart, `p`, `q` and `r`, a section and three tasks that aren't.
+fn with_pinned() -> World {
+    let at = |s: &str| json!({ "pinnedAt": format!("2026-12-01T00:00:{s}.000Z") });
+    world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            ordered("a", "a0", &json!({})),
+            ordered("b", "a1", &json!({ "section": "s1" })),
+            ordered("c", "a2", &json!({ "section": "s1" })),
+            ordered("a1", "a0", &json!({ "parent": "a" })),
+            ordered("p", "a3", &at("01")),
+            ordered("q", "a4", &at("02")),
+            ordered("r", "a5", &at("03")),
+        ],
+        &json!("unset"),
+    )
+}
+
+// The web's `#droppedPinned`: Pinned is in the order they were pinned.
+// @feature:tasks.pin
+#[test]
+fn drop_into_pinned_pins_it_between_its_neighbours() {
+    let mut w = with_pinned();
+    done_well(&drop_in(&mut w, "b", "pinned", Place::Before("q".into())));
+    assert_eq!(pinned_at(&w, "b"), json!("2026-12-01T00:00:01.500Z"));
+    // Its section stays: unpinned, it's back there.
+    assert_eq!(field(&w, "b", "section"), json!("s1"));
+    // Within it: first, a second before the one below; last, now.
+    done_well(&drop_in(&mut w, "r", "pinned", Place::Start));
+    assert_eq!(pinned_at(&w, "r"), json!("2026-12-01T00:00:00.000Z"));
+    done_well(&drop_in(&mut w, "p", "pinned", Place::End));
+    assert_eq!(pinned_at(&w, "p"), json!("2026-12-16T11:00:00.000Z"));
+    // Where it is already nothing changes.
+    assert!(wrote(&drop_in(&mut w, "p", "pinned", Place::End)).is_empty());
+    assert!(wrote(&drop_in(&mut w, "b", "pinned", Place::Before("q".into()))).is_empty());
+}
+
+// @feature:tasks.unnest
+#[test]
+fn drop_of_a_subtask_into_pinned_makes_it_a_task_pinned_there_with_undo() {
+    let mut w = with_pinned();
+    let notes = drop_in(&mut w, "a1", "pinned", Place::Before("r".into()));
+    let u = undoable(&notes);
+    assert!(matches!(u.toast, Toast::Unnested { count: 1, .. }));
+    assert_eq!(field(&w, "a1", "parent"), json!(null));
+    assert_eq!(pinned_at(&w, "a1"), json!("2026-12-01T00:00:02.500Z"));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "a1", "parent"), json!("a"));
+    assert_eq!(pinned_at(&w, "a1"), json!(null));
+}
+
+// The web's `#droppedMany` and `#droppedManyPinned`.
+// @feature:tasks.drag-reorder
+#[test]
+fn drop_of_several_selected_puts_them_there_in_the_order_they_had() {
+    let mut w = with_pinned();
+    // c dragged before a, with b and p selected: p was shown first (Pinned), then b.
+    done_well(&drop_with(
+        &mut w,
+        "c",
+        &["b", "p"],
+        "none",
+        Place::Before("a".into()),
+    ));
+    let orders = ["p", "b", "c", "a"].map(|t| order_of(&w, t));
+    assert!(orders.is_sorted(), "{orders:?}");
+    for t in ["p", "b", "c"] {
+        assert_eq!(field(&w, t, "section"), json!(null), "{t}");
+        assert_eq!(pinned_at(&w, t), json!(null), "{t}");
+    }
+    // Among themselves: after the last, the first two.
+    done_well(&drop_with(&mut w, "p", &["b"], "none", Place::End));
+    let orders = ["c", "a", "p", "b"].map(|t| order_of(&w, t));
+    assert!(orders.is_sorted(), "{orders:?}");
+    // Into Pinned, between q and r.
+    done_well(&drop_with(
+        &mut w,
+        "a",
+        &["c"],
+        "pinned",
+        Place::Before("r".into()),
+    ));
+    assert_eq!(pinned_at(&w, "c"), json!("2026-12-01T00:00:02.500Z"));
+    assert_eq!(pinned_at(&w, "a"), json!("2026-12-01T00:00:02.750Z"));
+    // A task that isn't selected goes alone.
+    done_well(&drop_in(&mut w, "b", "sec:s1", Place::Start));
+    assert_eq!(field(&w, "p", "section"), json!(null));
+}
+
+// The tasks without a section have no part on the page while there are none.
+// @feature:tasks.pin
+#[test]
+fn drop_of_the_last_pinned_task_goes_to_no_section() {
+    let mut w = world(
+        &[
+            list("l1"),
+            ordered(
+                "p",
+                "a1",
+                &json!({ "pinnedAt": "2026-12-01T00:00:00.000Z" }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    done_well(&drop_in(&mut w, "p", "none", Place::Start));
+    assert_eq!(pinned_at(&w, "p"), json!(null));
+}
+
+// `#withOthers`, `#droppedManyPinned`: a subtask shown apart goes alone, and not into Pinned along with others.
+// @feature:tasks.drag-reorder
+#[test]
+fn a_subtask_shown_apart_takes_no_others_along_nor_goes_along_into_pinned() {
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            ordered("a", "a0", &json!({})),
+            ordered("a1", "a1", &json!({ "parent": "a", "section": "s1" })),
+            ordered("x", "a2", &json!({})),
+            ordered(
+                "p",
+                "a3",
+                &json!({ "pinnedAt": "2026-12-01T00:00:00.000Z" }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    done_well(&drop_with(&mut w, "x", &["a1"], "pinned", Place::End));
+    assert_ne!(pinned_at(&w, "x"), json!(null));
+    assert_eq!(pinned_at(&w, "a1"), json!(null));
+    done_well(&drop_with(&mut w, "a1", &["a"], "none", Place::Start));
+    assert_eq!(field(&w, "a1", "section"), json!(null));
+    assert_eq!(order_of(&w, "a"), "a0");
+}
+
+#[test]
+fn a_drop_with_others_as_json() {
+    let e: BatchEvent = serde_json::from_value(json!({
+        "event": "drop", "now": NOON, "id": "a", "listId": "l1", "part": "pinned",
+        "place": { "before": "b" }, "with": ["c"],
+    }))
+    .unwrap();
+    assert!(matches!(e, BatchEvent::Drop { with, .. } if with == ["c"]));
 }
 
 // A board's column holds its pinned cards (a list's section doesn't: they're in Pinned), so a
@@ -3311,6 +3464,7 @@ fn drop_on_a_board_takes_its_place_among_the_columns_cards() {
         list_id: "l1".into(),
         part: "sec:s1".into(),
         place: Place::Before("p".into()),
+        with: vec![],
     });
     done_well(&notes);
     assert_eq!(w.fields("c")["section"], json!("s1"));
@@ -3331,12 +3485,13 @@ fn drop_without_its_list_shown_writes_nothing() {
         list_id: "l1".into(),
         part: "none".into(),
         place: Place::Start,
+        with: vec![],
     });
     assert!(wrote(&notes).is_empty());
 }
 
 #[test]
-fn drop_takes_no_subtask_into_another_part_nor_a_task_of_another_list() {
+fn drop_of_a_subtask_into_another_section_keeps_it_one_shown_there_with_undo() {
     let mut w = world(
         &[
             list("l1"),
@@ -3344,11 +3499,29 @@ fn drop_takes_no_subtask_into_another_part_nor_a_task_of_another_list() {
             section("s1", "l1"),
             ordered("a", "a0", &json!({})),
             ordered("a1", "a0", &json!({ "parent": "a" })),
+            ordered("a2", "a0", &json!({ "parent": "a1" })),
+            ordered("x", "a5", &json!({ "section": "s1" })),
             item("o", "l2", &json!({ "order": "a0" })),
         ],
         &json!("unset"),
     );
-    assert!(wrote(&drop_in(&mut w, "a1", "sec:s1", Place::Start)).is_empty());
+    let notes = drop_in(&mut w, "a1", "sec:s1", Place::End);
+    let u = undoable(&notes);
+    let Toast::Moved { task, within, .. } = &u.toast else {
+        panic!("{:?}", u.toast);
+    };
+    assert_eq!(task.as_deref(), Some("a1"));
+    assert!(within.as_ref().unwrap().apart);
+    assert_eq!(field(&w, "a1", "parent"), json!("a"));
+    assert_eq!(field(&w, "a1", "section"), json!("s1"));
+    assert!(order_of(&w, "a1").as_str() > "a5");
+    // Its own subtask goes along.
+    assert_eq!(field(&w, "a2", "section"), json!("s1"));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "a1", "section"), json!(null));
+    assert_eq!(field(&w, "a2", "section"), json!(null));
+    assert_eq!(order_of(&w, "a1"), "a0");
+    // A task of another list takes no drop here.
     assert!(wrote(&drop_in(&mut w, "o", "sec:s1", Place::Start)).is_empty());
 }
 
@@ -3389,8 +3562,7 @@ fn drop_of_a_subtask_among_the_tasks_of_its_part_makes_it_a_task_there_with_undo
     done_well(&undo(&mut w, &u));
     assert_eq!(field(&w, "a1", "parent"), json!("a"));
     assert_eq!(order_of(&w, "a1"), "a0");
-    // A grandchild comes out unpinned; into another part it stays a subtask.
-    assert!(wrote(&drop_in(&mut w, "a2", "sec:s1", Place::Start)).is_empty());
+    // A grandchild comes out unpinned.
     let notes = drop_in(&mut w, "a2", "none", Place::Start);
     undoable(&notes);
     assert_eq!(field(&w, "a2", "parent"), json!(null));
@@ -3401,7 +3573,7 @@ fn drop_of_a_subtask_among_the_tasks_of_its_part_makes_it_a_task_there_with_undo
 // Only out of an open task of this list (the web's `canDragOut`).
 // @feature:tasks.unnest
 #[test]
-fn drop_takes_no_subtask_out_of_a_completed_pinned_or_other_lists_task_nor_a_done_one() {
+fn drop_takes_no_subtask_out_of_a_completed_or_other_lists_task_nor_a_done_one() {
     let mut w = world(
         &[
             list("l1"),
@@ -3429,11 +3601,13 @@ fn drop_takes_no_subtask_out_of_a_completed_pinned_or_other_lists_task_nor_a_don
         ],
         &json!("unset"),
     );
-    // Nor one under a pinned task, which shows under Pinned.
-    for id in ["a1", "b1", "o1", "p1"] {
+    for id in ["a1", "b1", "o1"] {
         drop_in(&mut w, id, "none", Place::Start);
         assert_ne!(field(&w, id, "parent"), json!(null), "{id}");
     }
+    // One under a pinned task (which shows under Pinned) does come out, into that one's section.
+    undoable(&drop_in(&mut w, "p1", "none", Place::Start));
+    assert_eq!(field(&w, "p1", "parent"), json!(null));
 }
 
 #[test]
@@ -3715,15 +3889,19 @@ fn drop_on_an_areas_page_moves_its_own_tasks_alone() {
         list_id: "home".into(),
         part: "none".into(),
         place: Place::Before("a".into()),
+        // Selected with it, another list's task stays as it is.
+        with: vec!["o".into()],
     });
     done_well(&notes);
     assert!(order_of(&w, "b") < order_of(&w, "a"));
+    assert_eq!(order_of(&w, "o"), "a0");
     let notes = w.batch(BatchEvent::Drop {
         now: NOON,
         id: "o".into(),
         list_id: "home".into(),
         part: "list:l2".into(),
         place: Place::Start,
+        with: vec![],
     });
     assert!(wrote(&notes).is_empty());
 }

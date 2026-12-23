@@ -242,31 +242,78 @@ class ListDragComposeTest : NotesComposeTest() {
         assertTrue("nothing selected: $held", held.isEmpty())
     }
 
-    // @feature:tasks.move
-    @Test
-    fun aPinnedRowDoesNotLift() {
-        show()
-        rule.onNodeWithTag("task-p1").performTouchInput {
-            down(Offset(300f, 20f))
+    /** Held, moved down by [rows] rows' heights and let go. */
+    private fun drag(tag: String, rows: Float) {
+        rule.waitForIdle()
+        val h = with(rule.density) { rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.bottom - it.top }.toPx() }
+        rule.onNodeWithTag(tag).performTouchInput {
+            down(Offset(centerX, 20f))
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
-            moveBy(Offset(0f, 120f))
-            up()
+            repeat(6) { moveBy(Offset(0f, rows * h / 6)) }
         }
         rule.waitForIdle()
-        assertTrue(drops.isEmpty())
+        rule.onNodeWithTag(tag).performTouchInput { up() }
+        rule.waitForIdle()
+    }
+
+    // @feature:tasks.pin
+    @Test
+    fun aRowDraggedUpGoesIntoPinned() {
+        show()
+        drag("task-n1", -2.5f)
+        assertEquals(listOf("n1" to "pinned"), drops.map { it.first to it.second.part })
+    }
+
+    // @feature:tasks.pin
+    @Test
+    fun aPinnedRowDraggedDownGoesOutOfPinned() {
+        show()
+        drag("task-p1", 4f)
+        assertEquals("p1", drops.single().first)
+        assertTrue(drops.toString(), drops.single().second.part != "pinned")
+    }
+
+    // @feature:tasks.drag-reorder
+    @Test
+    fun oneOfTheSelectedDraggedTakesTheOthersAlong() {
+        show(selection = RowSelection(picked = setOf("a1", "n1", "a3")))
+        drag("task-n1", 2f)
+        assertEquals(listOf("a1", "a3"), drops.single().second.with)
+        // One that isn't selected goes alone.
+        drops.clear()
+        drag("task-p1", 4f)
+        assertEquals(emptyList<String>(), drops.single().second.with)
+    }
+
+    /** Into another section it's still a subtask there: the page takes the drop, the core says so. */
+    // @feature:tasks.unnest
+    @Test
+    fun aSubtaskDraggedIntoAnotherSectionDropsThere() {
+        // (Without the parts above, so the finger stays off the edge that scrolls the list.)
+        shown = sampleList.copy(parts = sampleList.parts.filter { it.key.startsWith("sec:") })
+        show()
+        drag("task-a2", 3f)
+        assertEquals(listOf("a2" to "sec:s2"), drops.map { it.first to it.second.part })
     }
 
     // @feature:tasks.move
     @Test
-    fun aRowHeldOnBrowseMovesOntoTheListLitThere() {
+    fun aRowHeldOnBrowseMovesOntoTheListLitThere() = ontoBrowse("n1")
+
+    /** Into another list a subtask is a task of its own (the web's drop on a sidebar list). */
+    // @feature:tasks.move
+    @Test
+    fun aSubtaskHeldOnBrowseMovesOntoTheListLitThere() = ontoBrowse("a2")
+
+    private fun ontoBrowse(id: String) {
         val moves = mutableListOf<Pair<String, String>>()
         val ui = Chrome()
         ui.listDrop.onMove = { task, list -> moves += task to list }
         // Browse's button and, once Browse is open, another list's row: everywhere, for the test.
         ui.listDrop.browseSlot = Rect(0f, 0f, 1e5f, 1e5f)
         show(ui)
-        rule.onNodeWithTag("task-n1").performTouchInput {
-            down(Offset(300f, 20f))
+        rule.onNodeWithTag("task-$id").performTouchInput {
+            down(Offset(centerX, 20f))
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
             moveBy(Offset(0f, 60f))
         }
@@ -279,12 +326,12 @@ class ListDragComposeTest : NotesComposeTest() {
             ui.listDrop.open()
             ui.picks.rects["list:other"] = Rect(0f, 0f, 1e5f, 1e5f)
         }
-        rule.onNodeWithTag("task-n1").performTouchInput { moveBy(Offset(0f, 20f)) }
+        rule.onNodeWithTag("task-$id").performTouchInput { moveBy(Offset(0f, 20f)) }
         rule.waitForIdle()
         assertEquals("list:other", ui.picks.lit)
-        rule.onNodeWithTag("task-n1").performTouchInput { up() }
+        rule.onNodeWithTag("task-$id").performTouchInput { up() }
         rule.waitForIdle()
-        assertEquals(listOf("n1" to "other"), moves)
+        assertEquals(listOf(id to "other"), moves)
         assertTrue(drops.isEmpty())
         assertEquals(null, ui.picks.lit)
     }

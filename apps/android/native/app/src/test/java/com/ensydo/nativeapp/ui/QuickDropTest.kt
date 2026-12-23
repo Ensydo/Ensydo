@@ -78,16 +78,6 @@ class QuickDropTest {
         assertTrue(quicks.isEmpty())
     }
 
-    /** A subtask dragged out of its parent: Quick edit, but not Browse's lists. */
-    // @feature:tasks.quick-edit
-    @Test
-    fun aSubtaskDraggedOutHasQuickEditButNotBrowse() {
-        drop.start("sub", browse = false)
-        assertFalse(drop.move(Offset(150f, 930f)))
-        assertFalse(drop.onSlot)
-        assertTrue(drop.move(Offset(200f, 800f)))
-    }
-
     /** The open card's slack stops at Browse's button, which stays a target of its own. */
     // @feature:tasks.quick-edit
     @Test

@@ -39,6 +39,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.ensydo.nativeapp.ui.LocalListDrop
+import com.ensydo.nativeapp.ui.LocalRowSelection
 import com.ensydo.nativeapp.ui.LocalRowDrag
 import com.ensydo.nativeapp.ui.RowDrag
 import com.ensydo.nativeapp.ui.rememberHaptics
@@ -376,6 +377,7 @@ fun ListContent(
     var dragging by remember { mutableStateOf<Pair<String, String>?>(null) }
     // The dragged row is a subtask going out of its parent (tasks.unnest), read when it lifts.
     var draggingOut by remember { mutableStateOf(false) }
+    var draggingDone by remember { mutableStateOf(false) }
     var slot by remember { mutableStateOf<DropSlot?>(null) }
     // The lifted row's item (its key and height): the rows make room where it would drop. Its index
     // and top are read from the layout each time (rows load or sync in during a drag), the last
@@ -451,11 +453,14 @@ fun ListContent(
         val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
         val y = (finger - listTop).toInt() + info.viewportStartOffset
         val h = lifted?.second ?: 0
-        val next = nearestGap(dropSlots(m, shownFolded, from, items, id.takeIf { draggingOut }), y, liftedPlace()[1], h)
+        val next = nearestGap(dropSlots(m, shownFolded, from, items, id.takeIf { draggingOut }, draggingDone), y, liftedPlace()[1], h)
         if (next != null && next.copy(y = 0) != slot?.copy(y = 0)) haptics.tick()
         slot = next
     }
     val drop by rememberUpdatedState(onDrop)
+    // One of the selected tasks dragged takes the others along.
+    val picked by rememberUpdatedState(LocalRowSelection.current.picked)
+    fun along(id: String) = if (id in picked) (picked - id).toList() else emptyList()
     // Let go, the row glides from the finger into the gap (on the page: the new order may make it another item).
     val glide = rememberRowGlide()
     val rowDrag = remember(onDrop != null) {
@@ -470,14 +475,14 @@ fun ListContent(
                     if (part != null) {
                         dragging = id to part
                         draggingOut = draggedOut(m, part, id)
+                        draggingDone = m.parts.first { it.key == part }.rows.let { it[it.indexOfTask(id)].task.done }
                         landing = null
                         lifted = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "$part/$id" }?.let {
                             liftedAt[0] = it.index
                             liftedAt[1] = it.offset
                             it.key to it.size
                         }
-                        // A subtask goes out of its parent on this list only, not onto Browse's lists.
-                        listDrop?.start(id, browse = !draggingOut)
+                        listDrop?.start(id, alone = draggingOut)
                     }
                 },
                 move = { p ->
@@ -506,8 +511,10 @@ fun ListContent(
                     // Let go where a subtask started, it stays one (the web's `staysNested`).
                     if (!moved && dropped && d != null && s != null && !s.stays) {
                         // Back at its own place nothing moves and no new order comes: nothing to wait for.
-                        if (shownModel?.let { keepsPlace(it, d.first, s) } == true) clearLift() else landing = shownModel
-                        drop?.invoke(d.first, s)
+                        val with = if (draggingOut) emptyList() else along(d.first)
+                        val stays = shownModel?.let { m -> if (with.isEmpty()) keepsPlace(m, d.first, s) else sortedInPlace(m, d.second, s) } == true
+                        if (stays) clearLift() else landing = shownModel
+                        drop?.invoke(d.first, s.copy(with = with))
                     } else {
                         clearLift()
                     }
@@ -597,7 +604,7 @@ fun ListContent(
                                 onOpenTask = onOpenTask,
                                 onCheck = onCheck,
                                 // @feature:board.cards
-                                onDrop = onDrop,
+                                onDrop = onDrop?.let { d -> { id, s -> d(id, s.copy(with = along(id))) } },
                                 menus = menus,
                                 onAddSection = menus?.takeIf { model.canAddSection }?.let { m -> m::addAtEnd },
                                 columnWidth = width,
