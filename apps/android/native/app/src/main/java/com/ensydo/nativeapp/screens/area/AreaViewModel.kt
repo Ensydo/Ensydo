@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.tickAtDayEnd
 import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.list.DoneMode
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONException
@@ -60,6 +62,9 @@ class AreaViewModel(private val screens: ScreenSource, private val id: String, p
     private val asked = AtomicReference<Asked?>(null)
 
     init {
+        // @feature:areas.board
+        // The board's routines check in on its day: the core is ticked when it ends.
+        viewModelScope.tickAtDayEnd(screens, _board.map { (it as? ScreenState.Ready)?.model?.nextDayAt })
         if (store != null) {
             viewModelScope.launch(Dispatchers.IO) {
                 look.value = store.look(id).copy(defaultView = store.defaultView(), defaultColumnWidth = store.defaultColumnWidth())

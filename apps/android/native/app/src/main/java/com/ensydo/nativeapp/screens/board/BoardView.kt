@@ -64,6 +64,7 @@ import com.ensydo.nativeapp.screens.list.SectionMenuButton
 import com.ensydo.nativeapp.screens.list.SectionMenus
 import com.ensydo.nativeapp.screens.list.SectionNameField
 import com.ensydo.nativeapp.screens.list.ViewConfig
+import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.routines.ListRoutineRow
 import com.ensydo.nativeapp.screens.routines.RoutineFaces
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
@@ -222,7 +223,7 @@ fun BoardColumns(
         ) {
             items(shown, key = { it.key }, contentType = { if (it is Shown.Tasks) "column" else it.key }) { col ->
                 when (col) {
-                    Shown.Routines -> RoutinesColumn(board, routineTaps, faces, Modifier.width(width))
+                    Shown.Routines -> RoutinesColumn(board.routines, routineAddLabel(board.id, board.name), routineTaps, faces, Modifier.width(width))
                     is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone)
                     is Shown.End -> Column(Modifier.width(width).fillMaxHeight().testTag("board-end")) {
                         if (col.add && onAddSection != null) AddSection(onAddSection)
@@ -346,15 +347,21 @@ private fun TasksColumn(
     }
 }
 
-/**
- * The list's routines as the board's first column (`ListHabits.svelte` `column`): its heading a
- * section's (a board's columns don't fold) with the + that makes one in this list, and the list
- * page's routine rows. With cards on, it stays rows on the page, no grey and no cards (the web's
- * `[data-board-column]:not([data-testid$='-habits'])`). Cards aren't dropped here.
- */
-// @feature:board.habits-column
+/** The + of list [id]'s routines column, named [name]: (a smart view's board, Today's, has no list: one of the user's own.) */
 @Composable
-private fun RoutinesColumn(board: BoardModel, taps: RoutineTaps, faces: RoutineFaces, modifier: Modifier) {
+internal fun routineAddLabel(id: String, name: String): String =
+    if (id.isEmpty()) stringResource(R.string.habit_new) else stringResource(R.string.habit_add_to_list, name)
+
+/**
+ * A list's (or an area's) [routines] as the board's first column (`ListHabits.svelte` `column`):
+ * its heading a section's (a board's columns don't fold) with the + ([addLabel]) that makes one
+ * in this list, and the list page's routine rows. With cards on, it stays rows on the page, no
+ * grey and no cards (the web's `[data-board-column]:not([data-testid$='-habits'])`). Cards
+ * aren't dropped here.
+ */
+// @feature:board.habits-column @feature:areas.board
+@Composable
+internal fun RoutinesColumn(routines: List<ListRoutine>, addLabel: String, taps: RoutineTaps, faces: RoutineFaces, modifier: Modifier) {
     val c = LocalColors.current
     Column(modifier.fillMaxHeight().padding(bottom = bottomRoom()).testTag("habits-column")) {
         Column {
@@ -366,16 +373,10 @@ private fun RoutinesColumn(board: BoardModel, taps: RoutineTaps, faces: RoutineF
                 modifier = Modifier.testTag("habits-heading"),
                 icon = LucidePaths.Repeat,
                 iconColor = c.mutedForeground,
-                end = add?.let { a ->
-                    {
-                        // (A smart view's board, Today's, has no list: one of the user's own.)
-                        val label = if (board.id.isEmpty()) stringResource(R.string.habit_new) else stringResource(R.string.habit_add_to_list, board.name)
-                        HeadingIconButton(LucidePaths.Plus, label, "list-habits-add", c.mutedForeground, a)
-                    }
-                },
+                end = add?.let { a -> { HeadingIconButton(LucidePaths.Plus, addLabel, "list-habits-add", c.mutedForeground, a) } },
             )
             LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                items(board.routines, key = { it.id }, contentType = { "routine" }) { r ->
+                items(routines, key = { it.id }, contentType = { "routine" }) { r ->
                     ListRoutineRow(r, taps, faces[r.listId].orEmpty())
                 }
             }

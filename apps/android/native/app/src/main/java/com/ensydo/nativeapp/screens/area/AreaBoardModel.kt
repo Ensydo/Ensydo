@@ -6,6 +6,7 @@ import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.screens.linkedTasks
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
+import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONObject
@@ -13,7 +14,8 @@ import org.json.JSONObject
 /**
  * An area as a board as the core publishes it (crates/ensydo-core/src/screens/area.rs
  * `AreaBoardScreen`, the web's `AreaBoardView.svelte`): a column per list, in the sidebar's
- * order, each with that list's sections inside as its own board's columns. Nothing is cut,
+ * order, each with that list's sections inside as its own board's columns, after the area's own
+ * [routines] (the web's `ListHabits` with the area, its first column). Nothing is cut,
  * sorted or grouped here: the core cuts a column at its first `COLUMN_CARDS` cards and counts
  * the rest ([AreaColumn.more]).
  */
@@ -23,6 +25,12 @@ data class AreaBoardModel(
     val name: String,
     val options: ListOptions,
     val columns: List<AreaColumn>,
+    /** The area's own routines (the core's `routines`): none while the filter's Types hides them. */
+    val routines: List<ListRoutine> = emptyList(),
+    /** The day it was built for: the day its routines' checks check in. */
+    val today: String = "",
+    /** When that day ends (ms): the core is ticked then, so its routines move on to the next day. */
+    val nextDayAt: Long? = null,
 ) {
     companion object {
         fun parse(json: JSONObject): AreaBoardModel {
@@ -46,6 +54,9 @@ data class AreaBoardModel(
                         c.optInt("more"),
                     )
                 },
+                routines = ListRoutine.parseAll(json.optJSONArray("routines")),
+                today = json.optString("today"),
+                nextDayAt = if (json.isNull("nextDayAt")) null else json.optLong("nextDayAt"),
             )
         }
     }
