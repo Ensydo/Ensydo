@@ -2714,6 +2714,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         override fun onSharing(done: String) = screens.checkin(done)
         override fun onAccess(done: String) = screens.access(done)
         override fun onGroups(done: String) = screens.groups(done)
+        override fun onViewLinks(done: String) = screens.viewLinks(done)
 
         override fun onCalendarWake(at: Long?) {
             viewModelScope.launch { calendarWake.wakeAt(at) }
@@ -4422,6 +4423,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 // The region's; the settings' weekStart, when set, goes first in the core.
                 .put("weekStartsOn", regionWeekStart(locale))
                 .put("email", session.email)
+                // For view-only links' addresses and title chips; none in a local profile.
+                .put("server", session.server.ifEmpty { null })
         }
 
         /** "10/12" is 10 December: in every language but English, and in English where the region says so (the web's `reading`). */
