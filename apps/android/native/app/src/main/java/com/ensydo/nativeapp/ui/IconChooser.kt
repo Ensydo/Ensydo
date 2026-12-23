@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +19,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.IconButton
@@ -297,7 +297,7 @@ private fun SkinTone(tone: Int, onPick: (Int) -> Unit) {
 /** 👋 in each skin tone (none, then the five). */
 private val WAVE = listOf("👋", "👋🏻", "👋🏼", "👋🏽", "👋🏾", "👋🏿")
 
-/** A row of chips ([ChoiceChip]), [on] the one picked. */
+/** A row of connected buttons that scrolls, [on] the one picked. */
 @Composable
 private fun Chips(ids: List<String>, on: String?, tag: String, label: @Composable (String) -> String, onPick: (String) -> Unit) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -308,12 +308,11 @@ private fun Chips(ids: List<String>, on: String?, tag: String, label: @Composabl
     }
     LazyRow(
         state = listState,
-        modifier = Modifier.fillMaxWidth().testTag(tag),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        contentPadding = PaddingValues(horizontal = 1.dp),
+        modifier = Modifier.fillMaxWidth().selectableGroup().testTag(tag),
+        horizontalArrangement = Arrangement.spacedBy(CONNECTED_GAP),
     ) {
         items(ids, key = { it }) { id ->
-            ChoiceChip(label(id), id == on, "$tag-$id") { onPick(id) }
+            ConnectedButton(Connected(label(id), id == on, "$tag-$id"), id == ids.first(), id == ids.last()) { onPick(id) }
         }
     }
 }

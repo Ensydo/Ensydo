@@ -181,23 +181,29 @@ internal fun filterChipColors(): SelectableChipColors {
 }
 
 /**
- * A chip that's one of a few to pick (stock M3 `FilterChip`): a unit, a weekday, a category.
- * Outlined until chosen, then filled with the state ink; [quiet]: with the grey of a chosen row,
- * as the routine editor has it until the look of chips is picked (gu2BJ9B8).
+ * A chip to pick (stock M3 `FilterChip`), where the choices take more than one line; on one line
+ * they're a [ConnectedRow] (4dqBWOL5). Grey without an outline until chosen, then filled with the
+ * state ink, or the destructive one with [red] (a deadline's).
  */
 @Composable
-internal fun ChoiceChip(label: String, on: Boolean, tag: String, modifier: Modifier = Modifier, quiet: Boolean = false, onClick: () -> Unit) {
+internal fun ChoiceChip(label: String, on: Boolean, tag: String, red: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val c = LocalColors.current
     FilterChip(
         selected = on,
+        enabled = enabled,
         onClick = onClick,
         label = {
-            val ink = if (quiet) (if (on) c.foreground else c.mutedForeground) else if (on) c.stateForeground else c.foreground
-            Txt(label, Type.row, ink)
+            val ink = if (on) (if (red) c.onDestructive else c.stateForeground) else c.foreground
+            Txt(label, Type.row, if (enabled) ink else ink.copy(alpha = 0.4f))
         },
-        modifier = modifier.testTag(tag),
+        modifier = Modifier.testTag(tag),
         shape = RoundedCornerShape(Radii.radiusControl),
-        colors = if (quiet) FilterChipDefaults.filterChipColors() else FilterChipDefaults.filterChipColors(selectedContainerColor = c.state),
+        border = null,
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = c.fillQuiet,
+            disabledContainerColor = c.fillQuiet,
+            selectedContainerColor = if (red) c.destructive else c.state,
+        ),
     )
 }
 

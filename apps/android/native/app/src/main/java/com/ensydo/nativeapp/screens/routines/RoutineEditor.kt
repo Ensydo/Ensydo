@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import com.ensydo.nativeapp.ui.ChoiceChip
+import com.ensydo.nativeapp.ui.Connected
+import com.ensydo.nativeapp.ui.ConnectedRow
 import com.ensydo.nativeapp.ui.PickedCheck
 import com.ensydo.nativeapp.ui.Switch
 import com.ensydo.nativeapp.ui.lucide.List
@@ -53,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -597,9 +598,9 @@ private fun Amount(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
     Field(stringResource(R.string.amount_target), d.target, 1, model.maxTarget, "routine-editor-target") { change(EditorChanges.target(it)) }
     Txt(stringResource(R.string.amount_unit), Type.label, c.mutedForeground, LABEL)
     // (No gap between the rows: a chip's touch target already leaves 12 dp.)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         model.units.forEach { u ->
-            ChoiceChip(unitWord(u, d.target.toDouble()), u == d.amountUnit, "routine-editor-unit-$u", quiet = true) { change(EditorChanges.amountUnit(u)) }
+            ChoiceChip(unitWord(u, d.target.toDouble()), u == d.amountUnit, "routine-editor-unit-$u") { change(EditorChanges.amountUnit(u)) }
         }
     }
     // An own word (empty while a unit above is picked): what's typed goes to the core when it's done or left.
@@ -618,13 +619,13 @@ private fun Amount(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
 @Composable
 private fun Days(days: List<DayPick>, onDay: (Int) -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        days.forEach { p ->
-            // (0 = Sunday; java.time counts Monday 1 … Sunday 7.)
-            val name = DayOfWeek.of(if (p.day == 0) 7 else p.day).getDisplayName(JTextStyle.NARROW_STANDALONE, locale)
-            ChoiceChip(name, p.on, "routine-editor-day-${p.day}", Modifier.weight(1f), quiet = true) { onDay(p.day) }
-        }
+    val label = stringResource(R.string.repeat_on_these_days)
+    val parts = days.map { p ->
+        // (0 = Sunday; java.time counts Monday 1 … Sunday 7.)
+        val day = DayOfWeek.of(if (p.day == 0) 7 else p.day)
+        Connected(day.getDisplayName(JTextStyle.NARROW_STANDALONE, locale), p.on, "routine-editor-day-${p.day}", day.getDisplayName(JTextStyle.FULL_STANDALONE, locale))
     }
+    ConnectedRow(parts, "routine-editor-days", Modifier.semantics { contentDescription = label }, many = true) { onDay(days[it].day) }
 }
 
 /**
