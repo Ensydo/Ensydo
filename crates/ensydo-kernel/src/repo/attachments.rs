@@ -93,6 +93,25 @@ pub(crate) fn slice_u16(s: &str, n: usize) -> &str {
     s
 }
 
+/// A new attachment entry's values (`addAttachment`'s and `createComment`'s): the name and the
+/// MIME type cut to 255 UTF-16 units, the type by the name's ending when `kind` is empty.
+#[must_use]
+pub fn file_entry(name: &str, kind: &str, size: u64, key: &str, added_at: &str) -> Obj {
+    let kind = if kind.is_empty() {
+        type_by_name(name)
+    } else {
+        kind
+    };
+    let mut entry = Obj::new();
+    entry.insert("name".into(), json!(slice_u16(name, 255)));
+    entry.insert("type".into(), json!(slice_u16(kind, 255)));
+    entry.insert("size".into(), json!(size));
+    entry.insert("key".into(), json!(key));
+    entry.insert("addedAt".into(), json!(added_at));
+    entry.insert("deletedAt".into(), Value::Null);
+    entry
+}
+
 /// `addAttachment`: attaches a file to an item or a comment (`item_id`: either). Encrypts,
 /// uploads (needs a connection), then records it. Returns its ID.
 ///
@@ -164,26 +183,11 @@ pub async fn record_attachment<St: StorageAdapter, T: Transport, Sh: Shell>(
     {
         return Err(fail(format!("No item {item_id}")));
     }
-    let kind = if kind.is_empty() {
-        type_by_name(name)
-    } else {
-        kind
-    };
     let added_at = match added_at {
         Some(at) => at,
         None => iso_string(now)?,
     };
-    let entry = json!({
-        "name": slice_u16(name, 255),
-        "type": slice_u16(kind, 255),
-        "size": size,
-        "key": key,
-        "addedAt": added_at,
-        "deletedAt": null,
-    });
-    let Value::Object(entry) = entry else {
-        return Err(fail("not an object"));
-    };
+    let entry = file_entry(name, kind, size, key, &added_at);
     let changes = IndexMap::from([(id.to_owned(), entry.clone())]);
     update_entries(
         engine,

@@ -269,7 +269,47 @@ pub enum Event {
         /// This round's name, as for [`Event::Attach`] (it holds no temporaries).
         transfer: String,
     },
+    /// Sends a comment by the user on task `task_id` with files (`createComment` with
+    /// `values.files`, `TaskComments.svelte` `send`): uploads each picked file under the new
+    /// comment's id, streamed as [`Event::Attach`] does, then writes the comment with their
+    /// entries, so nobody sees it without them. One `transfer` for them all, its
+    /// [`FilesOp::Progress`] over their declared sizes together. A failure or a cancel takes back
+    /// what was uploaded (as far as that works) and writes nothing: the shell keeps the text and
+    /// the files. A comment without files is [`crate::features::comments`]' `Add`.
+    #[cfg(feature = "screens")]
+    Comment {
+        /// The time: its `createdAt`, and the files' `addedAt` (one ms apart, in order).
+        now: i64,
+        /// The task.
+        task_id: String,
+        /// The transfer's name, as for [`Event::Attach`].
+        transfer: String,
+        /// What it says (Markdown; trimmed, may be empty).
+        #[serde(default)]
+        body: String,
+        /// The picked files, in order.
+        files: Vec<Picked>,
+    },
 }
+
+/// A file picked for [`Event::Comment`].
+#[cfg(feature = "screens")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Picked {
+    /// The picked file, as the shell names it in [`TransferOp::Read`].
+    pub source: FileSource,
+    /// Its size as the shell knows it.
+    pub size: u64,
+    /// Its name.
+    pub name: FileName,
+    /// Its MIME type; empty: by the name's ending.
+    #[serde(default)]
+    pub kind: String,
+}
+
+#[cfg(feature = "screens")]
+mod comment;
 
 impl Event {
     fn now(&self) -> i64 {
@@ -283,6 +323,8 @@ impl Event {
             | Self::MoveItem { now, .. }
             | Self::Tidy { now }
             | Self::RestoreFiles { now, .. } => *now,
+            #[cfg(feature = "screens")]
+            Self::Comment { now, .. } => *now,
         }
     }
 
@@ -317,6 +359,13 @@ impl Event {
             Self::MoveItem { item, .. } => Call::MoveItem { item: item.clone() },
             Self::Tidy { .. } => Call::Tidy,
             Self::RestoreFiles { transfer, .. } => Call::RestoreFiles {
+                transfer: transfer.clone(),
+            },
+            #[cfg(feature = "screens")]
+            Self::Comment {
+                task_id, transfer, ..
+            } => Call::Comment {
+                task_id: task_id.clone(),
                 transfer: transfer.clone(),
             },
         }
@@ -385,6 +434,14 @@ pub enum Call {
         /// The round's transfer name.
         transfer: String,
     },
+    /// [`Event::Comment`]
+    #[cfg(feature = "screens")]
+    Comment {
+        /// The task.
+        task_id: String,
+        /// The transfer.
+        transfer: String,
+    },
 }
 
 /// How a files flow ended.
@@ -447,6 +504,12 @@ pub enum Outcome {
         /// Refused (no longer allowed, over the quota) or failed.
         failed: u32,
     },
+    /// [`Event::Comment`]: the comment is written, with its files.
+    #[cfg(feature = "screens")]
+    Commented {
+        /// The comment's id.
+        id: String,
+    },
     /// It failed; nothing of it stayed, unless the code says so (an upload that stored its file
     /// and then failed to record it leaves the file, which the server's sweep or the user's
     /// quota meets later).
@@ -490,6 +553,8 @@ impl FilesOp {
             | (Call::Remove { item, .. }, Outcome::Removed)
             | (Call::Restore { item, .. }, Outcome::Restored)
             | (Call::SetText { item, .. }, Outcome::TextSet { .. }) => vec![item.clone()],
+            #[cfg(feature = "screens")]
+            (Call::Comment { .. }, Outcome::Commented { id }) => vec![id.clone()],
             // Each task is gone under its old id and there under its new one.
             (Call::MoveItem { .. }, Outcome::Moved { moved, .. }) => moved
                 .iter()
@@ -709,6 +774,16 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
         Event::RestoreFiles { transfer, .. } => {
             spawn_transfer(host, state, &transfer, call, fx, restore_files_kept);
         }
+        #[cfg(feature = "screens")]
+        Event::Comment {
+            now,
+            task_id,
+            transfer,
+            body,
+            files,
+        } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
+            comment::send(engine, io, task_id, body, files, now)
+        }),
         event => {
             let bridge = host.bridge();
             let (gate, slot) = host.engine_handle();
@@ -811,6 +886,8 @@ async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
             // Their own flows ([`spawn_transfer`]).
             Err(Failure::code("failed"))
         }
+        #[cfg(feature = "screens")]
+        Event::Comment { .. } => Err(Failure::code("failed")),
         Event::Remove { now, item, id } => {
             attachment_entry(engine, &item, &id).await?;
             let at = iso_string(millis(now)).map_err(shown)?;
@@ -991,7 +1068,11 @@ struct Upload {
 /// when this ends.
 async fn attach(engine: Rc<Engine>, io: Io, file: Upload, now: i64) -> Result<Outcome, Failure> {
     let sealed = format!("{}.sealed", io.live.transfer);
-    let stored = seal_and_upload(&engine, &io, &file, &sealed).await;
+    let mut pace = Pace::new(file.size);
+    let stored = match owner_space(&engine, &file.item).await {
+        Ok(space) => seal_and_upload(&engine, &io, &file, &space, &sealed, &mut pace, 0).await,
+        Err(failure) => Err(failure),
+    };
     let (id, space, key, counted) = match stored {
         Ok(stored) => stored,
         Err(failure) => {
@@ -1032,18 +1113,11 @@ async fn attach(engine: Rc<Engine>, io: Io, file: Upload, now: i64) -> Result<Ou
 /// The new file's id, its space, its key and the plaintext bytes counted.
 type Stored = (String, String, zeroize::Zeroizing<String>, u64);
 
-/// Reads `file.source` in pieces of [`READ`], seals them (the last chunk held back until the
-/// source has ended, so that it carries the final tag) into `sealed`, and uploads it.
-async fn seal_and_upload(
-    engine: &Engine,
-    io: &Io,
-    file: &Upload,
-    sealed: &str,
-) -> Result<Stored, Failure> {
-    let shown = |e: EngineError| failure_of(&e);
+/// The space of task or comment `item`, which its files go to.
+async fn owner_space(engine: &Engine, item: &str) -> Result<String, Failure> {
     let record = engine
         .storage
-        .get(&file.item)
+        .get(item)
         .await
         .map_err(|e| failure_of(&e.into()))?;
     let is_item = record
@@ -1052,9 +1126,25 @@ async fn seal_and_upload(
         .and_then(|p| p.get("type"))
         .and_then(Value::as_str)
         .is_some_and(|t| t == "item" || t == "comment");
-    let Some(record) = record.filter(|_| is_item) else {
-        return Err(shown(EngineError::Other(format!("No item {}", file.item))));
-    };
+    match record.filter(|_| is_item) {
+        Some(record) => Ok(record.space_id),
+        None => Err(failure_of(&EngineError::Other(format!("No item {item}")))),
+    }
+}
+
+/// Reads `file.source` in pieces of [`READ`], seals them (the last chunk held back until the
+/// source has ended, so that it carries the final tag) into `sealed`, and uploads it to `space`
+/// under `file.item`. `pace` measures from `before` (the bytes of earlier files of one transfer).
+async fn seal_and_upload(
+    engine: &Engine,
+    io: &Io,
+    file: &Upload,
+    space: &str,
+    sealed: &str,
+    pace: &mut Pace,
+    before: u64,
+) -> Result<Stored, Failure> {
+    let shown = |e: EngineError| failure_of(&e);
     let id = new_id(&mut ShellRandom(&engine.shell));
     let (mut sealer, key, header) = FileSealer::new(&mut ShellRandom(&engine.shell))
         .map_err(|e| shown(EngineError::Other(e.to_string())))?;
@@ -1066,7 +1156,6 @@ async fn seal_and_upload(
     // mid-transfer) must not end up in front of this one.
     io.discard(sealed).await;
     io.append(sealed, header).await?;
-    let mut pace = Pace::new(file.size);
     let (mut offset, mut held): (u64, Vec<u8>) = (0, Vec::new());
     loop {
         let piece = io.read(&file.source.0, offset, READ).await?;
@@ -1093,14 +1182,14 @@ async fn seal_and_upload(
                 .await?;
             held.clear();
         }
-        if pace.crossed(offset) {
-            io.progress(offset, file.size);
+        if pace.crossed(before + offset) {
+            io.progress(before + offset, pace.total);
         }
         if ended {
             break;
         }
     }
-    let request = put_request(&record.space_id, &id, &file.item, Vec::new());
+    let request = put_request(space, &id, &file.item, Vec::new());
     let files = engine.files().map_err(shown)?;
     let went_out = Cell::new(false);
     let file_failed = RefCell::new(None);
@@ -1108,19 +1197,19 @@ async fn seal_and_upload(
         .tries(|| io.upload_try(sealed, &request, &went_out, &file_failed))
         .await;
     match sent_up {
-        Ok(()) => Ok((id, record.space_id, key, offset)),
+        Ok(()) => Ok((id, space.to_owned(), key, offset)),
         Err(_) if io.live().is_err() => {
             // Cancelled after a try went out: the server may hold the file (an answer lost, or
             // refused only because of the cancel), so take it back off as far as that works.
             if went_out.get() {
-                let _ = files.delete(&record.space_id, &id).await;
+                let _ = files.delete(space, &id).await;
             }
             Err(cancelled())
         }
         Err(_) if file_failed.borrow().is_some() => {
             // An earlier try may have stored the file before its answer was lost.
             if went_out.get() {
-                let _ = files.delete(&record.space_id, &id).await;
+                let _ = files.delete(space, &id).await;
             }
             Err(Failure {
                 message: file_failed.take(),

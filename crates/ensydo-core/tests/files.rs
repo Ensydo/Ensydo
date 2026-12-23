@@ -78,6 +78,8 @@ struct World {
     /// How many times a push was asked for.
     pushes: usize,
     now: i64,
+    /// The store fails writing this meta key (a write that fails after its records are in).
+    failing_meta: Option<&'static str>,
 }
 
 impl World {
@@ -102,6 +104,7 @@ impl World {
             sync_done: Vec::new(),
             pushes: 0,
             now: T0,
+            failing_meta: None,
         }
     }
 
@@ -426,6 +429,11 @@ impl World {
             StorageOp::GetMeta { key } => Answer::Meta {
                 value: self.meta.get(key).cloned(),
             },
+            StorageOp::SetMeta { key, .. } if self.failing_meta == Some(key.as_str()) => {
+                Answer::Failed {
+                    message: "disk full".into(),
+                }
+            }
             StorageOp::SetMeta { key, value } => {
                 self.meta.insert(key.clone(), value.clone());
                 Answer::Done
@@ -2190,4 +2198,336 @@ fn search_finds_a_word_of_the_text_afterwards() {
         "{context:?}"
     );
     assert!(context.text.contains("Quittung"), "{context:?}");
+}
+
+#[cfg(feature = "screens")]
+mod comment_files {
+    use super::*;
+    use ensydo_core::features::files::Picked;
+
+    use ensydo_kernel::encoding::to_base64;
+    use ensydo_kernel::keys::{derive_id_key, record_ids};
+
+    const A: &str = "src-a";
+
+    /// [`World::with_task`] with the space's key, as a list has (a comment is written with it).
+    fn world() -> World {
+        let mut w = World::with_task();
+        let id_key = derive_id_key(&[0x5c; 32]).unwrap();
+        let id = record_ids::key(id_key.as_slice(), USER, 1).unwrap();
+        let key = json!({
+            "type": "key", "schema": 4, "spaceId": USER, "version": 1,
+            "key": to_base64(&[7; 32]), "t": "00000000100aadev1",
+        });
+        w.records.insert(
+            id.clone(),
+            LocalRecord {
+                id,
+                space_id: USER.into(),
+                key_id: "master".into(),
+                payload: key.as_object().cloned(),
+                seq: 1,
+                dirty: false,
+                rev: 1,
+                synced: None,
+                pending: None,
+            },
+        );
+        w
+    }
+    const B: &str = "src-b";
+
+    fn picked(source: &str, name: &str, kind: &str, w: &World) -> Picked {
+        Picked {
+            source: FileSource(source.into()),
+            size: w.disk[source].len() as u64,
+            name: FileName(name.into()),
+            kind: kind.into(),
+        }
+    }
+
+    /// Sends " Look " with `a.txt` and `b.png` on the task, as transfer `t1`.
+    fn send(w: &mut World) {
+        w.disk.insert(A.into(), bytes(70_000));
+        w.disk.insert(B.into(), b"pixels".to_vec());
+        let files = vec![
+            picked(A, "a.txt", "", w),
+            picked(B, "b.png", "image/png", w),
+        ];
+        w.files_event(FilesEvent::Comment {
+            now: T0,
+            task_id: TASK.into(),
+            transfer: T1.into(),
+            body: " Look ".into(),
+            files,
+        });
+    }
+
+    /// The open upload's path.
+    fn upload_path(w: &World) -> String {
+        match &w.open[..] {
+            [r] => match &r.effect {
+                Effect::Transfer(TransferOp::Upload { path, .. }) => path.clone(),
+                other => panic!("not an upload: {other:?}"),
+            },
+            other => panic!("one open request: {other:?}"),
+        }
+    }
+
+    fn comments(w: &World) -> Vec<&LocalRecord> {
+        w.records
+            .values()
+            .filter(|r| r.payload.as_ref().is_some_and(|p| p["type"] == "comment"))
+            .collect()
+    }
+
+    #[test]
+    fn the_event_reads_from_json_and_hides_its_files() {
+        let event: Event = serde_json::from_value(json!({
+            "feature": "files", "event": "comment", "now": 5, "taskId": "t", "transfer": "x",
+            "body": "hi", "files": [{ "source": "doc-1", "size": 3, "name": "a.txt" }]
+        }))
+        .unwrap();
+        assert_eq!(
+            event,
+            Event::Files(FilesEvent::Comment {
+                now: 5,
+                task_id: "t".into(),
+                transfer: "x".into(),
+                body: "hi".into(),
+                files: vec![Picked {
+                    source: FileSource("doc-1".into()),
+                    size: 3,
+                    name: FileName("a.txt".into()),
+                    kind: String::new(),
+                }],
+            })
+        );
+        let shown = format!("{event:?}");
+        assert!(
+            !shown.contains("a.txt") && !shown.contains("doc-1"),
+            "{shown}"
+        );
+        let done = serde_json::to_value(FilesOp::Done {
+            call: Call::Comment {
+                task_id: "t".into(),
+                transfer: "x".into(),
+            },
+            result: Outcome::Commented { id: "c".into() },
+        })
+        .unwrap();
+        assert_eq!(
+            done,
+            json!({ "op": "done", "call": { "call": "comment", "taskId": "t", "transfer": "x" },
+                "result": { "outcome": "commented", "id": "c" } })
+        );
+    }
+
+    #[test]
+    fn the_files_go_up_under_the_comment_then_it_is_written_with_them() {
+        let mut w = world();
+        let before = w.pushes;
+        send(&mut w);
+        // Nothing written until the files are up.
+        assert!(comments(&w).is_empty());
+        let first = upload_path(&w);
+        w.upload(200, b"");
+        let second = upload_path(&w);
+        w.upload(200, b"");
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        let id = match w.flow_outcome() {
+            Outcome::Commented { id } => id.clone(),
+            other => panic!("not commented: {other:?}"),
+        };
+        // Each file under the comment, in the task's space.
+        for path in [&first, &second] {
+            assert!(path.ends_with(&format!("?item={id}")), "{path}");
+        }
+        let record = &w.records[&id];
+        assert_eq!(record.space_id, USER);
+        let fields = &record.payload.as_ref().unwrap()["fields"];
+        assert_eq!(fields["item"], TASK);
+        assert_eq!(fields["body"], "Look");
+        assert_eq!(fields["author"], USER);
+        let created = fields["createdAt"].as_str().unwrap();
+        assert_eq!(created, "2025-12-06T05:46:40.000Z");
+        let files = fields["attachments"].as_object().unwrap();
+        assert_eq!(files.len(), 2);
+        let entry = |path: &str| {
+            let file_id = path.split('?').next().unwrap().rsplit('/').next().unwrap();
+            &files[file_id]["fields"]
+        };
+        let (a, b) = (entry(&first), entry(&second));
+        assert_eq!(
+            (&a["name"], &a["type"], &a["size"]),
+            (&json!("a.txt"), &json!("text/plain"), &json!(70_000))
+        );
+        assert_eq!(
+            (&b["name"], &b["type"], &b["size"]),
+            (&json!("b.png"), &json!("image/png"), &json!(6))
+        );
+        // The web's `createComment`: the first at `createdAt`, the next a ms later.
+        assert_eq!(a["addedAt"], created);
+        assert_eq!(b["addedAt"], "2025-12-06T05:46:40.001Z");
+        assert!(a["deletedAt"].is_null());
+        // Sealed as the web opens them.
+        assert_eq!(
+            decrypt_file(&w.uploads[0], a["key"].as_str().unwrap()).unwrap(),
+            bytes(70_000)
+        );
+        assert_eq!(
+            decrypt_file(&w.uploads[1], b["key"].as_str().unwrap()).unwrap(),
+            b"pixels"
+        );
+        // No temporary left; this device keeps the sealed copies, as for an attachment.
+        assert!(w.temps().is_empty(), "{:?}", w.temps());
+        assert_eq!(w.disk.keys().filter(|k| k.ends_with(".kept")).count(), 2);
+        // Progress over both files together, ending at the whole.
+        assert_eq!(w.progress.last(), Some(&(T1.to_owned(), 70_006, 70_006)));
+        assert!(
+            w.progress
+                .iter()
+                .all(|(_, done, total)| done <= total && *total == 70_006)
+        );
+        assert_eq!(w.pushes, before + 1);
+    }
+
+    #[test]
+    fn a_refused_file_takes_back_those_up_and_writes_nothing() {
+        let mut w = world();
+        send(&mut w);
+        w.upload(200, b"");
+        w.upload(413, br#"{"error":"quota"}"#);
+        // The first file comes back off the server.
+        w.expect_delete();
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        assert_eq!(failed(w.flow_outcome()).code, "quota");
+        assert!(comments(&w).is_empty());
+        assert!(w.temps().is_empty(), "{:?}", w.temps());
+        assert_eq!(w.disk.keys().filter(|k| k.ends_with(".kept")).count(), 0);
+    }
+
+    #[test]
+    fn a_write_that_fails_after_the_comment_is_stored_keeps_its_files() {
+        let mut w = world();
+        send(&mut w);
+        w.upload(200, b"");
+        // The comment is stored, then saving the clock fails: the write errs, the comment is there.
+        w.failing_meta = Some("clock");
+        w.upload(200, b"");
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        let id = match w.flow_outcome() {
+            Outcome::Commented { id } => id.clone(),
+            other => panic!("not commented: {other:?}"),
+        };
+        assert_eq!(comments(&w).len(), 1);
+        assert_eq!(comments(&w)[0].id, id);
+        assert_eq!(w.disk.keys().filter(|k| k.ends_with(".kept")).count(), 2);
+    }
+
+    #[test]
+    fn a_time_with_no_date_for_a_later_file_sends_nothing() {
+        let mut w = world();
+        w.disk.insert(A.into(), b"one".to_vec());
+        w.disk.insert(B.into(), b"two".to_vec());
+        let files = vec![picked(A, "a.txt", "", &w), picked(B, "b.txt", "", &w)];
+        // The last time a date has: the first file's is fine, the second's (a ms later) isn't.
+        w.files_event(FilesEvent::Comment {
+            now: 8_640_000_000_000_000,
+            task_id: TASK.into(),
+            transfer: T1.into(),
+            body: String::new(),
+            files,
+        });
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        assert!(w.uploads.is_empty());
+        failed(w.flow_outcome());
+        assert!(comments(&w).is_empty());
+        assert_eq!(w.disk.keys().filter(|k| k.ends_with(".kept")).count(), 0);
+    }
+
+    #[test]
+    fn a_cancel_between_files_takes_back_those_up() {
+        let mut w = world();
+        send(&mut w);
+        w.upload(200, b"");
+        w.cancel(T1);
+        // The second file's answer comes after the cancel: it comes back off, then the first.
+        w.upload(200, b"");
+        w.expect_delete();
+        w.expect_delete();
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        assert_eq!(failed(w.flow_outcome()).code, "cancelled");
+        assert!(comments(&w).is_empty());
+        assert!(w.temps().is_empty(), "{:?}", w.temps());
+    }
+
+    #[test]
+    fn no_files_or_no_task_writes_nothing() {
+        let mut w = world();
+        w.files_event(FilesEvent::Comment {
+            now: T0,
+            task_id: TASK.into(),
+            transfer: T1.into(),
+            body: "hi".into(),
+            files: Vec::new(),
+        });
+        assert_eq!(failed(w.flow_outcome()).code, "no_files");
+        let mut w = world();
+        w.disk.insert(A.into(), b"x".to_vec());
+        let files = vec![picked(A, "a.txt", "", &w)];
+        w.files_event(FilesEvent::Comment {
+            now: T0,
+            task_id: "nope".into(),
+            transfer: T1.into(),
+            body: String::new(),
+            files,
+        });
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        assert_eq!(failed(w.flow_outcome()).code, "not_found");
+        assert!(w.seen.iter().all(|s| !matches!(s, Seen::Read(..))));
+    }
+
+    #[test]
+    fn the_card_shows_a_comments_files() {
+        use ensydo_core::screens::attachment::Kind;
+        use ensydo_core::screens::{self, Language, Screen, ScreenKey};
+        let mut w = world();
+        let key = ScreenKey::Task { id: TASK.into() };
+        for e in [
+            screens::Event::Start {
+                now: T0,
+                zone: "Europe/Berlin".into(),
+                me: Some(USER.into()),
+                inbox_name: "Inbox".into(),
+                language: Language::default(),
+                week_starts_on: None,
+                server: None,
+                email: None,
+            },
+            screens::Event::Show { key: key.clone() },
+        ] {
+            let requests = w.core.update(Event::Screens(e));
+            w.take(requests);
+            w.settle();
+        }
+        send(&mut w);
+        w.upload(200, b"");
+        w.upload(200, b"");
+        let Some(Screen::Task(card)) = w.core.screen(&key) else {
+            panic!("no card")
+        };
+        let [comment] = &card.comments[..] else {
+            panic!("{:?}", card.comments)
+        };
+        assert_eq!(comment.attachments, 2);
+        let names: Vec<_> = comment
+            .files
+            .iter()
+            .map(|f| (f.name.as_str(), f.kind))
+            .collect();
+        assert_eq!(names, [("a.txt", Kind::Text), ("b.png", Kind::Image)]);
+        // The task's own files stay its own.
+        assert!(card.attachments.is_empty());
+    }
 }

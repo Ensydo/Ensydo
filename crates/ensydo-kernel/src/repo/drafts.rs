@@ -692,6 +692,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
             via: (str_field(f, "via") == Some("mcp")).then(|| json!("mcp")),
             attachments: None,
             id: None,
+            uploaded: Vec::new(),
         };
         let id = create_comment(engine, on_id, values, &self.now).await?;
         let attachments =
