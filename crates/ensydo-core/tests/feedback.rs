@@ -380,13 +380,14 @@ fn the_shell_s_json() {
 fn crash() -> Crash {
     Crash {
         place: "app".into(),
-        name: "java.lang.IllegalStateException".into(),
+        name: "java.lang.NullPointerException".into(),
         message: "Can't open \"Buy milk\" for me@example.com {\"title\":\"x\"}\n  again".into(),
         frames: vec![
             "at com.ensydo.nativeapp.ui.TaskCard.open(TaskCard.kt:120)".into(),
             "Caused by: something".into(),
             "  at android.os.Handler.dispatchMessage(Handler.java:99)".into(),
         ],
+        cause: false,
         at: NOW,
         uptime: 12_345,
     }
@@ -397,11 +398,11 @@ fn a_crash_report_holds_only_the_web_s_fields_cleaned() {
     assert_eq!(
         report::build(&crash(), "2026.12.3"),
         json!({
-            "kind": "crash app java.lang.illegalstateexception taskcard.kt:120",
+            "kind": "crash app java.lang.nullpointerexception taskcard.kt:120",
             "source": "crash",
             "where": "app",
             // Redacted, the quoted title and the braced object out, one line.
-            "message": "java.lang.IllegalStateException: Can't open \"…\" for <email> {…} again",
+            "message": "java.lang.NullPointerException: Can't open \"…\" for <email> {…} again",
             "stack": [
                 "at com.ensydo.nativeapp.ui.TaskCard.open(TaskCard.kt:120)",
                 "at android.os.Handler.dispatchMessage(Handler.java:99)",
@@ -425,6 +426,77 @@ fn a_crash_report_holds_only_the_web_s_fields_cleaned() {
     assert_eq!(native["kind"], "crash native");
     assert_eq!(native["message"], "");
     assert_eq!(native["stack"], json!([]));
+}
+
+#[test]
+fn only_the_runtime_s_own_messages_go_never_content() {
+    let report = |name: &str, message: &str, cause: bool| {
+        report::build(
+            &Crash {
+                place: "app".into(),
+                name: name.into(),
+                message: message.into(),
+                cause,
+                at: NOW,
+                ..Crash::default()
+            },
+            "2026.12.3",
+        )["message"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    // A JVM's message carries content without quotes: only the error's name goes.
+    assert_eq!(
+        report(
+            "org.json.JSONException",
+            "Value Call Dr Weber about results at title of type java.lang.String cannot be converted to JSONObject",
+            false
+        ),
+        "org.json.JSONException"
+    );
+    assert_eq!(
+        report(
+            "org.json.JSONException",
+            "Unterminated string at character 60 of [{\"title\":\"Call Dr Weber\",\"note\":\"results",
+            false
+        ),
+        "org.json.JSONException"
+    );
+    assert_eq!(
+        report(
+            "java.io.FileNotFoundException",
+            "/data/user/0/com.ensydo.nativeapp/files/Tax return 2025.pdf: open failed: ENOENT",
+            false
+        ),
+        "java.io.FileNotFoundException"
+    );
+    // A wrapper's message is its cause's, even for a kind that's safe on its own.
+    assert_eq!(
+        report(
+            "java.lang.RuntimeException",
+            "java.io.FileNotFoundException: /data/user/0/com.ensydo.nativeapp/files/Tax return 2025.pdf: open failed: ENOENT",
+            true
+        ),
+        "java.lang.RuntimeException"
+    );
+    assert_eq!(
+        report(
+            "java.lang.NullPointerException",
+            "Value Call Dr Weber",
+            true
+        ),
+        "java.lang.NullPointerException"
+    );
+    // The runtime's own words about our code go.
+    assert_eq!(
+        report(
+            "java.lang.IndexOutOfBoundsException",
+            "Index 5 out of bounds for length 3",
+            false
+        ),
+        "java.lang.IndexOutOfBoundsException: Index 5 out of bounds for length 3"
+    );
 }
 
 #[test]
