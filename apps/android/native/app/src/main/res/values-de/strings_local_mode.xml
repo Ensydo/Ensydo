@@ -6,4 +6,12 @@
     <string name="join_local">Deine Aufgaben sind nur auf diesem Gerät, ohne Konto. Um die Einladung zu nutzen, lösche sie zuerst (Einstellungen › Sicherung &amp; Export) oder zieh sie in ein Konto um.</string>
     <string name="reset_local">Deine Aufgaben sind nur auf diesem Gerät, ohne Konto. Um ein Passwort zurückzusetzen, lösche sie zuerst (Einstellungen › Sicherung &amp; Export) oder zieh sie in ein Konto um.</string>
     <string name="start_kept_unreadable">Der sichere Speicher dieses Telefons ließ sich gerade nicht öffnen. Versuch es noch einmal: Nichts, was hier gespeichert ist, wurde geändert.</string>
+    <!-- Share in a local profile (the web's SyncNeededSheet): sharing needs sync. The web's messages of the same name. -->
+    <string name="sync_needed_share_desc">Geteilte Listen liegen in einem Ensydo-Konto, damit die Eingeladenen sie auf ihren Geräten sehen. Gerade sind deine Listen nur auf diesem Gerät.</string>
+    <string name="sync_needed_share_free">Eingeladene sind kostenlos dabei</string>
+    <string name="sync_needed_share_together">Aufgaben zuweisen, gemeinsam kommentieren</string>
+    <string name="sync_needed_share_e2e">Ende-zu-Ende-verschlüsselt: nur ihr könnt sie lesen</string>
+    <string name="sync_needed_share_go">Synchronisieren und teilen</string>
+    <string name="sync_needed_not_now">Nicht jetzt</string>
+    <string name="encryption_learn_more">Mehr erfahren</string>
 </resources>

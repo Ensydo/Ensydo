@@ -75,7 +75,7 @@ private fun RouteScope.ListRoute(route: Route) {
             notesCore = remember(state.session?.server) { UniffiNotesCore(state.session?.server.orEmpty()) },
             // @feature:habits.in-list
             routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
-            local = state.session == null,
+            local = state.session == null || state.localProfile,
             // Deleted elsewhere: the view before shows, or the Inbox.
             onMissing = { if (route is Route.List) vm.nav.leave(route) },
         )

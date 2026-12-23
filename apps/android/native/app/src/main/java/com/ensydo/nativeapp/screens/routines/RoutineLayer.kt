@@ -151,6 +151,7 @@ fun BoxScope.RoutineLayer(
         // Kept while another page is over the details, so they come back as they were.
         var month by rememberSaveable(id) { mutableStateOf<String?>(null) }
         val monthShown = rememberMonth(id, month, vm)
+        val untitled = stringResource(R.string.untitled)
         val closeShare = {
             sharing = false
             vm.closeShare()
@@ -169,7 +170,8 @@ fun BoxScope.RoutineLayer(
                     }
                 },
                 onMenu = { menu = true },
-                onShare = { sharing = true },
+                // Without an account (a local profile), Share says sharing needs sync (the web's habits.share).
+                onShare = { if (local) ui.syncNeeded = m?.routine?.name?.ifEmpty { null } ?: untitled else sharing = true },
                 onJoin = { vm.join(id, it) },
                 describing = describing,
                 onDescribing = { describing = it },

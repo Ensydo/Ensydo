@@ -6,4 +6,12 @@
     <string name="join_local">Your tasks are only on this device, without an account. To use the invitation, first delete them (Settings › Backup &amp; export) or move them to an account.</string>
     <string name="reset_local">Your tasks are only on this device, without an account. To reset a password, first delete them (Settings › Backup &amp; export) or move them to an account.</string>
     <string name="start_kept_unreadable">This phone\'s secure storage didn\'t open just now. Try again: nothing kept here was changed.</string>
+    <!-- Share in a local profile (the web's SyncNeededSheet): sharing needs sync. The web's messages of the same name. -->
+    <string name="sync_needed_share_desc">Shared lists live in an Ensydo account, so the people you invite see them on their devices. Right now your lists are only on this device.</string>
+    <string name="sync_needed_share_free">People you invite join free</string>
+    <string name="sync_needed_share_together">Assign tasks, comment together</string>
+    <string name="sync_needed_share_e2e">End-to-end encrypted: only you and them can read it</string>
+    <string name="sync_needed_share_go">Start syncing to share</string>
+    <string name="sync_needed_not_now">Not now</string>
+    <string name="encryption_learn_more">Learn more</string>
 </resources>
