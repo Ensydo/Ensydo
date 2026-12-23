@@ -47,7 +47,8 @@ const DAY_MIN: i64 = 24 * 60;
 )]
 pub enum Event {
     /// Task `id` dropped on day `date`: at `minute` from midnight (where its top landed, before
-    /// snapping) on the hours, or all day without one.
+    /// snapping) on the hours, or all day without one; with `keep`, at the time it has (a
+    /// month's day: the web's `grab` there keeps `start.time`).
     Move {
         /// The time (ms).
         now: i64,
@@ -58,6 +59,9 @@ pub enum Event {
         /// Minutes from midnight, unsnapped; none: on the day's all-day row.
         #[serde(default)]
         minute: Option<i64>,
+        /// The task's own time kept (`minute` is then unread).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        keep: bool,
     },
     /// Task `id`'s bottom edge dragged to `end` minutes from midnight of its start's day, before
     /// snapping.
@@ -187,6 +191,14 @@ pub fn new_at(minute: i64) -> i64 {
     (minute.div_euclid(30) * 30).clamp(0, DAY_MIN - 30)
 }
 
+/// How long a task added by a drag down the hours lasts: from [`new_at`] to the quarter hour after
+/// where the finger was let go, a quarter hour at least, at most to midnight (`startMaking`).
+#[must_use]
+pub fn new_length(minute: i64, end: i64) -> i64 {
+    let start = new_at(minute);
+    (snapped(end) + SNAP).clamp(start + SNAP, DAY_MIN) - start
+}
+
 /// `HH:MM` for minutes from midnight (`hhmm`).
 pub(crate) fn hhmm(min: i64) -> String {
     format!("{:02}:{:02}", min / 60, min % 60)
@@ -203,10 +215,19 @@ fn minutes_of(time: &str) -> Option<i64> {
 #[must_use]
 pub fn changes(task: &Obj, event: &Event) -> Option<Obj> {
     let c = match event {
-        Event::Move { date, minute, .. } => json!({
-            "start": { "date": date, "time": minute.map(|m| hhmm(snapped(m))) },
-            "someday": false,
-        }),
+        Event::Move {
+            date, minute, keep, ..
+        } => {
+            let time = if *keep {
+                task.get("start")
+                    .and_then(|s| s.get("time"))
+                    .cloned()
+                    .unwrap_or(Value::Null)
+            } else {
+                minute.map_or(Value::Null, |m| json!(hhmm(snapped(m))))
+            };
+            json!({ "start": { "date": date, "time": time }, "someday": false })
+        }
         Event::Resize { end, .. } => {
             let start = task
                 .get("start")
@@ -543,6 +564,7 @@ mod tests {
             id: "t".into(),
             date: "2026-12-18".into(),
             minute,
+            keep: false,
         }
     }
 
@@ -568,6 +590,18 @@ mod tests {
         assert_eq!(new_at(24 * 60 - 1), 23 * 60 + 30);
     }
 
+    /// `startMaking`'s `end`: `max(start + 15, min(1440, minuteAt(y) + 15))`.
+    #[test]
+    fn a_new_task_dragged_down_lasts_to_the_quarter_hour_after_the_finger() {
+        assert_eq!(new_length(9 * 60 + 10, 10 * 60 + 20), 90);
+        assert_eq!(
+            new_length(9 * 60 + 10, 9 * 60),
+            15,
+            "dragged up: a quarter hour"
+        );
+        assert_eq!(new_length(23 * 60 + 40, 30 * 60), 30, "to midnight at most");
+    }
+
     #[test]
     fn snapped_is_the_webs_minute_at() {
         assert_eq!(snapped(0), 0);
@@ -582,6 +616,28 @@ mod tests {
         let t = task(json!({ "start": { "date": "2026-12-17", "time": "10:00" } }));
         let c = changes(&t, &moved(None)).unwrap();
         assert_eq!(c["start"], json!({ "date": "2026-12-18", "time": null }));
+    }
+
+    /// A month's day: the web's `time: d.task.start?.time ?? null`.
+    #[test]
+    fn a_move_to_a_months_day_keeps_its_time() {
+        let keep = Event::Move {
+            now: 0,
+            id: "t".into(),
+            date: "2026-12-18".into(),
+            minute: Some(60),
+            keep: true,
+        };
+        let timed = task(json!({ "start": { "date": "2026-12-17", "time": "10:00" } }));
+        assert_eq!(
+            changes(&timed, &keep).unwrap()["start"],
+            json!({ "date": "2026-12-18", "time": "10:00" })
+        );
+        let untimed = task(json!({ "someday": true }));
+        assert_eq!(
+            changes(&untimed, &keep).unwrap()["start"],
+            json!({ "date": "2026-12-18", "time": null })
+        );
     }
 
     #[test]
@@ -614,7 +670,8 @@ mod tests {
                 now: 1,
                 id: "t".into(),
                 date: "2026-12-18".into(),
-                minute: None
+                minute: None,
+                keep: false
             })
         );
         let r = read(

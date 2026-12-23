@@ -57,6 +57,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -181,6 +183,7 @@ fun CalendarScreen(
         },
         daysOf = { from -> heldDays(vm, from, range.count) },
         onMove = vm::move,
+        onMoveDay = vm::moveToDay,
         onResize = vm::resize,
         onAdd = onAdd,
         onOpen = onOpen,
@@ -266,6 +269,8 @@ fun CalendarContent(
     now: () -> java.time.LocalTime = { java.time.LocalTime.now() },
     /** A task's block dropped: its id, day and top in minutes (unsnapped; the core snaps). */
     onMove: (String, String, Int?) -> Unit = { _, _, _ -> },
+    /** A task's chip dropped on another day of the month: its id and the day (its time kept). */
+    onMoveDay: (String, String) -> Unit = { _, _ -> },
     /** A task's bottom edge dropped: its id and the edge in minutes (unsnapped). */
     onResize: (String, Int) -> Unit = { _, _ -> },
     /** An empty hour tapped: a new task there (its day and the finger's minute). */
@@ -298,7 +303,7 @@ fun CalendarContent(
     // The event whose details are open, and whether the layers' sheet is (kept across a rotation).
     var event by rememberSaveable { mutableStateOf<String?>(null) }
     var layers by rememberSaveable { mutableStateOf(false) }
-    CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck, LocalRoutineTap provides onRoutine, LocalPlan provides plan) {
+    CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck, LocalRoutineTap provides onRoutine, LocalPlan provides plan, LocalMoveToDay provides onMoveDay) {
         Box(Modifier.fillMaxSize()) {
             CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, switcher, statusInset) { layers = true }
             if (plan != null) {
@@ -663,7 +668,48 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, modifier: M
     val c = LocalColors.current
     val line = c.border.copy(alpha = c.border.alpha * 0.8f)
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
-    Column(modifier.fillMaxSize().testTag("calendar-month")) {
+    // @feature:calendar.drag-move
+    // A task's chip held and dragged to another day goes there, its time kept (the web's month
+    // `grab`); the day under the finger is lit.
+    val move = LocalMoveToDay.current
+    val lift = remember { Lift() }
+    val weeksAt = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    var target by remember { mutableStateOf<String?>(null) }
+    val weeks by rememberUpdatedState(model.weeks)
+    fun dayAt(finger: Offset): String? {
+        val box = lift.at ?: return null
+        val at = weeksAt[0] ?: return null
+        val p = at.localPositionOf(box, finger)
+        val row = (p.y / at.size.height * weeks.size).toInt().coerceIn(0, weeks.size - 1)
+        val col = (p.x / at.size.width * 7).toInt().coerceIn(0, 6)
+        return weeks.getOrNull(row)?.days?.getOrNull(col)?.date
+    }
+    val drag = MonthDrag(
+        lift,
+        // (Only while a chip is held: a drag cancelled leaves its last day behind.)
+        target?.takeIf { lift.item != null },
+        aim = { target = dayAt(it) },
+        drop = { item, finger ->
+            target = null
+            val day = dayAt(finger)
+            if (day != null && item.taskId != null) move(item.taskId, day)
+        },
+    )
+    Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
+        MonthWeeks(model, onDay, line, locale, drag, Modifier.onPlacedWeeks(weeksAt))
+        LiftOverlay(lift)
+    }
+}
+
+/** What the month's chips do when held and dragged; [target], the day under the finger. */
+private class MonthDrag(val lift: Lift, val target: String?, val aim: (Offset) -> Unit, val drop: (MonthItem, Offset) -> Unit)
+
+private fun Modifier.onPlacedWeeks(at: Array<LayoutCoordinates?>) = onPlaced { at[0] = it }
+
+@Composable
+private fun MonthWeeks(model: CalendarModel, onDay: (String) -> Unit, line: Color, locale: Locale, drag: MonthDrag, weeks: Modifier) {
+    val c = LocalColors.current
+    Column(Modifier.fillMaxSize().testTag("calendar-month")) {
         Row(Modifier.fillMaxWidth()) {
             for (d in model.weekdays) {
                 // Two letters, as the web has them.
@@ -672,15 +718,15 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, modifier: M
             }
         }
         Column(
-            Modifier.weight(1f).fillMaxWidth().drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) },
+            Modifier.weight(1f).fillMaxWidth().then(weeks).drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) },
         ) {
-            for (week in model.weeks) Week(week, line, onDay, Modifier.weight(1f))
+            for (week in model.weeks) Week(week, line, onDay, drag, Modifier.weight(1f))
         }
     }
 }
 
 @Composable
-private fun Week(week: MonthWeek, line: Color, onDay: (String) -> Unit, modifier: Modifier) {
+private fun Week(week: MonthWeek, line: Color, onDay: (String) -> Unit, drag: MonthDrag, modifier: Modifier) {
     BoxWithConstraints(
         modifier.fillMaxWidth().drawBehind {
             val y = size.height - 0.5.dp.toPx()
@@ -692,7 +738,7 @@ private fun Week(week: MonthWeek, line: Color, onDay: (String) -> Unit, modifier
         val lines = minOf(fit - 1, week.bars.maxOfOrNull { it.line + 1 } ?: 0)
         val col = maxWidth / 7
         Row(Modifier.fillMaxSize()) {
-            week.days.forEachIndexed { i, day -> Day(day, i, lines, fit, line, Modifier.weight(1f).fillMaxHeight().clickable { onDay(day.date) }) }
+            week.days.forEachIndexed { i, day -> Day(day, i, lines, fit, line, drag, Modifier.weight(1f).fillMaxHeight().clickable { onDay(day.date) }) }
         }
         for (bar in week.bars) {
             if (bar.line >= lines) continue
@@ -709,7 +755,7 @@ private fun Week(week: MonthWeek, line: Color, onDay: (String) -> Unit, modifier
 }
 
 @Composable
-private fun Day(day: MonthDay, column: Int, lines: Int, fit: Int, line: Color, modifier: Modifier) {
+private fun Day(day: MonthDay, column: Int, lines: Int, fit: Int, line: Color, drag: MonthDrag, modifier: Modifier) {
     val c = LocalColors.current
     // Its items start under the bars over this day, not under the week's lowest.
     val own = minOf(lines, (day.barLines.maxOrNull() ?: -1) + 1)
@@ -721,13 +767,22 @@ private fun Day(day: MonthDay, column: Int, lines: Int, fit: Int, line: Color, m
     val more = total - shown + hiddenBars
     Column(
         modifier
-            .then(if (day.inMonth) Modifier else Modifier.background(c.muted.copy(alpha = c.muted.alpha * 0.4f)))
+            .then(
+                when {
+                    drag.target == day.date -> Modifier.background(c.accent)
+                    day.inMonth -> Modifier
+                    else -> Modifier.background(c.muted.copy(alpha = c.muted.alpha * 0.4f))
+                },
+            )
             .drawBehind { if (column > 0) drawLine(line, Offset(0.5.dp.toPx(), 0f), Offset(0.5.dp.toPx(), size.height), 1.dp.toPx()) }
             .padding(start = 1.dp, end = 1.dp, top = DAY_HEAD + LINE * own)
             .testTag("calendar-month-day"),
         verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        for (item in day.items.take(shown)) Chip(item)
+        for (item in day.items.take(shown)) {
+            Chip(item, if (item.kind == ItemKind.Task && item.taskId != null) Modifier.lifts(item, drag.lift, drag.aim) { drag.drop(item, it) } else Modifier)
+        }
+        if (drag.target == day.date) drag.lift.item?.let { DropChip(it.title, Modifier.height(CHIP)) }
         if (more > 0) Txt("+$more", Type.chip.copy(lineHeight = 10.sp), c.mutedForeground, Modifier.padding(horizontal = 2.dp))
     }
 }
@@ -787,7 +842,7 @@ internal fun lookOf(c: EnsydoColors, item: MonthItem): Look = when (item.kind) {
 }
 
 @Composable
-private fun Chip(item: MonthItem) {
+private fun Chip(item: MonthItem, modifier: Modifier = Modifier) {
     val c = LocalColors.current
     val look = lookOf(c, item)
     Pill(
@@ -795,7 +850,7 @@ private fun Chip(item: MonthItem) {
         look,
         item.done,
         RoundedCornerShape(2.dp),
-        Modifier.fillMaxWidth().height(CHIP).testTag("calendar-month-item"),
+        modifier.fillMaxWidth().height(CHIP).testTag("calendar-month-item"),
     )
 }
 

@@ -61,7 +61,7 @@ import {
   type View,
   utf8,
 } from '@ensydo/kernel';
-import { hhmm } from '#lib/calendar-layout.js';
+import { hhmm, minuteAt } from '#lib/calendar-layout.js';
 import type { NewTask } from '#lib/new-task.js';
 import { TaskActions } from './actions.svelte.js';
 import { TaskFilter } from './filter.svelte.js';
@@ -107,7 +107,7 @@ const BOB = id(3);
 type From =
   | { from: 'today' | 'upcoming' | 'someday' | 'notes' | 'other' }
   | { from: 'tag'; tag: string }
-  | { from: 'calendar'; date: string; minute?: number | null }
+  | { from: 'calendar'; date: string; minute?: number | null; end?: number }
   | { from: 'list'; id: string; place?: { section: string | null } };
 
 interface Case {
@@ -224,6 +224,11 @@ const CASES: Case[] = [
   ),
   at({ from: 'calendar', date: '2026-11-04' }, [{ text: 'Pack' }], 'calendar-day'),
   at(
+    { from: 'calendar', date: '2026-11-04', minute: 9 * 60 + 10, end: 10 * 60 + 20 },
+    [{ text: 'Workshop' }],
+    'calendar-dragged',
+  ),
+  at(
     { from: 'calendar', date: '2026-11-04', minute: 600 },
     [{ text: 'Pay rent friday' }],
     'calendar-typed-date',
@@ -293,6 +298,14 @@ function submitted(view: View, c: Case, input: Case['adds'][number], now: Date):
                   : hhmm(Math.min(24 * 60 - 30, Math.floor((c.from.minute / 60) * 2) * 30)),
             }
           : null;
+  // place.svelte.ts `startMaking`: dragged down the hours, `end - start` long (one px a minute).
+  const duration =
+    c.from.from === 'calendar' && c.from.minute != null && c.from.end != null
+      ? (() => {
+          const s = Math.min(24 * 60 - 30, Math.floor((c.from.minute / 60) * 2) * 30);
+          return Math.max(s + 15, Math.min(24 * 60, minuteAt(c.from.end, 60) + 15)) - s;
+        })()
+      : null;
   const place = c.from.from === 'list' ? (c.from.place ?? null) : null;
   // blank()
   const target = into.find((l) => l.id === listId) ?? into.find((l) => l.inbox);
@@ -333,6 +346,7 @@ function submitted(view: View, c: Case, input: Case['adds'][number], now: Date):
     repeat,
     deadline,
     deadlineReminders: [],
+    ...(duration ? { duration } : {}),
     ...(evening && start ? { evening: true } : {}),
     tags,
     priority: marks.priority,

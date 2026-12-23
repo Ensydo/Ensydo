@@ -1,0 +1,134 @@
+package com.ensydo.nativeapp.screens.calendar
+
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.LocalColors
+import kotlin.math.roundToInt
+
+/**
+ * A task's chip held and dragged (an all-day chip on Day and 3 days, a day's chip in the month):
+ * the chip stays faded where it was and a copy follows the finger over the whole grid, the
+ * [LiftOverlay] of the box [at] names. Where it's let go is the grid's to read: [finger], in that
+ * box's coordinates. Positions are read in the layout phase, so a drag recomposes only when it
+ * starts and ends.
+ */
+@Stable
+internal class Lift {
+    /** The overlay box's coordinates (set once it's placed). */
+    var at: LayoutCoordinates? = null
+
+    /** The chip held; none: nothing. */
+    var item by mutableStateOf<MonthItem?>(null)
+        private set
+
+    /** The held chip's top left and size in the overlay box when it was lifted. */
+    internal var from = Offset.Zero
+    internal var size = IntSize.Zero
+
+    /** Where in the chip the finger held it. */
+    private var grab = Offset.Zero
+
+    /** The finger's travel since. */
+    internal var travel by mutableStateOf(Offset.Zero)
+
+    /** The finger in the overlay box. */
+    val finger: Offset get() = from + grab + travel
+
+    internal fun lift(item: MonthItem, chip: LayoutCoordinates, grab: Offset) {
+        val box = at ?: return
+        from = box.localPositionOf(chip, Offset.Zero)
+        size = chip.size
+        this.grab = grab
+        travel = Offset.Zero
+        this.item = item
+    }
+
+    internal fun drop() {
+        item = null
+        travel = Offset.Zero
+    }
+}
+
+/**
+ * A task's chip that's held and dragged on [lift]: [aim] on each move and [drop] when let go,
+ * with the finger in the overlay box's coordinates. Faded while it's held.
+ */
+@Composable
+internal fun Modifier.lifts(item: MonthItem, lift: Lift, aim: (Offset) -> Unit, drop: (Offset) -> Unit): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val onAim by rememberUpdatedState(aim)
+    val onDrop by rememberUpdatedState(drop)
+    val now by rememberUpdatedState(item)
+    // Kept across recompositions: placing the chip again may not come with one.
+    val self = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    return this
+        .onPlaced { self[0] = it }
+        .alpha(if (lift.item?.key == item.key) 0.3f else 1f)
+        .pointerInput(lift) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = { at ->
+                    self[0]?.let { lift.lift(now, it, at) }
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                },
+                onDragEnd = {
+                    if (lift.item != null) onDrop(lift.finger)
+                    lift.drop()
+                },
+                onDragCancel = { lift.drop() },
+            ) { change, by ->
+                change.consume()
+                if (lift.item == null) return@detectDragGesturesAfterLongPress
+                lift.travel += by
+                onAim(lift.finger)
+            }
+        }
+}
+
+/** The held chip's copy under the finger, over the grid; draw it last in the box [Lift.at] names. */
+@Composable
+internal fun LiftOverlay(lift: Lift) {
+    val item = lift.item ?: return
+    val c = LocalColors.current
+    val size = with(LocalDensity.current) { androidx.compose.ui.unit.DpSize(lift.size.width.toDp(), lift.size.height.toDp()) }
+    Box(
+        Modifier
+            .zIndex(2f)
+            .offset { (lift.from + lift.travel).let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
+            .size(size)
+            .testTag("calendar-lifted"),
+    ) {
+        Pill(
+            item.title.ifEmpty { stringResource(R.string.untitled) },
+            lookOf(c, item),
+            item.done,
+            RoundedCornerShape(2.dp),
+            Modifier.size(size),
+        )
+    }
+}

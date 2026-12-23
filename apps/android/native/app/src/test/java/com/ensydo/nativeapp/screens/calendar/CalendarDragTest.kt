@@ -156,6 +156,75 @@ class CalendarDragTest {
         assertEquals(9 * 60.0 + 40, spot.minute!!.toDouble(), 2.0)
     }
 
+    /** A finger held on [node] at [at], moved by [by] in steps, then let go. */
+    private fun drag(node: androidx.compose.ui.test.SemanticsNodeInteraction, at: Offset, by: Offset) = node.performTouchInput {
+        down(at)
+        advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+        repeat(4) { moveBy(by / 4f) }
+        up()
+    }
+
+    private fun cells() = compose.onAllNodesWithTag("calendar-all-day-cell").fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f }
+
+    // @feature:calendar.drag-move
+    @Test
+    fun aBlockDraggedUpIntoTheAllDayRowGoesThereAllDay() {
+        show()
+        val block = release().fetchSemanticsNode().boundsInRoot
+        val cell = cells()[day].boundsInRoot
+        drag(release(), Offset(block.width / 2, 4f), Offset(0f, cell.center.y - block.top - 4f))
+        compose.waitForIdle()
+        assertEquals(listOf(Triple("rel", days.days[day].date, null as Int?)), moves)
+    }
+
+    // @feature:calendar.drag-move
+    @Test
+    fun anAllDayChipDraggedToAnHourGetsThatTime() {
+        show()
+        val chip = compose.onAllNodes(hasTestTag("calendar-month-item") and hasAnyDescendant(hasText("Plan the sprint")), useUnmergedTree = true).onFirst()
+        val from = chip.fetchSemanticsNode().boundsInRoot
+        val nine = release().fetchSemanticsNode().boundsInRoot
+        // Onto Release's column, a quarter hour under its top (9:00): the chip's top goes where the finger is.
+        drag(chip, Offset(4f, from.height / 2), Offset(nine.left + 4f - (from.left + 4f), nine.top + hour / 4 - from.center.y))
+        compose.waitForIdle()
+        val (id, date, minute) = moves.single()
+        assertEquals("sprint", id)
+        assertEquals(days.days[day].date, date)
+        assertEquals(9 * 60.0 + 15, minute!!.toDouble(), 3.0)
+    }
+
+    // @feature:calendar.add-task
+    @Test
+    fun anEmptyHourHeldAndDraggedDownAddsATaskThatLong() {
+        show()
+        val other = if (day == 0) 1 else 0
+        val nine = release().fetchSemanticsNode().boundsInRoot.top
+        val hours = compose.onNodeWithTag("calendar-hours")
+        val top = hours.fetchSemanticsNode().boundsInRoot.top
+        val x = hours.fetchSemanticsNode().size.width / days.days.size * (other + 0.5f)
+        drag(hours, Offset(x, nine - top + hour * 40 / 60f), Offset(0f, hour))
+        compose.waitForIdle()
+        val spot = adds.single()
+        assertEquals(days.days[other].date, spot.date)
+        // Unsnapped, from 9:40 to 10:40: the core makes it 9:30 to 10:45.
+        assertEquals(9 * 60.0 + 40, spot.minute!!.toDouble(), 2.0)
+        assertEquals(10 * 60.0 + 40, spot.end!!.toDouble(), 2.0)
+    }
+
+    // @feature:calendar.add-task
+    @Test
+    fun aTapOnADaysAllDayRowAddsATaskThatDay() {
+        show()
+        // Wednesday's row has nothing in it.
+        val empty = days.days.indexOfFirst { it.untimed.isEmpty() }
+        val cell = cells()[empty].boundsInRoot
+        compose.onNodeWithTag("calendar-days").performTouchInput {
+            click(Offset(cell.center.x, cell.center.y) - compose.onNodeWithTag("calendar-days").fetchSemanticsNode().boundsInRoot.topLeft)
+        }
+        compose.waitForIdle()
+        assertEquals(listOf(CalendarSpot(days.days[empty].date, null)), adds)
+    }
+
     // @feature:calendar.add-task
     @Test
     fun aTapOnABlockAddsNothing() {
@@ -267,5 +336,31 @@ class CalendarDragTest {
         time = java.time.LocalTime.of(0, 0)
         compose.mainClock.advanceTimeBy(61_000L)
         assertEquals(0, compose.onAllNodesWithTag("calendar-now", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    /** A month's task chip held and dragged a day on: moved there, its time kept (the core's `keep`). */
+    // @feature:calendar.drag-move
+    @Test
+    fun aMonthsChipDraggedToAnotherDayGoesThere() {
+        val month = CalendarModel.parse(JSONObject(javaClass.getResource("/calendar-month.json")!!.readText()))
+        val moved = mutableListOf<Pair<String, String>>()
+        compose.setContent {
+            EnsydoTheme {
+                CalendarContent(
+                    rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+                    monthOf = { m -> if (m == null) ScreenState.Ready(month) else ScreenState.Loading },
+                    range = CalendarRange.Month,
+                    onMoveDay = { id, date -> moved += id to date },
+                )
+            }
+        }
+        val chip = compose.onAllNodes(hasTestTag("calendar-month-item") and hasAnyDescendant(hasText("Buy gifts")), useUnmergedTree = true).onFirst()
+        val b = chip.fetchSemanticsNode().boundsInRoot
+        // Saturday the 19th to Sunday the 20th: a seventh of the width on.
+        val week = compose.onAllNodesWithTag("calendar-month-week").fetchSemanticsNodes().first { it.boundsInRoot.width > 0f }.boundsInRoot
+        drag(chip, Offset(b.width / 2, b.height / 2), Offset(week.width / 7, 0f))
+        compose.waitForIdle()
+        assertEquals(listOf("gifts" to "2026-12-20"), moved)
+        compose.onAllNodesWithTag("calendar-lifted").assertCountEquals(0)
     }
 }
