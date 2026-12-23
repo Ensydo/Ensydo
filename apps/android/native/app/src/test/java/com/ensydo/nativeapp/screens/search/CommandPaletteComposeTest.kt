@@ -129,6 +129,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
     fun goToUpdatesOpensUpdates() {
         show()
         rule.onNodeWithTag("search-input").performTextInput(">")
+        shown("new-task")
         val list = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("search-results")))
         list.performScrollToKey("command:go-updates")
         rule.onNodeWithTag("search-command-go-updates").performClick()
