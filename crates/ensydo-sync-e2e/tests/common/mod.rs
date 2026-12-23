@@ -1283,6 +1283,16 @@ impl Phone {
             AccountEvent::ForgotPassword { .. } => AccountCall::ForgotPassword,
             AccountEvent::CheckReset { .. } => AccountCall::CheckReset,
             AccountEvent::ResetPassword { .. } => AccountCall::ResetPassword,
+            AccountEvent::PasskeySignIn { .. } => AccountCall::PasskeySignIn,
+            AccountEvent::Passkeys { .. } => AccountCall::Passkeys,
+            AccountEvent::AddPasskey { .. } => AccountCall::AddPasskey,
+            AccountEvent::EnablePasskeyUnlock { id, .. } => {
+                AccountCall::EnablePasskeyUnlock { id: id.clone() }
+            }
+            AccountEvent::RemovePasskey { id, .. } => AccountCall::RemovePasskey { id: id.clone() },
+            AccountEvent::ReauthPasskey { .. } => AccountCall::ReauthPasskey,
+            AccountEvent::ResetPasskey { .. } => AccountCall::ResetPasskey,
+            AccountEvent::ForgetResetPasskey { .. } => AccountCall::ForgetResetPasskey,
         };
         let (ops, _) = self.run(server, Event::Account(event));
         let mut results = Vec::new();
