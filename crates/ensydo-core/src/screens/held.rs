@@ -3,7 +3,8 @@
 //! removed in Today, its tag in the tag's view) stays where it was, up to date, until the card
 //! closes ([`super::Event::CardTask`]). It doesn't vanish from under the editing, the rows around
 //! it don't jump, and the card closes back into its row. A completed or deleted task isn't
-//! held. Smart views only (Today, Upcoming, Notes, a tag's or a filter's view), as the web's.
+//! held. Smart views only (Today, Upcoming, Notes, a tag's or a filter's view, and those as boards), as
+//! the web's.
 
 /// Puts task `id`'s row now (`fresh`, from its row then) back into `now`'s groups where it was in `before`'s, when it
 /// was there and now isn't anywhere: after the row that was before it, if that's still there,
@@ -78,6 +79,7 @@ pub(super) const fn holds(key: &ScreenKey) -> bool {
             | ScreenKey::Upcoming { .. }
             | ScreenKey::Notes { .. }
             | ScreenKey::View { .. }
+            | ScreenKey::SmartBoard { .. }
     )
 }
 
@@ -117,6 +119,26 @@ pub(super) fn apply(
                 |a, b| a.key == b.key,
                 |r| &r.row.id,
             );
+        }
+        (Some(Screen::SmartBoard(b)), Screen::SmartBoard(n)) => {
+            // Back as a card in its column, as the board's rows are (Today's on its day).
+            let on = (n.of == super::smart_board::SmartOf::Today).then_some(today);
+            hold(
+                &b.columns,
+                &mut n.columns,
+                id,
+                |r: &super::list::ListRow| super::list::ListRow {
+                    task: rows.row_on(t, on),
+                    ..r.clone()
+                },
+                |c| &mut c.rows,
+                |a, b| a.key == b.key,
+                |r| &r.task.id,
+            );
+            for c in &mut n.columns {
+                let cards = c.rows.iter().filter(|r| r.depth == 0).count();
+                c.count = u32::try_from(cards).unwrap_or(u32::MAX);
+            }
         }
         (Some(Screen::Upcoming(b)), Screen::Upcoming(n)) => {
             // Pinned is a group of its own, as the web's.

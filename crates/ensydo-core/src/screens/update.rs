@@ -148,12 +148,12 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let Some(cx) = s.cx.as_ref().filter(|_| s.loaded) else {
                 return;
             };
-            // Today too when it isn't shown (as it was shown last): the screen a start most
-            // wants at once.
+            // Today too when it isn't shown, as a list or a board (as it was shown last): the
+            // screen a start most wants at once.
             let key = ScreenKey::Today {
                 look: s.today_look.clone(),
             };
-            let today = (!s.shown.keys().any(ScreenKey::is_today)).then(|| s.compute(&key));
+            let today = (!s.shown.keys().any(ScreenKey::shows_today)).then(|| s.compute(&key));
             let shown = s.shown.iter().chain(today.as_ref().map(|t| (&key, t)));
             if let Some(value) = kept::write(cx, &s.zone, shown) {
                 fx.ask(
