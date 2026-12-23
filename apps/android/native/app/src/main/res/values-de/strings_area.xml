@@ -2,4 +2,5 @@
 <resources>
     <string name="area_lists_empty">Noch keine Listen</string>
     <string name="area_board_show_more">%1$d weitere zeigen</string>
+    <string name="drag_reason_sublist">diese Aufgaben gehören zu „%1$s“</string>
 </resources>

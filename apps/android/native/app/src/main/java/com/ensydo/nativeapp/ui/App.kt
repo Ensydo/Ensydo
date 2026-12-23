@@ -379,6 +379,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.plusDropsOn(route)
         // (A spot of the page before isn't this one's.)
         LaunchedEffect(route) { ui.plus.drop = null }
+        ui.dragOff = vm::dragOff
         // @feature:calendar.add-task
         ui.newTaskAt = { spot ->
             ui.barCard = null

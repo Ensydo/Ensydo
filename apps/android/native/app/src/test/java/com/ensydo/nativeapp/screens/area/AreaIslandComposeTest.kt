@@ -10,7 +10,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
-import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.PILL_GROWN
@@ -22,12 +22,12 @@ import org.junit.Test
 /** An area's page names the list under the pill there, as a list's sections (C3b, 3KkysFsI). */
 class AreaIslandComposeTest : NotesComposeTest() {
     private lateinit var state: LazyListState
-    private val model = AreaModel.parse(JSONObject(areaWindow(from = 0, ids = listOf("c1", "c2", "c3", "g0"))))
+    private val model = ListModel.parse(JSONObject(areaList()))
 
     private fun page() = rule.setContent {
         EnsydoTheme {
             state = rememberLazyListState()
-            AreaContent(ScreenState.Ready(model), remember { Chrome() }, state, {}, {}, { _, _ -> })
+            AreaListContent(model, remember { Chrome() }, state)
         }
     }
 
@@ -47,12 +47,11 @@ class AreaIslandComposeTest : NotesComposeTest() {
         page()
         rule.waitForIdle()
         assertEquals(0, said("Chores"))
-        val chores = headStarts(model).first().first
-        scrollTo(chores + 1)
+        scrollTo(rule.runOnIdle { state.layoutInfo.visibleItemsInfo.first { it.key == "head:list:chores" }.index } + 1)
         assertEquals(1, said("Chores"))
         // The row opens the menu of the area's lists, the one under the pill marked.
         rule.onNodeWithTag("island-section", useUnmergedTree = true).performClick()
-        rule.onNodeWithTag("jump-section-chores", useUnmergedTree = true).assertIsSelected()
-        rule.onNodeWithTag("jump-section-garden", useUnmergedTree = true).assertIsNotSelected()
+        rule.onNodeWithTag("jump-section-list:chores", useUnmergedTree = true).assertIsSelected()
+        rule.onNodeWithTag("jump-section-list:garden", useUnmergedTree = true).assertIsNotSelected()
     }
 }

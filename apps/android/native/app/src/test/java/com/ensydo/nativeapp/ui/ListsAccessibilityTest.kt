@@ -22,8 +22,8 @@ import com.ensydo.nativeapp.RowWhen
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
-import com.ensydo.nativeapp.screens.area.AreaContent
-import com.ensydo.nativeapp.screens.area.sampleArea
+import com.ensydo.nativeapp.screens.area.AreaListContent
+import com.ensydo.nativeapp.screens.area.sampleAreaList
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.ListContent
 import com.ensydo.nativeapp.screens.list.SectionActions
@@ -153,10 +153,10 @@ class ListsAccessibilityTest : NotesComposeTest() {
     @Test
     fun `an area's lists are headings that open`() {
         val opened = ArrayList<String>()
-        show { AreaContent(ScreenState.Ready(sampleArea), remember { Chrome() }, rememberLazyListState(), { opened += it }, {}, { _, _ -> }) }
+        show { AreaListContent(sampleAreaList, remember { Chrome() }, rememberLazyListState(), { opened += it }) }
         assertNamedAndRoomy()
-        // (Garden's emoji is read before its name.)
-        assertEquals(listOf("Home", "Chores", "\uD83C\uDF31", "Repairs"), headings())
+        // Its routines first, then its lists (Garden's emoji is read before its name).
+        assertEquals(listOf("Home", "Routines", "Chores", "\uD83C\uDF31", "Repairs"), headings())
         val chores = all().first { it.at(SemanticsProperties.Heading) != null && words(it).first() == "Chores" }
         assertEquals(null, chores.at(SemanticsActions.Collapse))
         rule.runOnIdle { chores.at(SemanticsActions.OnClick)!!.action!!() }
