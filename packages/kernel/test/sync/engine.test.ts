@@ -28,6 +28,7 @@ import {
   setCheckin,
   habitOf,
   updateHabit,
+  moveHabit,
   createComment,
   deleteComment,
   editComment,
@@ -796,10 +797,21 @@ describe('SyncEngine', () => {
           fields: {},
         }) as never,
     );
+    // Its list's own record, as every list made on a device has.
+    await engine.write(
+      { spaceId: space, id: space, keyId: `${space}:1` },
+      () =>
+        ({
+          type: 'list',
+          schema: 4,
+          t: '0',
+          fields: {},
+        }) as never,
+    );
     storage.calls.dirty = 0;
     await engine.sync();
     expect(storage.calls.dirty).toBe(1);
-    expect(await storage.dirty()).toHaveLength(1);
+    expect(await storage.dirty()).toHaveLength(2);
   });
 
   it('tells onReceived what a sync brought in, not its own writes; items say who made and assigned them', async () => {
@@ -2027,6 +2039,8 @@ describe('SyncEngine', () => {
         const server = new FakeServer(3);
         const mk = await generateKey();
         const fail = { pull: 0, remove: false };
+        /** Runs once, just before b's storage next drops records */
+        const dropping: { then?: () => Promise<unknown> } = {};
         let pulls = 0;
         const plain = server.transport();
         class Flaky extends MemoryStorage {
@@ -2041,6 +2055,11 @@ describe('SyncEngine', () => {
             if (fail.remove && revs.size) {
               fail.remove = false;
               throw new Error('disk full');
+            }
+            const then = revs.size ? dropping.then : undefined;
+            if (then) {
+              dropping.then = undefined;
+              await then();
             }
             return super.removeUnchanged(revs);
           }
@@ -2071,7 +2090,7 @@ describe('SyncEngine', () => {
         /** Makes the pull after the next one fail: page 2 of b's next sync */
         const failPage2 = () => (fail.pull = pulls + 2);
         const failDrop = () => (fail.remove = true);
-        return { server, a, b, inbox, shared, task, failPage2, failDrop };
+        return { server, a, b, inbox, shared, task, failPage2, failDrop, dropping };
       }
 
       it('a pull broken off after its first page still drops a list the user was removed from (0pTdpHbX)', async () => {
@@ -2114,6 +2133,62 @@ describe('SyncEngine', () => {
         await b.sync();
         expect(await b.storage.get(task)).toBeUndefined();
         expect(await b.storage.bySpace(made)).toEqual([]);
+      });
+
+      it('an edit made just as a list the user was removed from is dropped is kept, and the rest syncs', async () => {
+        const { server, b, inbox, shared, task, dropping } = await flakyDevices();
+        server.roles.set(shared, 'gone');
+        dropping.then = () => updateItem(b, task, { title: 'edited just then' });
+        await b.sync();
+        expect(dropping.then).toBeUndefined();
+        expect((await b.rescued()).map((k) => k.id)).toEqual([task]);
+        // The edit's history entry is written after the list is gone.
+        await b.historyWritten();
+        const later = await createItem(b, inbox, { title: 'later', order: 'b0' });
+        const pushes = server.pushes.length;
+        await b.flushHistory();
+        await b.sync();
+        const sent = server.pushes.slice(pushes).flatMap((p) => p.records);
+        expect(sent.map((r) => r.id)).toContain(later);
+        expect(sent.some((r) => r.space_id === shared)).toBe(false);
+        expect(await b.storage.bySpace(shared)).toEqual([]);
+      });
+
+      it('a task added to a list the user was just removed from is kept, and the rest syncs', async () => {
+        const { server, b, inbox, shared } = await flakyDevices();
+        server.roles.set(shared, 'gone');
+        await b.sync();
+        // From a screen that still showed the list.
+        const added = await createItem(b, shared, { title: 'too late', order: 'a1' });
+        const later = await createItem(b, inbox, { title: 'later', order: 'b0' });
+        const pushes = server.pushes.length;
+        await b.sync();
+        const sent = server.pushes.slice(pushes).flatMap((p) => p.records);
+        expect(sent.map((r) => r.id)).toContain(later);
+        expect(sent.some((r) => r.space_id === shared)).toBe(false);
+        expect(await b.storage.bySpace(shared)).toEqual([]);
+        expect((await b.rescued()).map((k) => k.id)).toEqual([added]);
+      });
+
+      it('a move into a list the user was just removed from leaves the original where it is', async () => {
+        const { server, b, inbox, shared } = await flakyDevices();
+        const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
+        const habit = await createHabit(b, { name: 'mine too', order: 'a0' });
+        await setCheckin(b, habit, '2026-12-01', { count: 1 });
+        await b.sync();
+        server.roles.set(shared, 'gone');
+        await b.sync();
+        await expect(moveItem(b, task, shared)).rejects.toThrow('No list');
+        await expect(moveTree(b, task, shared)).rejects.toThrow('No list');
+        await expect(moveHabit(b, habit, shared)).rejects.toThrow('No list');
+        await b.sync();
+        await b.sync();
+        expect((await b.storage.get(task))?.payload).toBeTruthy();
+        expect((await b.storage.get(habit))?.payload).toBeTruthy();
+        expect(server.records.get(`${inbox}/${task}`)?.ciphertext).toBeTruthy();
+        expect(server.records.get(`${userId}/${habit}`)?.ciphertext).toBeTruthy();
+        expect(await b.storage.bySpace(shared)).toEqual([]);
+        expect(await b.rescued()).toEqual([]);
       });
 
       it("a list an older build kept after the user's removal doesn't stop the rest from syncing (0pTdpHbX)", async () => {

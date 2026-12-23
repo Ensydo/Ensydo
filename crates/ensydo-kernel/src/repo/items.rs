@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::comments::comments_of;
 use super::write::{
-    fresh, key_id_for, pruned, update_entries_and, update_fields, update_fields_many,
+    fresh, key_id_for, list_there, pruned, update_entries_and, update_fields, update_fields_many,
 };
 use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, truthy, type_of};
 use crate::ids::new_id;
@@ -422,7 +422,12 @@ pub async fn move_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         members,
     };
     let copy = copy_item(engine, id, &to, copy, &mut ids, &mut copies).await?;
+    list_there(engine, list_id).await?;
     copies.write(engine).await?;
+    if let Err(e) = list_there(engine, list_id).await {
+        copies.undo(engine).await?;
+        return Err(e);
+    }
     engine
         .purge(&copies.originals, &copies.copied, &copies.made())
         .await?;
@@ -946,7 +951,12 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     // Copying files may have taken a while: a sync may have dropped the list meanwhile.
     key_id_for(engine, list_id).await?;
+    list_there(engine, list_id).await?;
     copies.write(engine).await?;
+    if let Err(e) = list_there(engine, list_id).await {
+        copies.undo(engine).await?;
+        return Err(e);
+    }
     for (from, to) in &pairs {
         if let Err(e) = moved.moved(from, to).await {
             copies.undo(engine).await?;
