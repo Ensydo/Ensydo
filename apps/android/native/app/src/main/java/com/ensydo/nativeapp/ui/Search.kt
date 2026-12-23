@@ -856,6 +856,7 @@ private fun FilterChips(chips: List<FilterOption>, onUnpick: (FilterOption) -> U
                 trailingIcon = { Ico(LucidePaths.X, c.stateForeground, 16.dp) },
                 modifier = Modifier.testTag("search-filter-chip").semantics { contentDescription = remove },
                 colors = FilterChipDefaults.filterChipColors(selectedContainerColor = c.state),
+                border = filterChipBorder(true),
             )
         }
         items(FilterKind.entries, key = { "kind:" + it.name }) { kind ->
@@ -871,6 +872,8 @@ private fun FilterChips(chips: List<FilterOption>, onUnpick: (FilterOption) -> U
                 },
                 leadingIcon = { Ico(kindIcon(kind), c.mutedForeground, 16.dp) },
                 modifier = Modifier.testTag("search-filter-kind"),
+                colors = FilterChipDefaults.filterChipColors(containerColor = c.fillQuiet),
+                border = filterChipBorder(false),
             )
         }
     }

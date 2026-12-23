@@ -36,9 +36,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -308,15 +306,14 @@ internal fun BookedLine(booked: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** A day's free stretches as dashed outlines in its column of a time grid ([hour]: an hour's height). */
+/** A day's free stretches as quiet fills in its column of a time grid ([hour]: an hour's height). */
 internal fun DrawScope.freeStretches(gaps: List<PlanGap>, left: Float, width: Float, hour: Float, ink: Color) {
     val inset = 4.dp.toPx()
-    val stroke = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
     for (g in gaps) {
         val top = g.start / 60f * hour + 1.dp.toPx()
         val h = (g.end - g.start) / 60f * hour - 2.dp.toPx()
         if (h <= 0f) continue
-        drawRoundRect(ink, Offset(left + inset, top), Size(width - inset * 2, h), CornerRadius(6.dp.toPx()), style = stroke)
+        drawRoundRect(ink, Offset(left + inset, top), Size(width - inset * 2, h), CornerRadius(6.dp.toPx()))
     }
 }
 
