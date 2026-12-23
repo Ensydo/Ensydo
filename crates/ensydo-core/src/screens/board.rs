@@ -61,6 +61,11 @@ pub struct BoardColumn {
     /// A list's group's name, on a smart view's board ([`super::smart_board`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list_name: Option<String>,
+    /// A card of another column can be let go in it (a smart view's board: every column but
+    /// Pinned and Overdue, [`crate::features::batch::Event::DropColumn`]). A list's board says
+    /// it by its columns' keys.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub drops: bool,
 }
 
 /// A list's board.
@@ -193,6 +198,7 @@ pub(super) fn build_with(
         count: u32::try_from(cards.len()).unwrap_or(u32::MAX),
         rows: cards.into_iter().flatten().collect(),
         list_name: None,
+        drops: false,
     };
 
     let columns = if group == Grouping::Section {

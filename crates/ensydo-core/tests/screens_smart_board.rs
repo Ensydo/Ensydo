@@ -201,6 +201,7 @@ fn the_board_key_round_trips_and_reads_without_a_look() {
         rows: Vec::new(),
         count: 0,
         list_name: None,
+        drops: false,
     })
     .unwrap();
     assert_eq!(

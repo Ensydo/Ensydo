@@ -218,7 +218,15 @@ pub(super) fn build_from(
             for t in &tasks {
                 card(view, rows, t, on, show_done, &mut rows_of);
             }
+            // Pinned and Overdue take no drop (the web's `REFUSES_DROPS`).
+            let drops = !matches!(
+                key,
+                ColumnKey::Group {
+                    group: GroupKey::Pinned | GroupKey::Overdue
+                }
+            );
             BoardColumn {
+                drops,
                 key,
                 count: u32::try_from(tasks.len()).unwrap_or(u32::MAX),
                 rows: rows_of,
