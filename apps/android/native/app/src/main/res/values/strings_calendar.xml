@@ -54,4 +54,6 @@
     <string name="show_row_hidden">%1$d hidden</string>
     <string name="show_status_show_all">Show all</string>
     <string name="show_status_hide_all">Hide all</string>
+    <!-- What TalkBack says for a repeat's arrows (the web's calendar_repeats). -->
+    <string name="calendar_repeats">Repeats; not a task yet</string>
 </resources>

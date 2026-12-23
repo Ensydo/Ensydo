@@ -748,7 +748,8 @@ private fun DayNumber(day: MonthDay, modifier: Modifier) {
 
 /**
  * How a chip or bar is drawn: the web's `eventTint`, `taskTint`, a deadline's and a repeat's;
- * [icon] before the title (a deadline's hourglass, a repeat's arrows, as the web's untimed chips).
+ * [icon] before the title (a deadline's hourglass, a repeat's arrows, as the web's untimed chips),
+ * and [said], what TalkBack says for it (the web's `deadline` and `calendar_repeats`).
  */
 internal data class Look(
     val fill: Color,
@@ -757,6 +758,7 @@ internal data class Look(
     val ring: Color? = null,
     val dashed: Color? = null,
     val icon: List<String>? = null,
+    val said: Int? = null,
 )
 
 internal fun eventLook(c: EnsydoColors, color: String?, free: Boolean): Look {
@@ -775,8 +777,8 @@ internal fun taskLook(c: EnsydoColors, color: String?): Look =
 internal fun lookOf(c: EnsydoColors, item: MonthItem): Look = when (item.kind) {
     ItemKind.Event -> eventLook(c, item.color, item.free)
     ItemKind.Task -> taskLook(c, item.color)
-    ItemKind.Deadline -> Look(Color.Transparent, if (item.due) c.today else c.mutedForeground, Type.chipMedium, icon = LucidePaths.Hourglass)
-    ItemKind.Ghost -> Look(Color.Transparent, c.mutedForeground, Type.chip.copy(lineHeight = 13.sp), dashed = c.border, icon = LucidePaths.Repeat)
+    ItemKind.Deadline -> Look(Color.Transparent, if (item.due) c.today else c.mutedForeground, Type.chipMedium, icon = LucidePaths.Hourglass, said = R.string.deadline)
+    ItemKind.Ghost -> Look(Color.Transparent, c.mutedForeground, Type.chip.copy(lineHeight = 13.sp), dashed = c.border, icon = LucidePaths.Repeat, said = R.string.calendar_repeats)
 }
 
 @Composable
@@ -850,7 +852,13 @@ internal fun Pill(
         } else {
             // The icon as tall as the text's letters: it follows the font scale, as the chip does.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Ico(icon, look.ink, with(LocalDensity.current) { look.style.fontSize.toDp() }, modifier = Modifier.testTag("calendar-item-icon"))
+                Ico(
+                    icon,
+                    look.ink,
+                    with(LocalDensity.current) { look.style.fontSize.toDp() },
+                    modifier = Modifier.testTag("calendar-item-icon"),
+                    description = look.said?.let { stringResource(it) },
+                )
                 Txt(title, style, look.ink)
             }
         }

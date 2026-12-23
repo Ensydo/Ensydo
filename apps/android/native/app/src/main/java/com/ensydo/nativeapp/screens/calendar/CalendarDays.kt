@@ -39,7 +39,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.ripple
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -202,7 +205,7 @@ internal fun DaysGrid(
                         // Now: under the blocks, so an event at this minute isn't struck through;
                         // its dot at the column's edge stays in sight (the web's).
                         val today = model.days.indexOfFirst { it.today }
-                        if (today >= 0) NowLine(now, Modifier.offset(x = col * today).width(col))
+                        if (today >= 0) key(model.days[today].date) { NowLine(now, Modifier.offset(x = col * today).width(col)) }
                         val colPx = with(density) { col.toPx() }
                         val hourPx = with(density) { HOUR.toPx() }
                         model.days.forEachIndexed { i, day ->
@@ -232,19 +235,28 @@ internal fun DaysGrid(
     }
 }
 
-/** The time of day now as a line across today's column, moved on each minute. */
+/**
+ * The time of day now as a line across today's column, moved on each minute. Past midnight the
+ * column is yesterday's until the core's next days come (its `tick`), so the line goes then.
+ */
 // @feature:calendar.views
 @Composable
 private fun NowLine(now: () -> LocalTime, modifier: Modifier) {
     val c = LocalColors.current
-    val minute by produceState(now().let { it.hour * 60 + it.minute }, now) {
+    val minute by produceState<Int?>(now().let { it.hour * 60 + it.minute }, now) {
         while (true) {
             delay(60_000L - System.currentTimeMillis() % 60_000L)
-            value = now().let { it.hour * 60 + it.minute }
+            val next = now().let { it.hour * 60 + it.minute }
+            if (next < (value ?: 0)) {
+                value = null
+                return@produceState
+            }
+            value = next
         }
     }
+    val at = minute ?: return
     Box(
-        modifier.offset(y = HOUR * (minute / 60f) - 1.dp).height(2.dp).testTag("calendar-now").drawBehind {
+        modifier.offset(y = HOUR * (at / 60f) - 1.dp).height(2.dp).testTag("calendar-now").drawBehind {
             drawRect(c.today)
             drawCircle(c.today, 4.dp.toPx(), Offset(0f, size.height / 2))
         },
@@ -557,7 +569,7 @@ private fun AgendaRow(item: MonthItem, timed: Boolean, block: DayBlock?) {
         ) {
             if (item.kind == ItemKind.Task && item.taskId != null) AgendaCheck(item.taskId, item.done, ink, if (look.fill.alpha > 0.5f) look.fill else c.background)
             // A deadline's hourglass, a repeat's arrows (the web's untimed rows).
-            look.icon?.let { Ico(it, ink, 16.dp, modifier = Modifier.testTag("calendar-item-icon")) }
+            look.icon?.let { Ico(it, ink, 16.dp, modifier = Modifier.testTag("calendar-item-icon"), description = look.said?.let { s -> stringResource(s) }) }
             Column(Modifier.weight(1f)) {
                 Txt(
                     item.title.ifEmpty { stringResource(R.string.untitled) },
@@ -576,20 +588,39 @@ private fun AgendaRow(item: MonthItem, timed: Boolean, block: DayBlock?) {
     }
 }
 
-/** A task's checkbox on its colour's fill: outlined in the fill's text colour, filled once ticked. */
+/**
+ * A task's checkbox on its colour's fill: outlined in the fill's text colour, filled once ticked.
+ * Drawn 20 dp in its 20 dp slot (the row's look is the web's), touched and read by TalkBack as a
+ * checkbox 48 dp square around it, with its state.
+ */
 @Composable
 private fun AgendaCheck(id: String, done: Boolean, ink: Color, tick: Color) {
     val check = LocalCheckTask.current
-    val label = stringResource(if (done) R.string.mark_not_done else R.string.mark_done)
-    Box(
-        Modifier
-            .size(20.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .then(if (done) Modifier.background(ink) else Modifier.border(1.5.dp, ink.copy(alpha = 0.75f), RoundedCornerShape(6.dp)))
-            .clickable(role = Role.Checkbox, onClickLabel = label) { check(id, !done) }
-            .testTag("calendar-schedule-check"),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (done) Ico(LucidePaths.Check, tick, 14.dp, stroke = 3f)
+    Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .requiredSize(CHECK_TARGET)
+                .toggleable(
+                    value = done,
+                    interactionSource = null,
+                    indication = ripple(bounded = false, radius = 16.dp),
+                    role = Role.Checkbox,
+                ) { check(id, it) }
+                .testTag("calendar-schedule-check"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(20.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .then(if (done) Modifier.background(ink) else Modifier.border(1.5.dp, ink.copy(alpha = 0.75f), RoundedCornerShape(6.dp))),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (done) Ico(LucidePaths.Check, tick, 14.dp, stroke = 3f)
+            }
+        }
     }
 }
+
+/** A checkbox's touch target (Material's minimum interactive size). */
+internal val CHECK_TARGET = 48.dp
