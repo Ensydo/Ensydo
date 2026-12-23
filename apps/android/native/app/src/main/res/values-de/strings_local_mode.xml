@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A profile on this device only (local mode, VGdZPQAR): Settings without an account, and the links an account needs. privacy_desc and privacy_local_diagnostics are the web's messages of the same name (apps/web/messages/de.json); the link notes and start_kept_unreadable are the app's own, after join_signed_in. -->
+<resources>
+    <string name="privacy_desc">Was die App sendet und wie deine Daten geschützt sind.</string>
+    <string name="privacy_local_diagnostics">Diagnosedaten: aus.</string>
+    <string name="join_local">Deine Aufgaben sind nur auf diesem Gerät, ohne Konto. Um die Einladung zu nutzen, lösche sie zuerst (Einstellungen › Sicherung &amp; Export) oder zieh sie in ein Konto um.</string>
+    <string name="reset_local">Deine Aufgaben sind nur auf diesem Gerät, ohne Konto. Um ein Passwort zurückzusetzen, lösche sie zuerst (Einstellungen › Sicherung &amp; Export) oder zieh sie in ein Konto um.</string>
+    <string name="start_kept_unreadable">Der sichere Speicher dieses Telefons ließ sich gerade nicht öffnen. Versuch es noch einmal: Nichts, was hier gespeichert ist, wurde geändert.</string>
+</resources>

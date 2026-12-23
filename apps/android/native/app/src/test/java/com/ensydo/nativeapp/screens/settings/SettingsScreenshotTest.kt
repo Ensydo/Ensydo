@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.reminders.DeviceHealth
@@ -37,11 +38,14 @@ class SettingsScreenshotTest {
         language: LanguageChoice? = null,
         device: DeviceNotify = DeviceNotify(),
         page: String = "appearance",
+        noAccount: Boolean = false,
     ) =
         captureRoboImage("screenshots/$name.png") {
             EnsydoTheme(look) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                    SettingsContent(look, synced, remember { Chrome() }, {}, language = language, device = device, page = page, version = "1.42.0")
+                    CompositionLocalProvider(LocalNoAccount provides noAccount) {
+                        SettingsContent(look, synced, remember { Chrome() }, {}, language = language, device = device, page = page, version = "1.42.0")
+                    }
                 }
             }
         }
@@ -52,11 +56,13 @@ class SettingsScreenshotTest {
         health = DeviceHealth(notifications = true, exactAlarms = true, unrestricted = false, keptIfUnused = true, restricted = false, next = null),
     )
 
-    private fun home(name: String) =
+    private fun home(name: String, noAccount: Boolean = false) =
         captureRoboImage("screenshots/$name.png") {
             EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                    SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, mapOf("general" to "Deutsch")) {}
+                    CompositionLocalProvider(LocalNoAccount provides noAccount) {
+                        SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, mapOf("general" to "Deutsch")) {}
+                    }
                 }
             }
         }
@@ -71,6 +77,18 @@ class SettingsScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h1500dp-night-xxhdpi")
     fun sectionsDark() = home("settings-sections-dark")
+
+    // A profile on this device only: Privacy, not Privacy & security (sections.ts' `app.local`).
+    // @feature:onboarding.local-mode
+    @Test
+    @Config(qualifiers = "w412dp-h1500dp-xxhdpi")
+    fun sectionsLocal() = home("settings-sections-local", noAccount = true)
+
+    // Its Privacy page: no account, and that nothing is reported.
+    // @feature:onboarding.local-mode
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun privacyLocalDark() = capture("settings-privacy-local-dark", page = "privacy", noAccount = true)
 
     // @feature:settings.about @feature:settings.get-apps
     @Test
