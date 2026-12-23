@@ -74,6 +74,7 @@ import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
 import com.ensydo.nativeapp.screens.onboarding.StartHost
 import com.ensydo.nativeapp.screens.onboarding.StartMenuRow
 import com.ensydo.nativeapp.screens.onboarding.StartScreen
+import com.ensydo.nativeapp.screens.onboarding.StartTick
 import com.ensydo.nativeapp.screens.arrange.ArrangeSheet
 import com.ensydo.nativeapp.notes.LocalNoteLinks
 import com.ensydo.nativeapp.notes.NoteLinkContext
@@ -1177,12 +1178,16 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // The start screen, Get started or the ways with an account (onboarding.start-choice).
         if (startScreen) {
             LaunchedEffect(Unit) { vm.askStartWays(DEFAULT_SERVER) }
+            // The tick draws in on the first showing of a start, never with reduced motion (the web's).
+            val playTick = remember { StartTick.claim() } && !LocalMotion.current.reduced
             StartScreen(
                 busy = state.signingIn,
                 error = state.signInError,
                 local = startLocal,
                 accounts = !state.keptLocal,
                 ways = state.startWays,
+                kept = state.keptLocal,
+                playTick = playTick,
                 actions = remember(vm) {
                     StartActions(
                         onStart = vm::getStarted,

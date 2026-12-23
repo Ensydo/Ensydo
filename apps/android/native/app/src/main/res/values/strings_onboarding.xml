@@ -2,6 +2,7 @@
 <resources>
     <string name="start_tagline">Clear your head. Ensydo keeps the list.</string>
     <string name="start_get_started">Get started</string>
+    <string name="start_continue">Continue</string>
     <string name="start_caption">Free, all features, private to this device</string>
     <string name="start_sync_link">Sync my devices</string>
     <string name="start_have_account">Log in or sign up</string>

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
@@ -21,6 +22,7 @@ import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -207,5 +209,55 @@ class StartScreenTest : NotesComposeTest() {
         assertEquals(listOf("/auth/methods", "/instance"), asked)
         assertEquals(StartWays.LogIn, fetchStartWays("https://example.org") { HttpResponse(502, ByteArray(0)) })
         assertEquals(StartWays.LogIn, fetchStartWays("https://example.org") { throw java.io.IOException("offline") })
+    }
+
+    // A local profile kept here (its tasks from before): Get started says Continue, as the web's
+    // does after leaving one (riEC3FLV).
+    // @feature:onboarding.local-mode
+    @Test
+    fun aKeptProfileContinues() {
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, local = true, accounts = false, kept = true) } }
+        rule.onNodeWithTag("start-go").assertTextEquals("Continue")
+        rule.onNode(hasTestTag("start-go") and inSight).performClick()
+        assertEquals(listOf("start"), taps)
+    }
+
+    // The icon's tick draws in once (the web's StartMark, riEC3FLV): from nothing to fully drawn,
+    // and the next showing of the start screen doesn't play it again.
+    // @feature:onboarding.start-choice
+    @Test
+    fun theTickDrawsInOnceAndEndsDrawn() {
+        val drawn = mutableListOf<Float>()
+        StartTick.drawn = { drawn += it }
+        StartTick.reset()
+        try {
+            assertTrue("the first showing plays", StartTick.claim())
+            assertFalse("a later one doesn't", StartTick.claim())
+            var play by mutableStateOf(true)
+            var shown by mutableStateOf(true)
+            rule.mainClock.autoAdvance = false
+            rule.setContent { EnsydoTheme { if (shown) StartScreen(busy = false, error = null, actions = actions, local = false, playTick = play) } }
+            fun now(): Float = drawn.last()
+            rule.mainClock.advanceTimeByFrame()
+            assertEquals("not drawn yet", 0f, now(), 0f)
+            rule.mainClock.advanceTimeBy(500)
+            val midway = now()
+            assertTrue("drawing at 500 ms: $midway", midway > 0f && midway < 1f)
+            rule.mainClock.advanceTimeBy(400)
+            assertEquals("fully drawn", 1f, now(), 0f)
+            // Shown again (after a log-out): drawn from its first frame, nothing plays.
+            rule.mainClock.autoAdvance = true
+            shown = false
+            rule.waitForIdle()
+            rule.onAllNodesWithTag("start-screen").assertCountEquals(0)
+            play = false
+            drawn.clear()
+            shown = true
+            rule.waitForIdle()
+            rule.onNodeWithTag("start-screen").assertExists()
+            assertEquals("drawn from the start, nothing played", listOf(1f), drawn)
+        } finally {
+            StartTick.drawn = null
+        }
     }
 }
