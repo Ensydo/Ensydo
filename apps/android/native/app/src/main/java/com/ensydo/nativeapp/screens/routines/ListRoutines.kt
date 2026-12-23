@@ -142,7 +142,7 @@ fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAs
                 if (r.takesPart) {
                     val label = when {
                         r.kind == "avoid" -> stringResource(R.string.routine_card_slip_log_for, name)
-                        r.progress != null -> stringResource(R.string.habit_add_one, name)
+                        r.more -> stringResource(R.string.habit_add_one, name)
                         else -> stringResource(R.string.habit_check, name)
                     }
                     RoutineCheck(
@@ -289,7 +289,7 @@ private fun sample(
     listName: String? = null,
     checkedBy: List<String> = emptyList(),
     join: Boolean = false,
-) = ListRoutine(id, name, null, color, kind, done, fraction, progress, "home", listName, checkedBy, takesPart = !join, join = join)
+) = ListRoutine(id, name, null, color, kind, done, fraction, progress, "home", listName, checkedBy, takesPart = !join, join = join, more = progress != null)
 
 /** A list's routines with each look a row has, for previews and the screenshot tests. */
 internal val sampleListRoutines = listOf(
