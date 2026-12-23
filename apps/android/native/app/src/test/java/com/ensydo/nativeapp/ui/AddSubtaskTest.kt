@@ -16,6 +16,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import com.ensydo.nativeapp.Progress
@@ -76,8 +77,8 @@ class AddSubtaskTest {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 root = LocalView.current
                 focus = LocalFocusManager.current
-                // As App.kt makes it: none for a note.
-                val add = rememberSubtaskAdd(card) { parent, text -> sent += "$parent:$text" }
+                // As App.kt provides it.
+                CompositionLocalProvider(LocalAddSubtask provides { parent, text -> sent += "$parent:$text" }) {
                 TaskCardOverlay(
                     req = CardRequest(card, CardOrigin.None),
                     listName = "Travel",
@@ -92,9 +93,8 @@ class AddSubtaskTest {
                     onUncheck = {},
                     subtasks = subtasks,
                     subtaskProgress = if (subtasks.isEmpty()) null else Progress(1, subtasks.size),
-                    moreEntries = listOfNotNull(add?.takeIf { menuOrder() == null }?.let { subtaskMenuEntry(it) }),
-                    subtaskAdd = add,
                 )
+                }
             }
         }
     }

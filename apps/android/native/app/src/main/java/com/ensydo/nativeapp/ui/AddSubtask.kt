@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -65,10 +66,14 @@ class SubtaskAdd(val taskId: String, private val send: (parent: String, text: St
     }
 }
 
+/** Where a card's subtasks are sent (`AppViewModel.addSubtask`); none: no card offers adding one. */
+val LocalAddSubtask = staticCompositionLocalOf<((parent: String, text: String) -> Unit)?> { null }
+
 /** The card's [SubtaskAdd] for [task], sending through [send]: none on a new task's card or a note's (the web's `!note`), so ⋯ offers no Subtask there. */
 @Composable
-fun rememberSubtaskAdd(task: TaskRow?, send: (parent: String, text: String) -> Unit): SubtaskAdd? {
+fun rememberSubtaskAdd(task: TaskRow?, send: ((parent: String, text: String) -> Unit)?): SubtaskAdd? {
     val id = task?.takeIf { it.kind != "note" }?.id ?: return null
+    if (send == null) return null
     return remember(id) { SubtaskAdd(id, send) }
 }
 
