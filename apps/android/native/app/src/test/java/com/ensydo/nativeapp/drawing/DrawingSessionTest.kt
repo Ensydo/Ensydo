@@ -174,6 +174,10 @@ class DrawingSessionTest {
         t.say("draft")
         t.say("scene", "id" to 77, "json" to file(3))
         t.say("anything", "json" to file(3))
+        // Deeper than the parser can go: no crash.
+        val deep = "[".repeat(200_000)
+        t.say("draft", "json" to """{"type":"excalidraw","elements":[$deep""")
+        t.session.said(t.port, """{"t":$deep""")
         listOf("", "[]", "null", "{", "7").forEach { t.session.said(t.port, it) }
         runCurrent()
         assertTrue(t.kept.isEmpty())

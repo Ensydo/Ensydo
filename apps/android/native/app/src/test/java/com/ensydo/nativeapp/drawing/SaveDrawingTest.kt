@@ -441,6 +441,7 @@ class SaveDrawingTest {
     fun itsNameIsAFilesName() {
         assertEquals("Drawing.excalidraw", AttachActions.drawingName(""))
         assertEquals("a_b.excalidraw", AttachActions.drawingName("a/b.excalidraw"))
+        assertEquals("a_b_c.excalidraw", AttachActions.drawingName("a\u0000b\nc.excalidraw"))
         assertTrue(AttachActions.drawingName("ü".repeat(300)).toByteArray().size < 255)
     }
 }

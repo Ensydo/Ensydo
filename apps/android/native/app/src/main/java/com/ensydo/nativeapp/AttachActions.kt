@@ -468,7 +468,7 @@ class AttachActions(
             // Beside the opened file, and named like one: what a stopped app leaves is swept with them.
             val copy = File(v.file.parentFile, "$making.plain")
             val file = try {
-                val name = out.name.replace('/', '_').replace('\\', '_').ifEmpty { if (out.type == "image/png") "picture.png" else "picture.jpg" }
+                val name = bare(out.name).ifEmpty { if (out.type == "image/png") "picture.png" else "picture.jpg" }
                 if (runCatching { PicturePaint.save(v.file, doc, out.type, copy) }.getOrDefault(false)) taken.copy(name, v.item, TakenFiles.Replaces(v.id, out.type)) { copy.inputStream() } else null
             } finally {
                 copy.delete()
@@ -569,9 +569,12 @@ class AttachActions(
         /** What a file system takes as one name, in bytes, with room to spare. */
         private const val NAME_MAX = 200
 
+        /** [name], which another member may have given, with nothing in it a file system refuses. */
+        private fun bare(name: String) = name.map { if (it == '/' || it == '\\' || it.isISOControl()) '_' else it }.joinToString("")
+
         /** [name] as a file's of its own on this device: a bare name, not too long, with a drawing's end. */
         internal fun drawingName(name: String): String {
-            var bare = name.replace('/', '_').replace('\\', '_').removeSuffix(DRAWING_END)
+            var bare = bare(name).removeSuffix(DRAWING_END)
             while (bare.toByteArray().size > NAME_MAX) bare = bare.dropLast(1)
             return bare.ifEmpty { "Drawing" } + DRAWING_END
         }

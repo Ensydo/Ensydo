@@ -156,11 +156,7 @@ class DrawingSession(
     }
 
     private suspend fun heard(text: String) {
-        val m = try {
-            JSONObject(text)
-        } catch (_: JSONException) {
-            return
-        }
+        val m = parsed(text) ?: return
         when (m.opt("t")) {
             "ready" -> if (now.value == State.Loading) {
                 val json = latest.get() ?: read() ?: return fail()
@@ -225,11 +221,16 @@ class DrawingSession(
         internal const val MAX_CHARS = 64 * 1024 * 1024
 
         /** Whether [json] is a drawing's file, as Excalidraw writes it. */
-        internal fun isDrawing(json: String): Boolean = try {
-            val o = JSONObject(json)
-            o.opt("type") == "excalidraw" && o.optJSONArray("elements") != null
+        internal fun isDrawing(json: String): Boolean =
+            parsed(json)?.let { it.opt("type") == "excalidraw" && it.optJSONArray("elements") != null } ?: false
+
+        /** [text] as an object; null when it's none, or nested deeper than can be read (another member's drawing may be). */
+        private fun parsed(text: String): JSONObject? = try {
+            JSONObject(text)
         } catch (_: JSONException) {
-            false
+            null
+        } catch (_: StackOverflowError) {
+            null
         }
     }
 }
