@@ -90,7 +90,7 @@ fun AreaScreen(
             view = AreaViewTaps(list::setLayout, list::setView, list::resetView, list::useForNewLists, width, list::setColumnWidth, list::dragColumnWidth),
             routineTaps = routineTaps,
         )
-        if (routines != null) RoutineLayer(routines, ui, routineOpen, { routineOpen = it }, local)
+        if (routines != null) RoutineLayer(routines, ui, routineOpen, { routineOpen = it }, local, all = true)
     }
 }
 
