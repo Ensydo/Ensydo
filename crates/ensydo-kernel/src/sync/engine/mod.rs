@@ -296,6 +296,8 @@ pub(crate) struct State {
     /// Purges the server refused by themselves, by ID: when (ms). They stay queued, and are sent
     /// again after `REFUSED_MS`.
     pub refused_purges: BTreeMap<String, i64>,
+    /// Lists' deletions the server refused by themselves, by the list's ID: as `refused_purges`.
+    pub refused_spaces: BTreeMap<String, i64>,
     pub open_chunks: BTreeMap<String, String>,
     pub flush_next: bool,
     pub moves_to_check: IndexSet<String>,
