@@ -13,7 +13,8 @@ import java.time.Instant
 /**
  * Reading a Todoist account (the web's `readTodoist` tests): the token in the header, everything
  * open from one sync call, completed tasks page by page, a plan without the archive still read,
- * and a refused token said as such.
+ * a refused token said as such, a token that can't go in a header refused before any request, and
+ * an answer over the cap refused.
  */
 @RunWith(RobolectricTestRunner::class)
 class TodoistFetchTest {
@@ -62,6 +63,21 @@ class TodoistFetchTest {
     fun aRefusedTokenIsSaidAsSuch() {
         assertThrows(TodoistAuthException::class.java) { TodoistFetch.read("bad", now, Calls { TodoistAnswer(401, "") }) }
         val other = runCatching { TodoistFetch.read("tok", now, Calls { TodoistAnswer(500, "") }) }.exceptionOrNull()
-        assertTrue(other !is TodoistAuthException && other?.message?.contains("500") == true)
+        assertTrue(other is TodoistStatusException && other.status == 500)
+    }
+
+    /** A token with a line break in it never reaches a header (whose error would carry it): it's refused before any request. */
+    @Test
+    fun aTokenThatCantGoInAHeaderIsRefusedWithoutARequest() {
+        val calls = Calls { TodoistAnswer(200, sync) }
+        assertThrows(TodoistAuthException::class.java) { TodoistFetch.read("tok\nen", now, calls) }
+        assertThrows(TodoistAuthException::class.java) { TodoistFetch.read("tök", now, calls) }
+        assertEquals(0, calls.urls.size)
+    }
+
+    @Test
+    fun anAnswerOverTheCapIsRefused() {
+        assertEquals("abc", TodoistFetch.readCapped("abc".byteInputStream(), max = 3))
+        assertThrows(TodoistTooLargeException::class.java) { TodoistFetch.readCapped("abcd".byteInputStream(), max = 3) }
     }
 }

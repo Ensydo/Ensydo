@@ -12,6 +12,12 @@ import java.time.ZoneOffset
 /** Todoist didn't take the token (401/403). */
 class TodoistAuthException : IOException("token refused")
 
+/** Todoist answered with [status], not with the account. */
+class TodoistStatusException(val status: Int) : IOException("Todoist answered $status")
+
+/** Todoist's answer was longer than [TodoistFetch.MAX_ANSWER_BYTES]. */
+class TodoistTooLargeException : IOException("Todoist's answer is too large")
+
 /** What a request to Todoist answered: its status and body. */
 class TodoistAnswer(val status: Int, val body: String)
 
@@ -29,6 +35,9 @@ object TodoistFetch {
     /** How far back completed tasks are read. */
     const val COMPLETED_MONTHS = 12
 
+    /** The most one answer may hold: an account far larger than any real one, and still well within memory. */
+    const val MAX_ANSWER_BYTES = 64 * 1024 * 1024
+
     /** One request: [get] with the token's header ([body]: a form POST). */
     fun interface Get {
         fun fetch(url: String, auth: String, body: String?): TodoistAnswer
@@ -40,6 +49,8 @@ object TodoistFetch {
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000
+            // The token goes to Todoist only, never where a redirect points.
+            conn.instanceFollowRedirects = false
             conn.setRequestProperty("Authorization", auth)
             if (body != null) {
                 conn.requestMethod = "POST"
@@ -49,20 +60,36 @@ object TodoistFetch {
             }
             val status = conn.responseCode
             val stream = if (status in 200..299) conn.inputStream else conn.errorStream
-            TodoistAnswer(status, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+            TodoistAnswer(status, stream?.use { readCapped(it) }.orEmpty())
         } finally {
             conn.disconnect()
         }
+    }
+
+    /** [input] as UTF-8 text, at most [max] bytes of it: more is [TodoistTooLargeException]. */
+    internal fun readCapped(input: java.io.InputStream, max: Int = MAX_ANSWER_BYTES): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            if (out.size() + n > max) throw TodoistTooLargeException()
+            out.write(buf, 0, n)
+        }
+        return out.toString("UTF-8")
     }
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
 
     /** The account read with [token] at [now], as the core's `Todoist` event takes it. */
     fun read(token: String, now: Instant = Instant.now(), get: Get = http): JSONObject {
-        val auth = "Bearer ${token.trim()}"
+        val t = token.trim()
+        // A token is printable ASCII: anything else (a line break pasted with it) can't go in a header, and Todoist wouldn't take it.
+        if (t.isEmpty() || t.any { it < '!' || it > '~' }) throw TodoistAuthException()
+        val auth = "Bearer $t"
         val sync = get.fetch("$API/sync", auth, "sync_token=*&resource_types=${enc("[\"all\"]")}")
         if (sync.status == 401 || sync.status == 403) throw TodoistAuthException()
-        if (sync.status !in 200..299) throw IOException("Todoist answered ${sync.status}")
+        if (sync.status !in 200..299) throw TodoistStatusException(sync.status)
         val data = JSONObject(sync.body)
         val completed = JSONArray()
         var until = now

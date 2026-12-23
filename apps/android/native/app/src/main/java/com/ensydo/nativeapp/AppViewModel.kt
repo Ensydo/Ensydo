@@ -2572,6 +2572,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         syncDone(false)
         if (state.firstSyncPulled != null) state = state.copy(firstSyncPulled = null)
         calendarWake.clear()
+        // An import of this account's ends with its core: both imports open again, and how the last one ended (a list's name) goes.
+        imports.reset()
         screens.attach(null)
         // The account's opened files go with it: nothing of it stays on screen or on disk.
         viewer.reset()

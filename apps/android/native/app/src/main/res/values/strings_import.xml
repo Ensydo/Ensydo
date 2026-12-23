@@ -36,6 +36,7 @@
     <string name="import_todoist_reading">Reading…</string>
     <string name="import_todoist_token_refused">Todoist didn\'t accept this token. Copy it again from Settings → Integrations → Developer.</string>
     <string name="import_todoist_unreachable">Couldn\'t read from Todoist: %1$s.</string>
+    <string name="import_todoist_no_answer">Couldn\'t reach Todoist. Check your connection and try again.</string>
     <!-- import_found: "Found {lists} lists with {tasks} tasks.", made of the two counts below. -->
     <string name="import_found">Found %1$s with %2$s.</string>
     <plurals name="import_lists">
