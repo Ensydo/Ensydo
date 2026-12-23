@@ -114,6 +114,8 @@ android {
 // -PrustLib=<dir with libensydo_core_uniffi.so> (crates/dev/core-kotlin.sh builds it into crates/target/debug)
 // lets the unit tests call the real core; without it those tests are skipped.
 tasks.withType(Test).configureEach {
+    // Every test runs in one process, and Robolectric keeps each test's app: Gradle's 512 MB no longer hold them.
+    maxHeapSize = '2g'
     if (findProperty('rustLib')) systemProperty 'jna.library.path', findProperty('rustLib')
 }
 
