@@ -220,6 +220,40 @@ fn a_filter_is_a_new_key_over_the_same_history() {
     assert_eq!(lines(&model(&core, &work)), ["t2 created u1"]);
 }
 
+// @feature:tasks.activity
+#[test]
+fn a_tasks_own_history_leaves_out_the_others_and_its_comments() {
+    let t1 = key(Filters {
+        task: "t1".into(),
+        ..Filters::default()
+    });
+    let mut core = started(&t1);
+    let out = core.update(Event::Screens(screens::Event::Changed {
+        ids: vec!["g3".into()],
+    }));
+    let (id, _) = asked(&out);
+    core.resolve(
+        id,
+        Answer::Many {
+            records: vec![Some(chunk(
+                "g3",
+                "l1",
+                "u1",
+                &[("t1", "comment", 0.5), ("t2", "completed", 0.4)],
+            ))],
+        },
+    )
+    .unwrap();
+    let s = model(&core, &t1);
+    assert_eq!(lines(&s), ["t1 completed bob", "t1 created bob"]);
+    assert!(s.empty.is_none() && !s.more);
+    // (The shell writes it as `task`.)
+    assert_eq!(
+        serde_json::to_value(&t1).unwrap(),
+        json!({ "screen": "activity", "task": "t1" })
+    );
+}
+
 #[test]
 fn a_change_read_while_it_shows_joins_the_timeline() {
     let all = key(Filters::default());
