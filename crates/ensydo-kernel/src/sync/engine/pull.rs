@@ -271,6 +271,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         };
         let mut known: Vec<String> = cursors.0.iter().map(|(k, _)| k.clone()).collect();
         let mut epoch = self.storage.get_meta(meta::EPOCH).await?;
+        {
+            // (The epoch is stored before a page's records: without one, none ever came. One that
+            // broke off isn't a first one any more.)
+            let mut st = self.st();
+            st.first_pull = epoch.is_none() && cursors.0.is_empty();
+            st.trash_unsure.clear();
+        }
         let mut spaces: Vec<String>;
         let mut started_over = false;
         // The highest cursor seen per space: a page that says there's more moves one on.
@@ -284,6 +291,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             };
             if page.trash == Some(true) {
                 self.st().server_marks = true;
+            }
+            // A server that names no epoch: the next pull would look like a first one too.
+            if page.epoch.as_ref().is_none_or(String::is_empty) || page.restart.is_some() {
+                self.st().first_pull = false;
             }
             if page.restart.is_some() && !started_over {
                 // Same epoch, but the server is behind this device: start over, this device only.
@@ -301,6 +312,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 // in time.
                 let restarted = epoch.is_some();
                 if restarted {
+                    self.st().first_pull = false;
                     if *restarts >= MAX_RESTARTS {
                         return Err(EngineError::Other("The server keeps starting over".into()));
                     }
