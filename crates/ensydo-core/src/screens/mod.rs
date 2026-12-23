@@ -1447,6 +1447,7 @@ impl Screens {
                 Screen::Invitations(Box::new(invitations::build(
                     v,
                     kept,
+                    &self.invites.requests,
                     own.as_ref(),
                     cx.email.as_deref(),
                 )))

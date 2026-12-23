@@ -1310,6 +1310,19 @@ with one `Effect::Sharing(SharingOp::Done { call, result })`.
   public key (else `no_key`): the server can't swap in its own. They're trusted as verified
   (`trustContact(user, true)`) and the agent is invited with `inviteToList` like a person. It
   ends with `Call::InviteAgent`; the shell lists the agents with access's `Agents`.
+- **Share requests** (a server without user discovery; native only: feature `screens`;
+  `ShareRequests.svelte`): the invitations screen's `ReceiveShares` brings them in `Received`'s
+  `requests` (each sender's fingerprint, and, for one not accepted yet, their key against the
+  kept contact, read only: listing never pins or repins a key; any other X25519 key is
+  `changed`), and the screen shows them as `requests`. `AcceptRequest { requestId, expectedFingerprint, from, email, spaceId,
+  keyChanged }` (the row as shown) reads the shares again and refuses, writing nothing, unless
+  the request is still from that person (id and address) with keys of exactly the fingerprint
+  shown (else `key_changed`), for that list (else `share_gone`), and its key is a changed one only
+  when the warning was shown (else `key_changed`): the server can't hand a stranger's key to a
+  verified contact's id. A request whose key can't be checked is left out of `requests`. Then the kernel's `acceptShareRequest` (trusts the key unverified unless it's known,
+  notes the `expected` invitation, syncs, answers). `DeclineRequest { requestId }` is the
+  kernel's `declineShareRequest`. Both end with `RequestAccepted`, `RequestDeclined` or
+  `RequestGone` (answered elsewhere, withdrawn, expired).
 - **Members:** a 404 for a list's members (not synced yet) is "just this user": empty, no error
   (the web's `load()`). `State::members(list)` keeps the last `Members` outcome for the members
   screen; a successful `Invite`, `InviteByEmail`, `WithdrawInvite`, `SetRole`, `Remove`,
