@@ -354,8 +354,8 @@ private fun LazyListScope.view(
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`), a placeholder's. */
 private val ROW_HEIGHT = 44.dp
 
-/** The room above a heading (the web's mt-5). */
-private val SECTION_GAP = 20.dp
+/** The room above a heading (the web's mt-8 on touch). */
+private val SECTION_GAP = 32.dp
 
 /**
  * The items above the first part: the page's header, the Completed chip ([chip]), a saved

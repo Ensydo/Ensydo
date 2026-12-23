@@ -1,13 +1,22 @@
 package com.ensydo.nativeapp.screens.list
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.Type
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,21 +24,60 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 
 /**
- * A section's heading (3KkysFsI): the hairline's bottom on the name's baseline
- * (in the name's lower part, under its middle), and the count in the section's ⋯ instead.
+ * A section's heading (UDPRrLfh): its icons and height go with its name's size, and the count is
+ * in the section's ⋯ (3KkysFsI).
  */
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class SectionHeadingComposeTest : NotesComposeTest() {
+    /** Its icons go with the name's size, a phone's large text included, and nothing of it is cut. */
     // @feature:sections.manage
     @Test
-    fun theHeadingsLineSitsOnTheNamesBaseline() {
-        rule.setContent { EnsydoTheme { PartHeadingRow(PartHead.Section("s", "Later"), folded = false, onTap = null) } }
-        rule.onNodeWithText("Later").assertIsDisplayed()
+    fun theHeadingsIconsAndHeightGrowWithTheText() {
+        val icon = mutableListOf<Dp>()
+        val mark = mutableListOf<Dp>()
+        val text = mutableListOf<Dp>()
+        rule.setContent {
+            EnsydoTheme {
+                Column {
+                    for (scale in listOf(1f, 1.5f)) {
+                        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                            icon += headingIcon()
+                            mark += headingMark()
+                            text += with(LocalDensity.current) { Type.listSection.fontSize.toDp() }
+                            PartHeadingRow(PartHead.Section("s", "Later"), folded = true, onTap = {}, modifier = Modifier.testTag("head-$scale"))
+                        }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals(18.dp, icon[0])
+        assertEquals(14.dp, mark[0])
+        // (Android grows large text less than small: the icon follows the name's own size.)
+        assertTrue("the text grew: $text", text[1] > text[0] * 1.2f)
+        assertEquals(icon[0] / text[0], icon[1] / text[1], 0.04f)
+        assertTrue("the marks grow too: $mark", mark[1] > mark[0] * 1.2f)
+        val names = rule.onAllNodesWithTag("heading-name", useUnmergedTree = true)
+        for ((i, scale) in listOf(1f, 1.5f).withIndex()) {
+            val head = rule.onNodeWithTag("head-$scale").getBoundsInRoot()
+            val name = names[i].getBoundsInRoot()
+            assertTrue("the name fits its heading at $scale: $name in $head", name.top >= head.top && name.bottom <= head.bottom)
+        }
+    }
+
+    /** A long name is cut, not the ⋯ after it. */
+    // @feature:sections.manage
+    @Test
+    fun aLongNameLeavesRoomForTheMenu() {
+        val long = "Everything we still have to sort out before the big move next summer"
+        rule.setContent {
+            EnsydoTheme { PartHeadingRow(PartHead.Section("s", long), folded = true, onTap = {}, end = { SectionMenuButton("s") {} }) }
+        }
         val name = rule.onNodeWithTag("heading-name", useUnmergedTree = true).getBoundsInRoot()
-        val line = rule.onNodeWithTag("heading-line", useUnmergedTree = true).getBoundsInRoot()
-        val middle = (name.top + name.bottom) / 2
-        assertTrue("the line's bottom is under the name's middle: $line vs $name", line.bottom > middle + 2.dp)
-        assertTrue("and above the name's bottom (the baseline, not the box): $line vs $name", line.bottom < name.bottom)
+        val menu = rule.onNodeWithTag("section-menu-s", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(36.dp, menu.right - menu.left)
+        // (the fold arrow stands between them)
+        assertTrue("the name ends before the arrow and the menu: $name, $menu", name.right + 14.dp <= menu.left)
     }
 
     // @feature:sections.manage

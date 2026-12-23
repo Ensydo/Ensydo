@@ -11,6 +11,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
@@ -24,6 +25,8 @@ import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
+import com.ensydo.nativeapp.screens.list.headingIcon
+import com.ensydo.nativeapp.screens.list.headingMark
 import com.ensydo.nativeapp.screens.list.indexOfTask
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.sampleListRoutines
@@ -59,14 +62,14 @@ internal fun SublistHeading(head: PartHead.Sublist, modifier: Modifier = Modifie
         folds = false,
         // Its own tag first: the outer one is what tests see.
         modifier = Modifier.testTag("area-list-" + head.id).then(modifier),
-        end = { Ico(LucidePaths.ChevronRight, LocalColors.current.subtleForeground, 14.dp) },
-        lead = { SublistMark(head) },
+        end = { Ico(LucidePaths.ChevronRight, LocalColors.current.subtleForeground, headingMark()) },
+        lead = { SublistMark(head, headingIcon()) },
     )
 }
 
 /** A list's mark on its area's page: its heading's, and the pill's while it's under it. */
 @Composable
-internal fun SublistMark(head: PartHead.Sublist) = ListMark(false, head.color, head.icon, size = 16.dp)
+internal fun SublistMark(head: PartHead.Sublist, size: Dp = 16.dp) = ListMark(false, head.color, head.icon, size = size)
 
 /** The name of the list whose rows hold task [id] on an area's page ([model]): there they can't be dragged. Null: none. */
 internal fun sublistOf(model: ListModel, id: String): String? =
