@@ -469,13 +469,23 @@ describe('SyncEngine', () => {
       /** `step`: how much later every look at the clock is */
       const time = { ahead: 0, step: 0 };
       const clock = () => Date.now() + (time.ahead += time.step);
-      const engine = await SyncEngine.create({ storage, transport, userId, masterKey, clock });
-      return { server, storage, engine, time, tries: () => tries, refusals: () => refusals };
+      /** What `onRefused` said after each sync */
+      const told: number[] = [];
+      const onRefused = (count: number) => told.push(count);
+      const engine = await SyncEngine.create({
+        storage,
+        transport,
+        userId,
+        masterKey,
+        clock,
+        onRefused,
+      });
+      return { server, storage, engine, time, told, tries: () => tries, refusals: () => refusals };
     }
 
     it('one doesn’t stop the others, and goes out once the server takes it', async () => {
       const bad = new Set<string>();
-      const { server, storage, engine, time, tries, refusals } = await refusing(bad);
+      const { server, storage, engine, time, told, tries, refusals } = await refusing(bad);
       const list = await createList(engine, { name: 'L', order: 'a' });
       await engine.sync();
       const ids: string[] = [];
@@ -496,6 +506,8 @@ describe('SyncEngine', () => {
       const before = tries();
       await engine.sync();
       expect(tries()).toBe(before);
+      // The app is told after every sync, while it stays refused.
+      expect(told).toEqual([0, 1, 1]);
 
       // Edited: tried again. The rest goes on meanwhile.
       await updateItem(engine, refused, { title: 'edited' });
@@ -510,6 +522,7 @@ describe('SyncEngine', () => {
       await engine.sync();
       expect(there(refused)).toBe(true);
       expect((await storage.get(refused))!.dirty).toBe(false);
+      expect(told.at(-1)).toBe(0);
     });
 
     it('one deleted since no longer counts towards the most that are set aside', async () => {
@@ -533,7 +546,7 @@ describe('SyncEngine', () => {
 
     it('a purge it refuses doesn’t stop the others, nor a list’s deletion, nor new changes', async () => {
       const bad = new Set<string>();
-      const { server, storage, engine, time, tries } = await refusing(bad);
+      const { server, storage, engine, time, told, tries } = await refusing(bad);
       const list = await createList(engine, { name: 'L', order: 'a' });
       const gone = await createList(engine, { name: 'Gone', order: 'b' });
       const ids: string[] = [];
@@ -557,11 +570,13 @@ describe('SyncEngine', () => {
       const before = tries();
       await engine.sync();
       expect(tries()).toBe(before);
+      expect(told).toEqual([0, 1, 1]);
 
       bad.clear();
       time.ahead = 61 * 60 * 1000;
       await engine.sync();
       expect(server.records.get(`${list}/${refused}`)!.ciphertext).toBeNull();
+      expect(told.at(-1)).toBe(0);
     });
 
     it('a server that refuses every purge fails the sync, and they stay queued', async () => {

@@ -5,7 +5,7 @@ package com.ensydo.nativeapp.core
  * this version is too old (HTTP 426): the web's `syncLimitNotice` (apps/web/src/lib/sync-limit.ts).
  * The changes stay on the device either way.
  */
-enum class SyncLimit { Storage, SharedStorage, Lists, Writes, Update }
+enum class SyncLimit { Storage, SharedStorage, Lists, Writes, Refused, Update }
 
 /**
  * The limit the server's code names (the core's sync status `code`, `HttpError.code` on the web),
@@ -17,6 +17,8 @@ fun syncLimit(code: String?): SyncLimit? = when (code) {
     "shared_storage_full" -> SyncLimit.SharedStorage
     "too_many_lists" -> SyncLimit.Lists
     "too_many_writes" -> SyncLimit.Writes
+    // The server refused single changes, everything else synced (the core's `leftOut`).
+    "changes_refused" -> SyncLimit.Refused
     // The server no longer syncs with this build (SYNC_PROTOCOL; HTTP 426).
     "update" -> SyncLimit.Update
     else -> null

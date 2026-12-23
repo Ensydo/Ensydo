@@ -765,6 +765,7 @@ pub struct JsShell {
     on_received: RefCell<JsValue>,
     on_paused: Option<js_sys::Function>,
     on_full: Option<js_sys::Function>,
+    on_refused: Option<js_sys::Function>,
     open_records: Option<js_sys::Function>,
     before_merge: Option<js_sys::Function>,
     /// The engine said `'error'`: told with the JS error once the sync's caller has it.
@@ -792,6 +793,7 @@ impl JsShell {
             on_received: RefCell::new(get(opts, "onReceived").unwrap_or(JsValue::UNDEFINED)),
             on_paused: function(opts, "onPaused"),
             on_full: function(opts, "onFull"),
+            on_refused: function(opts, "onRefused"),
             open_records: function(opts, "openRecords"),
             before_merge: function(opts, "beforeMerge"),
             status_error: Cell::new(false),
@@ -957,6 +959,10 @@ impl Shell for JsShell {
 
     fn on_full(&self, space_ids: &[String]) {
         Self::tell(self.on_full.as_ref(), "onFull", &string_array(space_ids));
+    }
+
+    fn on_refused(&self, count: usize) {
+        Self::tell(self.on_refused.as_ref(), "onRefused", &count.into());
     }
 
     fn warn(&self, message: &str) {

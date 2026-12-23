@@ -204,15 +204,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 break;
             }
         }
-        let (paused, full) = {
+        let (paused, full, refused) = {
             let st = self.st();
             (
                 st.paused_spaces.iter().cloned().collect::<Vec<_>>(),
                 st.full_spaces.iter().cloned().collect::<Vec<_>>(),
+                st.refused.len() + st.refused_purges.len(),
             )
         };
         self.shell.on_paused(&paused);
         self.shell.on_full(&full);
+        self.shell.on_refused(refused);
         Ok(())
     }
 

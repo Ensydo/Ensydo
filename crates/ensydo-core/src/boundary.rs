@@ -619,8 +619,9 @@ pub enum SyncOp {
     /// A sync that got through left lists out because their owner's account is at the server's
     /// storage limit (the engine's `onFull`, the web's `storageFullNotice`): `storage_full` when
     /// one of them is the user's own (or not listed by the server yet: made here), else
-    /// `shared_storage_full` (a shared list's owner). Told after its `idle` status, for the
-    /// shells' limit notice; nothing when nothing was left out.
+    /// `shared_storage_full` (a shared list's owner). Else, when the server refused single
+    /// changes (the engine's `onRefused`): `changes_refused`. Told after its `idle` status, for
+    /// the shells' limit notice; nothing when nothing was left out.
     LeftOut {
         /// Which limit, as [`SyncOp::Status`]'s `code` names a refusal's.
         code: String,

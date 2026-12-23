@@ -16,6 +16,8 @@ class SyncLimitTest {
         assertEquals(SyncLimit.Writes, syncLimit("too_many_writes"))
         // Lists a sync left out because only a shared list's owner is full (the core's `leftOut`).
         assertEquals(SyncLimit.SharedStorage, syncLimit("shared_storage_full"))
+        // Single changes the server refused while everything else synced.
+        assertEquals(SyncLimit.Refused, syncLimit("changes_refused"))
     }
 
     // @feature:sync.update-required
