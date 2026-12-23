@@ -44,4 +44,8 @@
     <string name="backup_stop">Stop backing up</string>
     <string name="backup_now">Back up now</string>
     <string name="backup_last">Last backup: %1$s, %2$s</string>
+    <string name="channel_backup">Backups</string>
+    <string name="backup_lost_title">Backups stopped</string>
+    <string name="backup_lost_body">The app can\'t save backups to the folder %1$s any more: it was deleted, or the app\'s access to it was taken away. Choose a folder again under Backup in Settings.</string>
+    <string name="backup_folder_lost">The app can\'t save backups to %1$s any more: the folder was deleted, or the app\'s access to it was taken away. Choose a folder again.</string>
 </resources>

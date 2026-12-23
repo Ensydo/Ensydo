@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.backup
 
 import android.app.Application
+import android.app.NotificationManager
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Intent
@@ -14,6 +15,8 @@ import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -153,6 +156,38 @@ class BackupFolderWriteTest {
         BackupFolder.chosen(c, tree, "ada")
         backup(12)
         assertLeft(11, 12)
+    }
+
+    @Test
+    fun aDeletedFolderIsLostAndSaidOnceUntilOneIsPickedAgain() {
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        assertNull(BackupFolder.lost(c, "ada"))
+        dir.deleteRecursively()
+        assertNotNull(BackupFolder.lost(c, "ada"))
+        // Another profile's folder isn't its to tell about.
+        assertNull(BackupFolder.lost(c, "bob"))
+        val nm = shadowOf(c.getSystemService(NotificationManager::class.java))
+        BackupNotice.lost(c, "Backups")
+        assertEquals(1, nm.allNotifications.size)
+        c.getSystemService(NotificationManager::class.java).cancelAll()
+        BackupNotice.lost(c, "Backups")
+        assertEquals("told once", 0, nm.allNotifications.size)
+        // Picked again: there, and a later loss is told again.
+        dir.mkdirs()
+        BackupFolder.chosen(c, tree, "ada")
+        assertNull(BackupFolder.lost(c, "ada"))
+        assertFalse(BackupFolder.toldLost(c))
+    }
+
+    @Test
+    fun aFolderWhoseAccessWasTakenAwayIsLost() {
+        BackupFolder.chosen(c, tree, "ada")
+        permissionGone()
+        assertNotNull(BackupFolder.lost(c, "ada"))
+        // Stop backing up: nothing to tell.
+        BackupFolder.forget(c)
+        assertNull(BackupFolder.lost(c, "ada"))
     }
 
     /** A folder of the Storage Access Framework, a file's name being its document ID. */
