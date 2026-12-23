@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A shared list's Notifications and the list menu's Copy & export: the web's messages of the same name. -->
+<resources>
+    <string name="list_notify">Notifications</string>
+    <string name="list_notify_default">As in Settings</string>
+    <string name="list_notify_all">All activity</string>
+    <string name="list_notify_mine">Only what concerns me</string>
+    <string name="list_notify_off">Off</string>
+    <string name="list_copies">Copy &amp; export</string>
+</resources>

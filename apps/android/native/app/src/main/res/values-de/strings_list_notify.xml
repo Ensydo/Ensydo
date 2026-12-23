@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Die Benachrichtigungen einer geteilten Liste und Kopieren & exportieren im Listenmenü: die Meldungen des Webs gleichen Namens. -->
+<resources>
+    <string name="list_notify">Benachrichtigungen</string>
+    <string name="list_notify_default">Wie in den Einstellungen</string>
+    <string name="list_notify_all">Alle Aktivität</string>
+    <string name="list_notify_mine">Nur was mich betrifft</string>
+    <string name="list_notify_off">Aus</string>
+    <string name="list_copies">Kopieren &amp; exportieren</string>
+</resources>
