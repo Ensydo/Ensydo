@@ -3345,7 +3345,7 @@
   "help_card_bar_slide": "Slide on the bar",
   "help_card_bar_slide_text": "Press a button on the bar, slide up to what you want and let go: one move instead of two taps.",
   "help_card_swipe": "Swipe a task",
-  "help_card_swipe_more": "Settings › General sets what they do. Boards don't swipe: there a sideways swipe moves to the next column.",
+  "help_card_swipe_more": "Settings › Appearance sets what they do. Boards don't swipe: there a sideways swipe moves to the next column.",
   "help_card_long_press": "Pick several",
   "help_card_long_press_text": "Press and hold a task to select it, then tap more. The bar at the bottom changes them all at once.",
   "help_card_quick_add": "Type it into the title",
