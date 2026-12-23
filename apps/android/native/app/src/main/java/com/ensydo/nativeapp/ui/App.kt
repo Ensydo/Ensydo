@@ -164,6 +164,7 @@ fun EnsydoApp(vm: AppViewModel) {
             LocalCardKey provides vm.cardKey,
             LocalAddSubtask provides vm::addSubtask,
             LocalInvitations provides invitations,
+            LocalUploads provides vm.files.uploads,
             LocalBarShape provides if (devOn(DevSwitches.BarTrial)) BarShape.Five else BarShape.Own,
         ) { Screens(vm, state) }
     }
