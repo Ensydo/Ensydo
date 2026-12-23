@@ -33,6 +33,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.ensydo.nativeapp.screens.routines.RoutineLayer
+import com.ensydo.nativeapp.screens.routines.RoutineLayerViewModel
+import com.ensydo.nativeapp.screens.routines.RoutineTaps
+import com.ensydo.nativeapp.screens.routines.Taps
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -86,18 +91,58 @@ fun AreaScreen(
     onMissing: () -> Unit,
     /** Under the page the back gesture takes away: it leaves only once it's on top. */
     below: Boolean = false,
+    /** What the board's routines' taps go through (and their details, over the page); null: none. */
+    routines: RoutineLayerViewModel? = null,
+    /** Signed out: a routine's Share isn't offered. */
+    local: Boolean = false,
 ) {
     val state by vm.state.collectAsState()
     val board by vm.board.collectAsState()
     val width by vm.columnWidth.collectAsState()
     LaunchedEffect(state, below) { if (!below && state is ScreenState.Missing) onMissing() }
-    AreaContent(
-        state, ui, rememberLazyListState(), onOpenList, onOpenTask, onCheck, vm::window,
-        board = board,
-        view = AreaViewTaps(vm::setLayout, vm::setView, vm::resetView, vm::useForNewLists, width, vm::setColumnWidth, vm::dragColumnWidth),
-        onCycleDone = vm::cycleDone,
-        onSetDone = vm::setDoneMode,
-    )
+    // A routine's details over the page while one is open (its id).
+    var routineOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    val routineTaps = rememberAreaRoutineTaps((board as? ScreenState.Ready)?.model, routines) { routineOpen = it }
+    Box(Modifier.fillMaxSize()) {
+        AreaContent(
+            state, ui, rememberLazyListState(), onOpenList, onOpenTask, onCheck, vm::window,
+            board = board,
+            view = AreaViewTaps(vm::setLayout, vm::setView, vm::resetView, vm::useForNewLists, width, vm::setColumnWidth, vm::dragColumnWidth),
+            onCycleDone = vm::cycleDone,
+            onSetDone = vm::setDoneMode,
+            routineTaps = routineTaps,
+        )
+        if (routines != null) RoutineLayer(routines, ui, routineOpen, { routineOpen = it }, local)
+    }
+}
+
+/**
+ * What the area board's routine rows do (`ListHabits.svelte` with the area): check in on the
+ * board's day, open the details over the page ([onOpen]) and Join. No + on the heading: a new
+ * routine can't go into an area (the core's routine editor offers no area), so the web's + there
+ * makes a personal one that never shows in the column.
+ */
+// @feature:areas.board
+@Composable
+private fun rememberAreaRoutineTaps(
+    board: AreaBoardModel?,
+    layer: RoutineLayerViewModel?,
+    onOpen: (String) -> Unit,
+): RoutineTaps {
+    val today = board?.today.orEmpty()
+    val open by rememberUpdatedState(onOpen)
+    return remember(layer, today) {
+        if (layer == null) {
+            RoutineTaps()
+        } else {
+            RoutineTaps(
+                check = { r -> if (today.isNotEmpty()) layer.checkin(r.id, today, Taps.ring()) },
+                open = { open(it) },
+                join = { layer.join(it) },
+                screens = layer.screens,
+            )
+        }
+    }
 }
 
 /** What the area's View options do (as a list's: [com.ensydo.nativeapp.screens.list.ListViewModel]). */
@@ -134,6 +179,8 @@ fun AreaContent(
     view: AreaViewTaps? = null,
     onCycleDone: () -> Unit = {},
     onSetDone: (DoneMode) -> Unit = {},
+    /** What its board's routines do. */
+    routineTaps: RoutineTaps = RoutineTaps(),
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val head = listHead(model?.name?.ifEmpty { stringResource(R.string.untitled) } ?: "", model?.icon, model?.color)
@@ -187,6 +234,7 @@ fun AreaContent(
                 AreaBoard(
                     b, ui, onOpenList, onOpenTask, onCheck,
                     columnWidth = view?.columnWidth,
+                    routineTaps = routineTaps,
                     modifier = Modifier.fillParentMaxHeight().layout { m, k ->
                         val h = (k.maxHeight - insetPx).coerceAtLeast(0)
                         val p = m.measure(k.copy(minHeight = h, maxHeight = h))

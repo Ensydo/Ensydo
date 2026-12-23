@@ -41,6 +41,8 @@ import com.ensydo.nativeapp.screens.board.BoardColumn
 import com.ensydo.nativeapp.screens.board.CARDS_PAD
 import com.ensydo.nativeapp.screens.board.CARDS_RADIUS
 import com.ensydo.nativeapp.screens.board.CARD_GAP
+import com.ensydo.nativeapp.screens.board.RoutinesColumn
+import com.ensydo.nativeapp.screens.board.routineAddLabel
 import com.ensydo.nativeapp.screens.board.bottomRoom
 import com.ensydo.nativeapp.screens.board.columnWidth as boardColumnWidth
 import com.ensydo.nativeapp.screens.board.isPhone
@@ -51,6 +53,8 @@ import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.list.sectionTone
+import com.ensydo.nativeapp.screens.routines.RoutineTaps
+import com.ensydo.nativeapp.screens.routines.rememberRoutineFaces
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Ico
@@ -69,8 +73,9 @@ import kotlin.math.roundToInt
  * sidebar's order, its heading (the list's mark, name and open count) opening the list, with
  * that list's sections inside, each heading over its cards (a list's board's cards). A phone
  * pages through the columns, one a page with the next peeking in; a tablet has them side by side, as wide as View
- * options say. Cards open and check off as on a list's board; they aren't dragged here (into
- * another column would move a task to another list).
+ * options say. The area's own routines come first, as a list's board's routines column. Cards
+ * open and check off as on a list's board; they aren't dragged here (into another column would
+ * move a task to another list).
  */
 // @feature:areas.board
 @Composable
@@ -83,11 +88,19 @@ fun AreaBoard(
     modifier: Modifier = Modifier,
     /** The columns' width on a tablet (dp): the slider's while it's dragged, else the core's. */
     columnWidth: Int? = null,
+    /** What the area's routines' rows do (a list's: check in, open, Join; no + while [RoutineTaps.add] is null). */
+    routineTaps: RoutineTaps = RoutineTaps(),
 ) {
     val cards = board.options.view.cards == true
     val lines = board.options.lines
+    // Who checked in to the area's routines today, watched once.
+    val faces = rememberRoutineFaces(board.routines, routineTaps.screens)
+    val addLabel = routineAddLabel(board.id, board.name)
+    // The area's routines first while it has any (the web's `ListHabits` `column`, 3CA8rO8T).
+    val routines = board.routines.isNotEmpty()
+    val first = if (routines) 1 else 0
     if (isPhone()) {
-        val pager = rememberPagerState { board.columns.size }
+        val pager = rememberPagerState { first + board.columns.size }
         HorizontalPager(
             pager,
             modifier.fillMaxWidth().testTag("board"),
@@ -95,9 +108,13 @@ fun AreaBoard(
             pageSize = PeekPage,
             pageSpacing = EDGE,
             snapPosition = SnapPosition.Center,
-            key = { board.columns[it].id },
+            key = { if (it < first) ROUTINES else board.columns[it - first].id },
         ) { page ->
-            ListColumn(board.columns[page], cards, lines, ui, onOpenList, onOpenTask, onCheck, Modifier.fillMaxWidth())
+            if (page < first) {
+                RoutinesColumn(board.routines, addLabel, routineTaps, faces, Modifier.fillMaxWidth())
+            } else {
+                ListColumn(board.columns[page - first], cards, lines, ui, onOpenList, onOpenTask, onCheck, Modifier.fillMaxWidth())
+            }
         }
     } else {
         val width = boardColumnWidth(columnWidth ?: board.options.columnWidth)
@@ -106,12 +123,20 @@ fun AreaBoard(
             contentPadding = PaddingValues(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (routines) {
+                item(key = ROUTINES, contentType = ROUTINES) {
+                    RoutinesColumn(board.routines, addLabel, routineTaps, faces, Modifier.width(width))
+                }
+            }
             items(board.columns, key = { it.id }, contentType = { "column" }) { col ->
                 ListColumn(col, cards, lines, ui, onOpenList, onOpenTask, onCheck, Modifier.width(width))
             }
         }
     }
 }
+
+/** The routines column's key among the lists' (no list's id: those are record ids). */
+private const val ROUTINES = "routines"
 
 /** The board's side padding and the gap between columns. */
 private val EDGE = 12.dp

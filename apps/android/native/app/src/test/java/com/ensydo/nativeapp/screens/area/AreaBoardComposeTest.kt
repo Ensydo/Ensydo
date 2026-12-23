@@ -1,10 +1,18 @@
 package com.ensydo.nativeapp.screens.area
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.routines.RoutineTaps
+import com.ensydo.nativeapp.screens.routines.sampleListRoutines
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
@@ -72,5 +80,66 @@ class AreaBoardComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("area-column-open-site").performClick()
         rule.waitForIdle()
         assertEquals(listOf("site"), opened)
+    }
+
+    private fun board(taps: RoutineTaps) = rule.setContent {
+        EnsydoTheme {
+            AreaBoard(sampleAreaBoard.copy(routines = sampleListRoutines), ui, { opened += it }, {}, { _, _ -> }, Modifier.fillMaxSize(), routineTaps = taps)
+        }
+    }
+
+    private fun taps(into: MutableList<String>) = RoutineTaps(
+        check = { into += "check ${it.id}" },
+        open = { into += "open $it" },
+        join = { into += "join $it" },
+    )
+
+    // The area's own routines are its board's first column (the web's `ListHabits` with the
+    // area): on a phone its first page, the first list's column peeking in beside it; a row
+    // opens, its check checks in.
+    // @feature:areas.board
+    @Test
+    fun theAreasRoutinesAreItsBoardsFirstPage() {
+        val taps = mutableListOf<String>()
+        board(taps(taps))
+        rule.waitForIdle()
+        val routines = rule.onNodeWithTag("habits-column").getBoundsInRoot()
+        val first = rule.onNodeWithTag("area-column-site").getBoundsInRoot()
+        assertTrue(routines.right <= first.left)
+        rule.onAllNodesWithTag("list-habit").assertCountEquals(sampleListRoutines.size)
+        rule.onAllNodesWithTag("list-habit")[0].performClick()
+        rule.onAllNodesWithTag("habit-check")[0].performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("open r1", "check r1"), taps)
+    }
+
+    // On a tablet the routines' column stands first, the lists' beside it. Without an add (the
+    // area screen's: a new routine can't go into an area) its heading has no +.
+    // @feature:areas.board
+    @Test
+    @Config(qualifiers = "w900dp-h915dp-xxhdpi")
+    fun onATabletTheRoutinesStandBeforeTheLists() {
+        val taps = mutableListOf<String>()
+        board(taps(taps))
+        rule.waitForIdle()
+        val routines = rule.onNodeWithTag("habits-column").getBoundsInRoot()
+        val site = rule.onNodeWithTag("area-column-site").getBoundsInRoot()
+        val ops = rule.onNodeWithTag("area-column-ops").getBoundsInRoot()
+        assertTrue(routines.right <= site.left && site.right <= ops.left)
+        rule.onNodeWithTag("list-habits-add").assertDoesNotExist()
+        rule.onNodeWithText("Join").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("join r5"), taps)
+    }
+
+    // Without routines (none, or the filter's Types hides them) the lists' columns start the board.
+    // @feature:areas.board
+    @Test
+    fun withoutRoutinesTheListsStartTheBoard() {
+        rule.setContent {
+            EnsydoTheme { AreaBoard(sampleAreaBoard, ui, {}, {}, { _, _ -> }, Modifier.fillMaxSize()) }
+        }
+        rule.onNodeWithTag("habits-column").assertDoesNotExist()
+        rule.onNodeWithTag("area-column-site").assertIsDisplayed()
     }
 }

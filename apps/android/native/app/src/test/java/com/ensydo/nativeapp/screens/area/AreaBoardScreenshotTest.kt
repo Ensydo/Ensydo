@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.screens.routines.sampleListRoutines
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
@@ -23,13 +24,16 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AreaBoardScreenshotTest {
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, board: AreaBoardModel = sampleAreaBoard) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                AreaBoard(sampleAreaBoard, remember { Chrome() }, {}, {}, { _, _ -> }, Modifier.fillMaxSize())
+                AreaBoard(board, remember { Chrome() }, {}, {}, { _, _ -> }, Modifier.fillMaxSize())
             }
         }
     }
+
+    /** With the area's own routines: its board's first column. */
+    private val withRoutines = sampleAreaBoard.copy(routines = sampleListRoutines.take(3))
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
@@ -42,4 +46,12 @@ class AreaBoardScreenshotTest {
     @Test
     @Config(qualifiers = "w840dp-h900dp-xhdpi")
     fun tablet() = capture("area-board-tablet")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun routines() = capture("area-board-routines-light", withRoutines)
+
+    @Test
+    @Config(qualifiers = "w840dp-h900dp-xhdpi")
+    fun routinesTablet() = capture("area-board-routines-tablet", withRoutines)
 }
