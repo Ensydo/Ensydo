@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
-import { hiddenTrailingLine } from './trailing-line.js';
+import { hiddenTrailingLine, withoutTrailingLine } from './trailing-line.js';
 
 const schema = getSchema([StarterKit]);
 const p = (text = '') => ({
@@ -47,5 +47,22 @@ describe('hiddenTrailingLine', () => {
         state([{ type: 'codeBlock', content: [{ type: 'text', text: 'x' }] }, p()]),
       ),
     ).not.toBeNull();
+  });
+});
+
+describe('withoutTrailingLine', () => {
+  it('is the text without the line kept below a closing list, wherever the cursor is', () => {
+    const s = state([p('Goal'), list, p()]);
+    const written = withoutTrailingLine(s.doc);
+    expect(written.toJSON()).toEqual(state([p('Goal'), list]).doc.toJSON());
+    // The blocks are the same ones (what's written of them is kept by the block).
+    expect(written.child(1)).toBe(s.doc.child(1));
+  });
+
+  it("keeps the writer's own empty lines", () => {
+    for (const content of [[p('Goal'), p()], [list, p('more')], [p()], [list, p(), p()]]) {
+      const { doc } = state(content);
+      expect(withoutTrailingLine(doc)).toBe(doc);
+    }
   });
 });

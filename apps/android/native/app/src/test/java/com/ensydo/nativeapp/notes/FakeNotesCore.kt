@@ -37,6 +37,8 @@ class FakeNotesCore(
     private val nodeAfter: (Int) -> Boolean = { false },
     /** The input rule edit n ran, as the core's `Caret.undo` (JSON), if any. */
     private val undoAfter: (Int) -> String? = { null },
+    /** Whether edit n only moves (an arrow key): the document stays, and is written the core's way. */
+    private val moves: (Int) -> Boolean = { false },
 ) : NotesCore {
     val calls = mutableListOf<Triple<String, String, String>>()
 
@@ -66,7 +68,7 @@ class FakeNotesCore(
         val n = JSONObject(doc).getInt("n") + 1
         if (fail(n)) error("refused")
         return JSONObject()
-            .put("doc", JSONObject().put("n", n))
+            .put("doc", JSONObject().put("n", if (moves(n)) n - 1 else n))
             .put("caret", caretAfter(n).let { (path, offset) -> JSONObject().put("path", JSONArray(path)).put("offset", offset).also { o -> anchorAfter(n)?.let { o.put("anchor", it) } } })
             .put("rows", JSONArray().also { a -> rowsAfter(n).forEach { (path, text, code) -> a.put(row(text, path = path, code = code)) } })
             .put("markdown", "md$n")
