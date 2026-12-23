@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A sheet that rests half open: the web's message of the same name. -->
+<resources>
+    <string name="details_expand_sheet">Open full screen</string>
+</resources>

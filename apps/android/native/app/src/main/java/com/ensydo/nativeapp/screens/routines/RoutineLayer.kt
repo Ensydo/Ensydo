@@ -40,6 +40,7 @@ import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.SheetPages
 import com.ensydo.nativeapp.ui.ToastButton
 import com.ensydo.nativeapp.ui.UNDO_MS
+import com.ensydo.nativeapp.ui.inSight
 import com.ensydo.nativeapp.ui.rememberHeld
 import com.ensydo.nativeapp.ui.sheetLook
 import kotlinx.coroutines.withTimeoutOrNull
@@ -136,6 +137,8 @@ fun BoxScope.RoutineLayer(
             onOpen(null)
         },
         look = look,
+        // @feature:views.sheet-drag
+        half = true,
     ) {
         val id = shown ?: return@EnsydoSheet
         val routine = rememberRoutine(id, vm::details)
@@ -373,6 +376,7 @@ internal fun BoxScope.RoutineToastHost(
         host,
         Modifier
             .align(Alignment.BottomCenter)
+            .inSight()
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = bottom),
     ) { data ->

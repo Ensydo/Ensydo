@@ -154,3 +154,36 @@ record stop
 shot c-when-closed
 back
 wait 1000
+# A tall sheet rests half open (the privacy note): up, Back to half, up again, a drag to half, away.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-privacy
+wait 1200
+swipe 50%,70% 50%,30%
+wait 700
+tap privacy-server
+wait 1500
+shot half
+record start half-drag
+swipe 50%,70% 50%,20%
+wait 1000
+shot half-full
+back
+wait 1000
+shot half-back
+swipe 50%,70% 50%,20%
+wait 1000
+swipe 50%,30% 50%,60% 1200
+wait 1000
+swipe 50%,60% 50%,95%
+wait 1000
+record stop
+shot half-closed
