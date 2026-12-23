@@ -590,7 +590,7 @@ fn diff3_merge_regions<'s>(a: &[&'s str], o: &[&'s str], b: &[&'s str]) -> Vec<R
             });
         }
     }
-    hunks.sort_by_key(|x| x.o_start);
+    crate::sorted::sort_shared(&mut hunks, |a, b| a.o_start.cmp(&b.o_start));
 
     let mut results: Vec<Region<'s>> = Vec::new();
     let mut curr_offset = 0usize;

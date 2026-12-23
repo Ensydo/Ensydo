@@ -1023,7 +1023,7 @@ pub async fn receive_changed_shares<St: StorageAdapter, T: Transport, Sh: Shell>
         None => None,
         Some(tag) => {
             let mut ids: Vec<String> = engine.spaces().await?.into_iter().map(|s| s.id).collect();
-            ids.sort_by(|a, b| crate::js::cmp_utf16(a, b));
+            crate::sorted::sort_shared(&mut ids, |a, b| crate::js::cmp_utf16(a, b));
             Some(format!("{tag}|{}", ids.join(",")))
         }
     };

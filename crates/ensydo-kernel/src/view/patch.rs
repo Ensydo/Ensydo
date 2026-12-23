@@ -745,7 +745,7 @@ impl ViewBuilder {
         let view = &mut live.view;
         let sorted = |bag, of: fn(&Record) -> Obj| {
             let mut v: Vec<Obj> = self.records(in_order(Some(bag))).map(of).collect();
-            v.sort_by(by_order);
+            crate::sorted::sort_shared(&mut v, by_order);
             v
         };
         if dirty.calendars {

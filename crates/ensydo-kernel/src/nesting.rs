@@ -2140,7 +2140,9 @@ async fn move_out_of_areas<St: StorageAdapter, T: Transport, Sh: Shell>(
             })
             .map(|l| (l, field(l, "order").unwrap_or_default()))
             .collect();
-        to.sort_by(|(a, ao), (b, bo)| cmp_utf16(ao, bo).then_with(|| cmp_utf16(a, b)));
+        crate::sorted::sort_shared(&mut to, |(a, ao), (b, bo)| {
+            cmp_utf16(ao, bo).then_with(|| cmp_utf16(a, b))
+        });
         let Some((to, _)) = to.first() else {
             continue;
         };
