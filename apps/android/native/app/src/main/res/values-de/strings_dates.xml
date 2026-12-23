@@ -124,4 +124,5 @@
         <item quantity="one">%1$s, noch %2$d Mal</item>
         <item quantity="other">%1$s, noch %2$d Mal</item>
     </plurals>
+    <string name="month_day_start">Start</string>
 </resources>
