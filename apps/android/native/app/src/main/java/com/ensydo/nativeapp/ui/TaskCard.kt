@@ -1139,7 +1139,7 @@ private fun CardContent(
             contentAlignment = Alignment.Center,
         ) {
             // A row has no grip: it comes as the card leaves the row, and goes before it lands.
-            Box(Modifier.testTag("card-grip").graphicsLayer { alpha = if (rowRide) ((geo.ride - 0.2f) / 0.4f).coerceIn(0f, 1f) else 1f }) {
+            Box(Modifier.gripActions(stringResource(R.string.sheet_grip), full) { if (it) geo.toFull() else geo.toCard() }.testTag("card-grip").graphicsLayer { alpha = if (rowRide) ((geo.ride - 0.2f) / 0.4f).coerceIn(0f, 1f) else 1f }) {
                 Grip(width = 36.dp, color = c.mutedForeground.copy(alpha = 0.35f))
             }
         }

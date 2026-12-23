@@ -245,6 +245,15 @@ class BarCardState(private val scope: CoroutineScope) {
         run(0f, null, EnsydoTokens.duration.open, Ease.Menu) { finishClose() }
     }
 
+    /** Browse stands at its tall height. */
+    val tall: Boolean get() = shown == BarCard.Browse && browseH >= tallPx
+
+    /** Browse to its tall height or back to half, without a finger (TalkBack's Expand and Collapse). */
+    fun stand(tall: Boolean) {
+        if (shown != BarCard.Browse || closing) return
+        run(1f, if (tall) tallPx else halfPx, EnsydoTokens.duration.move, Ease.Menu)
+    }
+
     private fun finishClose() {
         shown = null
         closing = false
@@ -310,6 +319,7 @@ class BarCardState(private val scope: CoroutineScope) {
  * grows (hold menu). Buttons 0–3 are the four [places] (feature `views.phone-bar`; Inbox · Today
  * · Search · Routines by default), 4 is Browse. [current]: the index of the button whose place
  * shows, or null. A place tapped opens it ([onPlace]; Search's opens its card); held, its picker.
+ * [here]: the place of the page itself, also while a card is open over it.
  */
 @Composable
 fun BarLayer(
@@ -333,6 +343,7 @@ fun BarLayer(
     fixed: Boolean = false,
     /** The + is there (not during a new device's first sync, which stands in for the page: the web's `adds`). */
     plus: Boolean = true,
+    here: Int? = current,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -467,6 +478,7 @@ fun BarLayer(
                 recent = recent,
                 onStrip = onStrip,
                 fixed = fixed,
+                here = here,
             )
 
             if (plus) PlusTargets(
@@ -548,6 +560,7 @@ private fun BarButtons(
     recent: List<BarChoice> = emptyList(),
     onStrip: (BarChoice) -> Unit = {},
     fixed: Boolean = false,
+    here: Int? = null,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -677,6 +690,9 @@ private fun BarButtons(
                     when {
                         place == null -> ui.barCard = if (ui.barCard == BarCard.Browse) null else BarCard.Browse
                         search -> if (ui.barCard == BarCard.Search) onSearchAgain() else ui.barCard = BarCard.Search
+                        // The place you're on, with a card open over it: the card closes and you stay
+                        // (Today's again is for a tap on Today itself).
+                        ui.barCard != null && i == here -> ui.barCard = null
                         else -> {
                             ui.barCard = null
                             onPlace(i, place)
@@ -692,7 +708,10 @@ private fun BarButtons(
                         ui.barCard = BarCard.Places
                     }
                 },
+                // What a hold does, for TalkBack (Browse's hold opens what a tap does).
+                holdLabel = if (place != null && !fixed) stringResource(R.string.nav_slot_choose) else null,
                 onSlidePick = { key -> ui.onPick(key) },
+                onSlideOff = { if (ui.barCard == BarCard.Places) ui.barCard = null },
                 // Search and Browse slid left take their strip even once held or with their own
                 // card open (it closes); another card open keeps its own gestures.
                 onStripOpen = { right, held ->
@@ -847,6 +866,9 @@ private fun BarButton(
     onTap: () -> Unit,
     onHoldOpen: () -> Unit,
     onSlidePick: (String) -> Unit,
+    /** Held, slid and let go beside the items: nothing's picked. */
+    onSlideOff: () -> Unit = {},
+    holdLabel: String? = null,
     onStripOpen: (right: Boolean, held: Boolean) -> Boolean = { _, _ -> false },
     onStripEnd: (String?) -> Unit = {},
     holds: Boolean = true,
@@ -859,6 +881,7 @@ private fun BarButton(
     val tap by rememberUpdatedState(onTap)
     val holdOpen by rememberUpdatedState(onHoldOpen)
     val slidePick by rememberUpdatedState(onSlidePick)
+    val slideOff by rememberUpdatedState(onSlideOff)
     val stripOpen by rememberUpdatedState(onStripOpen)
     val stripEnd by rememberUpdatedState(onStripEnd)
     val canHold by rememberUpdatedState(holds)
@@ -874,6 +897,12 @@ private fun BarButton(
                     tap()
                     true
                 }
+                if (holdLabel != null) {
+                    onLongClick(label = holdLabel) {
+                        holdOpen()
+                        true
+                    }
+                }
             }
             .pointerInput(tag) {
                 val holdMs = 420L
@@ -886,6 +915,10 @@ private fun BarButton(
                     // 0: waiting (tap or hold), 1: card open under the finger, 2: dropped, 3: a strip
                     // in the bar (slid sideways)
                     var mode = 0
+                    // Held open, and the finger moved from there since: let go beside the items, the card
+                    // closes (the web's). A finger that stays put leaves it open, whatever rides past it.
+                    var held = false
+                    var moved = false
                     try {
                         while (true) {
                             val ev = if (mode == 0 && canHold) {
@@ -895,6 +928,7 @@ private fun BarButton(
                             }
                             if (ev == null) {
                                 mode = 1
+                                held = true
                                 haptics.tick()
                                 holdOpen()
                                 scope.launch { dip.animateTo(1f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out)) }
@@ -908,7 +942,7 @@ private fun BarButton(
                                 } else if (mode == 1) {
                                     val key = picks.lit
                                     picks.lit = null
-                                    if (key != null) slidePick(key)
+                                    if (key != null) slidePick(key) else if (moved) slideOff()
                                 } else if (mode == 3) {
                                     // Only a real let-go picks (a cancel comes as a release too).
                                     val key = picks.lit.takeIf { ev.type == PointerEventType.Release && !ch.isConsumed }
@@ -946,6 +980,7 @@ private fun BarButton(
                             if (mode == 1 || mode == 3) {
                                 ch.consume()
                                 val key = if (mode == 3) picks.atX(root.x, STRIP) else picks.at(root)
+                                if (held && (ch.position - down.position).getDistance() > slop) moved = true
                                 if (key != picks.lit) {
                                     picks.lit = key
                                     if (key != null) haptics.tick()

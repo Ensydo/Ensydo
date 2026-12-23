@@ -10,4 +10,7 @@
     <string name="add_kind_habit">Routine</string>
     <string name="add_kind_note">Notiz</string>
     <string name="add_kind_task">Aufgabe</string>
+    <!-- The native app's own, for TalkBack: what holding a place does; a sheet's and the open card's grip. -->
+    <string name="nav_slot_choose">Wählen, was sie öffnet</string>
+    <string name="sheet_grip">Ziehgriff</string>
 </resources>
