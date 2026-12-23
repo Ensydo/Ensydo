@@ -165,20 +165,21 @@ pub enum Event {
         #[serde(default)]
         merge: Vec<String>,
     },
-    /// A file's Import (`FileImport.svelte` `run`): `text`, a file of `source`, is read again
-    /// ([`file::parse_file`]); its lists as `choices` says (by index, as the preview listed them:
-    /// [`file::chosen`]) become lists, its folders areas ([`file::import_file`]); a clash whose
-    /// key ([`file::FileClash::key`]) is in `merge` adds to the area or list here with that name.
-    /// A file that isn't one ends in the Done's error ([`file::FileError`]'s name), having
-    /// written nothing.
+    /// A file's Import (`FileImport.svelte` `run`): `files`, of `source`, are read again
+    /// ([`file::parse_files`]: a file that isn't one is left out); their lists as `choices` says
+    /// (by index, as the preview listed them: [`file::chosen`]) become lists, their folders areas
+    /// ([`file::import_file`]); a clash whose key ([`file::FileClash::key`]) is in `merge` adds to
+    /// the area or list here with that name. When no file reads, it ends in the Done's error
+    /// (the first file's [`file::FileError`] name; `noTasks` for no file), having written
+    /// nothing.
     File {
         /// The time (ms).
         now: i64,
-        /// Which app wrote it.
+        /// Which app wrote them.
         source: file::Source,
-        /// The file's text.
-        text: String,
-        /// Per list of the file: Keep, Omit or Archive (missing: as the preview started it).
+        /// The files, as the preview had them.
+        files: Vec<file::InputFile>,
+        /// Per list of the files: Keep, Omit or Archive (missing: as the preview started it).
         #[serde(default)]
         choices: Vec<file::ListChoice>,
         /// The clashing names to add to the one here (else a second one with that name).
@@ -550,16 +551,24 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
         Event::File {
             now,
             source,
-            text,
+            files,
             choices,
             merge,
             personal_name,
         } => {
             let cx = screens.cx_at(now).into_owned();
-            let plan = file::parse_file(source, &text, now, &cx.tz).map(|lists| {
+            let (lists, errors) = file::parse_files(source, &files, now, &cx.tz);
+            let plan = if lists.is_empty() {
+                Err(errors.first().map_or(file::FileError::NoTasks, |p| p.error))
+            } else {
                 let lists = file::chosen(lists, &choices);
-                file::file_plan(screens.view(), lists, &merge, personal_name)
-            });
+                Ok(file::file_plan(
+                    screens.view(),
+                    lists,
+                    &merge,
+                    personal_name,
+                ))
+            };
             host.run_edit(now, fx, move |engine| async move {
                 let result = match (engine, plan) {
                     (_, Err(e)) => Err(e.to_string()),
