@@ -211,7 +211,8 @@ class CalendarZoomTest {
         val label = compose.onAllNodes(hasTestTag("calendar-hour-label"), useUnmergedTree = true).fetchSemanticsNodes().first()
         assertTrue(label.talkBackFocuses())
         val actions = label.config[SemanticsActions.CustomActions]
-        assertEquals(listOf("Zoom in", "Zoom out"), actions.map { it.label })
+        // (After them, a new task at this hour on each day shown: PlusDragComposeTest.)
+        assertEquals(listOf("Zoom in", "Zoom out"), actions.map { it.label }.take(2))
         compose.runOnIdle { actions[0].action() }
         compose.waitForIdle()
         assertEquals(HOUR.value * 1.5f, zoom.hour.value, 0.1f)

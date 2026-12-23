@@ -1,5 +1,25 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.addedFromJson
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assert
+import androidx.compose.foundation.pager.rememberPagerState
+import org.json.JSONObject
+import com.ensydo.nativeapp.screens.calendar.HOUR
+import com.ensydo.nativeapp.screens.calendar.CALENDAR_PAGES
+import com.ensydo.nativeapp.screens.calendar.CALENDAR_CENTRE
+import com.ensydo.nativeapp.screens.calendar.CalendarContent
+import com.ensydo.nativeapp.screens.calendar.CalendarRange
+import com.ensydo.nativeapp.screens.calendar.CalendarModel
+import com.ensydo.nativeapp.screens.calendar.CalendarDaysModel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
@@ -547,5 +567,150 @@ class PlusDragComposeTest : NotesComposeTest() {
         tapPlus()
         assertEquals(listOf(PlusDemo.DONE), kept)
         assertEquals(false, ui.plusDemo.due)
+    }
+
+    private val spots = mutableListOf<CalendarSpot>()
+    private val days = CalendarDaysModel.parse(JSONObject(javaClass.getResource("/calendar-days.json")!!.readText()))
+    private val month = CalendarModel.parse(JSONObject(javaClass.getResource("/calendar-month.json")!!.readText()))
+
+    private var shown by mutableStateOf(true)
+
+    private fun calendar(range: CalendarRange) {
+        onPage(BarShape.Five, Route.Calendar) {
+            if (shown) CompositionLocalProvider(LocalPlusHost provides ui) {
+                CalendarContent(
+                    rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+                    monthOf = { m -> if (m == null || m == month.month) ScreenState.Ready(month) else ScreenState.Loading },
+                    range = range,
+                    now = { java.time.LocalTime.of(8, 0) },
+                    daysOf = { from -> if (from == null || from == days.from) ScreenState.Ready(days) else ScreenState.Loading },
+                    onAdd = { spots += it },
+                )
+            }
+        }
+        ui.newTaskAt = { spots += it }
+    }
+
+    /** Over an hour the ghost shows the quarter hour under the finger, and letting go adds there; over the header, nothing. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun on_the_calendars_hours_it_adds_at_the_quarter_hour() {
+        calendar(CalendarRange.ThreeDays)
+        val hours = bounds("calendar-hours")
+        val hour = with(rule.density) { HOUR.toPx() }
+        // (The grid opens at 6:30: the hours' part in sight starts there.)
+        val nine = rule.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText("Release"))).onFirst().fetchSemanticsNode().boundsInRoot.top
+        drag(Offset(hours.left + hours.width * 0.5f, nine + hour * 1.72f))
+        rule.onNodeWithTag("calendar-drop-ghost").assert(hasAnyDescendant(hasText("New task", substring = true)))
+        rule.onNodeWithTag("calendar-plus-time", useUnmergedTree = true).assert(hasText("10:45"))
+        drop()
+        val spot = spots.single()
+        assertEquals(days.days[1].date, spot.date)
+        assertEquals(CalendarSpot(days.days[1].date, 10 * 60 + 45, quarter = true), spot)
+        // (And the core is told: a tap's spot takes the half hour.)
+        assertTrue(addedFromJson(Route.Calendar, null, null, spot, null).getBoolean("quarter"))
+        assertEquals(0, taps)
+        rule.onAllNodesWithTag("calendar-drop-ghost").assertCountEquals(0)
+
+        // Past the days, above them: nothing is added.
+        drag(Offset(hours.center.x, nine), Offset(hours.center.x, 4f))
+        rule.onAllNodesWithTag("calendar-drop-ghost").assertCountEquals(0)
+        drop()
+        assertEquals(1, spots.size)
+        assertEquals(0, taps)
+        assertNull(ui.card)
+    }
+
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun on_the_all_day_row_it_adds_that_day() {
+        calendar(CalendarRange.ThreeDays)
+        val cell = rule.onAllNodesWithTag("calendar-all-day-cell")[2].fetchSemanticsNode().boundsInRoot
+        drag(cell.center)
+        drop()
+        assertEquals(listOf(CalendarSpot(days.days[2].date, null)), spots)
+    }
+
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun on_a_months_day_it_adds_that_day() {
+        calendar(CalendarRange.Month)
+        val cell = rule.onAllNodesWithTag("calendar-month-day")[10].fetchSemanticsNode().boundsInRoot
+        drag(cell.center)
+        // (The day reads as one node, its chips in it.)
+        rule.onAllNodesWithTag("calendar-drop-chip", useUnmergedTree = true).assertCountEquals(1)
+        drop()
+        assertEquals(listOf(CalendarSpot(month.weeks[1].days[3].date, null)), spots)
+        rule.onAllNodesWithTag("calendar-drop-chip", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** The schedule has no hours to drop on: nothing is added, and it's no tap of + either. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun on_the_schedule_a_drop_adds_nothing() {
+        calendar(CalendarRange.Schedule)
+        drag(Offset(500f, 900f))
+        drop()
+        assertEquals(emptyList<CalendarSpot>(), spots)
+        assertEquals(0, taps)
+        assertNull(ui.card)
+    }
+
+    /** The calendar goes from the screen under the finger: its time goes with it. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun a_time_doesnt_outlive_the_calendar() {
+        calendar(CalendarRange.ThreeDays)
+        drag(bounds("calendar-hours").topCenter + Offset(0f, 900f))
+        assertNotNull(ui.plus.slot)
+        shown = false
+        rule.waitForIdle()
+        assertNull(ui.plus.slot)
+        drop()
+        assertEquals(emptyList<CalendarSpot>(), spots)
+    }
+
+    /** At the lower edge the hours scroll on under the finger. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun near_the_edge_the_hours_scroll() {
+        calendar(CalendarRange.ThreeDays)
+        val hours = bounds("calendar-hours")
+        val plus = bounds("new-task")
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("new-task").performTouchInput {
+            down(center)
+            moveTo(center + Offset(-600f, -400f))
+            moveTo(center + Offset(hours.left + 100f - plus.center.x, 0f))
+        }
+        rule.mainClock.advanceTimeBy(100)
+        val before = ui.plus.slot!!.minute!!
+        rule.mainClock.advanceTimeBy(600)
+        assertTrue("$before to ${ui.plus.slot}", ui.plus.slot!!.minute!! > before + 30)
+        rule.mainClock.autoAdvance = true
+        drop()
+    }
+
+    /** TalkBack: an hour has a new task as an action. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun talkback_adds_at_an_hour_without_dragging() {
+        calendar(CalendarRange.ThreeDays)
+        val label = rule.onAllNodesWithTag("calendar-hour-label")[8].fetchSemanticsNode()
+        val add = label.config[SemanticsActions.CustomActions].last()
+        assertTrue(add.label, add.label.startsWith("Add a task at 9"))
+        rule.runOnIdle { add.action() }
+        assertEquals(listOf(CalendarSpot(days.days[2].date, 9 * 60)), spots)
+    }
+
+    /** TalkBack: and a day of the month. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun talkback_adds_on_a_months_day_without_dragging() {
+        calendar(CalendarRange.Month)
+        val add = rule.onAllNodesWithTag("calendar-month-day")[10].fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
+        assertEquals("New task", add.label)
+        rule.runOnIdle { add.action() }
+        assertEquals(listOf(CalendarSpot(month.weeks[1].days[3].date, null)), spots)
     }
 }

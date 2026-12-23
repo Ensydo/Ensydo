@@ -219,12 +219,34 @@ fn hours_dragged_over_in_the_calendar_show_as_the_length() {
         minute: Some(600),
         // (In the quarter hour that ends at 11:30.)
         end: Some(680),
+        quarter: false,
     };
     let d = titled(&Obj::new(), "Call", from, None);
     let length = d.card.picker.length;
     assert_eq!(length.ends.as_deref(), Some("11:30"));
     assert!(length.other, "90 minutes isn't among those offered");
     assert!(d.picks.is_empty());
+}
+
+/// A tap takes the half hour it's in, + let go there the nearest quarter hour (KJbfjQuW).
+#[test]
+fn plus_let_go_in_the_calendar_starts_on_the_quarter_hour() {
+    let time = |minute, quarter| {
+        let from = AddedFrom::Calendar {
+            date: "2030-01-02".into(),
+            minute: Some(minute),
+            end: None,
+            quarter,
+        };
+        let card = titled(&Obj::new(), "Call", from, None).card;
+        card.picker.start.unwrap()["time"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    assert_eq!(time(9 * 60 + 40, false), "09:30");
+    assert_eq!(time(9 * 60 + 40, true), "09:45");
+    assert_eq!(time(9 * 60 + 37, true), "09:30");
 }
 
 /// The card shows what the title and the screen give where nothing's picked, and a tap in the

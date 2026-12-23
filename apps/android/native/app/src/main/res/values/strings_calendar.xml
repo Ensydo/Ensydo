@@ -60,4 +60,6 @@
     <string name="calendar_repeats">Repeats; not a task yet</string>
     <!-- TalkBack: a tap on a day's empty all-day room adds a task that day. -->
     <string name="calendar_all_day_add">Add a task on %1$s</string>
+    <!-- TalkBack, on an hour's label: "Add a task at 9 AM, Mon 21". -->
+    <string name="calendar_add_at">Add a task at %1$s, %2$s</string>
 </resources>

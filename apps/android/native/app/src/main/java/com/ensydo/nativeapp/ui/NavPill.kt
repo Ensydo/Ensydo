@@ -1091,7 +1091,7 @@ private fun PlusButton(
     val holdLabel = stringResource(R.string.header_add)
     LaunchedEffect(ui, haptics) {
         // A tick at each new place while it's dragged.
-        snapshotFlow { ui.plus.drop to ui.plus.over }.collect { (drop, over) -> if ((drop != null || over != null) && !ui.plusDemo.playing) haptics.tick() }
+        snapshotFlow { (ui.plus.drop ?: ui.plus.slot) to ui.plus.over }.collect { (place, over) -> if ((place != null || over != null) && !ui.plusDemo.playing) haptics.tick() }
     }
     PlusDemoPlays(ui, calm && !ui.holdMenu && ui.card == null && ui.sheet == null && ui.headerMenu == null && !ui.searchLifted, LocalDensity.current.density) { coords[0]?.takeIf { it.isAttached }?.boundsInRoot() }
     Box(
@@ -1111,12 +1111,6 @@ private fun PlusButton(
                     ui.holdMenu = true
                     true
                 }
-            }
-            .graphicsLayer {
-                val s = 1f + 0.06f * p
-                scaleX = s
-                scaleY = s
-                translationY = -3.dp.toPx() * p
             }
             .pointerInput(Unit) {
                 val slop = 10.dp.toPx()
@@ -1145,7 +1139,7 @@ private fun PlusButton(
                             if (!ch.pressed) {
                                 // @feature:tasks.add-drag-plus
                                 val dragged = ui.plus.at != null
-                                val inList = ui.plus.drop != null
+                                val inList = ui.plus.drop != null || ui.plus.slot != null
                                 // The system took the touch (its up comes consumed): nothing is added.
                                 if (dragged && ch.isConsumed) break
                                 if (ui.plusLetGo()) {
@@ -1184,7 +1178,14 @@ private fun PlusButton(
                     }
                 }
             }
-            .plusFollows(ui),
+            .plusFollows(ui)
+            // (Inside the way it follows: larger, it would run ahead of the finger.)
+            .graphicsLayer {
+                val s = 1f + 0.06f * p
+                scaleX = s
+                scaleY = s
+                translationY = -3.dp.toPx() * p
+            },
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f

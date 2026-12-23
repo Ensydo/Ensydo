@@ -213,6 +213,9 @@ pub enum AddedFrom {
         /// (no length).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         end: Option<i64>,
+        /// + let go on the hours: at the quarter hour nearest `minute` ([`calendar::snapped`]).
+        #[serde(default)]
+        quarter: bool,
     },
     /// An area's page: the Inbox, or the list of the task it's written beside ([`Self::Group`]).
     Area,
@@ -497,10 +500,19 @@ pub fn plan(
     let default_due = in_group.unwrap_or_else(|| match from {
         AddedFrom::Today => Some(json!({ "date": today, "time": null })),
         AddedFrom::Upcoming => Some(json!({ "date": add_days(&today, 1.0), "time": null })),
-        AddedFrom::Calendar { date, minute, .. } => Some(json!({
-            "date": date,
-            "time": minute.map(|m| calendar::hhmm(calendar::new_at(m))),
-        })),
+        AddedFrom::Calendar {
+            date,
+            minute,
+            quarter,
+            ..
+        } => {
+            let at = if *quarter {
+                calendar::snapped
+            } else {
+                calendar::new_at
+            };
+            Some(json!({ "date": date, "time": minute.map(|m| calendar::hhmm(at(m))) }))
+        }
         _ => None,
     });
     let text = &input.text;
