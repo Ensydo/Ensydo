@@ -1,6 +1,12 @@
 //! The Android app's licenses page lists this library's crates from a checked-in file
 //! (apps/android/native/tokens/licenses.ts): this fails when they're no longer the ones built.
 
+#![expect(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "a test that runs `cargo tree` and reads the checked-in list; a panic fails it"
+)]
+
 use std::collections::BTreeSet;
 use std::process::Command;
 
