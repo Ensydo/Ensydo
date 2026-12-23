@@ -425,7 +425,9 @@ fun UpcomingContent(
                             liftedAt[1] = it.offset
                             it.key to it.size
                         }
-                        listDrop?.start(id)
+                        // A subtask with a row of its own goes alone (the web's `#withOthers`).
+                        val rows = held?.parts?.firstOrNull { it.key == part }?.rows
+                        listDrop?.start(id, alone = rows?.let { it[it.indexOfTask(id)].task.parent } != null)
                     }
                 },
                 move = { p ->

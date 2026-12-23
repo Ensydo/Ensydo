@@ -63,7 +63,9 @@ import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
+import com.ensydo.nativeapp.screens.list.DONE
 import com.ensydo.nativeapp.screens.list.SectionDropdown
+import com.ensydo.nativeapp.screens.list.litOver
 import com.ensydo.nativeapp.screens.list.SectionMenuButton
 import com.ensydo.nativeapp.screens.list.SectionMenus
 import com.ensydo.nativeapp.screens.list.SectionNameField
@@ -240,7 +242,15 @@ fun BoardColumns(
                     is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone)
                     is Shown.End -> Column(Modifier.width(width).fillMaxHeight().testTag("board-end")) {
                         if (col.add && onAddSection != null) AddSection(onAddSection)
-                        col.done?.let { DoneColumn(it, ui, onOpenTask, onCheck, Modifier.fillMaxWidth().weight(1f)) }
+                        col.done?.let {
+                            DisposableEffect(drag) { onDispose { drag.doneBounds = null } }
+                            // An open card let go on it is checked off: lit under it.
+                            val over = remember(drag) { derivedStateOf { drag.overDone } }
+                            DoneColumn(
+                                it, ui, onOpenTask, onCheck,
+                                Modifier.fillMaxWidth().weight(1f).onGloballyPositioned { at -> drag.doneBounds = Rect(at.positionInRoot(), at.size.toSize()) }.litOver(DONE, over),
+                            )
+                        }
                     }
                 }
             }
