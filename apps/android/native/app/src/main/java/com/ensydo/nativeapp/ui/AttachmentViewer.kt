@@ -106,8 +106,10 @@ import com.ensydo.nativeapp.Notice
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.Viewing
 import com.ensydo.nativeapp.core.Downloads
+import com.ensydo.nativeapp.pictures.PictureSession
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.lucide.Download
+import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Share2
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.X
@@ -137,7 +139,7 @@ private val Backdrop = Color.Black
 // @feature:attachments.viewer
 // @feature:attachments.download-share
 @Composable
-fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Unit, onRemove: ((item: String, id: String) -> Unit)? = null) {
+fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Unit, onRemove: ((item: String, id: String) -> Unit)? = null, onSaveEdit: ((PictureSession) -> Unit)? = null) {
     val context = LocalContext.current
     // The saves run on the viewer's scope, past this activity: they copy with the application's context.
     val app = context.applicationContext
@@ -171,6 +173,8 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
                 is Notice.SaveFailed -> if (n.fallback) null.also { onNoApp(n.item) } else context.getString(R.string.attachment_save_failed, n.name)
                 is Notice.ShareFailed -> context.getString(R.string.attachment_share_failed, n.name)
                 Notice.NoApp -> context.getString(R.string.attachment_no_app)
+                Notice.CantEdit -> context.getString(R.string.picture_cant_edit)
+                Notice.EditNotSaved -> context.getString(R.string.picture_save_failed)
             } ?: return@collect
             val opens = (n as? Notice.Saved)?.takeIf { !it.picked }
             scope.launch {
@@ -181,17 +185,33 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
         }
     }
     val shown by viewer.shown.collectAsState()
-    shown?.let { v ->
+    val editing by viewer.editing.collectAsState()
+    // One window for both: the editor takes the viewer's place without the card flashing between them.
+    if (shown != null || editing != null) {
         Dialog(
-            onDismissRequest = viewer::close,
+            onDismissRequest = {
+                val s = editing
+                when {
+                    s == null -> viewer.close()
+                    s.changed -> s.confirming = true
+                    else -> viewer.editDone(s)
+                }
+            },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            // @feature:attachments.remove
-            // Remove closes the viewer (its file discarded) and removes it, with the card's Undo.
-            val remove = onRemove?.takeIf { viewer.removable(v.id) }?.let { r -> { viewer.close(); r(v.item, v.id) } }
-            val actions = ViewerActions(onShare = { viewer.share(v) }, onDownload = { viewer.save(v) }, onRemove = remove)
             Box(Modifier.fillMaxSize()) {
-                when (v) {
+                val v = shown
+                // @feature:attachments.remove
+                // Remove closes the viewer (its file discarded) and removes it, with the card's Undo.
+                val remove = v?.let { onRemove?.takeIf { _ -> viewer.removable(v.id) }?.let { r -> { viewer.close(); r(v.item, v.id) } } }
+                // @feature:attachments.edit-picture
+                val edit = v?.takeIf { onSaveEdit != null && viewer.canEdit(it) }?.let { { viewer.edit(it) } }
+                val actions = ViewerActions(onShare = { v?.let(viewer::share) }, onDownload = { v?.let(viewer::save) }, onRemove = remove, onEdit = edit)
+                val s = editing
+                if (s != null) {
+                    key(s) { PictureEditor(s, onSave = { onSaveEdit?.invoke(s) }, onDone = { viewer.editDone(s) }) }
+                } else when (v) {
+                    null -> Unit
                     is Viewing.Image -> key(v.plain) {
                         ImageViewer(v, viewer::close, actions, if (viewer.pages(v.id)) { step -> viewer.page(v, step) } else null) { viewer.cannotShow(v) }
                     }
@@ -206,7 +226,7 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
         }
     }
     // Without the viewer: over the screen and the card (both in the activity's window).
-    if (shown == null && notices.currentSnackbarData != null) {
+    if (shown == null && editing == null && notices.currentSnackbarData != null) {
         Popup(alignment = Alignment.BottomCenter) { Notices(notices, Modifier) }
     }
 }
@@ -223,7 +243,7 @@ private fun Notices(host: SnackbarHostState, modifier: Modifier) {
 
 /** The viewer's actions on its file. */
 @Immutable
-internal class ViewerActions(val onShare: () -> Unit, val onDownload: () -> Unit, val onRemove: (() -> Unit)? = null)
+internal class ViewerActions(val onShare: () -> Unit, val onDownload: () -> Unit, val onRemove: (() -> Unit)? = null, val onEdit: (() -> Unit)? = null)
 
 /** Hands [h] to another app (`ACTION_VIEW`, a read grant on its `content:` URI, the system's chooser); false when none takes it. */
 private suspend fun handOff(context: Context, h: HandOff): Boolean {
@@ -484,6 +504,12 @@ internal fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActio
                             }
                             IconButton(onClick = actions.onDownload, modifier = Modifier.testTag("viewer-download").semantics { contentDescription = download }) {
                                 Ico(LucidePaths.Download, dark.foreground)
+                            }
+                            actions.onEdit?.let { onEdit ->
+                                val edit = stringResource(R.string.picture_edit)
+                                IconButton(onClick = onEdit, modifier = Modifier.testTag("viewer-edit").semantics { contentDescription = edit }) {
+                                    Ico(LucidePaths.Pencil, dark.foreground)
+                                }
                             }
                             actions.onRemove?.let { onRemove ->
                                 val remove = stringResource(R.string.attachment_remove)

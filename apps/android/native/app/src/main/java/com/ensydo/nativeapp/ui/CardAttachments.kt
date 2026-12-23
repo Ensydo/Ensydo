@@ -166,7 +166,7 @@ private fun Spinner(modifier: Modifier = Modifier, fraction: (() -> Float)? = nu
 
 // @feature:attachments.upload-progress
 @Composable
-private fun UploadRow(u: Upload) {
+internal fun UploadRow(u: Upload) {
     val c = LocalColors.current
     val fraction = if (u.total > 0) (u.sent.toFloat() / u.total).coerceIn(0f, 1f) else 0f
     // In the rows' columns: the spinner where a badge is, the words where a name is, how far where a size is.
@@ -199,7 +199,7 @@ private fun KeptRow(k: KeptFile, onRetry: (KeptFile) -> Unit, onSave: ((KeptFile
             Box(
                 Modifier.size(36.dp).background(c.attachmentTint(if (pdf) "pdf" else "image"), RoundedCornerShape(Radii.radiusMd)),
                 contentAlignment = Alignment.Center,
-            ) { Txt(if (pdf) "PDF" else "JPG", Type.microNumber, c.onAttachmentTint) }
+            ) { Txt(if (pdf) "PDF" else if (k.name.endsWith(".png", ignoreCase = true)) "PNG" else "JPG", Type.microNumber, c.onAttachmentTint) }
             Column(Modifier.weight(1f)) {
                 Txt(k.name, Type.body, c.foreground)
                 Txt(stringResource(R.string.attachment_kept), Type.xs, c.mutedForeground, maxLines = 2)
@@ -387,7 +387,8 @@ internal fun attachFailedWord(code: String?): Int? = when (code) {
 internal fun attachErrorWord(e: FilesNote.Done): Int? {
     if (e.outcome != "failed") return null
     return when (e.call) {
-        "attach" -> attachFailedWord(e.code)
+        // @feature:attachments.edit-picture
+        "attach", "replace" -> attachFailedWord(e.code)
         // @feature:attachments.viewer
         "open" -> when (e.code) {
             "cancelled" -> null

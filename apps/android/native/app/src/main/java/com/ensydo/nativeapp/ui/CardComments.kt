@@ -20,10 +20,13 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.AttachLaunchers
 import com.ensydo.nativeapp.CommentFiles
 import com.ensydo.nativeapp.CommentFilesState
+import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
+import com.ensydo.nativeapp.core.Upload
 import com.ensydo.nativeapp.ui.lucide.X
 import java.text.NumberFormat
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +43,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -97,15 +101,17 @@ class CommentActions(
 /**
  * What a comment's files do (comments.add): [taking] picks photos or files for the next comment
  * (the attach launchers, for [com.ensydo.nativeapp.CommentFiles.itemOf] the task), [onUnpick]
- * takes one off before it's sent, [onOpen] opens a comment's file in the viewer; [ended] is how
- * the files flows ended (an open that failed says so under its comment).
+ * takes one off before it's sent, [onOpen] opens a comment's file in the viewer; [uploads] are
+ * the files on their way up (an edited picture shows under its comment); [ended] is how the files
+ * flows ended (an open that failed says so there).
  */
 @Immutable
 class CommentFileActions(
     val taking: AttachTaking?,
     val onUnpick: (uri: String) -> Unit,
-    val onOpen: (comment: String, file: CardAttachment, among: List<CardAttachment>) -> Unit,
+    val onOpen: (comment: CardComment, file: CardAttachment) -> Unit,
     val ended: SharedFlow<FilesNote.Done>? = null,
+    val uploads: StateFlow<List<Upload>>? = null,
 )
 
 /**
@@ -518,8 +524,11 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
     val errors = files?.ended?.let { rememberAttachErrors(it, comment.id) }.orEmpty()
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("comment-attachments-${comment.id}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         comment.files.forEach { a ->
-            AttachmentRow(a, a.id in opening, files?.let { f -> { file: CardAttachment -> f.onOpen(comment.id, file, comment.files) } }, onRemove = null)
+            AttachmentRow(a, a.id in opening, files?.let { f -> { file: CardAttachment -> f.onOpen(comment, file) } }, onRemove = null)
         }
+        // @feature:attachments.edit-picture
+        val uploads = files?.uploads?.collectAsState()?.value.orEmpty()
+        FilesHub.of(uploads, comment.id).forEach { u -> UploadRow(u) }
         errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
     }
 }
@@ -529,8 +538,10 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
 fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLaunchers?) = CommentFileActions(
     taking = launchers?.taking(CommentFiles.itemOf(task)),
     onUnpick = { uri -> vm.commentFiles.remove(task, uri) },
-    onOpen = { comment, file, among -> vm.viewer.open(comment, file, removable = false, among = among) },
+    // A picture of one's own comment can be edited (the web's rule); Remove is the comment's own.
+    onOpen = { comment, file -> vm.viewer.open(comment.id, file, removable = false, among = comment.files, editable = comment.own) },
     ended = vm.files.ended,
+    uploads = vm.files.uploads,
 )
 
 /** The author's avatar (the web's size-7). */

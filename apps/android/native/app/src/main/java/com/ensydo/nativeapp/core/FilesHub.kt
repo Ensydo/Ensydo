@@ -22,12 +22,19 @@ import kotlinx.coroutines.flow.update
 data class Upload(val transfer: String, val item: String, val name: String, val sent: Long = 0, val total: Long = 0)
 
 /**
- * A photo or scan the app took whose upload didn't succeed (it failed, there's no server, or the
+ * A photo or scan the app took, or a picture edited in it, whose upload didn't succeed (it failed, there's no server, or the
  * app ended first): kept on this device at [path] for [item], whose card offers to try again or
  * to save a copy to Downloads. [saved]: how its last save went (null: none yet).
  */
 @Immutable
-data class KeptFile(val path: String, val item: String, val name: String, val saved: Boolean? = null)
+data class KeptFile(
+    val path: String,
+    val item: String,
+    val name: String,
+    val saved: Boolean? = null,
+    /** An edited picture's: the attachment it takes the place of. Not on disk: after a restart it's attached beside it. */
+    val replaces: String? = null,
+)
 
 /**
  * The attachments' transfers for the UI: the uploads under way by transfer name, and each flow's
@@ -69,11 +76,11 @@ class FilesHub {
     /** How saving the kept file at [path] to Downloads went. */
     fun keptSaved(path: String, ok: Boolean) = keeping.update { list -> list.map { if (it.path == path) it.copy(saved = ok) else it } }
 
-    /** What runs once a transfer's attach has ended (a taken file's delete or keep), by transfer name: given whether it was attached. */
-    private val afterEnd = ConcurrentHashMap<String, (attached: Boolean) -> Unit>()
+    /** What runs once a transfer's attach has ended (a taken file's delete or keep), by transfer name: given whether it was attached, and else the core's code. */
+    private val afterEnd = ConcurrentHashMap<String, (attached: Boolean, code: String?) -> Unit>()
 
-    /** Runs [then] once [transfer]'s attach ends, however it ends (or no core took it): with whether the file was attached. */
-    fun whenEnded(transfer: String, then: (attached: Boolean) -> Unit) {
+    /** Runs [then] once [transfer]'s attach ends, however it ends (or no core took it): with whether the file was attached, and else the core's code. */
+    fun whenEnded(transfer: String, then: (attached: Boolean, code: String?) -> Unit) {
         afterEnd[transfer] = then
     }
 
@@ -86,6 +93,12 @@ class FilesHub {
     /** A picked file that couldn't be read to start with: its card says so, as for a failed upload. */
     fun unreadable(item: String) {
         ends.tryEmit(FilesNote.Done("attach", item, null, null, "failed", "file_io", null, null, null, null))
+    }
+
+    // @feature:attachments.edit-picture
+    /** An edited picture that couldn't be written to be sent: [item] says so. */
+    fun editFailed(item: String) {
+        ends.tryEmit(FilesNote.Done("replace", item, null, null, "failed", "file_io", null, null, null, null))
     }
 
     // @feature:attachments.camera-scan
@@ -102,7 +115,7 @@ class FilesHub {
     /** An upload no core took: its placeholder goes. */
     fun dropped(transfer: String) {
         running.update { list -> list.filterNot { it.transfer == transfer } }
-        afterEnd.remove(transfer)?.invoke(false)
+        afterEnd.remove(transfer)?.invoke(false, null)
     }
 
     fun note(note: FilesNote) {
@@ -112,9 +125,10 @@ class FilesHub {
             }
             is FilesNote.Sealed -> Unit
             is FilesNote.Done -> {
-                if (note.call == "attach") {
+                // An edited picture goes up as an attach does (attachments.edit-picture).
+                if (note.call == "attach" || note.call == "replace") {
                     running.update { list -> list.filterNot { it.transfer == note.transfer } }
-                    note.transfer?.let { afterEnd.remove(it)?.invoke(note.outcome == "attached") }
+                    note.transfer?.let { afterEnd.remove(it)?.invoke(note.outcome == "attached" || note.outcome == "replaced", note.code) }
                 }
                 ends.tryEmit(note)
             }

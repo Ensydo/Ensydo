@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `attachFailed`, `linkCopied`, `linkUnknown`, `startHidden` and `startDone`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `pictureEdited`, `attachFailed`, `linkCopied`, `linkUnknown`, `startHidden` and `startDone`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -48,9 +48,9 @@ data class UndoToast(
     val leveled: Boolean = false,
     val tag: String = "",
     val untag: String = "",
-    /** The call whose Undo it is: `batch`, `lists` (a list's Archive or Delete), or `files` (an attachment's Remove, undone by its `restore`). */
+    /** The call whose Undo it is: `batch`, `lists` (a list's Archive or Delete), or `files` (an attachment's Remove, undone by its `restore`; an edited picture, by its `putBack`). */
     val call: String = "batch",
-    /** A deleted comment's or removed calendar's id, or a deleted checklist line's task: its Undo restores it ([call]'s `restore`), the shell's own toast. */
+    /** A deleted comment's or removed calendar's id, or a deleted checklist line's task: its Undo restores it ([call]'s `restore`), the shell's own toast. For `pictureEdited`, the picture before the edit. */
     val restore: String = "",
     /** A deleted checklist line (`checklistDeleted`, of task [restore]): its Undo is the core's `checklist.restore`. */
     val line: String = "",

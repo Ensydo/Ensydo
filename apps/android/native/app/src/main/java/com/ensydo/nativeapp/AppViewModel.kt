@@ -68,6 +68,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.ui.PullHints
 import com.ensydo.nativeapp.nav.RouteCode
 import com.ensydo.nativeapp.nav.listRoute
+import com.ensydo.nativeapp.pictures.PictureSession
 import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.ui.account.AccountSettingsState
@@ -474,6 +475,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val at = now()
         viewer.forget(id)
         attachments.remove(item, id, at)
+    }
+
+    // @feature:attachments.edit-picture
+    /** Saves the edited picture of [s] in the old one's place, with the toast's Undo. */
+    fun saveEdit(s: PictureSession) = viewer.saveEdit(s) { out, bytes ->
+        attachments.replace(s.item, s.id, out.name, out.type, bytes, s.comment, now())
     }
 
     /** The toast timed out: its Undo is no longer offered. */
@@ -936,8 +943,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
         viewModelScope.launch { files.ended.collect(viewer::ended) }
         // @feature:attachments.remove
-        // A removal the core did: its toast with the Undo (a failed one says nothing here).
-        viewModelScope.launch { files.ended.collect { e -> (attachments.removed(e) ?: attachments.stagedFailed(e))?.let { _undo.value = it } } }
+        // A removal the core did, or a picture edited: its toast with the Undo (a failed one says nothing here).
+        viewModelScope.launch { files.ended.collect { e -> (attachments.removed(e) ?: attachments.replaced(e) ?: attachments.stagedFailed(e))?.let { _undo.value = it } } }
     }
 
     /** Opens the store and a core over it, off the main thread; null (and signed out) when it can't. */
@@ -4318,7 +4325,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** The event a toast's Undo sends: its call's `undo`, or for an attachment's Remove (`files`) its `restore`. */
         fun undoEvent(t: UndoToast, now: Long): JSONObject =
             if (t.call == "files") {
-                AttachActions.restoreEvent(t.item, t.attachment, now)
+                if (t.restore.isEmpty()) AttachActions.restoreEvent(t.item, t.attachment, now) else AttachActions.putBackEvent(t.item, t.attachment, t.restore, now)
             } else {
                 event(t.call, "undo").put("now", now).put("undo", t.undo)
             }

@@ -260,6 +260,8 @@ class AttachActions(
             val cards = LinkedHashMap<String, MutableList<DraftFile>>()
             taken.leftovers(except = writing).forEach { (file, item) ->
                 when {
+                    // An edited comment picture that never went up (this run's own is still going): let go.
+                    item == EDITED_COMMENT -> if (file.lastModified() < now) taken.discard(file)
                     !DraftFiles.isKey(item) -> files.keep(KeptFile(file.path, item, file.name))
                     !drafts.knows(item) -> staged(file)?.let { cards.getOrPut(item, ::mutableListOf).add(it) }
                 }
@@ -286,7 +288,7 @@ class AttachActions(
         scope.launch(io) {
             val file = taken.own(kept.path)?.takeIf { it.isFile } ?: return@launch
             ready()
-            attachTaken(kept.item, file, now)
+            attachTaken(kept.item, file, now, replaces = kept.replaces)
         }
     }
 
@@ -323,10 +325,10 @@ class AttachActions(
      * A taken file: attached as a picked one, deleted only once it's attached. When it isn't (the
      * upload failed, there's no server or no core) it's kept, and its card offers to try again.
      */
-    private fun attachTaken(item: String, file: File, now: Long, i: Int = 0, fromCard: Boolean = false) {
+    private fun attachTaken(item: String, file: File, now: Long, i: Int = 0, fromCard: Boolean = false, replaces: String? = null) {
         if (DraftFiles.isKey(item)) return stageTaken(item, file, now)
         // Not a file that's gone meanwhile (discarded): no row for it.
-        val keep = { scope.launch(io) { if (file.isFile) files.keep(KeptFile(file.path, item, file.name)) } }
+        fun keep(old: String? = replaces) = scope.launch(io) { if (file.isFile) files.keep(KeptFile(file.path, item, file.name, replaces = old)) }
         val uri = runCatching { share(file) }.getOrNull()
         if (uri == null) {
             keep()
@@ -334,8 +336,13 @@ class AttachActions(
             return
         }
         val size = file.length()
-        sendAttach(item, uri, file.name, size, mimeOf(file.name), now, i, fromCard = fromCard, after = { attached ->
-            if (attached) scope.launch(io) { taken.discard(file) } else keep()
+        sendAttach(item, uri, file.name, size, mimeOf(file.name), now, i, fromCard = fromCard, replaces = replaces, after = { attached, code ->
+            when {
+                attached -> scope.launch(io) { taken.discard(file) }
+                // The picture it was made from has gone meanwhile: Try again attaches it on its own.
+                code == NOT_FOUND -> keep(null)
+                else -> keep()
+            }
         })
     }
 
@@ -346,7 +353,7 @@ class AttachActions(
     }
 
     /** Sends a file's attach (the [i]th picked at [now]); [after] runs once it has ended (with whether it was attached), or when no core took it. */
-    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((Boolean) -> Unit)?, fromCard: Boolean = false) {
+    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((attached: Boolean, code: String?) -> Unit)?, fromCard: Boolean = false, replaces: String? = null) {
         val transfer = files.transferName()
         if (after != null) files.whenEnded(transfer, after)
         if (fromCard) fromCards.add(transfer)
@@ -354,6 +361,7 @@ class AttachActions(
         files.started(Upload(transfer, item, name))
         val addedAt = Instant.ofEpochMilli(now + i).toString()
         val sent = send {
+            if (replaces != null) return@send replaceEvent(item, replaces, transfer, uri, size, name, kind, now)
             event("attach").put("now", now).put("item", item).put("transfer", transfer)
                 .put("source", uri.toString()).put("size", size).put("name", name).put("kind", kind).put("addedAt", addedAt)
         }
@@ -380,6 +388,37 @@ class AttachActions(
         val id = e.id ?: return null
         // Its own number: a second removal of the same file is a new toast.
         return UndoToast(undo = toasts.incrementAndGet(), kind = "attachmentRemoved", count = 1, call = "files", item = item, attachment = id)
+    }
+
+    // @feature:attachments.edit-picture
+    /**
+     * The edited picture [bytes], named [name], takes the place of attachment [old] of [item] (a
+     * task, or a [comment]): written among the taken files first, which it leaves once it's up. When
+     * that fails a task's card keeps it and offers to try again; a comment's is let go, as on the web.
+     * Blocking: off the main thread.
+     */
+    fun replace(item: String, old: String, name: String, kind: String, bytes: ByteArray, comment: Boolean, now: Long) {
+        val on = if (comment) EDITED_COMMENT else item
+        // A name no file can have (too long, a slash) still goes up as it is; only the file here is called otherwise.
+        val file = taken.copy(name, on) { bytes.inputStream() } ?: taken.copy(if (kind == PNG) "picture.png" else "picture.jpg", on) { bytes.inputStream() }
+        if (file == null) return files.editFailed(item)
+        if (!comment && file.name == name) return attachTaken(item, file, now, replaces = old)
+        val uri = runCatching { share(file) }.getOrNull()
+        if (uri == null) {
+            taken.discard(file)
+            return files.editFailed(item)
+        }
+        sendAttach(item, uri, name, file.length(), kind, now, 0, replaces = old, after = { attached, code ->
+            scope.launch(io) {
+                if (attached || comment) taken.discard(file) else files.keep(KeptFile(file.path, item, file.name, replaces = old.takeIf { code != NOT_FOUND }))
+            }
+        })
+    }
+
+    /** The toast with its Undo (the web's "Picture edited") for a files flow's end [e]; null for any but an edited picture that took its old one's place. */
+    fun replaced(e: FilesNote.Done): UndoToast? {
+        if (e.call != "replace" || e.outcome != "replaced") return null
+        return UndoToast(undo = toasts.incrementAndGet(), kind = "pictureEdited", count = 1, call = "files", item = e.item ?: return null, attachment = e.id ?: return null, restore = e.old ?: return null)
     }
 
     /** Takes a removed attachment back (the toast's Undo goes through [AppViewModel.undoEvent]); false when no core took it. */
@@ -417,13 +456,33 @@ class AttachActions(
     companion object {
         private const val DAY = 24 * 60 * 60 * 1000L
 
-        /** A taken file's type: a photo is a JPEG, a scan a PDF. */
-        internal fun mimeOf(name: String) = if (name.endsWith(".pdf", ignoreCase = true)) "application/pdf" else "image/jpeg"
+        private const val PNG = "image/png"
+
+        /** The core's code for an attachment that's gone. */
+        private const val NOT_FOUND = "not_found"
+
+        /** What an edited comment picture's file is said to be for: nothing here offers it again, so the next start deletes it ([sweep]). */
+        private const val EDITED_COMMENT = "edited-comment"
+
+        /** A taken file's type: a photo is a JPEG, a scan a PDF, an edited screenshot a PNG. */
+        internal fun mimeOf(name: String) = when {
+            name.endsWith(".pdf", ignoreCase = true) -> "application/pdf"
+            name.endsWith(".png", ignoreCase = true) -> PNG
+            else -> "image/jpeg"
+        }
 
         private fun event(name: String) = JSONObject().put("feature", "files").put("event", name)
 
         /** The core's `restore` of attachment [id] of [item]. */
         fun restoreEvent(item: String, id: String, now: Long): JSONObject = event("restore").put("now", now).put("item", item).put("id", id)
+
+        private fun replaceEvent(item: String, old: String, transfer: String, uri: Uri, size: Long, name: String, kind: String, now: Long) =
+            event("replace").put("now", now).put("item", item).put("id", old).put("transfer", transfer)
+                .put("source", uri.toString()).put("size", size).put("name", name).put("kind", kind)
+
+        /** The core's `putBack`: the picture [old] of [item] comes back, its edited one [id] goes. */
+        fun putBackEvent(item: String, id: String, old: String, now: Long): JSONObject =
+            event("putBack").put("now", now).put("item", item).put("id", id).put("old", old)
 
         /** [setText]'s `textV`: the file's own text was read. */
         const val OWN_TEXT = 1

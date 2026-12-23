@@ -3,6 +3,13 @@ package com.ensydo.nativeapp
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.core.FilesNote
+import com.ensydo.nativeapp.pictures.Output
+import com.ensydo.nativeapp.pictures.Picture
+import com.ensydo.nativeapp.pictures.PictureSession
+import com.ensydo.nativeapp.pictures.editable
+import com.ensydo.nativeapp.pictures.loadPicture
+import com.ensydo.nativeapp.pictures.output
+import com.ensydo.nativeapp.pictures.renderPicture
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
@@ -99,6 +106,12 @@ sealed interface Notice {
 
     /** "Open with" found no app. */
     data object NoApp : Notice
+
+    /** A picture that can't be decoded to be edited. */
+    data object CantEdit : Notice
+
+    /** An edited picture that couldn't be made: too big for this phone's memory. */
+    data object EditNotSaved : Notice
 }
 
 /**
@@ -127,6 +140,8 @@ class AttachmentViewer(
     private val cancel: (transfer: String) -> Unit,
     /** Where the viewer's own file work runs (closing a PDF's renderer): outlives the screen. */
     val work: CoroutineScope,
+    /** Decodes a picture to edit; null when it can't. */
+    private val load: (File) -> Picture? = ::loadPicture,
 ) {
     private val pending = MutableStateFlow<Map<String, Opening>>(emptyMap())
 
@@ -159,27 +174,31 @@ class AttachmentViewer(
         if (showing.value !== v || pending.value.values.any { o -> among.any { it.id == o.id } }) return
         val next = among.getOrNull(among.indexOfFirst { it.id == v.id } + step) ?: return
         // Not [open]: a page is no new open from a card, so the files given to other apps stay.
-        start(v.item, next, removable(v.id), among)
+        start(v.item, next, removable(v.id), among, v.id in own)
     }
 
     // @feature:attachments.viewer
     /** The attachments opened without the bar's Remove (a comment's files: the web's list offers none). */
     private val fixed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
+    /** The attachments whose viewer offers to edit a picture: a task's, and those of one's own comments. */
+    private val own = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     /** Whether attachment [id]'s viewer offers Remove. */
     fun removable(id: String): Boolean = id !in fixed
 
-    /** Opens [attachment] of [item]: nothing when it's already opening. [removable]: its viewer offers Remove; [among]: the files listed with it. */
-    fun open(item: String, attachment: CardAttachment, removable: Boolean = true, among: List<CardAttachment> = emptyList()) {
+    /** Opens [attachment] of [item]: nothing when it's already opening. [removable]: its viewer offers Remove; [among]: the files listed with it; [editable]: a picture's offers Edit. */
+    fun open(item: String, attachment: CardAttachment, removable: Boolean = true, among: List<CardAttachment> = emptyList(), editable: Boolean = removable) {
         if (pending.value.values.any { it.id == attachment.id }) return
         // The files handed on before: the other app has had its time with them.
         synchronized(given) { given.toList().also { given.clear() } }.forEach(discard)
-        start(item, attachment, removable, among)
+        start(item, attachment, removable, among, editable)
     }
 
-    private fun start(item: String, attachment: CardAttachment, removable: Boolean, among: List<CardAttachment>) {
+    private fun start(item: String, attachment: CardAttachment, removable: Boolean, among: List<CardAttachment>, editable: Boolean) {
         if (attachment.kind == "image") galleries[attachment.id] = among.filter { it.kind == "image" }
         if (removable) fixed.remove(attachment.id) else fixed.add(attachment.id)
+        if (editable) own.add(attachment.id) else own.remove(attachment.id)
         val transfer = transferName()
         pending.update { it + (transfer to Opening(item, attachment.id, attachment.kind)) }
         if (!send(item, attachment.id, transfer)) pending.update { it - transfer }
@@ -362,6 +381,70 @@ class AttachmentViewer(
         if (!keep) discard(plain)
     }
 
+    private val editingNow = MutableStateFlow<PictureSession?>(null)
+
+    // @feature:attachments.edit-picture
+    /** The picture being edited, full screen in the viewer's place, or null. */
+    val editing: StateFlow<PictureSession?> = editingNow.asStateFlow()
+
+    /** The pictures being edited, loaded or saved: their files are needed, and none may be saved once the account went. */
+    private val sessions = java.util.concurrent.ConcurrentHashMap.newKeySet<PictureSession>()
+
+    /** Whether the shown [v] can be edited: a picture the app can write again, of a task or one's own comment. */
+    fun canEdit(v: Viewing): Boolean = v is Viewing.Image && editable(v.mime) && v.id in own
+
+    /** Edits the shown [v]: the editor takes the viewer's place, the picture decoded off the main thread. */
+    fun edit(v: Viewing) {
+        if (showing.value !== v || !canEdit(v)) return
+        hold(v.plain)
+        val s = PictureSession(v.item, v.id, v.plain, v.file, v.name, v.mime, comment = !removable(v.id))
+        sessions.add(s)
+        editingNow.value = s
+        close()
+        work.launch {
+            val picture = withContext(Dispatchers.IO) { runCatching { load(s.file) }.getOrNull() }
+            when {
+                picture != null -> s.loaded(picture)
+                editingNow.compareAndSet(s, null) -> {
+                    noticing.trySend(Notice.CantEdit)
+                    editEnded(s)
+                }
+            }
+        }
+    }
+
+    /** Closes the editor; what was done in [s] is gone. */
+    fun editDone(s: PictureSession) {
+        if (editingNow.compareAndSet(s, null)) editEnded(s)
+    }
+
+    /**
+     * Saves [s]: the editor closes at once, the picture is made at full size on [work] and given to
+     * [then] there (not on the main thread). Unchanged, it only closes.
+     */
+    fun saveEdit(s: PictureSession, then: (Output, ByteArray) -> Unit) {
+        val picture = s.picture
+        if (picture == null || !s.changed) return editDone(s)
+        if (!editingNow.compareAndSet(s, null)) return
+        val doc = s.doc
+        work.launch {
+            val out = output(s.mime, s.name)
+            // Throwable: a big picture may not fit in memory.
+            val bytes = withContext(Dispatchers.Default) { runCatching { renderPicture(picture, s.file, doc, out.type) }.getOrNull() }
+            when {
+                s.gone -> Unit
+                bytes == null -> noticing.trySend(Notice.EditNotSaved)
+                else -> withContext(Dispatchers.IO) { then(out, bytes) }
+            }
+            editEnded(s)
+        }
+    }
+
+    /** [s]'s file is needed no more (the account's going discarded it already). */
+    private fun editEnded(s: PictureSession) {
+        if (sessions.remove(s)) release(s.plain)
+    }
+
     private val noticing = Channel<Notice>(Channel.BUFFERED)
 
     /** What the saves and shares say when they end, each once. */
@@ -373,6 +456,12 @@ class AttachmentViewer(
         close()
         galleries.clear()
         fixed.clear()
+        own.clear()
+        editingNow.value = null
+        sessions.toList().forEach { s ->
+            s.gone = true
+            if (sessions.remove(s)) discard(s.plain)
+        }
         while (true) {
             val h = handing.tryReceive().getOrNull() ?: break
             discard(h.plain)
