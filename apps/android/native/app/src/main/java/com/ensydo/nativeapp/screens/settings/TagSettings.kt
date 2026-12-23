@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,7 +46,6 @@ import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
-import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.tap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -125,7 +126,8 @@ private fun TagSettingRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Ico(LucidePaths.Tag, c.tint(t.color), 18.dp)
+            // The tag's colour as a small dot, as on the web (TagSettings.svelte).
+            Box(Modifier.size(10.dp).background(c.tint(t.color), CircleShape).testTag("settings-tag-dot"))
             Txt(t.tag, Type.row, c.foreground, Modifier.weight(1f))
             Txt(t.open.toString(), Type.meta, c.mutedForeground)
             Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp, modifier = Modifier.rotate(if (expanded) 90f else 0f))
