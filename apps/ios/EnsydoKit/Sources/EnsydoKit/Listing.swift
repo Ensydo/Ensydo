@@ -1,0 +1,100 @@
+import Foundation
+import Observation
+
+/// How this device shows a list (the core's `ListLook`): its view options and whether finished tasks
+/// show. The view options are kept as the core wrote them, so one this app doesn't know is kept too.
+public struct ListLook: Hashable, Sendable, Codable {
+  /// Chosen for this list; nil: as the list itself says, else `defaultView`.
+  var view: JSON?
+  /// This device's for lists that chose none.
+  var defaultView: JSON?
+  /// Finished tasks in a section of their own at the end; nil and false: not shown.
+  var done: Bool?
+
+  public init() {}
+
+  /// As the core writes it, which is how its changes are matched: nothing for none.
+  var json: JSON? {
+    var look: [String: JSON] = [:]
+    look["view"] = view
+    look["defaultView"] = defaultView
+    if done == true {
+      look["showDone"] = true
+      look["doneSection"] = true
+    }
+    return look.isEmpty ? nil : .object(look)
+  }
+}
+
+/// A list's page: the core's screen of it in this device's look, which is kept. A new look is a new
+/// screen to the core; the old one stays until it's there, so nothing blinks.
+@MainActor
+@Observable
+public final class Listing {
+  public private(set) var shown: Shown<ListScreen> = .loading
+  public private(set) var look: ListLook
+  @ObservationIgnored private let id: String
+  @ObservationIgnored private let hub: ScreenHub
+  @ObservationIgnored private let kept: UserDefaults
+
+  private static let defaultView = "lists look"
+
+  public init(_ id: String, _ hub: ScreenHub, kept: UserDefaults = .standard) {
+    self.id = id
+    self.hub = hub
+    self.kept = kept
+    look = Self.read(kept, "look \(id)") ?? ListLook()
+    look.defaultView = Self.read(kept, Self.defaultView)
+  }
+
+  /// Until it's cancelled: in a `.task(id:)` of the look.
+  public func run() async {
+    // Another list's page may have chosen it since.
+    let now: JSON? = Self.read(kept, Self.defaultView)
+    if now != look.defaultView { look.defaultView = now }
+    let screen = ScreenModel<ListScreen>(.list(id, look), hub)
+    screen.onModel = { [weak self] in self?.shown = .model($0) }
+    screen.onMissing = { [weak self] in self?.shown = .missing }
+    await screen.run()
+  }
+
+  public var showsDone: Bool {
+    get { look.done == true }
+    set { change { $0.done = newValue } }
+  }
+
+  /// One of the view options (`sort`, `group`, `dir`, `lines`, `notes`), the others as they apply.
+  public func choose(_ option: String, _ value: JSON) {
+    // What was chosen a moment ago may not be on the page yet.
+    guard case .object(var view)? = look.view ?? shown.model?.options.view else { return }
+    view[option] = value
+    change { $0.view = .object(view) }
+  }
+
+  /// As this device's defaults have it.
+  public func reset() {
+    let back = shown.model?.options.reset
+    change { $0.view = back }
+  }
+
+  /// This list's options from now on for every list that chose none.
+  public func useForNewLists() {
+    guard let view = shown.model?.options.view else { return }
+    Self.write(kept, Self.defaultView, view)
+    look.defaultView = view
+  }
+
+  private func change(_ edit: (inout ListLook) -> Void) {
+    edit(&look)
+    var own = look
+    own.defaultView = nil
+    Self.write(kept, "look \(id)", own)
+  }
+
+  private static func read<T: Decodable>(_ kept: UserDefaults, _ key: String) -> T? {
+    kept.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+  }
+  private static func write(_ kept: UserDefaults, _ key: String, _ value: some Encodable) {
+    kept.set(try? JSONEncoder().encode(value), forKey: key)
+  }
+}
