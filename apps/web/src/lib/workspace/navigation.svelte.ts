@@ -217,8 +217,8 @@ export class Navigation {
   #pending = $state(false);
   /** The last link said to be out of reach, so it's said once */
   #refused = '';
-  /** Waiting for history.back() to land */
-  #leavingSheet = $state(false);
+  /** A closed task's entry (`from`) being left by a Back of ours, until it lands; `to` its view */
+  #leavingSheet = $state.raw<{ from: string; to: string } | null>(null);
   /** A Back or Forward followed in its popstate, until the URL leaves the entry it was on (`from`) */
   #landing: { from: string } | null = null;
   /** A new view waited for the sheets and dialogs closing with it to leave their entries */
@@ -434,6 +434,13 @@ export class Navigation {
         // sheet's entry is left by a Back). Read now (the data changed meanwhile), it isn't a
         // link: going by it opened the task just closed again (A2UeaoMz).
         if (path === this.#shown) return;
+        // Our Back from a closed task landing, after another was opened or a view chosen: not the
+        // user's Back (read as one, it closed that task again, K81hM8VB). The URL follows below.
+        const leaving = this.#leavingSheet;
+        if (leaving && path !== leaving.from && this.#here() !== leaving.to) {
+          this.#shown = path;
+          return;
+        }
         // Somewhere new by a link: what was open over the view (Settings, a sheet) closes.
         ui.settings = false;
         void closeLayers(false);
@@ -544,16 +551,16 @@ export class Navigation {
       untrack(() => {
         const urlView = this.urlView;
         const phone = ws.shell.phone;
+        // (First: the closed task opened again meanwhile has the URL of the entry being left.)
+        if (this.#leavingSheet) {
+          if (here === this.#leavingSheet.from) return;
+          this.#leavingSheet = null;
+        }
         if (target === here) {
           this.#owedView = null;
           this.#wroteUrl = true;
           this.#started = true;
-          this.#leavingSheet = false;
           return;
-        }
-        if (this.#leavingSheet) {
-          if (parsePath(here, this.#links).task) return;
-          this.#leavingSheet = false;
         }
         const from = parsePath(here, this.#links);
         // Settings opening or closing: in place, with the entry's sheets and dialogs.
@@ -599,7 +606,15 @@ export class Navigation {
         // Closed: its entry is left (on desktop only one a link gave it, `followLink`). Not one a
         // link opened: Back from it would open the task the link was in, so it closes in place.
         if (sheetEntry && !linked && sameView && !selectedId) {
-          this.#leavingSheet = true;
+          const leaving = (this.#leavingSheet = { from: page.url.pathname, to: target });
+          // (A Back that never lands, or on the same path, doesn't hold what's opened since. With
+          // nothing opened it's only late, on a busy phone: let go, the writer went Back again.)
+          const letGo = () => {
+            if (this.#leavingSheet !== leaving) return;
+            if (navigating.to || this.#here() === leaving.to) return void setTimeout(letGo, 500);
+            this.#leavingSheet = null;
+          };
+          setTimeout(letGo, 1500);
           void goBack();
           return;
         }
