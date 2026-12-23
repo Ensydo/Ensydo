@@ -71,9 +71,9 @@ sealed interface PlusSpot {
     data object End : PlusSpot
 }
 
-/** + dragged into a list (the web's phone `add.drag`): it would add at [spot], a note while the finger is over New note's share of the outline, where it takes one ([notes]). */
+/** + dragged into a list (the web's phone `add.drag`): it would add at [spot], a note while the finger is over New note's share of the outline, where it takes one ([notes]); only a note where it takes no task ([tasks]: the Notes view). */
 @Immutable
-data class PlusDrop(val spot: PlusSpot, val note: Boolean = false, val notes: Boolean = true)
+data class PlusDrop(val spot: PlusSpot, val note: Boolean = false, val notes: Boolean = true, val tasks: Boolean = true)
 
 /** A target beside the list while + is dragged. */
 enum class PlusOver { Inbox, Cancel }
@@ -212,6 +212,9 @@ internal fun Chrome.plusDropsOn(route: Route) {
     }
     // (Notes have no date.)
     plusNotes = route != Route.Today && route != Route.Upcoming
+    // The Notes view: New note is the one spot (GiCPzQ4c).
+    // @feature:notes.view
+    plusTasks = route != Route.View(Route.ViewKind.Notes)
     plusToInbox = route != Route.Inbox
     onPlusDrop = { drop ->
         barCard = null
@@ -277,7 +280,7 @@ internal fun Chrome.plusAim() {
     val kept = d.drop?.spot?.takeIf { spot != null && gap != null && abs(gap - spots.getValue(spot)) < 1f }
     d.drop = (kept ?: spot)?.let {
         val notes = plusNotes && (it as? PlusSpot.Next)?.let { n -> plusGroups[n.beside.id]?.dated } != true
-        PlusDrop(it, note = notes && p.x > d.width * TASK_SHARE, notes = notes)
+        PlusDrop(it, note = notes && (!plusTasks || p.x > d.width * TASK_SHARE), notes = notes, tasks = plusTasks)
     }
 }
 

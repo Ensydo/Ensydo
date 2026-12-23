@@ -417,7 +417,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             ui.barCard = null
             ui.cardTaskId = null
             // @feature:board.add-card
-            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), section = ui.boardSection, note = note)
+            // The Notes view makes notes alone (notes.view).
+            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), section = ui.boardSection, note = note || shown == Route.View(Route.ViewKind.Notes))
         }
         // The hardware keyboard's shortcuts (ui/Keys.kt).
         KeyShortcuts(vm, ui, ::newTask)

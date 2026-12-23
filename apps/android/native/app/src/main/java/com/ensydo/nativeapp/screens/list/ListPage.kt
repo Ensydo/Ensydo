@@ -1254,6 +1254,9 @@ internal fun headingText(head: PartHead): String = when (head) {
         "evening" -> stringResource(R.string.this_evening)
         // A view's group by list (the core names the list).
         "list" -> head.listName.orEmpty()
+        // The Notes view's (notes.view).
+        "week" -> stringResource(R.string.notes_week)
+        "earlier" -> stringResource(R.string.notes_earlier)
         else -> ""
     }
 }

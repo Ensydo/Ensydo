@@ -37,6 +37,8 @@ class ViewPageViewModel(
     tasksAdded: Flow<String> = emptyFlow(),
     /** The core's key for the view as a board ([com.ensydo.nativeapp.screens.smart.SmartView.boardKey]); null: never one. */
     boardOf: ((ListLook) -> String)? = null,
+    /** Its model from the core's (the Notes view's is a screen of its own: [notesModel]). */
+    parse: (JSONObject) -> ViewPageModel = ViewPageModel::parse,
 ) : ViewModel() {
     /**
      * A view with a key of its own and no look kept (a tag's, a saved filter's): [key] carries
@@ -45,7 +47,7 @@ class ViewPageViewModel(
     constructor(screens: ScreenSource, key: String, tasksAdded: Flow<String> = emptyFlow()) :
         this(screens, { look -> lookKey(JSONObject(key), look) }, tasksAdded = tasksAdded)
 
-    private val screen = LookedScreen(viewModelScope, screens, keyOf, kept, io, { ViewPageModel.parse(it) }, { it.count }, tasksAdded, boardOf)
+    private val screen = LookedScreen(viewModelScope, screens, keyOf, kept, io, parse, { it.count }, tasksAdded, boardOf)
 
     val state: StateFlow<ScreenState<ViewPageModel>> = screen.state
 

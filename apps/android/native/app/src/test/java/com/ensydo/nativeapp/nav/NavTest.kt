@@ -153,5 +153,8 @@ class NavTest {
         assertEquals(Route.View(Route.ViewKind.Someday), stack(Route.Today, Route.View(Route.ViewKind.Someday)).shown())
         assertEquals("""{"screen":"view","view":{"kind":"anytime"}}""", Route.View(Route.ViewKind.Anytime).coreKey)
         assertEquals("route-someday", Route.View(Route.ViewKind.Someday).tag)
+        // @feature:notes.view
+        assertEquals("""{"screen":"notes"}""", Route.View(Route.ViewKind.Notes).coreKey)
+        assertEquals(Route.View(Route.ViewKind.Notes), RouteCode.route(RouteCode.of(Route.View(Route.ViewKind.Notes))))
     }
 }

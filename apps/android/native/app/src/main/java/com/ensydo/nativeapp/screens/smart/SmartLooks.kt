@@ -19,6 +19,10 @@ enum class SmartView(val id: String) {
     Someday("someday"),
     Assigned("assigned"),
 
+    /** The Notes view (the web's `view-config`'s `notes`). */
+    // @feature:notes.view
+    Notes("notes"),
+
     /** Every tag's view, one look for them all (the web's `view-config` and `view:tag` by kind). */
     Tag("tag"),
 
@@ -35,6 +39,7 @@ enum class SmartView(val id: String) {
         Anytime -> Route.View(Route.ViewKind.Anytime).keyOf(look)
         Someday -> Route.View(Route.ViewKind.Someday).keyOf(look)
         Assigned -> Route.View(Route.ViewKind.Assigned).keyOf(look)
+        Notes -> Route.View(Route.ViewKind.Notes).keyOf(look)
         Tag -> Route.Tag(tag).keyOf(look)
         Filter -> lookKey(JSONObject(Route.Filter(tag).coreKey), look)
     }
@@ -51,6 +56,8 @@ enum class SmartView(val id: String) {
             Upcoming -> JSONObject().put("kind", "upcoming")
             Anytime, Someday, Assigned -> JSONObject().put("kind", "view").put("view", JSONObject().put("kind", id))
             Tag -> JSONObject().put("kind", "view").put("view", JSONObject().put("kind", "tag").put("tag", tag))
+            // (Notes is never a board: its View options have no Layout.)
+            Notes -> error("Notes has no board")
             Filter -> JSONObject().put("kind", "view").put("view", JSONObject().put("kind", "filter").put("id", tag))
         }
         // (The board needs no layout: it is one.)
@@ -63,6 +70,7 @@ enum class SmartView(val id: String) {
             Route.ViewKind.Anytime -> Anytime
             Route.ViewKind.Someday -> Someday
             Route.ViewKind.Assigned -> Assigned
+            Route.ViewKind.Notes -> Notes
         }
     }
 }

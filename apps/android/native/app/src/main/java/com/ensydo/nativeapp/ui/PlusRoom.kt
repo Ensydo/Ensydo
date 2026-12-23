@@ -190,9 +190,11 @@ internal fun PlusOutline(ui: Chrome, room: PlusRoom) {
     // (Closing, it stays as it was let go.)
     val note = remember { mutableStateOf(false) }
     val notes = remember { mutableStateOf(true) }
+    val tasks = remember { mutableStateOf(true) }
     ui.plus.drop?.let {
         note.value = it.note
         notes.value = it.notes
+        tasks.value = it.tasks
     }
     val roomPx = with(LocalDensity.current) { PLUS_ROOM_DP.dp.toPx() }
     Row(
@@ -208,12 +210,13 @@ internal fun PlusOutline(ui: Chrome, room: PlusRoom) {
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for (isNote in if (notes.value) listOf(false, true) else listOf(false)) {
+        val kinds = listOfNotNull(false.takeIf { tasks.value || !notes.value }, true.takeIf { notes.value })
+        for (isNote in kinds) {
             val lit = note.value == isNote
             val ink = if (lit) c.foreground else c.mutedForeground
             Row(
                 Modifier
-                    .weight(if (isNote) 1f - TASK_SHARE else TASK_SHARE)
+                    .weight(if (kinds.size == 1) 1f else if (isNote) 1f - TASK_SHARE else TASK_SHARE)
                     .fillMaxHeight()
                     .background(if (lit) c.plusLit else c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.row))
                     .padding(horizontal = 8.dp)
