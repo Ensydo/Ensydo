@@ -308,7 +308,7 @@ fn is_archived(value: &str) -> bool {
 }
 
 /// The first `units` UTF-16 units of `s` (JS's `slice(0, units)`).
-fn clip(s: &str, units: usize) -> String {
+pub(super) fn clip(s: &str, units: usize) -> String {
     String::from_utf16_lossy(&s.encode_utf16().take(units).collect::<Vec<_>>())
 }
 

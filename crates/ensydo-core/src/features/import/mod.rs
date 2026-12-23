@@ -1,8 +1,8 @@
 //! Settings › Import (fYlVvK8D): pasted text or Markdown into a list (`PastedImport.svelte` over
 //! `pasted.ts` and `import.ts` `importPasted`), and a Todoist account read with an API token
 //! (`TodoistImport.svelte` over `todoist.ts` and `todoist-import.ts` `importTodoist`), and a file
-//! another app wrote ([`file`]: `FileImport.svelte` over `ticktick.ts` and `import.ts`
-//! `importTickTick`). The web does them in TS; the native apps through these events (DR-2), the
+//! another app wrote ([`file`]: `FileImport.svelte` over `ticktick.ts`, `google-tasks.ts` and
+//! `import.ts` `importTickTick`). The web does them in TS; the native apps through these events (DR-2), the
 //! same steps through the kernel's writes: `create_area`, `create_list`, `update_list`,
 //! `set_placement`, `create_section`, `create_item` and `create_comment`.
 //!
@@ -16,6 +16,7 @@
 
 pub mod emoji;
 pub mod file;
+pub mod google;
 pub mod pasted;
 pub mod ticktick;
 pub mod todoist;
