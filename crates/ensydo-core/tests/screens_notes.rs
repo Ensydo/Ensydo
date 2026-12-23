@@ -63,6 +63,7 @@ fn the_notes_view_is_the_webs() {
         language: Language::default(),
         week_start: 1,
         email: None,
+        people: std::sync::Arc::default(),
     };
     let previews: IndexMap<String, Value> = fx["previews"]
         .as_array()

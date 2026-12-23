@@ -658,15 +658,10 @@ pub fn build(view: &ViewData, cx: &Cx, id: &str, look: &ListLook) -> Option<List
 
 /// The filter chips of list `id` laid out plainly (nothing filtered, completed tasks hidden): what
 /// a patched model ([`super::list_patch`]) takes.
-pub(super) fn filters_unfiltered(
-    view: &ViewData,
-    me: Option<&str>,
-    id: &str,
-    chips: &Chips,
-) -> ListFilters {
+pub(super) fn filters_unfiltered(view: &ViewData, cx: &Cx, id: &str, chips: &Chips) -> ListFilters {
     options_of(
         view,
-        me,
+        cx,
         &ListFilter::default(),
         chips,
         routines_in(view, id),
@@ -708,13 +703,7 @@ pub(super) fn build_with(
     } else {
         open.iter().chain(done.iter()).copied().collect()
     };
-    let filters = filters_of(
-        view,
-        cx.me.as_deref(),
-        &filter,
-        &filterable,
-        routines_in(view, id),
-    );
+    let filters = filters_of(view, cx, &filter, &filterable, routines_in(view, id));
     // `ListHabits.svelte`: none while the filter's Types hides routines.
     let routines = if filter.hidden_kinds.contains("habit") {
         Vec::new()
@@ -725,7 +714,7 @@ pub(super) fn build_with(
     // `listProgress` and `model.listDone`).
     let share = list_progress(&open, &done);
     if !filter.is_empty() {
-        let shown = filter.shown(view, &filterable);
+        let shown = filter.shown(view, cx, &filterable);
         let keep = |t: &&Obj| text(t, "id").is_some_and(|i| shown.contains(i.as_str()));
         open.retain(keep);
         // Hidden completed tasks aren't filtered: the chip counts them all.

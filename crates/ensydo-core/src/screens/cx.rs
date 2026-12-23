@@ -2,7 +2,26 @@
 
 use super::*;
 
+/// Who's in each list whose people are known, user ids by list
+/// ([`Screens::people_known`]); a list that isn't here: not known.
+pub type ListPeople = Arc<BTreeMap<String, BTreeSet<String>>>;
+
 impl Cx {
+    /// Who task `t` is assigned to (`assigneeOf`): nobody when they're known not to be in its
+    /// list any more.
+    #[must_use]
+    pub fn assignee_of<'a>(&self, t: &'a Obj) -> Option<&'a str> {
+        let who = text(t.get("assignee")).filter(|a| !a.is_empty())?;
+        let list = text(t.get("listId")).unwrap_or_default();
+        (!self.left(list, who)).then_some(who)
+    }
+
+    /// Whether `user` is known not to be in `list` now (`people.ts` `formerMember`).
+    #[must_use]
+    pub fn left(&self, list: &str, user: &str) -> bool {
+        self.people.get(list).is_some_and(|p| !p.contains(user))
+    }
+
     /// Quick add's reading options.
     #[must_use]
     pub fn reading(&self) -> Reading {
@@ -44,6 +63,7 @@ pub(super) fn fallback_cx(now: i64) -> Cx {
         },
         week_start: 1,
         email: None,
+        people: ListPeople::default(),
     }
 }
 

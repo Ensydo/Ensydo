@@ -94,7 +94,7 @@ pub(super) fn patch(
                 picks,
                 shows_done: model.options.done_mode == DoneMode::Section,
             }
-            .filters(&mut model.chips, view, cx.me.as_deref(), None);
+            .filters(&mut model.chips, view, cx, None);
             let done_count = u32::try_from(model.done.len()).unwrap_or(u32::MAX);
             let told = before != rows_of(model, &ids)
                 || model.filters != filters

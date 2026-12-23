@@ -851,6 +851,7 @@ fn an_added_at_given_to_attach_is_the_entrys_and_the_cards() {
             language: ensydo_core::screens::Language::default(),
             week_start: 1,
             email: None,
+            people: std::sync::Arc::default(),
         };
         let card = ensydo_core::screens::task::build(&view, &cx, TASK).unwrap();
         assert_eq!(card.attachments.len(), 1);
@@ -2187,6 +2188,7 @@ fn search_finds_a_word_of_the_text_afterwards() {
             language: ensydo_core::screens::Language::default(),
             week_start: 1,
             email: None,
+            people: std::sync::Arc::default(),
         };
         build(&view, &cx, "quittung", &[])
     };

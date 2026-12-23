@@ -330,11 +330,15 @@ pub(crate) fn people(
         }
     }
     let mut shown = std::mem::take(&mut s.unannounced);
-    if !moved.is_empty() {
+    let left = !fetched.is_empty() && s.know_people();
+    if left || !moved.is_empty() {
         shown.extend(s.people_old());
     }
     fetched.extend(moved.iter().cloned());
-    let keys: Vec<ScreenKey> = if fetched.is_empty() {
+    let keys: Vec<ScreenKey> = if left {
+        // Any screen's filter may offer them, or show their tasks as nobody's.
+        s.shown.keys().cloned().collect()
+    } else if fetched.is_empty() {
         Vec::new()
     } else {
         s.shown

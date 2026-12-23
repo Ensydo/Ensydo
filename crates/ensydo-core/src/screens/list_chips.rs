@@ -3,12 +3,14 @@
 //! counts by that task instead of counting the whole list again (zQK6zDIE: 18 ms of a change's 19
 //! in a list of 20,000).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::tags::{parent_tag, tag_key};
 use ensydo_kernel::tasks::Obj;
 use serde_json::Value;
+
+use super::Cx;
 
 /// A tag, or one a task's tags are inside of, over the tasks counted.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -24,7 +26,8 @@ struct Tag {
 pub(super) struct Chips {
     tasks: usize,
     notes: usize,
-    assignees: BTreeMap<String, usize>,
+    /// By list, as who's in it decides whether they still are its tasks' ([`Cx::left`])
+    assignees: BTreeMap<String, BTreeMap<String, usize>>,
     nobody: usize,
     /// By key ([`tag_key`])
     tags: BTreeMap<String, Tag>,
@@ -110,10 +113,17 @@ impl Chips {
         match str_of(t, "assignee").filter(|a| !a.is_empty()) {
             None => self.nobody += 1,
             Some(a) => {
-                if let Some(n) = self.assignees.get_mut(a) {
+                let list = str_of(t, "listId").unwrap_or_default();
+                if !self.assignees.contains_key(list) {
+                    self.assignees.insert(list.to_owned(), BTreeMap::new());
+                }
+                let Some(people) = self.assignees.get_mut(list) else {
+                    return;
+                };
+                if let Some(n) = people.get_mut(a) {
                     *n += 1;
                 } else {
-                    self.assignees.insert(a.to_owned(), 1);
+                    people.insert(a.to_owned(), 1);
                 }
             }
         }
@@ -181,9 +191,16 @@ impl Chips {
         match str_of(t, "assignee").filter(|a| !a.is_empty()) {
             None => less(&mut self.nobody),
             Some(a) => {
-                let had = self.assignees.get_mut(a).is_some_and(less);
-                if self.assignees.get(a) == Some(&0) {
-                    self.assignees.remove(a);
+                let list = str_of(t, "listId").unwrap_or_default();
+                let Some(people) = self.assignees.get_mut(list) else {
+                    return false;
+                };
+                let had = people.get_mut(a).is_some_and(less);
+                if people.get(a) == Some(&0) {
+                    people.remove(a);
+                }
+                if people.is_empty() {
+                    self.assignees.remove(list);
                 }
                 had
             }
@@ -223,14 +240,21 @@ impl Chips {
         }
     }
 
-    /// Who the tasks are assigned to.
-    pub(super) fn assignees(&self) -> impl Iterator<Item = &String> {
-        self.assignees.keys()
-    }
-
-    /// Whether one is assigned to nobody.
-    pub(super) const fn nobody(&self) -> bool {
-        self.nobody > 0
+    /// Who the tasks are assigned to, and whether one is assigned to nobody
+    /// ([`Cx::assignee_of`]).
+    pub(super) fn assignees(&self, cx: &Cx) -> (BTreeSet<&str>, bool) {
+        let mut nobody = self.nobody > 0;
+        let mut found = BTreeSet::new();
+        for (list, people) in &self.assignees {
+            for who in people.keys() {
+                if cx.left(list, who) {
+                    nobody = true;
+                } else {
+                    found.insert(who.as_str());
+                }
+            }
+        }
+        (found, nobody)
     }
 
     /// The tags, `(key, as offered, tasks)`.
@@ -253,6 +277,16 @@ mod tests {
     const TAGS: [&str; 7] = ["work", "Work", "work/a", "Work/B", "home", "", "caf\u{e9}"];
     const PEOPLE: [&str; 3] = ["", "ann", "bob"];
     const KINDS: [&str; 3] = ["task", "note", "other"];
+
+    fn named(chips: &Chips) -> Vec<String> {
+        let cx = super::super::cx::fallback_cx(0);
+        chips
+            .assignees(&cx)
+            .0
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
 
     /// A task from three small numbers; every spelling of "work" only with `mixed`.
     fn task(a: usize, b: usize, mixed: bool) -> Obj {
@@ -330,7 +364,7 @@ mod tests {
     fn a_views_completed_tasks_count_for_their_people_only() {
         let (a, b) = (task(0, 1, false), task(4, 2, false));
         let mut chips = Chips::of_view(&[&a], &[&b]);
-        assert_eq!(chips.assignees().collect::<Vec<_>>(), ["ann", "bob"]);
+        assert_eq!(named(&chips), ["ann", "bob"]);
         assert_eq!((chips.kind("task"), chips.kind("note")), (1, 0));
         assert!(chips.change_done(Some(&b), Some(&a)));
         assert_eq!(chips, Chips::of_view(&[&a], &[&a]));
@@ -347,7 +381,7 @@ mod tests {
         let mut t = task(0, 1, false);
         t.insert("completedAt".into(), json!("2026-12-10T10:00:00.000Z"));
         let chips = Chips::of([&t]);
-        assert_eq!(chips.assignees().collect::<Vec<_>>(), ["ann"]);
+        assert_eq!(named(&chips), ["ann"]);
         assert_eq!((chips.kind("task"), chips.tags().count()), (0, 0));
     }
 }
