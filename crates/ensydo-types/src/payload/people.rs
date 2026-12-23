@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{AttachmentEntry, Extra};
+use super::{AttachmentEntry, Extra, Stamped};
 use crate::js::Record;
 
 /// `ContactFieldsSchema`: someone the user shares lists with: their first-seen public key.
@@ -364,6 +364,15 @@ pub struct CommentFields {
         deserialize_with = "crate::js::present::deserialize"
     )]
     pub attachments: Option<Record<AttachmentEntry>>,
+    /// When values were written that were brought over to the copy a move made, by field (as
+    /// `ItemFields::brought_at`).
+    #[serde(
+        default,
+        rename = "broughtAt",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
+    pub brought_at: Option<Record<Stamped<Extra>>>,
     /// Written through an AI app.
     #[serde(
         default,

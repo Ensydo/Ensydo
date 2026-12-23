@@ -427,6 +427,15 @@ pub struct ItemFields {
         deserialize_with = "crate::js::present::deserialize"
     )]
     pub former_ids: Option<Vec<String>>,
+    /// When values were written that were brought over to this moved task, by field
+    /// (`BroughtEntrySchema`). Its times are checked: they count for the record's newest one.
+    #[serde(
+        default,
+        rename = "broughtAt",
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
+    pub brought_at: Option<Record<Stamped<Extra>>>,
     /// Fields from newer clients.
     #[serde(flatten)]
     pub extra: Extra,
