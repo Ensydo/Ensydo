@@ -44,7 +44,7 @@ fun RouteScope.viewRoutes() {
         ViewPageScreen(
             vm = filterVm,
             head = filterHead(name),
-            empty = filterEmpty(name),
+            empty = filterEmpty(),
             tag = route.tag,
             ui = ui,
             onOpenTask = onOpenTask,

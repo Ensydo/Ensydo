@@ -258,7 +258,7 @@ private fun LazyListScope.area(
         item(key = "chip", contentType = "chip") { AreaDoneChip(model, onCycleDone) }
     }
     if (model.lists.isEmpty()) {
-        item(key = "empty") { EmptyState(model.name, stringResource(R.string.area_lists_empty)) }
+        item(key = "empty") { EmptyState(stringResource(R.string.area_lists_empty)) }
     }
     for (part in model.parts) {
         item(key = "gap:" + part.id, contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }

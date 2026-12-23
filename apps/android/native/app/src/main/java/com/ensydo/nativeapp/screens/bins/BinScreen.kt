@@ -91,9 +91,9 @@ fun BinContent(
         if (model.lists.isEmpty() && model.tasks.isEmpty()) {
             item(key = "empty") {
                 if (trash) {
-                    EmptyState(head.title, stringResource(R.string.trash_empty))
+                    EmptyState(stringResource(R.string.trash_empty))
                 } else {
-                    EmptyState(head.title, stringResource(R.string.empty_archive))
+                    EmptyState(stringResource(R.string.empty_archive))
                 }
             }
         }

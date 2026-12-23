@@ -211,7 +211,7 @@ fun RoutinesContent(
             when (state) {
                 ScreenState.Loading, ScreenState.Missing -> Unit
                 // Not a blank page that looks like it's still loading.
-                ScreenState.Failed -> item(key = "failed") { EmptyState(stringResource(R.string.crash_happened), "") }
+                ScreenState.Failed -> item(key = "failed") { EmptyState(stringResource(R.string.crash_happened)) }
                 is ScreenState.Ready -> routines(state.model, c, grid, taps, categories, ideas)
             }
         }
@@ -257,11 +257,11 @@ private fun LazyListScope.routines(
 ) {
     if (!model.any) {
         if (ideas != null) item(key = "ideas") { RoutineIdeas(ideas) }
-        else item(key = "empty") { EmptyState(stringResource(R.string.view_habits), stringResource(R.string.habits_empty)) }
+        else item(key = "empty") { EmptyState(stringResource(R.string.habits_empty)) }
         return
     }
     if (model.allHidden) {
-        item(key = "hidden") { EmptyState(stringResource(R.string.habits_all_hidden), "") }
+        item(key = "hidden") { EmptyState(stringResource(R.string.habits_all_hidden)) }
         return
     }
     val view = model.view

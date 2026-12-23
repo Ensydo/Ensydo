@@ -61,7 +61,7 @@ class FilterNotesTest : NotesComposeTest() {
                 ViewPageScreen(
                     vm,
                     filterHead("Focus"),
-                    filterEmpty("Focus"),
+                    filterEmpty(),
                     Route.Filter("f1").tag,
                     ui,
                     onOpenTask = {},
@@ -112,7 +112,7 @@ class FilterNotesTest : NotesComposeTest() {
         val vm = ViewPageViewModel(Source(model(null).replace(""""kind":"filter","id":"f1"""", """"kind":"anytime"""")), Route.View(Route.ViewKind.Anytime).coreKey)
         rule.setContent {
             EnsydoTheme {
-                ViewPageScreen(vm, filterHead("x"), filterEmpty("x"), "route-anytime", ui, onOpenTask = {}, onCheck = { _, _ -> }, notesCore = FakeNotesCore())
+                ViewPageScreen(vm, filterHead("x"), filterEmpty(), "route-anytime", ui, onOpenTask = {}, onCheck = { _, _ -> }, notesCore = FakeNotesCore())
             }
         }
         // The core's first model on screen.
@@ -129,7 +129,7 @@ class FilterNotesTest : NotesComposeTest() {
         val vm = ViewPageViewModel(Source("""{"screen":"missing"}"""), key)
         rule.setContent {
             EnsydoTheme {
-                ViewPageScreen(vm, filterHead(null), filterEmpty(null), Route.Filter("f1").tag, ui, onOpenTask = {}, onCheck = { _, _ -> }, notesCore = FakeNotesCore(), onMissing = { left = true })
+                ViewPageScreen(vm, filterHead(null), filterEmpty(), Route.Filter("f1").tag, ui, onOpenTask = {}, onCheck = { _, _ -> }, notesCore = FakeNotesCore(), onMissing = { left = true })
             }
         }
         await { left }
@@ -144,7 +144,7 @@ class FilterNotesTest : NotesComposeTest() {
         val vm = ViewPageViewModel(Source("""{"screen":"missing"}"""), key)
         rule.setContent {
             EnsydoTheme {
-                ViewPageScreen(vm, filterHead(null), filterEmpty(null), Route.Filter("f1").tag, ui, onOpenTask = {}, onCheck = { _, _ -> }, notesCore = FakeNotesCore(), onMissing = { left = true }, below = below)
+                ViewPageScreen(vm, filterHead(null), filterEmpty(), Route.Filter("f1").tag, ui, onOpenTask = {}, onCheck = { _, _ -> }, notesCore = FakeNotesCore(), onMissing = { left = true }, below = below)
             }
         }
         await { vm.state.value is ScreenState.Missing }
