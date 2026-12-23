@@ -341,6 +341,11 @@ impl Screens {
         routine_share::work_out(self.builder.view(), cx, asked, &known)
     }
 
+    /// The server's address ([`super::Event::Start`]).
+    pub(crate) fn server(&self) -> Option<&str> {
+        self.server.as_deref()
+    }
+
     /// The spaces the user is in as of the last pull.
     pub(crate) fn spaces(&self) -> &[ensydo_types::protocol::SpaceInfo] {
         &self.spaces

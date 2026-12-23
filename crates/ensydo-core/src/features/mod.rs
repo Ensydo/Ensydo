@@ -41,4 +41,6 @@ pub mod updates;
 #[cfg(feature = "screens")]
 pub mod usage;
 #[cfg(feature = "screens")]
+pub mod view_links;
+#[cfg(feature = "screens")]
 pub mod when;

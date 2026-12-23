@@ -12,7 +12,7 @@ use crate::features::sync::{self, Secrets};
 #[cfg(feature = "screens")]
 use crate::features::{
     access, add, batch, calendar, checklist, comments, groups, history, lists, reminder, routine,
-    settings, tips, updates, usage, when,
+    settings, tips, updates, usage, view_links, when,
 };
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
@@ -92,6 +92,9 @@ pub enum Event {
     /// [`groups`]: groups of people to share with (`screens` feature: only its shells do).
     #[cfg(feature = "screens")]
     Groups(groups::Event),
+    /// [`view_links`]: a list's read-only link (`screens` feature: only its shells do).
+    #[cfg(feature = "screens")]
+    ViewLinks(view_links::Event),
     /// [`files`]: attachments.
     Files(files::Event),
 }
@@ -303,6 +306,11 @@ impl Core {
             Event::Access(e) => access::update(&self.sharing, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Groups(e) => groups::update(&self.sharing, &mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::ViewLinks(e) => {
+                let server = self.screens.server();
+                view_links::update(&self.sharing, server, &mut self.sync, e, &mut fx);
+            }
             Event::Files(e) => files::update(&mut self.sync, &self.files, e, &mut fx),
         }
         #[cfg(feature = "screens")]
@@ -312,6 +320,7 @@ impl Core {
             follow_housekeeping(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_invitations(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_groups(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+            follow_share_links(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
             follow_notices(&mut self.screens, &self.sync, &mut fx);
         }
@@ -357,6 +366,7 @@ impl Core {
                     follow_housekeeping(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_invitations(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_groups(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+                    follow_share_links(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
                     follow_notices(&mut self.screens, &self.sync, &mut fx);
                     if let Some(now) = self.screens.upload_due() {
@@ -611,6 +621,26 @@ fn follow_groups(
         let now = sync.now();
         let ask = Some(ask);
         groups::update(sharing, sync, groups::Event::Load { now, ask }, fx);
+    });
+}
+
+/// The shown links of lists take what the view link flows brought, and are asked for where they're
+/// stale ([`screens::share_link::follow`]).
+#[cfg(feature = "screens")]
+fn follow_share_links(
+    screens: &mut Screens,
+    sharing: &sharing::State,
+    sync: &mut sync::Host,
+    fx: &mut Effects<'_>,
+) {
+    let server = screens.server().map(str::to_owned);
+    screens::share_link::follow(screens, fx, |list, ask, fx| {
+        let load = view_links::Event::Load {
+            now: sync.now(),
+            list: list.to_owned(),
+            ask: Some(ask),
+        };
+        view_links::update(sharing, server.as_deref(), sync, load, fx);
     });
 }
 

@@ -75,10 +75,11 @@ pub(crate) fn housekeeping(
                             owners,
                             new_keys,
                             rekeyed,
+                            links,
                             invited,
                             confirmed,
                             ..
-                        } if owners + new_keys + rekeyed + invited + confirmed > 0 => {
+                        } if owners + new_keys + rekeyed + links + invited + confirmed > 0 => {
                             if slot.pushed < MAX_CHAINED_PUSHES {
                                 slot.pushed += 1;
                                 push = true;
@@ -158,6 +159,7 @@ mod tests {
                 owners: 0,
                 new_keys: 0,
                 rekeyed,
+                links: 0,
                 invited: 0,
                 confirmed: 0,
                 reencrypted,
