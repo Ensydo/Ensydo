@@ -70,6 +70,8 @@ describe('markdownLite', () => {
     // As the editor writes bold inside italic, and italic at the end of bold.
     expect(markdownLite('***a** b*')).toBe('<p><em><strong>a</strong> b</em></p>');
     expect(markdownLite('**bold *it***')).toBe('<p><strong>bold <em>it</em></strong></p>');
+    // A link's address that holds the sign between the two parts.
+    expect(markdownLite('**# https://x.y/(z)* javascript:***')).not.toContain('<em></a>');
   });
 
   it('escapes everything else', () => {
