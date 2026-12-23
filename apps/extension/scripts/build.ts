@@ -151,8 +151,9 @@ const manifest = {
   optional_host_permissions: ['https://*/*', 'http://*/*'],
   commands: { _execute_action: { suggested_key: { default: 'Alt+Shift+S' } } },
   content_security_policy: {
-    // libsodium is WebAssembly.
-    extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+    // libsodium is WebAssembly. Pictures as in the web app: its own, never another server's.
+    extension_pages:
+      "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; img-src 'self' data: blob:",
   },
 };
 writeFileSync(join(dist, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

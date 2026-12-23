@@ -16,7 +16,7 @@ import { isNative } from './native/platform';
 // A Markdown link, an autolink (`<url>`), inline code (left alone), or a plain web address.
 // Trailing punctuation isn't part of a plain one, as in links.ts.
 const FORMS =
-  /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+)\)|<(https?:\/\/[^\s<>]+)>|(`[^`\n]*`)|\b(https?:\/\/[^\s<>`]*[^\s<>`.,;:!?'")\]])/gi;
+  /\[([^\]\n]{1,2000})\]\((https?:\/\/[^\s()]+)\)|<(https?:\/\/[^\s<>]+)>|(`[^`\n]*`)|\b(https?:\/\/[^\s<>`]*[^\s<>`.,;:!?'")\]])/gi;
 
 const strip = (s: string) => s.replace(/^https?:\/\//i, '').replace(/\/$/, '');
 

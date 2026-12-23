@@ -40,8 +40,8 @@ export const hasAny = (text: string, words: SearchWord[]) => matchesAny(text, wo
  */
 export function plainMarkdown(md: string): string {
   return md
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/!\[([^\]]{0,2000})\]\([^)]{0,2000}\)/g, '$1')
+    .replace(/\[([^\]]{0,2000})\]\([^)]{0,2000}\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]\s+\[[ xX]\]|[-*+]|\d+[.)])\s+/gm, '')
     .replace(/(\*\*|__|~~|`)/g, '')
     .replace(/(^|\W)[*_](\S[^*_]*\S|\S)[*_](?=\W|$)/g, '$1$2')
