@@ -683,6 +683,15 @@ add's parser for nothing).
   every task in storage (the long completed ones too, the web's `loadCold`); a rename moves the
   settings record's `tagColors` along. Each ends with a toast (`tagRenamed`, `tagRemoved`) and an
   Undo that puts the tags and colours back.
+- The command palette (`{"screen":"commands","task":"…"}`, `screens/commands.rs`) is the web's
+  `taskCommands` and `appCommands`, in their order: with a task open (not a note), Complete (or
+  not done again), Won't do (not for one given up), Date Today, Tomorrow, Next week (`start`:
+  `{"days":n}`, the next Monday after today) and No date (with a start), Duplicate, Priority 0 to
+  3 and Move to every other list (not a routine's); then New task, Go to the Inbox, the smart
+  views and tools (`HIDDEN_VIEWS`, Anytime and Someday, left out) and Settings. Facts only: the
+  shell words each by its `kind`, finds them by their label and `words` (message names) with
+  `fuzzy_matches`, and a task's sends the batch event it names on that task. Another task opened
+  is a new key; only a change to that task works it out again.
 - The tag sheet (`{"screen":"tagPicker","ids":[…],"query":"…","first":[…],"many":true}`,
   `screens/tag_picker.rs`) is the web's `TagSheet` for one task or the selection: every tag once
   with its colour, ticked when all the tasks have it, `count/total` when some do, and what a tap
