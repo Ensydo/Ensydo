@@ -232,6 +232,56 @@ pub async fn check_key<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     user: &UserInfo,
 ) -> Result<KeyCheck> {
+    let (check, take) = compare_key(engine, user).await?;
+    match take {
+        Take::Nothing => {}
+        Take::Kem(id, kem) => {
+            set_contact_fields(engine, &id, &[("kemPublicKey", Some(json!(kem)))]).await?;
+        }
+        // repin: takes the key after the identity reset, only the key, not verified.
+        Take::Repin(id, key_epoch) => {
+            let mut values = vec![("publicKey", Some(json!(user.public_key)))];
+            if let Some(kem) = user
+                .kem_public_key
+                .as_deref()
+                .filter(|k| is_kem_public_key(k))
+            {
+                values.push(("kemPublicKey", Some(json!(kem))));
+            }
+            values.push(("verified", Some(json!(false))));
+            values.push(("keyEpoch", Some(json!(key_epoch))));
+            set_contact_fields(engine, &id, &values).await?;
+        }
+    }
+    Ok(check)
+}
+
+/// `peekKey(engine, user)`: what [`check_key`] would answer, without taking any key: for a list,
+/// a request or a row on screen, where only an action the user takes may remember a key.
+///
+/// # Errors
+/// The engine's.
+pub async fn peek_key<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    user: &UserInfo,
+) -> Result<KeyCheck> {
+    Ok(compare_key(engine, user).await?.0)
+}
+
+/// What [`check_key`] takes into the contact (by its record id) along with its answer.
+enum Take {
+    Nothing,
+    /// The first post-quantum key.
+    Kem(String, String),
+    /// The key after the identity reset, of this epoch.
+    Repin(String, u32),
+}
+
+/// [`check_key`]'s answer and what it would take, writing nothing.
+async fn compare_key<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    user: &UserInfo,
+) -> Result<(KeyCheck, Take)> {
     let id = contact_id(engine, &user.id).await?;
     let changed = KeyCheck {
         status: KeyStatus::Changed,
@@ -244,10 +294,11 @@ pub async fn check_key<St: StorageAdapter, T: Transport, Sh: Shell>(
         .as_ref()
         .and_then(contact_of)
     else {
-        return Ok(KeyCheck {
+        let new = KeyCheck {
             status: KeyStatus::New,
             verified: false,
-        });
+        };
+        return Ok((new, Take::Nothing));
     };
     let user_kem = user.kem_public_key.as_deref().filter(|k| !k.is_empty());
     if f.public_key == user.public_key {
@@ -256,34 +307,28 @@ pub async fn check_key<St: StorageAdapter, T: Transport, Sh: Shell>(
             verified: f.verified,
         };
         let Some(kem) = user_kem else {
-            return Ok(known);
+            return Ok((known, Take::Nothing));
         };
         if f.kem_public_key.as_deref() == Some(kem) {
-            return Ok(known);
+            return Ok((known, Take::Nothing));
         }
         if f.kem_public_key.as_deref().is_some_and(|k| !k.is_empty()) || !is_kem_public_key(kem) {
-            return Ok(changed);
+            return Ok((changed, Take::Nothing));
         }
-        set_contact_fields(engine, &id, &[("kemPublicKey", Some(json!(kem)))]).await?;
-        return Ok(known);
+        return Ok((known, Take::Kem(id, kem.to_owned())));
     }
-    if !is_public_key(&user.public_key) || f.key_epoch >= f64::from(engine.identity_epoch().await?)
-    {
-        return Ok(changed);
+    if !is_public_key(&user.public_key) {
+        return Ok((changed, Take::Nothing));
     }
-    // repin: takes the key after the identity reset, only the key, not verified.
-    let key_epoch = engine.identity_epoch().await?;
-    let mut values = vec![("publicKey", Some(json!(user.public_key)))];
-    if let Some(kem) = user_kem.filter(|k| is_kem_public_key(k)) {
-        values.push(("kemPublicKey", Some(json!(kem))));
+    let epoch = engine.identity_epoch().await?;
+    if f.key_epoch >= f64::from(epoch) {
+        return Ok((changed, Take::Nothing));
     }
-    values.push(("verified", Some(json!(false))));
-    values.push(("keyEpoch", Some(json!(key_epoch))));
-    set_contact_fields(engine, &id, &values).await?;
-    Ok(KeyCheck {
+    let repinned = KeyCheck {
         status: KeyStatus::Known,
         verified: false,
-    })
+    };
+    Ok((repinned, Take::Repin(id, epoch)))
 }
 
 /// Sets fields of an existing contact record (`pinKem`, `repin`, `setContactProfile`).

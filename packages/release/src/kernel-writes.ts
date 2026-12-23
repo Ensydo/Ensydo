@@ -51,6 +51,7 @@ export const READS = new Set([
   'missingFiles',
   'openSpaceKey',
   'ownAvatar',
+  'peekKey',
   'readAttachment',
   'sealSpaceKey',
   'settingsFields',

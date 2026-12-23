@@ -48,7 +48,9 @@ import {
   BadShareError,
   checkKey,
   ensureProfile,
+  getContact,
   openSpaceKey,
+  peekKey,
   sealSpaceKey,
   storeSpaceKey,
   trustContact,
@@ -2537,6 +2539,34 @@ describe('the identity reset (M51bVT2d): every key changes once, shared lists ke
     // Bob's old key stays noted until he has a new one.
     await bob.restart();
     expect(await checkKey(ann.engine, bob.info)).toEqual({ status: 'known', verified: false });
+  });
+
+  it('peekKey answers as checkKey but takes no key: a list on screen remembers nothing', async () => {
+    const { world, ann, bob } = await before();
+    await ann.restart();
+    await bob.restart();
+    const was = await getContact(ann.engine, bob.id);
+    expect(was?.publicKey).not.toBe(bob.info.publicKey);
+    // Bob's key after the reset: known, unverified, yet Ann's contact stays as it was.
+    expect(await peekKey(ann.engine, bob.info)).toEqual({ status: 'known', verified: false });
+    expect(await getContact(ann.engine, bob.id)).toEqual(was);
+    // checkKey takes it.
+    expect(await checkKey(ann.engine, bob.info)).toEqual({ status: 'known', verified: false });
+    expect((await getContact(ann.engine, bob.id))?.publicKey).toBe(bob.info.publicKey);
+    // A key swapped after that warns, as checkKey's does.
+    const mal = await world.madeUp('mal');
+    const swapped = { ...bob.info, publicKey: mal.info.publicKey };
+    expect(await peekKey(ann.engine, swapped)).toEqual({ status: 'changed', verified: false });
+    expect(await checkKey(ann.engine, swapped)).toEqual({ status: 'changed', verified: false });
+    expect(await peekKey(ann.engine, mal.info)).toEqual({ status: 'new', verified: false });
+    // A first post-quantum key: known, and not pinned by a peek.
+    const cy = await world.madeUp('cy');
+    await trustContact(ann.engine, { ...cy.info, kemPublicKey: null }, true);
+    expect((await getContact(ann.engine, cy.id))?.kemPublicKey).toBeFalsy();
+    expect(await peekKey(ann.engine, cy.info)).toEqual({ status: 'known', verified: true });
+    expect((await getContact(ann.engine, cy.id))?.kemPublicKey).toBeFalsy();
+    expect(await checkKey(ann.engine, cy.info)).toEqual({ status: 'known', verified: true });
+    expect((await getContact(ann.engine, cy.id))?.kemPublicKey).toBe(cy.info.kemPublicKey);
   });
 
   it('a server that says nothing of a reset gets no key taken', async () => {

@@ -11,7 +11,7 @@
 //! from the synced spaces: the same, but `owner` for a list the server doesn't know yet as well),
 //! the user's own profile isn't in the records the core reads (their row shows their address's
 //! name), and "Deleted user" and the names of the user's own agents aren't known. Whether a
-//! person's key changed is the kernel's `checkKey`, asked by [`sharing::Event::Members`] for each
+//! person's key changed is the kernel's `peekKey` (`checkKey` writing nothing), asked by [`sharing::Event::Members`] for each
 //! row as the web's `person()` does. An initial outside the BMP is the whole
 //! character, where the web takes its first UTF-16 unit.
 //!
@@ -107,7 +107,7 @@ pub struct PersonRow {
     pub avatar: Avatar,
     /// The security code of their keys (groups of four hex digits); empty without a key.
     pub fingerprint: String,
-    /// Their key changed since the user last shared with them (`checkKey`'s `changed`): the row
+    /// Their key changed since the user last shared with them (`peekKey`'s `changed`): the row
     /// warns, and their details say so.
     pub key_changed: bool,
 }

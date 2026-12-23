@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { checkKey, fingerprint } from '@ensydo/kernel';
+  import { fingerprint, peekKey } from '@ensydo/kernel';
   import type { GroupInvitation, GroupRequest } from '@ensydo/kernel/groups';
   import { app } from '#lib/app.svelte.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
@@ -29,7 +29,7 @@
       if (r.accepted || codes[r.id]) continue;
       void (async () => {
         const code = await fingerprint(r.from);
-        const { status } = await checkKey(data.engine(), r.from);
+        const { status } = await peekKey(data.engine(), r.from);
         codes = { ...codes, [r.id]: { code, changed: status === 'changed' } };
       })().catch(() => {});
     }

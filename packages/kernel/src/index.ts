@@ -148,6 +148,7 @@ export const checkInOnce: typeof types.checkInOnce = /* @__PURE__ */ port(
   'checkInOnce',
 );
 export const checkKey: typeof types.checkKey = /* @__PURE__ */ port('sharing.ts', 'checkKey');
+export const peekKey: typeof types.peekKey = /* @__PURE__ */ port('sharing.ts', 'peekKey');
 export const checkedLoginParams: typeof types.checkedLoginParams = /* @__PURE__ */ port(
   'keys.ts',
   'checkedLoginParams',
