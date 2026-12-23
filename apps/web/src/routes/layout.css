@@ -1629,8 +1629,7 @@ html[data-done-out='none'] [data-testid='task'][data-checking] {
 /* A row scrolling sideways (lib/scroll-fade.ts sideFade): its content fades out at an end with
    more past it. Its scrollbar shows only while a mouse is over it, none on touch screens. */
 /* A list scrolled: an edge under what sticks at its top (lib/scroll-fade.ts scrollEdge). A very
-   short fade into the background, only the sliver right under the edge (the soft shadow is `column-shadow` in /dev/edge, which tries the others:
-   html[data-scroll-edge]).
+   short fade into the background, only the sliver right under the edge.
    It fades in and out, also when it moves to what has just stuck (a heading) and
    back (scroll-fade.ts, Web Animations of its opacity).
    It's in the list, first, stuck at its top (or under what has stuck: `top` from scroll-fade.ts),
@@ -1647,54 +1646,9 @@ html[data-done-out='none'] [data-testid='task'][data-checking] {
   pointer-events: none;
   opacity: 0;
   background: linear-gradient(var(--background), transparent) no-repeat;
-  /* The content's column: the scroller's padding, and the rows' own inset (px-2). */
-  --col-l: calc(var(--pad-l, 0px) + 0.5rem);
-  --col-r: calc(var(--pad-r, 0px) + 0.5rem);
 }
 .scroll-edge[data-on] {
   opacity: 1;
-}
-/* The soft shadow. */
-html[data-scroll-edge='column-shadow'] .scroll-edge,
-html[data-scroll-edge='pane-shadow'] .scroll-edge {
-  --edge-h: 0.625rem;
-  background: linear-gradient(var(--edge-shadow), transparent) no-repeat;
-  /* A shadow is dark in either theme: the text colour would glow in the dark one. */
-  --edge-shadow: color-mix(in oklab, var(--foreground) 7%, transparent);
-}
-.dark .scroll-edge {
-  --edge-shadow: oklch(0 0 0 / 35%);
-}
-/* As wide as the list's tasks, fading out just inside their edges: never out into the margins
-   (reaching 3rem past them looked wrong). */
-html[data-scroll-edge='column-shadow'] .scroll-edge {
-  mask-image: linear-gradient(
-    to right,
-    transparent var(--col-l),
-    black calc(var(--col-l) + 1.5rem),
-    black calc(100% - var(--col-r) - 1.5rem),
-    transparent calc(100% - var(--col-r))
-  );
-}
-html[data-scroll-edge='line'] .scroll-edge {
-  --edge-h: 1px;
-  background: linear-gradient(var(--border), var(--border)) no-repeat;
-}
-html[data-scroll-edge='short'] .scroll-edge {
-  --edge-h: 0.75rem;
-}
-/* Only as wide as the tasks: a hairline from the icon's edge to the content's end, as the section
-   strip has one (it lands on it). */
-html[data-scroll-edge='column-line'] .scroll-edge {
-  --edge-h: 1px;
-  /* On the strip's own line, not a pixel below it. */
-  translate: 0 -1px;
-  background: linear-gradient(var(--border), var(--border)) no-repeat;
-  clip-path: inset(0 var(--col-r) 0 var(--col-l));
-}
-html[data-scroll-edge='none'] .scroll-edge,
-html[data-scroll-edge='fade'] .scroll-edge {
-  display: none;
 }
 
 [data-side-fade] {

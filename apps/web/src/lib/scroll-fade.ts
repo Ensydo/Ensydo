@@ -43,7 +43,7 @@ const AT_ENDS = ['data-sticky-top', 'data-sticky-heading', 'data-sticky-bottom',
 
 /**
  * A list of tasks: no fade at the top (it faded rows still being read). Once scrolled, an edge
- * shows under what sticks there instead (`.scroll-edge`, layout.css; /dev/edge tries the styles).
+ * shows under what sticks there instead (`.scroll-edge`, layout.css).
  * It lives in the list, under its headings: see below.
  *
  * The edge stays calm while the list scrolls past sections: it goes under a heading or the section
@@ -265,8 +265,8 @@ export function scrollFade(el: HTMLElement, { edge = false, hold = false } = {})
             settle = window.setTimeout(update, next.since + SETTLE - now + 5);
           }
         }
-        // The edge instead of the top's fade (the lab can bring the fade back).
-        top &&= document.documentElement.dataset.scrollEdge === 'fade';
+        // The edge instead of the top's fade.
+        top = false;
       }
       set('data-fade-top', top);
       set('data-fade-bottom', bottom);
