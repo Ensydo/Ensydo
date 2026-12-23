@@ -157,6 +157,15 @@ impl SharedLimiter {
             .await?;
         Ok(wide_count <= wide_max(self.max))
     }
+
+    /// Whether `key` has used up its limit; counts nothing.
+    ///
+    /// # Errors
+    /// The database fails.
+    pub async fn used(&self, key: &str) -> Result<bool, ApiError> {
+        let key = format!("{}:{key}", self.name);
+        Ok(self.counter.get(&key, self.window_ms).await? >= self.max)
+    }
 }
 
 /// A limit's `max` for a client's wider network: `max * WIDE_FACTOR`.
@@ -194,9 +203,17 @@ impl RateLimiter {
         self.take_at(key, Instant::now(), 1)
     }
 
-    /// Counts `cost` hits for `key` at `now` and says whether it's still within the limit:
-    /// `take(key, now, cost)`.
+    /// Counts `cost` hits for `key` at `now` and says whether it's still within the limit, for an
+    /// IPv6 client's wider network too, as [`SharedLimiter::take`]: `take(key, now, cost)`.
     pub fn take_at(&self, key: &str, now: Instant, cost: u64) -> bool {
+        self.count(key, now, cost, self.max)
+            && wide_key(key).is_none_or(|wide| {
+                let max = self.max.saturating_mul(u64::from(WIDE_FACTOR));
+                self.count(&wide, now, cost, max)
+            })
+    }
+
+    fn count(&self, key: &str, now: Instant, cost: u64, max: u64) -> bool {
         let mut windows = self.windows.lock().unwrap_or_else(PoisonError::into_inner);
         let window = self.window;
         if windows.len() > SWEEP_ABOVE {
@@ -205,11 +222,11 @@ impl RateLimiter {
         match windows.get_mut(key) {
             Some((count, since)) if now.duration_since(*since) <= window => {
                 *count = count.saturating_add(cost);
-                *count <= self.max
+                *count <= max
             }
             _ => {
                 windows.insert(key.to_owned(), (cost, now));
-                self.max >= cost
+                max >= cost
             }
         }
     }

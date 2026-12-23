@@ -110,6 +110,13 @@ fn pg_seq(n: u64) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
+/// A pushed record as the server has it: `bytes` of ciphertext, `None` for a tombstone.
+struct Current {
+    seq: u64,
+    bytes: Option<i64>,
+    fixed: bool,
+}
+
 /// A row of records: key_id and ciphertext are null for a purged record's tombstone.
 #[derive(Debug, Clone)]
 struct Row {
@@ -119,7 +126,6 @@ struct Row {
     seq: u64,
     ciphertext: Option<Vec<u8>>,
     trashed: bool,
-    fixed: bool,
 }
 
 impl Row {
@@ -131,13 +137,6 @@ impl Row {
             seq: seq(r.try_get("seq")?),
             ciphertext: r.try_get("ciphertext")?,
             trashed: r.try_get::<_, Option<bool>>("trashed")?.unwrap_or(false),
-            fixed: r
-                .columns()
-                .iter()
-                .any(|c| c.name() == "fixed")
-                .then(|| r.try_get::<_, bool>("fixed"))
-                .transpose()?
-                .unwrap_or(false),
         })
     }
 
@@ -164,6 +163,53 @@ impl Row {
 }
 
 const ROW: &str = "space_id, id, key_id, seq, ciphertext, trashed_at is not null as trashed";
+
+/// Bytes of the newer versions a push's purges may bring back; the app goes on as if a purge
+/// were done when its answer names nothing, so past this the push is refused.
+const MAX_PURGE_CONFLICT_BYTES: usize = 4 * MAX_PULL_BYTES;
+
+/// The records a push or forget was too old for, as they are now: each once, in the order they
+/// were named, up to [`MAX_PULL_BYTES`] of ciphertext as a pull (at least one). One left out
+/// stays as it was on the device, whose next pull or push brings it.
+async fn newer(
+    tx: &impl GenericClient,
+    keys: &[(String, String)],
+    max_bytes: usize,
+) -> Result<Vec<ServerRecord>, ApiError> {
+    if keys.is_empty() {
+        return Ok(Vec::new());
+    }
+    let parsed = |id: &String| {
+        Uuid::parse_str(id).map_err(|err| ApiError::Internal(format!("a record's ID: {err}")))
+    };
+    let spaces: Vec<Uuid> = keys
+        .iter()
+        .map(|k| parsed(&k.0))
+        .collect::<Result<_, _>>()?;
+    let ids: Vec<Uuid> = keys
+        .iter()
+        .map(|k| parsed(&k.1))
+        .collect::<Result<_, _>>()?;
+    let rows = tx
+        .query(
+            &format!(
+                "select {ROW} from (
+                   select r.*, n, row_number() over (order by n) as at,
+                     sum(octet_length(r.ciphertext)) over (order by n) as total
+                   from (select space_id, id, min(n) as n
+                         from unnest($1::uuid[], $2::uuid[]) with ordinality as f(space_id, id, n)
+                         group by space_id, id) f
+                   join records r using (space_id, id)) r
+                 where at = 1 or total <= $3::bigint
+                 order by n"
+            ),
+            &[&spaces, &ids, &i64::try_from(max_bytes).unwrap_or(i64::MAX)],
+        )
+        .await?;
+    rows.iter()
+        .map(|r| Ok(Row::read(r)?.server_record()))
+        .collect()
+}
 
 /// pending-shares.ts `readyCondition` ($1: the user, $2: discovery).
 const READY: &str = "exists (
@@ -1240,7 +1286,8 @@ async fn push_in(
     }
 
     let mut purged: Vec<PurgedRecord> = Vec::new();
-    let mut conflicts: Vec<ServerRecord> = Vec::new();
+    let mut conflicts: Vec<(String, String)> = Vec::new();
+    let mut conflict_bytes = 0_usize;
     for p in purges {
         // Purges in a space the server never saw (created and purged before syncing) are no-ops.
         let Some(space) = by_id.get(&p.space_id) else {
@@ -1304,15 +1351,23 @@ async fn push_in(
             // Written since the version the move copied: that comes back, the record stays.
             let cur = tx
                 .query_opt(
-                    &format!(
-                        "select {ROW} from records
-                         where space_id = $1 and id = $2 and ciphertext is not null"
-                    ),
+                    "select octet_length(ciphertext)::bigint as bytes from records
+                     where space_id = $1 and id = $2 and ciphertext is not null",
                     &[&space_id, &id],
                 )
                 .await?;
-            if let Some(cur) = cur {
-                conflicts.push(Row::read(&cur)?.server_record());
+            let key = (p.space_id.clone(), p.id.clone());
+            if let Some(cur) = cur
+                && !conflicts.contains(&key)
+            {
+                conflict_bytes += usize::try_from(cur.try_get::<_, i64>("bytes")?).unwrap_or(0);
+                if conflict_bytes > MAX_PURGE_CONFLICT_BYTES {
+                    return Err(rejected(
+                        StatusCode::PAYLOAD_TOO_LARGE,
+                        "too many newer records",
+                    ));
+                }
+                conflicts.push(key);
             }
         }
     }
@@ -1321,23 +1376,35 @@ async fn push_in(
         .iter()
         .filter(|r| !deleted.contains(&r.space_id))
         .collect();
-    // The current rows of everything pushed, in one query (after the purges, so they show).
-    let mut current: BTreeMap<(String, String), Row> = BTreeMap::new();
+    // The purges' newer versions, all of them.
+    let mut newer_rows = newer(&**tx, &conflicts, MAX_PURGE_CONFLICT_BYTES).await?;
+    conflicts.clear();
+
+    // The current rows of everything pushed, in one query (after the purges, so they show),
+    // without their ciphertexts: only how long they are.
+    let mut current: BTreeMap<(String, String), Current> = BTreeMap::new();
     if !live.is_empty() {
         let spaces = uuids(live.iter().map(|r| &r.space_id))?;
         let ids = uuids(live.iter().map(|r| &r.id))?;
         let found = tx
             .query(
-                &format!(
-                    "select {ROW}, fixed from records
-                     where (space_id, id) in (select * from unnest($1::uuid[], $2::uuid[]))"
-                ),
+                "select space_id, id, seq, fixed, octet_length(ciphertext)::bigint as bytes
+                 from records
+                 where (space_id, id) in (select * from unnest($1::uuid[], $2::uuid[]))",
                 &[&spaces, &ids],
             )
             .await?;
         for r in &found {
-            let row = Row::read(r)?;
-            current.insert((row.space_id.clone(), row.id.clone()), row);
+            let key = (
+                r.try_get::<_, Uuid>("space_id")?.to_string(),
+                r.try_get::<_, Uuid>("id")?.to_string(),
+            );
+            let row = Current {
+                seq: seq(r.try_get("seq")?),
+                bytes: r.try_get("bytes")?,
+                fixed: r.try_get("fixed")?,
+            };
+            current.insert(key, row);
         }
     }
 
@@ -1400,9 +1467,13 @@ async fn push_in(
             continue;
         }
         if let Some(row) = row
-            && row.ciphertext.is_none()
+            && row.bytes.is_none()
         {
-            purged.push(row.purged());
+            purged.push(PurgedRecord {
+                space_id: r.space_id.clone(),
+                id: r.id.clone(),
+                seq: row.seq,
+            });
             continue;
         }
         // A key never changes once it's on the server. Key records live in the personal space
@@ -1415,7 +1486,7 @@ async fn push_in(
         if let Some(row) = row
             && (row.seq != r.base_seq || (personal && row.fixed) || fixed)
         {
-            conflicts.push(row.server_record());
+            conflicts.push(key);
             continue;
         }
         // The trash mark: set (keeping the time it first went), or cleared. Deleting a list is
@@ -1441,7 +1512,7 @@ async fn push_in(
                      trashed_at = case $7::text
                        when 'set' then coalesce(records.trashed_at, now())
                        when 'keep' then records.trashed_at end
-                 returning seq, trashed_at is not null as trashed",
+                 returning seq",
                 &[
                     &uuid(&r.space_id)?,
                     &uuid(&r.id)?,
@@ -1458,13 +1529,9 @@ async fn push_in(
         // The same record twice in one push: the second sees the first's write.
         current.insert(
             key,
-            Row {
-                space_id: r.space_id.clone(),
-                id: r.id.clone(),
-                key_id: Some(r.key_id.clone()),
+            Current {
                 seq: written_seq,
-                ciphertext: Some(r.ciphertext.clone()),
-                trashed: written.try_get("trashed")?,
+                bytes: Some(i64::try_from(r.ciphertext.len()).unwrap_or(i64::MAX)),
                 fixed,
             },
         );
@@ -1495,9 +1562,10 @@ async fn push_in(
             add_once(&mut deleted_spaces, &r.space_id);
         }
     }
+    newer_rows.extend(newer(&**tx, &conflicts, MAX_PULL_BYTES).await?);
     Ok(PushResponse {
         accepted,
-        conflicts,
+        conflicts: newer_rows,
         purged,
         deleted_spaces,
         refused: Some(refused),
@@ -1512,14 +1580,14 @@ async fn push_in(
 async fn full_spaces(
     tx: &impl GenericClient,
     live: &[&PushRecord],
-    current: &BTreeMap<(String, String), Row>,
+    current: &BTreeMap<(String, String), Current>,
     quota: &RecordQuota,
     spaces: &BTreeMap<String, Space>,
 ) -> Result<Vec<String>, ApiError> {
     let mut add: Vec<(String, Growth)> = Vec::new();
     for r in live {
         let row = current.get(&(r.space_id.clone(), r.id.clone()));
-        if row.is_some_and(|row| row.ciphertext.is_none()) {
+        if row.is_some_and(|row| row.bytes.is_none()) {
             continue;
         }
         let at = match add.iter().position(|(id, _)| *id == r.space_id) {
@@ -1533,11 +1601,8 @@ async fn full_spaces(
             if row.is_none() {
                 a.records += 1;
             }
-            let old = row
-                .and_then(|row| row.ciphertext.as_ref())
-                .map_or(0, Vec::len);
-            a.bytes += i64::try_from(r.ciphertext.len()).unwrap_or(i64::MAX)
-                - i64::try_from(old).unwrap_or(0);
+            let old = row.and_then(|row| row.bytes).unwrap_or(0);
+            a.bytes += i64::try_from(r.ciphertext.len()).unwrap_or(i64::MAX) - old;
         }
     }
     let mut full = Vec::new();
@@ -1688,15 +1753,13 @@ async fn forget_in(
         }
         let cur = tx
             .query_opt(
-                &format!(
-                    "select {ROW} from records
-                     where space_id = $1 and id = $2 and ciphertext is not null"
-                ),
+                "select 1 from records
+                 where space_id = $1 and id = $2 and ciphertext is not null",
                 &[&space_id, &id],
             )
             .await?;
         match cur {
-            Some(cur) => conflicts.push(Row::read(&cur)?.server_record()),
+            Some(_) => conflicts.push((r.space_id.clone(), r.id.clone())),
             None => forgotten.push(Forgotten {
                 space_id: r.space_id.clone(),
                 id: r.id.clone(),
@@ -1727,18 +1790,19 @@ async fn forget_in(
         .await?;
         let left = tx
             .query(
-                &format!(
-                    "select {ROW} from records
-                     where (space_id, id) in (select * from unnest($1::uuid[], $2::uuid[]))"
-                ),
+                "select space_id, id from records
+                 where (space_id, id) in (select * from unnest($1::uuid[], $2::uuid[]))",
                 &[&space_col, &id_col],
             )
             .await?;
         let mut changed = BTreeSet::new();
         for r in &left {
-            let row = Row::read(r)?;
-            changed.insert((row.space_id.clone(), row.id.clone()));
-            conflicts.push(row.server_record());
+            let key = (
+                r.try_get::<_, Uuid>("space_id")?.to_string(),
+                r.try_get::<_, Uuid>("id")?.to_string(),
+            );
+            changed.insert(key.clone());
+            conflicts.push(key);
         }
         // Gone now, or not there before either (another device forgot it first).
         for r in mine {
@@ -1764,7 +1828,7 @@ async fn forget_in(
     }
     Ok(ForgetResponse {
         forgotten,
-        conflicts,
+        conflicts: newer(&**tx, &conflicts, MAX_PULL_BYTES).await?,
     })
 }
 

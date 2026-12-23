@@ -53,6 +53,12 @@ struct Message {
     x: Option<String>,
 }
 
+/// Event streams one session may have open at once (a browser's tabs share it).
+pub const STREAMS_PER_SESSION: usize = 50;
+
+/// Streams of read-only links one address may have open at once (a school or office shares one).
+pub const STREAMS_PER_ADDRESS: usize = 200;
+
 struct Listener {
     id: u64,
     /// The session the stream is for: its own changes don't wake it.
@@ -108,6 +114,8 @@ struct Listeners {
     changes: BTreeMap<String, Vec<Listener>>,
     /// Per session ID: the streams to end once it's gone.
     enders: BTreeMap<Uuid, Vec<Listener>>,
+    /// Streams open per client address, for those counted (read-only links).
+    addresses: BTreeMap<String, usize>,
 }
 
 /// The feed: one per process (in [`crate::http::AppState`]).
@@ -132,6 +140,7 @@ pub struct Subscription {
     key: String,
     session: Option<Uuid>,
     id: u64,
+    address: Option<String>,
     /// `Sync` for a change, `Ended` once the session is gone.
     pub events: Arc<Signal>,
 }
@@ -142,6 +151,14 @@ impl Drop for Subscription {
         remove(&mut all.changes, &self.key, self.id);
         if let Some(session) = self.session {
             remove(&mut all.enders, &session, self.id);
+        }
+        if let Some(address) = &self.address
+            && let Some(count) = all.addresses.get_mut(address)
+        {
+            *count -= 1;
+            if *count == 0 {
+                all.addresses.remove(address);
+            }
         }
     }
 }
@@ -204,8 +221,38 @@ impl ChangeFeed {
             key: key.to_owned(),
             session,
             id,
+            address: None,
             events,
         }
+    }
+
+    /// [`ChangeFeed::subscribe`] for a session's stream; `None` when the session has
+    /// [`STREAMS_PER_SESSION`] open already.
+    #[must_use]
+    pub fn subscribe_session(self: &Arc<Self>, user: Uuid, session: Uuid) -> Option<Subscription> {
+        let open = self.lock().enders.get(&session).map_or(0, Vec::len);
+        (open < STREAMS_PER_SESSION).then(|| self.subscribe(&user.to_string(), Some(session)))
+    }
+
+    /// [`ChangeFeed::subscribe`] for someone looking at a read-only link; `None` when their
+    /// address has [`STREAMS_PER_ADDRESS`] open already.
+    #[must_use]
+    pub fn subscribe_viewer(
+        self: &Arc<Self>,
+        space: Uuid,
+        address: Option<String>,
+    ) -> Option<Subscription> {
+        if let Some(address) = &address {
+            let mut all = self.lock();
+            let count = all.addresses.entry(address.clone()).or_default();
+            if *count >= STREAMS_PER_ADDRESS {
+                return None;
+            }
+            *count += 1;
+        }
+        let mut sub = self.subscribe(&viewer_key(&space.to_string()), None);
+        sub.address = address;
+        Some(sub)
     }
 
     /// Open event streams of this process: apps (users) and read-only list links
