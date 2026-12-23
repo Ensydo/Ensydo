@@ -132,9 +132,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
@@ -2586,16 +2583,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /**
      * Sends a files event for [transfer] and waits for its end (the core's `Done` for that
-     * transfer); null when no core took it.
+     * transfer); null when no core took it or it closed meanwhile (a log-out, a lock).
      */
-    private suspend fun filesFlow(transfer: String, event: () -> JSONObject): FilesNote.Done? = coroutineScope {
-        val d = driver ?: return@coroutineScope null
-        val end = async(start = CoroutineStart.UNDISPATCHED) { files.ended.first { it.transfer == transfer } }
-        if (!d.send(event)) {
-            end.cancel()
-            return@coroutineScope null
-        }
-        end.await()
+    private suspend fun filesFlow(transfer: String, event: () -> JSONObject): FilesNote.Done? {
+        val d = driver ?: return null
+        return files.flow(transfer) { d.send(event) }
     }
 
     /** The restore's temporaries, in the transfers' directory (the core reads its entries from there). */
@@ -2805,6 +2797,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     end == null -> {
                         withContext(Dispatchers.IO + NonCancellable) { sealed.delete() }
                         failed++
+                        // The core closed (a log-out, a lock): the rest can't go in either.
+                        if (driver == null) break
                     }
                     end.outcome == "backupFileRestored" -> if (end.kept && account && !end.uploaded) failed++
                     else -> {
@@ -2974,6 +2968,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
         }
         driver = null
+        // A files flow waiting on it (a backup's attachments, a restore's) ends.
+        files.coreClosed()
         http = null
         lockedSession = null
         unlockedAs = null
