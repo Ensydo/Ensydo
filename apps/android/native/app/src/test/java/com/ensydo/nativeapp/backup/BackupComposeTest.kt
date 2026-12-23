@@ -34,6 +34,7 @@ class BackupComposeTest : NotesComposeTest() {
         onFileAsked = { sent += "asked" },
         onDownload = { sent += "download" },
         onRestore = { sent += "restore" },
+        onWithFiles = { sent += "files:$it" },
         key = keyActions,
     )
     private val restoreActions = RestoreActions(onPick = { sent += "pick" }, onRun = { sent += "run:$it" }, onClose = { sent += "close" })
@@ -49,7 +50,7 @@ class BackupComposeTest : NotesComposeTest() {
         // Until the core said whether its key is known, Download waits.
         rule.onNodeWithTag("backup-download").assertIsNotEnabled()
         backup = BackupUi(recoveryKnown = false)
-        rule.onNodeWithText("An encrypted copy of your tasks, as a file, without their attachments for now. It opens with a recovery key, which you note down once, before the first download.").assertIsDisplayed()
+        rule.onNodeWithText("An encrypted copy of your tasks, attachments included, as a file. It opens with a recovery key, which you note down once, before the first download.").assertIsDisplayed()
         tap("backup-download")
         assertEquals(listOf("shown", "key:Download"), sent)
         assertEquals(0, count("local-recovery-new"))
@@ -93,10 +94,39 @@ class BackupComposeTest : NotesComposeTest() {
         // Records that couldn't be read are said, as the restore says them.
         backup = BackupUi(done = 2048, skipped = 3)
         rule.onNodeWithText("Left out because they couldn't be read: 3.").assertIsDisplayed()
+        assertEquals(0, count("backup-missing"))
         backup = BackupUi(failed = true)
         rule.onNodeWithText("Couldn't make the backup.").assertIsDisplayed()
         tap("backup-restore")
         assertEquals("restore", sent.last())
+    }
+
+    // @feature:backup.include-attachments
+    @Test
+    fun attachmentsCanBeLeftOutAndThoseThatCouldntBeFetchedAreCounted() {
+        var backup by mutableStateOf(BackupUi())
+        rule.setContent { EnsydoTheme { BackupSection(backup, NewRecoveryKeyState(), local = false, actions) } }
+        rule.onNodeWithText("Include attachments").assertIsDisplayed()
+        tap("backup-files")
+        assertEquals("files:false", sent.last())
+        backup = BackupUi(withFiles = false)
+        tap("backup-files")
+        assertEquals("files:true", sent.last())
+        backup = BackupUi(done = 2048, missing = 2)
+        rule.onNodeWithText("Attachments left out because they couldn't be fetched: 2.").assertIsDisplayed()
+        backup = BackupUi(running = true)
+        rule.onNodeWithTag("backup-files").assertIsNotEnabled()
+    }
+
+    // @feature:backup.include-attachments
+    @Test
+    fun aMergeSaysWhichAttachmentsDidntGoUp() {
+        rule.setContent {
+            EnsydoTheme {
+                Column { RestoreBody(RestoreUi(open = true, merge = true, result = AccountNote.Restored(restored = 4, unchanged = 2, skipped = 0), filesFailed = 3), restoreActions) }
+            }
+        }
+        rule.onNodeWithText("Attachments that couldn't be uploaded: 3. Restore again once you're online.").assertIsDisplayed()
     }
 
     // @feature:backup.download
@@ -134,13 +164,11 @@ class BackupComposeTest : NotesComposeTest() {
     fun aMergeSaysWhatItDid() {
         rule.setContent {
             EnsydoTheme {
-                Column { RestoreBody(RestoreUi(open = true, merge = true, result = AccountNote.Restored(restored = 4, unchanged = 2, skipped = 1), filesLeft = 2), restoreActions) }
+                Column { RestoreBody(RestoreUi(open = true, merge = true, result = AccountNote.Restored(restored = 4, unchanged = 2, skipped = 1)), restoreActions) }
             }
         }
         rule.onNodeWithText("Restored: 4 new or newer than here.").assertIsDisplayed()
         rule.onNodeWithText("Left out (unreadable, or lists you can't edit): 1.").assertIsDisplayed()
-        // The backup's attachments aren't restored: said, not dropped silently.
-        rule.onNodeWithTag("restore-no-files").assertIsDisplayed()
         assertEquals(0, count("restore-run"))
         tap("restore-close")
         assertEquals(listOf("close"), sent)

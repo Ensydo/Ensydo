@@ -264,6 +264,8 @@ pub(super) async fn restore_backup(
         restored: res.restored,
         unchanged: res.unchanged,
         skipped: res.skipped,
+        spaces: res.spaces.into_iter().collect(),
+        items: res.items.into_iter().collect(),
     })
 }
 

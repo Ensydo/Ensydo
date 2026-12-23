@@ -52,6 +52,8 @@ use ensydo_kernel::file_types::type_by_name;
 use ensydo_kernel::files::{FILE_CHUNK, FileError, FileOpener, FileSealer};
 use ensydo_kernel::ids::new_id;
 use ensydo_kernel::js::truthy;
+#[cfg(feature = "screens")]
+use ensydo_kernel::repo::attachments::attachment_refs;
 use ensydo_kernel::repo::attachments::{
     AttachmentRef, delete_removed_files, record_attachment, restore_files_with,
     set_attachment_deleted, set_attachment_text,
@@ -345,6 +347,53 @@ pub enum Event {
         /// The time.
         now: i64,
     },
+    /// The attachments a backup takes along (the web's `makeBackup` with its files on): each
+    /// file's sealed copy as this device keeps it (`"<id>.kept"`), else, with `fetch`,
+    /// downloaded from the server into `"<transfer>.sealed"` and kept ([`TransferOp::Keep`]),
+    /// as the web caches what a backup fetched. [`Outcome::BackupFiles`] lists the ones kept,
+    /// which the shell zips as `files/<space>/<id>/<item>` after the records; the others are
+    /// `missing` (a failed download, a removed file; after the first download with no answer
+    /// the rest aren't tried). Cancellable as a transfer.
+    #[cfg(feature = "screens")]
+    BackupFiles {
+        /// The time.
+        now: i64,
+        /// This round's name, as for [`Event::Attach`].
+        transfer: String,
+        /// Download the files this device doesn't keep (an account; a local profile has no
+        /// server).
+        #[serde(default)]
+        fetch: bool,
+    },
+    /// One attachment of a backup being restored (the web's `restoreFrom`, `file`), which the
+    /// shell unzipped into `"<transfer>.sealed"` after the account's `restoreBackup`: it goes to
+    /// the list and task they became (`spaces`, `items`: that restore's maps) and only if
+    /// that task is in that list here (not a list left out). Then it's kept as this device's
+    /// sealed copy and, with `upload`, uploaded from it (a 409: the server has it). A file for
+    /// no restored task is discarded ([`Outcome::BackupFileRestored`] `kept` false); one that
+    /// can't go up fails with the upload's code, kept.
+    #[cfg(feature = "screens")]
+    RestoreBackupFile {
+        /// The time.
+        now: i64,
+        /// This file's transfer: its temporary is `"<transfer>.sealed"`.
+        transfer: String,
+        /// The backup's list of it.
+        space: String,
+        /// The file's id.
+        id: String,
+        /// The backup's task or comment of it.
+        item: String,
+        /// Upload it (an account whose records reached the server).
+        #[serde(default)]
+        upload: bool,
+        /// The backup's list ids to the ones they got here.
+        #[serde(default)]
+        spaces: BTreeMap<String, String>,
+        /// The backup's records that got new ids here.
+        #[serde(default)]
+        items: BTreeMap<String, String>,
+    },
 }
 
 /// A file picked for [`Event::Comment`].
@@ -383,6 +432,8 @@ impl Event {
             | Self::Replace { now, .. }
             | Self::PutBack { now, .. }
             | Self::Local { now } => *now,
+            #[cfg(feature = "screens")]
+            Self::BackupFiles { now, .. } | Self::RestoreBackupFile { now, .. } => *now,
         }
     }
 
@@ -442,6 +493,15 @@ impl Event {
             },
             #[cfg(feature = "screens")]
             Self::Local { .. } => Call::Local,
+            #[cfg(feature = "screens")]
+            Self::BackupFiles { transfer, .. } => Call::BackupFiles {
+                transfer: transfer.clone(),
+            },
+            #[cfg(feature = "screens")]
+            Self::RestoreBackupFile { transfer, id, .. } => Call::RestoreBackupFile {
+                transfer: transfer.clone(),
+                id: id.clone(),
+            },
         }
     }
 }
@@ -539,6 +599,20 @@ pub enum Call {
     /// [`Event::Local`].
     #[cfg(feature = "screens")]
     Local,
+    /// [`Event::BackupFiles`]
+    #[cfg(feature = "screens")]
+    BackupFiles {
+        /// The round's transfer name.
+        transfer: String,
+    },
+    /// [`Event::RestoreBackupFile`]
+    #[cfg(feature = "screens")]
+    RestoreBackupFile {
+        /// The file's transfer name.
+        transfer: String,
+        /// The file's id.
+        id: String,
+    },
 }
 
 /// How a files flow ended.
@@ -616,10 +690,39 @@ pub enum Outcome {
     /// [`Event::Local`] was taken: files are kept on this device from now on.
     #[cfg(feature = "screens")]
     Local,
+    /// [`Event::BackupFiles`]: the files to zip, each as `"<id>.kept"`, in the records' order.
+    #[cfg(feature = "screens")]
+    BackupFiles {
+        /// The files kept here.
+        files: Vec<BackupFile>,
+        /// Those that couldn't be had.
+        missing: u32,
+    },
+    /// [`Event::RestoreBackupFile`] ended.
+    #[cfg(feature = "screens")]
+    BackupFileRestored {
+        /// It belongs to a restored task and is kept here (else it was discarded).
+        kept: bool,
+        /// It went up (or the server had it).
+        uploaded: bool,
+    },
     /// It failed; nothing of it stayed, unless the code says so (an upload that stored its file
     /// and then failed to record it leaves the file, which the server's sweep or the user's
     /// quota meets later).
     Failed(Failure),
+}
+
+/// An attachment a backup takes along ([`Outcome::BackupFiles`]): its zip entry is
+/// `files/<space>/<id>/<item>`, its bytes this device's `"<id>.kept"`.
+#[cfg(feature = "screens")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupFile {
+    /// Its list.
+    pub space: String,
+    /// The file's id.
+    pub id: String,
+    /// Its task or comment.
+    pub item: String,
 }
 
 /// The files flows' notifications.
@@ -951,6 +1054,27 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
                 result: Outcome::Local,
             }));
         }
+        #[cfg(feature = "screens")]
+        Event::BackupFiles {
+            transfer, fetch, ..
+        } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
+            backup_files(engine, io, fetch)
+        }),
+        #[cfg(feature = "screens")]
+        Event::RestoreBackupFile {
+            transfer,
+            space,
+            id,
+            item,
+            upload,
+            spaces,
+            items,
+            ..
+        } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
+            let space = spaces.get(&space).cloned().unwrap_or(space);
+            let item = items.get(&item).cloned().unwrap_or(item);
+            restore_backup_file(engine, io, BackupFile { space, id, item }, upload)
+        }),
         event => {
             let bridge = host.bridge();
             let (gate, slot) = host.engine_handle();
@@ -1071,6 +1195,8 @@ async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
                 .map_err(shown)?;
             Ok(Outcome::Restored)
         }
+        #[cfg(feature = "screens")]
+        Event::BackupFiles { .. } | Event::RestoreBackupFile { .. } => Err(Failure::code("failed")),
         Event::Remove { now, item, id } => {
             attachment_entry(engine, &item, &id).await?;
             let at = iso_string(millis(now)).map_err(shown)?;
@@ -1196,6 +1322,141 @@ async fn restore_files_kept(engine: Rc<Engine>, io: Io) -> Result<Outcome, Failu
         }
         Err(_) if io.live().is_err() => Err(cancelled()),
         Err(e) => Err(failure_of(&e)),
+    }
+}
+
+/// [`Event::BackupFiles`]: every attachment's sealed copy, kept here or downloaded and kept.
+#[cfg(feature = "screens")]
+async fn backup_files(engine: Rc<Engine>, io: Io, fetch: bool) -> Result<Outcome, Failure> {
+    let all = engine
+        .storage
+        .all()
+        .await
+        .map_err(|e| failure_of(&e.into()))?;
+    let refs = attachment_refs(&all);
+    drop(all);
+    let sealed = format!("{}.sealed", io.live.transfer);
+    let (mut files, mut missing) = (Vec::new(), 0u32);
+    // After a download with no answer the rest aren't tried (the web's `reachable`).
+    let mut reachable = fetch;
+    for r in refs {
+        io.live()?;
+        let file = BackupFile {
+            space: r.space,
+            id: r.id,
+            item: r.item,
+        };
+        let kept = format!("{}.kept", file.id);
+        if is_kept(&io, &kept).await? {
+            files.push(file);
+            continue;
+        }
+        if !reachable {
+            missing += 1;
+            continue;
+        }
+        io.discard(&sealed).await;
+        let request = get_request(&file.space, &file.id);
+        let op = TransferOp::Download {
+            path: request.path.clone(),
+            headers: headers_of(&request),
+            file: sealed.clone(),
+        };
+        let got = match io.ask_net(op).await {
+            Ok((status, body)) => sent(status, &body).is_ok(),
+            Err(f) if f.code == "cancelled" => {
+                io.discard(&sealed).await;
+                return Err(f);
+            }
+            Err(f) => {
+                reachable &= f.code != "unreachable";
+                false
+            }
+        };
+        if !got {
+            io.discard(&sealed).await;
+            missing += 1;
+            continue;
+        }
+        // Into the cache, where the zip takes it from (the shell may keep nothing).
+        io.keep(&sealed, &file.id).await;
+        if is_kept(&io, &kept).await? {
+            files.push(file);
+        } else {
+            missing += 1;
+        }
+    }
+    Ok(Outcome::BackupFiles { files, missing })
+}
+
+/// Whether this device keeps `kept` (a read of its first byte gives one).
+#[cfg(feature = "screens")]
+async fn is_kept(io: &Io, kept: &str) -> Result<bool, Failure> {
+    match io.read(kept, 0, 1).await {
+        Ok(bytes) => Ok(!bytes.is_empty()),
+        Err(f) if f.code == "cancelled" => Err(f),
+        Err(_) => Ok(false),
+    }
+}
+
+/// [`Event::RestoreBackupFile`]: the file `"<transfer>.sealed"` of `file` (the ids it has here),
+/// kept for a restored task and uploaded with `upload`.
+#[cfg(feature = "screens")]
+async fn restore_backup_file(
+    engine: Rc<Engine>,
+    io: Io,
+    file: BackupFile,
+    upload: bool,
+) -> Result<Outcome, Failure> {
+    let sealed = format!("{}.sealed", io.live.transfer);
+    let here = engine
+        .storage
+        .get(&file.item)
+        .await
+        .map_err(|e| failure_of(&e.into()));
+    // Only for what was restored (not a list left out, say).
+    let restored = match here {
+        Ok(record) => record.is_some_and(|r| r.space_id == file.space),
+        Err(f) => {
+            io.discard(&sealed).await;
+            return Err(f);
+        }
+    };
+    if !restored || io.live().is_err() {
+        io.discard(&sealed).await;
+        io.live()?;
+        return Ok(Outcome::BackupFileRestored {
+            kept: false,
+            uploaded: false,
+        });
+    }
+    io.keep(&sealed, &file.id).await;
+    if !upload {
+        return Ok(Outcome::BackupFileRestored {
+            kept: true,
+            uploaded: false,
+        });
+    }
+    let kept = format!("{}.kept", file.id);
+    let request = put_request(&file.space, &file.id, &file.item, Vec::new());
+    let files = engine.files().map_err(|e| failure_of(&e))?;
+    let went_out = Cell::new(false);
+    let file_failed = RefCell::new(None);
+    let sent_up = files
+        .tries(|| io.upload_try(&kept, &request, &went_out, &file_failed))
+        .await;
+    match sent_up {
+        // 409: the server has it already.
+        Ok(()) | Err(TransportError::Http { status: 409, .. }) => Ok(Outcome::BackupFileRestored {
+            kept: true,
+            uploaded: true,
+        }),
+        Err(_) if io.live().is_err() => Err(cancelled()),
+        Err(_) if file_failed.borrow().is_some() => Err(Failure {
+            message: file_failed.take(),
+            ..Failure::code("file_io")
+        }),
+        Err(e) => Err(failure_of(&EngineError::Transport(e))),
     }
 }
 

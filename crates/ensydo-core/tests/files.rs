@@ -2838,3 +2838,177 @@ fn a_local_profile_refuses_a_file_over_100_mib_before_reading_it() {
     assert_eq!(w.seen, [Seen::Discard("t1.sealed".into())]);
     assert!(w.disk.is_empty());
 }
+
+#[cfg(feature = "screens")]
+fn backup_files(w: &mut World, fetch: bool) {
+    w.files_event(FilesEvent::BackupFiles {
+        now: w.now,
+        transfer: "b1".into(),
+        fetch,
+    });
+}
+
+#[cfg(feature = "screens")]
+fn backed_up(outcome: &Outcome) -> (Vec<String>, u32) {
+    match outcome {
+        Outcome::BackupFiles { files, missing } => {
+            for f in files {
+                assert_eq!((f.space.as_str(), f.item.as_str()), (USER, TASK));
+            }
+            (files.iter().map(|f| f.id.clone()).collect(), *missing)
+        }
+        other => panic!("not backup files: {other:?}"),
+    }
+}
+
+// @feature:backup.include-attachments
+#[cfg(feature = "screens")]
+#[test]
+fn a_backup_takes_the_kept_copies_and_downloads_and_keeps_the_rest() {
+    let mut w = World::with_task();
+    let a = stored(&mut w, b"one");
+    let b = stored(&mut w, b"two");
+    let c = stored(&mut w, b"three");
+    let kept_b = w.disk.remove(&format!("{b}.kept")).unwrap();
+    w.disk.remove(&format!("{c}.kept"));
+    backup_files(&mut w, true);
+    // b and c aren't kept: downloaded one after the other, c's refused.
+    let mut asked = Vec::new();
+    for _ in 0..2 {
+        let r = w.next();
+        let Effect::Transfer(TransferOp::Download { path, file, .. }) = &r.effect else {
+            panic!("not a download: {:?}", r.effect)
+        };
+        assert_eq!(file, "b1.sealed");
+        let id = path.rsplit('/').next().unwrap().to_owned();
+        let status = if id == b {
+            w.disk.insert(file.clone(), kept_b.clone());
+            200
+        } else {
+            404
+        };
+        asked.push(id);
+        w.answer(
+            r.id.unwrap(),
+            Answer::Response {
+                status,
+                body: vec![],
+            },
+        );
+    }
+    asked.sort();
+    let mut want = vec![b.clone(), c.clone()];
+    want.sort();
+    assert_eq!(asked, want);
+    let (files, missing) = backed_up(w.flow_outcome());
+    let mut files = files;
+    files.sort();
+    let mut have = vec![a.clone(), b.clone()];
+    have.sort();
+    assert_eq!((files, missing), (have, 1));
+    // The download is kept for the next backup, and no temporary stays.
+    assert_eq!(w.disk[&format!("{b}.kept")], kept_b);
+    assert!(w.temps().is_empty(), "{:?}", w.temps());
+}
+
+// @feature:backup.include-attachments
+#[cfg(feature = "screens")]
+#[test]
+fn a_backup_without_a_server_or_an_answer_takes_what_is_kept() {
+    // A local profile: nothing is downloaded.
+    let mut w = World::with_task();
+    let a = stored(&mut w, b"one");
+    let b = stored(&mut w, b"two");
+    w.disk.remove(&format!("{b}.kept"));
+    backup_files(&mut w, false);
+    assert_eq!(backed_up(w.flow_outcome()), (vec![a], 1));
+    // No answer: the rest aren't tried.
+    let mut w = World::with_task();
+    let a = stored(&mut w, b"one");
+    let b = stored(&mut w, b"two");
+    w.disk.remove(&format!("{a}.kept"));
+    w.disk.remove(&format!("{b}.kept"));
+    backup_files(&mut w, true);
+    let r = w.next();
+    w.answer(
+        r.id.unwrap(),
+        Answer::Failed {
+            message: "offline".into(),
+        },
+    );
+    assert_eq!(backed_up(w.flow_outcome()), (vec![], 2));
+    assert!(w.temps().is_empty());
+}
+
+#[cfg(feature = "screens")]
+fn restore_file(w: &mut World, space: &str, item: &str, upload: bool, spaces: &[(&str, &str)]) {
+    w.disk.insert("r1.sealed".into(), b"sealed".to_vec());
+    w.files_event(FilesEvent::RestoreBackupFile {
+        now: w.now,
+        transfer: "r1".into(),
+        space: space.into(),
+        id: "f1".into(),
+        item: item.into(),
+        upload,
+        spaces: spaces
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect(),
+        items: BTreeMap::new(),
+    });
+}
+
+#[cfg(feature = "screens")]
+fn file_restored(outcome: &Outcome) -> (bool, bool) {
+    match outcome {
+        Outcome::BackupFileRestored { kept, uploaded } => (*kept, *uploaded),
+        other => panic!("not restored: {other:?}"),
+    }
+}
+
+// @feature:backup.include-attachments
+#[cfg(feature = "screens")]
+#[test]
+fn a_restored_file_is_kept_and_goes_up_to_the_list_it_became() {
+    let mut w = World::with_task();
+    // The backup's list "old" became this user's.
+    restore_file(&mut w, "old", TASK, true, &[("old", USER)]);
+    w.upload(200, b"");
+    assert_eq!(file_restored(w.flow_outcome()), (true, true));
+    assert_eq!(w.disk["f1.kept"], b"sealed");
+    assert_eq!(w.uploads, vec![b"sealed".to_vec()]);
+    assert!(w.temps().is_empty());
+    // The server has it already: a 409 is fine.
+    let mut w = World::with_task();
+    restore_file(&mut w, USER, TASK, true, &[]);
+    w.upload(409, b"");
+    assert_eq!(file_restored(w.flow_outcome()), (true, true));
+    // A local profile only keeps it.
+    let mut w = World::with_task();
+    restore_file(&mut w, USER, TASK, false, &[]);
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(file_restored(w.flow_outcome()), (true, false));
+    assert_eq!(w.disk["f1.kept"], b"sealed");
+}
+
+// @feature:backup.include-attachments
+#[cfg(feature = "screens")]
+#[test]
+fn a_file_of_no_restored_task_is_discarded_and_a_refused_one_fails_kept() {
+    for (space, item) in [
+        ("other", TASK),
+        (USER, "00000000-0000-4000-8000-0000000000ff"),
+    ] {
+        let mut w = World::with_task();
+        restore_file(&mut w, space, item, true, &[]);
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        assert_eq!(file_restored(w.flow_outcome()), (false, false));
+        assert!(w.disk.is_empty() || !w.disk.contains_key("f1.kept"));
+        assert!(w.temps().is_empty());
+    }
+    let mut w = World::with_task();
+    restore_file(&mut w, USER, TASK, true, &[]);
+    w.upload(413, br#"{"error":"quota"}"#);
+    assert_eq!(failed(w.flow_outcome()).code, "quota");
+    assert_eq!(w.disk["f1.kept"], b"sealed");
+}

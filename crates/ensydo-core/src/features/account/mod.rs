@@ -1375,6 +1375,13 @@ pub enum Outcome {
         unchanged: usize,
         /// Records left out.
         skipped: usize,
+        /// The backup's list ids to the ones they got here: its attachments go to those
+        /// ([`crate::features::files::Event::RestoreBackupFile`]).
+        #[serde(default)]
+        spaces: std::collections::BTreeMap<String, String>,
+        /// The backup's records that got new ids here.
+        #[serde(default)]
+        items: std::collections::BTreeMap<String, String>,
     },
     /// [`Event::Methods`]: what the server offers.
     Methods {

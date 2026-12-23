@@ -255,7 +255,14 @@ sealed interface AccountNote {
 
     /** `restoreBackup`: what it did. */
     @Immutable
-    data class Restored(val restored: Int, val unchanged: Int, val skipped: Int) : AccountNote
+    data class Restored(
+        val restored: Int,
+        val unchanged: Int,
+        val skipped: Int,
+        /** The backup's list ids to the ones they got here, and its records that got new ids: where its attachments go. */
+        val spaces: Map<String, String> = emptyMap(),
+        val items: Map<String, String> = emptyMap(),
+    ) : AccountNote
 
     /** `emailStatus`: whether the account's address is confirmed. */
     @Immutable
@@ -944,6 +951,9 @@ private fun batchIds(op: JSONObject): List<String> {
 private val ROUTINE_CALLS = setOf("checkin", "routineSet", "routineJoined", "routineSaved", "routineMoved", "routineShared", "routineCategory", "routineLeft")
 
 /** A flow's end (`result` of `{"op":"done"}`, the core's `Outcome`) as an [AccountNote]; on the core's thread. */
+/** A JSON object of strings (the core's id maps); empty for none. */
+private fun stringMap(o: JSONObject?): Map<String, String> = o?.keys()?.asSequence()?.associateWith { o.getString(it) } ?: emptyMap()
+
 internal fun accountResult(result: JSONObject): AccountNote = when (result.optString("outcome")) {
     "signedIn" -> AccountNote.SignedIn(
         result.getString("userId"),
@@ -987,7 +997,13 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     "backupState" -> AccountNote.BackupState(result.getBoolean("recoveryKnown"))
     "backupWritten" -> AccountNote.BackupWritten(result.getInt("records"), result.getInt("skipped"))
     "backupOpened" -> AccountNote.BackupOpened
-    "restored" -> AccountNote.Restored(result.getInt("restored"), result.getInt("unchanged"), result.getInt("skipped"))
+    "restored" -> AccountNote.Restored(
+        result.getInt("restored"),
+        result.getInt("unchanged"),
+        result.getInt("skipped"),
+        stringMap(result.optJSONObject("spaces")),
+        stringMap(result.optJSONObject("items")),
+    )
     "emailStatus" -> AccountNote.EmailStatus(result.getBoolean("verified"))
     "emailConfirmed" -> AccountNote.EmailConfirmed
     "reminderEmails" -> AccountNote.ReminderEmails(com.ensydo.nativeapp.screens.settings.ReminderEmails.parse(result))

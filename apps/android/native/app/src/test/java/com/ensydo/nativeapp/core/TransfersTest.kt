@@ -191,4 +191,18 @@ class TransfersTest {
         assertEquals("failed", JSONObject(gone).getString("answer"))
         assertFalse(File(local, "c.local").exists())
     }
+
+    // @feature:backup.include-attachments
+    @Test
+    fun parsesTheBackupsFileNotes() {
+        val listed = FilesNote.parse(
+            JSONObject("""{"op":"done","call":{"call":"backupFiles","transfer":"b"},"result":{"outcome":"backupFiles","files":[{"space":"s","id":"i","item":"t"}],"missing":2}}"""),
+        ) as FilesNote.Done
+        assertEquals(listOf(com.ensydo.nativeapp.backup.BackupZip.FileEntry("s", "i", "t")), listed.backupFiles)
+        assertEquals(listOf("b", "2"), listOf(listed.transfer, listed.missing.toString()))
+        val restored = FilesNote.parse(
+            JSONObject("""{"op":"done","call":{"call":"restoreBackupFile","transfer":"r","id":"i"},"result":{"outcome":"backupFileRestored","kept":true,"uploaded":false}}"""),
+        ) as FilesNote.Done
+        assertEquals(listOf(true, false), listOf(restored.kept, restored.uploaded))
+    }
 }
