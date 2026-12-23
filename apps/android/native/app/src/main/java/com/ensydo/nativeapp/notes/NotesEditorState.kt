@@ -151,7 +151,9 @@ class NotesEditorState(
             val offset = if (node != null && caret != null && edit !is EditOp.Replace && edit !is EditOp.SetLink && edit !is EditOp.Unlink) caret.offset else edit.offset
             val m = try {
                 if (refused) error("no row at the caret")
-                NotesModel.parseEdit(core.edit(before.doc, caretJson(at, offset, stored, table, cells, node, undo), edit.toJson()), seq)
+                val answer = NotesModel.parseEdit(core.edit(before.doc, caretJson(at, offset, stored, table, cells, node, undo), edit.toJson()), seq)
+                // An arrow key only moves: the note stays as it was written, not as the core would write it.
+                if (answer.doc == before.doc) answer.copy(markdown = before.markdown) else answer
             } catch (e: Exception) {
                 // A refused edit: show the document as it was, so the fields drop what was typed.
                 before.copy(seq = seq)
