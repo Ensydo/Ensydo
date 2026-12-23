@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -54,12 +55,18 @@ class RoutineTableDaysTest : NotesComposeTest() {
         )
     }
 
-    private fun show(model: RoutinesModel, onDay: (String, String) -> Unit = { _, _ -> }) = rule.setContent {
+    private fun show(model: RoutinesModel, onOpen: (String) -> Unit = {}, onDay: (String, String) -> Unit = { _, _ -> }) = rule.setContent {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                RoutinesContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), onDay = onDay) {}
+                RoutinesContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), onDay = onDay, onOpen = onOpen)
             }
         }
+    }
+
+    /** Taps across [tag]'s first node, a quarter, half and three quarters of the way. */
+    private fun tapAcross(tag: String) {
+        for (f in listOf(0.25f, 0.5f, 0.75f)) rule.onAllNodesWithTag(tag)[0].performTouchInput { click(Offset(width * f, centerY)) }
+        rule.waitForIdle()
     }
 
     /** The first row's day marks' left edges in px from the root, where they're laid, in the window or not. */
@@ -164,6 +171,33 @@ class RoutineTableDaysTest : NotesComposeTest() {
         // The second row moved as far as the first.
         val second = rule.onAllNodesWithTag("routine-day")[30 + 29].fetchSemanticsNode().positionInRoot.x
         assertEquals(after.last(), second, 0.5f)
+    }
+
+    // The days that don't fit lie over the name, hidden: a tap there opens the routine, it checks in no day.
+    // @feature:habits.table-swipe-days
+    @Test
+    fun aTapOnTheNameOpensTheRoutineNotAHiddenDay() {
+        val opened = mutableListOf<String>()
+        val tapped = mutableListOf<String>()
+        show(table(RoutinesDays.Thirty), onOpen = { opened += it }) { _, d -> tapped += d }
+        await { count("routine-day") > 0 }
+        tapAcross("routine-name")
+        assertEquals(emptyList<String>(), tapped)
+        val first = sampleRoutines.groups.first { it.routines.isNotEmpty() }.routines[0].id
+        assertEquals(listOf(first, first, first), opened)
+    }
+
+    // A row without the table's pan shows all its days: none lie over its name.
+    // @feature:habits.past-days
+    @Test
+    fun aRowWithoutAPanOpensOnItsName() {
+        val r = table(RoutinesDays.Fourteen).groups.first { it.routines.isNotEmpty() }.routines[0].let { it.copy(recent = it.recent.takeLast(9)) }
+        var opened = 0
+        val tapped = mutableListOf<String>()
+        rule.setContent { EnsydoTheme { RoutineRow(r, LocalColors.current, onDay = { tapped += it }) { opened++ } } }
+        tapAcross("routine-name")
+        assertEquals(emptyList<String>(), tapped)
+        assertEquals(3, opened)
     }
 
     // @feature:habits.table-swipe-days

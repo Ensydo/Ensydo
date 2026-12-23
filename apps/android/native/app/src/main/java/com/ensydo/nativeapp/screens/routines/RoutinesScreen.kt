@@ -423,8 +423,8 @@ internal fun RoutineRow(
     r: Routine,
     c: EnsydoColors,
     modifier: Modifier = Modifier,
-    /** Its days: all of the table's, in a window that [pan] moves when they don't fit. */
-    table: TableDays = TableDays(r.recent.size, minOf(r.recent.size, 5)),
+    /** Its days: all of the table's, in a window that [pan] moves when they don't fit (without one, all show). */
+    table: TableDays = TableDays(r.recent.size, r.recent.size),
     pan: DaysPan? = null,
     onDay: (date: String) -> Unit = {},
     onOpen: () -> Unit,
