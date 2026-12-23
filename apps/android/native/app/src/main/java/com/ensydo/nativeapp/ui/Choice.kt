@@ -76,18 +76,36 @@ internal fun SegmentRow(
     icons: Boolean = false,
     content: @Composable SingleChoiceSegmentedButtonRowScope.(TextStyle, PaddingValues) -> Unit,
 ) {
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val part = constraints.maxWidth.toFloat() / labels.size
-        // (A pixel more: the text is laid out in whole ones.)
-        val widest = labels.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width } + 1
-        val room = { pad: Dp -> part - with(density) { (pad * 2 + if (icons) SEGMENT_ICON else 0.dp).toPx() } }
-        val pad = if (widest <= room(SEGMENT_PAD)) SEGMENT_PAD else SEGMENT_TIGHT
-        val fits = (room(pad) / widest).coerceIn(0.5f, 1f)
-        val words = if (fits < 1f) style.copy(fontSize = style.fontSize * fits) else style
+        val (words, pad) = fitWords(labels, style, maxWidth / labels.size, if (icons) SEGMENT_ICON else 0.dp)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag(tag)) { content(words, PaddingValues(horizontal = pad, vertical = 8.dp)) }
     }
+}
+
+/**
+ * The style and side margin with which each of [labels] fits a [part] of a row uncut, beside
+ * [beside] of something else: the margins give way first, then all words get smaller together.
+ */
+@Composable
+internal fun fitWords(labels: List<String>, style: TextStyle, part: Dp, beside: Dp = 0.dp): Pair<TextStyle, Dp> {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // (A pixel more: the text is laid out in whole ones.)
+    val widest = { s: TextStyle -> labels.maxOf { measurer.measure(it, s, maxLines = 1, softWrap = false).size.width } + 1 }
+    val room = { pad: Dp -> with(density) { (part - pad * 2 - beside).toPx() } }
+    val full = widest(style)
+    if (full <= room(SEGMENT_PAD)) return style to SEGMENT_PAD
+    // Measured again after each step: Android enlarges small text more than large, so a size that's
+    // half as big isn't half as wide.
+    var size = 1f
+    var words = style
+    var width = full
+    while (width > room(SEGMENT_TIGHT) && size > 0.5f) {
+        size = (size * minOf(room(SEGMENT_TIGHT) / width, 0.98f)).coerceAtLeast(0.5f)
+        words = style.copy(fontSize = style.fontSize * size)
+        width = widest(words)
+    }
+    return words to SEGMENT_TIGHT
 }
 
 /** The segments' colours, for every segmented control: the chosen part on `segment-on`, the rest on the quiet track. */
