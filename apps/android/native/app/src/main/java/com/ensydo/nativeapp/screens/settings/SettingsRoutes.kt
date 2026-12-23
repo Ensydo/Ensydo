@@ -14,6 +14,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
+import com.ensydo.nativeapp.screens.groups.GroupScreen
+import com.ensydo.nativeapp.screens.groups.GroupsScreen
+import com.ensydo.nativeapp.screens.groups.GroupsViewModel
 import com.ensydo.nativeapp.screens.invitations.LocalInvitations
 import com.ensydo.nativeapp.ui.AppearanceStore
 import com.ensydo.nativeapp.ui.DevStore
@@ -46,8 +49,15 @@ fun RouteScope.settingsRoutes() {
         // A local profile's Settings name and show no account (LocalNoAccount).
         CompositionLocalProvider(LocalNoAccount provides state.localProfile) {
             SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken), LocalDev.current.shown) { id ->
-                // Calendars is a page of its own (CalendarsScreen), the others the core's sections.
-                vm.nav.go(if (id == "calendars") Route.Calendars else Route.SettingsPage(id))
+                // Calendars and Groups are pages of their own (CalendarsScreen, GroupsScreen), the
+                // others the core's sections.
+                vm.nav.go(
+                    when (id) {
+                        "calendars" -> Route.Calendars
+                        "groups" -> Route.Groups
+                        else -> Route.SettingsPage(id)
+                    },
+                )
             }
         }
     } }
@@ -180,6 +190,19 @@ fun RouteScope.settingsRoutes() {
             onRemove = vm::removeCalendar,
             // @feature:calendar.plan-hours
             onPlanHours = { synced.set("planHours", PlanHours.toJson(it)) },
+        )
+    }
+    // @feature:groups.manage
+    on<Route.Groups> {
+        GroupsScreen(viewModel { GroupsViewModel(vm.screens) }, onBack = { vm.nav.back() }, onOpen = { vm.nav.go(Route.Group(it)) })
+    }
+    // @feature:groups.manage
+    on<Route.Group> { route ->
+        GroupScreen(
+            viewModel(key = "group-${route.id}") { GroupsViewModel(vm.screens) },
+            route.id,
+            server = state.session?.server,
+            onBack = { vm.nav.back() },
         )
     }
 }

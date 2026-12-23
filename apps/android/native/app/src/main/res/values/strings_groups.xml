@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Groups and a group's page: the web's messages of the same name. -->
+<resources>
+    <string name="settings_groups">Groups</string>
+    <string name="settings_groups_desc">Family and friends: share areas and lists with everyone in a group at once.</string>
+    <string name="groups_none">No groups yet. Make one for your family or friends, then share areas and lists with all of them at once.</string>
+    <string name="groups_unnamed">Unnamed group</string>
+    <string name="groups_new_name">Name of a new group</string>
+    <string name="groups_create">Create</string>
+    <string name="groups_member">Member</string>
+    <string name="groups_people">People</string>
+    <string name="groups_people_note_owner">Everyone here gets what\'s shared with the group. Only you invite and remove people.</string>
+    <string name="groups_people_note">%1$s owns the group: only they invite and remove people.</string>
+    <string name="groups_invite">Invite</string>
+    <string name="groups_invite_email">Email of the person to invite</string>
+    <string name="groups_already_member">They\'re already in this group.</string>
+    <string name="groups_full">The group is full: it has 50 people with the invitations.</string>
+    <string name="groups_make_owner_title">Make %1$s the owner of %2$s?</string>
+    <string name="groups_make_owner_desc">They invite and remove people from then on and can end the group. You stay in it, and what you shared with it stays yours.</string>
+    <string name="groups_remove_title">Remove %1$s from %2$s?</string>
+    <string name="groups_remove_desc">%1$s leaves what they have only through %2$s; each list gets a new key.</string>
+    <string name="groups_name">Group name</string>
+    <string name="groups_rename">Rename</string>
+    <string name="groups_shared">Shared with this group</string>
+    <string name="groups_shared_none">Nothing yet. Share an area or list with “Everyone in %1$s” from its Share dialog.</string>
+    <string name="groups_leave">Leave group</string>
+    <string name="groups_leave_title">Leave %1$s?</string>
+    <string name="groups_leave_desc">You leave what you have only through %1$s.</string>
+    <string name="groups_leave_owned">Yours, shared with the group:</string>
+    <string name="groups_hand_over">Hand them to %1$s</string>
+    <string name="groups_leave_confirm">Leave</string>
+    <string name="groups_leave_no_room">%1$s’s account doesn’t have enough room for your lists. You’re still in the group.</string>
+    <string name="groups_end">End group</string>
+    <string name="groups_end_title">End %1$s?</string>
+    <string name="groups_end_desc">Everyone keeps what\'s shared with them, as normal shares.</string>
+    <string name="groups_owner_leave_hint">To leave, make someone else the owner first.</string>
+    <string name="groups_new_email_desc">They get a link to sign up with that address. Once they have, the group\'s invitation goes to them by itself.</string>
+    <string name="share_withdraw_label">Withdraw the invitation to %1$s</string>
+    <plurals name="groups_people_count">
+        <item quantity="one">%1$d person</item>
+        <item quantity="other">%1$d people</item>
+    </plurals>
+</resources>

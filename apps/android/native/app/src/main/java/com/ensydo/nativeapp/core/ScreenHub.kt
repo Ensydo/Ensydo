@@ -36,6 +36,9 @@ interface ScreenSource : ScreenReaders {
 
     /** How access flows ended (the core's `{"effect":"access","op":"done",…}`: API keys, agents), as JSON. */
     val accessDone: Flow<String> get() = emptyFlow()
+
+    /** How groups events ended (the core's `{"effect":"groups","op":"done",…}`), as JSON. */
+    val groupsDone: Flow<String> get() = emptyFlow()
 }
 
 /**
@@ -129,6 +132,15 @@ class ScreenHub : ScreenSource {
     /** An access flow ended, on any thread: passed on to Settings › API keys & agents. */
     fun access(done: String) {
         access.tryEmit(done)
+    }
+
+    private val groups = MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    override val groupsDone: Flow<String> = groups.asSharedFlow()
+
+    /** A groups event ended, on any thread: passed on to Settings › Groups. */
+    fun groups(done: String) {
+        groups.tryEmit(done)
     }
 
     companion object {
