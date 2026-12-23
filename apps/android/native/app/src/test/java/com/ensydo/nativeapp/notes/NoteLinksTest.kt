@@ -78,6 +78,18 @@ class NoteLinkParseTest {
         assertEquals(listOf("task:task-1", "url:https://example.com/"), opened)
     }
 
+    // The server's own links are the app's to open: a list, and a task this device doesn't have (the app says so).
+    // @feature:tasks.task-links
+    @Test
+    fun aLinkToAListOrATaskOnTheServerOpensInTheApp() {
+        val opened = mutableListOf<String>()
+        val ctx = NoteLinkContext(tasks, openTask = { opened += "task:$it" }, openUrl = { opened += "url:$it" }, openApp = { opened += "app:$it" })
+        ctx.open(link(0, 1, "https://a.b/l/L1st0000").copy(app = true))
+        ctx.open(link(0, 1, "https://a.b/t/Unkn0wn1", "Unkn0wn1").copy(app = true))
+        ctx.open(link(0, 1, "https://a.b/t/Tr1pPl4n", "Tr1pPl4n").copy(app = true))
+        assertEquals(listOf("app:https://a.b/l/L1st0000", "app:https://a.b/t/Unkn0wn1", "task:task-1"), opened)
+    }
+
     @Test
     fun aChipSaysTheTitleOrTheCodeOrUntitled() {
         val ctx = NoteLinkContext(tasks + ("Blank123" to LinkedTask("Blank123", "t3", "", false)), untitled = "Untitled")

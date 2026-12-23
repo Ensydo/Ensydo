@@ -3,7 +3,8 @@
 //! shell reads says which of them are to the server's tasks (`task`, `bare`) and what those
 //! tasks are (`linkedTasks`, a chip's title and whether it's done), for the rows it holds (a long
 //! screen's window) alone. A screen keeps the tasks its chips name ([`Linked`]): a change to one
-//! of them tells the screen again, though its rows didn't change.
+//! of them tells the screen again, though its rows didn't change. The tasks the page's own
+//! description links to (a list's, a saved filter's) are among them, for its chips.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,7 +13,7 @@ use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use serde_json::Value;
 
-use crate::markdown::{Origins, classify};
+use crate::markdown::{Origins, classify, parse, rows_for};
 
 /// The tasks a screen's titles link to, as the shell last read it.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -98,8 +99,8 @@ fn each_links(v: &mut Value, f: &mut impl FnMut(&mut Vec<Value>)) {
 
 /// A screen's JSON for the shell with its title links to the server's tasks marked (`task`, the
 /// code, and `bare`, whether the chip shows the task's title) and those tasks (`linkedTasks`),
-/// and what its chips name; as it is, and nothing, when no title in it links to one. Only a
-/// JSON with title links in it is read again.
+/// and what its chips name; as it is, and nothing, when no title in it and not its description
+/// links to one. Only a JSON with title links or a description that may have one is read again.
 ///
 /// # Errors
 /// When it can't be written (it always can: plain values).
@@ -109,7 +110,9 @@ pub(super) fn with_linked_tasks(
     view: &ViewData,
     index: &mut LinkIndex,
 ) -> serde_json::Result<(String, Option<Linked>)> {
-    if !json.contains("\"titleLinks\"") {
+    if !json.contains("\"titleLinks\"")
+        && !(json.contains("\"description\"") && json.contains("/t/"))
+    {
         return Ok((json, None));
     }
     let origins = Origins::of(server.unwrap_or_default());
@@ -129,6 +132,19 @@ pub(super) fn with_linked_tasks(
             }
         }
     });
+    for code in v
+        .get("description")
+        .and_then(Value::as_str)
+        .filter(|d| d.contains("/t/"))
+        .into_iter()
+        .flat_map(|d| rows_for(&parse(d), &origins))
+        .flat_map(|row| row.links)
+        .filter_map(|link| link.task)
+    {
+        if !codes.contains(&code) {
+            codes.push(code);
+        }
+    }
     if codes.is_empty() {
         return Ok((json, None));
     }

@@ -34,7 +34,7 @@ pub use edit::{
     copy_node, selected_cells,
 };
 pub use links::{
-    LinkRun, Origins, TitleLink, classify, replace_title_link, task_codes, title_links,
+    LinkRun, Origins, TitleLink, classify, is_app, replace_title_link, task_codes, title_links,
     title_task_codes,
 };
 pub use parse::parse;

@@ -737,7 +737,8 @@ fun TaskCardOverlay(
     }
 
     val openThroughClose = rememberUpdatedState { id: String -> close { onOpenTask(id) } }
-    val cardLinks = remember(links) { links.withOpenTask { openThroughClose.value(it) } }
+    val appThroughClose = rememberUpdatedState { url: String -> close { links.openApp(url) } }
+    val cardLinks = remember(links) { links.withOpen({ openThroughClose.value(it) }, { appThroughClose.value(it) }) }
 
     fun flingOff(v: Float) {
         if (geo.phase == CardPhase.Closing) return

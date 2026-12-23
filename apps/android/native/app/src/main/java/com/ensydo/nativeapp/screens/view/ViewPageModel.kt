@@ -39,6 +39,8 @@ data class ViewPageModel(
     val id: String? = null,
     /** A saved filter's description as stored (markdown); empty when it has none. */
     val description: String = "",
+    /** The tasks this device has that links in the page point to, by code: the description's chips. */
+    val linked: Map<String, LinkedTask> = emptyMap(),
 ) {
     /** A saved filter's page: its description goes under its title. */
     val filter: Boolean get() = kind == "filter"
@@ -63,7 +65,7 @@ data class ViewPageModel(
             val offersDone = json.optBoolean("offersDone")
             // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
             val linked = linkedTasks(json)
-            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked).copy(id = id, description = description)
+            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked).copy(id = id, description = description, linked = linked)
             val parts = buildList {
                 val groups = json.optJSONArray("groups") ?: JSONArray()
                 for (i in 0 until groups.length()) {
@@ -78,7 +80,7 @@ data class ViewPageModel(
                     add(ListPart(DONE, PartHead.Completed, done, done.size))
                 }
             }
-            return ViewPageModel(kind, name, options, parts, json.optJSONArray("done")?.length() ?: 0, offersDone, id = id, description = description)
+            return ViewPageModel(kind, name, options, parts, json.optJSONArray("done")?.length() ?: 0, offersDone, id = id, description = description, linked = linked)
         }
 
         /**

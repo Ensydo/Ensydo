@@ -142,6 +142,8 @@ data class ListModel(
     val filters: ListFilters = ListFilters(),
     /** The list's description (Markdown), empty when it has none. */
     val description: String = "",
+    /** The tasks this device has that links in the page point to, by code: the description's chips. */
+    val linked: Map<String, LinkedTask> = emptyMap(),
     /** Laid out as a board (the core's `layout`): its tasks are the board screen's ([com.ensydo.nativeapp.screens.board.BoardModel]). */
     val board: Boolean = false,
     /** Its routines, above its tasks (the core's `routines`): none while the filter's Types hides them. */
@@ -181,6 +183,7 @@ data class ListModel(
                 inbox = json.optBoolean("inbox"), color = json.optString("color").takeIf { !json.isNull("color") && it.isNotEmpty() }, canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"), trashed = json.optBoolean("trashed"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
+                linked = linked,
                 moveTargets = moveTargetsOf(json),
                 notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
                 member = json.optBoolean("member"),
@@ -248,6 +251,7 @@ data class ListModel(
                 inbox = json.optBoolean("inbox"), color = json.optString("color").takeIf { !json.isNull("color") && it.isNotEmpty() }, canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"), trashed = json.optBoolean("trashed"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
+                linked = linked,
                 moveTargets = moveTargetsOf(json),
                 notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
                 member = json.optBoolean("member"),

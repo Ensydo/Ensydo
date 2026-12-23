@@ -45,6 +45,14 @@ fn records(linked_title: &str, other_title: &str) -> Vec<LocalRecord> {
             1,
         ),
         record(
+            "list2",
+            "list2",
+            "list",
+            &json!({ "name": "Ideas", "order": "a2",
+                     "description": "For [this](https://app.ensydo.com/t/Tr1pPl4n), not https://other.example/t/Other123" }),
+            1,
+        ),
+        record(
             "taskTr1pPl4n",
             "list1",
             "item",
@@ -112,6 +120,13 @@ fn home() -> ScreenKey {
 fn trip() -> ScreenKey {
     ScreenKey::List {
         id: "list1".into(),
+        look: screens::list::ListLook::default(),
+    }
+}
+
+fn ideas() -> ScreenKey {
+    ScreenKey::List {
+        id: "list2".into(),
         look: screens::list::ListLook::default(),
     }
 }
@@ -233,6 +248,24 @@ fn a_change_to_a_linked_task_tells_the_screen_whose_chips_name_it() {
     assert!(changed.contains(&home()), "{changed:?}");
     assert_eq!(
         read(&core, &home())["linkedTasks"][0]["title"],
+        json!("Book the ferry")
+    );
+}
+
+/// A list's description shows its links to tasks as chips too: the page carries those tasks, and
+/// hears of their changes.
+#[test]
+fn a_lists_description_carries_the_tasks_it_links_to() {
+    let mut core = loaded_with(&[ideas()]);
+    assert_eq!(
+        read(&core, &ideas())["linkedTasks"],
+        json!([{ "code": "Tr1pPl4n", "id": "taskTr1pPl4n", "title": "Plan the route",
+                 "done": false, "listId": "list1" }])
+    );
+    let changed = retitle(&mut core, "taskTr1pPl4n", "Book the ferry", "Pack");
+    assert_eq!(changed, vec![ideas()]);
+    assert_eq!(
+        read(&core, &ideas())["linkedTasks"][0]["title"],
         json!("Book the ferry")
     );
 }
