@@ -170,7 +170,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.invites.stale = true;
             }
             // The groups each time they're shown (the web's page asks as it opens).
-            if key == ScreenKey::Groups {
+            if matches!(key, ScreenKey::Groups | ScreenKey::ShareGroups { .. }) {
                 s.groups.shown();
             }
             // (What it picks from the lists is kept for the changes to come and the next time.)

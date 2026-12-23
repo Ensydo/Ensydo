@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::groups::{Call, CallKind, Event as GroupsEvent, GroupsOp, Outcome};
 use ensydo_core::features::sync::Event as SyncEvent;
-use ensydo_core::screens::groups::GroupsScreen;
+use ensydo_core::screens::groups::{GroupsScreen, ShareGroupsScreen};
 use ensydo_core::screens::members::Fetch;
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp};
@@ -222,7 +222,7 @@ impl World {
                 more: false,
                 epoch: Some("e1".into()),
                 restart: None,
-                shares: None,
+                shares: Some("s1".into()),
                 identity: None,
                 trash: None,
             };
@@ -242,6 +242,7 @@ impl World {
         match (method, parts.as_slice()) {
             ("GET", ["", "groups"]) => (200, json!({ "groups": self.groups, "invites": [] })),
             ("GET", ["", "instance"]) => (200, json!({ "discovery": true })),
+            ("PUT", ["", "identity"]) => (200, json!({})),
             ("GET", ["", users]) if users.starts_with("users?email=") => {
                 let email = users
                     .trim_start_matches("users?email=")
@@ -325,6 +326,22 @@ impl World {
             ("DELETE", ["", "groups", id]) => {
                 let id = (*id).to_owned();
                 self.groups.retain(|g| g["id"] != id);
+                (204, Value::Null)
+            }
+            ("POST", ["", "spaces", list, "groups"]) => {
+                let space = json!({ "id": list, "addedBy": ME, "missing": [] });
+                let id = body["group"].clone();
+                let g = self.groups.iter_mut().find(|g| g["id"] == id).unwrap();
+                g["spaces"].as_array_mut().unwrap().push(space);
+                (201, json!({}))
+            }
+            ("DELETE", ["", "spaces", list, "groups", group]) => {
+                let (list, group) = ((*list).to_owned(), (*group).to_owned());
+                let g = self.groups.iter_mut().find(|g| g["id"] == group).unwrap();
+                g["spaces"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|s| s["id"] != list);
                 (204, Value::Null)
             }
             _ => (404, json!({ "error": "not_found" })),
@@ -764,6 +781,7 @@ fn the_json_shapes_the_shells_send_and_read() {
             call: CallKind::Invite,
             group: Some("g1".into()),
             ask: None,
+            list: None,
         },
         result: Outcome::KeyChanged {
             user_id: "u2".into(),
@@ -917,4 +935,141 @@ fn the_native_apps_groups_sample_is_the_cores() {
         json,
         "the native app's sample groups-settings.json is out of date: UPDATE_FIXTURES=1 cargo test"
     );
+}
+
+fn share_groups(w: &World, list: &str) -> ShareGroupsScreen {
+    match w.core.screen(&ScreenKey::ShareGroups { list: list.into() }) {
+        Some(Screen::ShareGroups(m)) => (**m).clone(),
+        other => panic!("not the share sheet's groups: {other:?}"),
+    }
+}
+
+/// share.groups: the share sheet offers the user's groups; Add shares the list with one (noted
+/// with the server, its people invited), which then shows as "Everyone in Family" with its
+/// people, the user named as themselves; its owner's Remove stops it.
+#[test]
+fn a_list_is_shared_with_a_group_from_the_share_sheet_and_stopped() {
+    let mut w = World::new();
+    w.records.insert(
+        "l1".into(),
+        record(
+            "l1",
+            "l1",
+            &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                    "fields": { "name": "Groceries", "order": "a0" } }),
+        ),
+    );
+    let id = w.create("Family");
+    w.groups[0]["members"]
+        .as_array_mut()
+        .unwrap()
+        .push(account(BOB, "bob@x.test", &[0x42; 32]));
+    let key = ScreenKey::ShareGroups { list: "l1".into() };
+    w.event(Event::Screens(screens::Event::Show { key }));
+    let s = share_groups(&w, "l1");
+    assert_eq!(s.fetch, Fetch::Ready);
+    assert!(s.owner, "a list the pull doesn't name is the user's own");
+    assert!(s.linked.is_empty());
+    assert_eq!(s.addable.len(), 1);
+    assert_eq!(
+        (s.addable[0].id.as_str(), s.addable[0].name.as_deref()),
+        (id.as_str(), Some("Family"))
+    );
+
+    let out = w.groups(GroupsEvent::Share {
+        now: NOW,
+        group: id.clone(),
+        list: "l1".into(),
+    });
+    assert_eq!(out, Outcome::Done);
+    assert!(
+        w.sent
+            .iter()
+            .any(|(m, p, b)| m == "POST" && p == "/spaces/l1/groups" && b["group"] == id)
+    );
+    let (call, _) = w
+        .done
+        .iter()
+        .find(|(c, _)| c.call == CallKind::Share)
+        .unwrap();
+    assert_eq!(call.list.as_deref(), Some("l1"));
+    // The sheet asked the server again: the group is linked, not offered.
+    let s = share_groups(&w, "l1");
+    assert!(s.addable.is_empty(), "{s:?}");
+    assert_eq!(s.linked.len(), 1);
+    assert_eq!(s.linked[0].id, id);
+    assert_eq!(s.linked[0].people.len(), 2);
+    assert_eq!(s.linked[0].people[0], "", "the user's own: You");
+    assert!(!s.linked[0].people[1].is_empty());
+    assert_eq!(s.linked[0].faces.len(), 1, "only the others' faces");
+
+    let out = w.groups(GroupsEvent::Unshare {
+        now: NOW,
+        group: id.clone(),
+        list: "l1".into(),
+    });
+    assert_eq!(out, Outcome::Done);
+    assert!(
+        w.sent
+            .iter()
+            .any(|(m, p, _)| m == "DELETE" && *p == format!("/spaces/l1/groups/{id}"))
+    );
+    let s = share_groups(&w, "l1");
+    assert!(s.linked.is_empty());
+    assert_eq!(s.addable.len(), 1);
+}
+
+#[test]
+fn sharing_a_list_this_device_does_not_have_fails_without_a_server_call() {
+    let mut w = World::new();
+    let id = w.create("Family");
+    w.sent.clear();
+    let out = w.groups(GroupsEvent::Share {
+        now: NOW,
+        group: id,
+        list: "nope".into(),
+    });
+    assert_eq!(out, failed("no_such_list"));
+    assert!(!w.sent.iter().any(|(m, _, _)| m == "POST"), "{:?}", w.sent);
+}
+
+#[test]
+fn the_share_and_unshare_events_read_as_the_shells_send_them() {
+    let e: Event = serde_json::from_value(json!({
+        "feature": "groups", "event": "share", "now": 5, "group": "g1", "list": "l1"
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Groups(GroupsEvent::Share {
+            now: 5,
+            group: "g1".into(),
+            list: "l1".into(),
+        })
+    );
+    assert_eq!(
+        serde_json::to_value(ScreenKey::ShareGroups { list: "l1".into() }).unwrap(),
+        json!({ "screen": "shareGroups", "list": "l1" })
+    );
+}
+
+/// The housekeeping after a sync runs the groups step (the web's `syncGroups`) the first time,
+/// and again only when the shares changed: a quiet second run asks the server nothing about
+/// groups.
+#[test]
+fn a_quiet_second_housekeeping_run_leaves_the_groups_alone() {
+    let mut w = World::new();
+    w.create("Family");
+    let refresh = |w: &mut World| {
+        w.event(Event::Sharing(
+            ensydo_core::features::sharing::Event::Refresh { now: NOW },
+        ));
+    };
+    // A pull brings the shares' tag.
+    w.event(Event::Sync(SyncEvent::Sync { now: NOW }));
+    w.sent.clear();
+    refresh(&mut w);
+    assert_eq!(w.asked(), 1, "the first run");
+    refresh(&mut w);
+    assert_eq!(w.asked(), 1, "nothing changed: no /groups");
 }

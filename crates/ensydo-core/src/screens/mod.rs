@@ -419,6 +419,12 @@ pub enum ScreenKey {
     /// Settings › Groups ([`groups`]): the groups this user is in, each with its page's facts;
     /// the core asks the server for them while it's shown. Show it only with an account.
     Groups,
+    /// A list's or area's share sheet's groups ([`groups::ShareGroupsScreen`]): the core asks the
+    /// server for the groups while it's shown. Show it only with an account.
+    ShareGroups {
+        /// The list or area.
+        list: String,
+    },
     /// The calendar's month (phones): tasks, deadlines, repeats and events by day.
     Calendar {
         /// The month, `YYYY-MM`; none: today's.
@@ -749,6 +755,8 @@ pub enum Screen {
     Invitations(Box<invitations::InvitationsScreen>),
     /// [`ScreenKey::Groups`].
     Groups(Box<groups::GroupsScreen>),
+    /// [`ScreenKey::ShareGroups`].
+    ShareGroups(Box<groups::ShareGroupsScreen>),
     /// [`ScreenKey::DeleteAccount`].
     DeleteAccount(Box<delete_account::DeleteAccount>),
     /// [`ScreenKey::Calendars`].
@@ -1395,6 +1403,13 @@ impl Screens {
                 )))
             }
             ScreenKey::Groups => Screen::Groups(Box::new(groups::build(v, cx, &self.groups))),
+            ScreenKey::ShareGroups { list } => Screen::ShareGroups(Box::new(groups::build_share(
+                v,
+                cx,
+                &self.groups,
+                routine_move::role_in(&self.spaces, list),
+                list,
+            ))),
             ScreenKey::Start { device } => Screen::Start(Box::new(start::build(
                 v,
                 self.settings_fields(),
@@ -1849,6 +1864,8 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::Invitations
             // Its people are asked again when a pull says they changed (`people_moved`).
             | ScreenKey::Members { .. }
+            // The user's role in the list: Remove for its owner, Add for who may invite.
+            | ScreenKey::ShareGroups { .. }
             | ScreenKey::Settings
             | ScreenKey::Updates { .. }
             | ScreenKey::Activity { .. }
