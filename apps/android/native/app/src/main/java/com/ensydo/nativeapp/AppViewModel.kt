@@ -492,6 +492,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         attachments.remove(item, id, at)
     }
 
+    // @feature:attachments.edit-picture
+    /** Saves an edited picture in its original's place, with the toast's Undo. */
+    fun savePicture(e: Edited) = attachments.attachEdited(e.of, e.doc, now(), e.done)
+
     /** The toast timed out: its Undo is no longer offered. */
     fun undoGone(t: UndoToast) {
         commitPurge(t)
@@ -4481,9 +4485,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             else -> event("sharing", "leave").put("now", at).put("list", id)
         }
 
-        /** The event a toast's Undo sends: its call's `undo`, or for an attachment's Remove (`files`) its `restore`. */
+        /** The event a toast's Undo sends: its call's `undo`, or for an attachment's Remove (`files`) its `restore`, for an edited picture's `putBack`. */
         fun undoEvent(t: UndoToast, now: Long): JSONObject =
-            if (t.call == "files") {
+            if (t.instead.isNotEmpty()) {
+                AttachActions.putBackEvent(t.item, t.instead, t.attachment, now)
+            } else if (t.call == "files") {
                 AttachActions.restoreEvent(t.item, t.attachment, now)
             } else {
                 event(t.call, "undo").put("now", now).put("undo", t.undo)

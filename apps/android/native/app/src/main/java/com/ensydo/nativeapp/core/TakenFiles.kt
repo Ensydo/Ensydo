@@ -28,20 +28,21 @@ class TakenFiles(dirOf: () -> File) {
 
     constructor(dir: File) : this({ dir })
 
-    /** A new, empty file named [name] in a folder of its own, for [item] (a task or comment) when given; null when it can't be made. */
-    fun create(name: String, item: String? = null): File? = if (!isBare(name) || name == ITEM) null else try {
+    /** A new, empty file named [name] in a folder of its own, for [item] (a task or comment) when given, to take the place of its attachment ([replaces]) when it's an edited picture; null when it can't be made. */
+    fun create(name: String, item: String? = null, replaces: Replaces? = null): File? = if (!isBare(name) || name in OURS) null else try {
         dir.mkdirs()
         val folder = Files.createTempDirectory(dir.toPath(), "t").toFile()
         // The task first: a folder never holds a photo without it.
         item?.let { File(folder, ITEM).writeText(it) }
+        replaces?.let { File(folder, REPLACES).writeText(it.id + "\n" + it.type) }
         File(folder, name).apply { createNewFile() }
     } catch (_: IOException) {
         null
     }
 
-    /** A new file named [name] holding [source]'s bytes (the scanner's document), for [item]; null when it couldn't be copied. */
-    fun copy(name: String, item: String? = null, source: () -> InputStream?): File? {
-        val file = create(name, item) ?: return null
+    /** A new file named [name] holding [source]'s bytes (the scanner's document), for [item], in place of what it [replaces]; null when it couldn't be copied. */
+    fun copy(name: String, item: String? = null, replaces: Replaces? = null, source: () -> InputStream?): File? {
+        val file = create(name, item, replaces) ?: return null
         val copied = try {
             source()?.use { input -> file.outputStream().use { input.copyTo(it) } } != null
         } catch (_: IOException) {
@@ -54,13 +55,24 @@ class TakenFiles(dirOf: () -> File) {
     fun own(path: String): File? {
         val file = File(path)
         val folder = file.parentFile ?: return null
-        return if (isBare(file.name) && file.name != ITEM && folder.parentFile?.canonicalFile == dir.canonicalFile) file else null
+        return if (isBare(file.name) && file.name !in OURS && folder.parentFile?.canonicalFile == dir.canonicalFile) file else null
     }
 
     /** The task or comment [file] is for; null when it's not one of these or says none. */
     fun itemOf(file: File): String? {
         val own = own(file.path) ?: return null
         return runCatching { File(own.parentFile, ITEM).readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    // @feature:attachments.edit-picture
+    /** An edited picture's original: attachment [id], whose place it takes once it's attached; [type] is the edited one's. */
+    class Replaces(val id: String, val type: String)
+
+    /** What [file] takes the place of; null for a photo or a scan. */
+    fun replaces(file: File): Replaces? {
+        val own = own(file.path) ?: return null
+        val (id, type) = runCatching { File(own.parentFile, REPLACES).readLines() }.getOrNull()?.takeIf { it.size == 2 } ?: return null
+        return Replaces(id, type)
     }
 
     /** Taken file [file] is now for [item] (a new task's card's, once the task is added). Replaced as a whole: never a photo without its task. */
@@ -80,7 +92,7 @@ class TakenFiles(dirOf: () -> File) {
     fun discard(file: File) {
         val own = own(file.path) ?: return
         own.delete()
-        File(own.parentFile, ITEM).delete()
+        OURS.forEach { File(own.parentFile, it).delete() }
         own.parentFile?.delete()
     }
 
@@ -116,7 +128,7 @@ class TakenFiles(dirOf: () -> File) {
     private fun folders(): List<File> = dir.listFiles()?.filter { it.isDirectory }.orEmpty()
 
     /** The photo or scan in [folder]; null when there's none. */
-    private fun takenIn(folder: File): File? = folder.listFiles()?.firstOrNull { it.isFile && it.name != ITEM && it.name != NEXT_ITEM }
+    private fun takenIn(folder: File): File? = folder.listFiles()?.firstOrNull { it.isFile && it.name !in OURS }
 
     /**
      * The capture under way: what the camera, the scanner or a picker was started for. Kept on
@@ -156,6 +168,12 @@ class TakenFiles(dirOf: () -> File) {
         
         /** [ITEM] while it's written anew ([assign]). */
         private const val NEXT_ITEM = "$ITEM.new"
+
+        /** Next to an edited picture: what it takes the place of ([Replaces]). */
+        private const val REPLACES = ".replaces"
+
+        /** The names next to a taken file, never one's own. */
+        private val OURS = setOf(ITEM, NEXT_ITEM, REPLACES)
 
         /** In the folder: the capture under way. */
         private const val PENDING = ".pending"

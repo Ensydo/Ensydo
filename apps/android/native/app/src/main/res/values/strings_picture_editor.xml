@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The picture editor: the web's messages of the same name. -->
+<resources>
+    <string name="picture_edit">Edit picture</string>
+    <string name="picture_edited">Picture edited</string>
+    <string name="picture_cant_edit">This picture can\'t be edited.</string>
+    <string name="picture_save_failed">Couldn\'t save the edited picture.</string>
+    <string name="editor_canvas">Picture being edited</string>
+    <string name="editor_crop">Crop</string>
+    <string name="editor_draw">Draw</string>
+    <string name="editor_pen">Pen</string>
+    <string name="editor_arrow">Arrow</string>
+    <string name="editor_box">Box</string>
+    <string name="editor_blur">Blur</string>
+    <string name="editor_blur_hint">Drag over what to hide</string>
+    <string name="editor_free">Free</string>
+    <string name="editor_square">Square</string>
+    <string name="editor_rotate">Rotate left</string>
+    <string name="editor_reset">Reset</string>
+    <string name="editor_redo">Redo</string>
+    <string name="editor_colour">Colour</string>
+    <string name="editor_width">Line width</string>
+    <string name="editor_white">White</string>
+    <string name="editor_black">Black</string>
+    <string name="editor_discard_title">Discard your edits?</string>
+    <string name="editor_keep">Keep editing</string>
+    <string name="editor_discard">Discard</string>
+</resources>
