@@ -20,9 +20,9 @@ fun interface TodoistReader {
     fun read(token: String): JSONObject
 }
 
-/** Why a Todoist read failed: the token refused, or Todoist not reached ([reason]). */
+/** Why a Todoist read failed: the token refused, Todoist's answer ([status]), or Todoist not reached (null). */
 @androidx.compose.runtime.Immutable
-data class TodoistFailed(val refused: Boolean, val reason: String = "")
+data class TodoistFailed(val refused: Boolean, val status: Int? = null)
 
 /**
  * Settings › Import (PastedImport.svelte, TodoistImport.svelte): what's pasted, read by the core
@@ -51,6 +51,9 @@ class ImportViewModel(
     /** The account read, as the core's `todoist` event takes it; dropped once imported. */
     private var account: JSONObject? = null
 
+    /** The text a pasted import was sent with: it goes from the field once that import ended without an error, so a failed one can be tried again. */
+    private var sentText: String? = null
+
     init {
         viewModelScope.launch(Dispatchers.Default) {
             _text.debounce(PREVIEW_MS).collectLatest { text ->
@@ -59,6 +62,17 @@ class ImportViewModel(
                 } else {
                     screens.importPasted(JSONObject().put("text", text).put("now", System.currentTimeMillis()).toString())
                         ?.let { PastedPreview.parse(JSONObject(it)) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            run.ended.collect { e ->
+                val sent = sentText
+                if (e == null || e.source != PASTED || sent == null) return@collect
+                sentText = null
+                if (e.error == null && _text.value == sent) {
+                    _text.value = ""
+                    _pasted.value = null
                 }
             }
         }
@@ -75,18 +89,18 @@ class ImportViewModel(
         if (count == 0 || run.running.value != null) return
         val text = _text.value
         val now = System.currentTimeMillis()
+        sentText = text
         run.start(PASTED, count, into)
         screens.send {
             JSONObject().put("feature", "import").put("event", "pasted").put("now", now).put("text", text)
                 .put("target", target ?: JSONObject.NULL).put("name", name)
         }
-        _text.value = ""
-        _pasted.value = null
     }
 
     /** Reads the account [token] opens; [onRead]: it was (the field empties, as the web's). */
-    fun readTodoist(token: String, onRead: () -> Unit) {
-        if (token.isBlank() || _reading.value) return
+    fun readTodoist(typed: String, onRead: () -> Unit) {
+        val token = typed.trim()
+        if (token.isEmpty() || _reading.value) return
         _reading.value = true
         _failed.value = null
         _found.value = null
@@ -104,9 +118,11 @@ class ImportViewModel(
                 _found.value = found
             } catch (e: TodoistAuthException) {
                 _failed.value = TodoistFailed(refused = true)
+            } catch (e: TodoistStatusException) {
+                _failed.value = TodoistFailed(refused = false, status = e.status)
             } catch (e: Exception) {
-                // Its kind and message (Todoist's status, the network's), never the token.
-                _failed.value = TodoistFailed(refused = false, reason = e.message ?: e::class.simpleName.orEmpty())
+                // Never its message: a header's error carries the token.
+                _failed.value = TodoistFailed(refused = false)
             } finally {
                 _reading.value = false
             }

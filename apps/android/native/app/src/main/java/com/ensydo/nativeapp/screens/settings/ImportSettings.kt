@@ -6,17 +6,18 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
@@ -233,21 +234,24 @@ private fun TextBox(text: String, onType: (String) -> Unit) {
 @Composable
 private fun PastedRows(rows: List<PastedRow>) {
     val c = LocalColors.current
-    Column(Modifier.fillMaxWidth().heightIn(max = 256.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp).testTag("import-pasted-rows")) {
-        rows.forEach { r ->
-            r.section?.let { Txt(it, Type.label, c.mutedForeground, Modifier.padding(top = 8.dp, bottom = 2.dp)) }
-            Row(Modifier.padding(start = (r.depth * 20).dp, top = 2.dp, bottom = 2.dp).testTag("import-pasted-row"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val mark = Modifier.size(12.dp)
-                Box(if (r.done) mark.background(c.mutedForeground.copy(alpha = 0.4f), CircleShape) else mark.border(1.dp, c.mutedForeground.copy(alpha = 0.5f), CircleShape))
-                Txt(
-                    r.title,
-                    Type.body.copy(textDecoration = if (r.done) TextDecoration.LineThrough else null),
-                    if (r.done) c.mutedForeground else c.foreground,
-                    Modifier.weight(1f, fill = false),
-                )
-                val start = r.date?.let { d -> dayLabel(d, r.days, r.thisYear) + (r.time?.let { " " + timeLabel(it) } ?: "") }
-                val extra = listOfNotNull(start, *r.tags.map { "#$it" }.toTypedArray(), "!".repeat(r.priority).ifEmpty { null }).joinToString(" ")
-                if (extra.isNotEmpty()) Txt(extra, Type.xs, c.mutedForeground)
+    // Lazy: a long paste composes only the rows in sight.
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 256.dp).testTag("import-pasted-rows"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+        items(rows) { r ->
+            Column {
+                r.section?.let { Txt(it, Type.label, c.mutedForeground, Modifier.padding(top = 8.dp, bottom = 2.dp)) }
+                Row(Modifier.padding(start = (r.depth * 20).dp, top = 2.dp, bottom = 2.dp).testTag("import-pasted-row"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val mark = Modifier.size(12.dp)
+                    Box(if (r.done) mark.background(c.mutedForeground.copy(alpha = 0.4f), CircleShape) else mark.border(1.dp, c.mutedForeground.copy(alpha = 0.5f), CircleShape))
+                    Txt(
+                        r.title,
+                        Type.body.copy(textDecoration = if (r.done) TextDecoration.LineThrough else null),
+                        if (r.done) c.mutedForeground else c.foreground,
+                        Modifier.weight(1f, fill = false),
+                    )
+                    val start = r.date?.let { d -> dayLabel(d, r.days, r.thisYear) + (r.time?.let { " " + timeLabel(it) } ?: "") }
+                    val extra = listOfNotNull(start, *r.tags.map { "#$it" }.toTypedArray(), "!".repeat(r.priority).ifEmpty { null }).joinToString(" ")
+                    if (extra.isNotEmpty()) Txt(extra, Type.xs, c.mutedForeground)
+                }
             }
         }
     }
@@ -329,7 +333,12 @@ fun TodoistImportSection(
             }
         }
         failed?.let { f ->
-            Said(if (f.refused) stringResource(R.string.import_todoist_token_refused) else stringResource(R.string.import_todoist_unreachable, f.reason), true, "import-todoist-error")
+            val said = when {
+                f.refused -> stringResource(R.string.import_todoist_token_refused)
+                f.status != null -> stringResource(R.string.import_todoist_unreachable, "HTTP ${f.status}")
+                else -> stringResource(R.string.import_todoist_no_answer)
+            }
+            Said(said, true, "import-todoist-error")
         }
         ended?.let { e ->
             if (e.error != null) {
