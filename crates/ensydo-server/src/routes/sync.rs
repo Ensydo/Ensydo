@@ -611,9 +611,9 @@ async fn auth_live(db: &tokio_postgres::Client, state: &AppRef, token: &str) -> 
 /// this user can see.
 async fn events(State(state): State<AppRef>, caller: Caller) -> Response {
     let session = &caller.session;
-    let sub = state
-        .feed
-        .subscribe(&session.user.id.to_string(), Some(session.id));
+    let Some(sub) = state.feed.subscribe_session(session.user.id, session.id) else {
+        return json_error(StatusCode::TOO_MANY_REQUESTS, "too_many_streams");
+    };
     // Spread over the interval, so streams opened together (after a deploy) don't check together
     // every time.
     let spread = Duration::from_millis(u64::from(crate::random::below(
