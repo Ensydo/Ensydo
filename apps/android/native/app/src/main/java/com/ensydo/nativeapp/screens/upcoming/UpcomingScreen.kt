@@ -154,6 +154,8 @@ fun UpcomingScreen(
     val boardOn = devOn(DevSwitches.SmartBoard)
     LaunchedEffect(vm, boardOn) { vm.allowBoard(boardOn) }
     val asBoard = vm.showsBoard.collectAsState().value
+    // @feature:board.column-width
+    val columnWidth by vm.columnWidth.collectAsState()
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     Box(Modifier.fillMaxSize()) {
@@ -165,6 +167,7 @@ fun UpcomingScreen(
                 pageFilter = pageFilter,
                 onOpenEvent = { openEvent = it },
                 onDropColumn = onDropColumn,
+                columnWidth = columnWidth,
             )
         } else UpcomingContent(
             state, ui, listState, onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },
@@ -176,7 +179,16 @@ fun UpcomingScreen(
         )
         // View options (4jaNp1Lu): Upcoming's sort and grouping, kept on this device.
         val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
-        SmartViewCard(ui, options, vm::setView, board = asBoard, onLayout = if (boardOn) vm::setLayout else null)
+        SmartViewCard(
+            ui,
+            options,
+            vm::setView,
+            board = asBoard,
+            onLayout = if (boardOn) vm::setLayout else null,
+            columnWidth = columnWidth,
+            onColumnWidth = vm::setColumnWidth,
+            onColumnWidthDrag = vm::dragColumnWidth,
+        )
     }
     EventSheet(openEvent, { key -> heldEvent(key, vm::holdEvent, vm::releaseEvent) }, vm::makeEventTask, onDismiss = { openEvent = null })
 }

@@ -172,6 +172,8 @@ fun ViewPageScreen(
     val boardOn = smart && devOn(DevSwitches.SmartBoard)
     LaunchedEffect(vm, boardOn) { vm.allowBoard(boardOn) }
     val asBoard = vm.showsBoard.collectAsState().value
+    // @feature:board.column-width
+    val columnWidth by vm.columnWidth.collectAsState()
     // A saved filter deleted elsewhere while it shows as a board: the page leaves too.
     LaunchedEffect(boardState, asBoard, below) { if (asBoard && !below && boardState is ScreenState.Missing) onMissing() }
     Box(Modifier.fillMaxSize()) {
@@ -182,6 +184,7 @@ fun ViewPageScreen(
                 onView = { ui.headerMenu = HeaderMenu.View },
                 pageFilter = pageFilter,
                 onDropColumn = onDropColumn,
+                columnWidth = columnWidth,
             )
         } else ViewPageContent(
             state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDescribe, notesCore,
@@ -192,7 +195,16 @@ fun ViewPageScreen(
         // @feature:views.options
         if (smart) {
             val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
-            SmartViewCard(ui, options, vm::setView, board = asBoard, onLayout = if (boardOn) vm::setLayout else null)
+            SmartViewCard(
+                ui,
+                options,
+                vm::setView,
+                board = asBoard,
+                onLayout = if (boardOn) vm::setLayout else null,
+                columnWidth = columnWidth,
+                onColumnWidth = vm::setColumnWidth,
+                onColumnWidthDrag = vm::dragColumnWidth,
+            )
         }
     }
 }

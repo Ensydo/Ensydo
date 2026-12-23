@@ -3,6 +3,8 @@ package com.ensydo.nativeapp.screens.smart
 import android.util.Log
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
+import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.ViewConfig
@@ -69,6 +71,9 @@ class LookedScreen<T : Any>(
 
     private val _board = MutableStateFlow<ScreenState<SmartBoardModel>>(ScreenState.Loading)
 
+    /** The board's column width as dragged ([columnWidth]); declared before init, which reads boards. */
+    private val _columnWidth = MutableStateFlow<Int?>(null)
+
     /** The view as a board, while the look shows it as one ([boardOf]). */
     val board: StateFlow<ScreenState<SmartBoardModel>> = _board.asStateFlow()
 
@@ -126,7 +131,12 @@ class LookedScreen<T : Any>(
     /** The key [look] shows: the board's while it's a board and boards are [on] (true), else the view's. */
     private fun keyFor(look: ListLook, on: Boolean): Pair<String, Boolean> {
         val board = boardOf
-        return if (board != null && on && look.layout == "board") board(look) to true else keyOf(look) to false
+        // (The column width is the board's: the list's key goes without it.)
+        return if (board != null && on && look.layout == "board") {
+            board(look) to true
+        } else {
+            keyOf(look.copy(columnWidth = null, defaultColumnWidth = null)) to false
+        }
     }
 
     /** Watches the board's [key] until another key comes, its models into [board]. */
@@ -150,7 +160,10 @@ class LookedScreen<T : Any>(
                 null -> if (published) ScreenState.Loading else _board.value
                 "loading" -> _board.value
                 "missing" -> ScreenState.Missing
-                else -> ScreenState.Ready(SmartBoardModel.parse(requireNotNull(json)))
+                else -> ScreenState.Ready(SmartBoardModel.parse(requireNotNull(json))).also {
+                    // The width dragged to is the model's now: its own value goes.
+                    _columnWidth.compareAndSet(it.model.board.options.columnWidth, null)
+                }
             }
         } catch (e: JSONException) {
             Log.w("EnsydoScreen", "a smart view's board didn't parse: ${e::class.simpleName}")
@@ -218,6 +231,34 @@ class LookedScreen<T : Any>(
     fun setLayout(layout: String) {
         val look = _look.value ?: return
         setLook(look.copy(layout = layout.takeIf { it == "board" }))
+    }
+
+    /**
+     * View options' Column width while its slider is dragged or until the core's board has it
+     * (dp), as a list's ([com.ensydo.nativeapp.screens.list.ListViewModel.columnWidth]); null:
+     * the board's own ([ListOptions.columnWidth][com.ensydo.nativeapp.screens.list.ListOptions]).
+     */
+    // @feature:board.column-width
+    val columnWidth: StateFlow<Int?> = _columnWidth.asStateFlow()
+
+    /** The slider's value as it's dragged, within the web's range: shown, not kept. */
+    // @feature:board.column-width
+    fun dragColumnWidth(width: Int) {
+        _columnWidth.value = width.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+    }
+
+    /** The drag's end: [width] becomes the board's own on this device (the look's `columnWidth`). */
+    // @feature:board.column-width
+    fun setColumnWidth(width: Int) {
+        val w = width.coerceIn(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+        val look = _look.value ?: return
+        // Already the look's: its board has it.
+        if (look.columnWidth == w) {
+            _columnWidth.value = null
+            return
+        }
+        _columnWidth.value = w
+        setLook(look.copy(columnWidth = w))
     }
 
     /** A board's Completed chip: its completed tasks in its columns or not (the list layout's place for them kept). */
