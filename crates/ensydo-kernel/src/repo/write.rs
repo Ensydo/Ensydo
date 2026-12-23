@@ -60,6 +60,22 @@ pub async fn key_id_for<St: StorageAdapter, T: Transport, Sh: Shell>(
         .ok_or_else(|| fail(format!("No key for list {list_id}")))
 }
 
+/// Fails when a list isn't on this device. Its key stays here after the pull dropped it (deleted
+/// elsewhere, or the user is no longer in it), so [`key_id_for`] doesn't say. What a move put
+/// there would be dropped too, and its original be deleted for good.
+///
+/// # Errors
+/// `No list …`; storage failures.
+pub async fn list_there<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<()> {
+    match engine.storage.get(list_id).await? {
+        Some(_) => Ok(()),
+        None => Err(fail(format!("No list {list_id}"))),
+    }
+}
+
 /// `editedBy`: an edit's author fields: this user set the assignee, or completed it (null when
 /// reopened), but only where that value really changes; the caller's own say wins.
 fn edited_by(me: &str, fields: &Obj, changes: &Obj) -> Obj {
