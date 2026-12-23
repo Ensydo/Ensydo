@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Another app for the smoke run (Clip.java): a picture copied to the clipboard, as a gallery copies one. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ensydo.smokeclip">
+    <application android:label="Smoke clip">
+        <activity android:name=".Clip" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Not exported: the app that pastes reads it through the clipboard's grant, as from any other app. -->
+        <provider android:name=".Clip$Files" android:authorities="com.ensydo.smokeclip.files" android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>
