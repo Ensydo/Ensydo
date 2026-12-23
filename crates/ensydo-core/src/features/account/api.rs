@@ -310,6 +310,18 @@ impl Api {
         path: &str,
         body: &Value,
     ) -> Option<u16> {
+        let (status, _) = self.ask_anonymous(server, path, body).await?;
+        Some(status)
+    }
+
+    /// [`Self::post_anonymous`], with the answer's JSON body (`null` when empty or not JSON).
+    #[cfg(feature = "screens")]
+    pub async fn ask_anonymous(
+        &self,
+        server: Option<&str>,
+        path: &str,
+        body: &Value,
+    ) -> Option<(u16, Value)> {
         let op = ServerOp::Fetch {
             method: Method::Post,
             path: path.to_owned(),
@@ -319,7 +331,9 @@ impl Api {
             server: server.map(str::to_owned),
         };
         match self.bridge.ask(Effect::Server(op), Expects::Response).await {
-            Answer::Response { status, .. } => Some(status),
+            Answer::Response { status, body } => {
+                Some((status, serde_json::from_slice(&body).unwrap_or(Value::Null)))
+            }
             _ => None,
         }
     }
