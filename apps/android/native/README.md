@@ -178,11 +178,12 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
 
 ## How it looks
 
-[docs/design.md](../../../docs/design.md) holds the rules. Three to keep in mind here:
+[docs/design.md](../../../docs/design.md) holds the rules. Four to keep in mind here:
 
 - **No hairline outlines** round groups or controls. Good: `Group` on a `GreyPage`, rows apart by space. Bad: `Modifier.border` round a group, a divider between its rows.
 - **An item's surface is lighter than what it lies on**: `LocalColors.current.item` (white on grey in light, a lighter grey in dark). `LookContrastTest` checks it.
 - **Colour sparingly**: only for what means something. Good: a menu's icons in `foreground`, Delete in `destructive`. Bad: a colour per action.
+- **Buttons and tick boxes are ours** (`ui/Material.kt`, `ui/Widgets.kt`), not Material's: buttons have soft corners, a tick box is a task's box. Good: `com.ensydo.nativeapp.ui.Button`, `Checkbox`. Bad: `androidx.compose.material3.Button` (a pill), its square `Checkbox`. `StockControlsTest` checks the imports.
 
 ## How it's built
 

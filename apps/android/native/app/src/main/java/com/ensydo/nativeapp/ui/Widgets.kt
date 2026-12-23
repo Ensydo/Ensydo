@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.ripple
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -164,7 +169,7 @@ fun PressBox(
  * The task checkbox (TaskCheckbox.svelte): a rounded square with 32 % corners and a 1.5 dp inset
  * ring in foreground/30 (or the priority's colour); checked, a muted fill with the tick in the page
  * colour. [tick] draws the tick along its path (0..1); [filled] shows the checked look; [round] a
- * routine's round one (`rounded-full`).
+ * routine's round one (`rounded-full`). [fill] and [mark] are the checked box's and its tick's colours.
  */
 @Composable
 fun TaskBox(
@@ -174,6 +179,8 @@ fun TaskBox(
     size: Dp = 19.dp,
     tick: Float = if (filled) 1f else 0f,
     round: Boolean = false,
+    fill: Color = LocalColors.current.mutedForeground.copy(alpha = 0.55f),
+    mark: Color = LocalColors.current.background,
 ) {
     val c = LocalColors.current
     val ring = c.priority(priority) ?: c.foreground.copy(alpha = 0.30f)
@@ -181,7 +188,7 @@ fun TaskBox(
         val s = this.size.minDimension
         val r = if (round) s / 2f else s * 0.32f
         if (filled) {
-            drawRoundRect(color = c.mutedForeground.copy(alpha = 0.55f), cornerRadius = CornerRadius(r))
+            drawRoundRect(color = fill, cornerRadius = CornerRadius(r))
             if (tick > 0f) {
                 val k = 14.dp.toPx() / 24f
                 val o = (s - 14.dp.toPx()) / 2f
@@ -199,7 +206,7 @@ fun TaskBox(
                 }
                 drawPath(
                     drawn,
-                    color = c.background,
+                    color = mark,
                     style = Stroke(width = 1.75.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
                 )
             }
@@ -214,6 +221,32 @@ fun TaskBox(
             )
         }
     }
+}
+
+/**
+ * A tick box to pick something (people, "I understand"): a task's box ([TaskBox]), in the primary
+ * colour when ticked. Without [onCheckedChange] it only shows the state and its row takes the tap.
+ * Use this one, never M3's own square one.
+ */
+@Composable
+internal fun Checkbox(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val c = LocalColors.current
+    val touch = if (onCheckedChange == null) {
+        modifier
+    } else {
+        Modifier
+            .minimumInteractiveComponentSize()
+            .then(modifier)
+            .toggleable(checked, interactionSource = null, indication = ripple(bounded = false, radius = 20.dp), enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
+    }
+    TaskBox(
+        filled = checked,
+        priority = 0,
+        modifier = touch.padding(2.dp).graphicsLayer { alpha = if (enabled) 1f else 0.5f },
+        size = 20.dp,
+        fill = c.primary,
+        mark = c.onPrimary,
+    )
 }
 
 /** A list's icon: Lucide path data, a Lucide icon the app doesn't bundle (by name), or an emoji. */
