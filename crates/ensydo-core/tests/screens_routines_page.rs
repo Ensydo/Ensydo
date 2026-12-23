@@ -1150,3 +1150,26 @@ fn every_routine_can_be_filed_and_its_none_is_shared_with_me_only_for_one_shared
     assert_eq!(ids(&watched), ["health", "chores", "empty"]);
     assert!(watched.shared);
 }
+
+// A routine someone else made, filed in a category, in a list the user doesn't own: out of its
+// category it goes back under Shared with me, and its details say it's shared.
+// @feature:habits.categories
+#[test]
+fn someone_elses_routine_filed_in_a_category_drops_out_to_shared_with_me() {
+    let fx = fixture();
+    let v = view(&fx);
+    let cx = cx(fx["today"].as_str().unwrap(), &fx["cases"][0]);
+    let theirs: ensydo_types::protocol::SpaceInfo = serde_json::from_value(
+        json!({ "id": "theirs", "kind": "list", "role": "editor", "members": 2 }),
+    )
+    .unwrap();
+    let spaces = [theirs];
+    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None, None, &spaces);
+    // `filed`: kim's, in Theirs, filed in Health.
+    assert_eq!(
+        drops_of(&p, "filed"),
+        ("health", vec!["chores", "empty", "shared"])
+    );
+    let d = details(&v, &cx, "filed", &|_| None, &spaces, &|_| None).unwrap();
+    assert!(d.shared);
+}
