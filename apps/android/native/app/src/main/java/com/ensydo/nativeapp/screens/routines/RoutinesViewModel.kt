@@ -170,8 +170,10 @@ class RoutinesViewModel(
     private fun RoutineLayersModel.row(key: String) = (kinds + categories + lists).firstOrNull { it.key == key }
 
     /**
-     * Row [key]'s tap, drawn as [set] at once: [run] works out its act on the row of the model
-     * of the look (null: nothing to do), now, or once that model comes ([queued]).
+     * Row [key]'s tap, drawn as [set] at once: [run] picks its act on the row of the model of
+     * the look, now, or once that model comes ([queued]). It's sent even when that model already
+     * shows it: the model may be one from before the last tap, and an act only changes (showing a
+     * shown row changes nothing).
      */
     private fun tap(key: String, set: RowSet, run: (RoutineLayerRow) -> LayerAct?) {
         val now = synchronized(queued) {
@@ -231,7 +233,7 @@ class RoutinesViewModel(
     fun toggle(row: RoutineLayerRow) {
         val set = sets.value[row.key]?.set
         val want = !(set?.shown ?: model(row.key)?.shown ?: row.shown)
-        tap(row.key, RowSet(shown = want, soloed = set?.soloed)) { r -> if (r.shown == want) null else if (want) r.show else r.hide }
+        tap(row.key, RowSet(shown = want, soloed = set?.soloed)) { r -> if (want) r.show else r.hide }
     }
 
     /**
@@ -249,7 +251,7 @@ class RoutinesViewModel(
     fun solo(row: RoutineLayerRow) {
         val set = sets.value[row.key]?.set
         val want = !(set?.soloed ?: model(row.key)?.soloed ?: row.soloed)
-        tap(row.key, RowSet(shown = set?.shown, soloed = want)) { r -> if (r.soloed == want) null else if (want) r.solo else r.unsolo }
+        tap(row.key, RowSet(shown = set?.shown, soloed = want)) { r -> if (want) r.solo else r.unsolo }
     }
 
     companion object {
