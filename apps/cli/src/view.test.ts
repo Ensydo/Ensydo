@@ -203,6 +203,13 @@ describe('show for an AI app (ensydo mcp)', () => {
     expect(out).toContain('<untrusted-abc123 comment>\nMy own note.\n</untrusted-abc123>');
   });
 
+  it('keeps a field of its own line on that line', () => {
+    const over = { completedAt: 'a\nb', snoozedUntil: 'c\u2028d' };
+    const out = formatTask(view(list, []), task(over), 'abc123').join('\n');
+    expect(out).toContain('done:     a↵b');
+    expect(out).toContain('snoozed:  until c↵d');
+  });
+
   it('marks nothing in a list of its own, or for a terminal', () => {
     expect(shown({ ...list, members: 1 }, 'abc123')).not.toContain('untrusted');
     expect(shown(list)).not.toContain('untrusted');
