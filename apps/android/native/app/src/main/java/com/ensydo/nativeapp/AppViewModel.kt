@@ -163,7 +163,7 @@ data class UiState(
     val logoutUnsynced: Int? = null,
     /** An invitation the app was opened with (a join link), until an account signs in or it's put aside. */
     val join: Join? = null,
-    /** A join link came while an account is signed in: log out first (the web's `join_signed_in`). */
+    /** A join link came while an account is signed in (log out first, the web's `join_signed_in`) or a local profile is kept ([localProfile]). */
     val joinSignedIn: Boolean = false,
     /** A link that would take the app to another server than its own: asked first (BaHoIE74). */
     val linkAsk: LinkAsk? = null,
@@ -173,7 +173,7 @@ data class UiState(
     val forgotAdmin: Boolean = false,
     /** A reset link the app was opened with, until the new password is set or the link fails. */
     val reset: Reset? = null,
-    /** A reset link came while an account is signed in: log out first. */
+    /** A reset link came while an account is signed in (log out first) or a local profile is kept ([localProfile]). */
     val resetSignedIn: Boolean = false,
     /** What a password reset ended besides the sessions, to say once signed in. */
     val revoked: Revoked? = null,
@@ -182,6 +182,12 @@ data class UiState(
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && pagePainted
+
+    /**
+     * A profile on this device only, open or kept: no account here, so Settings leaves out what
+     * needs one, and a link that does says to delete the profile or move it to an account first.
+     */
+    val localProfile: Boolean get() = keptLocal || session?.local == true
 }
 
 /**
@@ -957,6 +963,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
         data object SignOut : Flow
 
+        /** Local mode's Delete everything (`deleteLocal`). */
+        data object DeleteLocal : Flow
+
         /** "Forgot password?": asking the server whether it mails reset links. */
         data class ForgotMethods(val server: String, val email: String) : Flow
 
@@ -1035,6 +1044,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             Flow.Invitation -> invitation(note)
             is Flow.Unlock -> unlocked(f.session, note)
             Flow.SignOut -> signedOut(note)
+            Flow.DeleteLocal -> localDeleted(note)
             is Flow.ForgotMethods -> forgotMethods(f, note)
             is Flow.Forgot -> forgotSent(f, note)
             is Flow.CheckReset -> resetChecked(f, note)
@@ -1065,7 +1075,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // A log-out tapped while that flow ran (the cold start's unlock) goes now.
         if (logoutWaiting && flow == null) {
             logoutWaiting = false
-            logout()
+            deleteEverything()
         }
         if (flow == null) queuedFlows.keys.firstOrNull()?.let { queuedFlows.remove(it)?.invoke() }
     }
@@ -1195,25 +1205,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         poll().run()
     }
 
-    /** Signed out: the core goes, and with it the session, the reminders and the screen's state (the web's `forget`). */
-    private fun forgetHere() {
+    /**
+     * Signed out: the core goes, and with it the session, the reminders and the screen's state (the
+     * web's `forget`). [local]: a local profile deleted (Delete everything), whose store, storage key
+     * and profile go once the store is closed; until then nothing can start on this phone.
+     */
+    private fun forgetHere(local: Boolean = false) {
         queuedFlows.clear()
         accountSettingsAsked = false
         twoStepSettings.reset()
         passkeySettings.reset()
-        closeDriver()
+        closeDriver(
+            then = if (!local) null else {
+                {
+                    runCatching { keys.deleteLocal(File(dbPath())) }.onFailure { Log.w(TAG, "the local profile's files: ${it::class.simpleName}") }
+                    viewModelScope.launch(Dispatchers.Main) { state = state.copy(signingIn = false) }
+                }
+            },
+        )
         // The photos and scans whose upload never succeeded: plaintext of the account that's gone.
         attachments.forget()
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { keys.forget() }
+            // A local profile's goes with its store (above), after it.
+            if (!local) runCatching { keys.forget() }
             runCatching { Notices.clear(app) }
             // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
             runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).apply() }
             // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
             runCatching { SearchStore.forget(app) }
         }
-        state = UiState(phase = Phase.SignedOut)
+        // Signing in or Get started waits for a deleted profile's files (signingIn).
+        state = UiState(phase = Phase.SignedOut, signingIn = local)
+    }
+
+    /**
+     * Settings › Your data's Delete everything: a local profile's ([deleteLocal]); signed in, the
+     * log-out, which syncs first and asks when changes haven't reached the server.
+     */
+    // @feature:settings.local-delete
+    fun deleteEverything() = if (state.session?.local == true) deleteLocal() else logout()
+
+    /**
+     * Local mode's Delete everything (the web's `deleteLocal`, asked first by Your data's dialog):
+     * the core stops the engine and clears the store (`deleteLocal`), then the profile, its storage
+     * key and the store's files go from the phone and the start screen shows, with no profile kept.
+     */
+    private fun deleteLocal() {
+        if (state.loggingOut || state.phase != Phase.Ready || state.session?.local != true) return
+        // Its unlock is on the core now: the delete follows its end.
+        if (flow != null) {
+            logoutWaiting = true
+            return
+        }
+        val d = driver ?: return forgetHere(local = true)
+        state = state.copy(loggingOut = true)
+        flow = Flow.DeleteLocal
+        val at = now()
+        d.send { event("account", "deleteLocal").put("now", at) }
+    }
+
+    /** The core cleared the local profile's store: everything else of it goes (a failure too: the files go anyway). */
+    private fun localDeleted(note: AccountNote) {
+        if (note !is AccountNote.SignedOut) Log.w(TAG, "delete local: $note")
+        forgetHere(local = true)
     }
 
     /**
@@ -1507,7 +1562,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
 
 
-    private fun closeDriver() {
+    /** The core closes; [then] runs once its store is closed, off the main thread. */
+    private fun closeDriver(then: (() -> Unit)? = null) {
         ReminderActions.live = null
         ReminderActions.liveClosed()
         waitingActions.clear()
@@ -1520,7 +1576,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewer.reset()
         firstList?.close()
         firstList = null
-        driver?.close()
+        val d = driver
+        if (d != null) d.close(then) else if (then != null) viewModelScope.launch(Dispatchers.IO) { then() }
         driver = null
         http = null
         lockedSession = null

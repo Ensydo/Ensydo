@@ -217,6 +217,12 @@ pub enum Event {
         /// The profile's user id, a random UUID the shell made and keeps.
         user_id: String,
     },
+    /// Local mode's Delete everything (the web's `deleteLocal`): no server to sync with or to
+    /// tell, so the engine stops and the store is cleared at once; ends as a sign-out does.
+    DeleteLocal {
+        /// The time.
+        now: i64,
+    },
     /// Signs out (`app.logout`): refuses while records wait to be pushed unless `force`, then
     /// ends the session on the server (a failure doesn't stop it) and clears the store.
     SignOut {
@@ -555,6 +561,7 @@ impl Event {
             | Self::TwoStep { now, .. }
             | Self::Unlock { now, .. }
             | Self::StartLocal { now, .. }
+            | Self::DeleteLocal { now }
             | Self::SignOut { now, .. }
             | Self::ChangePassword { now, .. }
             | Self::Methods { now }
@@ -601,6 +608,7 @@ impl Event {
             Self::TwoStep { .. } => Call::TwoStep,
             Self::Unlock { .. } => Call::Unlock,
             Self::StartLocal { .. } => Call::StartLocal,
+            Self::DeleteLocal { .. } => Call::DeleteLocal,
             Self::SignOut { .. } => Call::SignOut,
             Self::ChangePassword { .. } => Call::ChangePassword,
             #[cfg(feature = "screens")]
@@ -686,6 +694,8 @@ pub enum Call {
     Unlock,
     /// [`Event::StartLocal`].
     StartLocal,
+    /// [`Event::DeleteLocal`]
+    DeleteLocal,
     /// [`Event::SignOut`]
     SignOut,
     /// [`Event::ChangePassword`]
@@ -1214,6 +1224,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
         } => two_step(ctx, &challenge, &code).await,
         Event::Unlock { user_id, .. } => unlock(ctx, &user_id).await,
         Event::StartLocal { user_id, .. } => start_local(ctx, &user_id).await,
+        Event::DeleteLocal { .. } => delete_local(ctx).await,
         Event::SignOut { force, .. } => sign_out(ctx, force).await,
         Event::ChangePassword {
             email,
@@ -1902,6 +1913,16 @@ async fn open_engine(ctx: &Ctx) -> Option<Rc<Engine>> {
 /// the last call still running (`SyncEngine.stop`).
 fn stop_engine(ctx: &Ctx) {
     ctx.engine.1.borrow_mut().take();
+}
+
+/// [`Event::DeleteLocal`]: the engine stops and the profile's records and key go from the store.
+/// Nothing asks a server: a local profile has none.
+async fn delete_local(ctx: &mut Ctx) -> Result<Outcome, Failure> {
+    // An engine still opening is stopped once it's open, not left to open after the clear.
+    open_engine(ctx).await;
+    stop_engine(ctx);
+    clear(ctx).await;
+    Ok(Outcome::SignedOut)
 }
 
 /// The web's `end`: sync, refuse while changes haven't reached the server (unless `force`),

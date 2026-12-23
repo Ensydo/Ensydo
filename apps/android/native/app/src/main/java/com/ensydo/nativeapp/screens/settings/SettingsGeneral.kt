@@ -136,9 +136,10 @@ internal val dataPage: SettingsPage = { a -> data(a.onDeleteLocal) }
 
 /**
  * Settings › Your data (DataPage.svelte): Delete everything, one row whose button asks first (stock
- * M3 dialog), then deletes this device's tasks, lists and settings and signs out ([onDelete]: the
- * core's sign-out, which syncs first, asks again with the count when changes haven't reached the
- * server, and clears the store).
+ * M3 dialog), then deletes this device's tasks, lists and settings ([onDelete]: a local profile's
+ * store, key and profile go at once, `AppViewModel.deleteEverything`; signed in, the core's
+ * sign-out, which syncs first, asks again with the count when changes haven't reached the server,
+ * and clears the store).
  * Backup and export aren't in this app yet.
  */
 @OptIn(ExperimentalComposeUiApi::class)

@@ -118,10 +118,47 @@ class DeviceKeysTest {
 
         vm.openLink("com.ensydo.app://join?server=https%3A%2F%2Fensydo.example.org&token=tok")
         until("the invitation refused") { vm.states.value.joinSignedIn }
+        // It says to delete or move the profile, not to log out (App.kt's join_local).
+        assertTrue(vm.states.value.localProfile)
         assertEquals(null, vm.states.value.join)
         vm.openLink("https://ensydo.example.org/reset-password#token=t&email=a%40example.org")
         until("the reset refused") { vm.states.value.resetSignedIn }
         assertEquals(null, vm.states.value.linkAsk)
         assertEquals(sealed, file.readText())
+    }
+
+    /**
+     * Settings › Your data's Delete everything with a local profile (VGdZPQAR): the store, its key,
+     * the profile and the places kept for it go, and the start screen shows with nothing kept.
+     */
+    // @feature:settings.local-delete
+    @Test
+    fun deleteEverythingRemovesTheLocalProfile() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.inboxId != null }
+        val device = File(app.noBackupFilesDir, "device")
+        val db = File(app.noBackupFilesDir, AppViewModel.DB)
+        val prefs = app.getSharedPreferences("ensydo", 0)
+        until("the Inbox kept") { prefs.getString(ColdStart.INBOX, null) != null }
+        assertTrue(File(device, "session").exists())
+        assertTrue(db.exists())
+        val first = vm.states.value.session!!.userId
+
+        vm.deleteEverything()
+        until("deleted") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
+        assertFalse(vm.states.value.keptLocal)
+        assertFalse(File(device, "session").exists())
+        assertFalse(File(device, "storage-key").exists())
+        assertFalse(db.exists())
+        until("the places forgotten") { prefs.getString(ColdStart.INBOX, null) == null }
+        assertEquals(null, DeviceKeys(app).session())
+        // Get started again makes a new profile.
+        vm.getStarted()
+        until("started again") { vm.states.value.phase == Phase.Ready }
+        assertTrue(vm.states.value.session!!.local)
+        assertTrue(vm.states.value.session!!.userId != first)
     }
 }

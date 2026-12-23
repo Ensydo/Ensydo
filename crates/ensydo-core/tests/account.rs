@@ -454,6 +454,10 @@ fn on_device(meta: &mut BTreeMap<String, String>, seed: u8, event: serde_json::V
                     meta.insert(key.clone(), value.clone());
                     Answer::Done
                 }
+                StorageOp::Clear => {
+                    meta.clear();
+                    Answer::Done
+                }
                 other => panic!("not asked here: {other:?}"),
             };
             next.extend(core.resolve(id, answer).unwrap());
@@ -502,6 +506,29 @@ fn local_mode_never_writes_over_a_key_it_cannot_open() {
         Outcome::Unlocked { unlocked: false }
     );
     assert_eq!(meta, kept);
+}
+
+#[test]
+fn deleting_a_local_profile_clears_it_without_a_server() {
+    let mut meta = BTreeMap::new();
+    on_device(&mut meta, 1, start_local("u1"));
+    assert!(!meta.is_empty());
+    let deleted = on_device(
+        &mut meta,
+        2,
+        json!({"feature":"account","event":"deleteLocal","now":2}),
+    );
+    assert_eq!(deleted, Outcome::SignedOut);
+    assert!(meta.is_empty(), "{meta:?}");
+    // Get started again makes a new profile: nothing of the old one is left to open.
+    assert_eq!(
+        on_device(&mut meta, 3, unlock("u1")),
+        Outcome::Unlocked { unlocked: false }
+    );
+    assert_eq!(
+        on_device(&mut meta, 4, start_local("u2")),
+        Outcome::Unlocked { unlocked: true }
+    );
 }
 
 /// The user's own safety code: the web's `fingerprint(await engine.shareIdentity())` for the
