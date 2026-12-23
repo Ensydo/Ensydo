@@ -168,7 +168,7 @@ fun AreaMenu(area: BrowseArea, canShare: Boolean = false, onPick: (AreaPick) -> 
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
         )
         Item(LucidePaths.Pencil, stringResource(R.string.area_edit), c.foreground, "area-edit") { onPick(AreaPick.Edit) }
-        // Share… (signed in): inviting to an area shares its lists.
+        // Share…: inviting to an area shares its lists (a local profile's says that needs sync).
         // @feature:share.area
         if (canShare) Item(LucidePaths.UserPlus, stringResource(R.string.share_list), c.foreground, "area-share") { onPick(AreaPick.Share) }
         if (movable != null && !movable.first) {

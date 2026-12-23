@@ -21,7 +21,7 @@ fun RouteScope.todayRoutes() {
             vm = LocalContext.current.let { context -> viewModel { TodayViewModel(vm.screens, PrefsListStore(context), PrefsSmartLookStore(context), tasksAdded = vm.addEnds.added) } },
             // @feature:habits.today-strip
             routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
-            local = state.session == null,
+            local = state.session == null || state.localProfile,
             onAllRoutines = if (trial) ({ vm.nav.go(Route.Routines) }) else null,
             hint = if (trial) viewModel { RoutineHintViewModel(vm.screens, RoutineHintStore { context.getSharedPreferences(RoutineHintStore.PREFS, Context.MODE_PRIVATE) }) } else null,
             ui = ui,
