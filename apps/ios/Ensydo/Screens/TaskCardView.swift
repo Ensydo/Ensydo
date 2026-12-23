@@ -13,12 +13,15 @@ final class OpenCard {
   }
   /// Those opened last since the app started, newest first: Search's recent ones.
   private(set) var opened: [String] = []
+  /// Comments begun and not sent, by task.
+  @ObservationIgnored var drafts: [String: String] = [:]
   func open(_ task: TaskRow) { self.task = ID(id: task.id) }
 }
 
 /// A task's card, a sheet: everything about it, edited where it stands. There's no Save: a change
 /// is written as it's made.
 struct TaskCardView: View {
+  private let id: String
   @State private var model: ScreenModel<TaskCard>
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var open
@@ -32,11 +35,15 @@ struct TaskCardView: View {
   @State private var splitting = false
   @State private var comment = ""
   @State private var dating: WhenPage?
+  /// Notes and checklist are being swapped, to this: the core writes the body, so the text here is
+  /// the old one until it has.
+  @State private var turning: Bool?
   @FocusState private var focus: Field?
 
   private enum Field: Hashable { case title, notes, newLine, subtask, comment }
 
   init(id: String, hub: ScreenHub) {
+    self.id = id
     _model = State(initialValue: ScreenModel(.task(id), hub))
   }
 
@@ -64,18 +71,32 @@ struct TaskCardView: View {
     .presentationBackground(Tone.card)
     .task { await model.run() }
     .onChange(of: model.shown.model, initial: true) { old, new in
-      guard let new else {
-        // Deleted, here or on another device.
-        if case .missing = model.shown { dismiss() }
-        return
+      guard let new else { return }
+      if turning == new.checklistMode {
+        turning = nil
+        notes = new.body
       }
       // What's being typed stays.
       if focus != .title { title = new.row.title }
       if focus != .notes { notes = new.body }
       if old == nil, let page = Launch.when.flatMap(WhenPage.init) { dating = page }
     }
-    .onChange(of: focus) { was, _ in save(was) }
-    .onDisappear { save(focus) }
+    // Deleted, here or on another device.
+    .onChange(of: gone, initial: true) { if gone { dismiss() } }
+    .onChange(of: focus) { was, _ in
+      save(was)
+      // A task keeps its title.
+      if was == .title, title.allSatisfy(\.isWhitespace), let card = model.shown.model {
+        title = card.row.title
+      }
+    }
+    .onAppear { comment = open.drafts[id] ?? "" }
+    .onDisappear {
+      save(focus)
+      addLine()
+      addSubtask()
+      open.drafts[id] = comment.allSatisfy(\.isWhitespace) ? nil : comment
+    }
     // The app may be ended any time after it left the screen, or while someone's typing.
     .onChange(of: scene) { if scene != .active { save(focus) } }
     .task(id: title + notes) {
@@ -87,11 +108,46 @@ struct TaskCardView: View {
     }
   }
 
+  private var gone: Bool {
+    if case .missing = model.shown { true } else { false }
+  }
+
+  /// What's typed in "Add item", also when the card closes over it.
+  private func addLine() {
+    let text = newLine
+    newLine = ""
+    if !gone, !text.allSatisfy(\.isWhitespace) { session.checklist(id, .add(text)) }
+  }
+
+  private func addSubtask() {
+    let text = subtask.trimmingCharacters(in: .whitespaces)
+    subtask = ""
+    if !gone, !text.isEmpty { session.addSubtask(of: id, text) }
+  }
+
+  private func turn(_ card: TaskCard) {
+    save(focus)
+    addLine()
+    let to = !card.checklistMode
+    turning = to
+    focus = nil
+    // A line being edited saves itself as it's left, which has to come first.
+    UIApplication.shared.sendAction(
+      #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    Task {
+      try? await Task.sleep(for: .milliseconds(100))
+      session.checklist(id, .mode(to))
+      // Refused: the notes are saved again as before.
+      try? await Task.sleep(for: .seconds(3))
+      if turning == to { turning = nil }
+    }
+  }
+
   private func save(_ field: Field?) {
     guard let card = model.shown.model else { return }
     switch field {
     case .title: session.retitle(card.row, title)
-    case .notes: if notes != card.body { session.note(card.row, notes) }
+    case .notes: if turning == nil, notes != card.body { session.note(card.row, notes) }
     case .newLine, .subtask, .comment, nil: break
     }
   }
@@ -248,12 +304,9 @@ struct TaskCardView: View {
           .focused($focus, equals: .newLine)
           .submitLabel(.next)
           .onSubmit {
-            let text = newLine
-            newLine = ""
-            if text.trimmingCharacters(in: .whitespaces).isEmpty { return }
-            session.checklist(card.id, .add(text))
             // Stays for the next one.
-            focus = .newLine
+            if !newLine.allSatisfy(\.isWhitespace) { focus = .newLine }
+            addLine()
           }
           .accessibilityIdentifier("add item")
       }
@@ -313,12 +366,9 @@ struct TaskCardView: View {
             .focused($focus, equals: .subtask)
             .submitLabel(.next)
             .onSubmit {
-              let text = subtask.trimmingCharacters(in: .whitespaces)
-              subtask = ""
-              if text.isEmpty { return }
-              session.addSubtask(of: card.id, text)
               // Stays for the next one.
-              focus = .subtask
+              if !subtask.allSatisfy(\.isWhitespace) { focus = .subtask }
+              addSubtask()
             }
             .accessibilityIdentifier("add subtask")
         }
@@ -402,8 +452,7 @@ struct TaskCardView: View {
       }
       if card.checklistAllowed {
         Button {
-          save(focus)
-          session.checklist(card.id, .mode(!card.checklistMode))
+          turn(card)
         } label: {
           BandIcon(icon: .checklist, color: card.checklistMode ? Tone.primaryText : Tone.mutedForeground)
         }
@@ -463,6 +512,8 @@ struct TaskCardView: View {
     Button("Duplicate", systemImage: "plus.square.on.square") { session.duplicate([card.id]) }
     Divider()
     Button("Delete", systemImage: "trash", role: .destructive) {
+      newLine = ""
+      subtask = ""
       session.trash([card.id])
       dismiss()
     }
@@ -474,6 +525,7 @@ private struct CheckLine: View {
   let line: TaskCard.CheckItem
   let edit: (ChecklistEdit) -> Void
   @State private var text: String
+  @Environment(\.scenePhase) private var scene
   @FocusState private var typing: Bool
 
   init(line: TaskCard.CheckItem, edit: @escaping (ChecklistEdit) -> Void) {
@@ -502,13 +554,21 @@ private struct CheckLine: View {
     .onChange(of: line.text) { if !typing { text = line.text } }
     .onChange(of: typing) { if !typing { save() } }
     .onDisappear { if typing { save() } }
+    // Emptied it may be about to get other words: it goes only once it's left.
+    .onChange(of: scene) { if scene != .active, typing, !blank { save() } }
+    .task(id: text) {
+      try? await Task.sleep(for: .seconds(1))
+      if !Task.isCancelled, typing, !blank { save() }
+    }
   }
+
+  private var blank: Bool { text.allSatisfy(\.isWhitespace) }
 
   /// An emptied line goes.
   private func save() {
     if text == line.text { return }
     edit(
-      text.trimmingCharacters(in: .whitespaces).isEmpty
+      blank
         ? .delete(line: line.id) : .edit(line: line.id, text: text))
   }
 }

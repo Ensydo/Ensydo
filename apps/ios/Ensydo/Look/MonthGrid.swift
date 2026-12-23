@@ -14,7 +14,8 @@ struct MonthGrid: View {
   /// The first of the month shown.
   @State private var month: Date
 
-  private static let calendar = Calendar(identifier: .gregorian)
+  /// Made anew each time, for a phone that has changed its time zone.
+  private static var calendar: Calendar { Calendar(identifier: .gregorian) }
 
   init(
     selected: String?, marked: String? = nil, deadline: Bool = false, week: [Int],
@@ -70,6 +71,9 @@ struct MonthGrid: View {
       }
     }
     .sensoryFeedback(.selection, trigger: selected)
+    .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+      month = Self.first(selected.map(Words.date) ?? .now)
+    }
     .onChange(of: selected) {
       // Set another way: the month follows.
       if let selected { withAnimation(.snappy) { month = Self.first(Words.date(selected)) } }
@@ -99,6 +103,7 @@ struct MonthGrid: View {
           on
             ? (deadline ? Tone.onDestructive : Tone.stateForeground)
             : today ? Tone.today : inMonth ? Tone.foreground : Tone.subtleForeground)
+        .lineLimit(1).minimumScaleFactor(0.5)
         .frame(width: 36, height: 36)
         .background(on ? (deadline ? Tone.destructive : Tone.state) : .clear, in: .circle)
         .overlay(alignment: .bottom) {
