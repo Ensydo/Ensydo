@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens
 
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import com.ensydo.nativeapp.AppViewModel
@@ -25,8 +24,6 @@ class RouteScope(
     val barPlaces: BarViewModel,
     private val current: State<UiState>,
     val ui: Chrome,
-    /** The list page's scroll position, one per list (App.kt). */
-    val listState: LazyListState,
     val onOpenTask: (TaskRow) -> Unit,
     val onSignIn: () -> Unit,
     /** Drawn below the page the back gesture is taking away: it shows, and changes nothing (its [ui] is its own). */

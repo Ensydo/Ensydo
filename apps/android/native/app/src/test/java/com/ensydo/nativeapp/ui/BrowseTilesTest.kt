@@ -14,6 +14,7 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.NextEvent
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.nav.shown
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -83,9 +84,9 @@ class BrowseTilesTest : NotesComposeTest() {
     // @feature:views.phone-bar
     @Test
     fun theirPagesLightThePlaceTheyBelongTo() {
-        assertEquals("habits", BarTrial.placeOf(listOf(Route.Today, Route.Routines)))
-        assertEquals("upcoming", BarTrial.placeOf(listOf(Route.Calendar)))
-        assertNull(BarTrial.placeOf(listOf(Route.Today)))
+        assertEquals("habits", shownPlace(listOf(Route.Today, Route.Routines).shown(), inboxId = null))
+        assertEquals("upcoming", BarTrial.placeOf(Route.Calendar))
+        assertNull(BarTrial.placeOf(Route.Today))
         assertTrue(BarTrial.PLACES.all { shownPlace(barRoute(it)!!, inboxId = null) == it.value })
     }
 }

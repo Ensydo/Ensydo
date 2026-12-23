@@ -69,11 +69,10 @@ fun RouteScope.viewRoutes() {
             onDropColumn = vm::dropColumn,
             onDescribe = { md -> vm.describeFilter(route.id, md) },
             notesCore = remember(server) { UniffiNotesCore(server.orEmpty()) },
-            // Deleted elsewhere while open: the Inbox shows, as after an area's.
+            // Deleted elsewhere while open: the view before shows, as after an area's.
             below = below,
             onMissing = {
-                state.inboxId?.let { if (state.spaceId != it) vm.open(it) }
-                vm.nav.go(Route.Inbox)
+                vm.nav.leave(route)
             },
             // View options and a board (Sk7dTdLv), views.smart-board.
             smart = true,

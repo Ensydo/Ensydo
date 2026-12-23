@@ -29,6 +29,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.UniffiNotesCore
+import com.ensydo.nativeapp.screens.LeaveWhenGone
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.PageFilter
 import com.ensydo.nativeapp.screens.list.rememberPageFilter
@@ -157,7 +158,7 @@ fun ViewPageScreen(
     onDropColumn: ((ColumnDrop) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
-    LaunchedEffect(state, below) { if (!below && state is ScreenState.Missing) onMissing() }
+    LeaveWhenGone(state, below, onMissing)
     // ⋮ offers a saved filter's description while its page is on screen, as a list's (GiCPzQ4c).
     // @feature:notes.list-description
     val described = (state as? ScreenState.Ready)?.model?.takeIf { it.filter }?.description?.isNotBlank()

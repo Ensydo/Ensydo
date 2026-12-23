@@ -85,6 +85,7 @@ import com.ensydo.nativeapp.notes.NotesDraft
 import com.ensydo.nativeapp.notes.NotesEditor
 import com.ensydo.nativeapp.notes.SaveNotes
 import com.ensydo.nativeapp.notes.UniffiNotesCore
+import com.ensydo.nativeapp.screens.LeaveWhenGone
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.PageLoading
 import com.ensydo.nativeapp.screens.board.BoardColumns
@@ -184,13 +185,17 @@ fun ListPageScreen(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     onPainted: () -> Unit = {},
+    below: Boolean = false,
     onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
     onDescribe: (String) -> Unit = {},
     notesCore: NotesCore = UniffiNotesCore(""),
     routines: RoutineLayerViewModel? = null,
     local: Boolean = false,
+    onMissing: () -> Unit = {},
 ) {
     val state by vm.state.collectAsState()
+    // (A list in the trash has a model still.)
+    LeaveWhenGone(state, below, onMissing) { it.trashed }
     // ⋮ offers the list's description while its page is on screen.
     val described = (state as? ScreenState.Ready)?.model?.description?.isNotBlank()
     LaunchedEffect(ui, described) { ui.listDescribed = described }

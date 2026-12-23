@@ -132,7 +132,7 @@ class FilterNotesTest : NotesComposeTest() {
                 ViewPageScreen(vm, filterHead(null), filterEmpty(), Route.Filter("f1").tag, ui, onOpenTask = {}, onCheck = { _, _ -> }, notesCore = FakeNotesCore(), onMissing = { left = true })
             }
         }
-        await { left }
+        await { rule.mainClock.advanceTimeBy(100); left }
     }
 
     /** Under the page the back gesture takes away it stays until it's on top (the finger may go back). */
@@ -148,9 +148,11 @@ class FilterNotesTest : NotesComposeTest() {
             }
         }
         await { vm.state.value is ScreenState.Missing }
+        // Longer than the moment a page gives what isn't there yet.
+        rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertEquals(false, left)
         rule.runOnIdle { below = false }
-        await { left }
+        await { rule.mainClock.advanceTimeBy(100); left }
     }
 }

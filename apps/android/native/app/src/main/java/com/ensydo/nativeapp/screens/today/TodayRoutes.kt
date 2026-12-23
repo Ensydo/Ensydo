@@ -22,7 +22,7 @@ fun RouteScope.todayRoutes() {
             // @feature:habits.today-strip
             routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
             local = state.session == null,
-            onAllRoutines = if (trial) ({ vm.nav.push(Route.Routines) }) else null,
+            onAllRoutines = if (trial) ({ vm.nav.go(Route.Routines) }) else null,
             hint = if (trial) viewModel { RoutineHintViewModel(vm.screens, RoutineHintStore { context.getSharedPreferences(RoutineHintStore.PREFS, Context.MODE_PRIVATE) }) } else null,
             ui = ui,
             onOpenTask = onOpenTask,

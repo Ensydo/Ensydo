@@ -21,15 +21,8 @@ object BarTrial {
         BarChoice("habits", ChoiceKind.Tool),
     )
 
-    /**
-     * The place lit where the page's own one isn't the stack's first: Routines opened from Today's
-     * circles (back returns there), and the calendar, which belongs to Upcoming.
-     */
-    fun placeOf(stack: List<Route>): String? = when {
-        stack.last() == Route.Routines -> "habits"
-        stack.first() == Route.Calendar -> "upcoming"
-        else -> null
-    }
+    /** The place lit for the view [shown] where it isn't its own: the calendar belongs to Upcoming. */
+    fun placeOf(shown: Route): String? = if (shown == Route.Calendar) "upcoming" else null
 }
 
 /** Opens search from a page's header; null: the header has no search button (the bar has Search). */

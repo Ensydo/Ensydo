@@ -111,7 +111,7 @@ class PageStackTest : NotesComposeTest() {
         show(motion, follows)
         rule.runOnUiThread { runBlocking { lists.getValue(Route.Today).scrollToItem(20) } }
         step()
-        rule.runOnUiThread { nav.push(garden) }
+        rule.runOnUiThread { nav.go(garden) }
         step()
         step()
         made.clear()
@@ -167,7 +167,7 @@ class PageStackTest : NotesComposeTest() {
     @Test
     fun aSecondBackWhileAPageLeavesIsForTheOneBelow() {
         twoPages()
-        rule.runOnUiThread { nav.push(Route.List("shed")) }
+        rule.runOnUiThread { nav.go(Route.List("shed")) }
         step()
         step()
         assertEquals(3, nav.stack.value.size)
@@ -183,8 +183,8 @@ class PageStackTest : NotesComposeTest() {
     fun aSecondGestureHeldUntilThePageIsGoneTakesOnlyTheNextOne() {
         twoPages()
         rule.runOnUiThread {
-            nav.push(Route.List("shed"))
-            nav.push(Route.List("roof"))
+            nav.go(Route.List("shed"))
+            nav.go(Route.List("roof"))
         }
         step()
         step()
@@ -200,11 +200,11 @@ class PageStackTest : NotesComposeTest() {
     }
 
     @Test
-    fun aPageThatIsOnTheStackTwiceIsAtRestAfterTwoBacks() {
+    fun aPageIsAtRestAfterTwoBacks() {
         twoPages()
         rule.runOnUiThread {
-            nav.push(Route.List("shed"))
-            nav.push(garden)
+            nav.go(Route.List("shed"))
+            nav.go(Route.List("roof"))
         }
         step()
         step()

@@ -174,6 +174,7 @@ class AreaComposeTest : NotesComposeTest() {
         core = Fake(missing = true)
         app()
         rule.onNodeWithTag("area:home").performClick()
-        await { left }
+        // Never there: it gets a moment to come first.
+        await { rule.mainClock.advanceTimeBy(100); left }
     }
 }

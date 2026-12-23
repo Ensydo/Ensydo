@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
@@ -49,7 +50,12 @@ class RouteOwners : ViewModel() {
 fun WithRouteOwners(stack: List<Route>, shown: List<Route>, content: @Composable (Route) -> Unit) {
     val owners = viewModel<RouteOwners>()
     val saved = rememberSaveableStateHolder()
-    LaunchedEffect(stack) { for (r in owners.keep(stack)) saved.removeState(r.toString()) }
+    // (The stack before, for a route restored with the app's state and left without having been drawn.)
+    val before = remember { arrayOf(stack) }
+    LaunchedEffect(stack) {
+        for (r in owners.keep(stack) + (before[0] - stack.toSet())) saved.removeState(r.toString())
+        before[0] = stack
+    }
     for (route in shown) {
         key(route) {
             CompositionLocalProvider(LocalViewModelStoreOwner provides owners.owner(route)) {
