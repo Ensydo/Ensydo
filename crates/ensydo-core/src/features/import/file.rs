@@ -1,12 +1,16 @@
 //! Settings › Import from a file (`FileImport.svelte` over `import.ts` `importTickTick`,
 //! `conflicts` and `chosen`): a file another app wrote becomes areas, lists, sections and tasks.
-//! A source only reads its file into [`ImportList`]s ([`parse_file`]: TickTick's backup now,
+//! A source only reads a file into [`ImportList`]s ([`parse_file`]: TickTick's backup,
 //! [`super::ticktick`]); everything after that is the same for every source.
 //!
-//! The shell reads the file's text first ([`file_preview`]: the lists found, each with Keep ·
-//! Omit · Archive, and the folders and lists whose names are here), then sends
-//! [`super::Event::File`] with the same text, a choice per list and the clashes to add to the
-//! one here. The event reads the text again: it never trusts what a preview saw.
+//! The shell sends the files picked, each with its name and text ([`InputFile`]; the core does no
+//! IO), as `FileImport.svelte`'s `picked` reads them: each file on its own, their lists together
+//! in the files' order, an error for each file that isn't one ([`parse_files`]). It reads them
+//! first ([`file_preview`]: the lists found, each with Keep · Omit · Archive, the folders and
+//! lists whose names are here, and the files that can't be imported), then sends
+//! [`super::Event::File`] with the same files, a choice per list and the clashes to add to the
+//! one here. The event reads the files again (it never trusts what a preview saw) and imports
+//! the lists of those that read.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -50,17 +54,20 @@ pub enum FileError {
     NoTasks,
 }
 
-/// `parseTickTick` and the other sources' readers: the lists in `text`, a file of `source`, read
-/// at `now` (ms) in the device's zone `tz`.
+/// `parseTickTick` and the other sources' readers (what `FileImport.svelte`'s `read` does for
+/// one file): the lists in file `name`'s `text`, a file of `source`, read at `now` (ms) in the
+/// device's zone `tz`.
 ///
 /// # Errors
 /// [`FileError::NotIt`] for a file that isn't one; [`FileError::NoTasks`] for one with no list.
 pub fn parse_file(
     source: Source,
+    name: &str,
     text: &str,
     now: i64,
     tz: &Tz,
 ) -> Result<Vec<ImportList>, FileError> {
+    let _ = name;
     let lists = match source {
         Source::Ticktick => parse_ticktick(text, ms(now), tz)?,
     };
@@ -70,13 +77,55 @@ pub fn parse_file(
     Ok(lists)
 }
 
-/// What the shell sends to read a file.
+/// A file the shell read: its name and its text (`File`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InputFile {
+    /// Its name as picked (`backup.csv`): the errors name it, and an iCalendar file without a
+    /// calendar name is named by it.
+    pub name: String,
+    /// Its text (UTF-8).
+    pub text: String,
+}
+
+/// A file that can't be imported, and why (an entry of `FileImport.svelte`'s `problems`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileProblem {
+    /// Its name ([`InputFile::name`]).
+    pub file: String,
+    /// Why.
+    pub error: FileError,
+}
+
+/// `FileImport.svelte` `picked`: each file of `files` read on its own ([`parse_file`]), their
+/// lists together in the files' order, and an error for each file that isn't one.
+#[must_use]
+pub fn parse_files(
+    source: Source,
+    files: &[InputFile],
+    now: i64,
+    tz: &Tz,
+) -> (Vec<ImportList>, Vec<FileProblem>) {
+    let mut lists = Vec::new();
+    let mut problems = Vec::new();
+    for f in files {
+        match parse_file(source, &f.name, &f.text, now, tz) {
+            Ok(found) => lists.extend(found),
+            Err(error) => problems.push(FileProblem {
+                file: f.name.clone(),
+                error,
+            }),
+        }
+    }
+    (lists, problems)
+}
+
+/// What the shell sends to read files.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileInput {
-    /// Which app wrote it.
+    /// Which app wrote them.
     pub source: Source,
-    /// Its text.
-    pub text: String,
+    /// The files picked, in the order picked.
+    pub files: Vec<InputFile>,
     /// The time (ms).
     pub now: i64,
 }
@@ -123,13 +172,13 @@ pub struct FileClash {
     pub lists: Vec<usize>,
 }
 
-/// What a file holds (`FileImport.svelte`'s `lists`, `taskCount` and `clashes`), or why it can't
-/// be imported.
+/// What the files hold (`FileImport.svelte`'s `lists`, `taskCount` and `clashes`), and the files
+/// that can't be imported (its `error`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FilePreview {
-    /// Why it can't be imported; then nothing else.
-    pub error: Option<FileError>,
-    /// Its lists, in the file's order (the choices and [`FileClash::lists`] count them).
+    /// The files that can't be imported, in the order picked (none: all read).
+    pub errors: Vec<FileProblem>,
+    /// Their lists, in the files' order (the choices and [`FileClash::lists`] count them).
     pub lists: Vec<FoundList>,
     /// Its tasks.
     pub tasks: usize,
@@ -204,34 +253,28 @@ fn conflicts(lists: &[ImportList], view: &ViewData) -> Vec<FileClash> {
     out
 }
 
-/// What a file holds, and its names that clash with areas and lists here.
+/// What the files hold, their names that clash with areas and lists here, and the files that
+/// can't be imported.
 #[must_use]
 pub fn file_preview(view: &ViewData, cx: &Cx, input: &FileInput) -> FilePreview {
-    match parse_file(input.source, &input.text, input.now, &cx.tz) {
-        Err(e) => FilePreview {
-            error: Some(e),
-            lists: Vec::new(),
-            tasks: 0,
-            clashes: Vec::new(),
-        },
-        Ok(lists) => FilePreview {
-            error: None,
-            tasks: lists.iter().map(|l| l.tasks.len()).sum(),
-            clashes: conflicts(&lists, view),
-            lists: lists
-                .iter()
-                .map(|l| {
-                    let (name, icon) = split_emoji(&l.name);
-                    FoundList {
-                        name,
-                        icon,
-                        folder: l.folder.clone(),
-                        archived: l.archived,
-                        tasks: l.tasks.len(),
-                    }
-                })
-                .collect(),
-        },
+    let (lists, errors) = parse_files(input.source, &input.files, input.now, &cx.tz);
+    FilePreview {
+        errors,
+        tasks: lists.iter().map(|l| l.tasks.len()).sum(),
+        clashes: conflicts(&lists, view),
+        lists: lists
+            .iter()
+            .map(|l| {
+                let (name, icon) = split_emoji(&l.name);
+                FoundList {
+                    name,
+                    icon,
+                    folder: l.folder.clone(),
+                    archived: l.archived,
+                    tasks: l.tasks.len(),
+                }
+            })
+            .collect(),
     }
 }
 
