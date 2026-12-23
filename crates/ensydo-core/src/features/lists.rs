@@ -8,12 +8,13 @@
 //! ⋯ (`renamingSection`, `moveSection`, `removeSection`) through `update_section` and
 //! `delete_section` (wACw0oRv), and a new one beside another or at the end (`addSection`,
 //! ZqLVYZTM) through `create_section`; and the ⋯'s Export as JSON or CSV
-//! (`ListMenuItems.svelte`'s `exportAs`) through the kernel's `export`.
+//! (`ListMenuItems.svelte`'s `exportAs`) through the kernel's `export`, and Settings › Your data ›
+//! Export (`ExportData.svelte`, fYlVvK8D): everything as one JSON file, through its `export_all`.
 //!
 //! Each runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Lists`] with the
 //! records it wrote (the screens read those again) and, for [`Event::Create`], the new list's id
-//! (the shell opens it), then a push soon when it wrote any. An [`Event::Export`]'s `Done`
-//! carries the file ([`Exported`]) for the shell to save.
+//! (the shell opens it), then a push soon when it wrote any. An [`Event::Export`]'s and an
+//! [`Event::ExportAll`]'s `Done` carries the file ([`Exported`]) for the shell to save.
 //!
 //! Undo, as the web's toasts after `#archive` and `#trash` do it: an Archive (or taking one out)
 //! a Delete and a Duplicate end with an [`Undoable`], the toast the shell shows and the number its
@@ -271,6 +272,15 @@ pub enum Event {
         id: String,
         /// JSON or CSV.
         kind: ExportKind,
+    },
+    /// Settings › Your data › Export (`ExportData.svelte`'s `run`): everything as one JSON file,
+    /// every list (also archived and in the trash, not those made for a routine) with every task
+    /// and every habit, from all the records (`exportAll(project(storage.all()))`), as the
+    /// kernel's `export_all` writes it; its `Done` carries the file as `exported` ([`Exported`],
+    /// `ensydo-<date>.json`), and names `export` `json` on every end. Writes nothing.
+    ExportAll {
+        /// The time (ms): the export's `exportedAt` and the date in its file name (UTC).
+        now: i64,
     },
     /// Save as template (`saveTemplate`, the list's ⋯): its look, sections and open tasks as a
     /// new template after the others, with the list's icon and this device's look (its layout,
@@ -549,6 +559,7 @@ impl Event {
             | Self::RenameTemplate { now, .. }
             | Self::DeleteTemplate { now, .. }
             | Self::Export { now, .. }
+            | Self::ExportAll { now }
             | Self::Restore { now, .. }
             | Self::RenameSection { now, .. }
             | Self::MoveSection { now, .. }
@@ -598,11 +609,18 @@ pub fn update(
                 })
             },
         )),
+        // `project(storage.all())`, as the web's runs it: with the Inbox's name, without a user.
+        Event::ExportAll { .. } => Some(Ok(Whole {
+            parent: Value::Null,
+            inbox_name: screens.cx_at(now).inbox_name.clone(),
+            me: None,
+        })),
         _ => None,
     };
     // An Export's every end names its kind, so the shell knows a failure as the export's.
     let export_kind = match &event {
         Event::Export { kind, .. } => Some(*kind),
+        Event::ExportAll { .. } => Some(ExportKind::Json),
         _ => None,
     };
     // A Stop sharing's every end names its list, so the shell knows a failure as its own.
@@ -832,6 +850,38 @@ async fn export(
         kind,
         name: format!("{}.{ext}", export_name(name, now).map_err(err)?),
         text,
+    })
+}
+
+/// Everything (`ExportData.svelte`'s `run`): `exportAll(project(storage.all()))` as JSON, named
+/// `exportName('ensydo')` and `.json`.
+///
+/// # Errors
+/// The engine's.
+async fn export_all(engine: &Engine, inbox_name: &str, now: i64) -> Result<Exported, String> {
+    use ensydo_kernel::export::{export_all, export_name, to_json};
+    use ensydo_kernel::view::{Record, ViewOptions, project};
+    let records = engine.storage.all().await.map_err(|e| e.to_string())?;
+    let watched = indexmap::IndexMap::new();
+    let view = project(
+        records.into_iter().map(|r| Record {
+            id: r.id,
+            space_id: r.space_id,
+            payload: r.payload,
+        }),
+        &ViewOptions {
+            inbox_name,
+            me: None,
+            watched: &watched,
+        },
+    );
+    #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+    let now = now as f64;
+    let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
+    Ok(Exported {
+        kind: ExportKind::Json,
+        name: format!("{}.json", export_name("ensydo", now).map_err(err)?),
+        text: to_json(&export_all(&view, now).map_err(err)?),
     })
 }
 
@@ -1238,6 +1288,10 @@ async fn run(
         Event::Export { now, id, kind } => {
             let whole = whole.unwrap_or_else(|| Err(format!("No list {id}")))?;
             *made.exported = Some(export(engine, &id, kind, whole, now).await?);
+        }
+        Event::ExportAll { now } => {
+            let whole = whole.unwrap_or_else(|| Err("No export".to_owned()))?;
+            *made.exported = Some(export_all(engine, &whole.inbox_name, now).await?);
         }
         Event::Restore { id, .. } => {
             let mut changes = Obj::new();

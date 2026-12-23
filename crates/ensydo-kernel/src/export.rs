@@ -1,7 +1,8 @@
-//! `apps/web/src/lib/export.ts`, one list's part (`exportOneList`, `toJson`, `toCsv`,
-//! `exportName`): a list with every task (open, done and trashed) as the web's JSON export or its
-//! CSV, and the file's name. The list and its tasks are the view's ([`crate::view::project`] of
-//! the list's space, as `wholeList` reads it); the shell writes the file.
+//! `apps/web/src/lib/export.ts` (`exportOneList`, `exportAll`, `toJson`, `toCsv`, `exportName`):
+//! a list with every task (open, done and trashed) as the web's JSON export or its CSV, all the
+//! data (every list and habit) as one JSON export, and the file's name. The lists and tasks are
+//! the view's ([`crate::view::project`] of the list's space, as `wholeList` reads it, or of every
+//! record for everything); the shell writes the file.
 //!
 //! Fixtures: `fixtures/export.fixture.json`, written by
 //! `apps/web/src/lib/rust-export-fixtures.test.ts`, checked by `tests/export.rs`.
@@ -266,6 +267,80 @@ pub fn export_one_list(list: &Obj, tasks: &[&Obj], now: f64) -> Result<Value> {
     o.insert("exportedAt".into(), iso_string(now)?.into());
     o.insert("scope".into(), "list".into());
     o.insert("lists".into(), Value::Array(vec![export_list(list, tasks)]));
+    Ok(Value::Object(o))
+}
+
+/// `export.ts` `exportHabit`: a habit (as the view shows it) as the JSON export has it, its
+/// category by name (`categories`: the view's `habitCategories`).
+#[must_use]
+pub fn export_habit(h: &Obj, categories: &[Obj]) -> Value {
+    let mut o = pick(h, &[("id", "id"), ("name", "name")]);
+    if truthy(h.get("description")) {
+        o.extend(pick(h, &[("description", "description")]));
+    }
+    o.extend(pick(
+        h,
+        &[
+            ("icon", "icon"),
+            ("color", "color"),
+            ("goal", "goal"),
+            ("reminders", "reminders"),
+        ],
+    ));
+    let empty = Obj::new();
+    let data = h.get("data").and_then(Value::as_object).unwrap_or(&empty);
+    o.extend(pick(data, &[("startDate", "startDate")]));
+    o.extend(pick(h, &[("archivedAt", "archivedAt")]));
+    // `categories.find((c) => c.id === h.category)?.name ?? null`
+    let category = h
+        .get("category")
+        .and_then(Value::as_str)
+        .and_then(|id| {
+            categories
+                .iter()
+                .find(|c| c.get("id").and_then(Value::as_str) == Some(id))
+        })
+        .and_then(|c| c.get("name"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    o.insert("category".into(), category);
+    o.extend(pick(data, &[("checkins", "checkins")]));
+    Value::Object(o)
+}
+
+/// `export.ts` `exportAll`: everything as one export object, made at `now` (ms): every list (also
+/// archived and in the trash) with its tasks, but not the lists made for a routine
+/// (`forRoutine`), and every habit (also archived).
+///
+/// # Errors
+/// `Invalid time value` for a `now` JS's `Date` can't hold.
+pub fn export_all(view: &ViewData, now: f64) -> Result<Value> {
+    let lists = view
+        .lists
+        .iter()
+        .chain(&view.archived_lists)
+        .chain(&view.trashed_lists)
+        .filter_map(|id| view.all_lists.get(id))
+        .filter(|l| !truthy(l.fields.get("forRoutine")))
+        .map(|l| {
+            let tasks = list_tasks(view, l);
+            let tasks: Vec<&Obj> = tasks.iter().collect();
+            export_list(&l.fields, &tasks)
+        })
+        .collect();
+    let habits = view
+        .habits
+        .iter()
+        .chain(&view.archived_habits)
+        .map(|h| export_habit(h, &view.habit_categories))
+        .collect();
+    let mut o = Obj::new();
+    o.insert("format".into(), "ensydo-export".into());
+    o.insert("version".into(), EXPORT_VERSION.into());
+    o.insert("exportedAt".into(), iso_string(now)?.into());
+    o.insert("scope".into(), "all".into());
+    o.insert("lists".into(), Value::Array(lists));
+    o.insert("habits".into(), Value::Array(habits));
     Ok(Value::Object(o))
 }
 
