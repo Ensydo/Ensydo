@@ -16,10 +16,9 @@ private struct AddButton: ViewModifier {
         Button {
           adding = true
         } label: {
-          Image(systemName: "plus")
-            .font(.title2.weight(.semibold))
-            .foregroundStyle(Tone.brandOn)
-            .frame(width: 56, height: 56)
+          Glyph(.add, 28)
+            .foregroundStyle(Tone.primaryForeground)
+            .frame(width: 60, height: 60)
             .background(Tone.primary, in: .circle)
             .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
         }
@@ -42,76 +41,124 @@ private struct AddButton: ViewModifier {
 }
 
 /// Quick add: type a task, dates and tags in it are read as you go. Stays open for the next one.
+/// Shaped like the card the task gets.
 struct AddSheet: View {
   let from: AddedFrom
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var text = ""
-  @State private var read: QuickAdd?
+  /// What was read, and out of what.
+  @State private var read: (text: String, what: QuickAdd)?
   @State private var added = 0
   @State private var failed = false
-  /// Grows with the text size.
-  @ScaledMetric(relativeTo: .title3) private var height = 136.0
+  @State private var height: CGFloat = 170
   @FocusState private var typing: Bool
 
   private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      TextField("New task", text: $text)
-        .font(.title3)
-        .focused($typing)
-        .submitLabel(.done)
-        .onSubmit(add)
-        .accessibilityIdentifier("new task")
-      HStack(spacing: 8) {
-        if failed {
-          Text("That wasn’t added. Try again.").foregroundStyle(Tone.destructive)
-        } else if blank {
-          Text("Try “tomorrow 9:00 #tag !high”").foregroundStyle(Tone.mutedForeground)
-        } else {
-          chips
-        }
-        Spacer(minLength: 0)
-        Button(action: add) {
-          Image(systemName: "arrow.up")
-            .font(.body.weight(.bold))
-            .foregroundStyle(Tone.primaryForeground)
-            .frame(width: 38, height: 38)
-            .background(blank ? Tone.neutralSolid.opacity(0.35) : Tone.primary, in: .circle)
-        }
-        .buttonStyle(.plain)
-        .disabled(blank)
-        .accessibilityLabel("Add")
-        .accessibilityIdentifier("add it")
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        TaskBox(done: false, priority: read?.what.priority ?? 0)
+          .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+          .accessibilityHidden(true)
+        TextField("New task", text: $text, axis: .vertical)
+          .type(Typography.cardTitle)
+          .focused($typing)
+          .submitLabel(.done)
+          .lineLimit(4)
+          .background(alignment: .topLeading) { marks }
+          .onChange(of: text) {
+            // A title is one line: Return adds it.
+            guard text.contains(where: \.isNewline) else { return }
+            text = text.split(whereSeparator: \.isNewline).joined(separator: " ")
+            add()
+          }
+          .accessibilityIdentifier("new task")
       }
-      .font(.subheadline)
+      .padding(.horizontal, 12)
+      .frame(minHeight: 48)
+      Group {
+        if failed {
+          Text("That wasn’t added. Try again.").type(Typography.body)
+            .foregroundStyle(Tone.destructive)
+        } else if let read, !blank, says(read.what) {
+          chips(read.what)
+        } else {
+          Text("Try “tomorrow 9:00 #tag !high”").type(Typography.body)
+            .foregroundStyle(Tone.mutedForeground)
+        }
+      }
+      .frame(minHeight: 32)
+      .padding(.horizontal, 12)
+      .padding(.top, 4)
+      .padding(.bottom, 10)
+      CardBand(ready: !blank, label: "Add", id: "add it", done: add) {
+        if let place { PlaceLabel(name: place.name, icon: place.icon) }
+      } tools: {
+      }
     }
-    .padding(.horizontal, 20)
-    .padding(.top, 24)
-    .padding(.bottom, 12)
+    .padding(.top, 20)
+    .fixedSize(horizontal: false, vertical: true)
+    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
     .frame(maxHeight: .infinity, alignment: .top)
     .presentationDetents([.height(height)])
+    .presentationDragIndicator(.visible)
     .presentationBackground(Tone.card)
     .sensoryFeedback(.success, trigger: added)
     .onAppear { typing = true }
     .onChange(of: text) { if !blank { failed = false } }
     .task(id: text) {
-      let next = blank ? nil : await session.preview(text)
-      if !Task.isCancelled { withAnimation(.snappy) { read = next } }
+      let typed = text
+      let next = blank ? nil : await session.preview(typed)
+      if !Task.isCancelled { withAnimation(.snappy) { read = next.map { (typed, $0) } } }
     }
   }
 
-  @ViewBuilder private var chips: some View {
-    if let read {
+  /// The list it lands in: one named in the text, the page's, else the Inbox.
+  private var place: Browse.Place? {
+    let browse = session.browse.shown.model
+    if let named = read?.what.listId, !blank { return browse?.place(named) }
+    if case .list(let id) = from { return browse?.place(id) }
+    return browse?.inbox
+  }
+
+  /// The words read as a date, marked behind the field: the same text, only its marks seen.
+  private var marks: some View {
+    var shown = AttributedString(text)
+    if let read, read.text == text {
+      for span in read.what.spans {
+        let units = text.utf16
+        guard span.start < span.end, span.end <= units.count,
+          let range = Range(
+            NSRange(location: span.start, length: span.end - span.start), in: shown)
+        else { continue }
+        shown[range].backgroundColor = Tone.info.opacity(0.14)
+      }
+    }
+    return Text(shown).type(Typography.cardTitle).foregroundStyle(.clear)
+      .accessibilityHidden(true)
+      .allowsHitTesting(false)
+  }
+
+  private func says(_ read: QuickAdd) -> Bool {
+    read.start != nil || read.deadline != nil || read.priority > 0 || !read.tags.isEmpty
+  }
+
+  private func chips(_ read: QuickAdd) -> some View {
+    Flow(spacing: 6) {
       if let start = read.start {
-        Chip(icon: read.evening ? "moon" : "calendar", text: Words.due(start, evening: read.evening), color: Tone.info)
+        let now = Calendar.current.isDateInToday(Words.date(start.date))
+        CardChip.date(
+          read.evening ? .moon : .calendar, Words.due(start, evening: read.evening),
+          tone: now ? .now : nil)
       }
-      if let deadline = read.deadline {
-        Chip(icon: "hourglass", text: Words.due(deadline), color: Tone.foreground)
+      if let deadline = read.deadline { CardChip.date(.deadline, Words.due(deadline), tone: nil) }
+      if read.priority > 0 { CardChip.priority(read.priority) }
+      if !read.tags.isEmpty {
+        CardChip(
+          icon: .tag, text: read.tags.joined(separator: ", "), iconColor: Tone.mutedForeground)
       }
-      if let color = Tone.priority(read.priority) { Chip(icon: "flag.fill", text: "", color: color) }
-      ForEach(read.tags, id: \.self) { Chip(icon: "number", text: $0, color: Tone.mutedForeground) }
     }
   }
 
@@ -131,23 +178,5 @@ struct AddSheet: View {
       await Task.yield()
       failed = true
     }
-  }
-}
-
-private struct Chip: View {
-  let icon: String
-  let text: String
-  let color: Color
-  var body: some View {
-    HStack(spacing: 5) {
-      Image(systemName: icon).imageScale(.small)
-      if !text.isEmpty { Text(text).lineLimit(1) }
-    }
-    .font(.subheadline.weight(.medium))
-    .foregroundStyle(color)
-    .padding(.horizontal, 10)
-    .padding(.vertical, 6)
-    .background(Tone.muted, in: .capsule)
-    .transition(.scale(scale: 0.9).combined(with: .opacity))
   }
 }

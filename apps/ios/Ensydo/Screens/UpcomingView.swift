@@ -9,41 +9,50 @@ struct UpcomingView: View {
 
   var body: some View {
     List {
+      PageTitle(
+        String(localized: "Upcoming"), about: String(localized: "What’s coming up, day by day"),
+        icon: .calendarRange, color: Tone.red)
       if let up = model.shown.model {
-        if !up.pinned.isEmpty { group(up.pinned, Heading(title: String(localized: "Pinned"))) }
-        ForEach(up.groups) { g in group(g.rows, heading(g)) }
-        if !up.done.isEmpty { group(up.done, Heading(title: String(localized: "Completed"))) }
+        if up.pinned.isEmpty, up.groups.isEmpty {
+          EmptyPage(title: "Nothing coming up", text: "Tasks with a date show up here.")
+        }
+        if !up.pinned.isEmpty {
+          PinnedHeading()
+          rows(up.pinned)
+        }
+        ForEach(up.groups) { g in
+          heading(g)
+          rows(g.rows)
+        }
+        if !up.done.isEmpty {
+          Heading(String(localized: "Completed"))
+          rows(up.done)
+        }
       }
     }
     .page()
     .animation(.snappy, value: model.shown.model)
-    .overlay {
-      if let up = model.shown.model, up.pinned.isEmpty, up.groups.isEmpty {
-        ContentUnavailableView {
-          Label("Nothing coming up", systemImage: "calendar")
-        } description: {
-          Text("Tasks with a date show up here.")
-        }
-        .allowsHitTesting(false)
-      }
-    }
-    .navigationTitle("Upcoming")
-    .addButton(from: .other)
+    .titled(String(localized: "Upcoming"), root: true)
+    .addButton(from: .upcoming)
     .task { await model.run() }
   }
 
-  @ViewBuilder private func group(_ rows: [TaskRow], _ heading: Heading) -> some View {
-    heading.pageRow()
-    ForEach(rows) { TaskRowView(task: $0, showList: true).pageRow() }
+  private func rows(_ tasks: [TaskRow]) -> some View {
+    ForEach(tasks) { TaskRowView(task: $0, showList: true) }
   }
 
-  private func heading(_ g: Upcoming.Group) -> Heading {
+  @ViewBuilder private func heading(_ g: Upcoming.Group) -> some View {
     switch g.kind {
-    case .overdue: Heading(title: String(localized: "Overdue"), color: Tone.destructive)
+    case .overdue:
+      Heading(
+        String(localized: "Overdue"), icon: .overdue, iconColor: Tone.destructive,
+        color: Tone.destructive)
     case .day:
-      Heading(title: Words.heading(g.date ?? "", days: g.days ?? 0), color: Tone.foreground)
-    case .later: Heading(title: String(localized: "Later"))
-    case .none: Heading(title: String(localized: "No date"))
+      Heading(
+        Words.dayName(g.date ?? "", days: g.days ?? 0),
+        hint: Words.dayHint(g.date ?? "", days: g.days ?? 0))
+    case .later: Heading(String(localized: "Later"))
+    case .none: Heading(String(localized: "No date"))
     }
   }
 }

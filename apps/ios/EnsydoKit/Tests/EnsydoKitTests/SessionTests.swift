@@ -247,6 +247,42 @@ struct SessionTests {
     #expect(read.start == .init(date: "2026-11-11", time: "08:30"))
     #expect(read.tags == ["health"])
     #expect(read.priority == 3)
+    let typed = Array("Dentist tomorrow 08:30 #health !high".utf16)
+    #expect(
+      read.spans.map { String(decoding: typed[$0.start..<$0.end], as: UTF16.self) }.joined(separator: " ")
+        == "tomorrow 08:30")
+  }
+
+  @Test func aSubtaskACommentAndAMove() async throws {
+    let s = try await started()
+    let list = try #require(await s.createList("Home", color: "green"))
+    let id = try #require(await s.add("Fix the bike", from: .today))
+    _ = try await screen(s, .task(id), as: TaskCard.self)
+    s.addSubtask(of: id, "Buy a tube tomorrow")
+    s.comment(on: id, "The rear one")
+    let card = try await screen(s, .task(id), as: TaskCard.self) {
+      !$0.subtasks.isEmpty && !$0.comments.isEmpty
+    }
+    #expect(card.subtasks.map(\.title) == ["Buy a tube"])
+    #expect(card.subtaskProgress == .init(done: 0, total: 1))
+    #expect(card.comments.map(\.body) == ["The rear one"])
+    s.move([id], to: list)
+    let moved = try await screen(s, .list(list), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
+    #expect(moved.parts.flatMap(\.rows).map(\.task.title) == ["Fix the bike", "Buy a tube"])
+    #expect(moved.parts.flatMap(\.rows).map(\.depth) == [0, 1])
+    let row = try await screen(s, .today, as: Today.self) { $0.groups.first?.list?.name == "Home" }
+    #expect(row.groups.first?.rows.first?.progress == .init(done: 0, total: 1))
+    #expect(s.problem == nil)
+  }
+
+  @Test func whatIsOverdueMovesToToday() async throws {
+    let s = try await started()
+    await s.add("Water the plants yesterday", from: .other)
+    let late = try await screen(s, .today, as: Today.self) { !$0.overdue.isEmpty }
+    #expect(late.reschedule == 1)
+    s.reschedule(to: .today)
+    let today = try await screen(s, .today, as: Today.self) { $0.overdue.isEmpty }
+    #expect(today.groups.flatMap(\.rows).map(\.title) == ["Water the plants"])
   }
 
   @Test func aListThatIsGoneIsMissing() async throws {

@@ -361,6 +361,86 @@
         }
       }
     },
+    "%lld tasks moved to %@": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Aufgabe nach %2$@ verschoben"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld Aufgaben nach %2$@ verschoben"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld task moved to %2$@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%1$lld tasks moved to %2$@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tasks rescheduled": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgabe neu geplant"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgaben neu geplant"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task rescheduled"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks rescheduled"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld today": {
       "localizations": {
         "de": {
@@ -401,6 +481,36 @@
         }
       }
     },
+    "Add a comment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentar schreiben"
+          }
+        }
+      }
+    },
+    "Add a note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notiz hinzufügen"
+          }
+        }
+      }
+    },
+    "Add a subtask": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unteraufgabe hinzufügen"
+          }
+        }
+      }
+    },
     "Add item": {
       "localizations": {
         "de": {
@@ -421,16 +531,6 @@
         }
       }
     },
-    "Add the first one with the plus.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Füge die erste mit dem Plus hinzu."
-          }
-        }
-      }
-    },
     "All day %@": {
       "localizations": {
         "de": {
@@ -441,12 +541,12 @@
         }
       }
     },
-    "All done for today": {
+    "All done for today.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alles erledigt für heute"
+            "value": "Alles erledigt für heute."
           }
         }
       }
@@ -467,6 +567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurück zu Notizen"
+          }
+        }
+      }
+    },
+    "Browse": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersicht"
           }
         }
       }
@@ -611,16 +721,6 @@
         }
       }
     },
-    "Done today": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Heute erledigt"
-          }
-        }
-      }
-    },
     "Done, on to the next date": {
       "localizations": {
         "de": {
@@ -741,6 +841,16 @@
         }
       }
     },
+    "It was deleted, here or on another device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie wurde gelöscht, hier oder auf einem anderen Gerät."
+          }
+        }
+      }
+    },
     "Item": {
       "localizations": {
         "de": {
@@ -767,16 +877,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Später"
-          }
-        }
-      }
-    },
-    "Lists": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listen"
           }
         }
       }
@@ -851,6 +951,16 @@
         }
       }
     },
+    "Move to": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschieben nach"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "de": {
@@ -901,12 +1011,32 @@
         }
       }
     },
-    "No tasks yet": {
+    "No priority": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Noch keine Aufgaben"
+            "value": "Keine Priorität"
+          }
+        }
+      }
+    },
+    "No tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Tag"
+          }
+        }
+      }
+    },
+    "No tasks or notes yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Aufgaben oder Notizen"
           }
         }
       }
@@ -941,12 +1071,12 @@
         }
       }
     },
-    "Nothing for today": {
+    "Nothing planned for today.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nichts für heute"
+            "value": "Für heute ist nichts geplant."
           }
         }
       }
@@ -1007,6 +1137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Passwort"
+          }
+        }
+      }
+    },
+    "Personal": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Persönlich"
           }
         }
       }
@@ -1091,6 +1231,26 @@
         }
       }
     },
+    "Reply…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten…"
+          }
+        }
+      }
+    },
+    "Reschedule": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu planen"
+          }
+        }
+      }
+    },
     "Routine": {
       "localizations": {
         "de": {
@@ -1107,6 +1267,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Routine-Erinnerung"
+          }
+        }
+      }
+    },
+    "Send comment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentar senden"
           }
         }
       }
@@ -1231,22 +1401,22 @@
         }
       }
     },
+    "Tap + to add a task or note.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tippe auf +, um eine Aufgabe oder Notiz hinzuzufügen."
+          }
+        }
+      }
+    },
     "Tasks with a date show up here.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Hier erscheinen Aufgaben mit einem Datum."
-          }
-        }
-      }
-    },
-    "Tasks with today’s date show up here.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hier erscheinen Aufgaben mit dem heutigen Datum."
           }
         }
       }
@@ -1471,6 +1641,26 @@
         }
       }
     },
+    "What’s coming up, day by day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ansteht, Tag für Tag"
+          }
+        }
+      }
+    },
+    "What’s up next?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was steht an?"
+          }
+        }
+      }
+    },
     "When": {
       "localizations": {
         "de": {
@@ -1541,6 +1731,16 @@
         }
       }
     },
+    "in %lld days": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in %lld Tagen"
+          }
+        }
+      }
+    },
     "notice.done": {
       "localizations": {
         "de": {
@@ -1553,6 +1753,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Done"
+          }
+        }
+      }
+    },
+    "tasks of their own, also in %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "eigene Aufgaben, auch in %@"
           }
         }
       }

@@ -1,40 +1,57 @@
 import EnsydoKit
 import SwiftUI
 
+/// Every place there is: the account, the pages and the lists in their areas.
 struct BrowseView: View {
   @Environment(Session.self) private var session
   @State private var naming = false
   @State private var name = ""
   @State private var account = false
+  @Binding var tab: MainTab
   @Binding var path: [Browse.Place]
 
   var body: some View {
     List {
       if let browse = session.browse.shown.model {
-        if let inbox = browse.inbox { row(inbox, color: Tone.inbox) }
-        ForEach(Array(browse.areas.enumerated()), id: \.offset) { _, area in
-          if browse.headings || area.shared {
-            Heading(title: area.name ?? String(localized: area.shared ? "Shared with you" : "Lists"))
-              .pageRow()
+        head(browse)
+        if let inbox = browse.inbox {
+          row(inbox.name, count: inbox.count) {
+            ListIconView(icon: inbox.icon, color: Tone.inbox, size: 20)
+          } action: {
+            tab = .inbox
           }
-          ForEach(area.lists) { row($0, color: Tints.color($0.color)) }
+          .padding(.top, 8)
+          .pageRow()
         }
+        ForEach(browse.smart) { smart in
+          if let (at, title, icon) = Self.page(smart.view) {
+            row(title, count: smart.count) {
+              Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
+            } action: {
+              tab = at
+            }
+            .pageRow()
+          }
+        }
+        ForEach(Array(browse.areas.enumerated()), id: \.offset) { _, area in
+          let named = browse.headings || area.shared
+          if named { heading(area) }
+          ForEach(area.lists) { list(under: named, $0) }
+        }
+        row(String(localized: "New list")) {
+          Glyph(.add, 20).foregroundStyle(Tone.mutedForeground)
+        } action: {
+          name = ""
+          naming = true
+        }
+        .padding(.top, 14)
+        .padding(.bottom, 24)
+        .pageRow()
       }
     }
     .page()
     .animation(.snappy, value: session.browse.shown.model)
-    .navigationTitle("Lists")
-    .toolbar {
-      ToolbarItem(placement: .topBarLeading) {
-        Button("Account", systemImage: "person.crop.circle") { account = true }
-      }
-      ToolbarItem(placement: .topBarTrailing) {
-        Button("New list", systemImage: "plus") {
-          name = ""
-          naming = true
-        }
-      }
-    }
+    .titled(String(localized: "Browse"), root: true)
     .sheet(isPresented: $account) { AccountView() }
     .alert("New list", isPresented: $naming) {
       TextField("Name", text: $name)
@@ -48,29 +65,95 @@ struct BrowseView: View {
     }
   }
 
-  private func row(_ place: Browse.Place, color: Color) -> some View {
+  /// The tab a smart view has here; one without a page on iOS yet isn't offered.
+  private static func page(_ view: String) -> (MainTab, String, Icon)? {
+    switch view {
+    case "today": (.today, String(localized: "Today"), .calendarCheck)
+    case "upcoming": (.upcoming, String(localized: "Upcoming"), .calendarRange)
+    default: nil
+    }
+  }
+
+  private func head(_ browse: Browse) -> some View {
     Button {
-      path.append(place)
+      account = true
     } label: {
-      HStack(spacing: 14) {
-        ListIconView(icon: place.icon, color: color, size: 22)
-        Text(place.name).font(.body).foregroundStyle(Tone.foreground).lineLimit(1)
-        Spacer()
-        if place.count.late > 0 {
-          Text("\(place.count.late)").foregroundStyle(Tone.destructive)
-            .accessibilityLabel("\(place.count.late) overdue")
-        }
-        if place.count.today > 0 {
-          Text("\(place.count.today)").foregroundStyle(Tone.mutedForeground)
-            .accessibilityLabel("\(place.count.today) today")
-        }
+      HStack(spacing: 10) {
+        Face(avatar: browse.me, size: 28)
+        Text(session.server == nil ? "On this phone only" : "Account")
+          .type(Typography.rowSemibold).foregroundStyle(Tone.foreground)
+        Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground)
+        Spacer(minLength: 0)
       }
-      .font(.subheadline.monospacedDigit())
-      .padding(.vertical, 10)
+      .frame(minHeight: 48)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
+    .accessibilityIdentifier("account")
+    .padding(.horizontal, 16)
+    .padding(.top, 12)
+    .pageRow()
+  }
+
+  private func heading(_ area: Browse.Area) -> some View {
+    HStack(spacing: 12) {
+      AreaMark(icon: area.icon, color: area.color)
+      Text(area.name ?? String(localized: area.shared ? "Shared with you" : "Personal"))
+        .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
+      Spacer(minLength: 0)
+    }
+    .frame(minHeight: 36)
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isHeader)
+    .padding(.top, 14)
+    .padding(.horizontal, 22)
+    .pageRow()
+  }
+
+  private func list(under area: Bool, _ place: Browse.Place) -> some View {
+    row(place.name, count: place.count, indent: area ? 32 : 0) {
+      ListIconView(icon: place.icon, color: Tone.list(place.color), size: 20)
+    } action: {
+      path.append(place)
+    }
     .accessibilityIdentifier("list \(place.name)")
     .pageRow()
+  }
+
+  private func row(
+    _ name: String, count: Browse.Count? = nil, indent: CGFloat = 0,
+    @ViewBuilder mark: () -> some View, action: @escaping () -> Void
+  ) -> some View {
+    let mark = mark()
+    return Button(action: action) {
+      HStack(spacing: 12) {
+        mark
+        Text(name).type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
+        Spacer(minLength: 0)
+        if let count, count.late > 0 {
+          Text("\(count.late)").type(Typography.countLate).foregroundStyle(Tone.destructive)
+            .accessibilityLabel("\(count.late) overdue")
+        }
+        if let count, count.today > 0 {
+          Text("\(count.today)").type(Typography.count).foregroundStyle(Tone.mutedForeground)
+            .accessibilityLabel("\(count.today) today")
+        }
+      }
+      .padding(.leading, 12 + indent)
+      .padding(.trailing, 12)
+      .frame(minHeight: 44)
+      .contentShape(.rect)
+    }
+    .buttonStyle(PlaceStyle())
+    .padding(.horizontal, 10)
+  }
+
+  /// Lit while it's pressed.
+  private struct PlaceStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+      configuration.label.background(
+        configuration.isPressed ? Tone.fillQuiet : .clear,
+        in: .rect(cornerRadius: Corner.item, style: .continuous))
+    }
   }
 }
