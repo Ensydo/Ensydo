@@ -4,7 +4,10 @@ import SwiftUI
 /// A task's tags: every tag there is, the ones on ticked, and a field that finds one or makes a new
 /// one. A tap is saved at once and the sheet stays.
 struct TagSheet: View {
-  let task: String
+  let task: String?
+  /// A new task's tags so far, and where its taps go.
+  private let draft: [String]?
+  private let change: ((String, Bool) -> Void)?
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var finder: TagFinder
@@ -14,12 +17,22 @@ struct TagSheet: View {
 
   init(task: String, hub: ScreenHub) {
     self.task = task
+    draft = nil
+    change = nil
     _finder = State(initialValue: TagFinder(task, hub))
+  }
+
+  init(draft: [String], hub: ScreenHub, change: @escaping (String, Bool) -> Void) {
+    task = nil
+    self.draft = draft
+    self.change = change
+    _finder = State(initialValue: TagFinder(nil, hub))
   }
 
   private struct Asked: Hashable {
     let typed: String
     let first: [String]?
+    let draft: [String]?
   }
 
   var body: some View {
@@ -51,7 +64,9 @@ struct TagSheet: View {
       .toolbar { Button("Done") { dismiss() } }
     }
     .presentationDetents([.medium, .large])
-    .task(id: Asked(typed: typed, first: finder.first)) { await finder.run(typed) }
+    .task(id: Asked(typed: typed, first: finder.first, draft: draft)) {
+      await finder.run(typed, draft: draft)
+    }
   }
 
   private var field: some View {
@@ -111,7 +126,7 @@ struct TagSheet: View {
   }
 
   private func pick(_ tag: String, add: Bool) {
-    session.tag([task], tag, add: add)
+    if let task { session.tag([task], tag, add: add) } else { change?(tag, add) }
     typed = ""
   }
 }
