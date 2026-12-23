@@ -250,7 +250,9 @@ fn oldest(p: &Obj) -> String {
 /// wins too: a value as old as the copy gets (`oldest`: stamped with all the others, by a move of
 /// an app from before iTyjV347, maybe not the last move), and one the copy doesn't have (a copy
 /// made as a new record leaves out what's at its default, so a value cleared before would come
-/// back). A value that was itself brought over is compared by when it was written ([`BROUGHT_AT`]),
+/// back). One the copy doesn't have though it has older values was never set in what the move
+/// copied (a value cleared before is there, empty), so it comes over whatever `synced.t` is
+/// (Le10P01t). A value that was itself brought over is compared by when it was written ([`BROUGHT_AT`]),
 /// so of two changes made before the move the later one stays, whichever came here first
 /// (BN754RI5). Text merges line by line against the synced version; entries keep their own
 /// times, so they merge as always. Tests: below, and packages/kernel/test `sync/engine.test.ts`
@@ -335,9 +337,11 @@ pub fn merge_into_moved(
                 Some(there) => cmp_utf16(&written, there).is_gt(),
                 None => cmp_utf16(&time, &their_time).is_gt(),
             };
-        let unsynced = there.is_none()
-            && cmp_utf16(&time, since).is_gt()
-            && (theirs.is_none() || their_time == stamped);
+        let since_synced = cmp_utf16(&time, since).is_gt();
+        let unsynced = match theirs {
+            None => since_synced || cmp_utf16(&time, &stamped).is_gt(),
+            Some(_) => there.is_none() && since_synced && their_time == stamped,
+        };
         if !newer && !unsynced && !merges {
             continue;
         }
@@ -1273,6 +1277,34 @@ mod tests {
             .unwrap();
         assert_eq!(field(&merged, "title"), Some(&json!("mine")));
         assert_eq!(field(&merged, "priority"), Some(&json!(1)));
+    }
+
+    #[test]
+    fn merge_into_moved_brings_a_value_the_copy_never_had() {
+        // Ticked here at t2, not synced; then a pull brought a title of t4, and another device
+        // moved the task without having seen the tick.
+        let synced = payload(json!({}), "t4", json!({}));
+        let kept = payload(
+            json!({ "title": "b", "order": "a0", "completedAt": "x", "deadline": "2026-01-01" }),
+            "t2",
+            json!({ "title": "t4", "order": "t1", "deadline": "t0" }),
+        );
+        let copy = |ts: Value| {
+            let fields = json!({ "title": "b", "order": "a0", "formerIds": ["old"] });
+            merge_into_moved(
+                &payload(fields, "t5", ts),
+                &kept,
+                Some(&synced),
+                &mut clock(),
+            )
+            .unwrap()
+        };
+        let merged = copy(json!({ "title": "t4", "order": "t1" })).unwrap();
+        assert_eq!(field(&merged, "completedAt"), Some(&json!("x")));
+        // Older than all of the copy: it may have been cleared before.
+        assert_eq!(field(&merged, "deadline"), None);
+        // A copy stamped as a whole doesn't say what it left out.
+        assert_eq!(copy(json!({})), None);
     }
 
     #[test]
