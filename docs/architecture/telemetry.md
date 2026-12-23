@@ -89,6 +89,13 @@ through offers.ts); Settings → Privacy & security has the switch. A yes makes 
 span of it (`honourOptOut`), stores rows `(day, device, event, platform)` in `usage_events` and
 deletes them after 30 days (`usage.ts`, an hourly sweep). The device ID never meets the account.
 
+The native Android app does the same in the core (`crates/ensydo-core/src/features/usage.rs`,
+`screens` feature only): its choice, ID, unsent days and first day in the store's meta
+(`usageStats`, cleared with the store at a logout), `/api/me`'s `usageStats` asked once a start,
+and the report sent with `ServerOp::Fetch`'s `anonymous` flag, which the shell sends without the
+session's token. The same body, with `platform: "android"`. So far it notes only `active` and has
+no Settings switch yet.
+
 ## Funnel and the daily stats report
 
 Nothing new is collected for it: once a day each server instance logs one line

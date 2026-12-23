@@ -836,6 +836,7 @@ impl Device {
             path,
             mut headers,
             body,
+            anonymous,
         } = op
         else {
             // A pause between an upload's tries: nothing to wait for here.
@@ -855,7 +856,9 @@ impl Device {
         if fault == Some(Fault::Crash) {
             server.down();
         }
-        headers.push(("authorization".into(), format!("Bearer {}", self.token)));
+        if !anonymous {
+            headers.push(("authorization".into(), format!("Bearer {}", self.token)));
+        }
         let sent = server.send(method.as_str(), &format!("/api{path}"), &headers, body);
         match (sent, fault) {
             (Ok((status, _)), Some(Fault::LoseAnswer)) => {
@@ -1129,6 +1132,7 @@ impl Phone {
             path,
             mut headers,
             body,
+            anonymous,
         } = op
         else {
             return Answer::Done;
@@ -1138,9 +1142,10 @@ impl Phone {
                 message: "offline".into(),
             };
         }
-        if !headers
-            .iter()
-            .any(|(k, _)| k.eq_ignore_ascii_case("authorization"))
+        if !anonymous
+            && !headers
+                .iter()
+                .any(|(k, _)| k.eq_ignore_ascii_case("authorization"))
             && let Some(token) = &self.token
         {
             headers.push(("authorization".into(), format!("Bearer {token}")));
