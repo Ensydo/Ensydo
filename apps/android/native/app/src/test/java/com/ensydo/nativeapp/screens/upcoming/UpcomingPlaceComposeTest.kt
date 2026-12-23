@@ -9,6 +9,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.SemanticsMatcher
@@ -21,6 +22,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.calendar.CalendarViewModel
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import java.util.concurrent.CountDownLatch
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,7 +31,8 @@ import org.robolectric.annotation.Config
 
 /** Upcoming with the new bottom bar: a switch under its header shows the list or the calendar in its place. */
 class UpcomingPlaceComposeTest : NotesComposeTest() {
-    private class Fake : ScreenSource {
+    /** The core; the months beside the one shown come once [others] opens (null: at once). */
+    private class Fake(private val others: CountDownLatch? = null) : ScreenSource {
         private val upcoming = javaClass.getResource("/upcoming-events.json")!!.readText()
         private val month = javaClass.getResource("/calendar-month.json")!!.readText()
 
@@ -40,7 +43,7 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
 
         override fun read(key: String): String? = when {
             key == Route.Upcoming.coreKey -> upcoming
-            JSONObject(key).getString("screen") == "calendar" -> month
+            JSONObject(key).getString("screen") == "calendar" -> month.also { if (JSONObject(key).has("month")) others?.await() }
             else -> null
         }
 
@@ -51,8 +54,7 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
 
     private fun store() = UpcomingPartStore { prefs }
 
-    private fun place(parts: UpcomingPartStore) {
-        val screens = Fake()
+    private fun place(parts: UpcomingPartStore, screens: ScreenSource = Fake()) {
         val vm = UpcomingViewModel(screens)
         val calendar = CalendarViewModel(screens)
         rule.setContent {
@@ -89,13 +91,16 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
     // @feature:calendar.views
     @Test
     fun a_day_opened_in_the_month_goes_back_to_it_by_the_month_tab() {
-        place(store())
+        val others = CountDownLatch(1)
+        place(store(), Fake(others))
         await { count("upcoming-part-month") == 1 }
         rule.onNodeWithTag("upcoming-part-month").performClick()
         await { count("calendar-month-day") > 0 }
-        val days = rule.onAllNodesWithTag("calendar-month-day")
-        val shown = days.fetchSemanticsNodes().withIndex().filter { it.value.boundsInRoot.width > 0f }.map { it.index }
-        days[shown[14]].performTouchInput { click(center) }
+        val shown = rule.onAllNodesWithTag("calendar-month-day").fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f }
+        // Tapped where it is, not by its number: the months beside come later, and would count before it.
+        others.countDown()
+        await { count("calendar-month-day") > shown.size }
+        rule.onRoot().performTouchInput { click(shown[14].boundsInRoot.center) }
         await { count("calendar-month-day") == 0 }
         rule.onNodeWithTag("upcoming-part-month").assertIsSelected()
 
