@@ -103,6 +103,7 @@ import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
+import com.ensydo.nativeapp.capture.ShareTarget
 import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.CoreLibrary
 import com.ensydo.nativeapp.core.rust
@@ -498,6 +499,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // A capture's result after a new start: once the core is unlocked, like the other writes (else it's kept, with Try again).
             ready = { withTimeoutOrNull(START_WAIT) { unlockedNow.first { it != null } } },
         ) { e -> driver?.send(e) ?: false }
+    }
+
+    /** What other apps share into this one, saved as Inbox tasks (MainActivity hands them over). */
+    // @feature:capture.share-target
+    val shareTarget by lazy {
+        val app = getApplication<Application>()
+        ShareTarget(
+            viewModelScope,
+            app.contentResolver,
+            // Unlocked, and into an Inbox this device knows (a first sync may not have brought it yet).
+            ready = {
+                unlockedNow.first { it != null }
+                _states.first { it.phase == Phase.Ready && it.inboxId != null }
+            },
+            addEnds,
+            send = { e -> driver?.send(e) ?: false },
+            attach = { task, files, at -> attachments.attach(task, files, at) },
+            // Its card, over the Inbox, as a link to it opens it.
+            open = { task ->
+                val inbox = state.inboxId
+                if (inbox != null) links.share(inbox, task, linkServer(state.session))?.let { links.open(it, fresh = false) }
+            },
+        )
     }
 
     private val attachSourcesNow = MutableStateFlow(AttachSources())
