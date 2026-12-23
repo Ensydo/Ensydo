@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -85,7 +86,7 @@ import kotlinx.coroutines.launch
  *
  * Only the shown month is built, from [YearMonth] alone: nothing is read on the main thread.
  * TalkBack reads each day by its full date and whether it's picked, and turns the month with the
- * grid's actions or the buttons.
+ * title's actions or the buttons.
  */
 // @feature:tasks.due-date
 @Composable
@@ -127,8 +128,14 @@ internal fun MonthPicker(
             slide.animateTo(0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out))
         }
     }
-    // The core's answer (or a tile) moves the picked day: its month comes into view.
-    LaunchedEffect(picked) { picked?.let { YearMonth.from(it) }?.takeIf { it != shown }?.let { toMonth(it) } }
+    // The core's answer (or a tile) moves the picked day: its month comes into view. Only a new
+    // pick does (the last one kept across a rotation, which would else take back the month browsed).
+    var applied by rememberSaveable { mutableStateOf(selected) }
+    LaunchedEffect(selected) {
+        if (selected == applied) return@LaunchedEffect
+        applied = selected
+        picked?.let { YearMonth.from(it) }?.takeIf { it != shown }?.let { toMonth(it) }
+    }
     val span = if (start != null && due != null && start < due) start to due else null
     val weekdays = remember(firstDay, locale) {
         (0 until 7).map { k -> java.time.DayOfWeek.of(((firstDay + k + 6) % 7) + 1).let { it.getDisplayName(TextStyle.SHORT_STANDALONE, locale).take(2) to it.getDisplayName(TextStyle.FULL_STANDALONE, locale) } }
@@ -139,9 +146,25 @@ internal fun MonthPicker(
     val next = stringResource(R.string.month_next)
     val goToday = stringResource(R.string.calendar_go_today)
     val names = remember(locale) { pattern(locale, "EEEEdMMMMyyyy") }
+    val todayWord = stringResource(R.string.day_today)
+    val startWord = stringResource(R.string.month_day_start)
+    val deadlineWord = stringResource(R.string.deadline)
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(tag)) {
         Row(Modifier.fillMaxWidth().heightIn(min = HEAD), verticalAlignment = Alignment.CenterVertically) {
-            Txt(title, Type.sheetTitle, c.foreground, Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, maxLines = 1)
+            // The month's name turns it with TalkBack's actions (a focusable node: the grid isn't one).
+            Txt(
+                title,
+                Type.sheetTitle,
+                c.foreground,
+                Modifier.weight(1f).padding(start = 4.dp).semantics {
+                    heading()
+                    customActions = listOf(
+                        CustomAccessibilityAction(prev) { toMonth(shown.minusMonths(1)); true },
+                        CustomAccessibilityAction(next) { toMonth(shown.plusMonths(1)); true },
+                    )
+                }.testTag("$tag-title"),
+                maxLines = 1,
+            )
             NavButton(prev, "$tag-prev", onClick = { toMonth(shown.minusMonths(1)) }) { Ico(LucidePaths.ChevronLeft, c.mutedForeground, 18.dp) }
             val onToday = shown == YearMonth.from(todayDate)
             NavButton(goToday, "$tag-today", Modifier.alpha(if (onToday) 0.4f else 1f), onClick = { toMonth(YearMonth.from(todayDate)) }) {
@@ -178,13 +201,7 @@ internal fun MonthPicker(
                         swiped += dx
                     }
                 }
-                .semantics {
-                    collectionInfo = CollectionInfo(rowCount = 6, columnCount = 7)
-                    customActions = listOf(
-                        CustomAccessibilityAction(prev) { toMonth(shown.minusMonths(1)); true },
-                        CustomAccessibilityAction(next) { toMonth(shown.plusMonths(1)); true },
-                    )
-                }
+                .semantics { collectionInfo = CollectionInfo(rowCount = 6, columnCount = 7) }
                 .testTag("$tag-days"),
         ) {
             for (week in days.chunked(7)) {
@@ -205,6 +222,12 @@ internal fun MonthPicker(
                             },
                             shade = span?.let { (a, b) -> shadeOf(iso, a, b) },
                             label = names.format(d),
+                            // TalkBack: what the day's colours say (today, the start, the deadline).
+                            state = listOfNotNull(
+                                todayWord.takeIf { d == todayDate },
+                                startWord.takeIf { iso == start },
+                                deadlineWord.takeIf { iso == due },
+                            ).joinToString(", "),
                             tag = "$tag-day-$iso",
                             modifier = Modifier.weight(1f),
                         ) { onPick(iso) }
@@ -238,6 +261,7 @@ private fun Day(
     mark: Mark?,
     shade: Shade?,
     label: String,
+    state: String,
     tag: String,
     modifier: Modifier,
     onClick: () -> Unit,
@@ -260,7 +284,10 @@ private fun Day(
                 clipPath(circle, ClipOp.Difference) { drawRect(brush) }
             }
             .selectable(selected = picked, interactionSource = null, indication = ripple(bounded = false, radius = DAY / 2), role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
+            .semantics {
+                contentDescription = label
+                if (state.isNotEmpty()) stateDescription = state
+            }
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {

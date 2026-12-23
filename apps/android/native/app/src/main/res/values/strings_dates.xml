@@ -124,4 +124,6 @@
         <item quantity="one">%1$s, %2$d time left</item>
         <item quantity="other">%1$s, %2$d times left</item>
     </plurals>
+    <!-- TalkBack: the month's day that is the task's start. -->
+    <string name="month_day_start">Start</string>
 </resources>
