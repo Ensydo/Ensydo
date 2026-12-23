@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -99,7 +100,9 @@ fun CardAttachments(
     val source = previews ?: LocalPreviews.current
     val tiles = if (source == null) emptyList() else attachments.filter(::isTile)
     val pages = if (source == null) emptyList() else attachments.filter(::isPage)
-    val rows = if (source == null) attachments else attachments.filter { !isTile(it) && !isPage(it) }
+    // Recordings play in place (CardAudio.kt).
+    val sounds = if (source == null || LocalAudio.current == null) emptyList() else attachments.filter(::isAudio)
+    val rows = if (source == null) attachments else attachments.filter { !isTile(it) && !isPage(it) && it !in sounds }
     val comingPictures = if (source == null) emptyList() else uploads.filter { it.source != null }
     val comingFiles = if (source == null) uploads else uploads.filter { it.source == null }
     Column(modifier.fillMaxWidth().testTag("attachments"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -114,6 +117,7 @@ fun CardAttachments(
                 Box(Modifier.padding(bottom = 4.dp)) { MediaGrid(item, tiles, comingPictures, opening, onOpen, onRemove) }
             }
             if (pages.isNotEmpty()) Box(Modifier.padding(bottom = 4.dp)) { PageStrip(item, pages, opening, onOpen, onRemove) }
+            sounds.forEach { a -> key(a.id) { AudioRow(item, a, onRemove = onRemove) } }
         }
         rows.forEach { a -> AttachmentRow(a, a.id in opening, onOpen, onRemove) }
         comingFiles.forEach { u -> UploadRow(u) }

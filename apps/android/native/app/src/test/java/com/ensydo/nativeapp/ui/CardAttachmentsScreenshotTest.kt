@@ -4,6 +4,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ensydo.nativeapp.AudioNow
+import com.ensydo.nativeapp.AudioSource
+import com.ensydo.nativeapp.AudioWave
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.graphics.asImageBitmap
 import com.ensydo.nativeapp.Preview
 import com.ensydo.nativeapp.PreviewSource
@@ -132,6 +139,54 @@ class CardAttachmentsScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h500dp-night-xxhdpi")
     fun keptDark() = captureKept("card-attachments-kept-dark")
+
+    /** Recordings: one playing part way, one not started, one without a waveform, one in a comment (small). */
+    private val recordings = listOf(
+        CardAttachment("s1", "Voice memo.m4a", "audio", "audio", "M4A", "kb", "90"),
+        CardAttachment("s2", "Rehearsal.mp3", "audio", "audio", "MP3", "mb", "3.1"),
+        CardAttachment("s3", "Old call.amr", "audio", "audio", "AMR", "kb", "40"),
+    )
+
+    private val waves = object : PreviewSource {
+        val wave = List(AudioWave.BARS) { i -> 0.15f + 0.85f * kotlin.math.abs(kotlin.math.sin(i * 0.55f) * kotlin.math.cos(i * 0.17f)) }
+        override fun known(id: String) = when (id) {
+            "s1" -> Preview(duration = 72_000, peaks = wave)
+            "s2" -> Preview(duration = 214_000, peaks = wave.reversed())
+            else -> null
+        }
+        override suspend fun preview(item: String, a: CardAttachment) = known(a.id)
+        override fun knownLocal(transfer: String): Preview? = null
+        override suspend fun local(transfer: String, source: String): Preview? = null
+    }
+
+    private val player = object : AudioSource {
+        override val now = MutableStateFlow<AudioNow?>(AudioNow("s1", loading = false, playing = true, position = 29_000, duration = 72_000))
+        override val previews = waves
+        override fun toggle(item: String, a: CardAttachment) = Unit
+        override fun seek(item: String, a: CardAttachment, fraction: Float) = Unit
+        override fun pause() = Unit
+        override fun release(id: String) = Unit
+    }
+
+    // @feature:attachments.viewer
+    private fun captureAudio(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme(Appearance(animations = AnimationsChoice.Off)) {
+            CompositionLocalProvider(LocalAudio provides player) {
+                Column(Modifier.fillMaxWidth().background(LocalColors.current.taskCard).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CardAttachments(recordings, emptyList(), onOpen = {}, onRemove = {}, item = "task", previews = waves)
+                    AudioRow("comment", recordings[1].copy(id = "s2"), small = true)
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h500dp-xxhdpi")
+    fun audioLight() = captureAudio("card-attachments-audio-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h500dp-night-xxhdpi")
+    fun audioDark() = captureAudio("card-attachments-audio-dark")
 
     // @feature:attachments.add
     @Test
