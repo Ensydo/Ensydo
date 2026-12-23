@@ -362,7 +362,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.emoji-icons', title: 'Pick an emoji or icon and colour for lists, areas and routines', web: 'done', android: 'done' },
   { id: 'tasks.follow', title: 'Follow a task to be notified of its comments and completion', web: 'done', android: 'done' },
   { id: 'tasks.instant-edits', title: 'Edits show at once and survive a restart or offline', web: 'done', android: 'done', ios: 'done' },
-  { id: 'tasks.link-titles', title: 'Links typed or pasted get their page title (optional, off by default)', web: 'done', android: 'gap:hkuvXXNi' },
+  { id: 'tasks.link-titles', title: 'Links typed or pasted get their page title (web: optional, off by default; Android: on by default, the phone itself opens the page to read its title, a switch in Settings turns it off)', web: 'done', android: 'partial:hkuvXXNi' },
   { id: 'tasks.move', title: 'Move a task to another list or section (menu, drag or M)', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.open-details', title: 'Open a task to see and edit its details (inline, side panel, floating card, or sheet on phones)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' }, // Android: the card has every entry of the web's open-task ⋯, Skip this one last (Suggest steps is behind the Ask flag)
   { id: 'tasks.pin', title: 'Pin a task to the top of its list; drag into Pinned', web: 'done', android: 'done', ios: 'done' },

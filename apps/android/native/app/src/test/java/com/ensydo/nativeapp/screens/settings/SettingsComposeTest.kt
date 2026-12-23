@@ -375,6 +375,25 @@ class SettingsComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("detail-action-due").assertIsOn()
     }
 
+    /** Titles for links (Settings › Privacy): this phone's switch, on by default; switching it goes to this phone's setting, not the synced ones. */
+    // @feature:tasks.link-titles
+    @Test
+    fun titlesForLinksIsOnAndTheSwitchTurnsItOff() {
+        val switched = mutableListOf<Boolean>()
+        rule.setContent {
+            EnsydoTheme {
+                SettingsContent(Appearance(), SettingsModel(), remember { Chrome() }, store::update, onSync = { k, v -> sent += k to v }, page = "privacy", linkTitles = true, onLinkTitles = { switched += it })
+            }
+        }
+        scrollTo("settings-link-titles")
+        rule.onNodeWithTag("settings-link-titles").assertIsOn()
+        rule.onNodeWithText("the phone itself opens the page", substring = true).assertExists()
+        rule.onNodeWithTag("settings-link-titles").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(false), switched)
+        assertEquals(emptyList<Pair<String, Any>>(), sent)
+    }
+
     /** Subtask, Comment and Activity are offered and counted too, as on the web (hkuvXXNi). */
     // @feature:tasks.detail-actions
     @Test

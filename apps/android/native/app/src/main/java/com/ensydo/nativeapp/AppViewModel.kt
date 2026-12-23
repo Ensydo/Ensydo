@@ -4319,8 +4319,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         return sent
     }
 
-    /** Reads the pages of links typed into a new task, on the phone ([LinkTitles]). */
-    private val linkTitles = LinkTitles()
+    /** Settings › Privacy's Titles for links on this phone: on unless switched off ([LinkTitlesStore]). */
+    private val linkTitlesSetting = LinkTitlesStore.of(app).also { it.load() }
+
+    /** Reads the pages of links typed into a new task, on the phone ([LinkTitles]), unless switched off. */
+    private val linkTitles = LinkTitles(on = { linkTitlesSetting.on })
 
     /**
      * Links typed into the task about to be added get their pages' titles (the web's
@@ -4331,6 +4334,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     // @feature:tasks.link-titles
     private fun titleLinks(title: String, body: String) {
+        // Switched off (or not read yet): no page is read, and the core isn't asked.
+        if (!linkTitlesSetting.on) return
         val text = "$title\n$body"
         // Most titles have no address: the core isn't asked.
         if (!text.contains("http", ignoreCase = true)) return

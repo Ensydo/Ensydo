@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings › Privacy: Titles for links (the web's PrivacyPage.svelte, en.json). -->
+    <string name="link_titles">Titles for links</string>
+    <string name="link_titles_desc">A link you type or paste into a new task or a description gets its page\'s title.</string>
+    <!-- The web's link_titles_why, for the phone: on by default here, the phone reads the page itself, the switch turns it off. -->
+    <string name="link_titles_phone">On by default in this app: the phone itself opens the page of each link you add to read its title, so that website sees the visit. Nothing goes through your Ensydo server, and your tasks stay end-to-end encrypted. Turn the switch off to stop it.</string>
+</resources>
