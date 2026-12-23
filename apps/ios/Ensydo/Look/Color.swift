@@ -48,6 +48,9 @@ extension Tone {
   static let brand = LinearGradient(
     colors: [brandFrom, brandTo], startPoint: .topLeading, endPoint: .bottomTrailing)
 
+  /// On `destructive`, whichever reads better (the Android theme's `inkOn`).
+  static let onDestructive = Color(light: 0xFFFFFFFF, dark: 0xFF0A0A0A)
+
   /// The ring of an open task's box, by priority; nil: the quiet one.
   static func priority(_ level: Int) -> Color? {
     switch level {

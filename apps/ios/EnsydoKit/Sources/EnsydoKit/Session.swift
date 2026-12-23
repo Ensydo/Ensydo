@@ -60,6 +60,14 @@ public enum WhenEdit: Hashable, Sendable {
   case someday
   /// Every date taken away.
   case clear
+  case `repeat`(RepeatEdit)
+  /// Minutes from the date's time, or from midnight of its day without one.
+  case reminder(minutes: Double, on: Bool, ofDeadline: Bool)
+  case clearReminders(ofDeadline: Bool)
+  /// A date in words, `fri 3pm`: sets what it reads as.
+  case typed(String)
+
+  private static func which(_ deadline: Bool) -> JSON { deadline ? "deadline" : "start" }
 
   var fields: [String: JSON] {
     switch self {
@@ -68,9 +76,52 @@ public enum WhenEdit: Hashable, Sendable {
     case .start(let date): ["edit": "start", "date": .string(date)]
     case .deadline(let date): ["edit": "deadline", "date": JSON(date)]
     case .time(let time, let ofDeadline):
-      ["edit": "time", "which": ofDeadline ? "deadline" : "start", "time": JSON(time)]
+      ["edit": "time", "which": Self.which(ofDeadline), "time": JSON(time)]
     case .someday: ["edit": "someday"]
     case .clear: ["edit": "clear"]
+    case .repeat(let change): ["edit": "repeat", "change": .object(change.fields)]
+    case .reminder(let minutes, let on, let ofDeadline):
+      [
+        "edit": "reminder", "which": Self.which(ofDeadline), "minutes": .int(Int64(minutes)),
+        "on": .bool(on),
+      ]
+    case .clearReminders(let ofDeadline):
+      ["edit": "clearReminders", "which": Self.which(ofDeadline)]
+    case .typed(let text): ["edit": "typed", "text": .string(text)]
+    }
+  }
+}
+
+/// A change to a task's repeat rule (the core's `RepeatEdit`).
+public enum RepeatEdit: Hashable, Sendable {
+  /// Nil: it doesn't repeat.
+  case unit(RepeatFacts.Unit?)
+  /// Every day, or Monday to Friday.
+  case daily(workdays: Bool)
+  /// A weekday on or off, 0 Sunday … 6 Saturday.
+  case day(Int)
+  /// The month's last day, or the start's.
+  case last(Bool)
+  /// Every one more or one fewer.
+  case step(Int)
+  case fromDone(Bool)
+  case end(RepeatFacts.End)
+  case until(String)
+  case left(Int)
+  case paused(Bool)
+
+  var fields: [String: JSON] {
+    switch self {
+    case .unit(let unit): ["edit": "unit", "unit": .string(unit?.rawValue ?? "none")]
+    case .daily(let workdays): ["edit": "daily", "workdays": .bool(workdays)]
+    case .day(let day): ["edit": "day", "day": .int(Int64(day))]
+    case .last(let on): ["edit": "last", "on": .bool(on)]
+    case .step(let by): ["edit": "step", "by": .int(Int64(by))]
+    case .fromDone(let on): ["edit": "fromDone", "on": .bool(on)]
+    case .end(let end): ["edit": "end", "end": .string(end.rawValue)]
+    case .until(let date): ["edit": "until", "date": .string(date)]
+    case .left(let count): ["edit": "left", "count": .int(Int64(count))]
+    case .paused(let on): ["edit": "paused", "on": .bool(on)]
     }
   }
 }
@@ -870,6 +921,17 @@ public final class Session {
     return await Task.detached(priority: .userInitiated) {
       driver.quickAdd(input).flatMap {
         try? JSONDecoder().decode(QuickAdd.self, from: Data($0.utf8))
+      }
+    }.value
+  }
+
+  /// What a date typed in words reads as; nil while it isn't all date.
+  public func reading(_ text: String) async -> WhenReading? {
+    guard let driver else { return nil }
+    let input: JSON = ["text": .string(text), "now": now]
+    return await Task.detached(priority: .userInitiated) {
+      driver.whenText(input).flatMap {
+        try? JSONDecoder().decode(WhenReading.self, from: Data($0.utf8))
       }
     }.value
   }

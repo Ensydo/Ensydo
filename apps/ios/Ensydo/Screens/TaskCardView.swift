@@ -24,7 +24,7 @@ struct TaskCardView: View {
   /// A first subtask is being added.
   @State private var splitting = false
   @State private var comment = ""
-  @State private var dating: Dating?
+  @State private var dating: WhenPage?
   @FocusState private var focus: Field?
 
   private enum Field: Hashable { case title, notes, newLine, subtask, comment }
@@ -65,6 +65,7 @@ struct TaskCardView: View {
       // What's being typed stays.
       if focus != .title { title = new.row.title }
       if focus != .notes { notes = new.body }
+      if old == nil, let page = Launch.when.flatMap(WhenPage.init) { dating = page }
     }
     .onChange(of: focus) { was, _ in save(was) }
     .onDisappear { save(focus) }
@@ -75,7 +76,7 @@ struct TaskCardView: View {
       if !Task.isCancelled { save(focus) }
     }
     .sheet(item: $dating) { which in
-      if let card = model.shown.model { DateSheet(card: card, which: which) }
+      if let card = model.shown.model { WhenSheet(card: card, first: which) }
     }
   }
 
@@ -139,11 +140,11 @@ struct TaskCardView: View {
       if !card.row.isNote {
         if let chip = card.when.chip, let start = Words.start(chip) {
           let icon: Icon = chip.someday ? .someday : chip.repeat ? .repeats : .calendar
-          Menu { whenMenu(card) } label: { CardChip.date(icon, start, tone: card.when.tone) }
+          Button { plan(.main) } label: { CardChip.date(icon, start, tone: card.when.tone) }
             .accessibilityIdentifier("when")
         }
         if let chip = card.when.chip, let deadline = Words.deadline(chip) {
-          Button { dating = .deadline } label: {
+          Button { plan(.deadline) } label: {
             CardChip.date(.deadline, deadline, tone: chip.start == nil ? card.when.tone : nil)
           }
         }
@@ -176,30 +177,10 @@ struct TaskCardView: View {
     .buttonStyle(.plain)
   }
 
-  @ViewBuilder private func whenMenu(_ card: TaskCard) -> some View {
-    ForEach(card.picker.quick) { day in
-      Button {
-        session.when(card.id, .quick(day.date, evening: day.kind == "evening"))
-      } label: {
-        Label(Words.quick(day.kind), systemImage: day.on ? "checkmark" : Words.symbol(day.kind))
-      }
-    }
-    Button("Pick a date…", systemImage: "calendar") { dating = .start }
-    Button {
-      session.when(card.id, .someday)
-    } label: {
-      Label { Text("Someday") } icon: { Icon.someday.image() }
-    }
-    Button {
-      dating = .deadline
-    } label: {
-      Label { Text("Deadline") } icon: { Icon.deadline.image() }
-    }
-    if card.when.chip != nil {
-      Button("Clear dates", systemImage: "xmark", role: .destructive) {
-        session.when(card.id, .clear)
-      }
-    }
+  private func plan(_ page: WhenPage) {
+    save(focus)
+    focus = nil
+    dating = page
   }
 
   private func priorities(_ card: TaskCard) -> some View {
@@ -407,7 +388,8 @@ struct TaskCardView: View {
       .accessibilityIdentifier("move")
     } tools: {
       if !card.row.isNote, card.when.chip == nil {
-        Menu { whenMenu(card) } label: { BandIcon(icon: .calendar) }
+        Button { plan(.main) } label: { BandIcon(icon: .calendar) }
+          .buttonStyle(.plain)
           .accessibilityLabel("When")
           .accessibilityIdentifier("when")
       }
@@ -461,7 +443,8 @@ struct TaskCardView: View {
     }
     if !card.row.isNote {
       Menu("Priority", systemImage: "flag") { priorities(card) }
-      Button("Deadline", systemImage: "hourglass") { dating = .deadline }
+      Button("Deadline", systemImage: "hourglass") { plan(.deadline) }
+      Button("Someday", systemImage: "sofa") { session.when(card.id, .someday) }
       if card.subtasks.isEmpty {
         Button("Add a subtask", systemImage: "plus") {
           splitting = true
@@ -520,87 +503,5 @@ private struct CheckLine: View {
     edit(
       text.trimmingCharacters(in: .whitespaces).isEmpty
         ? .delete(line: line.id) : .edit(line: line.id, text: text))
-  }
-}
-
-/// Which date a `DateSheet` sets.
-enum Dating: Identifiable {
-  case start, deadline
-  var id: Self { self }
-}
-
-/// The system's calendar for a start or a deadline, with a time if wanted. A tap sets it at once.
-struct DateSheet: View {
-  let card: TaskCard
-  let which: Dating
-  @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
-  @State private var day: Date
-  @State private var time: Date
-  @State private var timed: Bool
-
-  init(card: TaskCard, which: Dating) {
-    self.card = card
-    self.which = which
-    let has = which == .start ? card.when.chip?.start : card.when.chip?.deadline
-    _day = State(initialValue: has.map { Words.date($0.date) } ?? .now)
-    _timed = State(initialValue: has?.time != nil)
-    _time = State(
-      initialValue: has?.time.flatMap(Words.clock)
-        ?? Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now) ?? .now)
-  }
-
-  private var set: Bool {
-    (which == .start ? card.when.chip?.start : card.when.chip?.deadline) != nil
-  }
-
-  var body: some View {
-    NavigationStack {
-      ScrollView {
-        DatePicker("Date", selection: $day, displayedComponents: .date)
-          .datePickerStyle(.graphical)
-        HStack {
-          Toggle("Time", isOn: $timed.animation(.snappy)).disabled(!set)
-          if timed {
-            DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute).labelsHidden()
-          }
-        }
-        .padding(.horizontal, 8)
-        if which == .deadline, set {
-          Button("Remove deadline", role: .destructive) {
-            session.when(card.id, .deadline(nil))
-            dismiss()
-          }
-          .padding(.top, 12)
-        }
-      }
-      .padding(.horizontal, 16)
-      .background(Tone.card)
-      .navigationTitle(which == .start ? "When" : "Deadline")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        Button("Done") {
-          // Opened and left as it is: the day shown is what's meant.
-          if !set { setDay() }
-          dismiss()
-        }
-        .fontWeight(.semibold)
-      }
-    }
-    .presentationDetents([.height(520), .large])
-    .presentationBackground(Tone.card)
-    .onChange(of: day) { setDay() }
-    .onChange(of: timed) { setTime() }
-    .onChange(of: time) { if timed { setTime() } }
-  }
-
-  private func setDay() {
-    let iso = Words.iso(day)
-    session.when(card.id, which == .start ? .start(iso) : .deadline(iso))
-  }
-
-  private func setTime() {
-    session.when(
-      card.id, .time(timed ? Words.clock(time) : nil, ofDeadline: which == .deadline))
   }
 }

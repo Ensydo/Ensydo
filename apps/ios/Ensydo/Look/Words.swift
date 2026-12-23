@@ -82,23 +82,23 @@ enum Words {
     return [day(deadline), deadline.time.map(time)].compactMap { $0 }.joined(separator: " ")
   }
 
-  /// A day of the When menu (`QuickDay.kind`).
-  static func quick(_ kind: String) -> String {
+  /// A day of the When sheet's tiles (`QuickDay.kind`).
+  static func quickTile(_ kind: String) -> String {
     switch kind {
     case "today": String(localized: "Today")
-    case "evening": String(localized: "This Evening")
+    case "evening": String(localized: "Evening")
     case "tomorrow": String(localized: "Tomorrow")
-    case "friday": String(localized: "Friday")
-    default: String(localized: "Next week")
+    case "friday": weekday(5, full: true)
+    default: weekday(1, full: true)
     }
   }
 
-  static func symbol(_ kind: String) -> String {
+  static func icon(_ kind: String) -> Icon {
     switch kind {
-    case "today": "sun.max"
-    case "evening": "moon"
-    case "tomorrow": "sunrise"
-    default: "calendar"
+    case "today": .sun
+    case "evening": .moon
+    case "tomorrow": .sunrise
+    default: .nextWeek
     }
   }
 

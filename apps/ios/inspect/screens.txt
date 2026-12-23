@@ -8,3 +8,9 @@ list|-list 'Website relaunch'
 list-long-name|-list 'Wohnungsrenovierung und Umzugsvorbereitungen'
 list-empty|-list 'Empty list'
 card|-card 'Call the dentist'
+inbox|-tab inbox
+when|-card 'Call the dentist' -when main
+when-deadline|-card 'Call the dentist' -when deadline
+when-repeat|-card 'Call the dentist' -when repeats
+when-reminders|-card 'Call the dentist' -when reminders
+new-task|-add 'Buy milk tomorrow 18:00 !high'

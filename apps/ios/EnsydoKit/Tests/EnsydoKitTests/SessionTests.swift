@@ -340,6 +340,47 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  @Test func datesRepeatAndRemindersAreSetFromTheWhenSheet() async throws {
+    let s = try await started()
+    let id = try #require(await s.add("Water the plants", from: .other))
+    let plain = try await screen(s, .task(id), as: TaskCard.self) { _ in true }
+    #expect(plain.picker.draft)
+    #expect(plain.picker.repeat == nil)
+
+    let read = try #require(await s.reading("tomorrow 18:00"))
+    #expect(read.start?.word == .tomorrow)
+    #expect(read.start?.time == "18:00")
+    #expect(await s.reading("tomorrow please") == nil)
+    #expect(await s.reading("someday")?.someday == true)
+
+    s.when(id, .typed("tomorrow 18:00"))
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.picker.start?.time == "18:00" }
+    s.when(id, .repeat(.unit(.week)))
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.picker.repeat?.freq == .weekly }
+    s.when(id, .repeat(.step(1)))
+    s.when(id, .repeat(.end(.count)))
+    let weekly = try await screen(s, .task(id), as: TaskCard.self) {
+      $0.picker.repeat?.interval == 2 && $0.picker.repeat?.end == .count
+    }
+    #expect(weekly.picker.repeat?.left == 5)
+
+    let offered = weekly.reminderChoices
+    let quarter = try #require(offered.chips.firstIndex(of: -15))
+    #expect(offered.words[quarter].kind == .before)
+    #expect(offered.words[quarter].amount == 15)
+    s.when(id, .clearReminders(ofDeadline: false))
+    s.when(id, .reminder(minutes: -15, on: true, ofDeadline: false))
+    let reminded = try await screen(s, .task(id), as: TaskCard.self) {
+      $0.reminders.map(\.minutes) == [-15]
+    }
+    #expect(reminded.reminders.first?.fires?.time == "17:45")
+
+    s.when(id, .repeat(.unit(nil)))
+    let once = try await screen(s, .task(id), as: TaskCard.self) { $0.picker.repeat == nil }
+    #expect(once.picker.start?.time == "18:00")
+    #expect(s.problem == nil)
+  }
+
   @Test func upcomingGroupsTheWeekByDay() async throws {
     let s = try await started()
     for text in ["Dentist tomorrow 08:30", "Fix the bike light tomorrow", "Taxes in 3 weeks", "No date"] {
