@@ -23,25 +23,29 @@ interface Entry {
   occurrences: CalendarOccurrence[];
 }
 
-const TEXTS = ['title', 'location', 'description'] as const;
+/** Entries by uid, title, location and description, a map in a map for each */
+type Group = Map<string | null, Group | Entry>;
+
 const indexes = new WeakMap<readonly CalendarOccurrence[], Entry[]>();
 function indexOf(all: readonly CalendarOccurrence[]): Entry[] {
   let index = indexes.get(all);
   if (index) return index;
-  // By uid, then by the texts themselves: a series holds the same strings, so nothing's joined
-  // for each of its occurrences
-  const by = new Map<string, Entry[]>();
+  // By uid, then by each text itself: a series holds the same strings, so nothing's joined for
+  // each of its occurrences
+  const by: Group = new Map();
   index = [];
   for (const o of all) {
     if (o.status === 'cancelled') continue;
-    let same = by.get(o.uid);
-    if (!same) by.set(o.uid, (same = []));
-    let e = same.find(({ occurrences: [p] }) => TEXTS.every((name) => p![name] === o[name]));
+    let at = by;
+    for (const key of [o.uid, o.title, o.location]) {
+      let next = at.get(key) as Group | undefined;
+      if (!next) at.set(key, (next = new Map()));
+      at = next;
+    }
+    let e = at.get(o.description) as Entry | undefined;
     if (!e) {
-      const text = TEXTS.map((name) => o[name])
-        .filter(Boolean)
-        .join('\n');
-      same.push((e = { text: foldedForSearch(text), occurrences: [] }));
+      const text = [o.title, o.location, o.description].filter(Boolean).join('\n');
+      at.set(o.description, (e = { text: foldedForSearch(text), occurrences: [] }));
       index.push(e);
     }
     e.occurrences.push(o);

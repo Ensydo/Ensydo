@@ -4,6 +4,7 @@
 //! them in its meta; the server gets a time and an opaque token (`reminders`), never the event.
 
 use std::cmp::Ordering;
+use std::rc::Rc;
 
 use serde_json::{Map, Value};
 
@@ -20,6 +21,11 @@ pub const ALL_DAY_AT: &str = "09:00";
 
 /// Event reminders kept per device, at most (the nearest).
 pub const MAX_EVENT_REMINDERS: f64 = 500.0;
+
+/// The characters of an event's title or location a reminder carries, at most: more than a
+/// notification shows. The callers cut them before they copy an occurrence, as a series' title
+/// may be long and is copied for each of its times.
+pub const MAX_TEXT: usize = 1_000;
 
 /// `isEventReminder`
 #[must_use]
@@ -138,7 +144,8 @@ pub fn event_reminders(
     collate: &dyn Fn(&str, &str) -> Ordering,
 ) -> Vec<Map<String, Value>> {
     let to = from + days * 86_400_000.0;
-    let mut out: Vec<(f64, String, Map<String, Value>)> = Vec::new();
+    // Written out only once they're cut to the nearest: a calendar can have many more.
+    let mut out: Vec<(f64, Rc<str>, &NotifyingCalendar, &EventOccurrence)> = Vec::new();
     for (ci, (calendar, occurrences)) in calendars.iter().enumerate() {
         if calendar.hidden || event_notify_of(calendar.setting.notify.as_deref()) == "off" {
             continue;
@@ -151,24 +158,26 @@ pub fn event_reminders(
             if times.is_empty() || skip(ci, oi) {
                 continue;
             }
-            let id = format!("{EVENT_ITEM_PREFIX}{}/{}", calendar.id, o.key);
-            for at in times {
-                let mut r = Map::new();
-                r.insert("id".into(), Value::from(id.clone()));
-                r.insert("at".into(), number(at));
-                r.insert("title".into(), o.title.clone());
-                r.insert("allDay".into(), Value::Bool(o.fire.all_day));
-                r.insert("start".into(), o.fire.start.clone());
-                r.insert("end".into(), o.end.clone());
-                r.insert("calendar".into(), Value::from(calendar.name.clone()));
-                r.insert("location".into(), o.location.clone());
-                out.push((at, id.clone(), r));
-            }
+            let id: Rc<str> = format!("{EVENT_ITEM_PREFIX}{}/{}", calendar.id, o.key).into();
+            out.extend(times.into_iter().map(|at| (at, id.clone(), calendar, o)));
         }
     }
     out.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| collate(&a.1, &b.1)));
     out.truncate(crate::reminders::slice_end(out.len(), max));
-    out.into_iter().map(|(_, _, r)| r).collect()
+    out.into_iter()
+        .map(|(at, id, calendar, o)| {
+            let mut r = Map::new();
+            r.insert("id".into(), Value::from(&*id));
+            r.insert("at".into(), number(at));
+            r.insert("title".into(), o.title.clone());
+            r.insert("allDay".into(), Value::Bool(o.fire.all_day));
+            r.insert("start".into(), o.fire.start.clone());
+            r.insert("end".into(), o.end.clone());
+            r.insert("calendar".into(), Value::from(calendar.name.clone()));
+            r.insert("location".into(), o.location.clone());
+            r
+        })
+        .collect()
 }
 
 /// A time as JSON, an integer where it is one (as JS writes it).

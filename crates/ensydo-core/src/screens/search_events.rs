@@ -8,8 +8,9 @@
 //! keystroke, and a series that shares its text is matched once, however many times it repeats.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use ensydo_kernel::calendar::{CalendarOccurrence, When};
+use ensydo_kernel::calendar::{CalendarEvent, CalendarOccurrence, When};
 use ensydo_kernel::js::cmp_num;
 use ensydo_kernel::matching::{Folded, Word, folded, has};
 use ensydo_kernel::zone::Zone as _;
@@ -59,9 +60,16 @@ pub(super) type Index = Vec<Entry>;
 /// The search index of `all` (a calendar's parse).
 pub(super) fn index_of(all: &[CalendarOccurrence]) -> Index {
     let mut by: BTreeMap<(String, String), usize> = BTreeMap::new();
+    // A series' occurrences hold the same event: its texts are read once
+    let mut seen: BTreeMap<*const CalendarEvent, usize> = BTreeMap::new();
     let mut out: Index = Vec::new();
     for (i, o) in all.iter().enumerate() {
         if o.status == "cancelled" {
+            continue;
+        }
+        let event = Arc::as_ptr(&o.event);
+        if let Some(e) = seen.get(&event).and_then(|&at| out.get_mut(at)) {
+            e.occurrences.push(i);
             continue;
         }
         let text = [
@@ -84,6 +92,7 @@ pub(super) fn index_of(all: &[CalendarOccurrence]) -> Index {
                 });
                 out.len() - 1
             });
+        seen.insert(event, at);
         if let Some(e) = out.get_mut(at) {
             e.occurrences.push(i);
         }
