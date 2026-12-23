@@ -101,6 +101,9 @@ object ReminderActions {
         /** Syncs now, as Sync now does (the background sync's run while the app's core is open: [BackgroundSync]). */
         fun sync() = Unit
 
+        /** The app is on screen: its event stream brings other devices' changes (a wake needs no run). */
+        fun shown(): Boolean = false
+
         /**
          * Adds a task titled [title] to the Inbox (the quick-add notification) once the core is
          * unlocked, by [until] ([System.nanoTime]): true once written, false when it wasn't and

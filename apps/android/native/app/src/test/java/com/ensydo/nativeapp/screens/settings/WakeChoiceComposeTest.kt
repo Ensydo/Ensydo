@@ -93,6 +93,12 @@ class WakeChoiceComposeTest : NotesComposeTest() {
     }
 
     @Test
+    fun registeringSaysSo() {
+        show(WakeState(transport = "unifiedpush", distributor = ntfy, distributors = listOf(ntfy)))
+        rule.onNodeWithTag("native-wake-text").assertTextContains("Setting up instant updates with ntfy", substring = true)
+    }
+
+    @Test
     fun registeringAndFailedSaySo() {
         show(WakeState(transport = "unifiedpush", distributor = ntfy, distributors = listOf(ntfy), error = "NETWORK"))
         rule.onNodeWithTag("native-wake-text").assertTextContains("ntfy couldn't set up instant updates (NETWORK)", substring = true)

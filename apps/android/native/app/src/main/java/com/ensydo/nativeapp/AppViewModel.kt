@@ -825,6 +825,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             viewModelScope.launch { this@AppViewModel.sync() }
         }
 
+        // A wake while on screen: the event stream has it (Wake.received).
+        override fun shown() = this@AppViewModel.shown
+
         // The quick-add notification's title (QuickAddNotice), for the Inbox: written by [until]
         // or told as not (never kept in memory for an unlock that comes later).
         override fun add(title: String, until: Long): Boolean? = runBlocking(Dispatchers.Main) {
@@ -1073,7 +1076,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The sync the poll waits for: its `done` (or the retried unlock's end) completes it. */
     private var syncWaiter: CompletableDeferred<Boolean>? = null
 
-    /** On screen (between the activity's start and stop). */
+    /** On screen (between the activity's start and stop); read by a wake's receiver too. */
+    @Volatile
     private var shown = true
 
     /** One sync for the poll: sent to the core, true once it ended well. */
