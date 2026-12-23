@@ -176,6 +176,9 @@ enum Words {
     switch done.kind {
     case "done" where done.movedOn: String(localized: "Done, on to the next date")
     case "done": String(localized: "\(done.count) tasks done")
+    case "wontDo" where done.movedOn: String(localized: "Won’t do. Next: \(next(done))")
+    case "wontDo": String(localized: "\(done.count) tasks won’t be done")
+    case "skipped": String(localized: "Skipped. Next: \(next(done))")
     case "trashed": String(localized: "\(done.count) tasks deleted")
     case "moved" where done.inbox || done.list != nil:
       String(
@@ -193,6 +196,10 @@ enum Words {
     case "listTrashed": String(localized: "“\(listName(done))” moved to the trash")
     default: nil
     }
+  }
+
+  private static func next(_ done: Undoable) -> String {
+    done.next.map(due) ?? String(localized: "soon")
   }
 
   /// What a list's copy came without, if anything.
