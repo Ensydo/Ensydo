@@ -46,6 +46,9 @@ class ViewPageRealCoreTest {
             val titles = model.parts.flatMap { p -> p.rows.map { it.task.title } }
             assertEquals(setOf("Send the invoice", "Prepare the standup"), titles.toSet())
             assertEquals(2, titles.size)
+            // The tag's colour, read by windows too: its automatic one, none picked.
+            assertEquals(false, model.tagColor?.picked)
+            assertTrue(model.tagColor?.color.orEmpty().isNotEmpty())
         }
     }
 

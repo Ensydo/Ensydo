@@ -1,0 +1,194 @@
+package com.ensydo.nativeapp.screens.tags
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.ColorChoice
+import com.ensydo.nativeapp.ui.ColorPicker
+import com.ensydo.nativeapp.ui.ColorSwatches
+import com.ensydo.nativeapp.ui.CoreColorPicker
+import com.ensydo.nativeapp.ui.EnsydoSheet
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.MenuRow
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.Palette
+import com.ensydo.nativeapp.ui.lucide.Pencil
+import com.ensydo.nativeapp.ui.lucide.X
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** What a tag's ⋮ has open: its colour's sheet or the rename sheet. */
+enum class TagAsk { Colour, Rename }
+
+/**
+ * The tag whose page is on screen, for the header's ⋮ (the web's PageHeader `tag-menu`): its
+ * name and colour as the core's tag view has them, and which of its sheets is open.
+ */
+// @feature:tags.view
+@Stable
+class TagPage {
+    /** The tag shown; null when no tag's page is on screen. */
+    var tag by mutableStateOf<String?>(null)
+
+    /** Its colour (the core's `tagColor`); null until the view's model came. */
+    var colour by mutableStateOf<TagColour?>(null)
+
+    /** The sheet open from its ⋮; null: none. */
+    var ask by mutableStateOf<TagAsk?>(null)
+
+    /** The page that set [tag] (its composition's own token): only it clears what it set. */
+    private var owner: Any? = null
+
+    /** Page [by] shows [name]: the ⋮ is its. */
+    fun shows(by: Any, name: String) {
+        owner = by
+        tag = name
+    }
+
+    /** Page [by] has its colour [c]; nothing when another page has taken over. */
+    fun coloured(by: Any, c: TagColour?) {
+        if (owner === by) colour = c
+    }
+
+    /** Page [by] is gone: what it set goes, unless another page has taken over (the same tag's too). */
+    fun left(by: Any) {
+        if (owner !== by) return
+        owner = null
+        tag = null
+        colour = null
+        ask = null
+    }
+}
+
+/** The tag's page's own ⋮ rows (the web's `tagItems`): its colour, Rename, and Remove from all tasks. */
+// @feature:tags.view
+@Composable
+internal fun TagMenuRows(page: TagPage, onClose: () -> Unit, onRemove: (String) -> Unit) {
+    val tag = page.tag ?: return
+    // (On the web its colour is on the heading's icon; here it's a row, as a list's is in Edit list.)
+    MenuRow(LucidePaths.Palette, stringResource(R.string.colour), tag = "tag-colour") {
+        onClose()
+        page.ask = TagAsk.Colour
+    }
+    MenuRow(LucidePaths.Pencil, stringResource(R.string.rename_tag), tag = "tag-rename-item") {
+        onClose()
+        page.ask = TagAsk.Rename
+    }
+    MenuRow(LucidePaths.X, stringResource(R.string.delete_tag), tag = "tag-remove-item", ink = LocalColors.current.destructive) {
+        onClose()
+        onRemove(tag)
+    }
+}
+
+/**
+ * The sheets a tag's ⋮ opens: its colour (picked at once, the core's swatches with Automatic as
+ * none) and Rename (the web's TagRenameDialog: a name that exists merges the two).
+ */
+// @feature:tags.view
+@Composable
+fun TagSheets(
+    page: TagPage,
+    onRename: (from: String, to: String) -> Unit,
+    onColor: (tag: String, color: String?) -> Unit,
+    colors: ColorPicker = CoreColorPicker,
+) {
+    val tag = page.tag
+    EnsydoSheet(visible = tag != null && page.ask == TagAsk.Colour, onDismiss = { page.ask = null }) {
+        if (tag != null) TagColourBody(tag, page.colour, colors, onColor)
+    }
+    EnsydoSheet(visible = tag != null && page.ask == TagAsk.Rename, onDismiss = { page.ask = null }) {
+        if (tag != null) {
+            TagRenameBody(tag) { name ->
+                page.ask = null
+                onRename(tag, name)
+            }
+        }
+    }
+}
+
+/** The tag's colour: the core's swatches for the colour picked (none: its automatic one), each pick saved at once. */
+@Composable
+internal fun TagColourBody(tag: String, colour: TagColour?, colors: ColorPicker, onColor: (tag: String, color: String?) -> Unit) {
+    val stored = colour?.stored
+    var choice by remember(tag) { mutableStateOf<ColorChoice?>(null) }
+    // Picks asked for and not yet answered: while there are any the stored colour is older than
+    // what's being picked, so it doesn't reset the swatches (as Settings → Tags).
+    var pending by remember(tag) { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val picks = remember { Mutex() }
+    LaunchedEffect(tag, stored) {
+        if (pending > 0 || (choice != null && choice?.color == stored)) return@LaunchedEffect
+        val next = colors.pick(stored, null)
+        if (pending == 0) choice = next
+    }
+    Column(Modifier.testTag("tag-colour-sheet")) {
+        // (The web's `tag_colour`, its phone sheet's title.)
+        SheetTitle(stringResource(R.string.colour))
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+            choice?.panel?.let { panel ->
+                ColorSwatches(panel) { pick ->
+                    pending++
+                    scope.launch {
+                        try {
+                            picks.withLock {
+                                val next = colors.pick(choice?.color ?: stored, pick)
+                                choice = next
+                                onColor(tag, next.color)
+                            }
+                        } finally {
+                            pending--
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Rename tag: its name to change; Save sends it as typed (the core cleans it, and ignores one that changes nothing). */
+@Composable
+internal fun TagRenameBody(tag: String, onSave: (String) -> Unit) {
+    var name by rememberSaveable(tag) { mutableStateOf(tag) }
+    Column(Modifier.testTag("tag-rename")) {
+        SheetTitle(stringResource(R.string.tag_rename_title))
+        // (The web's maxlength.)
+        SheetField(
+            stringResource(R.string.tag_name),
+            name,
+            { name = it.take(64) },
+            tag = "tag-rename-input",
+            ime = ImeAction.Done,
+            modifier = Modifier.padding(horizontal = 16.dp),
+            onDone = { if (name.isNotBlank()) onSave(name) },
+        )
+        Txt(
+            stringResource(R.string.settings_tags_rename_note),
+            Type.meta,
+            LocalColors.current.mutedForeground,
+            Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            maxLines = 4,
+        )
+        PrimaryButton(stringResource(R.string.action_save), "tag-rename-save", enabled = name.isNotBlank()) { onSave(name) }
+    }
+}

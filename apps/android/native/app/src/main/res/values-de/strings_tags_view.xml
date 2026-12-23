@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tag's page (PageHeader.svelte's tag menu, TagRenameDialog.svelte). -->
+<resources>
+    <string name="rename_tag">Umbenennen</string>
+    <string name="tag_rename_title">Tag umbenennen</string>
+</resources>
