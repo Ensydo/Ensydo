@@ -90,13 +90,14 @@ internal fun PrivacySheet(visible: Boolean, info: InstanceInfo?, onDismiss: () -
 /**
  * Settings' privacy group (Settings › Privacy's links): how Ensydo protects the data (the website's
  * page) and this server's notice, which opens the note and asks the server about itself ([onOpened]).
+ * [titled]: under the Privacy heading (a local profile's page is Privacy itself: none).
  */
 // @feature:account.privacy-note
 @Composable
-internal fun PrivacyGroup(info: InstanceInfo?, onOpened: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PrivacyGroup(info: InstanceInfo?, onOpened: () -> Unit, modifier: Modifier = Modifier, titled: Boolean = true) {
     val context = LocalContext.current
     var open by rememberSaveable { mutableStateOf(false) }
-    Group(stringResource(R.string.privacy), modifier = modifier) {
+    Group(if (titled) stringResource(R.string.privacy) else null, modifier = modifier) {
         LinkRow(stringResource(R.string.privacy_how), ENCRYPTION_PAGE.removePrefix("https://").removeSuffix("/"), "privacy-encryption") {
             openInBrowser(context, ENCRYPTION_PAGE)
         }

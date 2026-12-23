@@ -5,4 +5,6 @@
     <string name="usage_offer_share">Teilen</string>
     <string name="usage_offer_thanks">Danke. Unter Einstellungen › Datenschutz &amp; Sicherheit lässt es sich abschalten.</string>
     <string name="usage_offer_closed">Es wird nichts geteilt. Unter Einstellungen › Datenschutz &amp; Sicherheit lässt sich das ändern.</string>
+    <string name="usage_setting">Anonyme Nutzungsstatistiken teilen</string>
+    <string name="usage_setting_desc">Welche Funktionen dieses Gerät nutzt, unter einer zufälligen ID dieses Geräts. Nie, was du schreibst, nicht mit deinem Konto verbunden.</string>
 </resources>

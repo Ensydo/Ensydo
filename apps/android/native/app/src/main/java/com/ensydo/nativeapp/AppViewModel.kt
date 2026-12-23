@@ -1191,11 +1191,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("usage", "synced").put("now", at) }
     }
 
-    /** The usage statistics' question answered (Share or its ×; later the Settings switch): the core keeps it, a toast says where to change it. */
+    /**
+     * The usage statistics' question answered (Share or its ×), or Settings › Privacy's switch: the
+     * core keeps it; after the question a toast says where to change it.
+     */
     // @feature:onboarding.usage-stats-offer
+    // @feature:settings.privacy-security
     fun answerUsage(yes: Boolean) {
         val asked = state.usageOffer
         state = state.copy(usageOffer = false)
+        account { it.copy(usage = yes) }
         val at = now()
         driver?.send { event("usage", "choose").put("now", at).put("yes", yes) }
         if (asked) _undo.value = UndoToast(undo = 0, kind = if (yes) "usageThanks" else "usageClosed", count = 0, call = "usage", note = true)
@@ -1770,6 +1775,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.accountSettings.telemetry == null) {
             accountFlow(Flow.Telemetry, { it }) { at -> event("account", "telemetry").put("now", at) }
         }
+        // @feature:settings.privacy-security
+        val at = now()
+        driver?.send { event("usage", "read").put("now", at) }
     }
 
     /** Settings › Profile shows the safety code: asks the core for it, once. */
@@ -1845,7 +1853,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     private fun telemetryRead(note: AccountNote) {
         if (note is AccountNote.Telemetry) {
-            account { it.copy(telemetry = Telemetry(note.available, note.on), telemetryBusy = false, telemetryError = false) }
+            account {
+                val usage = note.usageStats ?: it.telemetry?.usageStats ?: false
+                it.copy(telemetry = Telemetry(note.available, note.on, usage), telemetryBusy = false, telemetryError = false)
+            }
         } else {
             Log.w(TAG, "telemetry: ${failure(note)}")
             account { it.copy(telemetryBusy = false, telemetryError = it.telemetryBusy) }
@@ -2495,7 +2506,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     }
                     is SyncNote.Checkin -> screens.checkin(note.call)
                     // @feature:onboarding.usage-stats-offer
-                    is SyncNote.Usage -> if (note.ask) state = state.copy(usageOffer = true)
+                    is SyncNote.Usage -> {
+                        if (note.ask) state = state.copy(usageOffer = true)
+                        // @feature:settings.privacy-security
+                        account { it.copy(usage = note.choice) }
+                    }
                     // @feature:onboarding.tips
                     is SyncNote.Tips -> Tips.answer(note.due, note.allowed)
                     // A new list, area or saved filter opens once it's written, as the web shows it
