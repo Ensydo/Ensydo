@@ -253,12 +253,13 @@ sealed interface AccountNote {
     /** `openBackup`: a new local profile with the backup's keys; its records come next (`restoreBackup`). */
     data object BackupOpened : AccountNote
 
-    /** `restoreBackup`: what it did. */
+    /** `restoreBackup`: what it did. [inDrafts]: records the server had deleted for good, kept in Drafts instead. */
     @Immutable
     data class Restored(
         val restored: Int,
         val unchanged: Int,
         val skipped: Int,
+        val inDrafts: Int = 0,
         /** The backup's list ids to the ones they got here, and its records that got new ids: where its attachments go. */
         val spaces: Map<String, String> = emptyMap(),
         val items: Map<String, String> = emptyMap(),
@@ -1001,6 +1002,7 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
         result.getInt("restored"),
         result.getInt("unchanged"),
         result.getInt("skipped"),
+        result.optInt("inDrafts"),
         stringMap(result.optJSONObject("spaces")),
         stringMap(result.optJSONObject("items")),
     )

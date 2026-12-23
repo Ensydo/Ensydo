@@ -2670,7 +2670,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (r.merge) {
             if (state.phase != Phase.Ready) return
             state = state.copy(restore = r.copy(busy = true, error = null, result = null))
-            accountFlow(Flow.RestoreBackup(first = false), { it }) { at -> restoreEvent(at, key) }
+            // An account's: synced at once, so what its server had deleted for good is told apart.
+            val sync = state.session?.local == false
+            accountFlow(Flow.RestoreBackup(first = false), { it }) { at -> restoreEvent(at, key, sync) }
             return
         }
         if (state.phase != Phase.SignedOut || state.keptLocal || state.signingIn || flow != null) return
@@ -2697,8 +2699,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The start screen's restore: the recovery key from `openBackup` to `restoreBackup`, in memory only, then gone. */
     private var restoreKey: String? = null
 
-    private fun restoreEvent(at: Long, key: String) = event("account", "restoreBackup").put("now", at)
-        .put("manifest", RESTORE_MANIFEST).put("records", RESTORE_RECORDS).put("recoveryKey", key)
+    private fun restoreEvent(at: Long, key: String, sync: Boolean = false) = event("account", "restoreBackup").put("now", at)
+        .put("manifest", RESTORE_MANIFEST).put("records", RESTORE_RECORDS).put("recoveryKey", key).put("sync", sync)
 
     /** The backup opened as a new local profile: it's kept, the app opens on it, and its records go in. */
     private fun backupOpened(session: Session, note: AccountNote) {
@@ -2840,7 +2842,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     )
 
     /** The restore sheet, wired to this view model. */
-    fun restoreActions() = com.ensydo.nativeapp.backup.RestoreActions(::restorePicked, ::restoreRun, ::restoreClose)
+    fun restoreActions() = com.ensydo.nativeapp.backup.RestoreActions(::restorePicked, ::restoreRun, ::restoreClose, ::restoreShowDrafts)
+
+    /** The restore's result named what's in Drafts: the sheet closes on them. */
+    private fun restoreShowDrafts() {
+        restoreClose()
+        nav.go(Route.Drafts)
+    }
 
     /** Once a start, after the first sync: whether the recovery key check asks now (`showRecoveryCheck`). */
     private var recoveryCheckAsked = false

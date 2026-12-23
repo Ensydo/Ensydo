@@ -27,6 +27,8 @@
     <string name="backup_other_account">Diese Sicherung gehört zu einem anderen Konto. Stell sie wieder her, wenn du ein neues Konto einrichtest.</string>
     <string name="backup_restore_failed">Die Wiederherstellung hat nicht geklappt.</string>
     <string name="backup_restored">Wiederhergestellt: %1$d neu oder neuer als hier.</string>
+    <string name="backup_restored_drafts">In den Entwürfen: %1$d, die du endgültig gelöscht hattest.</string>
+    <string name="backup_restored_drafts_show">Entwürfe zeigen</string>
     <string name="backup_restored_skipped">Ausgelassen (nicht lesbar, oder Listen, die du nicht bearbeiten kannst): %1$d.</string>
     <string name="backup_skipped">Ausgelassen, weil sie nicht lesbar waren: %1$d.</string>
     <string name="backup_with_files">Anhänge mitsichern</string>

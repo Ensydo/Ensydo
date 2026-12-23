@@ -28,6 +28,8 @@
     <string name="backup_other_account">This backup belongs to another account. Restore it when you set up a new account.</string>
     <string name="backup_restore_failed">Couldn\'t restore the backup.</string>
     <string name="backup_restored">Restored: %1$d new or newer than here.</string>
+    <string name="backup_restored_drafts">Kept in Drafts: %1$d you had deleted for good.</string>
+    <string name="backup_restored_drafts_show">Show Drafts</string>
     <string name="backup_restored_skipped">Left out (unreadable, or lists you can\'t edit): %1$d.</string>
     <string name="backup_skipped">Left out because they couldn\'t be read: %1$d.</string>
     <string name="backup_with_files">Include attachments</string>
