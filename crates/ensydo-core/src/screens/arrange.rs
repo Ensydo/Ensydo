@@ -550,13 +550,37 @@ pub(super) fn group_of(
     group: Grouping,
     today: &str,
 ) -> (GroupKey, String) {
+    if group == Grouping::Due {
+        return due_bucket(t, today);
+    }
+    let key = group_key(t, group, today);
+    let at = match &key {
+        GroupKey::Priority { priority } => (3 - priority).to_string(),
+        GroupKey::Tag { tag } => format!("0{}", tag_key(tag)),
+        GroupKey::NoTag => "1".into(),
+        GroupKey::List { id } => {
+            let at = view.lists.iter().position(|l| l == id).unwrap_or(0);
+            format!("{at:05}")
+        }
+        // (`changed` is the Notes view's own: `arrangeNotes`.)
+        _ => String::new(),
+    };
+    (key, at)
+}
+
+/// The group of `t` under `group` (its key alone, [`group_of`]'s), compared with [`same_group`]
+/// by a drop that takes a neighbour's value only while it stays in its group (`adoptChanges`).
+pub(crate) fn group_key(t: &Obj, group: Grouping, today: &str) -> GroupKey {
     match group {
-        Grouping::Due => due_bucket(t, today),
+        Grouping::Due => due_bucket(t, today).0,
         Grouping::Priority => {
             #[expect(clippy::cast_possible_truncation, reason = "a priority, 0 to 3")]
             let p = priority(t) as i64;
-            (GroupKey::Priority { priority: p }, (3 - p).to_string())
+            GroupKey::Priority { priority: p }
         }
+        Grouping::List => GroupKey::List {
+            id: text(t, "listId").to_owned(),
+        },
         Grouping::Tag => match t
             .get("tags")
             .and_then(Value::as_array)
@@ -564,26 +588,17 @@ pub(super) fn group_of(
             .and_then(Value::as_str)
             .filter(|t| !t.is_empty())
         {
-            Some(tag) => (
-                GroupKey::Tag {
-                    tag: tag.to_owned(),
-                },
-                format!("0{}", tag_key(tag)),
-            ),
-            None => (GroupKey::NoTag, "1".into()),
+            Some(tag) => GroupKey::Tag {
+                tag: tag.to_owned(),
+            },
+            None => GroupKey::NoTag,
         },
-        Grouping::List => {
-            let id = text(t, "listId");
-            let at = view.lists.iter().position(|l| l == id).unwrap_or(0);
-            (GroupKey::List { id: id.to_owned() }, format!("{at:05}"))
-        }
-        // (`changed` is the Notes view's own: `arrangeNotes`.)
-        Grouping::None | Grouping::Section | Grouping::Changed => (GroupKey::All, String::new()),
+        Grouping::None | Grouping::Section | Grouping::Changed => GroupKey::All,
     }
 }
 
 /// The grouping key of a [`GroupKey::Tag`] is the tag's `tagKey`: "#Work" and "#work" together.
-pub(super) fn same_group(a: &GroupKey, b: &GroupKey) -> bool {
+pub(crate) fn same_group(a: &GroupKey, b: &GroupKey) -> bool {
     match (a, b) {
         (GroupKey::Tag { tag: x }, GroupKey::Tag { tag: y }) => tag_key(x) == tag_key(y),
         _ => a == b,

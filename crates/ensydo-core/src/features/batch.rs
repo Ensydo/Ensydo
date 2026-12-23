@@ -48,9 +48,12 @@ use crate::feature::Effects;
 use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
 use crate::features::{sharing, when};
-use crate::screens::arrange::{GroupKey, Grouping, Sorting, plain_title};
+use crate::screens::arrange::{
+    Dir, GroupKey, Grouping, Sorting, group_key, plain_title, same_group,
+};
 use crate::screens::board::ColumnKey;
 use crate::screens::row::{DateFact, date_fact, fact_on, list_name};
+use crate::screens::smart_board::SmartOf;
 use crate::screens::today as today_screen;
 use crate::screens::zone::Tz;
 use crate::screens::{Screen, Screens};
@@ -214,7 +217,12 @@ pub enum Event {
     /// tag's swaps its first tag for that one, No tag takes its first off; another list's moves
     /// it there as a Move is (the web's `toList`, and nothing else). Pinned and Overdue take no
     /// drop, nor does its own column. Toast `droppedColumn` with its Undo; nothing when nothing
-    /// changes.
+    /// changes. Let go at `place` among the cards of board `of` as shown (the web's
+    /// `#groupPlan`): a new place in its own column, sorted by date or priority, takes the
+    /// neighbour's value (above, else below; never a past date) while that keeps it in its
+    /// column (`adoptChanges`, toast `droppedDay` or `droppedPriority`); sorted by hand, a new
+    /// place in any column takes an order key between its neighbours of its own list (others
+    /// can't be ordered against), without a toast.
     DropColumn {
         /// The time (ms).
         now: i64,
@@ -224,6 +232,13 @@ pub enum Event {
         from: ColumnKey,
         /// The column it was let go in.
         to: ColumnKey,
+        /// Its place among that column's cards; none: the sorting puts it.
+        #[serde(default)]
+        place: Option<Place>,
+        /// The board it was dragged on (its place is among that one's cards); none: the first
+        /// shown whose column `from` holds it.
+        #[serde(default)]
+        of: Option<SmartOf>,
     },
     /// Pin: pins them at `now`, or unpins them all when every one is pinned already (`onpin`).
     Pin {
@@ -783,6 +798,7 @@ pub fn update(
         to: to @ ColumnKey::Group {
             group: GroupKey::List { id: list_id },
         },
+        ..
     } = &event
         && from != to
     {
@@ -814,6 +830,17 @@ pub fn update(
     };
     let shown = match &event {
         Event::Drop { list_id, part, .. } => shown_part(screens, list_id, part),
+        _ => None,
+    };
+    let column = match &event {
+        Event::DropColumn {
+            id,
+            from,
+            to,
+            place: Some(place),
+            of,
+            ..
+        } => column_place(screens, of.as_ref(), id, from, to, place),
         _ => None,
     };
     let unnest = match &event {
@@ -856,6 +883,7 @@ pub fn update(
                     today: &today,
                     target,
                     shown,
+                    column,
                     unnest,
                     overdue,
                 };
@@ -1007,6 +1035,8 @@ struct At<'a> {
     target: Option<(String, bool)>,
     /// A Drop's part as its list's screen shows it ([`shown_part`]).
     shown: Option<Shown>,
+    /// A DropColumn's place among its column's cards ([`column_place`]).
+    column: Option<ColumnPlace>,
     /// An Unnest's writes, worked out of the view ([`unnest_plan`]).
     unnest: Unnest,
     /// A Reschedule's tasks: those Today shows overdue ([`today_screen::overdue_picks`]).
@@ -1234,6 +1264,66 @@ struct Shown {
     sort: Sorting,
     /// The list's subtasks shown away from their parent, as top-level rows of a part.
     apart: Vec<String>,
+}
+
+/// Where a [`Event::DropColumn`] lets a card go among its column's cards on the board as shown:
+/// its neighbours there (it not counted), whether that's a new place, and how the board is
+/// sorted and grouped.
+struct ColumnPlace {
+    prev: Option<String>,
+    next: Option<String>,
+    moved: bool,
+    sort: Sorting,
+    dir: Dir,
+    group: Grouping,
+}
+
+/// [`ColumnPlace`] of task `id` let go at `place` in column `to` out of `from` of smart board
+/// `of` as shown (none: the first shown whose column `from` holds it as a card).
+fn column_place(
+    screens: &Screens,
+    of: Option<&SmartOf>,
+    id: &str,
+    from: &ColumnKey,
+    to: &ColumnKey,
+    place: &Place,
+) -> Option<ColumnPlace> {
+    let cards = |b: &crate::screens::smart_board::SmartBoard, key: &ColumnKey| {
+        b.columns.iter().find(|c| c.key == *key).map(|c| {
+            c.rows
+                .iter()
+                .filter(|r| r.depth == 0)
+                .map(|r| r.task.id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    screens.shown().values().find_map(|s| {
+        let Screen::SmartBoard(b) = s else {
+            return None;
+        };
+        if of.is_some_and(|of| *of != b.of) {
+            return None;
+        }
+        let was = cards(b, from)?.iter().position(|t| t == id)?;
+        let rest: Vec<String> = cards(b, to)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|t| t != id)
+            .collect();
+        let at = match place {
+            Place::Start => 0,
+            Place::End => rest.len(),
+            Place::Before(before) => rest.iter().position(|t| t == before)?,
+        };
+        Some(ColumnPlace {
+            prev: at.checked_sub(1).and_then(|i| rest.get(i)).cloned(),
+            next: rest.get(at).cloned(),
+            moved: from != to || was != at,
+            sort: b.options.sort,
+            dir: b.options.dir,
+            group: b.options.group,
+        })
+    })
 }
 
 /// Part `part` of list `list_id`'s screen as shown, when it takes a drop (a section's, or the
@@ -2094,18 +2184,75 @@ async fn run(
             let Some(task) = fields(engine, &id).await? else {
                 return Ok(None);
             };
-            let Some((changes, toast)) = column_changes(&task, &from, &to, at.today) else {
+            let (mut changes, mut toast) = column_changes(&task, &from, &to, at.today)
+                .map_or((Obj::new(), None), |(c, t)| (c, Some(t)));
+            if let Some(place) = &at.column
+                && place.moved
+            {
+                let prev = match &place.prev {
+                    Some(p) => fields(engine, p).await?,
+                    None => None,
+                };
+                let next = match &place.next {
+                    Some(n) => fields(engine, n).await?,
+                    None => None,
+                };
+                // A new place in its own column takes the neighbour's value while it stays in it
+                // (This Evening's takes none).
+                if from == to
+                    && to != ColumnKey::Evening
+                    && let Some(n) = prev.as_ref().or(next.as_ref())
+                    && let Some((adopt, said)) = adopt(&task, n, place.sort, at.today)
+                {
+                    let mut after = task.clone();
+                    after.extend(adopt.clone());
+                    let (was, now) = (
+                        group_key(&task, place.group, at.today),
+                        group_key(&after, place.group, at.today),
+                    );
+                    if same_group(&was, &now) {
+                        changes.extend(adopt);
+                        toast = Some(said);
+                    }
+                }
+                // Sorted by hand: between its neighbours of its own list.
+                if place.sort == Sorting::Manual {
+                    let own = |t: &Option<Obj>| {
+                        t.clone().filter(|t| t.get("listId") == task.get("listId"))
+                    };
+                    let (mut before, mut after) = (own(&prev), own(&next));
+                    if place.dir == Dir::Desc {
+                        std::mem::swap(&mut before, &mut after);
+                    }
+                    let order = |t: &Option<Obj>| {
+                        t.as_ref().and_then(|t| text(t, "order").map(str::to_owned))
+                    };
+                    if (before.is_some() || after.is_some())
+                        && let Ok(o) =
+                            order_between(order(&before).as_deref(), order(&after).as_deref())
+                    {
+                        changes.insert("order".into(), Value::String(o));
+                    }
+                }
+            }
+            changes.retain(|k, v| task.get(k).unwrap_or(&Value::Null) != v);
+            if changes.is_empty() {
                 return Ok(None);
-            };
+            }
             let changes = if changes.contains_key("start") || changes.contains_key("deadline") {
                 let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
                 when::written(&when::as_viewed(&task), changes, &reminder)
             } else {
                 changes
             };
-            let back = Back::Fields(vec![(id.clone(), as_was(&task, changes.keys()))]);
+            let back = toast.map(|t| {
+                (
+                    Back::Fields(vec![(id.clone(), as_was(&task, changes.keys()))]),
+                    t,
+                )
+            });
             write(engine, vec![(id, changes)], wrote).await?;
-            Some((back, toast))
+            back
         }
         Event::Pin { now, ids } => {
             let mut tasks = Vec::new();
