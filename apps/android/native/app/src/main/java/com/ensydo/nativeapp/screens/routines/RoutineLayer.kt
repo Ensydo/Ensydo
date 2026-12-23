@@ -228,7 +228,7 @@ fun BoxScope.RoutineLayer(
         // @feature:habits.watch
         EnsydoSheet(visible = filing && m != null, onDismiss = { filing = false }) {
             if (m == null) return@EnsydoSheet
-            RoutineFile(m.fileIn, m.category) { cat ->
+            RoutineFile(m.fileIn, m.category, m.shared) { cat ->
                 filing = false
                 vm.file(id, cat)
             }
@@ -495,7 +495,7 @@ private fun rememberMonth(id: String, month: String?, vm: RoutineLayerViewModel)
 
 /** A routine's details while its sheet shows: its own view model store, cleared with the sheet (so the core stops building it). */
 @Composable
-private fun rememberRoutine(id: String, make: (id: String) -> RoutineViewModel): ScreenState<RoutineDetailsModel> {
+internal fun rememberRoutine(id: String, make: (id: String) -> RoutineViewModel): ScreenState<RoutineDetailsModel> {
     val store = remember(id) { ViewModelStore() }
     DisposableEffect(store) { onDispose { store.clear() } }
     val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }

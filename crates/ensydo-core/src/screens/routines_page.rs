@@ -18,7 +18,7 @@
 //! table's recent days, the week, the month or the year; Compact none. A year is ~370 days a
 //! routine, so the other views don't pay for it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_kernel::habits::{first_day, habit_stats, shift_date, week_of, weekday_of};
 use ensydo_kernel::js::{cmp_utf16, truthy};
@@ -313,6 +313,12 @@ pub struct RoutineCard {
     pub year: Vec<HistoryDay>,
     /// How often, in words ("Every day", "On weekdays", "At most 3 a week").
     pub often: OftenSays,
+    /// Grouped by category: the keys of the groups it can be dragged onto, which file it there
+    /// ([`crate::features::routine::Event::File`]; `routine-groups.ts` `dropTarget`): every other
+    /// category shown, and, filed in one, where it goes without one (none, or Shared with me for
+    /// a routine shared with the user). Empty grouped by list, and in the details.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drops: Vec<String>,
 }
 
 /// The most days the Routines table shows (`routines-days.ts` `tableDays`' Auto).
@@ -700,10 +706,14 @@ pub struct RoutineDetails {
     /// (`habits.svelte.ts` `canLeave`; one only watched has Stop watching instead).
     #[serde(default)]
     pub can_leave: bool,
-    /// One only watched: the user's categories to file it in, in their order (its ⋯'s
-    /// Category, as a drag onto a heading on the web's page); empty otherwise.
+    /// The user's categories to file it in, in their order (Move to category…, or the ⋯'s
+    /// Category of one only watched: as a drag onto a heading on the web's page).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub file_in: Vec<CategoryChoice>,
+    /// Without a category it's under Shared with me (a routine shared with the user), not
+    /// among the user's own: how the file sheet names "none".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
     /// Its people (`HabitPeople.svelte`); `None` outside a list.
     pub people: Option<super::routine_people::RoutinePeople>,
     /// Its rows among the Routines page's switches (its place's and its category's: `keyOf`,
@@ -1075,6 +1085,7 @@ fn card(
             t.routine.target,
             ws,
         ),
+        drops: Vec::new(),
     }
 }
 
@@ -1289,6 +1300,38 @@ pub fn page(
             g.routines.push(card_of(h));
         }
     }
+    if look.by == GroupBy::Category {
+        // Where each can be dragged (`routine-groups.ts` `dropTarget`): another category shown,
+        // or out of its own to where it goes without one (`categoryKey` with none).
+        let shown_cats: Vec<String> = groups
+            .iter()
+            .filter(|g| matches!(g.kind, GroupKind::Category { .. }))
+            .map(|g| g.key.clone())
+            .collect();
+        let outs: BTreeMap<&str, &str> = placed
+            .iter()
+            .filter_map(|h| {
+                let out = if facts.shared_with_me(h) {
+                    SHARED_WITH_ME
+                } else {
+                    NO_CATEGORY
+                };
+                Some((text(h, "id")?, out))
+            })
+            .collect();
+        for g in &mut groups {
+            let from = g.key.clone();
+            for r in &mut g.routines {
+                let out = outs.get(r.id.as_str()).copied().unwrap_or(NO_CATEGORY);
+                r.drops = shown_cats
+                    .iter()
+                    .filter(|k| **k != from)
+                    .cloned()
+                    .chain((from != out).then(|| out.to_owned()))
+                    .collect();
+            }
+        }
+    }
     let headed = groups.iter().any(|g| {
         !matches!(g.kind, GroupKind::None | GroupKind::Mine)
             && (matches!(g.kind, GroupKind::Category { .. }) || !g.routines.is_empty())
@@ -1450,25 +1493,24 @@ pub fn details<'a>(
                 && super::routine_move::role_in(spaces, l)
                     != ensydo_types::protocol::SpaceRole::Owner
         });
-    let file_in = if watching {
-        view.habit_categories
-            .iter()
-            .filter_map(|c| {
-                Some(CategoryChoice {
-                    id: opt(c, "id")?,
-                    name: opt(c, "name").unwrap_or_default(),
-                })
+    let file_in = view
+        .habit_categories
+        .iter()
+        .filter_map(|c| {
+            Some(CategoryChoice {
+                id: opt(c, "id")?,
+                name: opt(c, "name").unwrap_or_default(),
             })
-            .collect()
-    } else {
-        Vec::new()
-    };
+        })
+        .collect();
     let page = Facts::of(view, cx, &[], spaces);
+    let shared = page.shared_with_me(h);
     let rows = vec![page.list_key(h), format!("cat:{}", page.category_key(h))];
     Some(RoutineDetails {
         rows,
         can_leave,
         file_in,
+        shared,
         shared_with: facts.shared_with,
         owner: facts.owner,
         people: facts.people,
