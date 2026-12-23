@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -92,6 +93,14 @@ class ListLooksComposeTest : NotesComposeTest() {
         val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         rule.runOnIdle { view.draw(Canvas(shot)) }
         Color(shot.getPixel(x.roundToPx(), y.roundToPx()))
+    }
+
+    private fun statusBar(px: Int) {
+        rule.runOnIdle {
+            val bars = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, px, 0, 0)).build()
+            ViewCompat.dispatchApplyWindowInsets(view, bars)
+        }
+        rule.waitForIdle()
     }
 
     private fun hold(tag: String, by: Float) = rule.onNodeWithTag(tag).performTouchInput {
@@ -200,11 +209,7 @@ class ListLooksComposeTest : NotesComposeTest() {
     @Config(qualifiers = "w412dp-h400dp-mdpi")
     fun theFlatHeaderScrollsAwayAndNoPillTakesItsPlace() {
         show("list-header=A")
-        rule.runOnIdle {
-            val bars = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 24, 0, 0)).build()
-            ViewCompat.dispatchApplyWindowInsets(view, bars)
-        }
-        rule.waitForIdle()
+        statusBar(24)
         for (look in listOf("A", "B", "C")) {
             rule.runOnIdle { dev = DevState(on = setOf("list-header=$look")) }
             rule.waitForIdle()
@@ -226,5 +231,33 @@ class ListLooksComposeTest : NotesComposeTest() {
             rule.runOnIdle { state.dispatchRawDelta(-400f) }
             rule.waitForIdle()
         }
+    }
+
+    /** They stayed over the status bar's own icons until the header had scrolled out. */
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h400dp-mdpi")
+    fun theHeadersButtonsGoOnceThePillHasItsOwn() {
+        show()
+        statusBar(48)
+        // ⋮'s dots, dark on the page: anywhere in its button above the pill (54 dp down).
+        fun dots(): Boolean {
+            val b = rule.onNodeWithTag("more").getUnclippedBoundsInRoot()
+            val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            rule.runOnIdle { view.draw(Canvas(shot)) }
+            return with(rule.density) {
+                (b.top.roundToPx().coerceAtLeast(0) until b.bottom.roundToPx()).filter { count("pill-more") == 0 || it < 50 }
+                    .any { y -> (b.left.roundToPx() until b.right.roundToPx()).any { x -> Color(shot.getPixel(x, y)).luminance() < 0.3f } }
+            }
+        }
+        assertTrue("⋮ in the header", dots())
+        rule.runOnIdle { state.dispatchRawDelta(40f) }
+        rule.waitForIdle()
+        assertEquals("the pill has its own", 1, count("pill-more"))
+        assertTrue("its place is over the status bar", top("more") < 30.dp)
+        assertTrue("nothing of ⋮ over the status bar", !dots())
+        rule.runOnIdle { state.dispatchRawDelta(-40f) }
+        rule.waitForIdle()
+        assertTrue("⋮ back in the header", dots())
     }
 }
