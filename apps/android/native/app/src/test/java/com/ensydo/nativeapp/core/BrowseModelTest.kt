@@ -35,6 +35,17 @@ class BrowseModelTest {
         assertEquals(mapOf("f" to ShareAsk.Share, null to ShareAsk.Unshare("Club")), x.asks)
     }
 
+    // The account button's circle: the user's profile's letters and colour, none before the profile is here.
+    // @feature:account.profile
+    @Test
+    fun readsTheUsersOwnCircle() {
+        assertNull(BrowseModel.parse(json)!!.me)
+        val withMe = JSONObject(json.toString()).put("me", JSONObject("""{"picture":null,"color":"teal","letters":"AL"}"""))
+        val me = BrowseModel.parse(withMe)!!.me!!
+        assertEquals(listOf("AL", "teal", true), listOf(me.letters, me.color, me.you))
+        assertNull(me.picture)
+    }
+
     @Test
     fun readsTheInboxAndTheAreasLists() {
         val b = BrowseModel.parse(json)!!

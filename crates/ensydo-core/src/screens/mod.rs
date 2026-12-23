@@ -1580,7 +1580,12 @@ impl Screens {
                 u.events = calendars::upcoming(&self.calendars, v, cx);
                 Screen::Upcoming(Box::new(u))
             }
-            ScreenKey::Browse => Screen::Browse(Box::new(self.browse(v, cx).as_ref().clone())),
+            ScreenKey::Browse => {
+                let mut b = self.browse(v, cx).as_ref().clone();
+                // (Kept apart from the model kept: a profile's change isn't one of Browse's.)
+                b.me = self.own_profile(v, cx).map(|p| p.avatar);
+                Screen::Browse(Box::new(b))
+            }
             ScreenKey::ListProgress => Screen::ListProgress(Box::new(list_progress::build(v))),
             ScreenKey::Tiles => {
                 Screen::Tiles(Box::new(tiles::build(v, cx, &self.calendars, &people)))

@@ -41,6 +41,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
@@ -76,6 +77,8 @@ data class AccountView(
     val local: Boolean = false,
     /** The team replied to the user's feedback, not seen yet: Settings says so. */
     val reply: Boolean = false,
+    /** The user's circle as their profile has it (Browse's `me`); null: the email's letter. */
+    val avatar: CardAssignee? = null,
 ) {
     companion object {
         /** The sync engine's status (`idle`, `syncing`, `error`) and error (`offline`) as the card's four. */
@@ -120,9 +123,14 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp).testTag("account-sheet")) {
         // The account: its letter, email and server.
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).background(c.primary, CircleShape), contentAlignment = Alignment.Center) {
-                if (view.local) Ico(LucidePaths.Smartphone, c.onPrimary, size = 18.dp)
-                else Txt(view.email.take(1).uppercase().ifEmpty { "?" }, Type.rowSemibold, c.onPrimary)
+            val avatar = view.avatar?.takeUnless { view.local }
+            if (avatar != null) {
+                Box(Modifier.testTag("account-avatar")) { PersonAvatar(avatar, 40.dp, Type.rowSemibold) }
+            } else {
+                Box(Modifier.size(40.dp).background(c.primary, CircleShape), contentAlignment = Alignment.Center) {
+                    if (view.local) Ico(LucidePaths.Smartphone, c.onPrimary, size = 18.dp)
+                    else Txt(view.email.take(1).uppercase().ifEmpty { "?" }, Type.rowSemibold, c.onPrimary)
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
