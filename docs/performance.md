@@ -245,7 +245,7 @@ database open, its upgrades included), `me`, `unlocked`, and inside `unlocked`�
 local key checked against the master key), `keyring` and `engine` (`SyncEngine.create`), up to
 `painted`. The local key's own steps (`lib/local-key.ts`) show where `unlocked`→`kept` goes: begun
 by the early record read, often before `unlocked`, its value read (`key-read`), unwrapped by the
-vault (`key-vault`, the Keystore in the app), libsodium there for it (`key-sodium`); and in `kept`'s
+vault (`key-vault`, the Keystore in the app), the kernel there for it (`key-sodium`); and in `kept`'s
 check the master key's copy read and opened (`key-copy`) beside the key's load, that load awaited
 (`key-loaded`), then any sealing or wrapping anew up to `kept`. On the emulator the key is loaded
 long before `unlocked`, so `unlocked`→`kept` is ~1 ms there. Starts in the background are sent too (`ensydo.start.hidden`, a `shown` event when it
@@ -280,8 +280,8 @@ cd apps/web && E2E_BASE_URL=http://127.0.0.1:8920 pnpm exec playwright test -c d
 # START_SELECTORS=1 its selector stats; START_MANY=<n> the extra records
 ```
 
-- **`app.prepare()`** runs as soon as the app's code does: libsodium starts loading, and in the
-  Android app the Keystore's token, then /api/me and the session key (`api.askEarly`, the app's
+- **`app.prepare()`** runs as soon as the app's code does: in the Android app the Keystore's
+  token, then /api/me and the session key (`api.askEarly`, the app's
   version of app.html's early requests on the web) and the local data read, while the native setup
   runs. `boot` takes the answers if they went with the same token.
 - **The early record read is the critical path** of unlocked → loaded; `ready` waits for it

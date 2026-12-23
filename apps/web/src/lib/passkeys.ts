@@ -15,7 +15,6 @@ import {
   oldSlot,
   PASSKEY_PRF_INPUT,
   WrongPasskeyError,
-  sodium,
   toBase64,
   unwrapWithPasskey,
   wrapWithPasskey,
@@ -23,6 +22,7 @@ import {
   type PasskeyLoginResponse,
   type PasskeyOptions,
 } from '@ensydo/kernel';
+import { randomBytes } from '@ensydo/kernel/host';
 import { call, createClient, NetworkError } from '@ensydo/client';
 import { registerPlugin } from '@capacitor/core';
 import { apiFetch, isBackground, isBundled, isNative, serverUrl } from './native/platform';
@@ -526,9 +526,8 @@ export async function removePasskey(id: string): Promise<void> {
 async function prfFor(
   passkeys: PasskeyInfo[],
 ): Promise<{ id: string; prf: Uint8Array; prfOld: Uint8Array | null } | null> {
-  const s = await sodium();
   const answer = await getCredential({
-    challenge: await base64url(s.randombytes_buf(32)),
+    challenge: await base64url(randomBytes(32)),
     rpId: passkeyHost(),
     userVerification: 'required',
     timeout: 5 * 60_000,

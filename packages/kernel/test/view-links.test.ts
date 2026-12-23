@@ -4,7 +4,7 @@ import { reencryptLists } from '@ensydo/kernel';
 import type { SharingApi } from '../src/types/nesting';
 import type { ViewLinkCreate, ViewLinkInfo, ViewPage } from '../src/types/protocol';
 import { createComment, createItem, createList } from '@ensydo/kernel';
-import { sodium } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 import { parseKeyId, SyncEngine } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../test-support/src/fake-server';
 import { MemoryStorage } from '@ensydo/kernel';

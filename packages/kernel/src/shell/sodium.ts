@@ -6,9 +6,8 @@ let ready: Promise<Sodium> | undefined;
 let loaded: Sodium | undefined;
 
 /**
- * Loads libsodium once. Every exported core function that needs it awaits this. Imported on first
- * use, so code that only needs core's plain helpers (dates, links) doesn't load its ~640 KB:
- * the extension's popup, for one.
+ * Loads libsodium itself, once: for tests only (`@ensydo/kernel/sodium`), which check that the
+ * kernel (`crates/ensydo-kernel/src/sodium.rs`) computes what libsodium does. No app loads it.
  */
 export function sodium(): Promise<Sodium> {
   ready ??= import('libsodium-wrappers-sumo').then(({ default: s }) =>

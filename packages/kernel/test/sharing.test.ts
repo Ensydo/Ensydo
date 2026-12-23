@@ -9,7 +9,7 @@ import {
   sealForUser,
   WrongSenderError,
 } from '@ensydo/kernel';
-import { sodium } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 
 /** Someone's both key pairs, as openFromUser takes them */
 async function person() {

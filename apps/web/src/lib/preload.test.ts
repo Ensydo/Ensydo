@@ -20,7 +20,6 @@ const manifest = {
     file: '_app/n/3.js',
     imports: ['_c'],
   },
-  'node_modules/libsodium-wrappers-sumo/dist/libsodium-wrappers.mjs': { file: '_app/c/sodium.js' },
   'src/lib/components/app/MainApp.svelte': {
     file: '_app/c/main.js',
     imports: ['_b', '_m'],
@@ -50,7 +49,6 @@ describe('start preloads', () => {
         '_app/c/b.js',
         '_app/c/m.js',
         '_app/c/main.js',
-        '_app/c/sodium.js',
         '_app/e/app.js',
         '_app/e/start.js',
         '_app/n/0.js',
@@ -66,7 +64,6 @@ describe('start preloads', () => {
       [
         '_app/c/a.js',
         '_app/c/b.js', // the page's too
-        '_app/c/sodium.js',
         '_app/e/app.js',
         '_app/e/start.js',
         '_app/n/0.js',
@@ -90,9 +87,8 @@ describe('start preloads', () => {
   it('fails the build when a start file is no longer there', () => {
     const { 'src/lib/components/app/MainApp.svelte': _, ...rest } = manifest;
     expect(() => preloads(rest, nodeOf)).toThrow(/MainApp/);
-    const { 'node_modules/libsodium-wrappers-sumo/dist/libsodium-wrappers.mjs': __, ...more } =
-      manifest;
-    expect(() => preloads(more, nodeOf)).toThrow(/libsodium/);
+    const { 'node_modules/@sveltejs/kit/src/runtime/client/entry.js': __, ...more } = manifest;
+    expect(() => preloads(more, nodeOf)).toThrow(/entry/);
   });
 
   it("leaves out what the page preloads already (SvelteKit's own links)", () => {

@@ -42,7 +42,7 @@ The extension is the web app's build plus a thin shell, like the Android app
   (`apps/web/src/lib/native/extension.ts`), so it's there at once.
 - Bundling the whole app costs only the zip's size (about 2 MB on disk): each page loads just the
   chunks its route imports. The popup loads about 0.7 MB of JavaScript (the app 2.4 MB), most of it
-  the translations and Svelte; libsodium is only imported on first use (`crates/ensydo-kernel/src/sodium.rs`).
+  the translations and Svelte.
   A separate popup-only build would still need the app for logging in, unlocking and syncing.
 - `background.html` (route `/background`, `native/background.ts`, the Android app's background
   page) runs in an offscreen document whenever something is queued and every 15 minutes: it

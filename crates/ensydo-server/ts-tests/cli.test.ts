@@ -15,14 +15,8 @@ import { randomUUID } from 'node:crypto';
 import { parseDue, parseRemind, parseRepeat, run } from '../../../apps/cli/src/cli';
 import { SqliteStorage } from '../../../apps/cli/src/storage';
 import { withEngine } from '../../../apps/cli/src/session';
-import {
-  coldCutoff,
-  createHabit,
-  DEFAULT_KDF,
-  DEVICE_COPY,
-  localDate,
-  sodium,
-} from '@ensydo/kernel';
+import { coldCutoff, createHabit, DEFAULT_KDF, DEVICE_COPY, localDate } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest';
 import { emailLookup, setupServer } from './server';
 

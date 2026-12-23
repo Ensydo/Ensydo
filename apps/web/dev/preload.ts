@@ -4,7 +4,7 @@
  * index.html.
  *
  * SvelteKit's fallback page preloads the entries, the root layout and the page (~30 files), but
- * not what they load lazily on every start, like libsodium. The browser found those an import
+ * not what they load lazily on every start. The browser found those an import
  * level at a time once the page's code ran; in the Android app every file costs ~30 ms from the
  * APK (the telemetry's resourceFetch), so each wave did too. Now they're all asked for at
  * once. Files the page names already are left out.
@@ -29,11 +29,7 @@ export interface Chunk {
 }
 
 /** What every start loads, by the manifest's keys (their static imports come along) */
-const ROOTS = [
-  /\/kit\/src\/runtime\/client\/entry\.js$/,
-  /client-optimized\/app\.js$/,
-  /\/libsodium-wrappers\.mjs$/,
-];
+const ROOTS = [/\/kit\/src\/runtime\/client\/entry\.js$/, /client-optimized\/app\.js$/];
 /** Every start loads it too, but the page asks for it itself (see above) */
 export const APP = 'src/lib/components/app/MainApp.svelte';
 /** The routes whose nodes every start loads */

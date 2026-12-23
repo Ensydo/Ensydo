@@ -29,7 +29,7 @@ import { parseKeyId, SyncEngine } from '@ensydo/kernel';
 import { MemoryStorage } from '@ensydo/kernel';
 import type { Transport } from '@ensydo/kernel';
 import { project } from '@ensydo/kernel';
-import { sodium } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 
 /**
  * A57iWmtk: who gets a list's keys and whose keys are taken, against a server that may lie

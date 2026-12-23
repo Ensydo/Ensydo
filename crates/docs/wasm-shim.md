@@ -19,7 +19,7 @@ There's no TypeScript core and no build-time swap
   written by `dev/gen.ts` from the declarations in `src/types/` (the API, typed) and the exports of
   this build's glue. Each export is the kernel's (`port('<module>.ts', '<export>')` from
   `#runtime`), or, when its declaration re-exports `src/data/` (constants, valibot schemas, error
-  classes) or `src/shell/` (the host, libsodium, MessagePack, calendar fetches, `MemoryStorage`,
+  classes) or `src/shell/` (the host, MessagePack, calendar fetches, `MemoryStorage`,
   what the platform does better), that TS. `gen.ts` fails on a declared export the glue lacks, and
   `gen.ts --check` (ci.yml's `kernel-tests`) on stale entry points. Data and shell modules reach
   the kernel through `src/port.ts` (`kernelFunction`), not `#runtime`, which would be an import

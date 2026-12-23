@@ -15,7 +15,7 @@ import { nativeAttributes, vaultAttributes, vaultEvents } from './telemetry-vaul
  * (boot's `readEarly`), which the first frame waits for. The local key's own steps (local-key.ts,
  * NyeOW4tD), begun by that early read and so often before `unlocked`: its value read from the
  * database (`key-read`), unwrapped by the vault (`key-vault`: the Keystore in the Android app),
- * libsodium there for it (`key-sodium`); and in `kept`'s check, the master key's copy read and
+ * the kernel there for it (`key-sodium`); and in `kept`'s check, the master key's copy read and
  * opened (`key-copy`) beside the key's load, then that load awaited (`key-loaded`); after it, a
  * copy sealed anew or a key wrapped anew, up to `kept`.
  */
