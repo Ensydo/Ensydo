@@ -1,109 +1,33 @@
 #!/usr/bin/env bash
-# What the Rust core's native store costs a cold start (fawPkq8d): the debug APK without it
-# (base), and with it (built with -PensydoNative, crates/dev/core-android.sh) once with its dev
-# flag off (the library packed, never loaded) and once on (NativeStoreProbe loads it, opens a
-# store, writes and reads 500 tasks while the app starts). Each is started cold RUNS times after
-# two starts not counted; `am start -W`'s TotalTime, the median and the spread. base runs before
-# and after the others, so drift on the runner shows. android-native.yml runs it on GitHub's
-# runners in the emulator image (dev/android-emu.Dockerfile):
-#
-#   apps/android/scripts/native-start.sh <base.apk> <native.apk>
-#
-# RUNS (default 15) sets the count; SUMMARY=<file> also writes the table there (markdown).
-# Fails when the store didn't open, write and read on the phone; slower starts are reported, not failed (a
-# shared runner's timings are too noisy to gate on): a person reads the table.
-set -euo pipefail
-BASE=$(realpath "${1:?usage: native-start.sh <base.apk> <native.apk>}")
-NATIVE=$(realpath "${2:?usage: native-start.sh <base.apk> <native.apk>}")
-RUNS=${RUNS:-15}
-PKG=com.ensydo.app
-SERIAL=emulator-5554
-AVD=${AVD:-gate}
-adb() { command adb -s $SERIAL "$@"; }
-
-# The emulator as dev/android-smoke.sh boots it (swangle_indirect: see there), cold, no snapshot.
-nohup emulator -avd "$AVD" -port 5554 -no-window -no-audio -no-boot-anim -gpu swangle_indirect \
-  -memory 1536 -cores 4 -no-snapshot -wipe-data > emulator.log 2>&1 < /dev/null &
-emu=$!
-trap 'adb emu kill >/dev/null 2>&1 || true; sleep 2; kill $emu 2>/dev/null || true' EXIT
-timeout 180 adb -s $SERIAL wait-for-device
-for i in $(seq 120); do
-  [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
-  kill -0 $emu 2>/dev/null || { tail -30 emulator.log; echo "the emulator exited while booting"; exit 1; }
-  [ "$i" = 120 ] && { tail -30 emulator.log; echo "the emulator didn't boot in 4 min"; exit 1; }
-  sleep 2
-done
-echo "--- booted"
-# Let the boot's own work settle before timing anything.
-sleep 30
-
-# One cold start: its TotalTime in ms.
-start() {
-  adb shell am force-stop $PKG
-  sleep 2
-  adb shell am start -W -S -n $PKG/.MainActivity | tr -d '\r' | sed -n 's/^TotalTime: //p'
-}
-flag() { adb shell run-as $PKG sh -c "'mkdir -p files && $* files/native-store'"; }
-install() { adb install -r "$1" >/dev/null; for _ in 1 2; do start >/dev/null; done; }
-
-declare -A times
-run() { # label
-  local t
-  t=$(start)
-  [ -n "$t" ] || { echo "no TotalTime for $1"; exit 1; }
-  times[$1]+="$t "
-}
-median() { tr ' ' '\n' | grep . | sort -n | awk '{a[NR]=$1} END {print (NR % 2) ? a[(NR+1)/2] : int((a[NR/2] + a[NR/2+1]) / 2)}'; }
-spread() { tr ' ' '\n' | grep . | sort -n | awk 'NR==1 {lo=$1} {hi=$1} END {print lo "–" hi}'; }
-
-install "$BASE"
-for _ in $(seq "$RUNS"); do run base; done
-
-install "$NATIVE"
-probes=()
-for _ in $(seq "$RUNS"); do
-  flag rm -f
-  run off
-  flag touch
-  adb logcat -c
-  run on
-  line=
-  for _ in $(seq 20); do
-    # One spec per tag (a second one for the same tag replaces the first); I shows E too.
-    line=$(adb logcat -d -s NativeStore:I | tr -d '\r' | grep 'NativeStore' || true)
-    [ -n "$line" ] && break
-    sleep 0.5
+# THROWAWAY (cloud/web-back-emulator, never merged): ordinary Back in the web-based Android app
+# after b2cc7ecd, on each Android version of dev/android-emu.Dockerfile. Called by
+# android-native.yml with <base.apk> <native.apk>; the first is what ships (without the store).
+set -uo pipefail
+BASE=$(realpath "$1")
+export ANDROID_SERIAL=emulator-5554
+failed=0
+for api in 33 35 36; do
+  echo "=== android-$api"
+  nohup emulator -avd "api$api" -port 5554 -no-window -no-audio -no-boot-anim -gpu swangle_indirect \
+    -memory 2048 -cores 4 -no-snapshot -wipe-data > "emulator$api.log" 2>&1 < /dev/null &
+  emu=$!
+  timeout 180 adb wait-for-device
+  up=
+  for _ in $(seq 150); do
+    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && { up=1; break; }
+    kill -0 $emu 2>/dev/null || break
+    sleep 2
   done
-  echo "$line"
-  # Opened, wrote every task (answer `put`) and read them all back.
-  if [[ "$line" != *"load+open"*"(put)"*"read 500 "* ]]; then
-    echo "the native store didn't work on the phone; the app's log:"
-    adb logcat -d -b main,crash -s NativeStore:V AndroidRuntime:E DEBUG:V JNA:V linker:V | tail -60
-    exit 1
+  if [ -z "$up" ]; then tail -30 "emulator$api.log"; echo "FAIL android-$api didn't boot"; failed=1
+  else
+    sleep 30
+    # Offline: the app keeps to this device, nothing reaches a server.
+    adb shell cmd connectivity airplane-mode enable
+    adb shell svc wifi disable; adb shell svc data disable
+    adb install -r -g "$BASE" || failed=1
+    (cd apps/android && timeout 600 node scripts/back-check.mjs) || failed=1
   fi
-  probes+=("${line#*NativeStore: }")
+  adb emu kill > /dev/null 2>&1; for _ in $(seq 20); do kill -0 $emu 2>/dev/null || break; sleep 1; done; kill -9 $emu 2>/dev/null
+  sleep 3
 done
-flag rm -f
-
-install "$BASE"
-for _ in $(seq "$RUNS"); do run base2; done
-
-table=$(
-  echo "| build | median TotalTime | range (ms) | runs |"
-  echo "|---|---|---|---|"
-  for k in base off on base2; do
-    case $k in
-      base) name='debug, no native store' ;;
-      off) name='with the native store, flag off' ;;
-      on) name='with the native store, flag on' ;;
-      base2) name='debug, no native store (again)' ;;
-    esac
-    echo "| $name | $(median <<< "${times[$k]}") ms | $(spread <<< "${times[$k]}") | ${times[$k]}|"
-  done
-  echo
-  echo "The store on the phone, each start with the flag on:"
-  echo
-  for p in "${probes[@]}"; do echo "- $p"; done
-)
-echo "$table"
-[ -z "${SUMMARY:-}" ] || { echo "### Cold start (emulator, $(adb shell getprop ro.build.version.release | tr -d '\r'))"; echo; echo "$table"; } >> "$SUMMARY"
+exit $failed

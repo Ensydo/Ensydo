@@ -30,14 +30,7 @@ RUN for try in 1 2 3; do \
 # The phone: a Pixel 7 with 1.5 GB (the emulator's own memory grows while it plays).
 RUN echo no | avdmanager create avd -n gate -k "system-images;android-36;google_apis;x86_64" -d pixel_7 >/dev/null \
     && sed -i 's/^hw.ramSize *=.*/hw.ramSize = 1536M/' /root/.android/avd/gate.avd/config.ini
-# The browser card-frames plays in: Brave, a current Chromium, pinned to a release. The
-# system image's Chrome is 133, which plays clip-path animations on the main thread; current
-# Chromium (Brave 1.97+) plays them on the compositor, exactly what card-frames guards (4V428Ypp).
-# dev/android-smoke.sh installs it once per run. Bump: the release's BraveMonox64.apk and its
-# sha256 (`digest` of the asset in api.github.com/repos/brave/brave-browser/releases/tags/<tag>).
-ARG BRAVE_VERSION=v1.98.63
-ARG BRAVE_SHA256=6b0df2d4512c936fd8f34d3152e9c2057110ca4f189903b9a05f772977703ed0
-RUN curl -fsSL --retry 3 --retry-delay 10 -o /opt/brave.apk \
-      https://github.com/brave/brave-browser/releases/download/$BRAVE_VERSION/BraveMonox64.apk \
-    && echo "$BRAVE_SHA256  /opt/brave.apk" | sha256sum -c - \
-    && echo "$BRAVE_VERSION" > /opt/brave.version
+RUN for api in 33 35; do for try in 1 2 3; do \
+      sdkmanager "system-images;android-$api;google_apis;x86_64" > /tmp/sdk.log 2>&1 && break; tail -5 /tmp/sdk.log; sleep 30; \
+    done; done; rm -f /tmp/sdk.log \
+    && for api in 33 35 36; do echo no | avdmanager create avd -n api$api -k "system-images;android-$api;google_apis;x86_64" -d pixel_7 >/dev/null || exit 1; done
