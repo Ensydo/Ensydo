@@ -12,8 +12,8 @@
 //! chip inline (`doneSection` off) the area's own completed tasks still come in the Completed
 //! section, where the web shows them among the area's own groups.
 //!
-//! Laid out as a board (`AreaBoardView.svelte`, owXoeCwF): [`build_board`], a column per list
-//! with that list's sections inside.
+//! Laid out as a board (`AreaBoardView.svelte`, owXoeCwF): [`build_board`], the area's own
+//! routines first, then a column per list with that list's sections inside.
 
 use ensydo_kernel::areas::{AreaList, area_groups};
 use ensydo_kernel::js::truthy;
@@ -75,6 +75,18 @@ pub struct AreaBoardScreen {
     pub options: ListOptions,
     /// A column per list, in the sidebar's order.
     pub columns: Vec<AreaColumn>,
+    /// The area's own routines: the board's first column, before the lists' (`ListHabits.svelte`
+    /// `column` with the area, 3CA8rO8T), shown only when there are any; none while the filter's
+    /// Types hides them.
+    #[serde(default)]
+    pub routines: Vec<super::routines::RoutineRow>,
+    /// The day it was built for (`YYYY-MM-DD`): the day its routines' checks check in.
+    #[serde(default)]
+    pub today: String,
+    /// When that day ends (ms): the shell sends a [`super::Event::Tick`] then, so its routines
+    /// check in on the new day and show as they are on it.
+    #[serde(default)]
+    pub next_day_at: Option<i64>,
 }
 
 /// A list's column on an area's board.
@@ -447,6 +459,9 @@ pub(super) fn build_board_with(
         name: text(&area.fields, "name").unwrap_or_default(),
         options,
         columns,
+        routines: board::routines_column(view, cx, id, look),
+        today: cx.today.clone(),
+        next_day_at: cx.tz.next_midnight(cx.now),
     })
 }
 
