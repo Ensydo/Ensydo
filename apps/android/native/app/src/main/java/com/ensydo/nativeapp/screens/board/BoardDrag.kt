@@ -119,14 +119,16 @@ class BoardDrag {
 /**
  * The board's long press and drag, seen before the columns' scrolling ([PointerEventPass.Initial]):
  * a finger held still on a card of a column that takes drops lifts it; from then on the touch is
- * the drag's (the lists don't scroll under it, the card's tap doesn't fire). [origin]: the board's
- * top-left in root px.
+ * the drag's (the lists don't scroll under it, the card's tap doesn't fire). Let go without moving,
+ * it's the hold's: the card is selected ([hold], the rows' one rule, dZMelzwY), nothing dropped.
+ * [origin]: the board's top-left in root px.
  */
 fun Modifier.boardDrag(
     drag: BoardDrag,
     origin: () -> Offset,
     onLift: () -> Unit,
     onDrop: (id: String, slot: DropSlot) -> Unit,
+    hold: () -> ((String) -> Unit)? = { null },
 ): Modifier = pointerInput(drag) {
     val slop = viewConfiguration.touchSlop
     awaitEachGesture {
@@ -146,17 +148,24 @@ fun Modifier.boardDrag(
         if (column.part == null && column.group == null) return@awaitEachGesture
         drag.lift(hit.first, column.key, at, hit.second)
         onLift()
+        var moved = false
         try {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                // An up already consumed is a cancelled pointer: nothing dropped.
+                // An up already consumed is a cancelled pointer: nothing dropped or selected.
                 val cancelled = change.isConsumed
                 event.changes.forEach { it.consume() }
                 drag.finger = origin() + change.position
+                if ((change.position - down.position).getDistance() > slop) moved = true
                 if (!change.pressed) {
-                    val slot = if (cancelled) null else drag.slot()
                     val card = drag.card
+                    // Let go still: the hold's selection.
+                    if (!moved) {
+                        if (!cancelled && card != null) hold()?.invoke(card.id)
+                        break
+                    }
+                    val slot = if (cancelled) null else drag.slot()
                     if (slot != null && card != null) onDrop(card.id, slot.slot)
                     break
                 }

@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.smart
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,7 +10,9 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalRowSelection
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.RowSelection
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,7 +24,8 @@ import org.robolectric.annotation.Config
  * A card dragged between a smart view's columns (Today's board from the core's JSON,
  * smart-board-today.json): held, it lifts; let go in another column that takes drops, the core's
  * batch `dropColumn` is sent with both columns' keys; Pinned and Overdue take none. Let go at a
- * new place in its own column, its place goes along (before which card). On a tablet's
+ * new place in its own column, its place goes along (before which card); a selected card takes
+ * the others selected along. Held and let go still, it's selected, as a row is. On a tablet's
  * width, where the columns stand side by side.
  */
 @Config(qualifiers = "w900dp-h915dp-xxhdpi")
@@ -30,14 +34,18 @@ class SmartBoardDragComposeTest : NotesComposeTest() {
 
     private val dropped = mutableListOf<ColumnDrop>()
 
-    private fun show() {
+    private val held = mutableListOf<String>()
+
+    private fun show(picked: Set<String> = emptySet()) {
         rule.setContent {
             EnsydoTheme {
-                SmartBoardPage(
-                    ScreenState.Ready(model), PageHead("Today", emptyList(), Color.Gray), "today", Chrome(), rememberLazyListState(), {}, { _, _ -> }, {},
-                    empty = {},
-                    onDropColumn = { dropped.add(it) },
-                )
+                CompositionLocalProvider(LocalRowSelection provides RowSelection(picked, null) { held.add(it) }) {
+                    SmartBoardPage(
+                        ScreenState.Ready(model), PageHead("Today", emptyList(), Color.Gray), "today", Chrome(), rememberLazyListState(), {}, { _, _ -> }, {},
+                        empty = {},
+                        onDropColumn = { dropped.add(it) },
+                    )
+                }
             }
         }
         rule.waitForIdle()
@@ -97,6 +105,34 @@ class SmartBoardDragComposeTest : NotesComposeTest() {
         assertEquals(work, JSONObject(drop.slot.part).toString())
         assertTrue(drop.slot.placed)
         assertEquals("plan", drop.slot.before)
+    }
+
+    // @feature:tasks.selection
+    @Test
+    fun aCardHeldAndLetGoStillIsSelectedNotDropped() {
+        show()
+        val card = rule.onNodeWithTag("card-reviews").fetchSemanticsNode().boundsInRoot
+        val board = rule.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
+        val at = Offset(card.center.x - board.left, card.top + 20f - board.top)
+        rule.onNodeWithTag("board").performTouchInput {
+            down(at)
+            advanceEventTime(1_000)
+            moveTo(at + Offset(2f, 0f))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("reviews"), held)
+        assertEquals(emptyList<ColumnDrop>(), dropped)
+    }
+
+    // @feature:views.smart-board
+    @Test
+    fun aSelectedCardDraggedTakesTheOthersSelectedAlong() {
+        show(picked = setOf("passport", "plumber"))
+        drag("passport", 332f)
+        val drop = dropped.single()
+        assertEquals("passport", drop.id)
+        assertEquals(listOf("plumber"), drop.with)
     }
 
     // @feature:views.smart-board
