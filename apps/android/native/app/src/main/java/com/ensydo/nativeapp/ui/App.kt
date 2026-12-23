@@ -176,9 +176,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         }
     }
     val signedOut = state.phase == Phase.SignedOut
-    // The start screen waits behind the switch (or opens a local profile kept here); without it a
-    // signed-out app opens the sign-in sheet.
-    val startScreen = signedOut && (state.keptLocal || devOn(DevSwitches.LocalMode))
+    // Signed out: the start screen (the web's); Get started on it waits behind the switch, unless a
+    // local profile kept here is to be opened again.
+    val startScreen = signedOut
+    val startLocal = state.keptLocal || devOn(DevSwitches.LocalMode)
     // Signed out: back to the Inbox's page, the one that offers signing in again.
     LaunchedEffect(signedOut) { if (signedOut) vm.nav.start(Route.Inbox) }
 
@@ -1038,6 +1039,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             StartScreen(
                 busy = state.signingIn,
                 error = state.signInError,
+                local = startLocal,
                 accounts = !state.keptLocal,
                 actions = remember(vm) {
                     StartActions(
