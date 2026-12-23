@@ -11,6 +11,8 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -132,5 +134,23 @@ class TaskRowLayoutTest : NotesComposeTest() {
         show(TaskRow("t1", "Dig", false, "l1", listMark = mark, area = RowArea(null, shared = true), sectionName = ""))
         rule.onNodeWithText("Shared with you › Untitled", useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("row-section", useUnmergedTree = true).assertTextEquals("In section Untitled")
+    }
+
+    // A note has nothing to tick: its mark, and a tap there opens it as the rest of the row does (KJbfjQuW).
+    // @feature:notes.add
+    @Test
+    fun aNotesRowHasItsMarkInsteadOfTheBox() {
+        val done = mutableListOf<String>()
+        var opened = 0
+        rule.setContent {
+            EnsydoTheme {
+                TaskRow(TaskRow("n1", "The door code", false, "l1", kind = "note"), remember { Chrome() }, onOpen = { opened++ }, onCheck = { t, _ -> done += t.id })
+            }
+        }
+        rule.onNodeWithTag("check-n1", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("note-n1", useUnmergedTree = true).assertExists().performTouchInput { click() }
+        rule.waitForIdle()
+        assertEquals(1, opened)
+        assertEquals(emptyList<String>(), done)
     }
 }

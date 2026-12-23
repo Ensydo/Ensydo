@@ -121,6 +121,7 @@ fun TaskRow(
     val flash = remember { Animatable(0f) }
     var checking by remember { mutableStateOf(false) }
     val pickLabel = stringResource(R.string.swipe_select)
+    val noteLabel = stringResource(R.string.note)
     val checkLabel = stringResource(if (task.done) R.string.mark_not_done else R.string.mark_done)
     // What TalkBack says and offers on the row: its priority (else only the ring's colour), whether
     // it's selected, and its swipes and the hold that selects, which it can't do itself.
@@ -241,7 +242,11 @@ fun TaskRow(
         // (Large sizes don't grow evenly: Compose scales the line with its text's size, not on its own.)
         val firstLine = with(LocalDensity.current) { Type.rowTitle.run { fontSize.toDp() * (lineHeight.value / fontSize.value) } } + 8.dp
         Row(verticalAlignment = Alignment.Top) {
-            Box(
+            // A note has its mark there, and nothing to tick.
+            if (task.kind == "note") Box(
+                Modifier.width(30.dp).height(firstLine).semantics { contentDescription = noteLabel }.testTag("note-${task.id}"),
+                contentAlignment = Alignment.CenterStart,
+            ) { NoteMark(task.priority, Modifier.offset(y = (-0.5).dp)) } else Box(
                 Modifier
                     .width(30.dp)
                     .height(firstLine)
