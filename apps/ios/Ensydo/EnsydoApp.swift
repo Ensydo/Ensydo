@@ -57,6 +57,8 @@ enum Launch {
 
   /// `-list Home -view YES`: with its view options open.
   static let view = UserDefaults.standard.bool(forKey: "view")
+  /// `-list Home -edit YES`: with its name, icon and colour being edited.
+  static let edit = UserDefaults.standard.bool(forKey: "edit")
 
   @MainActor static func session() -> Session {
     if demo || fresh {
