@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A board's jump menu (feature views.jump-menu), as the web words it (jump_*_column). -->
+<resources>
+    <string name="jump_first_column">To the first column</string>
+    <string name="jump_last_column">To the last column</string>
+</resources>

@@ -3,7 +3,11 @@ package com.ensydo.nativeapp.screens.board
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -92,6 +96,40 @@ class BoardComposeTest : NotesComposeTest() {
             BoardColumn("sec:s3", "sec:s3", PartHead.Section("s3", "Someday", last = true), emptyList(), 0),
         ),
     )
+
+    // On a phone, the jump menu lists the board's columns: a tap brings one to the middle, and the
+    // arrows go to the first and the last column (the web's, on a board).
+    // @feature:views.jump-menu
+    @Test
+    fun theJumpMenuMovesBetweenTheColumns() {
+        // (With the list's routines, the first column before the tasks')
+        page(threeColumns.copy(routines = sampleListRoutines))
+        rule.waitForIdle()
+        val board = rule.onNodeWithTag("board").getBoundsInRoot()
+        val middle = (board.left + board.right) / 2
+        fun bounds(tag: String) = rule.onNodeWithTag(tag).getBoundsInRoot()
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        // At the first column: the way back is greyed; every task column is there.
+        rule.onNodeWithTag("jump-first").assertIsNotEnabled()
+        threeColumns.columns.forEach { rule.onNodeWithTag("jump-column-${it.key}").assertExists() }
+        rule.onNodeWithTag("jump-column-sec:s2").performClick()
+        rule.waitForIdle()
+        val later = bounds("column-sec:s2")
+        assertEquals("Later in the middle", middle.value, ((later.left + later.right) / 2).value, 2f)
+        // Opened again, the column in the middle is the one marked.
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-column-sec:s2").assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
+        rule.onNodeWithTag("jump-last").performClick()
+        rule.waitForIdle()
+        val last = threeColumns.columns.last().key
+        assertTrue("the last column's end in sight", bounds("column-$last").right <= board.right)
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-last").assertIsNotEnabled()
+        rule.onNodeWithTag("jump-first").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-first").assertIsNotEnabled()
+    }
 
     // @feature:board.open-card
     @Test

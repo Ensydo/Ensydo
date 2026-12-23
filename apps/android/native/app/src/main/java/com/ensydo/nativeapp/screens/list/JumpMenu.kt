@@ -93,7 +93,6 @@ internal fun headingIndex(model: ListModel, folded: Set<String>, key: String): I
 fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, inset: Int, ui: Chrome, modifier: Modifier = Modifier) {
     val shows by remember(listState) { derivedStateOf { listState.canScrollBackward || listState.canScrollForward } }
     var open by remember { mutableStateOf(false) }
-    val c = LocalColors.current
     val motion = LocalMotion.current
     // Fades and grows in and out as the web's does (at once with Animations off).
     val seen = animateFloatAsState(if (shows || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
@@ -128,25 +127,7 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
         null
     }
     Box(modifier) {
-        Box(
-            Modifier
-                .graphicsLayer {
-                    alpha = seen.value
-                    scaleX = 0.8f + 0.2f * seen.value
-                    scaleY = 0.8f + 0.2f * seen.value
-                }
-                // (48 dp to the finger around the 40 dp circle)
-                .minimumInteractiveComponentSize()
-                .size(40.dp)
-                .drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, 20.dp.toPx()) }
-                .background(c.island, CircleShape)
-                .testTag("jump-menu-button")
-                .semantics { contentDescription = label }
-                .tap { open = !open },
-            contentAlignment = Alignment.Center,
-        ) {
-            Ico(LucidePaths.ChevronsUpDown, c.mutedForeground, 18.dp)
-        }
+        JumpButton({ seen.value }, label, LucidePaths.ChevronsUpDown) { open = !open }
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
@@ -155,6 +136,32 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
         ) {
             JumpItems(sections, here, listState, { s -> headingIndex(model, folded, s.key)?.let { go(it, -inset) } ?: run { open = false } }, { go(it) })
         }
+    }
+}
+
+/** The jump menu's round button, faded and grown in by [seen] (0 to 1, read as it's drawn), named [label] for screen readers. */
+@Composable
+internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, onTap: () -> Unit) {
+    val c = LocalColors.current
+    Box(
+        Modifier
+            .graphicsLayer {
+                val s = seen()
+                alpha = s
+                scaleX = 0.8f + 0.2f * s
+                scaleY = 0.8f + 0.2f * s
+            }
+            // (48 dp to the finger around the 40 dp circle)
+            .minimumInteractiveComponentSize()
+            .size(40.dp)
+            .drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, 20.dp.toPx()) }
+            .background(c.island, CircleShape)
+            .testTag("jump-menu-button")
+            .semantics { contentDescription = label }
+            .tap(onClick = onTap),
+        contentAlignment = Alignment.Center,
+    ) {
+        Ico(icon, c.mutedForeground, 18.dp)
     }
 }
 
@@ -213,7 +220,7 @@ private fun JumpItems(sections: List<JumpSection>, here: String?, listState: Laz
 
 /** To the top or the bottom, its icon only (named for screen readers): greyed with nowhere to go. */
 @Composable
-private fun RowScope.Arrow(icon: List<String>, label: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun RowScope.Arrow(icon: List<String>, label: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
     IconButton(
         onClick = onClick,
         enabled = enabled,
