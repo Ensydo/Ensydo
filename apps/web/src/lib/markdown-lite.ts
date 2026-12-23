@@ -74,13 +74,15 @@ export function inline(text: string): string {
     .replace(/(^|[\s(])((?:https?:\/\/|www\.)[^\s<]*[^\s<.,;:!?)])/g, '$1<a>$2</a>');
   s = replaceMarks(s, { signs: ['***', '___'] }, around('<strong><em>', '</em></strong>'))
     // A run of three split between them, as the editor writes bold inside italic ("***a** b*")
-    // and italic at the end of bold ("**bold *it***").
+    // and italic at the end of bold ("**bold *it***"). Each part closes its own tags: a link
+    // that begins in one and ends in the other would be crossed.
     .replace(
       /\*\*\*(?=\S)([^*]+?)(?<=\S)\*\*(?!\*)([^*]*?)(?<=\S)\*(?!\*)/g,
-      (m, a: string, b: string) => (balanced(a + b) ? `<em><strong>${a}</strong>${b}</em>` : m),
+      (m, a: string, b: string) =>
+        balanced(a) && balanced(b) ? `<em><strong>${a}</strong>${b}</em>` : m,
     )
     .replace(/\*\*(?=\S)([^*]+?)\*(?=\S)([^*]+?)(?<=\S)\*\*\*/g, (m, a: string, b: string) =>
-      balanced(a + b) ? `<strong>${a}<em>${b}</em></strong>` : m,
+      balanced(a) && balanced(b) ? `<strong>${a}<em>${b}</em></strong>` : m,
     );
   s = replaceMarks(s, { signs: ['**', '__'] }, around('<strong>', '</strong>'));
   s = replaceMarks(
