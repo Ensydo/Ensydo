@@ -31,6 +31,8 @@ import com.ensydo.nativeapp.backup.BackupSection
 import com.ensydo.nativeapp.backup.BackupUi
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.bar.BarModel
+import com.ensydo.nativeapp.screens.list.ViewOptionsCard
+import com.ensydo.nativeapp.screens.list.sampleFiltersList
 import com.ensydo.nativeapp.screens.settings.PlanHours
 import com.ensydo.nativeapp.screens.settings.PlanHoursGroup
 import com.ensydo.nativeapp.ui.account.CodesBody
@@ -95,6 +97,25 @@ class LargeTextTest : NotesComposeTest() {
     }
 
     private fun showWhen(page: WhenPage) = show { Column { WhenContent(WhenModel.parse(JSONObject(sampleCard)), page, {}, {}, read = { null }, other = { _, _, _ -> null }) } }
+
+    /** The last of View options can be scrolled above the bar's +, which lies over the card. */
+    private fun assertViewOptionsClear() {
+        show { HeaderCard(open = true, onDismiss = {}, width = 352.dp, aboveBar = true) { ViewOptionsCard(sampleFiltersList.options, {}, {}, {}, moreOpen = true, onLayout = {}) } }
+        val plusTop = bounds("screen").bottom - (22.dp + Bar.top(BarShape.Own)).value * density
+        for (tag in listOf("view-title-lines", "view-description", "view-defaults")) {
+            rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed()
+            assertTrue("$tag is under the +", bounds(tag).bottom <= plusTop)
+        }
+    }
+
+    // @feature:views.options
+    @Test
+    fun `every view option can be reached beside the bar`() = assertViewOptionsClear()
+
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = SMALL, fontScale = 1f)
+    fun `every view option can be reached beside the bar at the usual size`() = assertViewOptionsClear()
 
     // @feature:tasks.due-date
     @Test

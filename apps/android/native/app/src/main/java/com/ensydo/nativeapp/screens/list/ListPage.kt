@@ -643,7 +643,7 @@ fun ListContent(
 
         // View options: the web's phone card, from the header's View button.
         val options = model?.options
-        HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH) {
+        HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH, aboveBar = true) {
             // (Closing after the model went: the last options it had.)
             val last = rememberLast(options) ?: return@HeaderCard
             ViewOptionsCard(
