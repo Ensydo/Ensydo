@@ -283,8 +283,8 @@ internal fun LazyListScope.backToSettings(onBack: () -> Unit, @StringRes label: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Ico(LucidePaths.ChevronLeft, c.primaryText, 18.dp)
-                Txt(stringResource(label), Type.rowMedium, c.primaryText)
+                Ico(LucidePaths.ChevronLeft, c.foreground, 18.dp)
+                Txt(stringResource(label), Type.rowMedium, c.foreground)
             }
         }
     }
