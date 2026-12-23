@@ -117,6 +117,7 @@ import com.ensydo.nativeapp.screens.area.areaRoutes
 import com.ensydo.nativeapp.screens.bins.binRoutes
 import com.ensydo.nativeapp.screens.calendar.calendarRoutes
 import com.ensydo.nativeapp.screens.card.cardRoutes
+import com.ensydo.nativeapp.screens.history.historyRoutes
 import com.ensydo.nativeapp.screens.list.listRoutes
 import com.ensydo.nativeapp.screens.reminders.remindersRoutes
 import com.ensydo.nativeapp.screens.updates.updatesRoutes
@@ -681,7 +682,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                     ui.searchLifted = true
                                 }
                             },
-                            bin = shown as? Route.Bin,
+                            bin = shown as? Route.History,
                             onOpenBin = { bin ->
                                 ui.barCard = null
                                 ui.headerMenu = null
@@ -1296,6 +1297,7 @@ private fun Destination(
         binRoutes()
         calendarRoutes()
         cardRoutes()
+        historyRoutes()
         listRoutes()
         remindersRoutes()
         updatesRoutes()
