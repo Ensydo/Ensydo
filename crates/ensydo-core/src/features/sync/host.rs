@@ -258,11 +258,41 @@ fn storage_error(answer: Answer) -> StorageError {
 /// `StorageAdapter` as requests ([`StorageOp`]): the shell's store answers each in one
 /// transaction. Reads go through `withStart`, as every adapter's do.
 #[derive(Debug)]
-pub struct HostStorage(pub Rc<Bridge>);
+pub struct HostStorage {
+    bridge: Rc<Bridge>,
+    /// [`Self::close`] was called.
+    closed: Cell<bool>,
+}
 
 impl HostStorage {
+    /// The store over `bridge`.
+    #[must_use]
+    pub fn new(bridge: Rc<Bridge>) -> Self {
+        Self {
+            bridge,
+            closed: Cell::new(false),
+        }
+    }
+
+    /// Nothing is read or written through this one from now on: every call fails. A sign-out
+    /// closes its engine's before it clears the store, as tasks still hold that engine (a sync
+    /// waiting for the server's answer) and would write the account's data again.
+    pub(crate) fn close(&self) {
+        self.closed.set(true);
+    }
+
+    /// One request to the shell's store, unless this is closed.
+    async fn ask(&self, op: StorageOp, expects: Expects) -> Answer {
+        if self.closed.get() {
+            return Answer::Failed {
+                message: "the engine was stopped".to_owned(),
+            };
+        }
+        self.bridge.ask(Effect::Storage(op), expects).await
+    }
+
     async fn records(&self, op: StorageOp) -> Result<Vec<LocalRecord>, StorageError> {
-        match self.0.ask(Effect::Storage(op), Expects::Records).await {
+        match self.ask(op, Expects::Records).await {
             Answer::Records { records } => records
                 .into_iter()
                 .map(|r| with_start(r).map_err(|e| StorageError(e.to_string())))
@@ -272,7 +302,7 @@ impl HostStorage {
     }
 
     async fn done(&self, op: StorageOp) -> Result<(), StorageError> {
-        match self.0.ask(Effect::Storage(op), Expects::Done).await {
+        match self.ask(op, Expects::Done).await {
             Answer::Done => Ok(()),
             other => Err(storage_error(other)),
         }
@@ -302,8 +332,8 @@ impl HostStorage {
             if rows.is_empty() {
                 return Ok(());
             }
-            let put = Effect::Storage(StorageOp::PutIfUnchanged { rows });
-            match self.0.ask(put, Expects::Put).await {
+            let put = StorageOp::PutIfUnchanged { rows };
+            match self.ask(put, Expects::Put).await {
                 Answer::Put { conflicts } if conflicts.is_empty() => return Ok(()),
                 Answer::Put { .. } => {}
                 other => return Err(storage_error(other)),
@@ -329,7 +359,7 @@ impl StorageAdapter for HostStorage {
     }
     async fn get_many(&self, ids: &[String]) -> Result<Vec<Option<LocalRecord>>, StorageError> {
         let op = StorageOp::GetMany { ids: ids.to_vec() };
-        match self.0.ask(Effect::Storage(op), Expects::Many).await {
+        match self.ask(op, Expects::Many).await {
             Answer::Many { records } if records.len() == ids.len() => records
                 .into_iter()
                 .map(|r| {
@@ -387,7 +417,7 @@ impl StorageAdapter for HostStorage {
     /// longer counts ([`HostShell::on_received`]). (Another write meanwhile, while a merge in
     /// steps runs, makes that merge's end tell its records again: read twice, never missed.)
     async fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<(), StorageError> {
-        self.0.told.borrow_mut().clear();
+        self.bridge.told.borrow_mut().clear();
         self.modify_once(ids, f).await
     }
     /// The web's `modifyInSteps`: parts of [`MODIFY_PART`], each its own compare-and-set, with
@@ -405,12 +435,12 @@ impl StorageAdapter for HostStorage {
         f: Modify<'_>,
         steps: &mut impl Steps,
     ) -> Option<Result<(), StorageError>> {
-        self.0.told.borrow_mut().clear();
+        self.bridge.told.borrow_mut().clear();
         for (n, part) in ids.chunks(MODIFY_PART).enumerate() {
             if n > 0
                 && let Err(e) = steps.pause().await
             {
-                self.0.told.borrow_mut().clear();
+                self.bridge.told.borrow_mut().clear();
                 return Some(Err(e));
             }
             // By id, as `f`'s own callers keep it: a part tried again calls `f` again, the last
@@ -430,7 +460,7 @@ impl StorageAdapter for HostStorage {
                 next
             };
             if let Err(e) = self.modify_once(part, &mut watch).await {
-                self.0.told.borrow_mut().clear();
+                self.bridge.told.borrow_mut().clear();
                 return Some(Err(e));
             }
             let ids: Vec<String> = part
@@ -439,8 +469,8 @@ impl StorageAdapter for HostStorage {
                 .cloned()
                 .collect();
             if !ids.is_empty() {
-                self.0.told.borrow_mut().extend(ids.iter().cloned());
-                self.0.tell(Effect::Sync(SyncOp::Received { ids }));
+                self.bridge.told.borrow_mut().extend(ids.iter().cloned());
+                self.bridge.tell(Effect::Sync(SyncOp::Received { ids }));
             }
         }
         Some(Ok(()))
@@ -457,7 +487,7 @@ impl StorageAdapter for HostStorage {
             })
             .collect();
         let op = StorageOp::RemoveUnchanged { revs };
-        match self.0.ask(Effect::Storage(op), Expects::Ids).await {
+        match self.ask(op, Expects::Ids).await {
             Answer::Ids { ids } => Ok(ids),
             other => Err(storage_error(other)),
         }
@@ -466,7 +496,7 @@ impl StorageAdapter for HostStorage {
         let op = StorageOp::GetMeta {
             key: key.to_owned(),
         };
-        match self.0.ask(Effect::Storage(op), Expects::Meta).await {
+        match self.ask(op, Expects::Meta).await {
             Answer::Meta { value } => Ok(value),
             other => Err(storage_error(other)),
         }
@@ -494,7 +524,7 @@ impl StorageAdapter for HostStorage {
                 expected,
                 value,
             };
-            match self.0.ask(Effect::Storage(op), Expects::Put).await {
+            match self.ask(op, Expects::Put).await {
                 Answer::Put { conflicts } if conflicts.is_empty() => return Ok(()),
                 Answer::Put { .. } => {}
                 other => return Err(storage_error(other)),
