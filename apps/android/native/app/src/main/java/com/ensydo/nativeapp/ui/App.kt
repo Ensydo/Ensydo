@@ -744,7 +744,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at, req.beside, req.pinned, req.inbox), scope, note = req.note) else null }
                 DisposableEffect(picks) { onDispose { picks?.close() } }
                 // @feature:tasks.draft-kept
-                val kept = remember { if (req.task == null) KeptDraftCard(vm.keptDrafts, cardList, picks) else null }
+                val kept = remember { if (req.task == null) KeptDraftCard(vm.keptDrafts, cardList, picks, ownStart = req.listen) else null }
                 // @feature:tasks.quick-add-parsing
                 // Its title sent it into a notebook: a note's card from now on (the same card).
                 LaunchedEffect(picks?.note) { if (picks?.note == true && !req.note && ui.card?.nonce == req.nonce) ui.card = req.copy(note = true) }

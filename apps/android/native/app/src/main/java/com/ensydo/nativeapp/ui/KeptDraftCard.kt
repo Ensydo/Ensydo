@@ -31,10 +31,12 @@ internal const val KEPT_SAVE_AFTER_MS = 300L
 @Stable
 class KeptDraftCard(
     private val store: KeptDrafts,
-    /** The list it goes to (a kept one's assignee only holds there). */
+    /** The list it goes to (a kept one's assignee only holds there, as the web's `listId`). */
     private val list: String?,
     /** Its picks: kept with it, and given back to the core on a restore. */
     private val picks: DraftPicks?,
+    /** It starts with something of its own (the notification's Speak): the kept one isn't taken (the web's `ownStart`). */
+    private var ownStart: Boolean = false,
 ) {
     /** The account it was opened for: signed out since, nothing more is kept or saved. */
     private val account = store.account
@@ -65,7 +67,7 @@ class KeptDraftCard(
     /** Takes the one kept, if there is one and nothing's written here yet; whether it did. */
     internal fun restore(written: KeptDraft, fill: (KeptDraft?) -> Unit): Boolean {
         val k = store.value.value ?: return false
-        if (ended || restored || written.hasContent) return false
+        if (ended || ownStart || restored || written.hasContent) return false
         fill(k)
         picks?.restore(k.picks)
         // Written for another list: its assignee isn't one here.
@@ -119,6 +121,7 @@ class KeptDraftCard(
     internal fun startEmpty(fill: (KeptDraft?) -> Unit) {
         store.forget(account)
         restored = false
+        ownStart = true
         restoredAs = null
         restoredPicks = null
         fill(null)
