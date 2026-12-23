@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Einstellungen › Deine Daten › Export: die Meldungen des Webs gleichen Namens. -->
+<resources>
+    <string name="settings_export">Export</string>
+    <string name="export_desc">Lade alle deine Daten als JSON-Datei herunter: Listen, Abschnitte, Aufgaben mit Unteraufgaben, Notizen, Datumsangaben, Wiederholungen, Erinnerungen, Tags, Checklisten, Kommentare, Anhang-Angaben (ohne die Dateien selbst), erledigte und gelöschte Aufgaben sowie Routinen. Die Datei entsteht auf diesem Gerät und wird nirgendwohin gesendet. Sie ist nicht verschlüsselt.</string>
+    <string name="export_row">Alle deine Daten als JSON-Datei</string>
+    <string name="export_go">Exportieren</string>
+</resources>

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -16,10 +17,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** Settings › Language & region's formats (synced, to the core) and Your data's Delete everything. */
+/** Settings › Language & region's formats (synced, to the core) and Your data's Export and Delete everything. */
 class SettingsGeneralComposeTest : NotesComposeTest() {
     private val sent = mutableListOf<Pair<String, Any>>()
     private var deleted = 0
+    private var exported = 0
 
     private fun show(synced: SettingsModel? = SettingsModel(), page: String = "general") {
         rule.setContent {
@@ -33,6 +35,7 @@ class SettingsGeneralComposeTest : NotesComposeTest() {
                     language = LanguageChoice.System,
                     page = page,
                     onDeleteLocal = { deleted++ },
+                    onExport = { exported++ },
                 )
             }
         }
@@ -90,6 +93,18 @@ class SettingsGeneralComposeTest : NotesComposeTest() {
         show(SettingsModel(timeFormat = "12"))
         scrollTo("settings-time-format")
         rule.onNodeWithTag("settings-time-format-value", useUnmergedTree = true).assertTextEquals("12 Stunden")
+    }
+
+    // @feature:backup.export-json
+    @Test
+    fun exportSendsTheCoresExportAll() {
+        show(page = "data")
+        scrollTo("settings-export-button")
+        rule.onNodeWithTag("settings-export").assertExists()
+        rule.onNode(hasTestTag("settings-export-button") and inSight).performClick()
+        rule.waitForIdle()
+        assertEquals(1, exported)
+        assertEquals(0, deleted)
     }
 
     // @feature:settings.local-delete

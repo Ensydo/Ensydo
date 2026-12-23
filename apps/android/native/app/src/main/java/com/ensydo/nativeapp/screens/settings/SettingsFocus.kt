@@ -31,6 +31,7 @@ internal fun settingItem(label: String): String? = when (label) {
     "default_reminder", "nudge_setting" -> "reminders"
     "settings_activity" -> "activity"
     "settings_backup" -> "backup"
+    "settings_export" -> "export"
     "local_delete_group" -> "local-delete"
     "settings_get_apps" -> "about-links"
     else -> null

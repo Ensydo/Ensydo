@@ -134,7 +134,35 @@ private fun ColumnScope.Formats(synced: SettingsModel, onSync: (String, Any) -> 
 /** Settings › Your data. */
 internal val dataPage: SettingsPage = { a ->
     a.backup?.let { backup -> item(key = "backup", contentType = "section") { backup() } }
+    export(a.onExport)
     data(a.onDeleteLocal)
+}
+
+/**
+ * Settings › Your data › Export (ExportData.svelte): everything as one JSON file, one row whose
+ * button sends the core's `exportAll` ([onExport], `AppViewModel.exportAll`); the core writes the
+ * file and the system's picker asks where it goes, as a list's Export (ui/HeaderMenu.kt
+ * `ExportSaver`), and a failure shows the web's `export_failed`.
+ */
+internal fun LazyListScope.export(onExport: () -> Unit) {
+    item(key = "export", contentType = "group") {
+        val c = LocalColors.current
+        Group(
+            stringResource(R.string.settings_export),
+            modifier = Modifier.padding(bottom = 24.dp).testTag("settings-export"),
+            note = stringResource(R.string.export_desc),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Txt(stringResource(R.string.export_row), Type.row, c.foreground, Modifier.weight(1f), maxLines = 2)
+                // @feature:backup.export-json
+                QuietAction(stringResource(R.string.export_go), "settings-export-button", onClick = onExport)
+            }
+        }
+    }
 }
 
 /**
@@ -142,8 +170,8 @@ internal val dataPage: SettingsPage = { a ->
  * M3 dialog), then deletes this device's tasks, lists and settings ([onDelete]: a local profile's
  * store, key and profile go at once, `AppViewModel.deleteEverything`; signed in, the core's
  * sign-out, which syncs first, asks again with the count when changes haven't reached the server,
- * and clears the store). The backup comes first ([SettingsPageArgs.backup]); export isn't in this
- * app yet.
+ * and clears the store). The backup ([SettingsPageArgs.backup]) and the export ([export]) come
+ * first.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 internal fun LazyListScope.data(onDelete: () -> Unit) {
