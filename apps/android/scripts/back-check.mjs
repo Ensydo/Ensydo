@@ -148,11 +148,17 @@ try {
     console.log(`--- ${version}: ${lines.length - bad} passed, ${bad} failed`);
     process.exit(bad ? 1 : 0);
   }
+  // No tour offer, which can arrive late and take a Back for itself (e2e/helpers.ts does the same).
+  await page.evaluate(() => {
+    localStorage.setItem('ensydo:started', JSON.stringify({ done: { guide: '2026-10-31T00:00:00.000Z' }, skipped: {}, hidden: '2026-10-31T00:00:00.000Z' }));
+    localStorage.setItem('ensydo:tips', 'false');
+  });
+  await page.reload();
   await page.getByTestId('start-go').click();
   await until(async () => (await today()) === 'Inbox');
   // The tour's offer comes when the app has settled: gone before anything else is tapped.
   const skip = page.getByRole('button', { name: 'Skip' }).filter({ visible: true });
-  if (await until(() => skip.count(), DRY ? 4000 : 45000)) await skip.first().click();
+  if (await until(() => skip.count(), DRY ? 4000 : 20000)) await skip.first().click();
   if (!(await until(async () => !(await skip.count())))) throw new Error('the tour stayed');
   const rowThere = async () => (await page.getByText('Buy stamps').filter({ visible: true }).count()) > 0 && !(await count(page.getByTestId('new-task-card')));
   await page.getByTestId('fab-add').click();
