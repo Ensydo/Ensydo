@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   apply,
+  blurSize,
   dragged,
   editable,
   grip,
@@ -129,6 +130,28 @@ describe('image edit', () => {
       }),
     ).toBe(false);
     expect(tiny({ tool: 'pen', color: '', size: 5, pts: [[0, 0]] })).toBe(false);
+  });
+
+  it('keeps a blur smaller than its squares when it was drawn zoomed in, and drops a tap', () => {
+    const blur = (length: number) => ({
+      tool: 'blur' as const,
+      color: '',
+      size: 50,
+      pts: [
+        [0, 0],
+        [length, 0],
+      ] as [number, number][],
+    });
+    expect(tiny(blur(20), 4)).toBe(false);
+    expect(tiny(blur(20), 0.25)).toBe(true);
+    expect(tiny(blur(1), 4)).toBe(true);
+  });
+
+  it("sizes blur's squares by the picture, a long narrow one by its short side", () => {
+    expect(blurSize(1170, 2532)).toBeCloseTo(50.64);
+    expect(blurSize(2532, 1170)).toBeCloseTo(50.64);
+    expect(blurSize(4000, 400)).toBe(20);
+    expect(blurSize(100, 100)).toBe(8);
   });
 
   it('saves PNG and JPEG as they were, the rest as JPEG; at most 4096 px', () => {

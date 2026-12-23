@@ -15,6 +15,7 @@
   import { m } from '#lib/i18n.js';
   import {
     apply,
+    blurSize,
     dragged,
     grip,
     invert,
@@ -74,8 +75,6 @@
   ];
   /** Line widths on screen (px) when drawn */
   const SIZES = [3, 6, 12];
-  /** Blur's squares: like the middle width */
-  const BLUR = 10;
   const ASPECTS: [() => string, number | null][] = [
     [m.editor_free, null],
     [m.editor_square, 1],
@@ -330,7 +329,12 @@
       if (g) cropDrag = { grip: g, from: p, rect: doc.crop, before: doc };
     } else if (isDraw(tool)) {
       const s = scaleOf(toScreen());
-      live = { tool, color, size: (tool === 'blur' ? BLUR : size) / s, pts: [toImage(p)] };
+      live = {
+        tool,
+        color,
+        size: tool === 'blur' ? blurSize(turned.W, turned.H) : size / s,
+        pts: [toImage(p)],
+      };
     }
   }
 
@@ -371,7 +375,7 @@
     if (live) {
       const op = live;
       live = null;
-      if (!tiny(op)) commit({ ...doc, ops: [...doc.ops, op] });
+      if (!tiny(op, scaleOf(toScreen()))) commit({ ...doc, ops: [...doc.ops, op] });
       paint();
     } else if (cropDrag) {
       const { before } = cropDrag;
