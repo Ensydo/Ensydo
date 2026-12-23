@@ -1,11 +1,13 @@
 //! Seeded random convergence: random edits on random devices of two people, random syncs,
 //! devices going offline, app restarts, lost answers and server crashes; then every device
 //! syncs and each person's devices must hold the same tasks, with each last-writer-wins field
-//! holding the last value written (one shared clock orders every write).
+//! holding the last value written (one shared clock orders every write). [`lists`] does the same
+//! with whole apps on shared lists, sharing, leaving and moving between them.
 //!
 //! Fixed seeds by default (1 to 4, 150 steps each, as `cargo test` runs it in CI); for longer
 //! runs `ENSYDO_E2E_SEEDS` (how many), `ENSYDO_E2E_SEED_BASE` (the first, 1 by default) and
-//! `ENSYDO_E2E_STEPS` (nightly.yml's `core-sync`). A failure names its seed and shows its last
+//! `ENSYDO_E2E_STEPS` (nightly.yml's `core-sync`). [`lists`] takes about a minute for 300 steps:
+//! 2 seeds of 100 by default, and `ENSYDO_E2E_LIST_SEEDS` says how many. A failure names its seed and shows its last
 //! steps; `ENSYDO_E2E_SEED=<seed>` (with the same `ENSYDO_E2E_STEPS`) replays it alone and shows
 //! all of them. Needs `TEST_DATABASE_URL`.
 #![expect(
@@ -16,6 +18,8 @@
 )]
 
 mod common;
+#[path = "convergence/lists.rs"]
+mod lists;
 
 use std::collections::BTreeMap;
 
@@ -264,5 +268,58 @@ fn random_edits_converge() {
     let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
     for seed in base..base + seeds {
         run(seed, steps);
+    }
+}
+
+#[expect(clippy::print_stderr, reason = "what a run did, when asked for")]
+fn run_lists(seed: u64, steps: usize) {
+    let Some(mut r) = lists::Run::new(seed) else {
+        return;
+    };
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        for i in 0..steps {
+            r.step(i);
+        }
+        r.settle();
+        r.check()
+    }));
+    let problems = outcome.unwrap_or_else(|e| {
+        vec![
+            e.downcast_ref::<String>()
+                .cloned()
+                .or_else(|| e.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                .unwrap_or_default(),
+        ]
+    });
+    if env_number("ENSYDO_E2E_COUNTS").is_some() {
+        eprintln!("seed {seed}: {:?}", r.counts);
+    }
+    if !problems.is_empty() {
+        let tail = if env_number("ENSYDO_E2E_SEED").is_some() {
+            0
+        } else {
+            r.log.len().saturating_sub(60)
+        };
+        panic!(
+            "seed {seed}: {} problem(s):\n{}\nits last steps:\n{}",
+            problems.len(),
+            problems.join("\n"),
+            r.log[tail..].join("\n")
+        );
+    }
+}
+
+/// The same with whole apps on shared lists ([`lists`]).
+#[test]
+fn random_use_of_shared_lists_loses_nothing() {
+    let steps = env_number("ENSYDO_E2E_STEPS").map_or(100, |n| usize::try_from(n).unwrap());
+    if let Some(seed) = env_number("ENSYDO_E2E_SEED") {
+        run_lists(seed, steps);
+        return;
+    }
+    let seeds = env_number("ENSYDO_E2E_LIST_SEEDS").unwrap_or(2);
+    let base = env_number("ENSYDO_E2E_SEED_BASE").unwrap_or(1);
+    for seed in base..base + seeds {
+        run_lists(seed, steps);
     }
 }
