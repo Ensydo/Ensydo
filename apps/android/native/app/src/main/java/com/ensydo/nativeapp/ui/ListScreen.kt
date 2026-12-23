@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.semantics.heading
 import com.ensydo.nativeapp.screens.invitations.InvitationBanner
 import com.ensydo.nativeapp.screens.invitations.LocalInvitations
+import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.R
 import androidx.compose.ui.res.stringResource
@@ -184,6 +185,8 @@ fun Page(
     viewMenu: (@Composable () -> Unit)? = null,
     /** The Routines page's Layers button (before View): which routines it shows, in a sheet. */
     onLayers: (() -> Unit)? = null,
+    /** The Routines page's ? (before Layers): what its marks mean, in a sheet. */
+    onLegend: (() -> Unit)? = null,
     /** Drawn over the rows, under the header pill (Upcoming's drop line). */
     overlay: @Composable BoxScope.() -> Unit = {},
     /**
@@ -291,6 +294,7 @@ fun Page(
                 // The pill has its own: without this these showed over the status bar until they had scrolled out.
                 Row(Modifier.graphicsLayer { alpha = 1f - pillT }) {
                     if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
+                    if (onLegend != null) HeaderButton(LucidePaths.CircleQuestionMark, stringResource(R.string.routines_legend), "routines-legend-open", onClick = onLegend)
                     if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onClick = onLayers)
                     if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, onView)
                     HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
@@ -413,6 +417,7 @@ fun Page(
                         Spacer(Modifier.weight(1f))
                     }
                     if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "pill-page-search", onClick = onSearch)
+                    if (onLegend != null) HeaderButton(LucidePaths.CircleQuestionMark, stringResource(R.string.routines_legend), "pill-routines-legend-open", onClick = onLegend)
                     if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "pill-habits-layers-button", onClick = onLayers)
                     if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "pill-view-options", if (pill) viewMenu else null, onView)
                     HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "pill-more") { ui.headerMenu = HeaderMenu.More }
