@@ -514,6 +514,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Saves an edited picture in its original's place, with the toast's Undo. */
     fun savePicture(e: Edited) = attachments.attachEdited(e.of, e.doc, now(), e.done)
 
+    // @feature:attachments.drawing
+    /** The drawing's editor closes: what was drawn takes its place, with the toast's Undo. */
+    fun leaveDrawing(v: Viewing.Drawing) = viewer.leaveDrawing(v, now())
+
     /** The toast timed out: its Undo is no longer offered. */
     fun undoGone(t: UndoToast) {
         commitPurge(t)
@@ -784,6 +788,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         send = { item, id, transfer -> attachments.open(item, id, transfer, now()) },
         cancel = { transfer -> attachments.cancel(transfer, now()) },
         work = fileWork,
+        drafts = { attachments.drawings },
     )
 
     // @feature:attachments.text-search

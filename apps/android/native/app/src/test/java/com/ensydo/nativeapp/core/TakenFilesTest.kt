@@ -48,6 +48,22 @@ class TakenFilesTest {
     }
 
     @Test
+    fun rewritesAFileWholeOrLeavesItAsItWas() {
+        val drawing = taken.create("Plan.excalidraw")!!
+        assertTrue(taken.rewrite(drawing, "one"))
+        assertTrue(taken.rewrite(drawing, "two"))
+        assertEquals("two", drawing.readText())
+        assertEquals(listOf(drawing.name), drawing.parentFile!!.list()!!.toList())
+        // One that isn't its own, or whose folder is gone.
+        val outside = File(root, "Other.excalidraw").apply { writeText("x") }
+        assertFalse(taken.rewrite(outside, "y"))
+        assertEquals("x", outside.readText())
+        taken.discard(drawing)
+        assertFalse(taken.rewrite(drawing, "three"))
+        assertFalse(drawing.exists())
+    }
+
+    @Test
     fun discardsOnlyItsOwnFiles() {
         val photo = taken.create("Photo.jpg")!!
         val outside = File(root, "Other.jpg").apply { writeText("x") }

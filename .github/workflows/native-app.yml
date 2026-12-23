@@ -148,7 +148,8 @@ jobs:
         with:
           node-version: '24'
 
-      # Mermaid, the build the web ships, goes into the APK's assets for the notes' diagrams (app/build.gradle `mermaidAsset`).
+      # Mermaid, the build the web ships, goes into the APK's assets for the notes' diagrams (app/build.gradle `mermaidAsset`),
+      # and the drawing editor's page is built from the web's Excalidraw (`drawingAsset`).
       - name: Mermaid for the diagrams
         timeout-minutes: 10
         run: |
