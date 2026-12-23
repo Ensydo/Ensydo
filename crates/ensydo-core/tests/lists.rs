@@ -3327,3 +3327,204 @@ fn the_native_apps_filter_editor_sample_is_the_cores() {
         "run with UPDATE_FIXTURES=1 to write the sample anew"
     );
 }
+
+// The tour (VGdZPQAR): `addShowcase` and `removeShowcase` as core events.
+
+/// Every live record of `kind` (its id and fields).
+fn of_kind(w: &World, kind: &str) -> Vec<(String, Value)> {
+    w.records
+        .iter()
+        .filter_map(|(id, r)| {
+            let p = r.payload.as_ref()?;
+            (p.get("type")? == kind).then(|| (id.clone(), p["fields"].clone()))
+        })
+        .collect()
+}
+
+fn take_tour(w: &mut World, locale: &str) -> String {
+    let notes = w.lists(ListsEvent::TakeTour {
+        now: NOON,
+        locale: locale.into(),
+        personal_name: "Personal".into(),
+    });
+    let (made, _, error) = done(&notes);
+    assert_eq!(error, None);
+    made.unwrap()
+}
+
+// @feature:onboarding.tour
+#[test]
+fn the_tour_makes_an_area_of_sample_lists_with_a_filter_and_is_remembered() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true, "order": "a0" })),
+        list("l1", &json!({ "order": "a5" })),
+    ]);
+    let project = take_tour(&mut w, "en");
+    let lists = of_kind(&w, "list");
+    let named = |n: &str| lists.iter().find(|(_, f)| f["name"] == n).unwrap();
+    // "Personal" first (the user had no area), then the tour's area after it.
+    let (personal, pf) = named("Personal");
+    let (area, af) = lists
+        .iter()
+        .find(|(_, f)| f["name"] == "Tour" && f["kind"] == "area")
+        .unwrap();
+    assert!(af["order"].as_str().unwrap() > pf["order"].as_str().unwrap());
+    assert_ne!(area, &project);
+    assert_ne!(personal, area);
+    let pr = w.fields(&project);
+    assert_eq!(pr["name"], "Tour");
+    assert_eq!(pr["icon"], "lucide:sparkles");
+    // Its lists, touch's Quick add among them (no keyboard list), the board a board.
+    for name in [
+        "Dates & reminders",
+        "Calendar",
+        "Organising",
+        "Notes & comments",
+        "Board",
+        "Quick add",
+    ] {
+        named(name);
+    }
+    assert_eq!(named("Board").1["layout"], "board");
+    let tasks = of_kind(&w, "item");
+    let titled = |t: &str| tasks.iter().find(|(_, f)| f["title"] == t);
+    let welcome = titled("Open this task to read its description").unwrap();
+    assert_eq!(w.records[&welcome.0].space_id, project);
+    assert_eq!(welcome.1["checklistMode"], true);
+    assert_eq!(welcome.1["checklist"].as_object().unwrap().len(), 3);
+    // Dates from the day it was taken (2026-12-16).
+    assert!(
+        tasks
+            .iter()
+            .any(|(_, f)| f["start"]["date"] == "2026-12-17")
+    );
+    assert_eq!(of_kind(&w, "comment").len(), 2);
+    let filters = of_kind(&w, "filter");
+    assert_eq!(filters.len(), 1);
+    assert_eq!(filters[0].1["rules"]["tags"], json!(["tour"]));
+    // Remembered with its filter: Get started's step and the list's banner read it.
+    let settings = of_kind(&w, "settings");
+    assert_eq!(
+        settings[0].1["showcases"][&project]["filter"],
+        filters[0].0.as_str()
+    );
+    let key = ScreenKey::List {
+        id: project.clone(),
+        look: ListLook::default(),
+    };
+    let other = ScreenKey::List {
+        id: "l1".into(),
+        look: ListLook::default(),
+    };
+    for k in [&key, &other] {
+        w.event(Event::Screens(ScreensEvent::Show { key: k.clone() }));
+    }
+    w.settle();
+    assert_eq!(w.screen(&key)["tour"], true);
+    assert_eq!(w.screen(&other).get("tour"), None);
+}
+
+// @feature:onboarding.tour
+#[test]
+fn the_tour_speaks_german_and_a_second_one_is_remembered_too() {
+    let mut w = world(&[list("inbox", &json!({ "inbox": true, "order": "a0" }))]);
+    let first = take_tour(&mut w, "de");
+    assert_eq!(w.fields(&first)["name"], "Rundgang");
+    let second = take_tour(&mut w, "de");
+    let settings = of_kind(&w, "settings");
+    let records = settings[0].1["showcases"].as_object().unwrap();
+    assert!(records.contains_key(&first) && records.contains_key(&second));
+    // "Personal" only once.
+    let personal = of_kind(&w, "list")
+        .into_iter()
+        .filter(|(_, f)| f["name"] == "Personal")
+        .count();
+    assert_eq!(personal, 1);
+}
+
+// @feature:onboarding.tour
+#[test]
+fn ending_the_tour_trashes_its_area_lists_and_filter_and_undo_brings_them_back() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true, "order": "a0" })),
+        list("l1", &json!({ "order": "a5" })),
+    ]);
+    let project = take_tour(&mut w, "en");
+    let notes = w.lists(ListsEvent::EndTour {
+        now: NOON,
+        id: project.clone(),
+    });
+    assert_eq!(done(&notes).2, None);
+    let u = undoable(&notes).unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::TourEnded {
+            of: project.clone()
+        }
+    );
+    let tour: Vec<(String, Value)> = of_kind(&w, "list")
+        .into_iter()
+        .filter(|(id, f)| id != "inbox" && id != "l1" && f["name"] != "Personal")
+        .collect();
+    assert_eq!(tour.len(), 8, "the area, the project and six lists");
+    assert!(
+        tour.iter().all(|(_, f)| f["deletedAt"].is_string()),
+        "{tour:?}"
+    );
+    assert!(w.fields("l1")["deletedAt"].is_null());
+    assert!(of_kind(&w, "filter")[0].1["deletedAt"].is_string());
+    undo(&mut w, &u);
+    let back = of_kind(&w, "list");
+    assert!(back.iter().all(|(_, f)| f["deletedAt"].is_null()));
+    assert!(of_kind(&w, "filter")[0].1["deletedAt"].is_null());
+}
+
+// @feature:onboarding.tour
+#[test]
+fn a_tour_list_trashed_or_archived_before_stays_so_when_the_tour_ends_and_on_its_undo() {
+    let mut w = world(&[list("inbox", &json!({ "inbox": true, "order": "a0" }))]);
+    let project = take_tour(&mut w, "en");
+    let inside: Vec<String> = of_kind(&w, "list")
+        .into_iter()
+        .filter(|(_, f)| f["name"] == "Board" || f["name"] == "Calendar")
+        .map(|(id, _)| id)
+        .collect();
+    let (trashed, archived) = (inside[0].clone(), inside[1].clone());
+    w.lists(ListsEvent::Trash {
+        now: NOON,
+        id: trashed.clone(),
+        with_lists: false,
+    });
+    w.lists(ListsEvent::Archive {
+        now: NOON,
+        id: archived.clone(),
+        archived: true,
+        with_lists: false,
+    });
+    let before = [w.fields(&trashed), w.fields(&archived)];
+    assert!(before[0]["deletedAt"].is_string() && before[1]["archivedAt"].is_string());
+    let notes = w.lists(ListsEvent::EndTour {
+        now: NOON,
+        id: project.clone(),
+    });
+    assert!(w.fields(&project)["deletedAt"].is_string());
+    assert_eq!([w.fields(&trashed), w.fields(&archived)], before);
+    undo(&mut w, &undoable(&notes).unwrap());
+    assert!(w.fields(&project)["deletedAt"].is_null());
+    assert_eq!([w.fields(&trashed), w.fields(&archived)], before);
+}
+
+// @feature:onboarding.tour
+#[test]
+fn ending_a_list_that_isnt_a_tour_fails_and_trashes_nothing() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true, "order": "a0" })),
+        list("l1", &json!({ "order": "a5" })),
+    ]);
+    let notes = w.lists(ListsEvent::EndTour {
+        now: NOON,
+        id: "l1".into(),
+    });
+    assert!(done(&notes).2.is_some());
+    assert!(w.fields("l1")["deletedAt"].is_null());
+}

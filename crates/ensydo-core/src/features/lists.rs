@@ -57,6 +57,7 @@ use crate::screens::filter_editor;
 
 mod areas;
 mod templates;
+pub mod tour;
 
 /// What the shell asks of this feature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -391,6 +392,25 @@ pub enum Event {
         /// The section.
         id: String,
     },
+    /// Take the tour (`addShowcase`, [`tour`]): "Personal" first when the user has no area yet,
+    /// then the tour's area, lists and filter, remembered in the synced `showcases` (Get
+    /// started's tour step). The project's id comes back as `made` (the shell opens it).
+    TakeTour {
+        /// The time (ms).
+        now: i64,
+        /// The language of its copy (`de`; anything else is English).
+        locale: String,
+        /// "Personal" in the user's language (`m.area_personal()`).
+        personal_name: String,
+    },
+    /// End the tour (`removeShowcase`): the tour project `id`'s area, every list of it and its
+    /// saved filter to the trash, with Undo.
+    EndTour {
+        /// The time (ms).
+        now: i64,
+        /// The tour's project (the list `showcases` names).
+        id: String,
+    },
 }
 
 /// A list's `tint` after Edit list's Save (the web's ListEditor `save`'s `newTint`): none unless
@@ -474,6 +494,11 @@ pub enum Toast {
     },
     /// `toast_section_deleted`.
     SectionDeleted,
+    /// `toast_showcase_removed`: the tour ended.
+    TourEnded {
+        /// The tour's project, whose page the Undo shows again.
+        of: String,
+    },
     /// `toast_template_saved` {name}.
     TemplateSaved {
         /// The template's name; empty: the shell's "Untitled".
@@ -565,6 +590,8 @@ impl Event {
             | Self::MoveSection { now, .. }
             | Self::AddSection { now, .. }
             | Self::DeleteSection { now, .. }
+            | Self::TakeTour { now, .. }
+            | Self::EndTour { now, .. }
             | Self::CreateArea { now, .. }
             | Self::MoveArea { now, .. }
             | Self::MoveToArea { now, .. }
@@ -652,6 +679,24 @@ pub fn update(
         ),
         _ => None,
     };
+    let tour = match &event {
+        Event::TakeTour { .. } => {
+            let cx = screens.cx_at(now);
+            Some(Tour::Take(tour::Ahead::of(
+                screens.view(),
+                cx.today.clone(),
+                cx.me.clone(),
+            )))
+        }
+        Event::EndTour { id, .. } => {
+            let v = screens.view();
+            let live = (v.filters.iter())
+                .filter_map(|f| f.get("id").and_then(Value::as_str).map(str::to_owned))
+                .collect();
+            Some(Tour::End(tour::tour_lists(v, id), live))
+        }
+        _ => None,
+    };
     let (flows, bridge) = (sharing.flows(), host.bridge());
     let made_area = matches!(event, Event::CreateArea { .. });
     let made_inbox = matches!(event, Event::EnsureInbox { .. });
@@ -728,7 +773,7 @@ pub fn update(
                     exported: &mut exported,
                     last_filter,
                 };
-                run(&on, event, (copy, from), export, made, &mut wrote).await
+                run(&on, event, (copy, from, tour), export, made, &mut wrote).await
             }
         };
         let (undo, error) = match done {
@@ -908,7 +953,7 @@ impl On<'_> {
 async fn run(
     on: &On<'_>,
     event: Event,
-    (copy, from): Prepared,
+    (copy, from, tour): Prepared,
     whole: Option<Result<Whole, String>>,
     made: Made<'_>,
     wrote: &mut Vec<String>,
@@ -1354,6 +1399,32 @@ async fn run(
                 Toast::SectionDeleted,
             ));
         }
+        Event::TakeTour {
+            now,
+            locale,
+            personal_name,
+            ..
+        } => {
+            let Some(Tour::Take(ahead)) = tour else {
+                return Err("no tour ahead".into());
+            };
+            let id = tour::take(
+                engine,
+                ahead,
+                (now, locale, personal_name),
+                made.last_filter,
+                wrote,
+            )
+            .await?;
+            *made.list = Some(id);
+        }
+        Event::EndTour { now, id } => {
+            let Some(Tour::End(ids, live)) = tour else {
+                return Err("no tour ahead".into());
+            };
+            let undo = tour::end(engine, &id, (ids, live), now, wrote).await?;
+            back = Some((undo, Toast::TourEnded { of: id }));
+        }
         Event::Notify { id, level, .. } => {
             let level = serde_json::to_value(level).map_err(|e| e.to_string())?;
             set_notify_level(engine, &id, &level).await.map_err(err)?;
@@ -1533,7 +1604,16 @@ type FromTemplate = Result<(String, Obj, String), String>;
 type Prepared = (
     Option<Result<(String, String), String>>,
     Option<FromTemplate>,
+    Option<Tour>,
 );
+
+/// What the tour's events take from the screens.
+enum Tour {
+    /// [`Event::TakeTour`]: the day, the user, where it goes.
+    Take(tour::Ahead),
+    /// [`Event::EndTour`]: the lists it trashes and the saved filters there are.
+    End(Vec<String>, std::collections::BTreeSet<String>),
+}
 
 /// Template `id`'s name and content (`view.templates.find((t) => t.id === template)`).
 ///
