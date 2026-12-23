@@ -23,7 +23,7 @@ apps/android/native/app/src/main/assets/emoji.json
 apps/android/native/app/src/main/res/raw/bundled_libraries.json
 # Build output of the iOS app's Swift package, and its copy of the icons (apps/ios/scripts/build.sh)
 apps/ios/EnsydoKit/.build/
-apps/ios/Ensydo/lucide.json
+apps/ios/Ensydo/glyphs.json
 dist/
 dist-firefox/
 .svelte-kit/

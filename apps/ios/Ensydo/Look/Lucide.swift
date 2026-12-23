@@ -5,26 +5,33 @@ import SwiftUI
 /// (lucide.json, copied into the app by scripts/build.sh). Read once, off the main thread.
 actor LucideSet {
   static let shared = LucideSet()
-  private var icons: [String: [String]]?
+  private struct File: Decodable {
+    var icons: [String: [String]] = [:]
+    /// Lucide's old names.
+    var aliases: [String: String] = [:]
+  }
+  private var file: File?
 
-  func shapes(_ name: String) -> [String]? {
-    if icons == nil {
-      struct File: Decodable { let icons: [String: [String]] }
-      let url = Bundle.main.url(forResource: "lucide", withExtension: "json")
-      icons =
-        url.flatMap { try? Data(contentsOf: $0) }
-        .flatMap { try? JSONDecoder().decode(File.self, from: $0) }?.icons ?? [:]
-    }
-    return icons?[name]
+  func path(_ name: String) -> Path? {
+    let file =
+      file
+      ?? Bundle.main.url(forResource: "lucide", withExtension: "json")
+      .flatMap { try? Data(contentsOf: $0) }
+      .flatMap { try? JSONDecoder().decode(File.self, from: $0) } ?? File()
+    self.file = file
+    return (file.icons[name] ?? file.aliases[name].flatMap { file.icons[$0] }).map(SVGPath.path)
   }
 }
+
+/// The lists' icons drawn so far: a row that scrolls back in has its icon at once.
+@MainActor private var drawn: [String: Path] = [:]
 
 /// A list's icon in its colour: a Lucide icon or an emoji.
 struct ListIconView: View {
   let icon: ListIcon
   let color: Color
   var size: CGFloat = 20
-  @State private var path: Path?
+  @State private var loaded: (name: String, path: Path)?
   @ScaledMetric(relativeTo: .body) private var scale = 1.0
 
   var body: some View {
@@ -34,11 +41,13 @@ struct ListIconView: View {
       case .emoji(let emoji):
         Text(emoji).font(.system(size: side * 0.85))
       case .lucide(let name):
+        let path = drawn[name] ?? (loaded?.name == name ? loaded?.path : nil)
         SVGShape(path: path ?? Path())
-          .stroke(color, style: .init(lineWidth: 2 / 24 * side, lineCap: .round, lineJoin: .round))
+          .stroke(color, style: .init(lineWidth: side / 12, lineCap: .round, lineJoin: .round))
           .task(id: name) {
-            guard let shapes = await LucideSet.shared.shapes(name) else { return }
-            path = SVGPath.path(shapes)
+            guard drawn[name] == nil, let path = await LucideSet.shared.path(name) else { return }
+            drawn[name] = path
+            loaded = (name, path)
           }
       }
     }
@@ -58,7 +67,7 @@ struct SVGShape: Shape {
 }
 
 /// Reads SVG path data (all commands but none of SVG's other shapes: lucide.json has paths only).
-enum SVGPath {
+nonisolated enum SVGPath {
   static func path(_ shapes: [String]) -> Path {
     var out = Path()
     for d in shapes { append(d, to: &out) }
@@ -183,7 +192,7 @@ enum SVGPath {
     }
   }
 
-  private struct Scan {
+  nonisolated private struct Scan {
     private let text: [Character]
     private var i = 0
     init(_ d: String) { text = Array(d) }

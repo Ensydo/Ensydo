@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 mkdir -p build
 # Every Lucide icon's shapes, the native Android app's copy (`pnpm icons:android`).
 cp ../android/native/app/src/main/assets/lucide.json Ensydo/
+node scripts/glyphs.ts
 xcodebuild build-for-testing -project Ensydo.xcodeproj -scheme Ensydo -configuration Debug \
   -destination "id=$sim" -derivedDataPath build/dd -showBuildTimingSummary \
   CODE_SIGN_IDENTITY=- COMPILER_INDEX_STORE_ENABLE=NO >build/build.log 2>&1 || {

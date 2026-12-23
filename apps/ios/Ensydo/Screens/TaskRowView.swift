@@ -6,12 +6,12 @@ import SwiftUI
 struct TaskBox: View {
   let done: Bool
   let priority: Int
-  @ScaledMetric(relativeTo: .body) private var side = 21.0
+  @ScaledMetric(relativeTo: .body) private var side = 19.0
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: side * 0.32, style: .continuous)
     ZStack {
-      shape.strokeBorder(Tone.priority(priority) ?? Tone.foreground.opacity(0.3), lineWidth: 1.6)
+      shape.strokeBorder(Tone.priority(priority) ?? Tone.foreground.opacity(0.3), lineWidth: 1.5)
         .opacity(done ? 0 : 1)
       shape.fill(Tone.mutedForeground.opacity(0.55)).opacity(done ? 1 : 0)
       Tick().trim(from: 0, to: done ? 1 : 0)
@@ -32,7 +32,7 @@ struct TaskBox: View {
   }
 }
 
-/// A task in a list: its box, its title and one line of what matters about it.
+/// A task in a list: its box, its title and, beside or under it, what matters about it.
 struct TaskRowView: View {
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
@@ -41,36 +41,52 @@ struct TaskRowView: View {
   /// Pages that mix lists name each task's.
   var showList = false
   var depth = 0
+  /// Its notes' first lines, where a list shows them.
+  var description: String?
   /// Ticked here, until the core's screen says so.
   @State private var ticked = false
+  /// The box's place: as high as the title's first line with the air around it.
+  @ScaledMetric(relativeTo: .body) private var place = 30.0
 
   private var done: Bool { task.done || ticked }
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      Button(action: toggle) {
-        TaskBox(done: done, priority: task.priority)
-          .scaleEffect(ticked && !still ? 1.12 : 1)
-          .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
-          // A finger's worth around the box, without moving the title.
-          .padding(12)
-          .contentShape(.rect)
-          .padding(-12)
+    HStack(alignment: .top, spacing: 0) {
+      if task.isNote {
+        // A note has nothing to tick.
+        Glyph(.notes, 18).foregroundStyle(Tone.mutedForeground)
+          .frame(width: place, height: place, alignment: .leading)
+      } else {
+        Button(action: toggle) {
+          TaskBox(done: done, priority: task.priority)
+            .scaleEffect(ticked && !still ? 1.12 : 1)
+            .frame(width: place, height: place, alignment: .leading)
+            // A finger's worth around the box, without moving the title.
+            .padding(.vertical, 7).padding(.leading, 16)
+            .contentShape(.rect)
+            .padding(.vertical, -7).padding(.leading, -16)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(done ? "Reopen \(task.title)" : "Complete \(task.title)")
+        .accessibilityValue(task.priority > 0 ? "\(Words.priority(task.priority)) priority" : "")
+        .accessibilityIdentifier("check \(task.title)")
       }
-      .buttonStyle(.plain)
-      .accessibilityLabel(done ? "Reopen \(task.title)" : "Complete \(task.title)")
-      .accessibilityValue(task.priority > 0 ? "\(Words.priority(task.priority)) priority" : "")
-      .accessibilityIdentifier("check \(task.title)")
 
-      VStack(alignment: .leading, spacing: 3) {
-        Text(task.title.isEmpty ? String(localized: "Untitled") : task.title)
-          .font(.body)
-          .italic(task.title.isEmpty)
-          .foregroundStyle(done || task.title.isEmpty ? Tone.mutedForeground : Tone.foreground)
-          .strikethrough(task.cancelled)
-          .lineLimit(2)
-        TaskDetails(task: task, showList: showList)
+      VStack(alignment: .leading, spacing: 0) {
+        TitleAndDetails(gap: 8, spare: 40) {
+          Text(task.title.isEmpty ? String(localized: "Untitled") : task.title)
+            .type(Typography.rowTitle)
+            .italic(task.title.isEmpty)
+            .foregroundStyle(done || task.title.isEmpty ? Tone.mutedForeground : Tone.foreground)
+            .strikethrough(task.cancelled)
+            .lineLimit(2)
+          TaskDetails(task: task, showList: showList, described: description != nil)
+        }
+        if let description, !description.isEmpty {
+          Text(description).type(Typography.meta).foregroundStyle(Tone.mutedForeground).lineLimit(2)
+        }
       }
+      .padding(.vertical, 4)
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(.rect)
       .onTapGesture { card.open(task) }
@@ -78,8 +94,10 @@ struct TaskRowView: View {
       .accessibilityAddTraits(.isButton)
       .accessibilityIdentifier("open \(task.title)")
     }
-    .padding(.leading, CGFloat(depth) * 26)
-    .padding(.vertical, 5)
+    .padding(.leading, 16 + CGFloat(depth) * 24)
+    .padding(.trailing, 16)
+    .padding(.top, RowPadding.normalTop)
+    .padding(.bottom, RowPadding.normalBottom)
     .sensoryFeedback(.success, trigger: ticked) { _, now in now }
     // Any change of it: a repeating task isn't done, it moves on to its next date.
     .onChange(of: task) { ticked = false }
@@ -88,9 +106,12 @@ struct TaskRowView: View {
       Button("Delete", systemImage: "trash", role: .destructive) { session.trash([task.id]) }
     }
     .swipeActions(edge: .leading, allowsFullSwipe: true) {
-      Button(done ? "Reopen" : "Complete", systemImage: done ? "arrow.uturn.left" : "checkmark", action: toggle)
-        .tint(Tone.success)
+      if !task.isNote {
+        Button(done ? "Reopen" : "Complete", systemImage: done ? "arrow.uturn.left" : "checkmark", action: toggle)
+          .tint(Tone.success)
+      }
     }
+    .pageRow()
   }
 
   private func toggle() {
@@ -102,10 +123,60 @@ struct TaskRowView: View {
   }
 }
 
-/// When, how far, where and what about: one quiet line under a title.
+/// A title and what's said about it: right after a title of one line where there's room (at most
+/// three things, `spare` left over), else on a line of its own under it.
+private struct TitleAndDetails: Layout {
+  let gap: CGFloat
+  let spare: CGFloat
+
+  nonisolated private func places(_ width: CGFloat?, _ subviews: Subviews) -> (title: CGRect, details: CGRect) {
+    let whole = subviews[0].sizeThatFits(.unspecified)
+    let width = width ?? .infinity
+    let title = subviews[0].sizeThatFits(.init(width: min(width, whole.width), height: nil))
+    guard subviews.count > 1 else { return (CGRect(origin: .zero, size: title), .zero) }
+    let details = subviews[1].sizeThatFits(.unspecified)
+    if details.width == 0 { return (CGRect(origin: .zero, size: title), .zero) }
+    if subviews[1][Parts.self] <= 3, whole.width + gap + details.width + spare <= width {
+      let y = (whole.height - details.height) / 2
+      return (
+        CGRect(origin: .zero, size: whole),
+        CGRect(x: whole.width + gap, y: max(0, y), width: details.width, height: details.height)
+      )
+    }
+    return (
+      CGRect(origin: .zero, size: title),
+      CGRect(x: 0, y: title.height, width: min(width, details.width), height: details.height)
+    )
+  }
+
+  nonisolated func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ())
+    -> CGSize
+  {
+    let at = places(proposal.width, subviews)
+    return at.title.union(at.details).size
+  }
+
+  nonisolated func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    let at = places(bounds.width == 0 ? proposal.width : proposal.width ?? bounds.width, subviews)
+    for (view, r) in zip(subviews, [at.title, at.details]) {
+      view.place(
+        at: CGPoint(x: bounds.minX + r.minX, y: bounds.minY + r.minY), proposal: .init(r.size))
+    }
+  }
+}
+
+/// How many things a row's details say.
+nonisolated private struct Parts: LayoutValueKey { static let defaultValue = 0 }
+
+/// When, how far, where and what about: a task's facts, quiet and in one line.
 struct TaskDetails: View {
   let task: TaskRow
   let showList: Bool
+  /// Its notes are shown, so no icon says that there are some.
+  var described = false
+  @ScaledMetric(relativeTo: .footnote) private var line = 22.0
 
   private var tone: Color {
     switch task.when?.tone {
@@ -115,90 +186,116 @@ struct TaskDetails: View {
     }
   }
 
-  private var any: Bool {
-    task.when.map { !Words.when($0).isEmpty || $0.repeat || $0.bell } == true || task.progress != nil
-      || showList || !task.tags.isEmpty || task.comments > 0 || task.attachments > 0 || task.hasNotes
+  private var when: RowDate? {
+    task.when.flatMap {
+      !Words.when($0).isEmpty || $0.repeat || $0.bell || $0.deadline || $0.calendar ? $0 : nil
+    }
+  }
+  private var progress: TaskRow.Progress? { task.progress.flatMap { $0.total > 0 ? $0 : nil } }
+  private var place: String? {
+    guard showList else { return nil }
+    let area: String? =
+      switch task.area?.kind {
+      case "named": task.area?.name
+      case "sharedWithYou": String(localized: "Shared with you")
+      case nil: nil
+      default: String(localized: "Personal")
+      }
+    let list = task.area == nil ? task.listName : task.area?.listName
+    let words = [area, list].compactMap { $0 }.filter { !$0.isEmpty }
+    return words.isEmpty ? nil : words.joined(separator: " › ")
+  }
+  private var section: String? { showList ? nil : task.sectionName.flatMap { $0.isEmpty ? nil : $0 } }
+  private var notes: Bool { task.hasNotes && !described && !task.isNote }
+
+  private var count: Int {
+    [
+      when != nil, place != nil, section != nil, !task.tags.isEmpty, task.comments > 0,
+      task.attachments > 0, notes, progress != nil,
+    ].filter { $0 }.count
   }
 
   var body: some View {
-    if any {
-      HStack(spacing: 10) {
-        if let when = task.when {
+    let count = count
+    HStack(spacing: 10) {
+      if let when { whenView(when) }
+      if let p = progress {
+        HStack(spacing: 2) {
+          ProgressRing(progress: p)
+          Text(verbatim: "\(p.done)/\(p.total)")
+        }
+      }
+      if let place {
+        AtMost(width: 128) {
           HStack(spacing: 4) {
-            if when.repeat { Image(systemName: "repeat") }
-            if when.bell { Image(systemName: "bell") }
-            if when.deadline { Image(systemName: "hourglass") }
-            Text(Words.when(when))
-              .accessibilityLabel(
-                when.tone == .late ? String(localized: "Overdue, \(Words.when(when))") : Words.when(when))
-          }
-          .foregroundStyle(tone)
-          .fontWeight(when.tone == .plain ? .regular : .medium)
-        }
-        if let p = task.progress, p.total > 0 {
-          Label("\(p.done)/\(p.total)", systemImage: "checklist").labelStyle(Tight())
-        }
-        if showList, !task.listName.isEmpty { Text(task.listName) }
-        if let tag = task.tags.first {
-          HStack(spacing: 5) {
-            Circle().fill(task.tagColor.map { Tints.color($0) } ?? Tone.rowDetails)
-              .frame(width: 6, height: 6)
-            Text(tag)
-            if task.tags.count > 1 { Text("+\(task.tags.count - 1)") }
+            if let mark = task.listMark {
+              ListIconView(icon: mark.icon, color: Tone.list(mark.color, inbox: mark.inbox), size: 12)
+            }
+            Text(place)
           }
         }
-        if task.comments > 0 { Image(systemName: "bubble").accessibilityLabel("Comments") }
-        if task.attachments > 0 { Image(systemName: "paperclip").accessibilityLabel("Files") }
-        if task.hasNotes { Image(systemName: "text.alignleft").accessibilityLabel("Notes") }
+        .layoutPriority(-1)
       }
-      .font(.footnote.monospacedDigit())
-      .imageScale(.small)
-      .foregroundStyle(Tone.rowDetails)
-      .lineLimit(1)
-    }
-  }
-
-  private struct Tight: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-      HStack(spacing: 3) {
-        configuration.icon
-        configuration.title
+      if let section {
+        AtMost(width: 128) {
+          HStack(spacing: 4) {
+            Glyph(.section, 12).opacity(0.7)
+            Text(section)
+          }
+        }
+        .layoutPriority(-1)
+      }
+      if let tag = task.tags.first {
+        HStack(spacing: 4) {
+          Circle().fill(task.tagColor.map { Tints.color($0) } ?? Tone.rowDetails)
+            .frame(width: 6, height: 6)
+          AtMost(width: 128) { Text(tag) }
+          if task.tags.count > 1 { Text(verbatim: "+\(task.tags.count - 1)").fixedSize() }
+        }
+        .layoutPriority(-1)
+      }
+      if task.comments > 0 {
+        Group {
+          if task.unread > 0 {
+            Glyph(.commentUnread, 12).foregroundStyle(Tone.info)
+          } else {
+            Glyph(.comment, 12).opacity(0.7)
+          }
+        }
+        .accessibilityElement().accessibilityLabel("Comments")
+      }
+      if task.attachments > 0 {
+        Glyph(.file, 12).opacity(0.7).accessibilityElement().accessibilityLabel("Files")
+      }
+      if notes {
+        Glyph(.notes, 12).opacity(0.7).accessibilityElement().accessibilityLabel("Notes")
       }
     }
+    .type(Typography.rowMeta)
+    .monospacedDigit()
+    .foregroundStyle(Tone.rowDetails)
+    .lineLimit(1)
+    .frame(height: count > 0 ? line : 0)
+    .layoutValue(key: Parts.self, value: count)
   }
-}
 
-/// A heading between rows: solid and scrolling along, not a sticky bar.
-struct Heading: View {
-  let title: String
-  var icon: ListIcon?
-  var color: Color = Tone.mutedForeground
-
-  var body: some View {
-    HStack(spacing: 8) {
-      if let icon { ListIconView(icon: icon, color: color, size: 17) }
-      Text(title).font(.subheadline.weight(.semibold))
-        .foregroundStyle(icon == nil ? color : Tone.foreground)
+  private func whenView(_ when: RowDate) -> some View {
+    HStack(spacing: 4) {
+      if when.repeat {
+        Glyph(.repeats, 12).opacity(0.7)
+      } else if when.calendar {
+        Glyph(.calendar, 12).opacity(0.7)
+      }
+      if when.bell { Glyph(.bell, 12).opacity(0.7) }
+      if when.deadline { Glyph(.deadline, 12).opacity(0.7) }
+      let words = Words.when(when)
+      if !words.isEmpty {
+        Text(words)
+          .accessibilityLabel(
+            when.tone == .late ? String(localized: "Overdue, \(words)") : words)
+      }
     }
-    .padding(.top, 18)
-    .padding(.bottom, 2)
-    .accessibilityAddTraits(.isHeader)
-  }
-}
-
-extension View {
-  /// A row on Ensydo's page: no lines between rows, the page's own colour behind.
-  func pageRow() -> some View {
-    listRowSeparator(.hidden)
-      .listRowBackground(Color.clear)
-      .listRowInsets(.init(top: 2, leading: 20, bottom: 2, trailing: 20))
-  }
-
-  /// A page of rows.
-  func page() -> some View {
-    listStyle(.plain)
-      .scrollContentBackground(.hidden)
-      .background(Tone.background)
-      .environment(\.defaultMinListRowHeight, 10)
+    .foregroundStyle(tone)
+    .fontWeight(when.tone == .plain ? .regular : .medium)
   }
 }

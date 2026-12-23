@@ -14,32 +14,46 @@ final class OpenCard {
 struct TaskCardView: View {
   @State private var model: ScreenModel<TaskCard>
   @Environment(Session.self) private var session
+  @Environment(OpenCard.self) private var open
   @Environment(\.dismiss) private var dismiss
   @Environment(\.scenePhase) private var scene
   @State private var title = ""
   @State private var notes = ""
   @State private var newLine = ""
+  @State private var subtask = ""
+  /// A first subtask is being added.
+  @State private var splitting = false
+  @State private var comment = ""
   @State private var dating: Dating?
   @FocusState private var focus: Field?
 
-  private enum Field: Hashable { case title, notes, newLine }
+  private enum Field: Hashable { case title, notes, newLine, subtask, comment }
 
   init(id: String, hub: ScreenHub) {
     _model = State(initialValue: ScreenModel(.task(id), hub))
   }
 
   var body: some View {
-    NavigationStack {
+    ScrollViewReader { scroller in
       ScrollView {
         if let card = model.shown.model { content(card) }
       }
       .scrollDismissesKeyboard(.interactively)
-      .background(Tone.card)
-      .navigationTitle(model.shown.model?.row.listName ?? "")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar { if let card = model.shown.model { bar(card) } }
+      .safeAreaInset(edge: .bottom, spacing: 0) {
+        if let card = model.shown.model {
+          VStack(alignment: .leading, spacing: 0) {
+            chips(card) { withAnimation(.snappy) { scroller.scrollTo("comments", anchor: .top) } }
+              .padding(.horizontal, 12)
+              .padding(.vertical, 10)
+            band(card)
+          }
+          .background(Tone.card)
+        }
+      }
     }
+    .background(Tone.card)
     .presentationDetents([.medium, .large])
+    .presentationDragIndicator(.visible)
     .presentationBackground(Tone.card)
     .task { await model.run() }
     .onChange(of: model.shown.model, initial: true) { old, new in
@@ -70,19 +84,19 @@ struct TaskCardView: View {
     switch field {
     case .title: session.retitle(card.row, title)
     case .notes: if notes != card.body { session.note(card.row, notes) }
-    case .newLine, nil: break
+    case .newLine, .subtask, .comment, nil: break
     }
   }
 
   private func content(_ card: TaskCard) -> some View {
-    VStack(alignment: .leading, spacing: 20) {
-      HStack(alignment: .firstTextBaseline, spacing: 14) {
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
         if !card.row.isNote {
           Button {
             card.row.done ? session.reopen([card.id]) : session.complete([card.id])
           } label: {
             TaskBox(done: card.row.done, priority: card.row.priority)
-              .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 8 }
+              .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
               .padding(12).contentShape(.rect).padding(-12)
           }
           .buttonStyle(.plain)
@@ -91,7 +105,9 @@ struct TaskCardView: View {
           .accessibilityIdentifier("card check")
         }
         TextField("Title", text: $title, axis: .vertical)
-          .font(.title2.weight(.semibold))
+          .type(Typography.cardTitle)
+          .foregroundStyle(card.row.done ? Tone.mutedForeground : Tone.foreground)
+          .strikethrough(card.row.cancelled)
           .focused($focus, equals: .title)
           .submitLabel(.done)
           .onChange(of: title) {
@@ -102,82 +118,100 @@ struct TaskCardView: View {
           }
           .accessibilityIdentifier("title")
       }
-      chips(card)
-      if card.checklistMode { checklist(card) }
-      notes(card)
-      if !card.subtasks.isEmpty {
-        VStack(alignment: .leading, spacing: 4) {
-          Heading(title: String(localized: "Subtasks"))
-          ForEach(card.subtasks) { TaskRowView(task: $0) }
-        }
-      }
-      if !card.comments.isEmpty { comments(card.comments) }
+      .padding(.horizontal, 12)
+      .frame(minHeight: 48)
+      notes(card).padding(.horizontal, 14).padding(.top, 2)
+      if card.checklistMode { checklist(card).padding(.horizontal, 12).padding(.top, 16) }
+      if !card.subtasks.isEmpty || splitting { subtasks(card).padding(.top, 24) }
+      comments(card).padding(.horizontal, 14).padding(.top, 24).id("comments")
     }
-    .padding(.horizontal, 20)
-    .padding(.top, 12)
-    .padding(.bottom, 40)
+    .padding(.top, 20)
+    .padding(.bottom, 8)
     .frame(maxWidth: .infinity, alignment: .leading)
     .animation(.snappy, value: card)
   }
 
   // MARK: Dates, priority, tags
 
-  private func chips(_ card: TaskCard) -> some View {
-    Flow(spacing: 8) {
+  /// What the task has; what it hasn't is offered on the band.
+  private func chips(_ card: TaskCard, toComments: @escaping () -> Void) -> some View {
+    Flow(spacing: 6) {
       if !card.row.isNote {
-        Menu {
-          ForEach(card.picker.quick) { day in
-            Button {
-              session.when(card.id, .quick(day.date, evening: day.kind == "evening"))
-            } label: {
-              Label(Words.quick(day.kind), systemImage: day.on ? "checkmark" : Words.symbol(day.kind))
-            }
-          }
-          Button("Pick a date…", systemImage: "calendar") { dating = .start }
-          Button("Someday", systemImage: "sofa") { session.when(card.id, .someday) }
-          if card.when.chip != nil {
-            Button("Clear dates", systemImage: "xmark", role: .destructive) {
-              session.when(card.id, .clear)
-            }
-          }
-        } label: {
-          CardChip(
-            icon: card.when.chip?.someday == true ? "sofa" : "calendar",
-            text: card.when.chip.flatMap(Words.start) ?? String(localized: "When"),
-            color: card.when.tone == .late
-              ? Tone.destructive : card.when.tone == .now ? Tone.info : Tone.foreground,
-            set: card.when.chip.flatMap(Words.start) != nil)
+        if let chip = card.when.chip, let start = Words.start(chip) {
+          let icon: Icon = chip.someday ? .someday : chip.repeat ? .repeats : .calendar
+          Menu { whenMenu(card) } label: { CardChip.date(icon, start, tone: card.when.tone) }
+            .accessibilityIdentifier("when")
         }
-        .accessibilityIdentifier("when")
-        Button {
-          dating = .deadline
-        } label: {
-          CardChip(
-            icon: "hourglass", text: card.when.chip.flatMap(Words.deadline) ?? String(localized: "Deadline"),
-            color: Tone.foreground, set: card.when.chip?.deadline != nil)
-        }
-        Menu {
-          ForEach([3, 2, 1, 0], id: \.self) { level in
-            Button {
-              session.prioritise([card.id], level)
-            } label: {
-              Label(
-                Words.priority(level),
-                systemImage: level == card.row.priority ? "checkmark" : level == 0 ? "flag.slash" : "flag")
-            }
+        if let chip = card.when.chip, let deadline = Words.deadline(chip) {
+          Button { dating = .deadline } label: {
+            CardChip.date(.deadline, deadline, tone: chip.start == nil ? card.when.tone : nil)
           }
-        } label: {
-          CardChip(
-            icon: card.row.priority > 0 ? "flag.fill" : "flag",
-            text: card.row.priority > 0 ? Words.priority(card.row.priority) : String(localized: "Priority"),
-            color: Tone.priority(card.row.priority) ?? Tone.foreground, set: card.row.priority > 0)
+        }
+        if card.row.priority > 0 {
+          Menu { priorities(card) } label: { CardChip.priority(card.row.priority) }
         }
       }
-      ForEach(card.row.tags, id: \.self) {
-        CardChip(icon: "number", text: $0, color: Tone.foreground, set: true)
+      if card.row.pinned {
+        Button { session.pin([card.id]) } label: {
+          CardChip(icon: .pin, text: String(localized: "Pinned"), iconColor: Tone.pin, filled: 0.25)
+        }
+        .accessibilityLabel("Unpin")
+      }
+      if !card.row.tags.isEmpty {
+        CardChip(
+          icon: .tag, text: card.row.tags.joined(separator: ", "), iconColor: Tone.mutedForeground)
+      }
+      if !card.comments.isEmpty {
+        let unread = card.comments.contains(where: \.unread)
+        Button(action: toComments) {
+          CardChip(
+            icon: .comment, text: "\(card.comments.count)",
+            iconColor: unread ? Tone.info : Tone.mutedForeground,
+            color: unread ? Tone.info : Tone.foreground,
+            fill: unread ? Tone.info.opacity(0.1) : Tone.fillQuiet)
+        }
+        .accessibilityLabel("Comments")
       }
     }
     .buttonStyle(.plain)
+  }
+
+  @ViewBuilder private func whenMenu(_ card: TaskCard) -> some View {
+    ForEach(card.picker.quick) { day in
+      Button {
+        session.when(card.id, .quick(day.date, evening: day.kind == "evening"))
+      } label: {
+        Label(Words.quick(day.kind), systemImage: day.on ? "checkmark" : Words.symbol(day.kind))
+      }
+    }
+    Button("Pick a date…", systemImage: "calendar") { dating = .start }
+    Button {
+      session.when(card.id, .someday)
+    } label: {
+      Label { Text("Someday") } icon: { Icon.someday.image() }
+    }
+    Button {
+      dating = .deadline
+    } label: {
+      Label { Text("Deadline") } icon: { Icon.deadline.image() }
+    }
+    if card.when.chip != nil {
+      Button("Clear dates", systemImage: "xmark", role: .destructive) {
+        session.when(card.id, .clear)
+      }
+    }
+  }
+
+  private func priorities(_ card: TaskCard) -> some View {
+    ForEach([3, 2, 1, 0], id: \.self) { level in
+      Button {
+        session.prioritise([card.id], level)
+      } label: {
+        Label(
+          Words.priority(level),
+          systemImage: level == card.row.priority ? "checkmark" : level == 0 ? "flag.slash" : "flag")
+      }
+    }
   }
 
   // MARK: Notes and checklist
@@ -186,6 +220,9 @@ struct TaskCardView: View {
     if focus != .notes, !notes.isEmpty {
       // Read as text; a tap edits its Markdown. Links stay links.
       Text(Self.marked(notes))
+        .type(Typography.body)
+        .foregroundStyle(Tone.foreground)
+        .tint(Tone.link)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .onTapGesture { focus = .notes }
@@ -199,7 +236,8 @@ struct TaskCardView: View {
 
   /// Always there, so a tap on the text can focus it.
   private var editor: some View {
-    TextField("Notes", text: $notes, axis: .vertical)
+    TextField("Add a note", text: $notes, axis: .vertical)
+      .type(Typography.body)
       .focused($focus, equals: .notes)
       .accessibilityIdentifier("notes")
   }
@@ -216,8 +254,9 @@ struct TaskCardView: View {
         CheckLine(line: line) { session.checklist(card.id, $0) }
       }
       HStack(spacing: 12) {
-        Image(systemName: "plus").foregroundStyle(Tone.mutedForeground).frame(width: 21)
+        Glyph(.add, 16).foregroundStyle(Tone.primaryText).frame(width: 19)
         TextField("Add item", text: $newLine)
+          .type(Typography.body)
           .focused($focus, equals: .newLine)
           .submitLabel(.next)
           .onSubmit {
@@ -233,44 +272,209 @@ struct TaskCardView: View {
     }
   }
 
-  private func comments(_ comments: [TaskCard.Comment]) -> some View {
+  // MARK: Subtasks
+
+  private func subtasks(_ card: TaskCard) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 6) {
+        Text("Subtasks").type(Typography.label).foregroundStyle(Tone.mutedForeground)
+        if let p = card.subtaskProgress {
+          Text(verbatim: "\(p.done)/\(p.total)").type(Typography.label).monospacedDigit()
+            .foregroundStyle(Tone.primaryText)
+        }
+        Text("tasks of their own, also in \(card.row.listName)").type(Typography.xs)
+          .foregroundStyle(Tone.subtleForeground).lineLimit(1)
+      }
+      .padding(.horizontal, 16)
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isHeader)
+      VStack(alignment: .leading, spacing: 0) {
+        ForEach(card.subtasks) { sub in
+          HStack(spacing: 0) {
+            Button {
+              sub.done ? session.reopen([sub.id]) : session.complete([sub.id])
+            } label: {
+              TaskBox(done: sub.done, priority: sub.priority).scaleEffect(16 / 19)
+                .frame(width: 34, height: 36, alignment: .center)
+                .contentShape(.rect)
+            }
+            .accessibilityLabel(sub.done ? "Reopen \(sub.title)" : "Complete \(sub.title)")
+            Button {
+              save(focus)
+              open.open(sub)
+            } label: {
+              HStack(spacing: 8) {
+                Text(sub.title.isEmpty ? String(localized: "Untitled") : sub.title)
+                  .type(Typography.body).lineLimit(1)
+                  .foregroundStyle(sub.done ? Tone.mutedForeground : Tone.foreground)
+                  .strikethrough(sub.cancelled)
+                Spacer(minLength: 0)
+                Glyph(.chevronRight, 14).foregroundStyle(Tone.subtleForeground)
+              }
+              .frame(minHeight: 36)
+              .contentShape(.rect)
+            }
+            .accessibilityIdentifier("open \(sub.title)")
+          }
+          .buttonStyle(.plain)
+        }
+        HStack(spacing: 0) {
+          Glyph(.add, 16).foregroundStyle(Tone.primaryText).frame(width: 34)
+          TextField("Add a subtask", text: $subtask)
+            .type(Typography.body)
+            .focused($focus, equals: .subtask)
+            .submitLabel(.next)
+            .onSubmit {
+              let text = subtask.trimmingCharacters(in: .whitespaces)
+              subtask = ""
+              if text.isEmpty { return }
+              session.addSubtask(of: card.id, text)
+              // Stays for the next one.
+              focus = .subtask
+            }
+            .accessibilityIdentifier("add subtask")
+        }
+        .frame(minHeight: 40)
+      }
+      .padding(.trailing, 12)
+      .padding(.vertical, 2)
+      .background(Tone.muted.opacity(0.6), in: .rect(cornerRadius: Corner.tile, style: .continuous))
+      .padding(.horizontal, 12)
+    }
+  }
+
+  // MARK: Comments
+
+  private func comments(_ card: TaskCard) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      Heading(title: String(localized: "Comments"))
-      ForEach(comments) { comment in
-        VStack(alignment: .leading, spacing: 3) {
-          Text(comment.own ? String(localized: "You") : comment.name)
-            .font(.footnote.weight(.semibold)).foregroundStyle(Tone.mutedForeground)
-          Text(Self.marked(comment.body))
+      Text("Comments").type(Typography.label).foregroundStyle(Tone.mutedForeground)
+        .accessibilityAddTraits(.isHeader)
+      ForEach(card.comments) { comment in
+        HStack(alignment: .top, spacing: 10) {
+          Face(avatar: comment.avatar, size: 28)
+          VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+              Text(comment.own ? String(localized: "You") : comment.name)
+                .type(Typography.label).foregroundStyle(Tone.foreground)
+              if let at = comment.createdAt.flatMap(Words.moment) {
+                Text(at, format: .relative(presentation: .named)).type(Typography.xs)
+                  .foregroundStyle(Tone.mutedForeground)
+              }
+            }
+            Text(Self.marked(comment.body)).type(Typography.body).foregroundStyle(Tone.foreground)
+              .tint(Tone.link)
+          }
         }
         .accessibilityElement(children: .combine)
+      }
+      HStack(alignment: .bottom, spacing: 8) {
+        TextField(
+          card.comments.isEmpty ? "Add a comment" : "Reply…", text: $comment, axis: .vertical
+        )
+        .type(Typography.body)
+        .focused($focus, equals: .comment)
+        .padding(.vertical, 4)
+        .accessibilityIdentifier("add comment")
+        SendButton(ready: !comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+          session.comment(on: card.id, comment.trimmingCharacters(in: .whitespacesAndNewlines))
+          comment = ""
+          focus = nil
+        }
+        .accessibilityLabel("Send comment")
+      }
+      .padding(.leading, 10)
+      .padding(4)
+      .background(Tone.muted, in: .rect(cornerRadius: Corner.tile, style: .continuous))
+    }
+  }
+
+  // MARK: The band
+
+  private func band(_ card: TaskCard) -> some View {
+    CardBand(label: "Done", id: "close card") {
+      save(focus)
+      dismiss()
+    } place: {
+      Menu { places(card) } label: {
+        let place = session.browse.shown.model?.place(card.row.listId)
+        PlaceLabel(
+          name: card.row.listName, icon: place?.icon ?? .lucide("list"),
+          section: card.section?.name, more: true)
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Move to")
+      .accessibilityValue(card.row.listName)
+      .accessibilityIdentifier("move")
+    } tools: {
+      if !card.row.isNote, card.when.chip == nil {
+        Menu { whenMenu(card) } label: { BandIcon(icon: .calendar) }
+          .accessibilityLabel("When")
+          .accessibilityIdentifier("when")
+      }
+      if card.checklistAllowed {
+        Button {
+          save(focus)
+          session.checklist(card.id, .mode(!card.checklistMode))
+        } label: {
+          BandIcon(icon: .checklist, color: card.checklistMode ? Tone.primaryText : Tone.mutedForeground)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(card.checklistMode ? "Back to notes" : "Make a checklist")
+      }
+      Menu { more(card) } label: { BandIcon(icon: .more) }
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("more")
+    }
+  }
+
+  /// The lists it can go to, and its own list's sections.
+  @ViewBuilder private func places(_ card: TaskCard) -> some View {
+    if !card.sections.isEmpty {
+      Section(card.row.listName) {
+        ForEach(card.sections) { section in
+          Button {
+            session.move([card.id], to: card.row.listId, section: section.id)
+          } label: {
+            if section.id == card.section?.id {
+              Label(section.name, systemImage: "checkmark")
+            } else {
+              Text(section.name)
+            }
+          }
+        }
+      }
+    }
+    if let browse = session.browse.shown.model {
+      Section("Move to") {
+        ForEach([browse.inbox].compactMap { $0 } + browse.areas.flatMap(\.lists)) { place in
+          if place.id != card.row.listId {
+            Button(place.name) { session.move([card.id], to: place.id) }
+          }
+        }
       }
     }
   }
 
-  // MARK: The bar
-
-  @ToolbarContentBuilder private func bar(_ card: TaskCard) -> some ToolbarContent {
-    ToolbarItem(placement: .topBarLeading) {
-      Menu("More", systemImage: "ellipsis") {
-        Button(card.row.pinned ? "Unpin" : "Pin", systemImage: card.row.pinned ? "pin.slash" : "pin") {
-          session.pin([card.id])
-        }
-        if card.checklistAllowed {
-          Button(card.checklistMode ? "Back to notes" : "Make a checklist", systemImage: "checklist") {
-            save(focus)
-            session.checklist(card.id, .mode(!card.checklistMode))
-          }
-        }
-        Button("Duplicate", systemImage: "plus.square.on.square") { session.duplicate([card.id]) }
-        Divider()
-        Button("Delete", systemImage: "trash", role: .destructive) {
-          session.trash([card.id])
-          dismiss()
+  @ViewBuilder private func more(_ card: TaskCard) -> some View {
+    Button(card.row.pinned ? "Unpin" : "Pin", systemImage: card.row.pinned ? "pin.slash" : "pin") {
+      session.pin([card.id])
+    }
+    if !card.row.isNote {
+      Menu("Priority", systemImage: "flag") { priorities(card) }
+      Button("Deadline", systemImage: "hourglass") { dating = .deadline }
+      if card.subtasks.isEmpty {
+        Button("Add a subtask", systemImage: "plus") {
+          splitting = true
+          // Its field is there from the next frame on.
+          Task { focus = .subtask }
         }
       }
     }
-    ToolbarItem(placement: .topBarTrailing) {
-      Button("Done") { dismiss() }.fontWeight(.semibold).accessibilityIdentifier("close card")
+    Button("Duplicate", systemImage: "plus.square.on.square") { session.duplicate([card.id]) }
+    Divider()
+    Button("Delete", systemImage: "trash", role: .destructive) {
+      session.trash([card.id])
+      dismiss()
     }
   }
 }
@@ -300,6 +504,7 @@ private struct CheckLine: View {
       .buttonStyle(.plain)
       .accessibilityLabel(line.done ? "Reopen \(line.text)" : "Complete \(line.text)")
       TextField("Item", text: $text)
+        .type(Typography.body)
         .focused($typing)
         .foregroundStyle(line.done ? Tone.mutedForeground : Tone.foreground)
         .submitLabel(.done)
@@ -315,27 +520,6 @@ private struct CheckLine: View {
     edit(
       text.trimmingCharacters(in: .whitespaces).isEmpty
         ? .delete(line: line.id) : .edit(line: line.id, text: text))
-  }
-}
-
-private struct CardChip: View {
-  let icon: String
-  let text: String
-  let color: Color
-  /// The task has it; else it's offered, quietly.
-  let set: Bool
-
-  var body: some View {
-    HStack(spacing: 6) {
-      Image(systemName: icon).imageScale(.small)
-      Text(text).lineLimit(1)
-    }
-    .font(.subheadline.weight(.medium))
-    .foregroundStyle(set ? color : Tone.mutedForeground)
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-    .background(Tone.muted, in: .capsule)
-    .contentShape(.capsule)
   }
 }
 
@@ -418,45 +602,5 @@ struct DateSheet: View {
   private func setTime() {
     session.when(
       card.id, .time(timed ? Words.clock(time) : nil, ofDeadline: which == .deadline))
-  }
-}
-
-/// Chips side by side, on as many lines as they need.
-private struct Flow: Layout {
-  let spacing: CGFloat
-
-  nonisolated func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ())
-    -> CGSize
-  {
-    let places = place(subviews, width: proposal.width ?? .infinity)
-    return CGSize(
-      width: proposal.width ?? places.map(\.maxX).max() ?? 0, height: places.map(\.maxY).max() ?? 0)
-  }
-
-  nonisolated func placeSubviews(
-    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
-  ) {
-    for (view, at) in zip(subviews, place(subviews, width: bounds.width)) {
-      view.place(
-        at: CGPoint(x: bounds.minX + at.minX, y: bounds.minY + at.minY), proposal: .init(at.size))
-    }
-  }
-
-  nonisolated private func place(_ subviews: Subviews, width: CGFloat) -> [CGRect] {
-    var (x, y, line) = (CGFloat(0), CGFloat(0), CGFloat(0))
-    return subviews.map { view in
-      var size = view.sizeThatFits(.unspecified)
-      size.width = min(size.width, width)
-      if x > 0, x + size.width > width {
-        x = 0
-        y += line + spacing
-        line = 0
-      }
-      defer {
-        x += size.width + spacing
-        line = max(line, size.height)
-      }
-      return CGRect(origin: CGPoint(x: x, y: y), size: size)
-    }
   }
 }

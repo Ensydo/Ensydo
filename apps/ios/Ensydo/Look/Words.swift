@@ -43,25 +43,35 @@ enum Words {
       case 1: String(localized: "Tomorrow")
       default: date(due.date).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
       }
-    return [day, due.time.map(time)].compactMap { $0 }.joined(separator: " ")
+    return [day, due.time.map(time)].compactMap { $0 }.joined(separator: ", ")
   }
 
-  /// A day's heading: "Tomorrow, 23 December".
-  static func heading(_ iso: String, days: Int) -> String {
+  /// A day's heading: "Tomorrow", "Saturday".
+  static func dayName(_ iso: String, days: Int) -> String {
+    switch days {
+    case 0: String(localized: "Today")
+    case 1: String(localized: "Tomorrow")
+    default: date(iso).formatted(.dateTime.weekday(.wide))
+    }
+  }
+
+  /// Said quietly after it: "Dec 26 · in 3 days".
+  static func dayHint(_ iso: String, days: Int) -> String? {
+    if days <= 0 { return nil }
     let day = date(iso)
-    let name =
-      switch days {
-      case 0: String(localized: "Today")
-      case 1: String(localized: "Tomorrow")
-      default: day.formatted(.dateTime.weekday(.wide))
-      }
-    return "\(name), \(day.formatted(.dateTime.day().month(.wide)))"
+    let today = Calendar.current.date(byAdding: .day, value: -days, to: day) ?? day
+    let sameYear = Calendar.current.isDate(day, equalTo: today, toGranularity: .year)
+    let written = day.formatted(
+      sameYear
+        ? .dateTime.day().month(.abbreviated) : .dateTime.day().month(.abbreviated).year())
+    // Tomorrow's heading already says how far.
+    return days == 1 ? written : written + " · " + String(localized: "in \(days) days")
   }
 
   /// A card's start, nil without one.
   static func start(_ chip: TaskCard.WhenChip) -> String? {
     guard let start = chip.start else { return chip.someday ? String(localized: "Someday") : nil }
-    var out = [day(start), start.time.map(time)].compactMap { $0 }.joined(separator: " ")
+    var out = [day(start), start.time.map(time)].compactMap { $0 }.joined(separator: ", ")
     if let end = chip.ends.map(time) ?? chip.lastDay.map(day) { out += " – " + end }
     return out
   }
@@ -119,6 +129,12 @@ enum Words {
     return Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: .now)
   }
 
+  /// An ISO time as the core writes it, with or without fractions of a second.
+  static func moment(_ iso: String) -> Date? {
+    (try? Date(iso, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+      ?? (try? Date(iso, strategy: .iso8601))
+  }
+
   /// `2026-12-22` in the phone's time zone.
   static func date(_ iso: String) -> Date {
     let p = iso.split(separator: "-").compactMap { Int($0) }
@@ -132,6 +148,10 @@ enum Words {
     case "done" where done.movedOn: String(localized: "Done, on to the next date")
     case "done": String(localized: "\(done.count) tasks done")
     case "trashed": String(localized: "\(done.count) tasks deleted")
+    case "moved" where done.inbox || done.list != nil:
+      String(
+        localized: "\(done.count) tasks moved to \(done.list ?? String(localized: "Inbox"))")
+    case "rescheduled": String(localized: "\(done.count) tasks rescheduled")
     default: nil
     }
   }

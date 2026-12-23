@@ -41,7 +41,7 @@ nonisolated final class TourTests: XCTestCase {
 
     // A task typed with its day and tag lands on Today.
     app.buttons["add"].firstMatch.tap()
-    let field = app.textFields["new task"]
+    let field = app.textViews["new task"]
     see(field, "quick add")
     field.enter("Water the tomatoes tonight #garden")
     look(1.2)
@@ -70,7 +70,7 @@ nonisolated final class TourTests: XCTestCase {
     look(1.5)
 
     // The lists, and one of them.
-    app.tabBars.buttons["Lists"].tap()
+    app.tabBars.buttons["Browse"].tap()
     look(1.2)
     app.buttons["list Moving to the new flat"].tap()
     see(app.buttons["check Label the boxes by room"], "the list's tasks")
@@ -92,9 +92,9 @@ nonisolated final class TourTests: XCTestCase {
     let title = "Kept \(Int.random(in: 1000...9999))"
     see(app.buttons["add"].firstMatch, "Today")
     app.buttons["add"].firstMatch.tap()
-    see(app.textFields["new task"], "quick add")
-    app.textFields["new task"].enter(title)
-    app.textFields["new task"].typeText("\n")
+    see(app.textViews["new task"], "quick add")
+    app.textViews["new task"].enter(title)
+    app.textViews["new task"].typeText("\n")
     see(app.buttons["check \(title)"], "the new task")
     app.terminate()
     app = launch()
@@ -118,7 +118,7 @@ nonisolated final class TourTests: XCTestCase {
     }
     let c = Calendar.current.dateComponents([.hour, .minute], from: at)
     app.buttons["add"].firstMatch.tap()
-    let field = app.textFields["new task"]
+    let field = app.textViews["new task"]
     see(field, "quick add")
     field.enter(String(format: "Call Grandma %02d:%02d", c.hour!, c.minute!))
     app.buttons["add it"].tap()

@@ -20,6 +20,20 @@ public enum ListIcon: Hashable, Sendable, Decodable {
   }
 }
 
+/// A list's mark on a row of another page: its icon in its colour.
+public struct ListMark: Hashable, Sendable, Decodable {
+  public let icon: ListIcon
+  public let color: String?
+  public let inbox: Bool
+}
+
+/// A person's picture (a `data:` URL), else their letters on their colour.
+public struct Avatar: Hashable, Sendable, Decodable {
+  public let picture: String?
+  public let color: String
+  public let letters: String
+}
+
 public struct DateFact: Hashable, Sendable, Decodable {
   public enum Word: String, Sendable, Decodable {
     case today, tomorrow, yesterday, weekday, date, dateWithYear
@@ -52,6 +66,14 @@ public struct TaskRow: Hashable, Sendable, Decodable, Identifiable {
     public let done: Int
     public let total: Int
   }
+  /// The area of its list, on pages that mix lists.
+  public struct Area: Hashable, Sendable, Decodable {
+    /// `named`, or one the app words itself: `sharedWithYou`, `default`.
+    public let kind: String
+    public let name: String?
+    /// The list's name when the area alone doesn't say it.
+    public let listName: String?
+  }
   public let id: String
   public let listId: String
   public let listName: String
@@ -64,12 +86,17 @@ public struct TaskRow: Hashable, Sendable, Decodable, Identifiable {
   public let pinned: Bool
   public let overdue: Bool
   public let evening: Bool
+  /// Its subtasks and the lines of its checklist.
   public let progress: Progress?
   public let tags: [String]
   public let comments: Int
+  public let unread: Int
   public let attachments: Int
   public let when: RowDate?
   public let tagColor: String?
+  public let listMark: ListMark?
+  public let area: Area?
+  public let sectionName: String?
 
   public var isNote: Bool { kind == "note" }
 }
@@ -96,6 +123,8 @@ public struct Today: Hashable, Sendable, Decodable {
   public let groups: [Group]
   public let evening: [TaskRow]
   public let done: [TaskRow]
+  /// How many Reschedule would move.
+  public let reschedule: Int
 
   /// Open tasks on the page.
   public var open: Int {
@@ -133,6 +162,8 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
     /// Empty when the author shares no profile.
     public let name: String
     public let own: Bool
+    public let avatar: Avatar
+    public let unread: Bool
     /// ISO time.
     public let createdAt: String?
   }
@@ -167,6 +198,10 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
     public let quick: [QuickDay]
     public let deadlineQuick: [QuickDay]
   }
+  public struct Section: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let name: String
+  }
   public let row: TaskRow
   /// The notes, as Markdown.
   public let body: String
@@ -176,7 +211,13 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
   public let checklistMode: Bool
   public let checklistAllowed: Bool
   public let subtasks: [TaskRow]
+  public let subtaskProgress: TaskRow.Progress?
   public let comments: [Comment]
+  /// Its section, and those its list has.
+  public let section: Section?
+  public let sections: [Section]
+  /// The task it's under.
+  public let parentTitle: String?
   public let when: When
   public let picker: Picker
   public var id: String { row.id }
@@ -186,12 +227,28 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable {
   public struct Row: Hashable, Sendable, Decodable, Identifiable {
     public let depth: Int
     public let task: TaskRow
+    /// Its notes' first lines, when the list shows them.
+    public let description: String?
     public var id: String { task.id }
   }
+  /// What a group of a sorted page has in common (the core's `GroupKey`).
+  public struct Key: Hashable, Sendable, Decodable {
+    /// `day`, `priority`, `tag`, `list`, `overdue`, `later`, `noDate`, `noTag`, …
+    public let kind: String
+    public let date: String?
+    public let days: Int?
+    public let priority: Int?
+    public let tag: String?
+    public let id: String?
+  }
   public struct Head: Hashable, Sendable, Decodable {
+    /// `pinned`, `section`, `group`, `completed`, `sublist`
     public let kind: String
     public let id: String?
     public let name: String?
+    public let key: Key?
+    public let icon: ListIcon?
+    public let color: String?
   }
   public struct Part: Hashable, Sendable, Decodable, Identifiable {
     public let key: String
@@ -231,15 +288,25 @@ public struct Browse: Hashable, Sendable, Decodable {
     public let id: String?
     public let name: String?
     public let shared: Bool
+    public let icon: ListIcon?
+    public let color: String?
     public let lists: [Place]
+  }
+  public struct Filter: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let name: String
+    public let icon: ListIcon
   }
   public let inbox: Place?
   public let smart: [Smart]
+  public let filters: [Filter]
   public let areas: [Area]
   /// Whether the areas' names are shown.
   public let headings: Bool
   /// The colour a new list gets.
   public let freshColor: String
+  /// The account's own face; none in local mode.
+  public let me: Avatar?
 }
 
 /// What quick add reads out of a title while it's typed (screens/quick_add.rs).
@@ -247,6 +314,12 @@ public struct QuickAdd: Hashable, Sendable, Decodable {
   public struct Due: Hashable, Sendable, Decodable {
     public let date: String
     public let time: String?
+  }
+  /// A piece of what's typed that was read as a date, in UTF-16 units.
+  public struct Span: Hashable, Sendable, Decodable {
+    public let start: Int
+    public let end: Int
+    public let deadline: Bool
   }
   /// The title the task gets.
   public let text: String
@@ -257,4 +330,6 @@ public struct QuickAdd: Hashable, Sendable, Decodable {
   public let tags: [String]
   /// The list a "~name" names.
   public let listId: String?
+  /// What to mark in the field.
+  public let spans: [Span]
 }

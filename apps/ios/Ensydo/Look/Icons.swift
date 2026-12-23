@@ -1,0 +1,90 @@
+import SwiftUI
+
+/// The app's own icons, by Lucide's names. scripts/glyphs.ts copies their shapes out of
+/// lucide.json into glyphs.json, which is small enough to read before the first frame.
+enum Icon: String, CaseIterable {
+  case add = "plus"
+  case archive = "archive"
+  case arrowUp = "arrow-up"
+  case bell = "bell"
+  case calendar = "calendar-days"
+  case calendarCheck = "calendar-check"
+  case calendarClock = "calendar-clock"
+  case calendarRange = "calendar-range"
+  case check = "check"
+  case checklist = "list-checks"
+  case chevronDown = "chevron-down"
+  case chevronRight = "chevron-right"
+  case comment = "message-square"
+  case commentUnread = "message-square-dot"
+  case completed = "circle-check"
+  case deadline = "hourglass"
+  case file = "file"
+  case flag = "flag"
+  case inbox = "inbox"
+  case list = "list"
+  case menu = "menu"
+  case more = "ellipsis"
+  case moon = "moon"
+  case notes = "text-align-start"
+  case overdue = "clock-alert"
+  case person = "user"
+  case phone = "smartphone"
+  case pin = "pin"
+  case repeats = "refresh-cw"
+  case section = "rows-3"
+  case someday = "sofa"
+  case tag = "tag"
+  case trash = "trash-2"
+
+  /// Its shapes, on a 24 × 24 field.
+  @MainActor var path: Path { Self.paths[rawValue] ?? Path() }
+
+  @MainActor private static let paths: [String: Path] = {
+    guard let url = Bundle.main.url(forResource: "glyphs", withExtension: "json"),
+      let data = try? Data(contentsOf: url),
+      let shapes = try? JSONDecoder().decode([String: [String]].self, from: data)
+    else { return [:] }
+    return shapes.mapValues(SVGPath.path)
+  }()
+
+  /// As a picture, for what the system draws itself: its tab bar and menus.
+  @MainActor func image(_ side: CGFloat = 24) -> Image {
+    let box = CGRect(x: 0, y: 0, width: side, height: side)
+    let picture = UIGraphicsImageRenderer(bounds: box).image { context in
+      let c = context.cgContext
+      c.setLineWidth(side / 12)
+      c.setLineCap(.round)
+      c.setLineJoin(.round)
+      c.addPath(SVGShape(path: path).path(in: box).cgPath)
+      c.strokePath()
+    }
+    return Image(uiImage: picture.withRenderingMode(.alwaysTemplate))
+  }
+}
+
+/// One of the app's icons in the foreground style, growing with the text.
+struct Glyph: View {
+  let icon: Icon
+  let size: CGFloat
+  /// Filled in its own colour too: a set flag, a pin.
+  var filled = 0.0
+  @ScaledMetric(relativeTo: .body) private var scale = 1.0
+
+  init(_ icon: Icon, _ size: CGFloat, filled: Double = 0) {
+    self.icon = icon
+    self.size = size
+    self.filled = filled
+  }
+
+  var body: some View {
+    let side = size * scale
+    let shape = SVGShape(path: icon.path)
+    ZStack {
+      if filled > 0 { shape.fill().opacity(filled) }
+      shape.stroke(style: .init(lineWidth: side / 12, lineCap: .round, lineJoin: .round))
+    }
+    .frame(width: side, height: side)
+    .accessibilityHidden(true)
+  }
+}

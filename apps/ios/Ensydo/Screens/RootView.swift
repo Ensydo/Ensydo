@@ -31,10 +31,23 @@ struct RootView: View {
   }
 }
 
+enum MainTab: Hashable {
+  case inbox, today, upcoming, browse
+
+  /// Where the app opens.
+  static var first: MainTab {
+    switch Launch.tab {
+    case "lists": .browse
+    case "upcoming": .upcoming
+    case "inbox": .inbox
+    default: .today
+    }
+  }
+}
+
 private struct Tabs: View {
-  enum Place: Hashable { case today, upcoming, lists }
   @Environment(Session.self) private var session
-  @State private var tab: Place = Launch.tab == "lists" ? .lists : Launch.tab == "upcoming" ? .upcoming : .today
+  @State private var tab = MainTab.first
   @State private var path: [Browse.Place] = []
   /// `Launch.list` was opened.
   @State private var placed = false
@@ -42,21 +55,38 @@ private struct Tabs: View {
 
   var body: some View {
     TabView(selection: $tab) {
-      Tab("Today", systemImage: "sun.max", value: Place.today) {
+      Tab(value: MainTab.inbox) {
+        NavigationStack {
+          if let inbox = session.browse.shown.model?.inbox {
+            ListPage(place: inbox, hub: session.hub, root: true)
+          } else {
+            Tone.background.ignoresSafeArea()
+          }
+        }
+      } label: {
+        label("Inbox", .inbox)
+      }
+      Tab(value: MainTab.today) {
         NavigationStack { TodayView(hub: session.hub) }
+      } label: {
+        label("Today", .calendarCheck)
       }
-      Tab("Upcoming", systemImage: "calendar", value: Place.upcoming) {
+      Tab(value: MainTab.upcoming) {
         NavigationStack { UpcomingView(hub: session.hub) }
+      } label: {
+        label("Upcoming", .calendarRange)
       }
-      Tab("Lists", systemImage: "square.stack", value: Place.lists) {
+      Tab(value: MainTab.browse) {
         NavigationStack(path: $path) {
-          BrowseView(path: $path)
+          BrowseView(tab: $tab, path: $path)
             .navigationDestination(for: Browse.Place.self) { ListPage(place: $0, hub: session.hub) }
         }
+      } label: {
+        label("Browse", .menu)
       }
     }
     .environment(card)
-    .sheet(item: $card.task) { 
+    .sheet(item: $card.task) {
       TaskCardView(id: $0.id, hub: session.hub).environment(card).problems(when: true)
     }
     .overlay(alignment: .bottom) { UndoToast().padding(.bottom, 130) }
@@ -67,9 +97,13 @@ private struct Tabs: View {
         let place = browse?.areas.flatMap(\.lists).first(where: { $0.name == name })
       else { return }
       placed = true
-      tab = .lists
+      tab = .browse
       path = [place]
     }
+  }
+
+  private func label(_ name: LocalizedStringKey, _ icon: Icon) -> some View {
+    Label { Text(name) } icon: { icon.image() }
   }
 }
 
@@ -112,12 +146,12 @@ private struct UndoToast: View {
         .font(.subheadline)
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
-        .background(Tone.state, in: .capsule)
+        .background(Tone.state, in: .rect(cornerRadius: Corner.item, style: .continuous))
         .transition(.move(edge: .bottom).combined(with: .opacity))
         .id(done.undo)
         .task(id: done.undo) {
           AccessibilityNotification.Announcement("\(words). Undo").post()
-          try? await Task.sleep(for: .seconds(voiceOver ? 20 : 5))
+          try? await Task.sleep(for: .seconds(voiceOver ? 20 : 6))
           if !Task.isCancelled { session.forget(done) }
         }
       }
