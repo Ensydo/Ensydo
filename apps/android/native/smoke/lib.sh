@@ -172,6 +172,17 @@ fill() {
   echo "$tag: couldn't type into it" >&2
   return 1
 }
+# Closes the on-screen keyboard, if it's up: uiautomator lists what lies under it too, and a tap there
+# types a key. Back goes only to a keyboard that is up, never to the screen.
+hide_keyboard() {
+  local ime
+  for _ in $(seq 1 10); do
+    ime=$(adb shell dumpsys input_method)
+    [[ $ime == *mInputShown=true* ]] || break
+    adb shell input keyevent KEYCODE_BACK
+    sleep 2
+  done
+}
 # The id of the task with this title, from the node tagged task-<id> that holds it.
 task_id() {
   local id
