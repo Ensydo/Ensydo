@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -66,13 +67,15 @@ import com.ensydo.nativeapp.ui.rowFrame
  */
 
 /**
- * What the rows do: [check] checks routine in today (the ring's tap), [open] opens its details,
+ * What the rows do: [check] checks routine in today (the ring's tap), [skip] skips today or
+ * doesn't any more (the swipe's other way; null: no skip), [open] opens its details,
  * [join] joins an Each-of-us routine, [add] (the heading's +) makes a new one. [screens] resolves
  * who checked in to their faces (the list's people); null draws the person glyph.
  */
 @Immutable
 class RoutineTaps(
     val check: (ListRoutine) -> Unit = {},
+    val skip: ((ListRoutine) -> Unit)? = null,
     val open: (String) -> Unit = {},
     val join: (String) -> Unit = {},
     val add: (() -> Unit)? = null,
@@ -106,27 +109,31 @@ fun LazyListScope.routineBlock(
     item(key = "$key:head", contentType = "routines-head") { Box(groupGlide(groups).padding(top = above)) { GroupHead(groups, group, alone = folded) { head() } } }
     if (folded) return
     itemsIndexed(routines, key = { _, it -> "$key/" + it.id }, contentType = { _, _ -> "routine" }) { i, r ->
-        Grounded(groups, group, groupPlace(i, routines.size, groups?.look?.headed == true)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), groupGlide(groups)) }
+        Grounded(groups, group, groupPlace(i, routines.size, groups?.look?.headed == true)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), groupGlide(groups), swipe = true) }
     }
 }
 
 /**
  * A routine's row (`ListHabitRow.svelte`), laid out as a task's row: today's check (or, for an
  * Each-of-us routine the user isn't in, its icon), the name, how far it is, who checked in today,
- * Today's list name, and Join at the end. The whole row opens its details.
+ * Today's list name, and Join at the end. The whole row opens its details. With [swipe] (not in a
+ * board's column, where a sideways swipe scrolls the board) a swipe checks in or skips today
+ * ([routineSwipes]), and TalkBack offers both as actions.
  */
 // @feature:habits.in-list @feature:habits.today-strip
 @Composable
-fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAssignee> = emptyMap(), modifier: Modifier = Modifier) {
+fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAssignee> = emptyMap(), modifier: Modifier = Modifier, swipe: Boolean = false) {
     val c = LocalColors.current
     val density = LocalRowDensity.current
     val ink = c.routineInk(r.color)
     val name = r.name.ifEmpty { stringResource(R.string.untitled) }
-    Box(
-        modifier
+    // @feature:habits.swipe
+    val swipes = if (swipe) routineSwipes(r, taps) else null
+    RoutineSwipeBox(swipes?.actions, modifier.fillMaxWidth().rowFrame()) { fill -> Box(
+        fill
             .fillMaxWidth()
-            .rowFrame()
             .tap { taps.open(r.id) }
+            .then(if (swipes != null) Modifier.semantics { customActions = swipes.accessibility } else Modifier)
             .testTag("list-habit")
             .padding(start = 8.dp, end = 8.dp, top = density.top, bottom = density.bottom),
     ) {
@@ -145,6 +152,7 @@ fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAs
                         Modifier
                             .offset(x = (-1).dp)
                             .clip(CircleShape)
+                            .then(if (swipes != null) Modifier.noSwipe() else Modifier)
                             .tap(role = Role.Button) { taps.check(r) }
                             .semantics { contentDescription = label }
                             .testTag("habit-check"),
@@ -176,7 +184,7 @@ fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAs
                 JoinPill { taps.join(r.id) }
             }
         }
-    }
+    } }
 }
 
 /** "2/3" (times) or "12 / 20 pages" (an amount): `progressText`'s words for the core's numbers. */

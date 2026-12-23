@@ -32,6 +32,8 @@ data class ListRoutine(
     val takesPart: Boolean,
     /** Join shows (an Each-of-us routine the user isn't in). */
     val join: Boolean,
+    /** Today is skipped (the swipe then says Don't skip today). */
+    val skipped: Boolean = false,
 ) {
     companion object {
         fun parse(o: JSONObject): ListRoutine = ListRoutine(
@@ -41,6 +43,7 @@ data class ListRoutine(
             color = if (o.isNull("color")) null else o.getString("color"),
             kind = o.optString("kind", "build"),
             done = o.optBoolean("done"),
+            skipped = o.optBoolean("skipped"),
             fraction = o.optDouble("fraction", 0.0),
             progress = o.optJSONObject("progress")?.let(::progress),
             listId = if (o.isNull("listId")) null else o.getString("listId"),
