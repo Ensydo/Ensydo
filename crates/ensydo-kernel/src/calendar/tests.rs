@@ -349,4 +349,258 @@ mod hostile {
         ]);
         assert_eq!(read(&text).unwrap().occurrences.len(), 1);
     }
+
+    /// An event that repeats every minute from the window's start, with these lines
+    fn minutely(uid: &str, lines: &[&str]) -> String {
+        let uid = format!("UID:{uid}");
+        let mut all = vec!["BEGIN:VEVENT", &uid, "DTSTART:20260601T100000Z"];
+        all.push("RRULE:FREQ=MINUTELY");
+        all.extend(lines);
+        all.push("END:VEVENT");
+        all.join("\r\n")
+    }
+
+    #[test]
+    fn a_long_text_with_many_links_is_read_in_one_pass() {
+        let text = format!(
+            "DESCRIPTION:{} https://zoom.us/j/1",
+            "http".repeat(1_000_000)
+        );
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let event = ["BEGIN:VEVENT", "DTSTART:20260601T100000Z", &text];
+            let _ = sender.send(read(&ics(&[&event.join("\r\n"), "END:VEVENT"])));
+        });
+        // The clock is an input elsewhere: a timeout on the answer measures here
+        let read = receiver.recv_timeout(std::time::Duration::from_secs(10));
+        let found = read.expect("too slow").unwrap().occurrences;
+        assert_eq!(found[0].join_url.as_deref(), Some("https://zoom.us/j/1"));
+    }
+
+    #[test]
+    fn repeats_share_their_texts_and_details() {
+        let text = format!("DESCRIPTION:{}", "é".repeat(50_000));
+        let guest = "ATTENDEE;CN=Ada;PARTSTAT=DECLINED:mailto:ada@example.com";
+        let alarm = "BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT15M\r\nEND:VALARM";
+        let found = read(&ics(&[&minutely("m", &[&text, guest, alarm])])).unwrap();
+        assert_eq!(found.occurrences.len(), 5000);
+        let first = &found.occurrences[0].event;
+        assert_eq!(first.description.as_ref().map(String::len), Some(100_000));
+        assert_eq!(first.declined_by, ["ada@example.com"]);
+        assert_eq!((first.attendees.len(), &first.alarms), (1, &vec![-15]));
+        for o in &found.occurrences {
+            assert!(Arc::ptr_eq(&o.event, first));
+        }
+    }
+
+    #[test]
+    fn a_brief_event_keeps_everything_but_its_long_texts() {
+        let guests: Vec<String> = (0..100)
+            .map(|i| format!("ATTENDEE;PARTSTAT=DECLINED:mailto:{i}@example.com"))
+            .collect();
+        let long = format!("DESCRIPTION:{}", "é".repeat(50_000));
+        let link = format!("URL:https://example.com/{}", "x".repeat(5_000));
+        let lines = ["SUMMARY:Standup", "LOCATION:Room 1", &long, &link];
+        let found = read(&ics(&[&minutely(
+            "m",
+            &[&lines[..], &[&guests.join("\r\n")]].concat(),
+        )]));
+        let event = &found.unwrap().occurrences[0].event;
+        assert_eq!(event.declined_by.len(), 100);
+        let brief = event.brief();
+        assert!(event.text_len() > 100_000 && brief.text_len() < 1_000);
+        assert_eq!(brief.description, Some("é".repeat(200)));
+        let whole = CalendarEvent {
+            description: event.description.clone(),
+            url: event.url.clone(),
+            ..brief
+        };
+        assert_eq!(whole, **event);
+    }
+
+    #[test]
+    fn busy_weeks_keep_every_answer() {
+        let days = ["MO", "TU", "WE", "TH", "FR"];
+        let mut events = vec![];
+        for i in 0..12 {
+            let guests = (0..100).map(|g| {
+                let answer = if g == 0 { "DECLINED" } else { "ACCEPTED" };
+                format!(
+                    "ATTENDEE;CN=\"Guest Number {g}\";ROLE=REQ-PARTICIPANT;PARTSTAT={answer}:\
+                     mailto:guest.number.{g}@example.com\r\n"
+                )
+            });
+            events.push(format!(
+                "BEGIN:VEVENT\r\nUID:{i}\r\nDTSTART:20260601T{:02}0000Z\r\n\
+                 RRULE:FREQ=WEEKLY;BYDAY={}\r\n{}END:VEVENT",
+                8 + i,
+                days.join(","),
+                guests.collect::<String>()
+            ));
+        }
+        let events: Vec<&str> = events.iter().map(String::as_str).collect();
+        let found = read(&ics(&events)).unwrap();
+        assert_eq!(found.occurrences.len(), 5000);
+        for o in &found.occurrences {
+            assert_eq!((o.declined_by.len(), o.attendees.len()), (1, 100));
+        }
+    }
+
+    #[test]
+    fn many_events_that_go_on_for_years_all_show() {
+        let events: Vec<String> = (0..700)
+            .map(|i| {
+                format!(
+                    "BEGIN:VEVENT\r\nUID:{i}\r\nDTSTART:20080101T{:02}{:02}00Z\r\n\
+                     RRULE:FREQ=DAILY\r\nEND:VEVENT",
+                    i / 60,
+                    i % 60
+                )
+            })
+            .collect();
+        let events: Vec<&str> = events.iter().map(String::as_str).collect();
+        let found = read(&ics(&events)).unwrap().occurrences;
+        assert_eq!(found.len(), 5000);
+        let uids: BTreeSet<&str> = found.iter().map(|o| o.uid.as_str()).collect();
+        assert_eq!(uids.len(), 700);
+    }
+
+    #[test]
+    fn long_uids_that_differ_in_one_line_stay_apart() {
+        let uid = |stamp: &str| {
+            let long = "u".repeat(2_000);
+            format!("UID:{long}\\nDTSTAMP:{stamp}\\n{long}")
+        };
+        let event = |stamp| {
+            let lines = ["BEGIN:VEVENT", &uid(stamp), "DTSTART:20260601T100000Z"];
+            format!("{}\r\nEND:VEVENT", lines.join("\r\n"))
+        };
+        let found = read(&ics(&[
+            &event("20260101T000000Z"),
+            &event("20260102T000000Z"),
+        ]));
+        let found = found.unwrap().occurrences;
+        assert_eq!(found.len(), 2);
+        assert_ne!(found[0].uid, found[1].uid);
+        assert!(found.iter().all(|o| o.key == o.uid && o.uid.len() < 100));
+    }
+
+    /// Reads a calendar on a thread; None when that takes more than ten seconds. (The clock is
+    /// an input elsewhere: a timeout on the answer measures here)
+    fn read_in_time(text: String) -> Option<ParsedCalendar> {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(read(&text));
+        });
+        let read = receiver.recv_timeout(std::time::Duration::from_secs(10));
+        read.ok().map(Result::unwrap)
+    }
+
+    #[test]
+    fn a_property_with_many_parameters_is_read_in_one_pass() {
+        let many: String = (0..100_000).map(|i| format!(";a{i}=b")).collect();
+        let event = format!("BEGIN:VEVENT\r\nDTSTART{many};TZID=UTC:20260601T100000");
+        let found = read_in_time(ics(&[&event, "END:VEVENT"])).expect("too slow");
+        let start = 1_780_308_000_000.0;
+        assert_eq!(found.occurrences[0].start, When::Ms(start));
+    }
+
+    #[test]
+    fn the_years_of_a_zone_are_worked_out_a_few_times_only() {
+        let zone = [
+            "BEGIN:VTIMEZONE",
+            "TZID:Own",
+            "BEGIN:STANDARD",
+            "DTSTART:16011028T030000",
+            "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
+            "TZOFFSETFROM:+0200",
+            "TZOFFSETTO:+0100",
+            "END:STANDARD",
+            "BEGIN:DAYLIGHT",
+            "DTSTART:16010325T020000",
+            "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
+            "TZOFFSETFROM:+0100",
+            "TZOFFSETTO:+0200",
+            "END:DAYLIGHT",
+            "END:VTIMEZONE",
+        ];
+        let mut lines = vec![zone.join("\r\n")];
+        for year in 2026..9_000 {
+            lines.push(format!(
+                "BEGIN:VEVENT\r\nUID:{year}\r\nDTSTART;TZID=Own:{year}0701T100000\r\nEND:VEVENT"
+            ));
+        }
+        let found = read_in_time(ics(&[&lines.join("\r\n")])).expect("too slow");
+        let start = 1_782_892_800_000.0;
+        assert_eq!(found.occurrences[0].start, When::Ms(start));
+    }
+
+    #[test]
+    fn a_long_uid_isnt_in_every_key() {
+        let found = read(&ics(&[&minutely(&"u".repeat(100_000), &[])])).unwrap();
+        assert_eq!(found.occurrences.len(), 5000);
+        assert!(found.occurrences.iter().all(|o| o.key.len() < 100));
+    }
+
+    #[test]
+    fn many_repeats_keep_the_first_occurrences_only() {
+        let zones_of = ics(&[]);
+        let root = parse_text(&zones_of).unwrap().unwrap();
+        let zones = Zones::new(&root, &BERLIN);
+        let calendar = ics(&[&minutely("a", &[])]);
+        let root = parse_text(&calendar).unwrap().unwrap();
+        let mut event = raw_event(root.comps_named("vevent").next().unwrap())
+            .unwrap()
+            .unwrap();
+        event.repeats = true;
+        let mut kept = Kept {
+            max: 1_000,
+            found: Vec::new(),
+            used: BTreeMap::new(),
+            full: false,
+        };
+        // Latest first, so each one belongs to the first so far
+        for i in (0..10_000).rev() {
+            let at = Instance {
+                date: (2026, 6, 1),
+                start_ms: f64::from(i),
+            };
+            let o = event.found(0.0, &at, format!("a/{i}"), &zones).unwrap();
+            kept.push(o, true);
+            assert!(kept.found.len() < 2_000 && kept.used.len() < 2_000);
+        }
+        kept.sort();
+        let last = &kept.found[999];
+        assert_eq!(
+            (last.start_ms, last.occurrence.key.as_str()),
+            (999.0, "a/999")
+        );
+    }
+
+    #[test]
+    fn the_repeats_of_a_file_share_its_work() {
+        let calendar = ics(&[&minutely("a", &[])]);
+        let root = parse_text(&calendar).unwrap().unwrap();
+        let mut zones = Zones::new(&root, &BERLIN);
+        zones.work = Work(Cell::new(200 * OCCURRENCE_WORK));
+        let event = raw_event(root.comps_named("vevent").next().unwrap())
+            .unwrap()
+            .unwrap();
+        let window = Window {
+            from: WIDE.0,
+            to: WIDE.1,
+        };
+        let mut found = [0, 0];
+        for n in &mut found {
+            let mut count = |_: &Instance| {
+                *n += 1;
+                Ok(Next::Go)
+            };
+            expand(&event, &zones, window, &mut count).unwrap();
+        }
+        assert!((100..=200).contains(&found[0]), "{}", found[0]);
+        // The event itself is always there
+        assert_eq!(found[1], 1);
+        assert!(zones.work.is_spent());
+    }
 }
