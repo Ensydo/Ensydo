@@ -57,11 +57,6 @@ export const devLabs = [
     desc: 'Mermaid diagrams in descriptions: diagram or code, and wide diagrams on phones.',
   },
   {
-    href: resolve('/dev/edge'),
-    name: 'Scroll edge lab',
-    desc: 'What shows at the top of a scrolled list',
-  },
-  {
     href: resolve('/dev/row-wrap'),
     name: 'Row details lab',
     desc: 'Where a row’s dates and marks go: beside the title or on a line of their own.',
