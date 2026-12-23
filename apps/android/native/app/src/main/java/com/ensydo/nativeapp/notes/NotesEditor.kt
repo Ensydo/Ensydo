@@ -198,6 +198,8 @@ fun NotesEditorContent(
     onPasteCells: ((String, String?) -> Unit) -> Unit = {},
     onLeaveCells: () -> Unit = {},
     autofocus: Boolean = false,
+    /** Only shown ([NotesView]): text in place of fields, boxes that don't tick, diagrams without Edit. */
+    readOnly: Boolean = false,
 ) {
     // Fields and their focus requesters are known by their row's path, which stays the same when rows
     // are added above or beside them (an index would hand a new row's request to another cell's field).
@@ -258,6 +260,7 @@ fun NotesEditorContent(
             onCopyCells = onCopyCells,
             onPasteCells = onPasteCells,
             onLeaveCells = onLeaveCells,
+            readOnly = readOnly,
             // Only notes that are one plain paragraph say it; the field shows it while it's empty.
             placeholder = placeholder.takeIf {
                 model.rows.size == 1 && row.kind == RowKind.Paragraph && row.marker == NoteMarker.None && row.quote == 0
@@ -267,7 +270,7 @@ fun NotesEditorContent(
     Column(
         modifier
             .fillMaxWidth()
-            .testTag("notes-editor")
+            .testTag(if (readOnly) "notes-view" else "notes-editor")
             .onPreviewKeyEvent { e ->
                 if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) return@onPreviewKeyEvent false
                 when {
@@ -302,11 +305,11 @@ fun NotesEditorContent(
                                 table,
                                 selected = selectedTable == table.path,
                                 cells = cells?.takeIf { it.table == table.path },
-                                onDrag = { anchor, head ->
+                                onDrag = if (readOnly) null else { anchor, head ->
                                     val from = table.cells.firstOrNull { it.row == anchor[0] && it.col == anchor[1] }?.lines?.firstOrNull()
                                     if (from != null) onEdit(model.rows[from].path, EditOp.DragCells(table.path, anchor, head), model.seq)
                                 },
-                                onShiftClick = { head ->
+                                onShiftClick = click@{ head ->
                                     // From the cell the caret is in (a range's anchor is the core's); else, as
                                     // `handleMouseDown` leaves it, a plain click with Shift for the field.
                                     val from = focused ?: model.caret?.path
@@ -350,6 +353,11 @@ internal fun Modifier.quoteBars(quote: Int, barsAbove: Int, gap: Dp): Modifier {
         }
     }
 }
+
+/** A code block's box, around its text. */
+internal fun Modifier.codeBox(c: com.ensydo.nativeapp.ui.EnsydoColors): Modifier = this
+    .background(c.muted, RoundedCornerShape(Radii.radiusSm))
+    .padding(horizontal = Spacing.spacing * 3, vertical = Spacing.spacing * 2)
 
 /** The note's look: sizes from the tokens, as the web's `.markdown-editor .tiptap` (layout.css) lays them out. */
 internal object NotesLook {
@@ -402,6 +410,24 @@ internal object NotesLook {
             fontWeight = if (row.kind == RowKind.Heading || row.kind == RowKind.TableHeader) FontWeights.fontSemibold else FontWeights.fontNormal,
         )
     }
+
+    /** The row's text in its [ink], struck through when it's [done]. */
+    fun style(row: NoteRow, ink: Color, done: Boolean): TextStyle {
+        val look = style(row)
+        val code = row.kind == RowKind.Code
+        return look.copy(
+            color = ink,
+            textDecoration = if (done) TextDecoration.LineThrough else null,
+            textAlign = when (row.cell?.align) {
+                "center" -> TextAlign.Center
+                "right" -> TextAlign.End
+                else -> TextAlign.Start
+            },
+            // The web's `pre code`: monospace, .85em.
+            fontFamily = if (code) FontFamily.Monospace else look.fontFamily,
+            fontSize = if (code) (look.fontSize.value * 0.85f).sp else look.fontSize,
+        )
+    }
 }
 
 /** One row: quote bars, its indent, its marker and its text. */
@@ -425,6 +451,7 @@ internal fun NoteLine(
     onCopyCells: (Boolean) -> Unit = {},
     onPasteCells: ((String, String?) -> Unit) -> Unit = {},
     onLeaveCells: () -> Unit = {},
+    readOnly: Boolean = false,
 ) {
     val c = LocalColors.current
     val done = (row.marker as? NoteMarker.Check)?.checked == true
@@ -442,10 +469,16 @@ internal fun NoteLine(
     ) {
         if (lead > 0) Box(Modifier.width(NotesLook.indent * lead))
         if (row.marker != NoteMarker.None) {
-            Marker(row, index, ink, onToggle = { onEdit(EditOp.ToggleCheck, seq) })
+            Marker(row, index, ink, onToggle = { onEdit(EditOp.ToggleCheck, seq) }, enabled = !readOnly)
         }
         Box(Modifier.weight(1f)) {
-            if (row.kind == RowKind.Code && row.diagram) {
+            if (readOnly) {
+                if (row.kind == RowKind.Code && row.diagram) {
+                    DiagramBlock(row.text, index, row.path, editable = false) { NoteText(row, index, links, ink, done) }
+                } else {
+                    NoteText(row, index, links, ink, done)
+                }
+            } else if (row.kind == RowKind.Code && row.diagram) {
                 DiagramBlock(row.text, index, row.path, opened = caret != null, seq = seq) {
                     NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onPasteCells, onLeaveCells)
                 }
@@ -458,7 +491,7 @@ internal fun NoteLine(
 
 /** What stands left of a row's text: a bullet, a number or the checkbox. */
 @Composable
-private fun Marker(row: NoteRow, index: Int, ink: Color, onToggle: () -> Unit) {
+private fun Marker(row: NoteRow, index: Int, ink: Color, onToggle: () -> Unit, enabled: Boolean = true) {
     val c = LocalColors.current
     val line = Type.row.lineHeight.value.dp
     Box(Modifier.width(NotesLook.indent).height(line), contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -471,6 +504,7 @@ private fun Marker(row: NoteRow, index: Int, ink: Color, onToggle: () -> Unit) {
                         .testTag("notes-check-$index")
                         .toggleable(
                             value = m.checked,
+                            enabled = enabled,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             role = Role.Checkbox,
@@ -594,19 +628,7 @@ private fun NoteField(
         arrowed = false
     }
     val code = row.kind == RowKind.Code
-    val look = NotesLook.style(row)
-    val style = look.copy(
-        color = ink,
-        textDecoration = if (done) TextDecoration.LineThrough else null,
-        textAlign = when (row.cell?.align) {
-            "center" -> TextAlign.Center
-            "right" -> TextAlign.End
-            else -> TextAlign.Start
-        },
-        // The web's `pre code`: monospace, .85em.
-        fontFamily = if (code) FontFamily.Monospace else look.fontFamily,
-        fontSize = if (code) (look.fontSize.value * 0.85f).sp else look.fontSize,
-    )
+    val style = NotesLook.style(row, ink, done)
     // A pasted link to a task is its chip while the caret is away from it. (The row's links shifted for the sentinel.)
     val fieldLinks = inField(noteLinks)
     // The picture the core selected as a node, while the field still selects just it (the field's offsets).
@@ -718,15 +740,7 @@ private fun NoteField(
                             item(PasteOverCells, context.getString(android.R.string.paste)) { close(); pasteOverCells() }
                         }
                     }
-                    .then(
-                        if (code) {
-                            Modifier
-                                .background(c.muted, RoundedCornerShape(Radii.radiusSm))
-                                .padding(horizontal = Spacing.spacing * 3, vertical = Spacing.spacing * 2)
-                        } else {
-                            Modifier
-                        },
-                    )
+                    .then(if (code) Modifier.codeBox(c) else Modifier)
                     .linkTaps(finder) { link, at ->
                         // A picture opens at once, as a tap on one does in the web's editor (it has no link mark to edit).
                         if (link.picture != null) return@linkTaps links.open(link)
@@ -765,7 +779,10 @@ private fun NoteField(
                             CellKey.Paste -> {}
                             is CellKey.Edit -> { arrowed = true; onEdit(k.op, basis); return@onPreviewKeyEvent true }
                         }
+                        val mark = markKey(e)
                         when {
+                            // On the selected text, else for what is typed next.
+                            mark != null -> { onEdit(EditOp.ToggleMark(mark, sel.end, sel.start.takeIf { !sel.collapsed }), basis); true }
                             e.key == Key.Enter && e.isShiftPressed -> { onEdit(EditOp.ShiftEnter(at), basis); true }
                             e.key == Key.Tab && e.isShiftPressed -> { onEdit(EditOp.ShiftTab(at), basis); true }
                             e.key == Key.Tab -> { onEdit(EditOp.Tab(at), basis); true }
@@ -779,10 +796,7 @@ private fun NoteField(
         tapped?.let { tap ->
             NoteLinkMenu(
                 tap,
-                        val mark = markKey(e)
                 onOpen = { links.open(tap.link) },
-                            // On the selected text, else for what is typed next.
-                            mark != null -> { onEdit(EditOp.ToggleMark(mark, sel.end, sel.start.takeIf { !sel.collapsed }), basis); true }
                 onSave = { text, href -> onEdit(EditOp.SetLink(tap.link.from, tap.link.to, text, href), basis) },
                 onRemove = { onEdit(EditOp.Unlink(tap.link.from, tap.link.to), basis) },
                 onDismiss = { tapped = null },
@@ -881,6 +895,16 @@ private fun cellKey(e: KeyEvent, inCells: Boolean, edges: Map<CellDir, Boolean>,
     }
 }
 
+/** The mark a key [e] is the shortcut of, as the web's (Ctrl and B, I, E or Shift-S); null: none's. */
+internal fun markKey(e: KeyEvent): String? = when {
+    !e.isCtrlPressed || e.isAltPressed -> null
+    e.key == Key.B && !e.isShiftPressed -> "bold"
+    e.key == Key.I && !e.isShiftPressed -> "italic"
+    e.key == Key.E && !e.isShiftPressed -> "code"
+    e.key == Key.S && e.isShiftPressed -> "strike"
+    else -> null
+}
+
 /** The character a picture is in a row's text (the core's `pictures`). */
 private const val PICTURE = '\uFFFC'
 
@@ -895,16 +919,6 @@ private const val PICTURE = '\uFFFC'
 internal fun pictureKey(e: KeyEvent, node: Boolean, text: String, selection: TextRange): CellKey? {
     val dir = ARROWS[e.key]
     if (dir == CellDir.Left || dir == CellDir.Right) {
-/** The mark a key [e] is the shortcut of, as the web's (Ctrl and B, I, E or Shift-S); null: none's. */
-internal fun markKey(e: KeyEvent): String? = when {
-    !e.isCtrlPressed || e.isAltPressed -> null
-    e.key == Key.B && !e.isShiftPressed -> "bold"
-    e.key == Key.I && !e.isShiftPressed -> "italic"
-    e.key == Key.E && !e.isShiftPressed -> "code"
-    e.key == Key.S && e.isShiftPressed -> "strike"
-    else -> null
-}
-
         if (e.isCtrlPressed || e.isAltPressed || e.isShiftPressed) return null
         if (node) return CellKey.Edit(EditOp.Arrow(dir, selection.end))
         if (!selection.collapsed) return null

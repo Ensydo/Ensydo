@@ -59,7 +59,8 @@ internal fun fitColumns(wanted: IntArray, floor: Int, available: Int): IntArray 
  * [selected]: the table is selected whole (Backspace after it), its cells tinted as selected text;
  * [cells], the range of its cells the core selected, likewise. A drag from one cell into another
  * (with a mouse, or a finger after a long press; a swipe scrolls) is [onDrag]'s, from the cell it
- * started in to the one under it (`[row, column]` each), as `prosemirror-tables`' drag is the web's.
+ * started in to the one under it (`[row, column]` each), as `prosemirror-tables`' drag is the web's;
+ * without it the grid takes no pointer (nor [onShiftClick]).
  */
 @Composable
 internal fun NoteTableGrid(
@@ -67,7 +68,7 @@ internal fun NoteTableGrid(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     cells: NoteCellRange? = null,
-    onDrag: (List<Int>, List<Int>) -> Unit = { _, _ -> },
+    onDrag: ((List<Int>, List<Int>) -> Unit)? = null,
     onShiftClick: ((List<Int>) -> Boolean) = { false },
     cell: @Composable (NoteTableCell) -> Unit,
 ) {
@@ -99,7 +100,8 @@ internal fun NoteTableGrid(
                         ) { cell(c) }
                     }
                 },
-                modifier = Modifier.pointerInput(table.path) {
+                // (A table only shown leaves the pointer to the selection of its text.)
+                modifier = if (onDrag == null) Modifier else Modifier.pointerInput(table.path) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         val start = grid.cellAt(down.position.x, down.position.y) ?: return@awaitEachGesture
@@ -133,7 +135,7 @@ internal fun NoteTableGrid(
                             change.consume()
                             if (here != null && here != last) {
                                 last = here
-                                drag(start, here)
+                                drag?.invoke(start, here)
                             }
                         }
                     }

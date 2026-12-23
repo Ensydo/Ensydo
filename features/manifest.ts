@@ -141,7 +141,7 @@ export const FEATURES: Feature[] = [
   { id: 'capture.share-target', title: 'Share text, links or pictures from another app into Ensydo to save them as a task', web: 'done', android: 'done' },
   { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'partial:mRBdsDZS' },
   { id: 'comments.draft', title: 'An unsent comment is kept per task', web: 'done', android: 'partial:mRBdsDZS' },
-  { id: 'comments.links', title: 'Copy a link to a comment; links in comments open or copy', web: 'done', android: 'gap:mRBdsDZS' },
+  { id: 'comments.links', title: 'Copy a link to a comment; links in comments open or copy', web: 'done', android: 'partial:mRBdsDZS' },
   { id: 'comments.reply-edit-delete', title: 'Reply to, edit and delete comments', web: 'done', android: 'done' },
   { id: 'comments.unread', title: 'Unread comments show a dot and are marked read when opened', web: 'done', android: 'done' },
   { id: 'feedback.crash-report', title: 'After a crash, asked once to send a report of that error', web: 'done', android: 'gap:VGdZPQAR' },

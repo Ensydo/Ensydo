@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -55,9 +57,9 @@ class CardCommentsTest {
     private val task = TaskRow("t1", "Plan the trip", done = false, listId = "l1")
     private val heard = mutableListOf<String>()
 
-    private val notes = """{"doc":{"type":"doc","content":[{"type":"paragraph"}]},"rows":[{"path":[0],"kind":"paragraph","level":0,"depth":0,"marker":{"type":"none"},"quote":0,"text":"","spans":[],"links":[]}]}"""
+    private val notes = """{"doc":{"type":"doc","content":[{"type":"paragraph"}]},"rows":[{"path":[0],"kind":"paragraph","level":0,"depth":0,"marker":{"type":"none"},"quote":0,"text":TEXT,"spans":[],"links":[]}]}"""
     private val core = object : NotesCore {
-        override fun open(markdown: String) = notes
+        override fun open(markdown: String) = notes.replace("TEXT", org.json.JSONObject.quote(markdown))
         override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
     }
 
@@ -158,6 +160,14 @@ class CardCommentsTest {
         compose.onNodeWithTag("comment-delete-c2").performClick()
         compose.waitForIdle()
         assertEquals("delete:c2", heard.last())
+    }
+
+    // @feature:comments.reply-edit-delete
+    @Test
+    fun aCommentsWordsShowOnceTheCoreHasReadThem() {
+        show()
+        compose.await { compose.onAllNodesWithTag("notes-view").fetchSemanticsNodes().size == 2 }
+        compose.onNode(hasTestTag("notes-text-0") and hasAnyAncestor(hasTestTag("comment-body-c1"))).assertTextEquals("Window seats?")
     }
 
     // @feature:comments.draft

@@ -632,17 +632,17 @@ fn reminder_choices(t: &Obj, key: &str, due: Option<&Value>, cx: &Cx) -> Reminde
     }
 }
 
-/// The tasks the `title`'s and the `body`'s links point to, which the view has
+/// The tasks the links in the `title`, the `body` and the comments point to, which the view has
 /// (`task-links.svelte.ts` `find`), found in `index`: a new one reads every task.
 #[cfg(feature = "markdown")]
 fn linked_tasks(
     view: &ViewData,
     index: &mut LinkIndex,
     title: &str,
-    body: &str,
+    texts: &[&str],
 ) -> Vec<LinkedTask> {
     let mut codes = crate::markdown::title_task_codes(title);
-    for code in crate::markdown::task_codes(body) {
+    for code in texts.iter().flat_map(|t| crate::markdown::task_codes(t)) {
         if !codes.contains(&code) {
             codes.push(code);
         }
@@ -680,7 +680,7 @@ fn linked_tasks(
     _view: &ViewData,
     _index: &mut LinkIndex,
     _title: &str,
-    _body: &str,
+    _texts: &[&str],
 ) -> Vec<LinkedTask> {
     Vec::new()
 }
@@ -1118,6 +1118,16 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
             .and_then(|a| a.get(i))
             .and_then(Value::as_object)
     };
+    // (The description, then the comments.)
+    let texts: Vec<&str> = std::iter::once(body.as_str())
+        .chain(
+            t.get("comments")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|c| c.get("body").and_then(Value::as_str)),
+        )
+        .collect();
     TaskCard {
         wont_do,
         wont_do_asks: wont_do
@@ -1141,7 +1151,7 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
         section,
         sections,
         row: row(t),
-        linked: linked_tasks(view, index, &text(t, "title").unwrap_or_default(), &body),
+        linked: linked_tasks(view, index, &text(t, "title").unwrap_or_default(), &texts),
         body,
         checklist: check_items(t, false),
         checklist_done: check_items(t, true),
