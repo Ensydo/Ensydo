@@ -1,11 +1,15 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -33,6 +37,22 @@ class AccountSheetComposeTest : NotesComposeTest() {
             rule.onNodeWithTag(tag).performClick()
         }
         assertEquals(listOf("sync", "theme:dark", "settings", "help", "site"), taps)
+    }
+
+    // The account's circle is the profile's (the web's AccountAvatar), the email's letter before one is here.
+    // @feature:account.profile
+    @Test
+    fun theAccountShowsTheProfilesCircle() {
+        var view by mutableStateOf(previewAccount)
+        rule.setContent { EnsydoTheme { AccountSheetBody(view, actions) } }
+        rule.onNodeWithText("A").assertExists()
+        rule.onNodeWithTag("account-avatar").assertDoesNotExist()
+        view = previewAccount.copy(avatar = CardAssignee("me", "", true, "teal", "AL"))
+        rule.onNodeWithTag("account-avatar").assertExists()
+        rule.onNodeWithText("AL").assertExists()
+        // Without an account: this device's glyph, as before.
+        view = previewAccount.copy(local = true, avatar = CardAssignee("me", "", true, "teal", "AL"))
+        rule.onNodeWithTag("account-avatar").assertDoesNotExist()
     }
 
     // @feature:account.logout
