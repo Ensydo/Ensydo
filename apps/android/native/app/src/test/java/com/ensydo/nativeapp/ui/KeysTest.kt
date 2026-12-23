@@ -93,11 +93,15 @@ class KeysTest {
             KeyEvent.KEYCODE_4 to KeyAct.CalDays, KeyEvent.KEYCODE_5 to KeyAct.CalSchedule,
             KeyEvent.KEYCODE_P to KeyAct.CalPlan, KeyEvent.KEYCODE_J to KeyAct.CalLater, KeyEvent.KEYCODE_K to KeyAct.CalEarlier,
             KeyEvent.KEYCODE_DPAD_RIGHT to KeyAct.CalLater, KeyEvent.KEYCODE_DPAD_LEFT to KeyAct.CalEarlier,
+            KeyEvent.KEYCODE_L to KeyAct.CalLayers, KeyEvent.KEYCODE_T to KeyAct.CalAdd,
         )
         for ((code, want) in cal) assertEquals(want, act(code, calendar = true))
         // M is the month's there; elsewhere (and with a task open) it's Move to.
         assertEquals(KeyAct.Move, act(KeyEvent.KEYCODE_M))
         assertEquals(KeyAct.Move, act(KeyEvent.KEYCODE_M, calendar = true, taskOpen = true))
+        // L and T are a page's and a new task's off the calendar.
+        assertEquals(KeyAct.ListLayout, act(KeyEvent.KEYCODE_L))
+        assertEquals(KeyAct.NewTask, act(KeyEvent.KEYCODE_T))
         // Shift isn't the calendar's.
         assertNull(act(KeyEvent.KEYCODE_D, KeyEvent.META_SHIFT_ON, calendar = true))
     }

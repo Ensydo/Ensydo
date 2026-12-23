@@ -32,6 +32,23 @@ class CalendarKeysTest {
 
     // @feature:keys.calendar
     @Test
+    fun lShowsTheLayersAndTAddsOnTheDayShown() {
+        var layers = 0
+        var adds = 0
+        val keys = calendarKeys(null, plan, { picked += it }, onLayers = { layers++ }, onAddDay = { adds++ }) { steps += it }
+        assertTrue(keys.can(KeyAct.CalLayers))
+        assertTrue(keys.can(KeyAct.CalAdd))
+        keys.run(KeyAct.CalLayers)
+        keys.run(KeyAct.CalAdd)
+        assertEquals(1 to 1, layers to adds)
+        // Today if the page shows it, else its first day (the web's `addOnDay`).
+        assertEquals("2026-12-23", dayToAdd(listOf("2026-12-21", "2026-12-22", "2026-12-23"), "2026-12-23"))
+        assertEquals("2027-01-04", dayToAdd(listOf("2027-01-04", "2027-01-05", "2027-01-06"), "2026-12-23"))
+        assertEquals(null, dayToAdd(emptyList(), "2026-12-23"))
+    }
+
+    // @feature:keys.calendar
+    @Test
     fun onlyTheViewsAHostsSwitchOffers() {
         val keys = calendarKeys(ViewSwitcher(listOf(CalendarRange.Week, CalendarRange.Month)) { _, _ -> }, plan, { picked += it }) { steps += it }
         assertTrue(keys.can(KeyAct.CalWeek))
