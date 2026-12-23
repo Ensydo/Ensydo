@@ -18,7 +18,10 @@ import kotlinx.coroutines.flow.emptyFlow
 // @feature:keys.task-menu-keys
 val LocalCardKey = staticCompositionLocalOf<Flow<String>> { emptyFlow() }
 
-/** The menu key pressed on this card, until it's picked ([CardKeyPick]); null: none. Only while [on] (a task's card, not a new one's). */
+/** Esc on a new task's card ([LocalCardKey]): it's thrown away, nothing added (the web's `dropNewCard`). */
+const val CARD_DROP = "drop"
+
+/** The menu key pressed on this card, until it's picked ([CardKeyPick]); null: none. Only while [on]. */
 @Composable
 internal fun rememberCardKey(on: Boolean): MutableState<String?> {
     val keyed = remember { mutableStateOf<String?>(null) }
@@ -44,7 +47,8 @@ internal fun cardEntryFor(id: String, menu: List<CardMenuEntry>): CardMenuEntry?
 /**
  * Picks the entry of the menu key [keyed] holds, as the ⋯ menu would ([pick]), then lets it go:
  * When and Deadline open their pages ([onWhen]), Evening is the quick day ([days], [onDay]); what
- * this card has no entry for (a subtask, a drawing, the activity) does nothing.
+ * this card has no entry for (a subtask, a drawing, the activity) does nothing. [CARD_DROP] throws
+ * a new task's card away ([onDrop]).
  */
 @Composable
 internal fun CardKeyPick(
@@ -53,6 +57,7 @@ internal fun CardKeyPick(
     onWhen: ((WhenPage) -> Unit)?,
     days: List<QuickDay>,
     onDay: ((QuickDay) -> Unit)?,
+    onDrop: (() -> Unit)? = null,
     pick: (CardMenuEntry) -> Unit,
 ) {
     val id = keyed.value ?: return
@@ -62,6 +67,7 @@ internal fun CardKeyPick(
             "when" -> onWhen?.invoke(WhenPage.Main)
             "deadline" -> onWhen?.invoke(WhenPage.Deadline)
             "evening" -> days.firstOrNull { it.kind == "evening" }?.let { onDay?.invoke(it) }
+            CARD_DROP -> onDrop?.invoke()
             else -> cardEntryFor(id, menu)?.let(pick)
         }
     }

@@ -574,7 +574,7 @@ fun TaskCardOverlay(
         onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty(), draft) ?: onSave(t)
     }
 
-    /** [leaving]: the task goes (Delete), so the card fades rather than riding back into its row. */
+    /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. */
     fun close(leaving: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
         geo.stop()
@@ -592,7 +592,7 @@ fun TaskCardOverlay(
         val row = if (leaving) null else task?.let { rowRect(it.id) }
         scope.launch {
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
-            if (task == null) addNew()
+            if (task == null && !leaving) addNew()
             // Its row: there once the list has the task (a frame or two after the add) and between
             // the app bar and the + or the bar (not under one), else the card goes back into the +.
             val top = statusInsets.getTop(density) + 56f * px
@@ -681,7 +681,7 @@ fun TaskCardOverlay(
     var moreOpen by remember { mutableStateOf(startMore) }
     // @feature:keys.task-menu-keys
     // A menu key on the open task (CardKeys.kt): its entry, as if picked in the ⋯ menu.
-    val keyed = rememberCardKey(task != null)
+    val keyed = rememberCardKey(true)
     var wontDoAsking by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
     val asked = remember { CardAsked() }
@@ -744,7 +744,7 @@ fun TaskCardOverlay(
         add(CardMenuEntry("delete", stringResource(R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
     }
 
-    CardKeyPick(keyed, menu, dates?.let { { p: WhenPage -> onWhen(p) } }, dates?.quick.orEmpty(), onQuickDay) { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() }
+    CardKeyPick(keyed, menu, dates?.let { { p: WhenPage -> onWhen(p) } }, dates?.quick.orEmpty(), onQuickDay, onDrop = if (task == null) ({ close(leaving = true) }) else null) { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() }
 
     val openThroughClose = rememberUpdatedState { id: String -> close { onOpenTask(id) } }
     val appThroughClose = rememberUpdatedState { url: String -> close { links.openApp(url) } }
