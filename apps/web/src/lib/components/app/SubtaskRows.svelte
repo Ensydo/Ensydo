@@ -27,16 +27,20 @@
 
   const { data, model, sel, act, drag } = getWorkspace();
   const { cardShows } = $derived(model);
+  /** The same one for every task without subtasks: a new one each time redrew them all (TvcCSzE8) */
+  const NONE: readonly Task[] = [];
 </script>
 
 {@render kids(task)}
 
 {#snippet kids(task: Task)}
-  {@const all = data.subtasks.get(task.id) ?? []}
-  {@const children = (bySection ? model.subtasksHere(task, all) : all).filter(
-    (c) => !drag.placed.has(c.id) && (!c.completedAt || model.doneSubtasksShown),
-  )}
-  {@const away = bySection ? model.subtasksAway(task) : []}
+  {@const all = data.subtasks.get(task.id) ?? NONE}
+  {@const children = all.length
+    ? (bySection ? model.subtasksHere(task, all) : all).filter(
+        (c) => !drag.placed.has(c.id) && (!c.completedAt || model.doneSubtasksShown),
+      )
+    : NONE}
+  {@const away = bySection && all.length ? model.subtasksAway(task) : []}
   {#if (children.length || away.length) && !act.foldedSubtasks.current.includes(task.id)}
     <li class="list-none">
       {#if children.length}
