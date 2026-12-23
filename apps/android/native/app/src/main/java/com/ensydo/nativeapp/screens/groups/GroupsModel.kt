@@ -104,10 +104,10 @@ data class OwnedList(val id: String, val name: String)
 
 /**
  * How one of the groups events ended (the core's `{"effect":"groups","op":"done",…}`): [call] is
- * which event, [group] the group it was about.
+ * which event, [group] the group it was about, [list] the list (`share`, `unshare`).
  */
 @Immutable
-data class GroupsDone(val call: String, val group: String?, val outcome: Outcome) {
+data class GroupsDone(val call: String, val group: String?, val outcome: Outcome, val list: String? = null) {
     @Immutable
     sealed interface Outcome {
         data class Created(val id: String) : Outcome
@@ -141,7 +141,7 @@ data class GroupsDone(val call: String, val group: String?, val outcome: Outcome
             if (e.optString("effect") != "groups" || e.optString("op") != "done" || call == null || result == null) {
                 null
             } else {
-                GroupsDone(call.optString("call"), text(call, "group"), outcome(result))
+                GroupsDone(call.optString("call"), text(call, "group"), outcome(result), text(call, "list"))
             }
         } catch (e: JSONException) {
             null
