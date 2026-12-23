@@ -54,4 +54,41 @@ extension Session {
     for _ in 0..<200 where undoable == nil { try? await Task.sleep(for: .milliseconds(10)) }
     if let undoable { forget(undoable) }
   }
+
+  /// A few routines with some days behind them, one of each kind and one counted in pages.
+  public func fillDemoRoutines() async {
+    let all: [(String, [RoutineEditor.Change], [Int])] = [
+      ("Stretch", [.icon(.lucide("dumbbell")), .color("green")], [1, 2, 3, 4, 6, 7, 8, 9]),
+      (
+        "Read", [.icon(.lucide("book-open")), .color("orange"), .amountUnit("pages"), .target(20), .step(10)],
+        [1, 2, 4, 5]
+      ),
+      ("Smoking", [.kind(.avoid), .icon(.lucide("cigarette-off")), .color("indigo")], [5]),
+      ("Water the plants inside", [.kind(.chore), .icon(.lucide("sprout")), .color("teal")], [6]),
+    ]
+    let screen = ScreenModel<RoutinesPage>(.routines, hub)
+    let reading = Task { await screen.run() }
+    defer { reading.cancel() }
+    for (name, changes, _) in all {
+      let editor = RoutineEditor(self)
+      editor.start()
+      editor.name = name
+      for change in changes { editor.change(change) }
+      _ = await editor.save()
+    }
+    func cards() -> [RoutineCard] { screen.shown.model?.groups.flatMap(\.routines) ?? [] }
+    for _ in 0..<200 where cards().count < all.count {
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    for (name, _, ago) in all {
+      guard let card = cards().first(where: { $0.name == name }), let days = card.recent else { continue }
+      for n in ago where n < days.count {
+        tap(routine: card.id, on: days[days.count - 1 - n].date, name == "Read" ? .all : name == "Smoking" ? .set(1) : .day)
+      }
+    }
+    for _ in 0..<200 where cards().contains(where: { $0.stats.total == 0 }) {
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    if let undoable { forget(undoable) }
+  }
 }
