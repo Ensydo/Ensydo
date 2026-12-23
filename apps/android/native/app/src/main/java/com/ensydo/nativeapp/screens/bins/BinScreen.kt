@@ -48,7 +48,10 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.ArchiveRestore
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.lucide.LogOut
 import com.ensydo.nativeapp.ui.lucide.Undo2
+import com.ensydo.nativeapp.ui.lucide.X
+import kotlinx.coroutines.flow.StateFlow
 
 /** The Archive or the Trash, from its view model: the screen's state in, taps out. */
 @Composable
@@ -59,16 +62,23 @@ fun BinScreen(
     onOpenList: (String) -> Unit,
     onRestore: (String) -> Unit,
     onRestoreTask: (String) -> Unit,
+    purging: StateFlow<Set<String>>,
+    onPurge: (kind: String, id: String) -> Unit,
 ) {
     val state by vm.state.collectAsState()
-    BinContent(route, state, ui, rememberLazyListState(), onOpenList, onRestore, onRestoreTask)
+    val gone by purging.collectAsState()
+    BinContent(route, state, ui, rememberLazyListState(), onOpenList, onRestore, onRestoreTask, gone, onPurge)
 }
 
 /**
  * The Archive's or the Trash's page for a state (ArchiveView.svelte, TrashView.svelte):
  * stateless, so previews and the screenshot test draw it from a fixed model. An archived list
- * opens on a tap; each row restores its list or task with its button.
+ * opens on a tap; each row restores its list or task with its button. In the Trash, a row also
+ * deletes it for good ([onPurge] `taskPurged`, `listPurged`) where the user may, or leaves a list
+ * someone else owns (`listLeft`); what [purging] names waits for its toast to go, unseen.
  */
+// @feature:history.archive
+// @feature:history.trash
 @Composable
 fun BinContent(
     route: Route.Bin,
@@ -78,6 +88,8 @@ fun BinContent(
     onOpenList: (String) -> Unit,
     onRestore: (String) -> Unit,
     onRestoreTask: (String) -> Unit,
+    purging: Set<String> = emptySet(),
+    onPurge: (kind: String, id: String) -> Unit = { _, _ -> },
 ) {
     val c = LocalColors.current
     val trash = route == Route.Trash
@@ -97,11 +109,31 @@ fun BinContent(
                 }
             }
         }
+        // @feature:history.trash
+        if (trash && model.keepDays != null && (model.lists.isNotEmpty() || model.tasks.isNotEmpty())) {
+            item(key = "note", contentType = "note") {
+                Txt(
+                    pluralStringResource(R.plurals.trash_note, model.keepDays, model.keepDays),
+                    Type.body,
+                    c.mutedForeground,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("trash-note"),
+                    maxLines = 3,
+                )
+            }
+        }
         items(model.lists, key = { it.id }, contentType = { "list" }) { l ->
-            BinRow(l, trash, onOpen = if (trash) null else ({ onOpenList(l.id) }), onRestore = { onRestore(l.id) })
+            if (l.id in purging) return@items
+            BinRow(
+                l,
+                trash,
+                onOpen = if (trash) null else ({ onOpenList(l.id) }),
+                onRestore = { onRestore(l.id) },
+                onPurge = if (!trash) null else ({ onPurge(if (l.owned) "listPurged" else "listLeft", l.id) }),
+            )
         }
         items(model.tasks, key = { "task-${it.id}" }, contentType = { "task" }) { t ->
-            BinTaskRow(t, onRestore = { onRestoreTask(t.id) })
+            if (t.id in purging) return@items
+            BinTaskRow(t, onRestore = { onRestoreTask(t.id) }, onPurge = if (t.canPurge) ({ onPurge("taskPurged", t.id) }) else null)
         }
     }
 }
@@ -116,7 +148,7 @@ private fun leftLine(days: Int): String = if (days <= 1) {
 
 /** One trashed task: its title, its list and what's left of it, and its restore button. */
 @Composable
-private fun BinTaskRow(task: BinTask, onRestore: () -> Unit) {
+private fun BinTaskRow(task: BinTask, onRestore: () -> Unit, onPurge: (() -> Unit)?) {
     val c = LocalColors.current
     val where = stringResource(R.string.trash_in_list, task.list ?: stringResource(R.string.trash_a_list)) + " · " + leftLine(task.daysLeft)
     val label = stringResource(R.string.restore_task)
@@ -132,12 +164,21 @@ private fun BinTaskRow(task: BinTask, onRestore: () -> Unit) {
         IconButton(onClick = onRestore, modifier = Modifier.testTag("restore-${task.id}").semantics { contentDescription = label }) {
             Ico(LucidePaths.Undo2, c.mutedForeground)
         }
+        if (onPurge != null) PurgeButton(task.id, stringResource(R.string.purge_task), onPurge)
+    }
+}
+
+/** A row's Delete forever: the web's ✕ in the destructive colour. */
+@Composable
+private fun PurgeButton(id: String, label: String, onPurge: () -> Unit) {
+    IconButton(onClick = onPurge, modifier = Modifier.testTag("purge-$id").semantics { contentDescription = label }) {
+        Ico(LucidePaths.X, LocalColors.current.destructive)
     }
 }
 
 /** One list: its mark, name and what's left of it, and its restore button. */
 @Composable
-private fun BinRow(list: BinList, trash: Boolean, onOpen: (() -> Unit)?, onRestore: () -> Unit) {
+private fun BinRow(list: BinList, trash: Boolean, onOpen: (() -> Unit)?, onRestore: () -> Unit, onPurge: (() -> Unit)? = null) {
     val c = LocalColors.current
     val tasks = pluralStringResource(R.plurals.task_count, list.tasks, list.tasks)
     val line = when {
@@ -159,6 +200,15 @@ private fun BinRow(list: BinList, trash: Boolean, onOpen: (() -> Unit)?, onResto
             }
             IconButton(onClick = onRestore, modifier = Modifier.testTag("restore-${list.id}").semantics { contentDescription = label }) {
                 Ico(if (trash) LucidePaths.Undo2 else LucidePaths.ArchiveRestore, c.mutedForeground)
+            }
+            // Only its owner deletes a list for good; the others leave it.
+            if (onPurge != null && list.owned) {
+                PurgeButton(list.id, stringResource(R.string.purge_list), onPurge)
+            } else if (onPurge != null) {
+                val leave = stringResource(R.string.share_leave)
+                IconButton(onClick = onPurge, modifier = Modifier.testTag("leave-${list.id}").semantics { contentDescription = leave }) {
+                    Ico(LucidePaths.LogOut, c.mutedForeground)
+                }
             }
         }
     }
@@ -182,13 +232,14 @@ internal val sampleArchive = BinModel(
 
 internal val sampleTrash = BinModel(
     listOf(
-        BinList("l3", "Old projects", null, "blue", 12, 30),
+        BinList("l3", "Old projects", null, "blue", 12, 30, owned = true),
         BinList("l4", "", null, null, 1, 1),
     ),
     listOf(
-        BinTask("t1", "Call the plumber about the kitchen sink", "Home", 29),
+        BinTask("t1", "Call the plumber about the kitchen sink", "Home", 29, canPurge = true),
         BinTask("t2", "", null, 1),
     ),
+    keepDays = 30,
 )
 
 @Preview(name = "Light", widthDp = 412, heightDp = 915, showBackground = true)
