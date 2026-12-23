@@ -266,6 +266,9 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
     val anytime = if (dark) Ok.lch(0.704f, 0.14f, 182.503f) else Ok.lch(0.6f, 0.118f, 184.704f)
     val someday = if (dark) Ok.lch(0.709f, 0.01f, 56.259f) else Ok.lch(0.553f, 0.013f, 58.071f)
 
+    /** The Notes view's icon (`VIEW_COLOURS.notes`: sky-600 / sky-500). */
+    val notesView = if (dark) Ok.lch(0.685f, 0.169f, 237.323f) else Ok.lch(0.588f, 0.158f, 241.966f)
+
     /** The Menu swipe's layer (lib/swipe.ts `bg-slate-500`; data, as the web's eslint exception says). */
     val slate500 = Ok.lch(0.554f, 0.046f, 257.417f)
 

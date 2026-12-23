@@ -3820,6 +3820,8 @@ internal fun addedFromJson(route: Route, space: String?, section: String?, spot:
     route == Route.View(Route.ViewKind.Anytime) -> JSONObject().put("from", "anytime")
     // Someday: the Inbox, put off.
     route == Route.View(Route.ViewKind.Someday) -> JSONObject().put("from", "someday")
+    // The Notes view: the Inbox, as a note (notes.view).
+    route == Route.View(Route.ViewKind.Notes) -> JSONObject().put("from", "notes")
     // A tag's view: the Inbox, with the tag (the web's `withTag`).
     route is Route.Tag -> JSONObject().put("from", "tag").put("tag", route.name)
     route is Route.Area -> JSONObject().put("from", "area")

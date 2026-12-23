@@ -114,6 +114,8 @@ fun viewHead(kind: Route.ViewKind): PageHead {
         Route.ViewKind.Someday -> PageHead(stringResource(R.string.view_someday), LucidePaths.Sofa, c.someday, subtitle = stringResource(R.string.view_someday_subtitle))
         // @feature:views.assigned-to-me
         Route.ViewKind.Assigned -> PageHead(stringResource(R.string.view_assigned), LucidePaths.UserRoundCheck, c.violet500, subtitle = stringResource(R.string.view_assigned_subtitle))
+        // @feature:notes.view
+        Route.ViewKind.Notes -> notesHead()
     }
 }
 
@@ -134,7 +136,13 @@ fun filterEmpty(): String = stringResource(R.string.empty_filter)
 /** Anytime's, Someday's or Assigned's empty state (the web's SmartEmpty, `EMPTY`: `empty_all`, Assigned its own). */
 @Composable
 fun viewEmpty(kind: Route.ViewKind): String =
-    stringResource(if (kind == Route.ViewKind.Assigned) R.string.empty_assigned else R.string.empty_all)
+    stringResource(
+        when (kind) {
+            Route.ViewKind.Assigned -> R.string.empty_assigned
+            Route.ViewKind.Notes -> R.string.empty_notes_view
+            else -> R.string.empty_all
+        },
+    )
 
 /**
  * A view from its view model: the screen's state in, taps out. [tag] is the route's testTag. A
@@ -346,6 +354,9 @@ private fun LazyListScope.view(
                     showList = model.options.group != "list" || h == PartHead.Completed,
                     plusGroup = plusGroupOf(h),
                     lines = model.options.lines,
+                    // A note's first lines in the Notes view (the core's preview).
+                    description = row.description,
+                    descriptionLines = NOTE_LINES,
                     // @feature:lists.color-on-tasks
                     tinted = true,
                 )
@@ -353,6 +364,9 @@ private fun LazyListScope.view(
         }
     }
 }
+
+/** A note's preview lines at most (TaskRow.svelte's `line-clamp-3` in the Notes view). */
+private const val NOTE_LINES = 3
 
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`), a placeholder's. */
 private val ROW_HEIGHT = 44.dp

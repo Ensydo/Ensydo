@@ -24,7 +24,7 @@ import org.json.JSONObject
  */
 @Immutable
 data class ViewPageModel(
-    /** The core's `ViewKind`'s `kind`: `tag`, `anytime`, `someday`, `filter`. */
+    /** The core's `ViewKind`'s `kind`: `tag`, `anytime`, `someday`, `filter`; `notes` for the Notes view ([notesModel]). */
     val kind: String,
     /** A saved filter's name; null for the others. */
     val name: String?,
@@ -44,6 +44,8 @@ data class ViewPageModel(
     val linked: Map<String, LinkedTask> = emptyMap(),
     /** A tag's view: the tag's colour (its heading's icon is in it); null for the others. */
     val tagColor: TagColour? = null,
+    /** The Notes view's: when a note moves from This week to Earlier (ms; a `tick` then); null for the others. */
+    val nextChangeAt: Long? = null,
 ) {
     /** A saved filter's page: its description goes under its title. */
     val filter: Boolean get() = kind == "filter"

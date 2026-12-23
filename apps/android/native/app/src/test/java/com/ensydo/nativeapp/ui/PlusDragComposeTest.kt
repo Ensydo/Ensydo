@@ -372,6 +372,18 @@ class PlusDragComposeTest : NotesComposeTest() {
         assertEquals(true, ui.card?.note)
     }
 
+    /** The Notes view makes notes alone: New note is the one spot, wherever the finger is (GiCPzQ4c). */
+    // @feature:notes.view
+    @Test
+    fun the_notes_view_offers_only_new_note() {
+        page(route = Route.View(Route.ViewKind.Notes))
+        drag(Offset(200f, bounds("task-a3").top + 2f))
+        rule.onNodeWithTag("add-drop-note").assertIsSelected()
+        rule.onNodeWithTag("add-drop-task").assertDoesNotExist()
+        drop()
+        assertEquals(true, ui.card?.note)
+    }
+
     /** Where the page takes no +, TalkBack doesn't offer it either. */
     // @feature:tasks.add-drag-plus
     @Test
