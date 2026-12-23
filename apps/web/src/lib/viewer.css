@@ -1,7 +1,6 @@
 /* The pictures' viewer (PhotoSwipe, lib/viewer.ts) in the app's style: thin line icons of the
    app's size instead of PhotoSwipe's thick filled ones, white with a faint outline so they stay
-   visible on light pictures (bekZmSxz). Every size is a custom property with its default here;
-   the /dev/viewer-look lab sets them on <html> to tune them. */
+   visible on light pictures (bekZmSxz). Every size is a custom property with its default here. */
 
 /* White icons and names stay readable on light pictures, which can lie under them (a tall
    screenshot): a faint outline and a soft dark glow. */
