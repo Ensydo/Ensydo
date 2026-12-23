@@ -48,6 +48,7 @@ data class LinkPlace(
         "archive" -> listOf(Route.Archive)
         "trash" -> listOf(Route.Trash)
         "completed" -> listOf(Route.Completed)
+        "drafts" -> listOf(Route.Drafts)
         "tag" -> listOfNotNull(tag?.let(Route::Tag))
         "filter" -> listOfNotNull(id?.let(Route::Filter))
         "settings" -> when {

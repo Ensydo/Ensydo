@@ -21,13 +21,13 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * History's Completed as the web's e2e (`view-completed.spec.ts`, `wontdo.spec.ts`) uses it:
+ * History's Completed and Drafts as the web's e2e (`view-completed.spec.ts`, `wontdo.spec.ts`) uses it:
  * every list's done tasks under their day, each saying its list; a day folds; Won't do is a tab.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-class CompletedComposeTest {
+class HistoryComposeTest {
     private val compose = createComposeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
@@ -42,6 +42,35 @@ class CompletedComposeTest {
     @get:Rule
     val rules: RuleChain = RuleChain.outerRule(activity).around(compose)
 
+    // @feature:history.drafts
+    @Test
+    fun aDraftSaysWhatHappenedAndComesBackOrGoes() {
+        val taps = mutableListOf<String>()
+        compose.setContent {
+            EnsydoTheme {
+                DraftsContent(ScreenState.Ready(sampleDrafts), remember { Chrome() }, rememberLazyListState(), { id, inbox -> taps += "restore:$id:$inbox" }, { taps += "letGo:$it" })
+            }
+        }
+        compose.onNodeWithText("In Home · Ben deleted it for good").assertIsDisplayed()
+        compose.onNodeWithText("Comment on Quarterly report").assertIsDisplayed()
+        compose.onNodeWithText("In Work · Moved to Finance, which you can't edit").assertIsDisplayed()
+        compose.onNodeWithText("Renamed · Description: + Book the flights · 2 checklist lines").assertIsDisplayed()
+        compose.onNodeWithTag("draft-restore-t1").performClick()
+        compose.onNodeWithTag("draft-let-go-c1").performClick()
+        assertEquals(listOf("restore:t1:inbox", "letGo:c1"), taps)
+    }
+
+    // @feature:history.drafts
+    @Test
+    fun noDraftsSaySo() {
+        compose.setContent {
+            EnsydoTheme {
+                DraftsContent(ScreenState.Ready(DraftsModel(null, emptyList())), remember { Chrome() }, rememberLazyListState(), { _, _ -> }, {})
+            }
+        }
+        compose.onNodeWithTag("drafts-note").assertDoesNotExist()
+        compose.onNodeWithTag("draft-t1").assertDoesNotExist()
+    }
     // @feature:history.completed
     @Test
     fun daysFoldAndWontDoIsATab() {

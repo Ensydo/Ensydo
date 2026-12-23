@@ -36,6 +36,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.CircleCheck
+import com.ensydo.nativeapp.ui.lucide.FilePen
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
@@ -78,6 +79,8 @@ class BrowseRowsScope(
     val tiles: BrowseTiles? = null,
     /** The favourite places, which holding a list, an area or a saved filter adds to; null: none. */
     val favourites: BrowseFavourites? = null,
+    /** This device kept drafts: History's Drafts shows as a row. */
+    val drafts: Boolean = false,
 ) {
     val browse = state.browse
     val open = if (place == Place.Inbox && !calendar && !reminders && bin == null && openArea == null && view == null && openFilter == null) state.spaceId else null
@@ -373,8 +376,10 @@ private val toolRows: BrowseRows = {
         // @feature:lists.archive
         // @feature:lists.delete
         // @feature:history.completed
-        for (route in listOf(Route.Completed, Route.Archive, Route.Trash)) {
+        // @feature:history.drafts (once this device kept some, as the web's tab)
+        for (route in listOfNotNull(Route.Drafts.takeIf { drafts }, Route.Completed, Route.Archive, Route.Trash)) {
             val (key, name, icon) = when (route) {
+                Route.Drafts -> Triple("tool:drafts", R.string.drafts_tab, LucidePaths.FilePen)
                 Route.Completed -> Triple("tool:completed", R.string.view_completed, LucidePaths.CircleCheck)
                 Route.Trash -> Triple("tool:trash", R.string.view_trash, LucidePaths.Trash2)
                 else -> Triple("tool:archive", R.string.view_archive, LucidePaths.Archive)

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- History's Drafts: words from apps/web/messages/de.json. -->
+<resources>
+    <string name="drafts_tab">Entwürfe</string>
+    <string name="drafts_note">Deine Änderungen an Aufgaben, die inzwischen auf einem anderen Gerät endgültig gelöscht oder weggeschoben wurden. Sie sind nur auf diesem Gerät, bis du sie wiederherstellst oder loslässt.</string>
+    <string name="drafts_empty">Keine Entwürfe.</string>
+    <string name="drafts_comment_on">Kommentar zu %1$s</string>
+    <string name="drafts_deleted_by">%1$s hat sie endgültig gelöscht</string>
+    <string name="drafts_deleted">Auf einem anderen Gerät endgültig gelöscht</string>
+    <string name="drafts_moved_to_by">%1$s hat sie nach %2$s verschoben, wo du nichts bearbeiten kannst</string>
+    <string name="drafts_moved_to">Nach %1$s verschoben, wo du nichts bearbeiten kannst</string>
+    <string name="drafts_moved_by">%1$s hat sie in eine Liste verschoben, die du nicht bearbeiten kannst</string>
+    <string name="drafts_moved">In eine Liste verschoben, die du nicht bearbeiten kannst</string>
+    <string name="drafts_changed_at">Deine Änderungen von %1$s</string>
+    <string name="drafts_body_added">Beschreibung: + %1$s</string>
+    <string name="drafts_other">Weitere Änderungen</string>
+    <string name="drafts_comment">Kommentar: %1$s</string>
+    <string name="restore">Wiederherstellen</string>
+    <string name="drafts_let_go">Loslassen</string>
+    <plurals name="drafts_checklist">
+        <item quantity="one">%1$d Checklisten-Punkt</item>
+        <item quantity="other">%1$d Checklisten-Punkte</item>
+    </plurals>
+    <plurals name="drafts_files">
+        <item quantity="one">%1$d Datei</item>
+        <item quantity="other">%1$d Dateien</item>
+    </plurals>
+    <plurals name="drafts_comments">
+        <item quantity="one">%1$d Kommentar</item>
+        <item quantity="other">%1$d Kommentare</item>
+    </plurals>
+    <plurals name="drafts_subtasks">
+        <item quantity="one">%1$d Unteraufgabe</item>
+        <item quantity="other">%1$d Unteraufgaben</item>
+    </plurals>
+</resources>
