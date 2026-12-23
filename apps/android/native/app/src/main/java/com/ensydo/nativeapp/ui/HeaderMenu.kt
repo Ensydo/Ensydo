@@ -83,12 +83,13 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                 ui.describe = System.nanoTime()
             }
         }
-        // Share… (the web's list ⋯): inviting people to it; an account's (a local profile has no one to invite).
-        // @feature:share.invite-by-email
-        if (list != null && state.session?.local == false) {
+        // Share… (the web's list ⋯): inviting people to it; in a local profile, why that needs sync.
+        // @feature:share.invite-by-email @feature:onboarding.local-mode
+        if (list != null && state.session != null) {
+            val untitled = stringResource(R.string.untitled)
             ShareListRow {
                 ui.headerMenu = null
-                ui.sheet = SheetKind.ShareList
+                if (state.localProfile) ui.syncNeeded = list.name.ifEmpty { untitled } else ui.sheet = SheetKind.ShareList
             }
         }
         // Copy link, any list's, the Inbox's too (the web's list ⋯).

@@ -105,6 +105,7 @@ import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.filters.FilterEditorSheet
 import com.ensydo.nativeapp.screens.routines.RoutineEditorSheet
 import com.ensydo.nativeapp.screens.share.ListShareHost
+import com.ensydo.nativeapp.screens.share.SyncNeededHost
 import com.ensydo.nativeapp.screens.share.PeopleDone
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -1042,7 +1043,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val areaOpen = areaMenus.open?.let { id -> state.browse?.areas?.firstOrNull { it.id == id } }
         LaunchedEffect(areaMenus.open != null && areaOpen == null) { if (areaOpen == null) areaMenus.open = null }
         EnsydoSheet(visible = areaOpen != null, onDismiss = { areaMenus.open = null }) {
-            if (areaOpen != null) AreaMenu(areaOpen, canShare = state.session?.local == false) { areaMenus.pick(areaOpen, it) }
+            val untitled = stringResource(R.string.untitled)
+            // A local profile's Share… says sharing needs sync (the web's), an account's opens the sheet.
+            if (areaOpen != null) AreaMenu(areaOpen, canShare = state.session != null) {
+                if (it == AreaPick.Share && state.localProfile) {
+                    areaMenus.open = null
+                    ui.syncNeeded = areaOpen.name?.ifEmpty { null } ?: untitled
+                } else areaMenus.pick(areaOpen, it)
+            }
         }
         // @feature:areas.archive-delete
         areaMenus.ask?.let { ask -> AreaListsDialog(ask, { areaMenus.answer(it) }, { areaMenus.answer(null) }) }
@@ -1053,6 +1061,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // An area's Share… (its ⋯ in Browse): its lists go along.
         val areaShared = areaMenus.sharing
         ListShareHost(areaShared?.id, areaShared?.name.orEmpty(), vm.screens, state.session?.server, area = true, onPeople = { if (it == PeopleDone.Left) vm.leftList() else vm.sync() }) { areaMenus.sharing = null }
+        // A Share in a local profile: sharing needs sync, and Start syncing.
+        SyncNeededHost(ui.syncNeeded, vm.canStartSyncing, onStart = { vm.startSyncing("share") }) { ui.syncNeeded = null }
 
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()

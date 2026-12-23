@@ -665,6 +665,19 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private val heldLink = HeldLink(viewModelScope, _states.map { it.phase == Phase.Ready && !it.signingIn }) { links.open(it, fresh = false) }
 
     /**
+     * Whether Start syncing can open here (`sync.start`, a1jkqT0O): until that flow is in the app,
+     * false, so the buttons that lead to it (Share's in a local profile) stay hidden and only say why.
+     */
+    val canStartSyncing: Boolean get() = false
+
+    /**
+     * Start syncing (the web's `openSyncFlow(entry)`): step 1 of moving this device's profile to an
+     * account, from [entry] (`share`: a Share in a local profile). Filled in by `sync.start` (a1jkqT0O).
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun startSyncing(entry: String) {}
+
+    /**
      * Copies the link of list [list], or of its task [task] (the ⋯ menus' Copy link): on the
      * account's server, the default one for "Just this device"; "Link copied" says it's done.
      */

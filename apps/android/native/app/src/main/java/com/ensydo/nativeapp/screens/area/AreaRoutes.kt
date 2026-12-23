@@ -42,7 +42,7 @@ fun RouteScope.areaRoutes() {
             // Gone while open: the view before shows, or the Inbox.
             below = below,
             routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
-            local = state.session == null,
+            local = state.session == null || state.localProfile,
             onMissing = {
                 vm.nav.leave(route)
             },
