@@ -161,6 +161,7 @@ fun SettingsScreen(
         },
         onTestLater = device::testLater,
         onQuickAdd = device::quickAdd,
+        onWake = device::chooseWake,
         page = page,
         onBack = onBack,
         version = BuildConfig.VERSION_NAME,
@@ -214,6 +215,7 @@ fun SettingsContent(
     onFix: (HealthFix) -> Unit = {},
     onTestLater: () -> Unit = {},
     onQuickAdd: (Boolean) -> Unit = {},
+    onWake: (String) -> Unit = {},
     page: String = "appearance",
     onBack: () -> Unit = {},
     version: String = "",
@@ -246,7 +248,7 @@ fun SettingsContent(
     SettingsFrame { Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }

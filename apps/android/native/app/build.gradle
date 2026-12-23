@@ -126,6 +126,8 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     // A reminder button's write when the process died before it (reminders/ReminderWork.kt), as the Capacitor app's.
     implementation "androidx.work:work-runtime:$androidxWorkVersion"
+    // Instant sync (push/Wake.kt, a1jkqT0O): wakes through a UnifiedPush distributor, as the Capacitor app's (Apache-2.0).
+    implementation "org.unifiedpush.android:connector:$unifiedPushVersion"
     // Settings › About › Open-source licenses (Apache-2.0): the list the plugin above writes, drawn
     // with its Material 3 list, styled from the tokens.
     implementation 'com.mikepenz:aboutlibraries-compose-m3:13.1.0'

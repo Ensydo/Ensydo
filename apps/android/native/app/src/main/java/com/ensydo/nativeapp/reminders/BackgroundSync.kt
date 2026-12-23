@@ -1,11 +1,15 @@
 package com.ensydo.nativeapp.reminders
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -16,6 +20,7 @@ import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
+import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
 import java.util.concurrent.TimeUnit
@@ -33,7 +38,9 @@ import kotlin.concurrent.withLock
  * and its alarms watch arms). Otherwise a core of its own opens the store under
  * [ReminderActions.gate], as a reminder's button does, never beside the app's: the app's start
  * raises [ReminderActions.appWaiting] and the run ends at once, so the app never waits for a pull.
- * Nothing for a local profile (no server) or a signed-out app. Behind [DevSwitches.BackgroundSync].
+ * Nothing for a local profile (no server) or a signed-out app. Each run ends by keeping the
+ * server's wake subscription up to date ([Wake.sync]); a wake starts a run at once ([runSoon]).
+ * Behind [DevSwitches.BackgroundSync].
  */
 object BackgroundSync {
     private const val TAG = "EnsydoSync"
@@ -90,6 +97,38 @@ object BackgroundSync {
         val s = session(c) ?: return Outcome.Skipped
         // Just this device: no server to sync with.
         if (s.local) return Outcome.Skipped
+        val out = pull(c, s, stopped)
+        // The server's wake subscription kept up (a new endpoint is often why this run came), as the
+        // web's background run does after its sync; not when the app's start cut it short (it does it).
+        if (!stopped() && ReminderActions.appWaiting.get() == 0) wake(c, s)
+        return out
+    }
+
+    /** Keeps the server's wake subscription for the session ([Wake.sync]; a test sets its own). */
+    @VisibleForTesting
+    @Volatile
+    var wake: (Context, Session) -> Unit = { c, s -> Wake.sync(c, s) }
+
+    /**
+     * A run now, besides the periodic one (a wake: [Wake.received], or a new endpoint for the
+     * server): one at a time, a wake during a run queues one more after it. Expedited from Android
+     * 12 on (where it needs no foreground notification); before, a plain one-off run, which Android
+     * starts soon unless Doze holds it. Only enqueues: fine on a receiver's thread.
+     */
+    fun runSoon(c: Context) {
+        try {
+            val req = OneTimeWorkRequestBuilder<SyncWork>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
+                .build()
+            WorkManager.getInstance(c).enqueueUniqueWork(SyncWork.NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+        } catch (e: Exception) {
+            Log.w(TAG, "the background sync couldn't be started: ${e::class.simpleName}")
+        }
+    }
+
+    /** The sync itself: with the app's core, or one of its own. */
+    private fun pull(c: Context, s: Session, stopped: () -> Boolean): Outcome {
         ReminderActions.live?.let {
             it.sync()
             return Outcome.Live
@@ -178,6 +217,9 @@ class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
         private const val TAG = "EnsydoSync"
         const val NAME = "background-sync"
 
+        /** The one-off run a wake starts ([BackgroundSync.runSoon]). */
+        const val NOW = "background-sync-now"
+
         /** The first retry's wait; it doubles from there (WorkManager caps it at 5 hours). */
         const val BACKOFF_S = 60L
 
@@ -200,6 +242,7 @@ class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
         fun cancel(c: Context) {
             try {
                 WorkManager.getInstance(c).cancelUniqueWork(NAME)
+                WorkManager.getInstance(c).cancelUniqueWork(NOW)
             } catch (e: Exception) {
                 Log.w(TAG, "the background sync couldn't be taken away: ${e::class.simpleName}")
             }

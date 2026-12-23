@@ -65,6 +65,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.ui.PullHints
 import com.ensydo.nativeapp.nav.RouteCode
 import com.ensydo.nativeapp.nav.listRoute
+import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.ui.account.AccountSettingsState
 import com.ensydo.nativeapp.ui.account.DeviceLinkAsk
@@ -794,6 +795,22 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /** The session whose wake subscription this start kept up ([wakeOnce]); main thread only. */
+    private var wakeKept: Session? = null
+
+    /**
+     * After the first sync of each session this start: the server's wake subscription as this
+     * phone's registration is (reminders.push-choice, `Wake.sync`; the web's `syncWake` once per
+     * start). Background runs keep it up after that.
+     */
+    private fun wakeOnce() {
+        val s = unlockedAs ?: return
+        if (s.local || wakeKept == s) return
+        wakeKept = s
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) { runCatching { Wake.sync(app, s) } }
+    }
+
     /** Reminder buttons tapped before the unlock; main thread only. */
     private val waitingActions = mutableListOf<JSONObject>()
 
@@ -1436,8 +1453,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             forgetHere()
             return
         }
-        // Not signed out: the session and the store stay, and so does syncing.
+        // Not signed out: the session and the store stay, and so does syncing (its wakes come back with the next sync).
         Log.w(TAG, "sign-out: $note")
+        wakeKept = null
         val unsynced = (note as? AccountNote.Failed)?.takeIf { it.code == "unsynced" }?.let { it.count ?: 0 }
         state = state.copy(loggingOut = false, logoutUnsynced = unsynced)
         poll().run()
@@ -1450,6 +1468,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     private fun forgetHere(local: Boolean = false) {
         queuedFlows.clear()
+        wakeKept = null
         accountSettingsAsked = false
         twoStepSettings.reset()
         passkeySettings.reset()
@@ -1468,6 +1487,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         viewModelScope.launch(Dispatchers.IO) {
             // A local profile's goes with its store (above), after it.
             if (!local) runCatching { keys.forget() }
+            runCatching { Wake.loggedOut(app) }
             runCatching { Notices.clear(app) }
             runCatching { QuickAddNotice.refresh(app) }
             // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
@@ -1533,6 +1553,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         pushSoon?.cancel()
         flow = Flow.SignOut
         val at = now()
+        // The server stops waking this phone while the session still holds (it drops the subscription with the session too).
+        state.session?.let { s -> viewModelScope.launch(Dispatchers.IO) { runCatching { Wake.unsubscribe(getApplication(), s) } } }
         d.send { event("account", "signOut").put("now", at).put("force", force) }
     }
 
@@ -2006,6 +2028,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     SyncNote.Synced -> {
                         syncDone(true)
                         uploadReminders()
+                        wakeOnce()
                         syncedOnce.value = true
                         askRecoveryCheck()
                     }
