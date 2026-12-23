@@ -7,8 +7,6 @@
  * the JS module Vite serves it in during dev); vite.config.ts.
  */
 export function wholePixels(css: string): string {
-  // THROWAWAY: WebView 113 and 124 have no round().
-  if (css) return css;
   return (
     css
       // `calc(var(--spacing) * 4)`, `calc(var(--spacing) * -.5)` (minified or not).
