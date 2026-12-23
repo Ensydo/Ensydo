@@ -35,6 +35,19 @@ pub async fn update_settings<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     changes: &Obj,
 ) -> Result<()> {
+    update_settings_with(engine, |_| changes.clone()).await
+}
+
+/// [`update_settings`] with the changes made from the record's fields as the write finds them
+/// (`{}` before the first change), so a read-modify-write of one field (a map that gains a key)
+/// can't lose what a sync pull wrote in between.
+///
+/// # Errors
+/// The engine's.
+pub async fn update_settings_with<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    mut changes: impl FnMut(&Obj) -> Obj,
+) -> Result<()> {
     let id = settings_record_id(engine).await?;
     let next = engine.edit_clock();
     let r = RecordRef {
@@ -42,10 +55,6 @@ pub async fn update_settings<St: StorageAdapter, T: Transport, Sh: Shell>(
         id,
         key_id: "master".into(),
     };
-    let changes: Vec<(String, Option<Value>)> = changes
-        .iter()
-        .map(|(k, v)| (k.clone(), Some(v.clone())))
-        .collect();
     engine
         .write(&r, |cur| {
             let prev = match cur {
@@ -59,6 +68,10 @@ pub async fn update_settings<St: StorageAdapter, T: Transport, Sh: Shell>(
                     p
                 }
             };
+            let changes: Vec<(String, Option<Value>)> = changes(fields_of(&prev))
+                .into_iter()
+                .map(|(k, v)| (k, Some(v)))
+                .collect();
             Ok(set_fields(&prev, &changes, &mut |p| next(p))?)
         })
         .await

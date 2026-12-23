@@ -196,6 +196,14 @@ pub enum Call {
         /// What this device chose; none: not asked yet.
         choice: Option<bool>,
     },
+    /// [`crate::features::tips::Event`] (`screens` feature): the one-time tips.
+    #[cfg(feature = "screens")]
+    Tips {
+        /// The tips due now, in the order they're tried.
+        due: Vec<String>,
+        /// A bubble may show now.
+        allowed: bool,
+    },
     /// [`crate::features::routine::Event::Set`] (`screens` feature).
     #[cfg(feature = "screens")]
     RoutineSet {
