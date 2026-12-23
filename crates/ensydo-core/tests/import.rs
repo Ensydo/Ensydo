@@ -1,7 +1,9 @@
 //! Settings › Import (`features::import`, fYlVvK8D) on a core whose engine a [`World`] answers
 //! like a store: pasted text into a new list and into one here, and a Todoist account (the web's
-//! `importTodoist` test: nested lists, the Inbox filled, a chosen clash merged, comments), each
-//! ending in one `Import` call with what it made.
+//! `importTodoist` test: nested lists, the Inbox filled, a chosen clash merged, comments), and a
+//! TickTick backup with a choice per list (the web's `importTickTick` and `chosen` tests: areas
+//! for folders, archived lists, clashes added to the one here or kept apart), each ending in one
+//! `Import` call with what it made.
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -13,6 +15,9 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::import::Event as ImportEvent;
+use ensydo_core::features::import::file::{
+    ClashKind, FileClash, FileError, FileInput, ListChoice, Source,
+};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::features::when::{Edit as WhenEdit, Event as WhenEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language};
@@ -578,4 +583,390 @@ fn todoist_makes_nested_lists_fills_the_inbox_merges_and_adds_comments() {
     assert_eq!(bodies, ["Use the new template", "Sent to Anna"]);
     assert!(w.all("comment").iter().all(|(_, f)| f["author"] == "u1"));
     assert_eq!(w.task("Draft").1["parent"], json!(report));
+}
+
+/// A TickTick backup (the web's `ticktick.test.ts` columns, with the archive column a newer
+/// export may have): a folder Home with Groceries (a section, a subtask, a done task), Work
+/// without a folder (a checklist, a Won't Do), Rome 2019 archived in its folder Travel, and Ideas
+/// (a note).
+fn ticktick() -> String {
+    [
+        r#""Date: 2026-10-14+0000""#,
+        r#""Version: 7.1""#,
+        r#""Folder Name","List Name","Title","Kind","Content","Is Check list","Due Date","Priority","Status","Completed Time","Order","Timezone","Is All Day","Column Name","List Archived","taskId","parentId""#,
+        r#""🏠 Home","🛒 Groceries","Milk","TEXT","Oat, please","N","2026-10-20T07:30:00+0000","5","0","","1","Europe/Berlin","false","To buy","","t1","""#,
+        r#""🏠 Home","🛒 Groceries","Oat milk","TEXT","","N","","0","0","","2","Europe/Berlin","false","To buy","","t2","t1""#,
+        r#""🏠 Home","🛒 Groceries","Bread","TEXT","","N","","1","2","2026-10-02T08:00:00+0000","0","Europe/Berlin","false","","","t3","""#,
+        "\"\",\"Work\",\"Party\",\"CHECKLIST\",\"Bring:\n▫cake\n▪plates\",\"Y\",\"\",\"0\",\"0\",\"\",\"5\",\"UTC\",\"false\",\"\",\"\",\"t4\",\"\"",
+        r#""","Work","Skip it","TEXT","","N","","0","-1","2026-10-03T08:00:00+0000","6","UTC","false","","","t5","""#,
+        r#""Travel","Rome 2019","Book hotel","TEXT","","N","","0","0","","1","UTC","false","","Y","t6","""#,
+        r#""","Ideas","Trip","NOTE","Rome or Lisbon?","N","2026-10-20T07:30:00+0000","5","2","","1","UTC","false","","","t7","""#,
+    ]
+    .join("\n")
+}
+
+/// Here: the list "work" with a task and the area "Home" (the user's own: no Personal made).
+fn here() -> Vec<LocalRecord> {
+    vec![
+        record(
+            "l1",
+            "l1",
+            "list",
+            &json!({ "name": "work", "order": "a0" }),
+        ),
+        record(
+            "t1",
+            "l1",
+            "item",
+            &json!({ "title": "Mine", "list": "l1", "order": "a0", "body": "", "deletedAt": null }),
+        ),
+        record(
+            "a1",
+            "a1",
+            "list",
+            &json!({ "name": "Home", "order": "a1", "kind": "area" }),
+        ),
+    ]
+}
+
+impl World {
+    fn file(&mut self, choices: Vec<ListChoice>, merge: &[&str]) -> Vec<SyncOp> {
+        self.import(ImportEvent::File {
+            now: NOON,
+            source: Source::Ticktick,
+            text: ticktick(),
+            choices,
+            merge: merge.iter().map(|m| (*m).to_owned()).collect(),
+            personal_name: "Personal".into(),
+        })
+    }
+
+    /// The live and archived lists and areas: (id, name, kind, archived), by name.
+    fn lists(&self) -> Vec<(String, String, String, bool)> {
+        let mut out: Vec<_> = self
+            .all("list")
+            .into_iter()
+            .map(|(id, f)| {
+                (
+                    id,
+                    f["name"].as_str().unwrap().to_owned(),
+                    f["kind"].as_str().unwrap_or("list").to_owned(),
+                    !f["archivedAt"].is_null(),
+                )
+            })
+            .collect();
+        out.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+        out
+    }
+
+    /// The lists named `name` other than the ones here before.
+    fn made(&self, name: &str) -> Vec<String> {
+        self.lists()
+            .into_iter()
+            .filter(|(id, n, ..)| n == name && !["l1", "a1"].contains(&id.as_str()))
+            .map(|(id, ..)| id)
+            .collect()
+    }
+
+    /// The area list `id` is placed in.
+    fn area_of(&self, id: &str) -> Option<String> {
+        self.all("placement")
+            .into_iter()
+            .find(|(_, f)| f["list"] == id)
+            .and_then(|(_, f)| f["parent"].as_str().map(str::to_owned))
+    }
+}
+
+fn progress(notes: &[SyncOp]) -> Vec<(usize, usize)> {
+    notes
+        .iter()
+        .filter_map(|n| match n {
+            SyncOp::ImportProgress { count, total } => Some((*count, *total)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_ticktick_backup_reads_as_its_lists_with_the_folders_and_lists_named_here() {
+    let w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
+    let p = w.core.import_file(FileInput {
+        source: Source::Ticktick,
+        text: ticktick(),
+        now: NOON,
+    });
+    assert_eq!(p.error, None);
+    assert_eq!(p.tasks, 7);
+    let lists: Vec<_> = p
+        .lists
+        .iter()
+        .map(|l| {
+            (
+                l.name.as_str(),
+                l.icon.as_deref(),
+                l.folder.as_deref(),
+                l.archived,
+                l.tasks,
+            )
+        })
+        .collect();
+    assert_eq!(
+        lists,
+        [
+            ("Groceries", Some("emoji:🛒"), Some("🏠 Home"), false, 3),
+            ("Work", None, None, false, 2),
+            ("Rome 2019", None, Some("Travel"), true, 1),
+            ("Ideas", None, None, false, 1),
+        ]
+    );
+    // The folder matches the area (without its emoji), the list the list; Travel and Ideas
+    // nothing.
+    assert_eq!(
+        p.clashes,
+        [
+            FileClash {
+                key: "folder:home".into(),
+                name: "🏠 Home".into(),
+                kind: ClashKind::Folder,
+                lists: vec![0],
+            },
+            FileClash {
+                key: "work".into(),
+                name: "Work".into(),
+                kind: ClashKind::List,
+                lists: vec![1],
+            },
+        ]
+    );
+    // What isn't a backup, and one without a task.
+    let bad = |text: &str| {
+        w.core
+            .import_file(FileInput {
+                source: Source::Ticktick,
+                text: text.into(),
+                now: NOON,
+            })
+            .error
+    };
+    assert_eq!(bad("a,b\n1,2"), Some(FileError::NotIt));
+    assert_eq!(
+        bad(r#""Folder Name","List Name","Title""#),
+        Some(FileError::NoTasks)
+    );
+}
+
+#[test]
+fn keeping_both_makes_areas_for_folders_and_lists_with_their_tasks_archived_ones_archived() {
+    let mut w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
+    // The choices the preview starts at: Archive for the list the file archived.
+    let archived = vec![
+        ListChoice::Keep,
+        ListChoice::Keep,
+        ListChoice::Archive,
+        ListChoice::Keep,
+    ];
+    let notes = w.file(archived, &[]);
+    // Areas aren't lists to count.
+    assert_eq!(made(&notes), (4, 7));
+    let p = progress(&notes);
+    assert_eq!(p, (1..=7).map(|n| (n, 7)).collect::<Vec<_>>());
+    let lists: Vec<_> = w
+        .lists()
+        .into_iter()
+        .map(|(_, n, k, a)| (n, k, a))
+        .collect();
+    let row = |n: &str, k: &str, a: bool| (n.to_owned(), k.to_owned(), a);
+    // A second Home area and a second Work list; Travel holds only an archived list: archived.
+    assert_eq!(
+        lists,
+        [
+            row("Groceries", "list", false),
+            row("Home", "area", false),
+            row("Home", "area", false),
+            row("Ideas", "list", false),
+            row("Rome 2019", "list", true),
+            row("Travel", "area", true),
+            row("Work", "list", false),
+            row("work", "list", false),
+        ]
+    );
+    let home = w.made("Home");
+    assert_eq!(home.len(), 1);
+    assert_eq!(w.fields(&home[0])["icon"], json!("emoji:🏠"));
+    let groceries = w.list("Groceries");
+    assert_eq!(w.fields(&groceries)["icon"], json!("emoji:🛒"));
+    assert_eq!(w.area_of(&groceries), Some(home[0].clone()));
+    let rome = w.list("Rome 2019");
+    assert_eq!(w.area_of(&rome), Some(w.list("Travel")));
+    // Without a folder: in no area (they show in the first).
+    assert_eq!(w.area_of(&w.list("Ideas")), None);
+    let work = w.made("Work");
+    assert_eq!(w.area_of(&work[0]), None);
+    // The list here is as it was.
+    assert_eq!(w.tasks("l1"), [("Mine".into(), false)]);
+
+    // Tasks in TickTick's order, the subtask under its parent, the section, done and dates.
+    assert_eq!(
+        w.tasks(&groceries),
+        [
+            ("Bread".into(), true),
+            ("Milk".into(), false),
+            ("Oat milk".into(), false),
+        ]
+    );
+    let (milk_id, milk) = w.task("Milk");
+    assert_eq!(w.task("Oat milk").1["parent"], json!(milk_id));
+    assert_eq!(milk["body"], json!("Oat, please"));
+    assert_eq!(milk["priority"], json!(3));
+    assert_eq!(
+        milk["start"],
+        json!({ "date": "2026-10-20", "time": "09:30" })
+    );
+    let to_buy = w.fields(milk["section"].as_str().unwrap());
+    assert_eq!(to_buy["name"], json!("To buy"));
+    assert_eq!(
+        w.records[milk["section"].as_str().unwrap()].space_id,
+        groceries
+    );
+    assert_eq!(
+        w.task("Bread").1["completedAt"],
+        json!("2026-10-02T08:00:00.000Z")
+    );
+    // A checklist with its lines, the ticked one done.
+    let party = w.task("Party").1;
+    assert_eq!(party["checklistMode"], json!(true));
+    assert_eq!(party["body"], json!("Bring:"));
+    let mut lines: Vec<(String, bool)> = party["checklist"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|l| {
+            let f = l.get("fields").unwrap_or(l);
+            (f["text"].as_str().unwrap().to_owned(), !f["done"].is_null())
+        })
+        .collect();
+    lines.sort();
+    assert_eq!(lines, [("cake".into(), false), ("plates".into(), true)]);
+    // Won't Do: closed, cancelled.
+    let skip = w.task("Skip it").1;
+    assert_eq!(skip["cancelled"], json!(true));
+    assert_eq!(skip["completedAt"], json!("2026-10-03T08:00:00.000Z"));
+    // A note: no date, priority or completion.
+    let trip = w.task("Trip").1;
+    assert_eq!(trip["kind"], json!("note"));
+    assert!(trip["start"].is_null());
+    assert_eq!(trip["priority"].as_i64().unwrap_or(0), 0);
+    assert!(trip["completedAt"].is_null());
+}
+
+#[test]
+fn adding_to_mine_fills_the_area_and_the_list_here() {
+    let mut w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
+    let notes = w.file(vec![ListChoice::Keep; 4], &["folder:home", "work"]);
+    assert_eq!(made(&notes), (3, 7));
+    // No second Home, no second Work.
+    assert!(w.made("Home").is_empty());
+    assert!(w.made("Work").is_empty());
+    assert_eq!(w.area_of(&w.list("Groceries")), Some("a1".into()));
+    // Work's tasks after the one here.
+    assert_eq!(
+        w.tasks("l1"),
+        [
+            ("Mine".into(), false),
+            ("Party".into(), false),
+            ("Skip it".into(), true),
+        ]
+    );
+    assert_eq!(w.fields("l1")["name"], json!("work"));
+}
+
+#[test]
+fn each_list_is_kept_omitted_or_archived_as_chosen() {
+    let mut w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
+    // Groceries kept, Work archived (merged by name, but archived wins: a list of its own),
+    // Rome 2019 kept though the file archived it, Ideas left out.
+    let notes = w.file(
+        vec![
+            ListChoice::Keep,
+            ListChoice::Archive,
+            ListChoice::Keep,
+            ListChoice::Omit,
+        ],
+        &["work"],
+    );
+    assert_eq!(made(&notes), (3, 6));
+    assert_eq!(progress(&notes).last(), Some(&(6, 6)));
+    let state = |name: &str| {
+        w.lists()
+            .into_iter()
+            .filter(|(id, n, ..)| n == name && id != "l1" && id != "a1")
+            .map(|(_, _, k, a)| (k, a))
+            .collect::<Vec<_>>()
+    };
+    assert!(state("Ideas").is_empty());
+    assert!(w.all("item").iter().all(|(_, f)| f["title"] != "Trip"));
+    assert_eq!(state("Work"), [("list".to_owned(), true)]);
+    assert_eq!(w.tasks("l1"), [("Mine".into(), false)]);
+    assert_eq!(
+        w.tasks(&w.made("Work")[0]),
+        [("Party".into(), false), ("Skip it".into(), true)]
+    );
+    // Kept: live, in its folder's area, which is live too.
+    assert_eq!(state("Rome 2019"), [("list".to_owned(), false)]);
+    assert_eq!(state("Travel"), [("area".to_owned(), false)]);
+    assert_eq!(w.area_of(&w.list("Rome 2019")), Some(w.list("Travel")));
+    assert_eq!(state("Groceries"), [("list".to_owned(), false)]);
+}
+
+#[test]
+fn a_folder_makes_the_personal_area_first_when_the_user_has_none() {
+    let records = [record(
+        "l1",
+        "l1",
+        "list",
+        &json!({ "name": "Errands", "order": "a0" }),
+    )];
+    let mut w = World::new("u1", NOON, &records, &json!("unset"), Some(&start()));
+    // No choices: each as the preview starts it (Rome 2019 archived, with Travel).
+    let notes = w.file(Vec::new(), &[]);
+    assert_eq!(made(&notes), (4, 7));
+    let areas: Vec<String> = w
+        .lists()
+        .into_iter()
+        .filter(|(_, _, k, _)| k == "area")
+        .map(|(_, n, ..)| n)
+        .collect();
+    assert_eq!(areas, ["Home", "Personal", "Travel"]);
+    let archived: Vec<String> = w
+        .lists()
+        .into_iter()
+        .filter(|(.., a)| *a)
+        .map(|(_, n, ..)| n)
+        .collect();
+    assert_eq!(archived, ["Rome 2019", "Travel"]);
+}
+
+#[test]
+fn a_file_that_isnt_a_backup_ends_in_its_error_and_writes_nothing() {
+    let mut w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
+    let before: Vec<String> = w.records.keys().cloned().collect();
+    let notes = w.import(ImportEvent::File {
+        now: NOON,
+        source: Source::Ticktick,
+        text: "Title,Due\nMilk,today".into(),
+        choices: Vec::new(),
+        merge: Vec::new(),
+        personal_name: "Personal".into(),
+    });
+    let error = notes.iter().find_map(|n| match n {
+        SyncOp::Done {
+            call: Call::Import { lists, tasks },
+            error,
+        } => Some((*lists, *tasks, error.clone())),
+        _ => None,
+    });
+    assert_eq!(error, Some((0, 0, Some("notIt".into()))));
+    assert!(progress(&notes).is_empty());
+    let after: Vec<String> = w.records.keys().cloned().collect();
+    assert_eq!(before, after);
 }
