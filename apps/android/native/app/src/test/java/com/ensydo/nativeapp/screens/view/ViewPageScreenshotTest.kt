@@ -31,7 +31,7 @@ class ViewPageScreenshotTest {
                 ViewPageContent(
                     ScreenState.Ready(if (kind == null) sampleTagView else sampleTagView.copy(kind = kind.key)),
                     if (kind == null) tagHead("work") else viewHead(kind),
-                    if (kind == null) tagEmpty("work") else viewEmpty(kind),
+                    if (kind == null) tagEmpty() else viewEmpty(kind),
                     kind?.let { Route.View(it).tag } ?: "route-tag",
                     remember { Chrome() },
                     rememberLazyListState(),

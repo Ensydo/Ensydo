@@ -157,7 +157,7 @@ fun UpcomingScreen(
         if (asBoard) {
             SmartBoardPage(
                 boardState, upcomingHead(), Route.Upcoming.tag, ui, listState, onOpenTask, onCheck, vm::showDone,
-                empty = { EmptyState(stringResource(R.string.view_upcoming), stringResource(R.string.empty_all)) },
+                empty = { EmptyState(stringResource(R.string.empty_all)) },
                 onView = { ui.headerMenu = HeaderMenu.View },
                 pageFilter = pageFilter,
             )
@@ -582,7 +582,7 @@ private fun LazyListScope.upcoming(
     /** The part that says nothing is planned: a day without tasks picked in the week strip. */
     nothing: String?,
 ) {
-    if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.view_upcoming), stringResource(R.string.empty_all)) }
+    if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.empty_all)) }
     val headed = groups?.look?.headed == true
     for (part in model.parts) {
         val h = part.head

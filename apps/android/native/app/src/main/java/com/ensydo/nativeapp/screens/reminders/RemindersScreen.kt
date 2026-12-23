@@ -161,7 +161,6 @@ fun RemindersContent(
         if (model.missed.isEmpty() && model.days.isEmpty()) {
             item(key = "empty") {
                 EmptyState(
-                    head.title,
                     stringResource(if (model.filtered) R.string.reminders_empty_filtered else R.string.reminders_empty),
                 )
             }

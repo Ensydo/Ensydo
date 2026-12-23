@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -89,17 +88,13 @@ import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowLeaves
 
-/** What a view's page says with no open task in it: the empty state's heading and line. */
-@Immutable
-data class ViewEmpty(val heading: String, val text: String)
-
 /** A tag's page head: the tag's name (without its #, as the web's heading) by the tag icon. */
 @Composable
 fun tagHead(tag: String): PageHead = PageHead(tag, LucidePaths.Tag, LocalColors.current.mutedForeground)
 
 /** A tag's empty state (the web's SmartEmpty for a tag). */
 @Composable
-fun tagEmpty(tag: String): ViewEmpty = ViewEmpty(tag, stringResource(R.string.empty_tag))
+fun tagEmpty(): String = stringResource(R.string.empty_tag)
 
 /** Anytime's, Someday's or Assigned's page head: its name by its icon, in the web's colour (`VIEW_COLOURS`), and what it is. */
 @Composable
@@ -127,12 +122,12 @@ fun filterHead(name: String?): PageHead = PageHead(
 
 /** A saved filter's empty state (the web's SmartEmpty for a saved filter). */
 @Composable
-fun filterEmpty(name: String?): ViewEmpty = ViewEmpty(filterHead(name).title, stringResource(R.string.empty_filter))
+fun filterEmpty(): String = stringResource(R.string.empty_filter)
 
 /** Anytime's, Someday's or Assigned's empty state (the web's SmartEmpty, `EMPTY`: `empty_all`, Assigned its own). */
 @Composable
-fun viewEmpty(kind: Route.ViewKind): ViewEmpty =
-    ViewEmpty(viewHead(kind).title, stringResource(if (kind == Route.ViewKind.Assigned) R.string.empty_assigned else R.string.empty_all))
+fun viewEmpty(kind: Route.ViewKind): String =
+    stringResource(if (kind == Route.ViewKind.Assigned) R.string.empty_assigned else R.string.empty_all)
 
 /**
  * A view from its view model: the screen's state in, taps out. [tag] is the route's testTag. A
@@ -145,7 +140,7 @@ fun viewEmpty(kind: Route.ViewKind): ViewEmpty =
 fun ViewPageScreen(
     vm: ViewPageViewModel,
     head: PageHead,
-    empty: ViewEmpty,
+    empty: String,
     tag: String,
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
@@ -178,7 +173,7 @@ fun ViewPageScreen(
         if (asBoard) {
             SmartBoardPage(
                 boardState, head, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::showDone,
-                empty = { EmptyState(empty.heading, empty.text) },
+                empty = { EmptyState(empty) },
                 onView = { ui.headerMenu = HeaderMenu.View },
                 pageFilter = pageFilter,
             )
@@ -206,7 +201,7 @@ fun ViewPageScreen(
 fun ViewPageContent(
     state: ScreenState<ViewPageModel>,
     head: PageHead,
-    empty: ViewEmpty,
+    empty: String,
     tag: String,
     ui: Chrome,
     listState: LazyListState,
@@ -289,13 +284,13 @@ fun ViewPageContent(
 
 private fun LazyListScope.view(
     model: ViewPageModel,
-    empty: ViewEmpty,
+    empty: String,
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     groups: PageGroups?,
 ) {
-    if (model.empty) item(key = "empty") { EmptyState(empty.heading, empty.text) }
+    if (model.empty) item(key = "empty") { EmptyState(empty) }
     val headed = groups?.look?.headed == true
     for (part in model.parts) {
         val h = part.head
@@ -418,6 +413,6 @@ internal val sampleTagView = ViewPageModel(
 @Composable
 private fun TagViewPreview() {
     EnsydoTheme {
-        ViewPageContent(ScreenState.Ready(sampleTagView), tagHead("work"), tagEmpty("work"), "route-tag", remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> })
+        ViewPageContent(ScreenState.Ready(sampleTagView), tagHead("work"), tagEmpty(), "route-tag", remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> })
     }
 }
