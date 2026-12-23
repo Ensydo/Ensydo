@@ -382,32 +382,45 @@ pub fn by_due(a: &Obj, b: &Obj, today: &str) -> Ordering {
 /// open tasks carrying it, by name; the first spelling found. `parts`: each list's open and done.
 #[must_use]
 pub fn all_tags(parts: &[&[&Obj]], collate: Collate<'_>) -> Vec<(String, f64)> {
-    let mut tags: Vec<(String, f64)> = Vec::new();
+    merge_tags(parts.iter().map(|p| tag_tally(p)), collate)
+}
+
+/// `tallyOf(part)`: each tag on the tasks, by its first spelling among them, with the number of
+/// open ones; in the order they're found.
+#[must_use]
+pub fn tag_tally(part: &[&Obj]) -> Vec<(String, f64)> {
+    let mut tally: Vec<(String, f64)> = Vec::new();
     let mut by_key: BTreeMap<String, usize> = BTreeMap::new();
-    for part in parts {
-        // `tallyOf(part)`: per key, its first spelling in the part and its open tasks.
-        let mut tally: Vec<(String, String, f64)> = Vec::new();
-        let mut in_part: BTreeMap<String, usize> = BTreeMap::new();
-        for t in *part {
-            let open = !truthy(t.get("completedAt"));
-            for tag in strings(t, "tags") {
-                let key = tag_key(tag);
-                let i = *in_part.entry(key.clone()).or_insert_with(|| {
-                    tally.push((key, tag.to_owned(), 0.0));
-                    tally.len() - 1
-                });
-                if open && let Some(e) = tally.get_mut(i) {
-                    e.2 += 1.0;
-                }
+    for t in part {
+        let open = !truthy(t.get("completedAt"));
+        for tag in strings(t, "tags") {
+            let i = *by_key.entry(tag_key(tag)).or_insert_with(|| {
+                tally.push((tag.to_owned(), 0.0));
+                tally.len() - 1
+            });
+            if open && let Some(e) = tally.get_mut(i) {
+                e.1 += 1.0;
             }
         }
-        for (key, tag, open) in tally {
-            match by_key.get(&key).and_then(|&i| tags.get_mut(i)) {
-                Some(had) => had.1 += open,
-                None => {
-                    by_key.insert(key, tags.len());
-                    tags.push((tag, open));
-                }
+    }
+    tally
+}
+
+/// The parts' tallies ([`tag_tally`]) as one, by name.
+#[must_use]
+pub fn merge_tags(
+    tallies: impl IntoIterator<Item = Vec<(String, f64)>>,
+    collate: Collate<'_>,
+) -> Vec<(String, f64)> {
+    let mut tags: Vec<(String, f64)> = Vec::new();
+    let mut by_key: BTreeMap<String, usize> = BTreeMap::new();
+    for (tag, open) in tallies.into_iter().flatten() {
+        let key = tag_key(&tag);
+        match by_key.get(&key).and_then(|&i| tags.get_mut(i)) {
+            Some(had) => had.1 += open,
+            None => {
+                by_key.insert(key, tags.len());
+                tags.push((tag, open));
             }
         }
     }

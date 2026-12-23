@@ -295,6 +295,33 @@ type LastTags = (Vec<(String, f64)>, Option<JsValue>);
 
 thread_local! {
     static LAST_TAGS: RefCell<LastTags> = const { RefCell::new((Vec::new(), None)) };
+    /// Per list's `open` or `done` array its tags' tally, `[tag, open, tag, open, …]`: an edit
+    /// makes a new array for its own list only, and counting every task again took longer than
+    /// the rest of opening the search at 19 000 tasks (zQK6zDIE)
+    static TAG_PARTS: WeakMap = WeakMap::new();
+}
+
+/// The tally of a list's `open` or `done` ([`kernel::tag_tally`]), kept with the array
+fn tally_of(part: &JsValue) -> Result<Vec<(String, f64)>, JsValue> {
+    let kept = part.dyn_ref::<Object>().map(|p| TAG_PARTS.with(|m| m.get(p)));
+    if let Some(kept) = kept.as_ref().and_then(|k| k.dyn_ref::<Array>()) {
+        return Ok((0..kept.length() / 2)
+            .filter_map(|i| {
+                Some((kept.get(2 * i).as_string()?, kept.get(2 * i + 1).as_f64()?))
+            })
+            .collect());
+    }
+    let tasks = items(part)?.iter().map(tag_fields).collect::<Result<Vec<_>, _>>()?;
+    let tally = kernel::tag_tally(&tasks.iter().collect::<Vec<_>>());
+    if let Some(p) = part.dyn_ref::<Object>() {
+        let keep = Array::new();
+        for (tag, open) in &tally {
+            keep.push(&tag.into());
+            keep.push(&(*open).into());
+        }
+        TAG_PARTS.with(|m| m.set(p, &keep));
+    }
+    Ok(tally)
 }
 
 /// What `all_tags` reads of a task: its tags that are text, and whether `completedAt` is truthy.
@@ -318,20 +345,13 @@ fn tag_fields(t: &JsValue) -> Result<Obj, JsValue> {
 /// `tasks.ts` `allTags`
 #[wasm_bindgen(js_name = "tasks__allTags")]
 pub fn all_tags(view: &JsValue) -> Result<JsValue, JsValue> {
-    let mut parts: Vec<Vec<Obj>> = Vec::new();
+    let mut tallies = Vec::new();
     for l in lists(view)? {
         for k in ["open", "done"] {
-            parts.push(
-                items(&get(&l, k)?)?
-                    .iter()
-                    .map(tag_fields)
-                    .collect::<Result<_, _>>()?,
-            );
+            tallies.push(tally_of(&get(&l, k)?)?);
         }
     }
-    let refs: Vec<Vec<&Obj>> = parts.iter().map(|p| p.iter().collect()).collect();
-    let slices: Vec<&[&Obj]> = refs.iter().map(Vec::as_slice).collect();
-    let out = kernel::all_tags(&slices, &collate);
+    let out = kernel::merge_tags(tallies, &collate);
     LAST_TAGS.with(|last| {
         let mut last = last.borrow_mut();
         if let Some(js) = &last.1
