@@ -17,6 +17,8 @@
 set -euo pipefail
 out=$(realpath -m "${1:?usage: core-android.sh <out> [abi ...]}")
 shift
+# The licenses page lists the crates of the release's ABIs: change them there too
+# (apps/android/native/tokens/licenses.ts `TARGETS`, crates/ensydo-core-uniffi/tests/licenses.rs).
 abis=("$@")
 [ ${#abis[@]} -gt 0 ] || abis=(arm64-v8a armeabi-v7a x86_64)
 cd "$(dirname "$0")/.."

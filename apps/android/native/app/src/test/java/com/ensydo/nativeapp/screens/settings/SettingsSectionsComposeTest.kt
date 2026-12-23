@@ -345,6 +345,15 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         assertTrue("net.java.dev.jna:jna" in byId)
     }
 
+    // @feature:settings.licenses
+    @Test
+    fun aBadBundledFileLeavesTheJavaLibraries() {
+        val java = """{"libraries":[{"uniqueId":"net.java.dev.jna:jna","artifactVersion":"5.17.0","name":"Java Native Access","developers":[],"licenses":[]}],"licenses":{}}"""
+        for (bad in listOf("not json", """{"libraries":[{"uniqueId":"x"}]}""")) {
+            assertEquals(listOf("net.java.dev.jna:jna"), mergedLibraries(java) { bad }.libraries.map { it.uniqueId })
+        }
+    }
+
     // @feature:settings.help
     @Test
     fun theTipsSwitchGoesToTheCore() {

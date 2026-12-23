@@ -50,14 +50,20 @@ fun LicensesScreen(ui: Chrome, onBack: () -> Unit) {
  * the assets (`res/raw/bundled_libraries.json`, `pnpm licenses:android`).
  */
 internal fun shippedLibraries(resources: Resources): Libs {
-    val (java, bundled) = listOf(R.raw.aboutlibraries, R.raw.bundled_libraries)
-        .map { id -> JSONObject(resources.openRawResource(id).bufferedReader().use { it.readText() }) }
-    val libraries = java.getJSONArray("libraries")
-    bundled.getJSONArray("libraries").let { for (i in 0 until it.length()) libraries.put(it.get(i)) }
-    val licenses = java.getJSONObject("licenses")
-    bundled.getJSONObject("licenses").let { for (key in it.keys()) licenses.put(key, it.get(key)) }
-    return Libs.Builder().withJson(java.toString()).build()
+    fun read(id: Int) = resources.openRawResource(id).bufferedReader().use { it.readText() }
+    return mergedLibraries(read(R.raw.aboutlibraries)) { read(R.raw.bundled_libraries) }
 }
+
+/** [java] with [bundled]'s libraries, both in AboutLibraries' format; [java]'s alone when [bundled] can't be read. */
+internal fun mergedLibraries(java: String, bundled: () -> String): Libs = runCatching {
+    val all = JSONObject(java)
+    val more = JSONObject(bundled())
+    val libraries = all.getJSONArray("libraries")
+    more.getJSONArray("libraries").let { for (i in 0 until it.length()) libraries.put(it.get(i)) }
+    val licenses = all.getJSONObject("licenses")
+    more.getJSONObject("licenses").let { for (key in it.keys()) licenses.put(key, it.get(key)) }
+    Libs.Builder().withJson(all.toString()).build()
+}.getOrElse { Libs.Builder().withJson(java).build() }
 
 /**
  * The page: its name, back to About, and [libs] (`null` while it's read) in AboutLibraries' stock
