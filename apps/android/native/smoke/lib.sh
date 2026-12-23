@@ -243,7 +243,9 @@ sign_in() {
       tunnel="http://127.0.0.1:${app_server##*:}"
       adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
       echo "the emulator doesn't reach $app_server, signing in at $tunnel through adb's tunnel" >&2
-      fill signin-server "$tunnel"
+      # The rest of the run too: the sign-up filled in the unreachable address again (l76lgnYB).
+      app_server=$tunnel
+      fill signin-server "$app_server"
     fi
     sleep $((try * 3))
     tap signin-submit
