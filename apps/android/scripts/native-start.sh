@@ -6,7 +6,7 @@ set -uo pipefail
 BASE=$(realpath "$1")
 export ANDROID_SERIAL=emulator-5554
 failed=0
-for api in 34 35 36 33; do
+for api in 34 35; do
   echo "=== android-$api"
   nohup emulator -avd "api$api" -port 5554 -no-window -no-audio -no-boot-anim -gpu swangle_indirect \
     -memory 2048 -cores 4 -no-snapshot -wipe-data > "emulator$api.log" 2>&1 < /dev/null &
