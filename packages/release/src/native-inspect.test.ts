@@ -19,9 +19,28 @@ const file = (text: string) => {
 
 describe('the inspection steps', () => {
   it.each(readdirSync(join(inspect, 'steps')))('%s holds steps that exist', (name) => {
-    const { status, stdout } = python('words.py', join(inspect, 'steps', name));
+    // As the run reads it: with what it includes; one that is included itself has {} for a word.
+    const text = readFileSync(join(inspect, 'steps', name), 'utf8').replaceAll('{}', '1');
+    const all = python('words.py', file(text), 'expand');
+    expect(all.status, all.stdout).toBe(0);
+    const { status, stdout } = python('words.py', file(all.stdout));
     expect(stdout).toBe('');
     expect(status).toBe(0);
+  });
+
+  it('puts an included script in its place, its {} the word', () => {
+    const { status, stdout } = python(
+      'words.py',
+      file('back\ninclude large-part 200\nwait 5\n'),
+      'expand',
+    );
+    expect(status).toBe(0);
+    expect(stdout).toMatch(/^back\n#.*\nstarts 200\n/);
+    expect(stdout).toMatch(/\nwait 5\n$/);
+    expect(stdout).not.toContain('{}');
+    const missing = python('words.py', file('include nothing 1'), 'expand');
+    expect(missing.status).toBe(1);
+    expect(missing.stdout).toContain('nothing.steps to include');
   });
 
   it.each([

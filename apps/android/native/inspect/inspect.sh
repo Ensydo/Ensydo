@@ -37,14 +37,7 @@ else
   [ -f "$INSPECT/steps/$script.steps" ] || { echo "no steps/$script.steps; there are:" >&2; ls "$INSPECT/steps" >&2; exit 2; }
   cp "$INSPECT/steps/$script.steps" "$steps"
 fi
-# `include <script> <word>`: that file's steps here, with {} in them standing for the word.
-while IFS= read -r l; do
-  if [[ $l =~ ^include\ ([a-z0-9-]+)\ ([a-z0-9]+)$ ]]; then
-    sed "s/{}/${BASH_REMATCH[2]}/g" "$INSPECT/steps/${BASH_REMATCH[1]}.steps" || exit 2
-  else
-    printf '%s\n' "$l"
-  fi
-done < "$steps" > "$steps.all"
+python3 "$INSPECT/words.py" "$steps" expand > "$steps.all" || { cat "$steps.all" >&2; exit 2; }
 mv "$steps.all" "$steps"
 # Before the emulator boots: a mistyped step costs seconds, not a round.
 python3 "$INSPECT/words.py" "$steps" >&2 || exit 2
