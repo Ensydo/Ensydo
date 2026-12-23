@@ -767,8 +767,8 @@ fun TaskCardOverlay(
         }
         if (order == null && keyed.value == null && subtaskAdd != null) add(subtaskMenuEntry(subtaskAdd))
         addAll(moreEntries)
-        // (The developer menu's ⋯ and the one picked by key have their own checklist and attach.)
-        if (order == null && keyed.value == null) addAll(cardMoreDetail(shown, checklist, { onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
+        // (The developer menu's ⋯ and the one picked by key have their own dates, checklist and attach.)
+        if (order == null && keyed.value == null) addAll(cardMoreDetail(shown, dates, onWhen, checklist, { onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
             add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks) {
