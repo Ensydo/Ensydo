@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.SecureFlagPolicy
 
 import androidx.activity.compose.BackHandler
@@ -259,6 +260,19 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
 internal fun ColumnScope.SheetForm(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
 }
+
+/**
+ * Room for the shadow of what's inside, taking none itself: a layer that fades is cut at its
+ * edges, and with it the shadow. The content pads itself by [SHADOW_ROOM] again.
+ */
+fun Modifier.shadowRoom(): Modifier = layout { m, k ->
+    val room = SHADOW_ROOM.roundToPx()
+    val p = m.measure(k.offset(2 * room, 2 * room))
+    layout(p.width - 2 * room, p.height - 2 * room) { p.place(-room, -room) }
+}
+
+/** How far a floating shadow reaches at most. */
+val SHADOW_ROOM = 40.dp
 
 /** The floating sheets' shadow (float-up by default) drawn under a rounded rect of [radius]. */
 fun Modifier.drawShadowBehind(c: EnsydoColors, radius: Dp, up: Boolean = true): Modifier = this.drawBehind {
