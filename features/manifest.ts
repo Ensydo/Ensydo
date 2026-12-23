@@ -211,7 +211,7 @@ export const FEATURES: Feature[] = [
   { id: 'lists.menu', title: 'List menu: edit, description, filter, share, copy link, move to area, duplicate, archive, delete', web: 'done', android: 'done' },
   { id: 'lists.notifications', title: 'Per-list notification choice for shared activity', web: 'done', android: 'done' },
   { id: 'lists.progress', title: 'List progress pie and task counts in the sidebar', web: 'done', android: 'done' },
-  { id: 'lists.reorder', title: 'Reorder lists in the sidebar by dragging', web: 'done', android: 'gap:YAFjltcK' },
+  { id: 'lists.reorder', title: 'Reorder lists in the sidebar by dragging', web: 'done', android: 'done' },
   { id: 'notes.add', title: 'Add a note (an item without checkbox or dates) with N or note:', web: 'done', android: 'done' },
   { id: 'notes.list-description', title: 'Write a description for a list or saved filter', web: 'done', android: 'done' },
   { id: 'notes.notebook', title: 'Notebook layout: each note is a page with its own tasks', web: 'done', android: 'gap:mRBdsDZS' },

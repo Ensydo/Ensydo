@@ -25,7 +25,7 @@ class ArrangeComposeTest : NotesComposeTest() {
         headings = true,
     )
 
-    // @feature:views.phone-arrange
+    // @feature:views.phone-arrange @feature:lists.reorder
     @Test
     fun aListDraggedByItsGripAboveAnotherSendsItsNewPlace() {
         val moves = mutableListOf<ArrangeMove>()
