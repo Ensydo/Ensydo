@@ -1074,6 +1074,9 @@ switches on (`failed` carries a code: the server's `error`, `too_many_attempts`,
   (and told the shell the token in `SignedIn`), it sends the token itself
   (`Authorization: Bearer`); afterwards the shell sends it with every request, as it does
   for the engine's.
+- **Only with the `screens` feature** (the native apps'; the web runs these in TS, and its core
+  would carry them for nothing): two-step sign-in's settings and the password's re-check, passkeys,
+  the devices signed in, reminder emails and the instance.
 - **Two-step sign-in's settings** (`account/two_step.rs`, the web's `TwoStepSettings` and
   `ReauthDialog`): `twoStepInfo` (`on`, `since` in ms, `backupCodes`), `startTwoStep` (the
   `secret`, `grouped` in fours for typing, and the `otpauth://` `uri`, all `Sensitive`),
