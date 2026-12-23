@@ -15,7 +15,7 @@ struct TaskBox: View {
         .opacity(done ? 0 : 1)
       shape.fill(Tone.mutedForeground.opacity(0.55)).opacity(done ? 1 : 0)
       Tick().trim(from: 0, to: done ? 1 : 0)
-        .stroke(Tone.background, style: .init(lineWidth: 1.9, lineCap: .round, lineJoin: .round))
+        .stroke(Tone.background, style: .init(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
         .frame(width: side * 0.74, height: side * 0.74)
     }
     .frame(width: side, height: side)
