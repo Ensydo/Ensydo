@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.list
 
 import androidx.compose.runtime.Immutable
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -20,6 +21,8 @@ data class ViewConfig(
     val lines: Int? = null,
     val notes: Boolean? = null,
     val cards: Boolean? = null,
+    /** What a board's tasks show below their title ([CARD_PARTS]); null: all of it. */
+    val card: List<String>? = null,
     val done: String? = null,
     val overdue: String? = null,
 ) {
@@ -27,11 +30,21 @@ data class ViewConfig(
         lines?.let { o.put("lines", it) }
         notes?.let { o.put("notes", it) }
         cards?.let { o.put("cards", it) }
+        card?.let { o.put("card", JSONArray(it)) }
         done?.let { o.put("done", it) }
         overdue?.let { o.put("overdue", it) }
     }
 
+    /** Whether a board's tasks show [part] of their details. */
+    fun shows(part: String): Boolean = card == null || part in card
+
+    /** With [part] of a board's tasks' details shown or not. */
+    fun toggled(part: String): ViewConfig = copy(card = CARD_PARTS.filter { if (it == part) !shows(it) else shows(it) })
+
     companion object {
+        /** The details a board's tasks show, each on or off (the core's `CardParts`). */
+        val CARD_PARTS = listOf("date", "tags", "people", "counts")
+
         private val GROUPS = setOf("none", "section", "due", "priority", "tag", "list", "changed")
         private val SORTS = setOf("manual", "due", "priority", "title", "changed")
         private val DIRS = setOf("asc", "desc")
@@ -55,6 +68,7 @@ data class ViewConfig(
                 lines = (o.opt("lines") as? Int)?.takeIf { it in 0..255 },
                 notes = o.opt("notes") as? Boolean,
                 cards = o.opt("cards") as? Boolean,
+                card = (o.opt("card") as? JSONArray)?.let { a -> CARD_PARTS.filter { p -> (0 until a.length()).any { a.opt(it) == p } } },
                 done = o.opt("done") as? String,
                 overdue = (o.opt("overdue") as? String)?.takeIf { it in OVERDUE },
             )

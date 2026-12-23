@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.smart.KeptLook
@@ -94,4 +95,12 @@ class ViewPageViewModel(
 
     /** The Completed chip's next stop. */
     fun cycleDone() = screen.cycleDone()
+
+    /** A filter chip's choice (tags, people): the session's, never kept on the device. */
+    // @feature:tags.filter
+    fun setFilter(change: (ListFilter) -> ListFilter) = screen.setFilter(change)
+
+    /** The filter bar's Reset. */
+    // @feature:tags.filter
+    fun resetFilter() = screen.reset()
 }

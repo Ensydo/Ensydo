@@ -36,8 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.list.ChipTaps
 import com.ensydo.nativeapp.screens.list.FilterBar
-import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.list.sampleFilteredList
 import com.ensydo.nativeapp.ui.dates.WhenContent
 import com.ensydo.nativeapp.ui.dates.WhenModel
@@ -108,7 +108,7 @@ class SheetsAccessibilityTest : NotesComposeTest() {
     // @feature:tags.filter
     @Test
     fun `a filter says what is in and what is left out`() {
-        show { FilterBar(sampleFilteredList, {}, {}, {}, ListFilter()) }
+        show { FilterBar(sampleFilteredList.chips, ChipTaps()) }
         assertNamed()
         val reset = rule.onNodeWithTag("filter-reset").fetchSemanticsNode()
         assertEquals(Role.Button, reset.at(SemanticsProperties.Role))

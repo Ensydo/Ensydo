@@ -6,6 +6,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.ViewConfig
 import kotlinx.coroutines.CoroutineDispatcher
@@ -268,6 +269,19 @@ class LookedScreen<T : Any>(
     fun setDoneMode(mode: DoneMode) {
         val look = _look.value ?: return
         setLook(look.withDoneMode(mode))
+    }
+
+    /** The filter chips' choice: in the look's filter, not written to the device. */
+    // @feature:tags.filter
+    fun setFilter(change: (ListFilter) -> ListFilter) {
+        _look.update { look -> look?.copy(filter = change(look.filter ?: ListFilter()).takeIf { !it.isEmpty }) }
+    }
+
+    /** Reset: the chips' choices gone, Completed off, what's typed kept (the web's `clearTags`). */
+    // @feature:tags.filter
+    fun reset() {
+        val look = _look.value ?: return
+        setLook(look.reset())
     }
 
     /** What's typed in the page filter: in the look's filter, not written to the device. */

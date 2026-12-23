@@ -88,6 +88,7 @@ fn keys() -> Vec<ScreenKey> {
             lines: None,
             notes: None,
             cards: None,
+            card: None,
             overdue: None,
         }),
         ..ListLook::default()
@@ -205,7 +206,7 @@ fn changed(d: &mut Dice, ids: &[String], id: &str, old: Option<&Value>) -> (Stri
     };
     // (`l4` is archived: no view shows its tasks.)
     let mut list = ["l1", "l1", "l2", "l3", "l4"][d.below(5)].to_owned();
-    match d.below(16) {
+    match d.below(17) {
         0 => f["title"] = json!(format!("{id} {}", d.next() % 100)),
         1..=3 => {
             f["completedAt"] = if f["completedAt"].is_string() {
@@ -224,8 +225,8 @@ fn changed(d: &mut Dice, ids: &[String], id: &str, old: Option<&Value>) -> (Stri
         7 => f["someday"] = json!(!f["someday"].as_bool().unwrap_or(false)),
         8 | 9 => f["priority"] = json!(d.below(4)),
         10 => {
-            let tag = ["Work", "home", "work"][d.below(3)];
-            f["tags"] = json!([tag]);
+            let tag = ["Work", "home", "work", "home/garden"][d.below(4)];
+            f["tags"] = if d.one_in(4) { json!([]) } else { json!([tag]) };
         }
         11 => {
             f["pinnedAt"] = if f["pinnedAt"].is_string() {
@@ -246,6 +247,14 @@ fn changed(d: &mut Dice, ids: &[String], id: &str, old: Option<&Value>) -> (Stri
                 Value::Null
             } else {
                 json!("2026-12-14T10:00:00.000Z")
+            }
+        }
+        // (What the filter bar's Assigned to counts.)
+        15 => {
+            f["assignee"] = if d.one_in(3) {
+                Value::Null
+            } else {
+                json!(["u1", "u2", "u3"][d.below(3)])
             }
         }
         14 => f["kind"] = json!(if d.one_in(3) { "note" } else { "task" }),

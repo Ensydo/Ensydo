@@ -1,14 +1,19 @@
 package com.ensydo.nativeapp.screens.list
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -57,5 +62,37 @@ class ViewOptionsLayoutComposeTest : NotesComposeTest() {
         rule.onAllNodes(hasText("List") and inSight)[0].performClick()
         rule.waitForIdle()
         assertEquals(listOf("notebook", "list"), asked)
+    }
+
+    // @feature:board.cards
+    @Test
+    fun aBoardsCardsAndTheirDetailsAreChosen() {
+        val views = mutableListOf<ViewConfig>()
+        rule.setContent {
+            EnsydoTheme {
+                var o by remember { mutableStateOf(sampleFiltersList.options) }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    ViewOptionsCard(o, { views += it; o = o.copy(view = it) }, {}, {}, moreOpen = true, board = true)
+                }
+            }
+        }
+        rule.onNodeWithTag("view-cards").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(true, views.last().cards)
+        rule.onNodeWithTag("view-card-tags").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("date", "people", "counts"), views.last().card)
+        assertEquals(true, views.last().cards)
+        rule.onNodeWithTag("view-card-tags").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(ViewConfig.CARD_PARTS, views.last().card)
+    }
+
+    // @feature:board.cards
+    @Test
+    fun aListOffersNoCards() {
+        rule.setContent { EnsydoTheme { ViewOptionsCard(sampleFiltersList.options, {}, {}, {}, moreOpen = true) } }
+        rule.onNodeWithTag("view-cards").assertDoesNotExist()
+        rule.onNodeWithTag("view-card-tags").assertDoesNotExist()
     }
 }

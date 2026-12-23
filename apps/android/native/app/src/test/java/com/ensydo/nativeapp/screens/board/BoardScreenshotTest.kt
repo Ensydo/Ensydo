@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.Progress
+import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListContent
@@ -80,6 +82,19 @@ class BoardScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun rows() = capture("board-rows-light", sampleBoard.copy(options = sampleBoard.options.copy(view = sampleBoard.options.view.copy(cards = false))))
 
+    // Cards show their tags only, not the counts.
+    // @feature:board.cards
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun fewerDetails() = capture(
+        "board-card-shows-light",
+        sampleBoard.copy(
+            options = sampleBoard.options.copy(view = sampleBoard.options.view.copy(card = listOf("tags"))),
+            // (The same details on both: only the tags show.)
+            columns = sampleBoard.columns.take(1).map { c -> c.copy(cards = c.cards.map { it.copy(row = it.row.copy(task = DETAILED)) }) },
+        ),
+    )
+
     // View options on a board: Layout, and the Completed column's choice under More.
     // @feature:board.columns @feature:board.completed-column
     @Test
@@ -89,7 +104,7 @@ class BoardScreenshotTest {
     // A tablet's columns take View options' Column width (here 280 dp), its slider under More.
     // @feature:board.column-width
     @Test
-    @Config(qualifiers = "w900dp-h700dp-xhdpi")
+    @Config(qualifiers = "w900dp-h900dp-xhdpi")
     fun tabletColumnWidth() = capture("board-tablet-column-width-light", card = true, columnWidth = 280)
 
     // A wide tablet shows the board's end: + Add section over the Completed column.
@@ -98,3 +113,6 @@ class BoardScreenshotTest {
     @Config(qualifiers = "w1280dp-h800dp-mdpi")
     fun tabletBoardEnd() = capture("board-tablet-end-light", columnWidth = 260)
 }
+
+/** With a checklist and comments (its counts), and no subtasks. */
+private val DETAILED = TaskRow("n1", "Call the landlord", done = false, listId = "work", tags = listOf("home", "calls"), progress = Progress(1, 3), subtasks = Progress(0, 0), comments = 2)

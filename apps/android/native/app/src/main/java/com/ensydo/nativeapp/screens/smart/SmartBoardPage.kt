@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.smart
 
+import com.ensydo.nativeapp.screens.list.ChipTaps
+import com.ensydo.nativeapp.screens.list.FilterBar
 import com.ensydo.nativeapp.ui.LocalMixedLists
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
@@ -19,7 +21,6 @@ import com.ensydo.nativeapp.screens.board.BoardColumns
 import com.ensydo.nativeapp.screens.board.BoardJumpMenu
 import com.ensydo.nativeapp.screens.board.isPhone
 import com.ensydo.nativeapp.screens.board.jumpSpot
-import com.ensydo.nativeapp.screens.list.DoneChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.PageFilter
 import com.ensydo.nativeapp.screens.list.underHead
@@ -34,7 +35,7 @@ import com.ensydo.nativeapp.ui.pageInset
 
 /**
  * A smart view as a board (Today, Upcoming, Anytime, Someday, Assigned, a tag's; Sk7dTdLv): the
- * page's header, the Completed chip (its completed tasks in the columns or not, the web's
+ * page's header, the filter chips (Completed: its completed tasks in the columns or not, the web's
  * `showViewDone`), then, filling the page under the header, Today's or Upcoming's calendar events
  * in a box of their own ([BoardSchedule]) and the core's columns drawn by the list board's
  * [BoardColumns], Today's routines first. Nothing is grouped here: the core laid the
@@ -67,6 +68,8 @@ fun SmartBoardPage(
     onDropColumn: ((ColumnDrop) -> Unit)? = null,
     /** View options' Column width as it's dragged (a tablet's); null: the board's own, as the core applies it. */
     columnWidth: Int? = null,
+    /** The filter chips' taps (Completed's is [onShowDone]: on or off). */
+    chips: ChipTaps = ChipTaps(),
 ) {
     val insetPx = with(LocalDensity.current) { pageInset().roundToPx() }
     // The row of columns, kept here for the jump menu (phones only, as the web's).
@@ -90,10 +93,10 @@ fun SmartBoardPage(
                 is ScreenState.Ready -> {
                     val model = state.model
                     val on = model.board.options.doneMode != DoneMode.Off
-                    // The Completed chip, while it has anything to say: on or off (a board has no Completed section).
-                    if (model.offersDone && (on || model.doneCount > 0)) {
+                    // The filter chips, while they have anything to say.
+                    if (model.chips.any) {
                         item(key = "filter-bar", contentType = "filter-bar") {
-                            DoneChipBar(model.doneCount, if (on) DoneMode.Inline else DoneMode.Off) { onShowDone(!on) }
+                            FilterBar(model.chips, ChipTaps(chips.filter, { onShowDone(!on) }, chips.onReset, chips.onFilter))
                         }
                     }
                     if (model.board.columns.isEmpty() && model.board.routines.isEmpty()) {

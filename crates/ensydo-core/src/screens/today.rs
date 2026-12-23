@@ -22,6 +22,8 @@ use super::arrange::{
 };
 use super::browse::ListIcon;
 use super::list::{DoneMode, ListLook, ListOptions, text};
+use super::list_chips::Chips;
+use super::list_filter::{ListFilters, count_of, shown_done, view_filters};
 use super::routines::{self, RoutineRow};
 use super::row::{Rows, TaskRow, list_name};
 use super::views::VIEW_GROUPINGS;
@@ -109,6 +111,12 @@ pub struct Today {
     /// [`overdue_picks`]): those Today shows overdue, pinned ones too, whatever the filter.
     #[serde(default)]
     pub reschedule: usize,
+    /// What the filter bar offers (Assigned to and Tags), of the tasks before the filter.
+    #[serde(default)]
+    pub filters: ListFilters,
+    /// How many completed tasks there are before the filter: the Completed chip's count.
+    #[serde(default)]
+    pub done_count: u32,
 }
 
 /// How many tasks Today has to do ([`super::ScreenKey::TodayCount`]): its open tasks, notes
@@ -348,6 +356,7 @@ pub const TODAY_CONFIG: ViewConfig = ViewConfig {
     lines: None,
     notes: None,
     cards: None,
+    card: None,
     overdue: None,
 };
 
@@ -441,11 +450,14 @@ pub(super) fn build_from(
         |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
     let mut shown = tasks_of(&picks.open);
     let mut finished = tasks_of(&picks.done);
+    let done_mode = done_mode(look);
+    let chips = Chips::of_view(&shown, shown_done(done_mode, &finished));
+    let filters = view_filters(view, cx.me.as_deref(), look.filter.as_ref(), &chips, None);
+    let done_count = count_of(&finished);
     super::list_filter::narrow(view, look.filter.as_ref(), &mut shown, &mut finished);
     // `todayDone`: newest first.
     finished.sort_by(|a, b| newest_done(a, b));
     let config = look.view.unwrap_or(TODAY_CONFIG);
-    let done_mode = done_mode(look);
     if done_mode == DoneMode::Inline {
         shown.extend(finished.iter().copied());
     }
@@ -494,6 +506,8 @@ pub(super) fn build_from(
             .iter()
             .filter(|id| view.tasks.get(*id).is_some_and(|t| reschedules(t, today)))
             .count(),
+        filters,
+        done_count,
     };
     out.empty = empty_groups(view, config, &out);
     out

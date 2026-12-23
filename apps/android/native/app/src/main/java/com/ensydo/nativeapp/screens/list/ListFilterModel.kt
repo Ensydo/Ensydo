@@ -161,3 +161,28 @@ data class ListFilters(
         private fun objects(a: JSONArray?): List<JSONObject> = if (a == null) emptyList() else (0 until a.length()).map(a::getJSONObject)
     }
 }
+
+/**
+ * What a page's filter bar shows (`TagFilterBar.svelte`): the core's [filters], and the Completed
+ * chip with [doneCount] tasks in [mode] ([offersDone]: false where the page has none).
+ */
+@Immutable
+data class ChipBar(val filters: ListFilters, val doneCount: Int, val mode: DoneMode, val offersDone: Boolean = true) {
+    /** The Completed chip shows: offered, and there are completed tasks or it's on. */
+    val doneChip: Boolean get() = offersDone && (doneCount > 0 || mode != DoneMode.Off)
+
+    /** Something is chosen for Reset to take back (the web's `filtered`): Completed counts only where the page offers it. */
+    val filtered: Boolean get() = (offersDone && mode != DoneMode.Off) || filters.active
+
+    /** There's a chip to show at all. */
+    val any: Boolean get() = doneChip || filters.kinds.isNotEmpty() || filters.assignees.isNotEmpty() || filters.tags.isNotEmpty()
+}
+
+/** What the filter bar's taps do, and the session's choice they change ([filter]). */
+@Immutable
+class ChipTaps(
+    val filter: ListFilter = ListFilter(),
+    val onCycleDone: () -> Unit = {},
+    val onReset: () -> Unit = {},
+    val onFilter: ((ListFilter) -> ListFilter) -> Unit = {},
+)

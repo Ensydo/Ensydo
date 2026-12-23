@@ -88,6 +88,75 @@ pub enum OverduePlace {
     Bottom,
 }
 
+/// One of the details a board's task shows below its title.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum CardPart {
+    Date,
+    Tags,
+    People,
+    Counts,
+}
+
+/// The details a board's tasks show below their title (`ViewConfig.card`): a list of their names
+/// in the record, one this version doesn't know left out.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "a set of four parts, each shown or not"
+)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(from = "Vec<Value>", into = "Vec<CardPart>")]
+pub struct CardParts {
+    /// Its start or deadline.
+    pub date: bool,
+    /// Its tags.
+    pub tags: bool,
+    /// Who it's assigned to.
+    pub people: bool,
+    /// Its marks: comments, files, notes.
+    pub counts: bool,
+}
+
+impl CardParts {
+    /// Everything: what an unset [`ViewConfig::card`] stands for.
+    pub const ALL: Self = Self {
+        date: true,
+        tags: true,
+        people: true,
+        counts: true,
+    };
+}
+
+impl From<Vec<Value>> for CardParts {
+    fn from(v: Vec<Value>) -> Self {
+        let parts: Vec<CardPart> = v
+            .into_iter()
+            .filter_map(|p| serde_json::from_value(p).ok())
+            .collect();
+        let has = |p| parts.contains(&p);
+        Self {
+            date: has(CardPart::Date),
+            tags: has(CardPart::Tags),
+            people: has(CardPart::People),
+            counts: has(CardPart::Counts),
+        }
+    }
+}
+
+impl From<CardParts> for Vec<CardPart> {
+    fn from(c: CardParts) -> Self {
+        [
+            (c.date, CardPart::Date),
+            (c.tags, CardPart::Tags),
+            (c.people, CardPart::People),
+            (c.counts, CardPart::Counts),
+        ]
+        .into_iter()
+        .filter_map(|(on, p)| on.then_some(p))
+        .collect()
+    }
+}
+
 /// A view's grouping and sorting (`arrange.ts` `ViewConfig`; what a list record's `view` keeps).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,6 +196,13 @@ pub struct ViewConfig {
         deserialize_with = "lenient"
     )]
     pub cards: Option<bool>,
+    /// What a board's tasks show below their title; everything when unset.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub card: Option<CardParts>,
     /// Today only: where its Overdue group goes (under the routines when unset).
     #[serde(
         default,
@@ -155,6 +231,7 @@ impl ViewConfig {
         lines: None,
         notes: None,
         cards: None,
+        card: None,
         overdue: None,
     };
 
@@ -176,6 +253,7 @@ impl ViewConfig {
             lines: pick(o, "lines"),
             notes: pick(o, "notes"),
             cards: pick(o, "cards"),
+            card: pick(o, "card"),
             overdue: pick(o, "overdue"),
         })
     }
@@ -664,7 +742,7 @@ mod tests {
         assert_eq!(ViewConfig::of_record(Some(&v)), None);
         let v = serde_json::json!({
             "group": "tag", "sort": "title", "dir": "desc", "lines": 3, "notes": true,
-            "cards": "maybe"
+            "cards": "maybe", "card": ["tags", "cover"]
         });
         assert_eq!(
             ViewConfig::of_record(Some(&v)),
@@ -676,6 +754,12 @@ mod tests {
                 lines: Some(3),
                 notes: Some(true),
                 cards: None,
+                card: Some(CardParts {
+                    date: false,
+                    tags: true,
+                    people: false,
+                    counts: false,
+                }),
                 overdue: None,
             })
         );

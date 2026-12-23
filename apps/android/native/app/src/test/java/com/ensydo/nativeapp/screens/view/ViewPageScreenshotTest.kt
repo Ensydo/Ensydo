@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.list.ChipTaps
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -50,7 +51,7 @@ class ViewPageScreenshotTest {
                     { _, _ -> },
                     // Anytime's and Someday's View button and Completed chip (4jaNp1Lu); a tag's view has neither.
                     onView = kind?.let { {} },
-                    onCycleDone = kind?.let { {} },
+                    chips = kind?.let { ChipTaps() },
                 )
             }
         }
