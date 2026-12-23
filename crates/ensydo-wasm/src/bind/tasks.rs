@@ -303,15 +303,18 @@ thread_local! {
 
 /// The tally of a list's `open` or `done` ([`kernel::tag_tally`]), kept with the array
 fn tally_of(part: &JsValue) -> Result<Vec<(String, f64)>, JsValue> {
-    let kept = part.dyn_ref::<Object>().map(|p| TAG_PARTS.with(|m| m.get(p)));
+    let kept = part
+        .dyn_ref::<Object>()
+        .map(|p| TAG_PARTS.with(|m| m.get(p)));
     if let Some(kept) = kept.as_ref().and_then(|k| k.dyn_ref::<Array>()) {
         return Ok((0..kept.length() / 2)
-            .filter_map(|i| {
-                Some((kept.get(2 * i).as_string()?, kept.get(2 * i + 1).as_f64()?))
-            })
+            .filter_map(|i| Some((kept.get(2 * i).as_string()?, kept.get(2 * i + 1).as_f64()?)))
             .collect());
     }
-    let tasks = items(part)?.iter().map(tag_fields).collect::<Result<Vec<_>, _>>()?;
+    let tasks = items(part)?
+        .iter()
+        .map(tag_fields)
+        .collect::<Result<Vec<_>, _>>()?;
     let tally = kernel::tag_tally(&tasks.iter().collect::<Vec<_>>());
     if let Some(p) = part.dyn_ref::<Object>() {
         let keep = Array::new();
