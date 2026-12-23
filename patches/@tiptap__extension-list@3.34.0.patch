@@ -1,17 +1,18 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..a1ec70ce9e5121017a5d84d2ec06c1ec3ec0d3ab 100644
+index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..182e06ffabcea9606c7959ee43b51f7d74321b10 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -817,11 +817,18 @@ function isBlockContentLine(line) {
+@@ -817,11 +817,19 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
 +function startsTable(line, nextLine) {
 +	return /^\s*\|/.test(line) && nextLine !== void 0 && /^\s*\|[\s:|-]*-[\s:|-]*$/.test(nextLine);
 +}
-+function listGoesOn(lines, index) {
-+	for (let i = index; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return true;
-+	return false;
++function listGoesOn(lines, index, more) {
++	let i = index;
++	for (; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return i;
++	return more && i === lines.length ? i : 0;
 +}
  function splitItemContent(contentLines) {
  	const paragraphLines = [];
@@ -22,7 +23,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..a1ec70ce9e5121017a5d84d2ec06c1ec
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -831,7 +838,7 @@ function splitItemContent(contentLines) {
+@@ -831,7 +839,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -31,12 +32,21 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..a1ec70ce9e5121017a5d84d2ec06c1ec
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -868,22 +875,30 @@ function collectOrderedListItems(lines) {
+@@ -851,7 +859,7 @@ function splitItemContent(contentLines) {
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+ */
+-function collectOrderedListItems(lines) {
++function collectOrderedListItems(lines, more) {
+ 	const listItems = [];
+ 	let currentLineIndex = 0;
+ 	let consumed = 0;
+@@ -868,22 +876,30 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		let contentIndent = line.length - content.length;
-+		let fence;
++		let fence, goesOnTo = 0;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
 -			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
@@ -62,11 +72,11 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..a1ec70ce9e5121017a5d84d2ec06c1ec
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-+				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && !listGoesOn(lines, nextLineIndex)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && nextLineIndex > goesOnTo && !(goesOnTo = listGoesOn(lines, nextLineIndex, more))) break;
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -949,7 +964,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -949,7 +965,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -76,7 +86,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..a1ec70ce9e5121017a5d84d2ec06c1ec
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -965,7 +981,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -965,7 +982,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			}
  			let lookAheadIndex = currentIndex + 1;
  			const nestedItems = [];
@@ -85,7 +95,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..a1ec70ce9e5121017a5d84d2ec06c1ec
  				nestedItems.push(items[lookAheadIndex]);
  				lookAheadIndex += 1;
  			}
-@@ -986,7 +1002,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -986,7 +1003,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -94,20 +104,35 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..a1ec70ce9e5121017a5d84d2ec06c1ec
  	}
  	return result;
  }
+@@ -1057,11 +1074,11 @@ function collectOrderedListItemsFromSource(source) {
+ 	];
+ 	let windowSize = ORDERED_LIST_SCAN_WINDOW;
+ 	let lines = takeLines(source, windowSize);
+-	let collected = collectOrderedListItems(lines);
++	let collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	while (collected[1] === lines.length && lines.length === windowSize) {
+ 		windowSize *= 2;
+ 		lines = takeLines(source, windowSize);
+-		collected = collectOrderedListItems(lines);
++		collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	}
+ 	return [
+ 		collected[0],
 diff --git a/dist/index.js b/dist/index.js
-index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..ab36a1a42019ea9de7be613212c2fdb74fcbe050 100644
+index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..d41fc464aa5d0713b88e856552f0ee6d060c715a 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -805,11 +805,18 @@ function isBlockContentLine(line) {
+@@ -805,11 +805,19 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
 +function startsTable(line, nextLine) {
 +	return /^\s*\|/.test(line) && nextLine !== void 0 && /^\s*\|[\s:|-]*-[\s:|-]*$/.test(nextLine);
 +}
-+function listGoesOn(lines, index) {
-+	for (let i = index; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return true;
-+	return false;
++function listGoesOn(lines, index, more) {
++	let i = index;
++	for (; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return i;
++	return more && i === lines.length ? i : 0;
 +}
  function splitItemContent(contentLines) {
  	const paragraphLines = [];
@@ -118,7 +143,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..ab36a1a42019ea9de7be613212c2fdb7
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -819,7 +826,7 @@ function splitItemContent(contentLines) {
+@@ -819,7 +827,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -127,12 +152,21 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..ab36a1a42019ea9de7be613212c2fdb7
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -856,22 +863,30 @@ function collectOrderedListItems(lines) {
+@@ -839,7 +847,7 @@ function splitItemContent(contentLines) {
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+ */
+-function collectOrderedListItems(lines) {
++function collectOrderedListItems(lines, more) {
+ 	const listItems = [];
+ 	let currentLineIndex = 0;
+ 	let consumed = 0;
+@@ -856,22 +864,30 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		let contentIndent = line.length - content.length;
-+		let fence;
++		let fence, goesOnTo = 0;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
 -			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
@@ -158,11 +192,11 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..ab36a1a42019ea9de7be613212c2fdb7
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-+				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && !listGoesOn(lines, nextLineIndex)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && nextLineIndex > goesOnTo && !(goesOnTo = listGoesOn(lines, nextLineIndex, more))) break;
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -937,7 +952,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -937,7 +953,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -172,7 +206,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..ab36a1a42019ea9de7be613212c2fdb7
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -953,7 +969,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -953,7 +970,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			}
  			let lookAheadIndex = currentIndex + 1;
  			const nestedItems = [];
@@ -181,7 +215,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..ab36a1a42019ea9de7be613212c2fdb7
  				nestedItems.push(items[lookAheadIndex]);
  				lookAheadIndex += 1;
  			}
-@@ -974,7 +990,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -974,7 +991,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -190,20 +224,35 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..ab36a1a42019ea9de7be613212c2fdb7
  	}
  	return result;
  }
+@@ -1045,11 +1062,11 @@ function collectOrderedListItemsFromSource(source) {
+ 	];
+ 	let windowSize = ORDERED_LIST_SCAN_WINDOW;
+ 	let lines = takeLines(source, windowSize);
+-	let collected = collectOrderedListItems(lines);
++	let collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	while (collected[1] === lines.length && lines.length === windowSize) {
+ 		windowSize *= 2;
+ 		lines = takeLines(source, windowSize);
+-		collected = collectOrderedListItems(lines);
++		collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	}
+ 	return [
+ 		collected[0],
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
-index aea99783693df7fecdf0f25d7bd132d91779fb7a..76a211981bcdcaa7385a0ca229f57a7bf417db00 100644
+index aea99783693df7fecdf0f25d7bd132d91779fb7a..24785557064e65af2264c1575f9b49b21e59ac4e 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
-@@ -759,11 +759,18 @@ function isBlockContentLine(line) {
+@@ -759,11 +759,19 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
 +function startsTable(line, nextLine) {
 +	return /^\s*\|/.test(line) && nextLine !== void 0 && /^\s*\|[\s:|-]*-[\s:|-]*$/.test(nextLine);
 +}
-+function listGoesOn(lines, index) {
-+	for (let i = index; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return true;
-+	return false;
++function listGoesOn(lines, index, more) {
++	let i = index;
++	for (; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return i;
++	return more && i === lines.length ? i : 0;
 +}
  function splitItemContent(contentLines) {
  	const paragraphLines = [];
@@ -214,7 +263,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..76a211981bcdcaa7385a0ca229f57a7b
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -773,7 +780,7 @@ function splitItemContent(contentLines) {
+@@ -773,7 +781,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -223,12 +272,21 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..76a211981bcdcaa7385a0ca229f57a7b
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -810,22 +817,30 @@ function collectOrderedListItems(lines) {
+@@ -793,7 +801,7 @@ function splitItemContent(contentLines) {
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+ */
+-function collectOrderedListItems(lines) {
++function collectOrderedListItems(lines, more) {
+ 	const listItems = [];
+ 	let currentLineIndex = 0;
+ 	let consumed = 0;
+@@ -810,22 +818,30 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		let contentIndent = line.length - content.length;
-+		let fence;
++		let fence, goesOnTo = 0;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
 -			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
@@ -254,11 +312,11 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..76a211981bcdcaa7385a0ca229f57a7b
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-+				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && !listGoesOn(lines, nextLineIndex)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && nextLineIndex > goesOnTo && !(goesOnTo = listGoesOn(lines, nextLineIndex, more))) break;
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -891,7 +906,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -891,7 +907,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -268,7 +326,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..76a211981bcdcaa7385a0ca229f57a7b
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -907,7 +923,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -907,7 +924,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			}
  			let lookAheadIndex = currentIndex + 1;
  			const nestedItems = [];
@@ -277,7 +335,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..76a211981bcdcaa7385a0ca229f57a7b
  				nestedItems.push(items[lookAheadIndex]);
  				lookAheadIndex += 1;
  			}
-@@ -928,7 +944,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -928,7 +945,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -286,20 +344,35 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..76a211981bcdcaa7385a0ca229f57a7b
  	}
  	return result;
  }
+@@ -999,11 +1016,11 @@ function collectOrderedListItemsFromSource(source) {
+ 	];
+ 	let windowSize = ORDERED_LIST_SCAN_WINDOW;
+ 	let lines = takeLines(source, windowSize);
+-	let collected = collectOrderedListItems(lines);
++	let collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	while (collected[1] === lines.length && lines.length === windowSize) {
+ 		windowSize *= 2;
+ 		lines = takeLines(source, windowSize);
+-		collected = collectOrderedListItems(lines);
++		collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	}
+ 	return [
+ 		collected[0],
 diff --git a/dist/kit/index.js b/dist/kit/index.js
-index d53a655cd299711fce0e6d10f7ede97c5a682ebf..65a69c2e59ab607e9becc3c00cd32de20cc55a06 100644
+index d53a655cd299711fce0e6d10f7ede97c5a682ebf..1436a71f41a6733564b654fc6b9e01656a20e40e 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
-@@ -758,11 +758,18 @@ function isBlockContentLine(line) {
+@@ -758,11 +758,19 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
 +function startsTable(line, nextLine) {
 +	return /^\s*\|/.test(line) && nextLine !== void 0 && /^\s*\|[\s:|-]*-[\s:|-]*$/.test(nextLine);
 +}
-+function listGoesOn(lines, index) {
-+	for (let i = index; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return true;
-+	return false;
++function listGoesOn(lines, index, more) {
++	let i = index;
++	for (; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return i;
++	return more && i === lines.length ? i : 0;
 +}
  function splitItemContent(contentLines) {
  	const paragraphLines = [];
@@ -310,7 +383,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..65a69c2e59ab607e9becc3c00cd32de2
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -772,7 +779,7 @@ function splitItemContent(contentLines) {
+@@ -772,7 +780,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -319,12 +392,21 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..65a69c2e59ab607e9becc3c00cd32de2
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -809,22 +816,30 @@ function collectOrderedListItems(lines) {
+@@ -792,7 +800,7 @@ function splitItemContent(contentLines) {
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+ */
+-function collectOrderedListItems(lines) {
++function collectOrderedListItems(lines, more) {
+ 	const listItems = [];
+ 	let currentLineIndex = 0;
+ 	let consumed = 0;
+@@ -809,22 +817,30 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		let contentIndent = line.length - content.length;
-+		let fence;
++		let fence, goesOnTo = 0;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
 -			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
@@ -350,11 +432,11 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..65a69c2e59ab607e9becc3c00cd32de2
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-+				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && !listGoesOn(lines, nextLineIndex)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && nextLineIndex > goesOnTo && !(goesOnTo = listGoesOn(lines, nextLineIndex, more))) break;
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -890,7 +905,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -890,7 +906,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -364,7 +446,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..65a69c2e59ab607e9becc3c00cd32de2
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -906,7 +922,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -906,7 +923,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			}
  			let lookAheadIndex = currentIndex + 1;
  			const nestedItems = [];
@@ -373,7 +455,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..65a69c2e59ab607e9becc3c00cd32de2
  				nestedItems.push(items[lookAheadIndex]);
  				lookAheadIndex += 1;
  			}
-@@ -927,7 +943,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -927,7 +944,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -382,20 +464,35 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..65a69c2e59ab607e9becc3c00cd32de2
  	}
  	return result;
  }
+@@ -998,11 +1015,11 @@ function collectOrderedListItemsFromSource(source) {
+ 	];
+ 	let windowSize = ORDERED_LIST_SCAN_WINDOW;
+ 	let lines = takeLines(source, windowSize);
+-	let collected = collectOrderedListItems(lines);
++	let collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	while (collected[1] === lines.length && lines.length === windowSize) {
+ 		windowSize *= 2;
+ 		lines = takeLines(source, windowSize);
+-		collected = collectOrderedListItems(lines);
++		collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	}
+ 	return [
+ 		collected[0],
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
-index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..0733c61e0654eb86576fc91cd91b32a3d6a27f06 100644
+index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..7c49ad160dcd2a554647b060d0884f9f46b15203 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
-@@ -215,11 +215,18 @@ function isBlockContentLine(line) {
+@@ -215,11 +215,19 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
 +function startsTable(line, nextLine) {
 +	return /^\s*\|/.test(line) && nextLine !== void 0 && /^\s*\|[\s:|-]*-[\s:|-]*$/.test(nextLine);
 +}
-+function listGoesOn(lines, index) {
-+	for (let i = index; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return true;
-+	return false;
++function listGoesOn(lines, index, more) {
++	let i = index;
++	for (; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return i;
++	return more && i === lines.length ? i : 0;
 +}
  function splitItemContent(contentLines) {
  	const paragraphLines = [];
@@ -406,7 +503,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..0733c61e0654eb86576fc91cd91b32a3
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -229,7 +236,7 @@ function splitItemContent(contentLines) {
+@@ -229,7 +237,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -415,12 +512,21 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..0733c61e0654eb86576fc91cd91b32a3
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -266,22 +273,30 @@ function collectOrderedListItems(lines) {
+@@ -249,7 +257,7 @@ function splitItemContent(contentLines) {
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+ */
+-function collectOrderedListItems(lines) {
++function collectOrderedListItems(lines, more) {
+ 	const listItems = [];
+ 	let currentLineIndex = 0;
+ 	let consumed = 0;
+@@ -266,22 +274,30 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		let contentIndent = line.length - content.length;
-+		let fence;
++		let fence, goesOnTo = 0;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
 -			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
@@ -446,11 +552,11 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..0733c61e0654eb86576fc91cd91b32a3
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-+				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && !listGoesOn(lines, nextLineIndex)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && nextLineIndex > goesOnTo && !(goesOnTo = listGoesOn(lines, nextLineIndex, more))) break;
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -347,7 +362,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -347,7 +363,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -460,7 +566,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..0733c61e0654eb86576fc91cd91b32a3
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -363,7 +379,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -363,7 +380,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			}
  			let lookAheadIndex = currentIndex + 1;
  			const nestedItems = [];
@@ -469,7 +575,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..0733c61e0654eb86576fc91cd91b32a3
  				nestedItems.push(items[lookAheadIndex]);
  				lookAheadIndex += 1;
  			}
-@@ -384,7 +400,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -384,7 +401,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -478,20 +584,35 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..0733c61e0654eb86576fc91cd91b32a3
  	}
  	return result;
  }
+@@ -455,11 +472,11 @@ function collectOrderedListItemsFromSource(source) {
+ 	];
+ 	let windowSize = ORDERED_LIST_SCAN_WINDOW;
+ 	let lines = takeLines(source, windowSize);
+-	let collected = collectOrderedListItems(lines);
++	let collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	while (collected[1] === lines.length && lines.length === windowSize) {
+ 		windowSize *= 2;
+ 		lines = takeLines(source, windowSize);
+-		collected = collectOrderedListItems(lines);
++		collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	}
+ 	return [
+ 		collected[0],
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
-index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..66d66208a646bf0ecaa1847859926f082c003e8f 100644
+index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..08f98db072771bef1105783747fe629c98ec5170 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
-@@ -214,11 +214,18 @@ function isBlockContentLine(line) {
+@@ -214,11 +214,19 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
 +function startsTable(line, nextLine) {
 +	return /^\s*\|/.test(line) && nextLine !== void 0 && /^\s*\|[\s:|-]*-[\s:|-]*$/.test(nextLine);
 +}
-+function listGoesOn(lines, index) {
-+	for (let i = index; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return true;
-+	return false;
++function listGoesOn(lines, index, more) {
++	let i = index;
++	for (; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return i;
++	return more && i === lines.length ? i : 0;
 +}
  function splitItemContent(contentLines) {
  	const paragraphLines = [];
@@ -502,7 +623,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..66d66208a646bf0ecaa1847859926f08
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -228,7 +235,7 @@ function splitItemContent(contentLines) {
+@@ -228,7 +236,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -511,12 +632,21 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..66d66208a646bf0ecaa1847859926f08
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -265,22 +272,30 @@ function collectOrderedListItems(lines) {
+@@ -248,7 +256,7 @@ function splitItemContent(contentLines) {
+ * @param lines - Array of source lines to parse
+ * @returns Tuple of [listItems array, number of lines consumed]
+ */
+-function collectOrderedListItems(lines) {
++function collectOrderedListItems(lines, more) {
+ 	const listItems = [];
+ 	let currentLineIndex = 0;
+ 	let consumed = 0;
+@@ -265,22 +273,30 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
 +		let contentIndent = line.length - content.length;
-+		let fence;
++		let fence, goesOnTo = 0;
  		while (nextLineIndex < lines.length) {
  			const nextLine = lines[nextLineIndex];
 -			if (nextLine.match(ORDERED_LIST_ITEM_REGEX)) break;
@@ -542,11 +672,11 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..66d66208a646bf0ecaa1847859926f08
  				nextLineIndex += 1;
  			} else {
 -				if (sawBlankLine || interruptsLazyContinuation(nextLine)) break;
-+				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && !listGoesOn(lines, nextLineIndex)) break;
++				if (sawBlankLine || interruptsLazyContinuation(nextLine) || nextLine.startsWith(">") && nextLineIndex > goesOnTo && !(goesOnTo = listGoesOn(lines, nextLineIndex, more))) break;
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -346,7 +361,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -346,7 +362,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -556,7 +686,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..66d66208a646bf0ecaa1847859926f08
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -362,7 +378,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -362,7 +379,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			}
  			let lookAheadIndex = currentIndex + 1;
  			const nestedItems = [];
@@ -565,7 +695,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..66d66208a646bf0ecaa1847859926f08
  				nestedItems.push(items[lookAheadIndex]);
  				lookAheadIndex += 1;
  			}
-@@ -383,7 +399,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -383,7 +400,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -574,3 +704,17 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..66d66208a646bf0ecaa1847859926f08
  	}
  	return result;
  }
+@@ -454,11 +471,11 @@ function collectOrderedListItemsFromSource(source) {
+ 	];
+ 	let windowSize = ORDERED_LIST_SCAN_WINDOW;
+ 	let lines = takeLines(source, windowSize);
+-	let collected = collectOrderedListItems(lines);
++	let collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	while (collected[1] === lines.length && lines.length === windowSize) {
+ 		windowSize *= 2;
+ 		lines = takeLines(source, windowSize);
+-		collected = collectOrderedListItems(lines);
++		collected = collectOrderedListItems(lines, lines.length === windowSize);
+ 	}
+ 	return [
+ 		collected[0],

@@ -1245,6 +1245,7 @@ mod tests {
             "- [ ] a\n- b\n".repeat(5000),
             "- [ ] a\n\n".repeat(5000),
             "1. a\n".repeat(10_000),
+            format!("1. a\n{}2. c", "> b\n".repeat(30_000)),
             "- a\n\n\n".repeat(5000),
             "*a ".repeat(10_000),
             "[a](b".repeat(10_000),
