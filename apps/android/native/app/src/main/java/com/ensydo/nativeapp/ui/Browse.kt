@@ -84,8 +84,8 @@ fun BrowseCard(
     reminders: Boolean = false,
     onOpenReminders: () -> Unit = {},
     /** The Archive or the Trash shows (none of the lists is current then). */
-    bin: Route.Bin? = null,
-    onOpenBin: (Route.Bin) -> Unit = {},
+    bin: Route.History? = null,
+    onOpenBin: (Route.History) -> Unit = {},
     /** The area whose page shows (none of the lists is current then). */
     openArea: String? = null,
     /** Opens an area's page (its heading's tap). */
