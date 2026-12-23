@@ -1,0 +1,77 @@
+# Tasks and notes open as a card, half and full height, without a crash (a release build's R8 has broken
+# that before: nYfbIAnv), and three subtasks in a row, from the card and from ⋯.
+other add "Colours that worked" --note --top --body "Warm white in the hall, the green in the kitchen."
+wait 3000
+tap "row:Renew passport"
+wait 1500
+shot task-card
+finger down card-grip
+finger move +0%,-45% 300
+finger up
+wait 1500
+shot task-full
+app stop
+app start
+wait 3000
+tap "row:Colours that worked"
+wait 1500
+shot note-card
+finger down card-grip
+finger move +0%,-45% 300
+finger up
+wait 1500
+shot note-full
+app stop
+app start
+wait 3000
+# From ⋯, on a task without any.
+tap "row:Renew passport"
+wait 1200
+tap detail-more
+wait 1200
+shot menu
+tap menu-subtask
+wait 1500
+shot field
+type "Find the old one"
+key ENTER
+wait 600
+type "Get a photo taken"
+key ENTER
+wait 600
+type "Book the appointment"
+key ENTER
+wait 1200
+shot three-from-menu
+app stop
+app start
+wait 3000
+shot list
+# From the card, on one that has two.
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1500
+tap "row:Write the launch announcement"
+wait 1500
+swipe 50%,60% 50%,25%
+wait 900
+shot two
+tap subtask-add
+wait 1200
+type "Pick a date"
+key ENTER
+wait 600
+type "Tell the press"
+key ENTER
+wait 600
+type "Post it"
+key ENTER
+wait 1200
+shot three-from-card
+app stop
+app start
+wait 3000
+shot progress
