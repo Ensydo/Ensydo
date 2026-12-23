@@ -205,8 +205,10 @@ shot 08-logged-out
 # A second account, made in the app: the server's methods, then (this server mails no code) the
 # sign-up itself, and its recovery key shown once.
 open_sign_in
-fill signin-server "$app_server"
+# Switched before a field brings up the keyboard: in Log in, Continue with the browser and its hint
+# put the switch where the keyboard then lies, and the tap would land on a key (m6z6i52m).
 tap signin-mode
+fill signin-server "$app_server"
 new_email="smoke-new-$(date +%s)-$RANDOM@example.test"
 fill signin-email "$new_email"
 fill signin-password "$password" secret
