@@ -32,7 +32,7 @@ import org.json.JSONObject
 
 /**
  * How this device shows the Routines page (the core's `RoutinesLook`, the web's `prefs`): the
- * [view] (`habitsViewPhone`), the soloed switches (`habitsSolo`), the kinds switched off
+ * [view] (`habitsViewPhone`), the table's [days] (`routinesDays`), the soloed switches (`habitsSolo`), the kinds switched off
  * (`habitKindsHidden`) and Relevant today (`habitsTodayOnly`). Which rows are hidden is synced
  * (the settings record's `habitsHidden`): the core reads it, and [RoutinesViewModel.act] writes it.
  */
@@ -42,6 +42,8 @@ data class PageLook(
     val solo: List<String> = emptyList(),
     val kindsHidden: List<String> = emptyList(),
     val todayOnly: Boolean = false,
+    /** The table's days (`routinesDays`). */
+    val days: RoutinesDays = RoutinesDays.Auto,
 ) {
     /** The look after a switch's [act]: its device part, applied to this look. */
     fun after(act: LayerAct) = copy(solo = act.solo?.apply(solo) ?: solo, kindsHidden = act.kindsHidden?.apply(kindsHidden) ?: kindsHidden)
@@ -136,6 +138,9 @@ class RoutinesViewModel(
 
     /** The view switch: shows [view] and keeps it on this device. */
     fun setView(view: RoutinesView) = change { it.copy(view = view) }
+
+    /** The table's Days choice: that many days, and keeps it on this device. */
+    fun setDays(days: RoutinesDays) = change { it.copy(days = days) }
 
     /** Relevant today, on this device. */
     fun setTodayOnly(on: Boolean) = change { it.copy(todayOnly = on) }
@@ -267,6 +272,8 @@ class RoutinesViewModel(
         fun key(look: PageLook): String {
             val l = JSONObject()
             if (look.view != RoutinesView.Table) l.put("view", look.view.core)
+            // Only the table has days: the other views' keys stay as they are.
+            else if (look.days != RoutinesDays.Auto) l.put("days", look.days.core)
             if (look.solo.isNotEmpty()) l.put("solo", JSONArray(look.solo))
             if (look.kindsHidden.isNotEmpty()) l.put("kindsHidden", JSONArray(look.kindsHidden))
             if (look.todayOnly) l.put("todayOnly", true)
@@ -298,6 +305,7 @@ interface RoutinesViewStore {
 
             override fun load() = PageLook(
                 view = RoutinesView.of(prefs.getString("view", null)),
+                days = RoutinesDays.of(prefs.getString("days", null)),
                 solo = list("solo"),
                 kindsHidden = list("kindsHidden"),
                 todayOnly = prefs.getBoolean("todayOnly", false),
@@ -306,6 +314,7 @@ interface RoutinesViewStore {
             override fun save(look: PageLook) {
                 prefs.edit()
                     .putString("view", look.view.core)
+                    .putString("days", look.days.core)
                     .putString("solo", look.solo.joinToString(","))
                     .putString("kindsHidden", look.kindsHidden.joinToString(","))
                     .putBoolean("todayOnly", look.todayOnly)

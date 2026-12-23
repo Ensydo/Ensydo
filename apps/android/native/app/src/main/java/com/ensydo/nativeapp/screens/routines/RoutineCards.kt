@@ -95,11 +95,19 @@ internal fun viewIcon(v: RoutinesView): List<String> = when (v) {
 
 /**
  * The view switch: the header View button's menu (stock M3), the phone's five views in the web's
- * order, each with its icon, the one shown ticked.
+ * order, each with its icon, the one shown ticked; in Table, the table's [days] under them
+ * ([RoutinesDaysChoice], `RoutinesViewChoices.svelte`), which [onDays] picks without closing it.
  */
 // @feature:habits.page
 @Composable
-internal fun RoutinesViewMenu(expanded: Boolean, shown: RoutinesView?, onDismiss: () -> Unit, onPick: (RoutinesView) -> Unit) {
+internal fun RoutinesViewMenu(
+    expanded: Boolean,
+    shown: RoutinesView?,
+    onDismiss: () -> Unit,
+    days: RoutinesDays? = null,
+    onDays: (RoutinesDays) -> Unit = {},
+    onPick: (RoutinesView) -> Unit,
+) {
     val c = com.ensydo.nativeapp.ui.LocalColors.current
     DropdownMenu(
         expanded = expanded,
@@ -120,6 +128,7 @@ internal fun RoutinesViewMenu(expanded: Boolean, shown: RoutinesView?, onDismiss
                 contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
             )
         }
+        if (shown == RoutinesView.Table && days != null) RoutinesDaysChoice(days, onDays)
     }
 }
 
