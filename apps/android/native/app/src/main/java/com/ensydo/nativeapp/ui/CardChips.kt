@@ -1,6 +1,10 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
@@ -76,7 +80,8 @@ fun CardChips(
         // @feature:tasks.draft-kept
         // Restored from the new task given up last time: a tap starts empty instead.
         onRestart?.let { restart ->
-            Chip(c.fillQuiet, "draft-restored", restart, stringResource(R.string.draft_restored_drop)) {
+            // TalkBack: a button that says what it does, in place of its text (the web's aria-label).
+            Chip(c.fillQuiet, "draft-restored", restart, stringResource(R.string.draft_restored_drop), stringResource(R.string.draft_restored_start_empty)) {
                 Ico(LucidePaths.History, c.mutedForeground, icon)
                 Txt(stringResource(R.string.draft_restored), Type.body, c.foreground)
                 Ico(LucidePaths.X, c.mutedForeground, icon)
@@ -166,7 +171,7 @@ private fun Said(glyph: List<String>, said: String, fg: Color, icon: Dp, tag: St
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, label: String? = null, content: @Composable FlowRowScope.() -> Unit) {
+private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, label: String? = null, clickLabel: String? = null, content: @Composable FlowRowScope.() -> Unit) {
     val shape = RoundedCornerShape(Radii.radiusPill)
     FlowRow(
         Modifier
@@ -175,7 +180,18 @@ private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, label: S
             .background(bg, shape)
             .padding(horizontal = 13.dp, vertical = 5.dp)
             .testTag(tag)
-            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
+            .then(
+                when {
+                    // A button read as [label] alone: what's shown isn't read.
+                    label != null && clickLabel != null && onClick != null -> Modifier.clearAndSetSemantics {
+                        contentDescription = label
+                        role = Role.Button
+                        onClick(clickLabel) { onClick(); true }
+                    }
+                    label != null -> Modifier.semantics { contentDescription = label }
+                    else -> Modifier
+                },
+            ),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         itemVerticalAlignment = Alignment.CenterVertically,
