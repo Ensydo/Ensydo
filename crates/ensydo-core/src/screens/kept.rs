@@ -91,7 +91,8 @@ struct KeptMe {
 }
 
 /// Whether a screen's model is kept: not a loading or missing one, nor the members dialog or
-/// Delete account (their people come from the server), nor the notices (told once).
+/// Delete account (their people come from the server), nor the notices (told once), nor a
+/// list's link (its address holds the secret that opens the list).
 const fn keeps(screen: &Screen) -> bool {
     !matches!(
         screen,
@@ -100,6 +101,7 @@ const fn keeps(screen: &Screen) -> bool {
             | Screen::Members(_)
             | Screen::DeleteAccount(_)
             | Screen::Notices(_)
+            | Screen::ShareLink(_)
     )
 }
 

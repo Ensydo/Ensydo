@@ -26,6 +26,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                     ..Default::default()
                 };
                 s.groups.forget();
+                s.links.values_mut().for_each(share_link::LinkSlot::forget);
                 // Nor the last one's spaces: the same user's stay, a good copy while a read fails.
                 s.spaces.clear();
                 s.were_in.clear();
@@ -172,6 +173,10 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             // The groups each time they're shown (the web's page asks as it opens).
             if key == ScreenKey::Groups {
                 s.groups.shown();
+            }
+            // So is a list's link.
+            if let ScreenKey::ShareLink { list } = &key {
+                s.links.entry(list.clone()).or_default().shown();
             }
             // (What it picks from the lists is kept for the changes to come and the next time.)
             if key.keeps_today_picks() {

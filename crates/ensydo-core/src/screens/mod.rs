@@ -89,6 +89,7 @@ pub mod search;
 pub mod search_events;
 pub mod selection;
 pub mod settings;
+pub mod share_link;
 pub mod smart_board;
 pub mod start;
 mod state;
@@ -419,6 +420,12 @@ pub enum ScreenKey {
     /// Settings › Groups ([`groups`]): the groups this user is in, each with its page's facts;
     /// the core asks the server for them while it's shown. Show it only with an account.
     Groups,
+    /// A list's read-only link in its share sheet ([`share_link`]): the core asks the server for
+    /// it while it's shown. Show it only with an account.
+    ShareLink {
+        /// The list.
+        list: String,
+    },
     /// The calendar's month (phones): tasks, deadlines, repeats and events by day.
     Calendar {
         /// The month, `YYYY-MM`; none: today's.
@@ -749,6 +756,8 @@ pub enum Screen {
     Invitations(Box<invitations::InvitationsScreen>),
     /// [`ScreenKey::Groups`].
     Groups(Box<groups::GroupsScreen>),
+    /// [`ScreenKey::ShareLink`].
+    ShareLink(Box<share_link::ShareLinkScreen>),
     /// [`ScreenKey::DeleteAccount`].
     DeleteAccount(Box<delete_account::DeleteAccount>),
     /// [`ScreenKey::Calendars`].
@@ -1041,6 +1050,10 @@ pub struct Screens {
     invites: invitations::InvitesSlot,
     /// The groups the server gave last ([`groups::follow`]).
     groups: groups::GroupsSlot,
+    /// The links of the lists whose [`ScreenKey::ShareLink`] is shown ([`share_link::follow`]).
+    links: BTreeMap<String, share_link::LinkSlot>,
+    /// The last ask for one: its answer names it.
+    link_asks: u32,
     /// The sharing housekeeping after a sync ([`housekeeping`]).
     housekeeping: housekeeping::HousekeepingSlot,
     /// The external calendars: their kept files, occurrences and fetches.
@@ -1395,6 +1408,11 @@ impl Screens {
                 )))
             }
             ScreenKey::Groups => Screen::Groups(Box::new(groups::build(v, cx, &self.groups))),
+            ScreenKey::ShareLink { list } => Screen::ShareLink(Box::new(share_link::build(
+                list,
+                self.spaces(),
+                self.links.get(list),
+            ))),
             ScreenKey::Start { device } => Screen::Start(Box::new(start::build(
                 v,
                 self.settings_fields(),
@@ -1815,8 +1833,8 @@ impl Screens {
             ScreenKey::Settings => any(&|t| tag_picker::tagged(t)),
             // Its calendar's records and files, never a task.
             ScreenKey::CalendarEvent { .. } => false,
-            // Lists, routines and calendars: never a task.
-            ScreenKey::CalendarLayers | ScreenKey::Tiles => false,
+            // Lists, routines and calendars, a list's link: never a task.
+            ScreenKey::ShareLink { .. } | ScreenKey::CalendarLayers | ScreenKey::Tiles => false,
             // Only a task Today picks (as it was or is now).
             ScreenKey::TodayCount => any(&|t| today::concerns(cx, t)),
             // What it tells comes from syncs ([`Screens::notices`]), not from what tasks are.
@@ -1849,6 +1867,7 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::Invitations
             // Its people are asked again when a pull says they changed (`people_moved`).
             | ScreenKey::Members { .. }
+            | ScreenKey::ShareLink { .. }
             | ScreenKey::Settings
             | ScreenKey::Updates { .. }
             | ScreenKey::Activity { .. }

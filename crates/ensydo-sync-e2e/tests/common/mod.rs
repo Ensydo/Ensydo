@@ -24,6 +24,7 @@ use ensydo_core::features::account::{AccountOp, Event as AccountEvent, Outcome a
 use ensydo_core::features::files::FilesOp;
 use ensydo_core::features::sharing::{Event as SharingEvent, Outcome as SharingOutcome, SharingOp};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::features::view_links::ViewLinksOp;
 use ensydo_core::{
     Answer, Bytes, Core, Effect, Event, Request, Secrets, ServerOp, SyncOp, TransferOp,
 };
@@ -999,6 +1000,8 @@ pub struct Phone {
     pub warnings: Vec<String>,
     /// The sharing flows' notifications, until [`Phone::sharing`] takes them.
     pub sharing_ops: Vec<SharingOp>,
+    /// The view links' notifications, until the test takes them.
+    pub view_link_ops: Vec<ViewLinksOp>,
     /// The files flows' notifications, until the test takes them.
     pub files_ops: Vec<FilesOp>,
     /// The waits the core asked for (`ServerOp::Wait`), answered at once.
@@ -1061,6 +1064,7 @@ impl Phone {
             done: Vec::new(),
             warnings: Vec::new(),
             sharing_ops: Vec::new(),
+            view_link_ops: Vec::new(),
             files_ops: Vec::new(),
             waits: Vec::new(),
             disk: BTreeMap::new(),
@@ -1120,6 +1124,7 @@ impl Phone {
                     self.warnings.push(message.clone());
                 }
                 (None, Effect::Sharing(op)) => self.sharing_ops.push(op.clone()),
+                (None, Effect::ViewLinks(op)) => self.view_link_ops.push(op.clone()),
                 (None, Effect::Files(op)) => self.files_ops.push(op.clone()),
                 (None, _) => {}
             }

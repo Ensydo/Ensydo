@@ -19,7 +19,13 @@ use std::sync::LazyLock;
 
 use common::{Account, Clock, OsRandom, Phone, Server, open_store, random32, task};
 use ensydo_core::features::account::Outcome as AccountOutcome;
+use ensydo_core::features::account::Sensitive;
 use ensydo_core::features::sharing::{Event as SharingEvent, KeyState, Member, Outcome, Role};
+use ensydo_core::features::view_links::{
+    CallKind, Event as LinkEvent, Link, LinkLayout, Outcome as LinkOutcome, ViewLinksOp,
+};
+use ensydo_core::screens::members::Fetch;
+use ensydo_core::screens::share_link::ShareLinkScreen;
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::random::Random;
@@ -27,7 +33,9 @@ use ensydo_kernel::repo::items::create_item;
 use ensydo_kernel::repo::lists::create_list;
 use ensydo_kernel::sync::engine::{Options, SyncEngine};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
+use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_kernel::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use ensydo_kernel::view_links::{ViewLinkContent, open_view_link, view_link_secret};
 use ensydo_server::auth::new_token;
 use ensydo_store_sqlite::SqliteStore;
 use ensydo_types::protocol::{
@@ -1311,4 +1319,456 @@ fn after_someone_leaves_the_others_read_what_is_written_under_the_new_key() {
     assert_eq!(held.key_id, v2);
     assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
     assert!(carol.warnings.is_empty(), "{:?}", carol.warnings);
+}
+
+/// The address of the server the links are on, as the app has it.
+const SITE: &str = "https://ensydo.example.test";
+
+/// Longer than from the tests' clock ([`common::T0`]) to today: the server goes by the real time.
+const LONG: u32 = 20_000;
+
+/// `phone`'s app on screen with the server's address, showing the list's link: what
+/// [`follow`] leaves out.
+fn show_link(server: &Server, phone: &mut Phone, name: &str, list: &str) {
+    use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
+    let now = phone.now();
+    phone.run(
+        server,
+        ensydo_core::Event::Screens(ScreensEvent::Start {
+            now,
+            zone: "Europe/Berlin".into(),
+            me: Some(phone.user_id.clone()),
+            inbox_name: "Inbox".into(),
+            language: Language {
+                language: "en".into(),
+                day_first: true,
+            },
+            week_starts_on: None,
+            server: Some(SITE.into()),
+            email: Some(email(name)),
+        }),
+    );
+    let key = ScreenKey::ShareLink {
+        list: list.to_owned(),
+    };
+    phone.run(
+        server,
+        ensydo_core::Event::Screens(ScreensEvent::Show { key }),
+    );
+    phone.view_link_ops.clear();
+}
+
+/// The link's screen as the app shows it now.
+fn link_screen(phone: &Phone, list: &str) -> ShareLinkScreen {
+    use ensydo_core::screens::{Screen, ScreenKey};
+    let key = ScreenKey::ShareLink {
+        list: list.to_owned(),
+    };
+    match phone.core.screen(&key) {
+        Some(Screen::ShareLink(s)) => (**s).clone(),
+        other => panic!("not the link's screen: {other:?}"),
+    }
+}
+
+/// Sends a change of the link; how it ended.
+fn change_link(server: &Server, phone: &mut Phone, event: LinkEvent) -> LinkOutcome {
+    phone.view_link_ops.clear();
+    phone.run(server, ensydo_core::Event::ViewLinks(event));
+    let mut ended: Vec<LinkOutcome> = std::mem::take(&mut phone.view_link_ops)
+        .into_iter()
+        .filter_map(|ViewLinksOp::Done { call, result }| {
+            (call.call != CallKind::Load).then_some(result)
+        })
+        .collect();
+    assert_eq!(ended.len(), 1, "{ended:?}");
+    ended.remove(0)
+}
+
+/// Alice makes the list's link: its address.
+fn make_link(server: &Server, alice: &mut Phone, list: &str, days: Option<u32>) -> String {
+    let now = alice.now();
+    let made = change_link(
+        server,
+        alice,
+        LinkEvent::Create {
+            now,
+            list: list.to_owned(),
+            expires_in_days: days,
+            layout: LinkLayout::Board,
+        },
+    );
+    let LinkOutcome::Link { link } = made else {
+        panic!("no link: {made:?}");
+    };
+    assert!(link.on);
+    link.url.unwrap().expose().to_owned()
+}
+
+/// The server's answer for the address's token, and the address's fragment.
+fn ask_link<'u>(server: &Server, url: &'u str) -> (u16, Value, &'u str) {
+    let (path, fragment) = url
+        .strip_prefix(&format!("{SITE}/s/"))
+        .unwrap()
+        .split_once('#')
+        .unwrap();
+    let (status, page) = server.json("GET", &format!("/api/view/{path}"), None, Value::Null);
+    (status, page, fragment)
+}
+
+/// Whether the address works.
+fn works(server: &Server, url: &str) -> bool {
+    match ask_link(server, url).0 {
+        200 => true,
+        404 => false,
+        status => panic!("the link's page answered {status}"),
+    }
+}
+
+/// What someone with the address opens: the blob the server gives for its token, opened with its
+/// fragment.
+fn opened(server: &Server, url: &str, list: &str) -> ViewLinkContent {
+    let (status, page, fragment) = ask_link(server, url);
+    assert_eq!(status, 200, "{page}");
+    let id = server.text(&format!(
+        "select id::text from view_links where space_id = '{list}'"
+    ));
+    let secret = view_link_secret(fragment).unwrap();
+    open_view_link(&secret, page["sealed"].as_str().unwrap(), list, &id).unwrap()
+}
+
+/// A profile on `phone`, as a sync leaves it.
+fn put_profile(phone: &Phone, space: &str, name: &str) {
+    let record: LocalRecord = serde_json::from_value(json!({
+        "id": space, "spaceId": space, "keyId": format!("{space}:1"), "dirty": false, "rev": 1,
+        "seq": 1,
+        "payload": { "type": "profile", "schema": 4, "t": "0000000070000dev1",
+                     "fields": { "name": name, "initials": "", "color": "teal" } }
+    }))
+    .unwrap();
+    phone
+        .store
+        .modify(&[space.to_owned()], &mut |_, _| Ok(Some(record.clone())))
+        .unwrap();
+}
+
+/// `user`'s contact on `phone` says their profile is in `space`.
+fn name_profile(phone: &Phone, user: &str, space: &str) {
+    let contact = phone
+        .store
+        .all()
+        .unwrap()
+        .into_iter()
+        .find(|r| {
+            r.payload
+                .as_ref()
+                .is_some_and(|p| p["type"] == "contact" && p["fields"]["userId"] == user)
+        })
+        .unwrap();
+    phone
+        .store
+        .modify(&[contact.id], &mut |r, _| {
+            let mut r = r.unwrap();
+            r.payload.as_mut().unwrap()["fields"]["profile"] = json!(space);
+            Ok(Some(r))
+        })
+        .unwrap();
+}
+
+fn versions(content: &ViewLinkContent) -> Vec<u64> {
+    content.keys.iter().map(|(v, _)| *v).collect()
+}
+
+fn links(server: &Server, list: &str) -> i64 {
+    server.count(&format!(
+        "select count(*) from view_links where space_id = '{list}'"
+    ))
+}
+
+fn failed(outcome: &LinkOutcome) -> String {
+    match outcome {
+        LinkOutcome::Failed(f) => f.code.clone(),
+        other => panic!("went through: {other:?}"),
+    }
+}
+
+/// m6z6i52m: Alice's phone makes the list's link, changes it and turns it off; the screen
+/// follows by itself.
+#[test]
+fn a_link_is_made_changed_and_turned_off() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, _bob, list) = start(&server);
+    show_link(&server, &mut alice, "alice", &list);
+    let before = link_screen(&alice, &list);
+    assert!(before.owner && !before.link.on, "{before:?}");
+    assert_eq!(before.fetch, Fetch::Ready);
+
+    let url = make_link(&server, &mut alice, &list, Some(LONG));
+    let content = opened(&server, &url, &list);
+    assert_eq!(content.owner, alice.user_id);
+    assert_eq!(content.layout.as_deref(), Some("board"));
+    assert_eq!(versions(&content), [1]);
+    let shown = link_screen(&alice, &list);
+    assert_eq!(shown.fetch, Fetch::Ready);
+    assert_eq!(shown.link.url.as_ref().map(Sensitive::expose), Some(&*url));
+    assert_eq!(shown.link.layout, Some(LinkLayout::Board));
+    assert_eq!(shown.link.opens, Some(0));
+    let expires = shown.link.expires_at.clone().unwrap();
+
+    // The address opens the list: not in what's logged, nor in what's kept for the next start.
+    let secret = url.split_once('#').unwrap().1;
+    assert!(!format!("{:?}", alice.core.screen(&link_key(&list))).contains(secret));
+    let kept = alice.store.get_meta("keptScreens").unwrap();
+    assert!(!kept.unwrap_or_default().contains(secret));
+
+    // A second one while there's one is refused, and the first still works.
+    let now = alice.now();
+    let again = LinkEvent::Create {
+        now,
+        list: list.clone(),
+        expires_in_days: None,
+        layout: LinkLayout::List,
+    };
+    assert_eq!(failed(&change_link(&server, &mut alice, again)), "exists");
+    assert!(works(&server, &url));
+    assert_eq!(
+        link_screen(&alice, &list)
+            .link
+            .url
+            .as_ref()
+            .map(Sensitive::expose),
+        Some(&*url)
+    );
+
+    let now = alice.now();
+    let forever = LinkEvent::SetExpiry {
+        now,
+        list: list.clone(),
+        expires_in_days: None,
+    };
+    assert!(matches!(
+        change_link(&server, &mut alice, forever),
+        LinkOutcome::Link { link } if link.expires_at.is_none()
+    ));
+    assert_eq!(
+        server.count(&format!(
+            "select count(*) from view_links where space_id = '{list}' and expires_at is null"
+        )),
+        1,
+        "the server still has the expiry {expires}"
+    );
+    let now = alice.now();
+    let as_list = LinkEvent::SetLayout {
+        now,
+        list: list.clone(),
+        layout: LinkLayout::List,
+    };
+    assert!(matches!(
+        change_link(&server, &mut alice, as_list),
+        LinkOutcome::Link { link } if link.layout == Some(LinkLayout::List)
+    ));
+    let content = opened(&server, &url, &list);
+    assert_eq!(content.layout.as_deref(), Some("list"));
+    let shown = link_screen(&alice, &list).link;
+    assert_eq!(
+        (shown.expires_at, shown.layout),
+        (None, Some(LinkLayout::List))
+    );
+
+    let now = alice.now();
+    let off = LinkEvent::TurnOff {
+        now,
+        list: list.clone(),
+    };
+    assert!(matches!(
+        change_link(&server, &mut alice, off),
+        LinkOutcome::Link { link } if link == Link::default()
+    ));
+    assert!(!works(&server, &url), "it still opens");
+    assert_eq!(key_version(&alice, &list), 2, "the list has no new key");
+    let shown = link_screen(&alice, &list);
+    assert_eq!((shown.fetch, shown.link), (Fetch::Ready, Link::default()));
+
+    // Nothing to change any more; a new link is another one.
+    let now = alice.now();
+    let gone = LinkEvent::SetExpiry {
+        now,
+        list: list.clone(),
+        expires_in_days: Some(LONG),
+    };
+    assert_eq!(failed(&change_link(&server, &mut alice, gone)), "no_link");
+    let second = make_link(&server, &mut alice, &list, None);
+    assert_ne!(second, url);
+    assert_eq!(
+        versions(&opened(&server, &second, &list)),
+        [1, 2],
+        "the new link can't read the whole list"
+    );
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+}
+
+fn link_key(list: &str) -> ensydo_core::screens::ScreenKey {
+    ensydo_core::screens::ScreenKey::ShareLink {
+        list: list.to_owned(),
+    }
+}
+
+/// m6z6i52m: Bob leaves, so Alice's next sync gives the list a new key. The link must get it
+/// too, or its page can't read anything written from then on.
+#[test]
+fn a_link_is_sealed_again_when_the_list_gets_a_new_key() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = shared(&server);
+    // Alice's own profile, and Bob's as his contact names it.
+    let (status, own) = server.json(
+        "POST",
+        "/api/profile/space",
+        alice.token.as_deref(),
+        json!({}),
+    );
+    assert_eq!(status, 200, "{own}");
+    assert_eq!(alice.sync(&server), None);
+    let own = own["id"].as_str().unwrap().to_owned();
+    put_profile(&alice, &own, "Alice A.");
+    let bobs = task(9);
+    put_profile(&alice, &bobs, "Bob B.");
+    name_profile(&alice, &bob.user_id, &bobs);
+    show_link(&server, &mut alice, "alice", &list);
+    let url = make_link(&server, &mut alice, &list, None);
+    let first = opened(&server, &url, &list);
+    assert_eq!(versions(&first), [1]);
+    let ids = |c: &ViewLinkContent| -> Vec<String> {
+        c.people
+            .iter()
+            .map(|p| p["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(ids(&first), [alice.user_id.clone(), bob.user_id.clone()]);
+    assert_eq!(first.people[0]["name"], "Alice A.");
+    assert_eq!(first.people[1]["name"], "Bob B.");
+    let told = format!("{:?}", first.people);
+    assert!(!told.contains("example.test"), "an address: {told}");
+
+    let now = bob.now();
+    let out = bob.sharing(
+        &server,
+        &SharingEvent::Leave {
+            now,
+            list: list.clone(),
+        },
+    );
+    assert_eq!(out, Outcome::Left);
+    refreshed(&mut alice);
+    assert_eq!(alice.sync(&server), None);
+    let (_, last) = refreshed(&mut alice);
+    assert!(
+        matches!(
+            last,
+            Some(Outcome::Refreshed {
+                rekeyed: 1,
+                links: 1,
+                ..
+            })
+        ),
+        "{last:?}"
+    );
+    assert_eq!(key_version(&alice, &list), 2);
+    let second = opened(&server, &url, &list);
+    assert_eq!(versions(&second), [1, 2], "the link lacks the new key");
+    assert_eq!(ids(&second), [alice.user_id.clone()]);
+
+    // Nothing changed since: it isn't sealed again.
+    let sealed = |server: &Server| {
+        server.text(&format!(
+            "select sealed from view_links where space_id = '{list}'"
+        ))
+    };
+    let was = sealed(&server);
+    assert_eq!(alice.sync(&server), None);
+    let (_, last) = refreshed(&mut alice);
+    assert!(
+        matches!(last, Some(Outcome::Refreshed { links: 0, .. })),
+        "{last:?}"
+    );
+    assert_eq!(sealed(&server), was);
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+}
+
+/// A link whose time is up is turned off by the owner's next sync, with a new key for the list.
+#[test]
+fn an_expired_link_is_turned_off_after_a_sync() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, _bob, list) = start(&server);
+    follow(&server, &mut alice, "alice");
+    show_link(&server, &mut alice, "alice", &list);
+    make_link(&server, &mut alice, &list, Some(LONG));
+    assert_eq!(alice.sync(&server), None);
+    assert_eq!(links(&server, &list), 1, "turned off too early");
+    alice.clock.advance((i64::from(LONG) + 1) * 86_400_000);
+    assert_eq!(alice.sync(&server), None);
+    assert_eq!(links(&server, &list), 0);
+    assert_eq!(key_version(&alice, &list), 2);
+    assert_eq!(link_screen(&alice, &list).link, Link::default());
+}
+
+/// A list just made, which no sync has sent yet, gets its link in one go: its owner is told so
+/// before the server knows the list.
+#[test]
+fn a_new_list_gets_a_link_at_once() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let mut alice = sign_up(&server, &Clock::new(), "alice");
+    let list = make_list(&server, &mut alice, "alice", &task(1), "Milk");
+    open(&server, &mut alice);
+    show_link(&server, &mut alice, "alice", &list);
+    let shown = link_screen(&alice, &list);
+    assert!(shown.owner && !shown.link.on, "{shown:?}");
+    let url = make_link(&server, &mut alice, &list, None);
+    assert!(works(&server, &url));
+}
+
+/// Someone the list is shared with sees that there's a link, never its address, and can't
+/// change it; offline the screen says so and keeps what it knew.
+#[test]
+fn an_editor_sees_only_that_there_is_a_link() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = shared(&server);
+    show_link(&server, &mut alice, "alice", &list);
+    show_link(&server, &mut bob, "bob", &list);
+    assert!(!link_screen(&bob, &list).link.on);
+    make_link(&server, &mut alice, &list, None);
+    assert_eq!(bob.sync(&server), None);
+    let shown = link_screen(&bob, &list);
+    assert!(shown.link.on && !shown.owner, "{shown:?}");
+    assert_eq!(shown.link.url, None);
+    assert_eq!(shown.link.opens, None, "only the owner is told");
+
+    let now = bob.now();
+    let off = LinkEvent::TurnOff {
+        now,
+        list: list.clone(),
+    };
+    assert_eq!(failed(&change_link(&server, &mut bob, off)), "not_owner");
+    assert_eq!(links(&server, &list), 1);
+    assert_eq!(key_version(&bob, &list), 1);
+
+    alice.offline = true;
+    let now = alice.now();
+    let off = LinkEvent::TurnOff {
+        now,
+        list: list.clone(),
+    };
+    failed(&change_link(&server, &mut alice, off));
+    let shown = link_screen(&alice, &list);
+    assert!(shown.offline && shown.link.on, "{shown:?}");
+    assert!(shown.link.url.is_some());
+    assert_eq!(links(&server, &list), 1);
 }

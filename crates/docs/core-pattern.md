@@ -1241,6 +1241,20 @@ server first. Each ends with one `Effect::Groups(GroupsOp::Done { call, result }
 screen (`ScreenKey::Groups`, `screens/groups.rs`) sends `Load` itself while it's shown: when shown,
 after each change and after each sync that reached the server, as the invitations do.
 
+### View link flows
+
+`features/view_links.rs` (m6z6i52m, `screens` feature) is a list's read-only link
+(`share.view-link`): `Load`, `Create { expiresInDays, layout }` (syncs first, once more for a list
+that sync was the first to push), `SetExpiry`, `SetLayout` and `TurnOff`, on the kernel's
+`view_links.rs`, which the web calls too. The changes hold the sharing housekeeping's lock, end
+with one `Effect::ViewLinks(ViewLinksOp::Done { call, result })` and ask for a sync (`PushSoon`).
+The link's address is a `Sensitive`, made with the server's address of the screens' `Start`
+(without one `Create` fails with `no_server`). Its screen (`ScreenKey::ShareLink { list }`,
+`screens/share_link.rs`) sends `Load` itself while it's shown: when shown, after each change, each
+sync that reached the server and a housekeeping that changed a link. It's never kept for the next
+start. After each sync the housekeeping (`sharing::Event::Refresh`) runs the kernel's
+`maintain_view_links` right after the new keys: `links` in its outcome.
+
 ### Sharing flows
 
 `features/sharing/` (m6z6i52m) runs the sharing flows on the kernel's `nesting.rs`,
@@ -1310,7 +1324,7 @@ with one `Effect::Sharing(SharingOp::Done { call, result })`.
   web's `Profiles.sync`) aren't in the core yet, so an account only ever used on Android has no
   profile: no name prompt, and Settings' name stays off.
 - Ids in request paths go through `encode_uri_component`.
-- **Not in yet:** groups, read-only view links, share requests (a server without user
+- **Not in yet:** groups, share requests (a server without user
   discovery: `GET /shares` returns them and `get_shares` maps them, but `ReceiveShares` doesn't
   show them and nothing answers them, so there `Invite` finds only people already in a list
   with the user), the profile exchange of `#sync` and
