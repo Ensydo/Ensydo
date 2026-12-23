@@ -55,7 +55,7 @@ class AreaBoardComposeTest : NotesComposeTest() {
     private fun app() = rule.setContent {
         EnsydoTheme {
             val (list, board) = androidx.compose.runtime.remember { areaModels(core, "work") }
-            AreaScreen(list, board, ui, androidx.compose.foundation.lazy.rememberLazyListState(), onOpenList = { opened += it }, onOpenTask = {}, onCheck = { _, _ -> }, onMissing = {})
+            AreaScreen(list, board, ui, androidx.compose.foundation.lazy.rememberLazyListState(), onOpenList = { opened += it }, onOpenTask = {}, onCheck = { _, _ -> }, onMissing = {}, onDescribe = {}, notesCore = com.ensydo.nativeapp.notes.FakeNotesCore())
         }
     }
 

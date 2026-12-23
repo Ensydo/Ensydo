@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.screens.LeaveWhenGone
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.isPhone
@@ -63,6 +64,10 @@ fun AreaScreen(
     onCheck: (TaskRow, Boolean) -> Unit,
     /** The area is gone (deleted, or no longer shared while open): the page leaves, as a trashed list's does. */
     onMissing: () -> Unit,
+    /** Its description written (the core's list description event, as a list's page writes it). */
+    onDescribe: (String) -> Unit,
+    /** What its description's editor runs on. */
+    notesCore: NotesCore,
     /** Its own task let go among its own tasks (the core's batch `drop` on the area); null: no dragging. */
     onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
     /** Under the page the back gesture takes away: it leaves only once it's on top. */
@@ -80,7 +85,10 @@ fun AreaScreen(
     // @feature:lists.color-on-tasks
     if (model?.board != true) {
         CompositionLocalProvider(LocalOpenList provides onOpenList, LocalMixedLists provides true) {
-            ListPageScreen(list, ui, head, Route.Area.TAG, listState, onOpenTask, onCheck, onDrop = onDrop, routines = routines, local = local)
+            ListPageScreen(
+                list, ui, head, Route.Area.TAG, listState, onOpenTask, onCheck,
+                onDrop = onDrop, onDescribe = onDescribe, notesCore = notesCore, routines = routines, local = local,
+            )
         }
         return
     }

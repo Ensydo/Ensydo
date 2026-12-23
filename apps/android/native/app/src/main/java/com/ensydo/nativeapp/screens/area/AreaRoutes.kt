@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.ListViewModel
@@ -35,6 +36,9 @@ fun RouteScope.areaRoutes() {
             onCheck = onCheck,
             // @feature:areas.page
             onDrop = { id, slot -> vm.dropTask(id, route.id, slot) },
+            // @feature:notes.list-description
+            onDescribe = { md -> vm.setListDescription(route.id, md) },
+            notesCore = remember(state.session?.server) { UniffiNotesCore(state.session?.server.orEmpty()) },
             // Gone while open: the view before shows, or the Inbox.
             below = below,
             routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
