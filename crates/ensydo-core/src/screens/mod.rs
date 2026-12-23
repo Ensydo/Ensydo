@@ -25,6 +25,7 @@
 //! list's, not in Upcoming, not found by the search…) keeps its model without being worked out
 //! again ([`Touched`]). Labels aren't here: rows carry dates and counts, the shell words them.
 
+pub mod activity;
 pub mod alarms;
 pub mod area;
 pub mod arrange;
@@ -485,6 +486,16 @@ pub enum ScreenKey {
         #[serde(default, skip_serializing_if = "is_zero")]
         limit: u32,
     },
+    /// Activity ([`activity`]): what happened in the user's lists, filtered. Choosing a filter
+    /// is a new key: hide the old one.
+    Activity {
+        /// The filters chosen.
+        #[serde(default, flatten)]
+        filters: activity::Filters,
+        /// How many events show ("Show more" adds [`activity::STEP`]); 0: the first step.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        limit: u32,
+    },
     /// The Notes view: every note, pinned first, then This week and Earlier.
     Notes {
         /// This device's View options for it (the web's `ensydo:view-config`'s `notes`).
@@ -743,6 +754,8 @@ pub enum Screen {
     Alarms(Box<alarms::Alarms>),
     /// [`ScreenKey::Updates`].
     Updates(Box<updates::UpdatesScreen>),
+    /// [`ScreenKey::Activity`].
+    Activity(Box<activity::ActivityScreen>),
     /// [`ScreenKey::Notes`].
     Notes(Box<notes::NotesScreen>),
     /// [`ScreenKey::Settings`].
@@ -1022,12 +1035,7 @@ impl Screens {
         limit: u32,
     ) -> Screen {
         let me = cx.me.clone().unwrap_or_default();
-        let shared: BTreeSet<String> = self
-            .spaces
-            .iter()
-            .filter(|s| s.members > 1)
-            .map(|s| s.id.clone())
-            .collect();
+        let shared = self.shared_spaces();
         let seen = {
             let mut slot = self.updates_seen.borrow_mut();
             match slot.as_ref() {
@@ -1062,24 +1070,12 @@ impl Screens {
             let (_, seq) = self.revs.get(id)?;
             Some((r.space_id.clone(), *seq))
         };
-        let all = || {
-            self.builder
-                .ids()
-                .filter_map(|id| {
-                    let r = self.builder.get(id)?;
-                    let (rev, seq) = self.revs.get(id).copied().unwrap_or_default();
-                    Some(feed::history_record(
-                        &r.id,
-                        &r.space_id,
-                        r.payload.clone(),
-                        rev,
-                        seq,
-                    ))
-                })
-                .collect()
-        };
-        self.history
-            .with_events(self.generation, &me, &shared, all, |events| {
+        self.history.with_events(
+            self.generation,
+            &me,
+            &shared,
+            || self.history_records(),
+            |events| {
                 Screen::Updates(Box::new(updates::build(
                     v,
                     cx,
@@ -1093,7 +1089,67 @@ impl Screens {
                         limit,
                     },
                 )))
+            },
+        )
+    }
+
+    /// The lists others are in, as the stored spaces say (the history's `shared`).
+    fn shared_spaces(&self) -> BTreeSet<String> {
+        self.spaces
+            .iter()
+            .filter(|s| s.members > 1)
+            .map(|s| s.id.clone())
+            .collect()
+    }
+
+    /// Every record as the history reads it, to build it anew.
+    fn history_records(&self) -> Vec<LocalRecord> {
+        self.builder
+            .ids()
+            .filter_map(|id| {
+                let r = self.builder.get(id)?;
+                let (rev, seq) = self.revs.get(id).copied().unwrap_or_default();
+                Some(feed::history_record(
+                    &r.id,
+                    &r.space_id,
+                    r.payload.clone(),
+                    rev,
+                    seq,
+                ))
             })
+            .collect()
+    }
+
+    /// Activity ([`activity`]): the history kept while it shows, filtered.
+    fn activity(
+        &self,
+        v: &ViewData,
+        cx: &Cx,
+        rows: &row::Rows<'_>,
+        filters: &activity::Filters,
+        limit: u32,
+    ) -> Screen {
+        let me = cx.me.clone().unwrap_or_default();
+        let shared = self.shared_spaces();
+        self.history.with_events(
+            self.generation,
+            &me,
+            &shared,
+            || self.history_records(),
+            |events| {
+                Screen::Activity(Box::new(activity::build(
+                    v,
+                    cx,
+                    rows,
+                    &activity::Inputs {
+                        events,
+                        spaces: &self.spaces,
+                        filters,
+                        limit,
+                    },
+                )))
+            },
+        )
     }
 
     fn compute(&self, key: &ScreenKey) -> Screen {
@@ -1210,6 +1266,10 @@ impl Screens {
                 self.kept.get(key).cloned().unwrap_or(Screen::Loading)
             }
             ScreenKey::Updates { opened, limit } => self.updates(v, cx, &rows, *opened, *limit),
+            ScreenKey::Activity { .. } if !self.spaces_read => {
+                self.kept.get(key).cloned().unwrap_or(Screen::Loading)
+            }
+            ScreenKey::Activity { filters, limit } => self.activity(v, cx, &rows, filters, *limit),
             ScreenKey::Notes { look } => Screen::Notes(Box::new(notes::build(v, cx, look))),
             ScreenKey::Settings => {
                 let mut s = settings::build(v, self.settings_fields());
@@ -1640,6 +1700,7 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::Members { .. }
             | ScreenKey::Settings
             | ScreenKey::Updates { .. }
+            | ScreenKey::Activity { .. }
             | ScreenKey::Trash
     )
 }
