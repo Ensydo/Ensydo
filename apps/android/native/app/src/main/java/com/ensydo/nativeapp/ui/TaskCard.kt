@@ -187,6 +187,8 @@ data class CardRequest(
     val inbox: Boolean = false,
     /** A new task's card that starts listening (the quick-add notification's Speak). */
     val listen: Boolean = false,
+    /** A note just made (+ in a notebook, NewNote.kt): its title focused and selected, so typing replaces it. */
+    val selectTitle: Boolean = false,
 )
 
 /** Right above ([before]) or below task [id] of the list on screen (the core's add `Place.beside`), or of [group] of the view on screen. */
@@ -911,6 +913,7 @@ fun TaskCardOverlay(
                 CardContent(
                     geo = geo,
                     isNew = isNew,
+                    selectTitle = req.selectTitle,
                     listName = listName,
                     sectionName = sectionName,
                     inInbox = inInbox,
@@ -1109,6 +1112,7 @@ fun TaskCardOverlay(
 private fun CardContent(
     geo: CardGeo,
     isNew: Boolean,
+    selectTitle: Boolean = false,
     listName: String,
     sectionName: String?,
     inInbox: Boolean,
@@ -1164,7 +1168,7 @@ private fun CardContent(
     val c = LocalColors.current
     val scroll = rememberScrollState()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(isNew) { if (isNew) focus.requestFocus() }
+    LaunchedEffect(isNew) { if (isNew || selectTitle) focus.requestFocus() }
     // The band's toggle turned the checklist on: its add field takes the focus (the keyboard opens).
     var focusChecklist by remember { mutableStateOf(false) }
     // Tab in the title: the description's end (the web's `focus('end')`).
@@ -1286,6 +1290,7 @@ private fun CardContent(
                             links = links,
                             done = done,
                             isNew = isNew,
+                            selectTitle = selectTitle,
                             isNote = isNote,
                             focus = focus,
                             onSave = onSave,
@@ -1509,6 +1514,7 @@ private fun TitleField(
     links: NoteLinkContext,
     done: Boolean,
     isNew: Boolean,
+    selectTitle: Boolean,
     isNote: Boolean,
     focus: FocusRequester,
     onSave: () -> Unit,
@@ -1593,7 +1599,7 @@ private fun TitleField(
             )
         }
         // (With its cursor: Alt+Enter keeps the mark there. A title changed elsewhere: at its end.)
-        var field by remember { mutableStateOf(TextFieldValue(title, TextRange(title.length))) }
+        var field by remember { mutableStateOf(TextFieldValue(title, TextRange(if (selectTitle) 0 else title.length, title.length))) }
         val value = if (field.text == title) field else TextFieldValue(title, TextRange(title.length))
         BasicTextField(
             value = value,

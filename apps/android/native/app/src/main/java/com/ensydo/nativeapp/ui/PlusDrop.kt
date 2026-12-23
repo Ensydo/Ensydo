@@ -280,7 +280,9 @@ internal fun Chrome.plusAim() {
     val kept = d.drop?.spot?.takeIf { spot != null && gap != null && abs(gap - spots.getValue(spot)) < 1f }
     d.drop = (kept ?: spot)?.let {
         val notes = plusNotes && (it as? PlusSpot.Next)?.let { n -> plusGroups[n.beside.id]?.dated } != true
-        PlusDrop(it, note = notes && (!plusTasks || p.x > d.width * TASK_SHARE), notes = notes, tasks = plusTasks)
+        // A notebook holds notes alone too (notes.notebook).
+        val tasks = plusTasks && listShown?.notebook != true
+        PlusDrop(it, note = notes && (!tasks || p.x > d.width * TASK_SHARE), notes = notes, tasks = tasks)
     }
 }
 

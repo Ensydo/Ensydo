@@ -202,7 +202,7 @@ export const FEATURES: Feature[] = [
   { id: 'keys.title-fields', title: 'Enter confirms title, Tab goes to description, Ctrl+Enter saves, Alt+Enter keeps text', web: 'done', android: 'done' },
   { id: 'lists.archive', title: 'Archive a list and take it out of the archive', web: 'done', android: 'done' },
   { id: 'lists.color-on-tasks', title: 'Show the list colour on its tasks in mixed views (per list option)', web: 'done', android: 'done' },
-  // The notebook kind waits for Android's notebook look (notes.notebook).
+  // New list's notebook kind is still to come (Android's notebooks are picked in View options).
   { id: 'lists.create', title: 'Create a list with a name, colour and icon; choose list, board or notebook', web: 'done', android: 'partial:mRBdsDZS', ios: 'partial:K5EMCfye' },
   { id: 'lists.delete', title: 'Delete a list to the trash, and restore it', web: 'done', android: 'done' },
   { id: 'lists.duplicate', title: 'Duplicate a list', web: 'done', android: 'done' },
@@ -216,7 +216,7 @@ export const FEATURES: Feature[] = [
   { id: 'lists.reorder', title: 'Reorder lists in the sidebar by dragging', web: 'done', android: 'done' },
   { id: 'notes.add', title: 'Add a note (an item without checkbox or dates) with N or note:', web: 'done', android: 'done' },
   { id: 'notes.list-description', title: 'Write a description for a list or saved filter', web: 'done', android: 'done' },
-  { id: 'notes.notebook', title: 'Notebook layout: each note is a page with its own tasks', web: 'done', android: 'gap:mRBdsDZS' },
+  { id: 'notes.notebook', title: 'Notebook layout: each note is a page with its own tasks', web: 'done', android: 'done' },
   { id: 'notes.view', title: 'Notes view collecting all notes, group by list', web: 'done', android: 'done' },
   { id: 'offline.queue', title: 'Edits made offline sync later without loss', web: 'done', android: 'done' },
   { id: 'offline.sealed-data', title: 'Local data is sealed at rest on the device', web: 'done', android: 'done' },
@@ -358,8 +358,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.pin', title: 'Pin a task to the top of its list; drag into Pinned', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.priority', title: 'Set priority none, low, medium or high; the checkbox takes its colour', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.quick-add-keep-text', title: 'Keep a recognised word as plain text instead of a date, tag or priority', web: 'done', android: 'done' },
-  // ~notebook (the title turning the task into a note) waits for Android's notebook look (notes.notebook): the native app shows no notebooks yet.
-  { id: 'tasks.quick-add-parsing', title: 'Type dates, times, repeats, #tags, !priority, ~list and {deadline} in a title and have them understood (English and German)', web: 'done', android: 'partial:mRBdsDZS', ios: 'partial:K5EMCfye' },
+  { id: 'tasks.quick-add-parsing', title: 'Type dates, times, repeats, #tags, !priority, ~list and {deadline} in a title and have them understood (English and German)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'tasks.quick-edit', title: 'Hold a task over Quick edit and drop it on a change to set it', web: 'done', android: 'done' },
   { id: 'tasks.reopen', title: 'Untick a completed task to bring it back', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.repeat', title: 'Repeat a task daily, weekly (chosen days), monthly, yearly, every N, last day of month', web: 'done', android: 'done' },

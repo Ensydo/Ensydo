@@ -187,10 +187,10 @@ class ListViewModel(
         }
     }
 
-    /** View options' List or Board, for this list on this device. */
+    /** View options' List, Board or Notebook (its preset: `notebooks.ts` `presetLook`), for this list on this device. */
     fun setLayout(layout: String) {
         val look = _look.value ?: return
-        setLook(look.copy(layout = layout))
+        setLook(look.withPreset(layout))
     }
 
     /** Reads the model of [look]'s key into [state]; true when it had one. */
