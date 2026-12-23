@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import android.view.View
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -64,6 +68,22 @@ class PullSearchTest : NotesComposeTest() {
                 }
             }
         }
+    }
+
+    /** The dim, there but invisible until someone pulls, kept TalkBack's finger from every row (1GSQVFon). */
+    @Test
+    fun aFingerFindsTheRowsUnderTheDim() {
+        lateinit var view: View
+        rule.setContent {
+            view = LocalView.current
+            EnsydoTheme {
+                CompositionLocalProvider(LocalPullSearch provides { opened++ }) {
+                    PullSearch(rememberLazyListState(), ui) { Box(Modifier.fillMaxSize().testTag("rows").clickable { }) }
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.assertTouchFinds(view, "rows")
     }
 
     // @feature:search.open-shortcut
