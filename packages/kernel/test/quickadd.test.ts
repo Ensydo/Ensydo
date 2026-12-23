@@ -452,6 +452,10 @@ describe('the title the task gets', () => {
     expect(text('Draft launch blog post in 3 days')).toBe('Draft launch blog post');
     expect(text('every monday call mom at 10am')).toBe('call mom');
     expect(text('On Friday call mom')).toBe('Call mom');
+    // A letter whose capital is two letters stays as typed.
+    expect(text(' ᾨ')).toBe('ᾨ');
+    expect(text('On Friday ßa')).toBe('ßa');
+    expect(text('On Friday über uns')).toBe('Über uns');
     expect(text('am Montag Müll raus', 'de')).toBe('Müll raus');
     expect(text('Zahnarzt morgen 15 Uhr', 'de')).toBe('Zahnarzt');
   });
