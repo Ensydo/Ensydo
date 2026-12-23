@@ -1,5 +1,5 @@
-import { parseHlc, pinnedTasks, splitEvening, type ListView } from '@ensydo/kernel';
-import { addDays, compareDue, dayLabel } from './dates';
+import { parseHlc, pinnedTasks, splitEvening, type Due, type ListView } from '@ensydo/kernel';
+import { addDays, dayLabel, localDate } from './dates';
 import { m } from './i18n';
 import { plainTitle } from './links';
 import { priority as priorityOf } from './priority';
@@ -119,6 +119,18 @@ export const headed = <G extends TaskGroup & { empty?: boolean }>(
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+// The kernel reads every field of a task it's handed, its notes and comments too, so these hand it
+// only the dates it asks about, and nothing for a task without any (kqIAHkga).
+const dates = (t: Task) =>
+  ({ start: t.start, deadline: t.deadline, completedAt: t.completedAt }) as Task;
+const dated = (t: Task) => !!t.start || !!t.deadline;
+const whenIs = (t: Task, today: string) => (dated(t) ? whenOf(dates(t), today) : null);
+const missed = (t: Task, today: string) => !!t.deadline && missedDeadline(dates(t), today);
+/** Sorts as `compareDue` does: by date, then time, all-day first */
+const dueKey = (due: Due) => `${due.date} ${due.time ?? ''}`;
+/** `overdueTask`: open, and started on an earlier day or past its deadline */
+export const isLate = (t: Task, today: string) => dated(t) && overdueTask(dates(t), today);
+
 /** When there was last activity on a task (epoch ms): its newest change or its newest comment. */
 export function lastActivity(task: Task): number {
   let at = task.touched ? parseHlc(task.touched).wall : 0;
@@ -146,41 +158,74 @@ export function sortTasks(
   held: HeldActivity = null,
   tie: (a: Task, b: Task) => number = () => 0,
 ) {
-  const activity = (t: Task) => (t.id === held?.id ? held.at : lastActivity(t));
-  const titleOf = (t: Task) => plainTitle(t.id === held?.id ? (held.title ?? t.title) : t.title);
   const listIndex = new Map(lists.map((l, i) => [l.id, i]));
   const manual = (a: Task, b: Task) =>
     (listIndex.get(a.listId) ?? 0) - (listIndex.get(b.listId) ?? 0) ||
     cmp(a.order, b.order) ||
     cmp(a.id, b.id);
-  const by: Record<Sorting, (a: Task, b: Task) => number> = {
-    manual,
-    // Tasks without a date go last either way; the same date puts higher priorities first.
-    due: (a, b) => compareDue(whenOf(a), whenOf(b)) || b.priority - a.priority,
-    priority: (a, b) => b.priority - a.priority,
-    title: (a, b) => titleOf(a).localeCompare(titleOf(b), undefined, { sensitivity: 'base' }),
-    // Like priority, ascending puts the most relevant first: the most recently changed.
-    changed: (a, b) => activity(b) - activity(a),
-  };
   const sign = dir === 'desc' ? -1 : 1;
-  return [...tasks].sort((a, b) => {
-    if (sort === 'due' && !whenOf(a) !== !whenOf(b)) return whenOf(a) ? -1 : 1;
-    return sign * by[sort](a, b) || tie(a, b) || manual(a, b);
-  });
+  /** Sorts by what `of` reads from a task: once for each, not at every comparison (kqIAHkga) */
+  const sorted = <K>(of: (t: Task) => K, by: (a: K, b: K, x: Task, y: Task) => number) =>
+    tasks
+      .map((t) => ({ t, key: of(t) }))
+      .sort((a, b) => by(a.key, b.key, a.t, b.t) || tie(a.t, b.t) || manual(a.t, b.t))
+      .map(({ t }) => t);
+  switch (sort) {
+    case 'manual':
+      return sorted(
+        () => null,
+        (_a, _b, x, y) => sign * manual(x, y),
+      );
+    case 'due': {
+      const today = localDate();
+      return sorted(
+        (t) => {
+          const when = whenIs(t, today);
+          return when && dueKey(when);
+        },
+        // Tasks without a date go last either way; the same date puts higher priorities first.
+        (a, b, x, y) =>
+          a === null || b === null
+            ? a === b
+              ? sign * (y.priority - x.priority)
+              : a === null
+                ? 1
+                : -1
+            : sign * (cmp(a, b) || y.priority - x.priority),
+      );
+    }
+    case 'priority':
+      return sorted(
+        (t) => t.priority,
+        (a, b) => sign * (b - a),
+      );
+    case 'title': {
+      const { compare } = new Intl.Collator(undefined, { sensitivity: 'base' });
+      return sorted(
+        (t) => plainTitle(t.id === held?.id ? (held.title ?? t.title) : t.title),
+        (a, b) => sign * compare(a, b),
+      );
+    }
+    case 'changed':
+      // Like priority, ascending puts the most relevant first: the most recently changed.
+      return sorted(
+        (t) => (t.id === held?.id ? held.at : lastActivity(t)),
+        (a, b) => sign * (b - a),
+      );
+  }
 }
 
+/** A group a task is in; its heading is made only once, for the group's first task */
+type Bucket = { key: string; order: string; label: () => string; warn?: boolean };
+
 /** Which "due" group a task is in: overdue, a day within the week, later, or no date. */
-function dueBucket(
-  task: Task,
-  today: string,
-): { key: string; order: string; label: string; warn?: boolean } {
+function dueBucket(task: Task, today: string, week = addDays(today, 6)): Bucket {
   // Only a missed deadline is overdue; a start date in the past is today.
-  if (missedDeadline(task, today))
-    return { key: OVERDUE, order: '0', label: m.overdue(), warn: true };
-  const d = whenOf(task, today)?.date;
-  if (!d) return { key: 'none', order: '9', label: m.no_date() };
-  if (d <= addDays(today, 6)) return { key: d, order: `1${d}`, label: dayLabel(d, today) };
-  return { key: 'later', order: '8', label: m.group_later() };
+  if (missed(task, today)) return { key: OVERDUE, order: '0', label: m.overdue, warn: true };
+  const d = whenIs(task, today)?.date;
+  if (!d) return { key: 'none', order: '9', label: m.no_date };
+  if (d <= week) return { key: d, order: `1${d}`, label: () => dayLabel(d, today) };
+  return { key: 'later', order: '8', label: m.group_later };
 }
 
 /** The group of pinned tasks, shown above all others whatever the grouping and sorting. */
@@ -205,24 +250,26 @@ export function arrangeToday(
   ctx: { lists: List[]; today: string; held?: HeldActivity; label?: ListLabeler },
 ): TaskGroup[] {
   const pinned = tasks.filter((t) => t.pinnedAt);
-  const late = tasks.filter((t) => !t.pinnedAt && overdueTask(t, ctx.today));
-  const { day, evening } = splitEvening(
-    tasks.filter((t) => !t.pinnedAt && !overdueTask(t, ctx.today)),
-    ctx.today,
-  );
+  const overdueNow: Task[] = [];
+  const now: Task[] = [];
+  for (const t of tasks) if (!t.pinnedAt) (isLate(t, ctx.today) ? overdueNow : now).push(t);
+  const { day, evening } = splitEvening(now, ctx.today);
   const groups = arrange([...pinned, ...day], config, ctx);
   let overdue: TaskGroup | null = null;
-  if (late.length) {
+  if (overdueNow.length) {
     // Sorted as the view says: by priority, title or last change with ties longest overdue
     // first; by date by how long it's overdue (longest first, or last when descending); in the
     // dragged order, which overdue tasks from many lists don't share, longest overdue first.
-    const longest = (a: Task, b: Task) => compareDue(overdueSince(a), overdueSince(b));
+    const since = new Map(overdueNow.map((t) => [t, dueKey(overdueSince(dates(t))!)]));
+    const longest = (a: Task, b: Task) => cmp(since.get(a)!, since.get(b)!);
     const sign = config.sort === 'due' && config.dir === 'desc' ? -1 : 1;
     const byDate = config.sort === 'due' || config.sort === 'manual';
     const sorted = byDate
       ? // By date, then by priority (a stable sort keeps that order on ties).
-        sortTasks(late, 'priority', 'asc', ctx.lists, ctx.held).sort((a, b) => sign * longest(a, b))
-      : sortTasks(late, config.sort, config.dir, ctx.lists, ctx.held, longest);
+        sortTasks(overdueNow, 'priority', 'asc', ctx.lists, ctx.held).sort(
+          (a, b) => sign * longest(a, b),
+        )
+      : sortTasks(overdueNow, config.sort, config.dir, ctx.lists, ctx.held, longest);
     const group = { key: OVERDUE, label: m.overdue(), tasks: sorted, warn: true };
     // At the bottom: after the evening too, so it's the last thing in the view.
     if (config.overdue === 'bottom') overdue = group;
@@ -317,31 +364,35 @@ function arrangeUnpinned(
   if (group === 'none' || group === 'section') return [{ key: 'all', label: null, tasks: sorted }];
 
   const groups = new Map<string, TaskGroup & { order: string }>();
-  const put = (key: string, order: string, label: string, t: Task, warn?: boolean) => {
-    const g = groups.get(key) ?? { key, order, label, tasks: [], warn };
-    g.tasks.push(t);
-    groups.set(key, g);
+  const put = (t: Task, { key, order, label, warn }: Bucket) => {
+    const g = groups.get(key);
+    if (g) g.tasks.push(t);
+    else groups.set(key, { key, order, label: label(), tasks: [t], warn });
   };
   const listIndex = new Map(ctx.lists.map((l, i) => [l.id, i]));
+  const week = addDays(ctx.today, 6);
   for (const t of sorted) {
     if (group === 'due') {
-      const b = dueBucket(t, ctx.today);
-      put(b.key, b.order, b.label, t, b.warn);
+      put(t, dueBucket(t, ctx.today, week));
     } else if (group === 'priority') {
-      put(`p${t.priority}`, String(3 - t.priority), priorityOf(t.priority).label(), t);
+      put(t, {
+        key: `p${t.priority}`,
+        order: String(3 - t.priority),
+        label: () => priorityOf(t.priority).label(),
+      });
     } else if (group === 'tag') {
       // By its first tag, so each task shows once.
       const tag = t.tags[0];
-      if (tag) put(`#${tagKey(tag)}`, `0${tagKey(tag)}`, tag, t);
-      else put('no-tag', '1', m.group_no_tag(), t);
+      if (tag) put(t, { key: `#${tagKey(tag)}`, order: `0${tagKey(tag)}`, label: () => tag });
+      else put(t, { key: 'no-tag', order: '1', label: m.group_no_tag });
     } else if (group === 'list') {
-      const l = ctx.lists.find((x) => x.id === t.listId);
-      put(
-        t.listId,
-        String(listIndex.get(t.listId) ?? 0).padStart(5, '0'),
-        l ? (ctx.label?.(l) ?? (l.name || m.untitled())) : m.untitled(),
-        t,
-      );
+      const at = listIndex.get(t.listId);
+      const l = at === undefined ? undefined : ctx.lists[at];
+      put(t, {
+        key: t.listId,
+        order: String(at ?? 0).padStart(5, '0'),
+        label: () => (l ? (ctx.label?.(l) ?? (l.name || m.untitled())) : m.untitled()),
+      });
     }
   }
   return [...groups.values()].sort((a, b) => cmp(a.order, b.order)).map(({ order: _, ...g }) => g);

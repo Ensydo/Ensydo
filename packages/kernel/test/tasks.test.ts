@@ -448,6 +448,38 @@ describe('the smart views', () => {
   });
 });
 
+describe('what the views read of a task', () => {
+  it('never its notes, comments or files, however long they are (kqIAHkga)', () => {
+    const read = new Set<string>();
+    const watched = (x: Task) =>
+      new Proxy(x, {
+        get(o, k, r) {
+          if (typeof k === 'string') read.add(k);
+          return Reflect.get(o, k, r) as unknown;
+        },
+      });
+    const l = list('l', [
+      t('evening', { start: day(TODAY, '18:00') }),
+      t('morning', { start: day(TODAY, '08:00'), priority: 1 }),
+      t('late', { deadline: day('2000-01-01') }),
+      t('later', { start: day('2999-01-02') }),
+      t('sooner', { deadline: day('2999-01-01') }),
+      t('note', { kind: 'note', tags: ['a/b'], touched: '2' }),
+      t('put-off', { someday: true, tags: ['a'] }),
+    ]);
+    const v = viewOf({ ...l, open: l.open.map(watched) });
+    expect(ids(todayTasks(v, TODAY))).toEqual(['late', 'morning', 'evening']);
+    expect(ids(upcomingTasks(v, TODAY))).toEqual(['sooner', 'later']);
+    expect(ids(noteTasks(v))).toEqual(['note']);
+    expect(ids(somedayTasks(v, TODAY))).toEqual(['put-off']);
+    expect(ids(anytimeTasks(v, TODAY)).sort()).toEqual(
+      ['evening', 'late', 'morning', 'note', 'sooner'].sort(),
+    );
+    expect(ids(taggedTasks(v, 'a', TODAY)).sort()).toEqual(['note', 'put-off']);
+    expect(['body', 'comments', 'attachments', 'checklist'].filter((k) => read.has(k))).toEqual([]);
+  });
+});
+
 describe('completed and recent tasks', () => {
   it('a view’s completed tasks: those it would show open; Today’s done today', () => {
     // (Local times: the day completed is the device's.)

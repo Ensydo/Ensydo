@@ -17,7 +17,7 @@
   import TaskGroups from './TaskGroups.svelte';
   import ListDescription from './ListDescription.svelte';
   import { reducedMotion } from '#lib/motion.svelte.js';
-  import { localDate } from '@ensydo/kernel';
+  import { todayDone } from '@ensydo/kernel';
 
   /** Today, Upcoming, Anytime, Someday, Assigned and a tag: tasks from several lists. */
   const { nav, model, shell, addBar, drag, data } = getWorkspace();
@@ -32,15 +32,7 @@
    * Opening a Today that's already done shows the end state, nothing moving.
    */
   const taskCount = $derived(smartGroups.reduce((n, g) => n + g.tasks.length, 0));
-  const doneToday = $derived(
-    data.view.lists.reduce(
-      (n, l) =>
-        n +
-        l.done.filter((t) => t.completedAt && localDate(new Date(t.completedAt)) === nav.today)
-          .length,
-      0,
-    ),
-  );
+  const doneToday = $derived(current === 'today' ? todayDone(data.view, nav.today).length : 0);
   let playDone = $state(false);
   let seen: { view: string | null | undefined; done: number; armed: boolean } | undefined;
   let playTimer: ReturnType<typeof setTimeout> | undefined;
