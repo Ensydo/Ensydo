@@ -4,7 +4,10 @@
 //! On it, Backspace and a cut delete it (`deleteSelection`), a paste and Shift-Enter replace it,
 //! Enter splits before it and keeps it selected (`splitBlock` doesn't delete a node selection;
 //! in a list or task item `splitListItem` deletes it and splits there), a
-//! checkbox keeps it, and typing over it is a [`super::Edit::Replace`] of its range from the shell.
+//! checkbox and Tab in a list keep it, and typing over it is a [`super::Edit::Replace`] of its range from the shell.
+//!
+//! A rule is not selected this way (the web's arrows select one; here they go past it, and
+//! Backspace after it deletes it).
 //!
 //! The selection is the caret's `anchor..offset` with [`super::Caret::node`]: the image's start
 //! and its end, as `NodeSelection` has them (anchor `$from`, head `$to`).
