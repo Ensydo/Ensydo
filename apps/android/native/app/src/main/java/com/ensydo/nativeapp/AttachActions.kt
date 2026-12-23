@@ -49,8 +49,10 @@ class AttachActions(
     private val homeless: (account: String, files: List<DraftFile>, now: Long) -> Unit = { _, _, _ -> },
     /** The taken files' work, one at a time and in order, off the main thread. */
     private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
-    /** Files picked for a task's comment ([CommentFiles.itemOf]): they wait in its composer, with whether some couldn't be read. */
-    private val forComment: (task: String, files: List<PickedFile>, unreadable: Boolean) -> Unit = { _, _, _ -> },
+    /** Files picked for a task's comment ([CommentFiles.itemOf]): they wait in its composer, with why some weren't taken (the core's code: `file_io`, `too_large`). */
+    private val forComment: (task: String, files: List<PickedFile>, problem: String?) -> Unit = { _, _, _ -> },
+    /** A pasted or dropped file's copy to attach; null: there's nothing to paste into (tests). */
+    private val copies: PastedCopies? = null,
     /** Sends an event to the core; false when there's no core to take it (signed out, closing). */
     private val send: (() -> JSONObject) -> Boolean,
 ) {
@@ -69,7 +71,7 @@ class AttachActions(
     private fun stage(key: String, uris: List<Uri>, now: Long) {
         scope.launch(io) {
             val read = uris.mapNotNull { uri ->
-                val (name, size) = describe(uri) ?: return@mapNotNull null.also { files.unreadable(key) }
+                val (name, size) = describe(uri) ?: return@mapNotNull null.also { files.unreadable(key); copies?.discard(uri.toString()) }
                 DraftFile(files.transferName(), uri, name, size, resolver.getType(uri).orEmpty(), lasting = leave.keep(uri))
             }
             if (read.isNotEmpty() && !drafts.add(key, read)) late(key, read, now)
@@ -115,7 +117,7 @@ class AttachActions(
                     taken.assign(file, task)
                     attachTaken(task, file, now, i, fromCard = true)
                 } else {
-                    sendAttach(task, f.uri, f.name, f.size, f.type, now, i, null, fromCard = true)
+                    sendAttach(task, f.uri, f.name, f.size, f.type, now, i, pastedAfter(f.uri), fromCard = true)
                 }
             }
         }
@@ -145,7 +147,7 @@ class AttachActions(
     }
 
     private fun discardStaged(f: DraftFile) {
-        val path = f.path ?: return
+        val path = f.path ?: return discardPasted(listOf(f.uri.toString()))
         scope.launch(io) { taken.own(path)?.let(taken::discard) }
     }
 
@@ -241,15 +243,57 @@ class AttachActions(
             val kind = if (photos) TakenFiles.Pending.Kind.Photos else TakenFiles.Pending.Kind.Files
             val item = taken.taken(kind)?.item ?: return@launch
             if (uris.isEmpty()) return@launch
-            // @feature:comments.add
-            // For a comment: they wait in its composer until it's sent.
-            CommentFiles.taskOf(item)?.let { task ->
-                val files = uris.mapNotNull { uri -> describe(uri)?.let { (name, size) -> PickedFile(uri.toString(), name, size, resolver.getType(uri).orEmpty()) } }
-                return@launch forComment(task, files, files.size < uris.size)
-            }
-            ready()
-            attach(item, uris, now)
+            give(item, uris, uris.size, now)
         }
+    }
+
+    // @feature:attachments.add
+    /**
+     * [uris] were pasted or dropped onto [item] (a task, a comment's composer or a new task's card):
+     * each is copied while it can still be read ([done] then gives that leave back), and the copies
+     * go where picked files do.
+     */
+    fun pasted(item: String, uris: List<Uri>, now: Long, done: () -> Unit = {}) {
+        scope.launch(io) {
+            val made = try {
+                uris.map { copies?.copy(it) ?: PastedCopies.Copy.Failed }
+            } finally {
+                done()
+            }
+            val own = made.mapNotNull { (it as? PastedCopies.Copy.Own)?.uri }
+            val tooBig = PastedCopies.Copy.TooBig in made
+            // (A comment's composer says so with its files.)
+            if (CommentFiles.taskOf(item) == null) {
+                if (tooBig) files.takeFailed(item, TOO_LARGE)
+                if (PastedCopies.Copy.Failed in made) files.unreadable(item)
+            }
+            give(item, own, uris.size, now, if (tooBig) TOO_LARGE else null)
+        }
+    }
+
+    /** The pasted copies shared as [uris] aren't needed any more (attached, sent with a comment, or taken off): they go. Any other file stays. */
+    fun discardPasted(uris: List<String>) {
+        val copies = copies ?: return
+        if (uris.any(copies::owns)) scope.launch(io) { uris.forEach(copies::discard) }
+    }
+
+    /** For a pasted copy's attach: the copy goes once it has ended, attached or not. */
+    private fun pastedAfter(uri: Uri): ((Boolean) -> Unit)? =
+        if (copies?.owns(uri.toString()) == true) ({ _ -> discardPasted(listOf(uri.toString())) }) else null
+
+    /** [uris], of [asked] files, are for [item]; [problem]: why some weren't taken, when it isn't that they couldn't be read. */
+    private suspend fun give(item: String, uris: List<Uri>, asked: Int, now: Long, problem: String? = null) {
+        // @feature:comments.add
+        // For a comment: they wait in its composer until it's sent.
+        CommentFiles.taskOf(item)?.let { task ->
+            val files = uris.mapNotNull { uri ->
+                describe(uri)?.let { (name, size) -> PickedFile(uri.toString(), name, size, resolver.getType(uri).orEmpty()) }
+                    ?: null.also { copies?.discard(uri.toString()) }
+            }
+            return forComment(task, files, problem ?: "file_io".takeIf { files.size < asked })
+        }
+        ready()
+        attach(item, uris, now)
     }
 
     /**
@@ -259,6 +303,8 @@ class AttachActions(
     fun sweep(now: Long) {
         scope.launch(io) {
             taken.sweep(now - DAY)
+            // Pasted copies an earlier run left (it stopped before they went).
+            copies?.let { runCatching { it.sweep() } }
             // Not the photo the camera app may still be writing for a capture under way.
             val writing = taken.pending()?.path
             // Taken for a new task that was never added: a task for each card's (one of this run sees to its own).
@@ -281,6 +327,7 @@ class AttachActions(
         files.kept.value.forEach { files.unkeep(it.path) }
         drafts.forget()
         scope.launch(io) {
+            copies?.forget()
             taken.forget()
             leave.release(leave.held())
         }
@@ -351,8 +398,8 @@ class AttachActions(
 
     /** Sends one picked file's attach (the [i]th picked). On the IO thread. */
     private fun attachOne(item: String, uri: Uri, now: Long, i: Int) {
-        val (name, size) = describe(uri) ?: return files.unreadable(item)
-        sendAttach(item, uri, name, size, resolver.getType(uri).orEmpty(), now, i, null)
+        val (name, size) = describe(uri) ?: return files.unreadable(item).also { copies?.discard(uri.toString()) }
+        sendAttach(item, uri, name, size, resolver.getType(uri).orEmpty(), now, i, pastedAfter(uri))
     }
 
     /** Sends a file's attach (the [i]th picked at [now]); [after] runs once it has ended (with whether it was attached), or when no core took it. */
@@ -457,6 +504,9 @@ class AttachActions(
 
     companion object {
         private const val DAY = 24 * 60 * 60 * 1000L
+
+        /** The core's code for a file too big to attach (the card says `attachment_too_big`). */
+        private const val TOO_LARGE = "too_large"
 
         /** A taken file's type: a photo is a JPEG, a scan a PDF, an edited screenshot a PNG. */
         internal fun mimeOf(name: String) = when {

@@ -1279,6 +1279,8 @@ private fun CardContent(
     Column(
         Modifier
             .fillMaxWidth()
+            // @feature:attachments.add
+            .cardPaste()
             .pointerInput(geo) {
                 awaitPointerEventScope {
                     while (true) geo.finger = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }

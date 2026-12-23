@@ -28,4 +28,6 @@
     <string name="attachment_saved">Gespeichert: %1$s</string>
     <string name="attachment_save_failed">%1$s konnte nicht gespeichert werden</string>
     <string name="attachment_downloaded_open">Öffnen</string>
+    <string name="attachment_drop">Zum Anhängen loslassen</string>
+    <string name="attachment_drop_comment">Zum Anhängen an deinen Kommentar loslassen</string>
 </resources>

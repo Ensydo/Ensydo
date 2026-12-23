@@ -28,4 +28,6 @@
     <string name="attachment_saved">Saved: %1$s</string>
     <string name="attachment_save_failed">Couldn\'t save %1$s</string>
     <string name="attachment_downloaded_open">Open</string>
+    <string name="attachment_drop">Drop to attach</string>
+    <string name="attachment_drop_comment">Drop to add to your comment</string>
 </resources>
