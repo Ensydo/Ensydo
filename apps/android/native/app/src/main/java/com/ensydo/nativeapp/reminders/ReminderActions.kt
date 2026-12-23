@@ -8,6 +8,8 @@ import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.capture.TodayCount
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.core.BrowseModel
+import com.ensydo.nativeapp.core.ClosingStores
+import com.ensydo.nativeapp.core.StoreClosed
 import com.ensydo.nativeapp.core.CoreLibrary
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
@@ -55,6 +57,23 @@ object ReminderActions {
 
     /** Held while a core of its own is open; the app takes it before it opens its own. */
     val gate = ReentrantLock()
+
+    /**
+     * The app's cores that are closing (its log-out, a lock): one opened under [gate] waits for
+     * them first ([ClosingStores.await]), as [gate] itself is let go only once a store is closed.
+     */
+    val closing = ClosingStores()
+
+    /**
+     * The app lets its core go (log-out, a lock, a view model cleared): its [store] goes on
+     * [closing] before [live] is cleared, so a reminder's button that then finds no live core
+     * waits for that store to close before it opens its own. [mine]: only that live one is
+     * cleared (null: whichever).
+     */
+    fun appLetsGo(store: StoreClosed?, mine: Live? = null, closing: ClosingStores = this.closing) {
+        store?.let(closing::add)
+        if (mine == null || live === mine) live = null
+    }
 
     /**
      * Raised while the app waits for [gate] to open its core: a background sync holding it
@@ -215,7 +234,7 @@ object ReminderActions {
                     true
                 }
             } finally {
-                d.closeAndWait()
+                d.closeAndWait(closing)
             }
         } finally {
             gate.unlock()
@@ -271,7 +290,7 @@ object ReminderActions {
     private val disk = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "ensydo-actions").apply { isDaemon = true } }
 
     /** What the core said, as the steps wait for it; a wait ends early once [stop] says so. */
-    internal class Notes(private val deadline: Long, val stop: () -> Boolean = { false }) : DriverListener {
+    internal class Notes(val deadline: Long, val stop: () -> Boolean = { false }) : DriverListener {
         val queue = LinkedBlockingQueue<Any>()
 
         override fun onSync(note: SyncNote) {
@@ -334,7 +353,7 @@ object ReminderActions {
             return all
         } finally {
             // Closed before the gate lets go: never two cores over the store.
-            d.closeAndWait()
+            d.closeAndWait(closing)
         }
     }
 
@@ -347,16 +366,23 @@ object ReminderActions {
     internal fun open(c: Context, session: Session, notes: Notes): Driver? {
         val keys = DeviceKeys(c)
         val db = File(c.noBackupFilesDir, AppViewModel.DB)
+        // The app's store, if it's still closing: never two cores over it. Waited for only until
+        // [notes]' deadline (a receiver's ~10 s, never an ANR; a job's budget): then nothing
+        // opens, the action stays on disk for ReminderWork and a background sync for its next run.
+        if (!closing.await(notes.deadline)) {
+            Log.w(TAG, "store-close-wait: a store still closing, tried again later")
+            return null
+        }
         CoreLibrary.load()
         val store = SqliteStore.open(db.absolutePath, keys.storageKey(db), DeviceKeys.random32())
         val d = Driver(Core.withSeed(DeviceKeys.random32()), store, Http(session.server, session.token), notes)
         val ready = try {
             ready(c, d, session, notes)
         } catch (e: Exception) {
-            d.closeAndWait()
+            d.closeAndWait(closing)
             throw e
         }
-        if (!ready) d.closeAndWait()
+        if (!ready) d.closeAndWait(closing)
         return d.takeIf { ready }
     }
 
