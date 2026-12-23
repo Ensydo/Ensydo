@@ -510,7 +510,11 @@ fun TaskCardOverlay(
     // The same card for a new task as for an open one (Xy5okTUc).
     val edge = 6f * px
     val barBottom = Bar.bottom()
-    val barTop = barBottom + Bar.top(LocalBarShape.current)
+    val barShape = LocalBarShape.current
+    val barTop = barBottom + Bar.top(barShape)
+    // Where rows end in sight: at the bar beside the +, at the + above it.
+    val rowsEnd = barBottom + if (barShape == BarShape.Beside) Bar.height(barShape) else Bar.plusRise(barShape)
+    val plusR = Bar.plus(barShape).value / 2f * px
 
     // The notes as they're written: saved once typing pauses and when the card closes or leaves the
     // screen, and a change from another device waits until they're no longer written in.
@@ -556,9 +560,9 @@ fun TaskCardOverlay(
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
             if (task == null) addNew()
             // Its row: there once the list has the task (a frame or two after the add) and between
-            // the app bar and the + (not under a bar), else the card goes back into the +.
+            // the app bar and the + or the bar (not under one), else the card goes back into the +.
             val top = statusInsets.getTop(density) + 56f * px
-            val bottom = geo.screenH - (barBottom.value + 66f + 13f) * px
+            val bottom = geo.screenH - rowsEnd.value * px
             // (Its time runs from the add, not from the tap: the notes may take a moment before it.)
             val added = adding?.let { withTimeoutOrNull(ADDED_WAIT_MS) { it.await() } }
             adding?.cancel()
@@ -956,7 +960,7 @@ fun TaskCardOverlay(
             )
             val origin: Rect? = if (intoRow && req.origin is CardOrigin.Plus) geo.back else when (val o = req.origin) {
                 is CardOrigin.Row -> geo.back ?: o.rect
-                is CardOrigin.Plus -> Rect(o.center.x - 30f * px, o.center.y - 30f * px, o.center.x + 30f * px, o.center.y + 30f * px)
+                is CardOrigin.Plus -> Rect(o.center, plusR)
                 CardOrigin.None -> null
             }
             // The ride and the growth to full screen add up, so either goes on when the other is cut short.
@@ -965,7 +969,7 @@ fun TaskCardOverlay(
             geo.middle = TransformOrigin(box.center.x / w, (box.center.y + geo.ty) / h)
             val rideRadius = when {
                 intoRow -> lerpF(8f * px, 18f * px, ride)
-                req.origin is CardOrigin.Plus -> lerpF(30f * px, 18f * px, ride)
+                req.origin is CardOrigin.Plus -> lerpF(plusR, 18f * px, ride)
                 else -> 18f * px
             }
             // Full screen, its corners come back as it shrinks under the back gesture.

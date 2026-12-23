@@ -108,9 +108,15 @@ shot week-again
 swipe 50%,80% 50%,30%
 wait 900
 shot upcoming-scrolled
-tap upcoming-part-calendar
+tap upcoming-part-month
 wait 1500
 shot upcoming-calendar
+tap upcoming-part-3day
+wait 1500
+shot upcoming-3day
+tap upcoming-part-week
+wait 1500
+shot upcoming-week-view
 tap upcoming-part-list
 wait 1200
 record start browse

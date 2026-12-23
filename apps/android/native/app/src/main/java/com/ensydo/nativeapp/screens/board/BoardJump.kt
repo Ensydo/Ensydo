@@ -50,11 +50,14 @@ import kotlinx.coroutines.launch
 
 /** Where the jump menu's button sits on a phone: 12 dp left of the bar's +, bottoms level (the web's). */
 @Composable
-fun jumpSpot(): Modifier = Modifier.padding(
-    // (With the + beside the pill there's none to keep left of.)
-    end = if (LocalBarShape.current == BarShape.Above) Bar.edge + Bar.plus + 12.dp else Bar.edge,
-    bottom = Bar.bottom() + Bar.height + Bar.plusLift,
-)
+fun jumpSpot(): Modifier {
+    val shape = LocalBarShape.current
+    return Modifier.padding(
+        // (With the + beside the pill there's none to keep left of.)
+        end = Bar.edge(shape) + if (shape == BarShape.Above) Bar.plus(shape) + 12.dp else 0.dp,
+        bottom = Bar.bottom() + Bar.height(shape) + Bar.plusLift,
+    )
+}
 
 /** Where [column] is in [BoardColumns]' row: after the routines' column while there is one. */
 internal fun columnIndex(board: BoardModel, column: Int): Int = column + if (board.routines.isEmpty()) 0 else 1
