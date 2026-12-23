@@ -4844,6 +4844,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("batch", "wontDo").put("now", at).put("ids", JSONArray().put(id)).put("series", series) }
     }
 
+    /** Skips this occurrence of a repeating task (its card's ⋯ → Skip this one): the core's batch `skip`, with Undo. */
+    fun skip(id: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "skip").put("now", at).put("ids", JSONArray().put(id)) }
+    }
+
     /** Moves a task to the trash with its subtasks (its card's ⋯ → Delete task): the core's batch `trash`. */
     fun trash(id: String) {
         if (unlockedAs == null) return

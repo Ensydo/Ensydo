@@ -344,6 +344,9 @@ pub struct TaskCard {
     /// Its Won't do asks first, just this one or the series (`wontDo`'s `wontDoAsking`): an open
     /// repeating one.
     pub wont_do_asks: bool,
+    /// Skip this one is on its menu (`task-detail/state.svelte.ts`'s `canSkip`): an open repeating
+    /// task with a next occurrence to skip to.
+    pub skip: bool,
     /// Its section, `None` when it has none or is pinned (it's in Pinned then).
     pub section: Option<SectionOption>,
     /// Its list's sections, in order (Move to section).
@@ -1190,6 +1193,12 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
             && !truthy(t.get("completedAt"))
             && truthy(t.get("repeat"))
             && truthy(t.get("start")),
+        skip: !note
+            && !truthy(t.get("completedAt"))
+            && ensydo_kernel::repo::complete::skip_changes(t, cx.now, &cx.tz)
+                .ok()
+                .flatten()
+                .is_some(),
         assignee,
         picker: picker(t, cx),
         when: when(t, &cx.today),

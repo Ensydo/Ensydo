@@ -126,6 +126,7 @@ import com.ensydo.nativeapp.notes.linkTaps
 import com.ensydo.nativeapp.ui.dates.QuickDay
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Copy
+import com.ensydo.nativeapp.ui.lucide.SkipForward
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import androidx.compose.runtime.CompositionLocalProvider
@@ -490,6 +491,7 @@ fun TaskCardOverlay(
     onDelete: (task: Task) -> Unit = {},
     /** Won't do (its ⋯), for the series when the sheet asked and that was picked. */
     onWontDo: (task: Task, series: Boolean) -> Unit = { _, _ -> },
+    onSkip: ((task: Task) -> Unit)? = null,
     /** Its tags chip: the tag sheet (App.kt's). */
     onTags: (() -> Unit)? = null,
     /** Sets its priority, 0 (none) to 3 (high): its chip and ⋯ → Priority open the picker. */
@@ -821,6 +823,8 @@ fun TaskCardOverlay(
                 if (asks) wontDoAsking = true else onWontDo(task, false)
             })
         }
+        // @feature:tasks.open-details
+        if (facts.skip && onSkip != null) add(CardMenuEntry("skip", stringResource(R.string.skip_this_one), LucidePaths.SkipForward) { onSkip(task) })
         add(CardMenuEntry("delete", stringResource(if (task.kind == "note") R.string.delete_note else R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
     }
     val menu = if (moreOpen || keyed.value != null) fullMenu else emptyList()

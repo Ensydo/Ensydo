@@ -186,6 +186,12 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("2 tasks closed as won’t do").assertExists()
     }
 
+    @Test
+    fun aSkipSaysTheNextDay() {
+        words(parse("""{"kind":"skipped","count":1,"next":{"date":"2026-12-17","time":null,"days":1,"word":"tomorrow"}}"""))
+        rule.onNodeWithText("Skipped. Next: Tomorrow").assertExists()
+    }
+
     // A newer core's toast this version can't word: none shown, and it's let go at once.
     @Test
     fun aToastOfAnUnknownKindIsNotShown() {
