@@ -74,6 +74,7 @@ import com.ensydo.nativeapp.screens.routines.RoutineFaces
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.rememberRoutineFaces
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.FingerScrolls
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalRowSelection
@@ -163,6 +164,7 @@ fun BoardColumns(
     LaunchedEffect(ui, inView) { ui.boardSection = inView }
     DisposableEffect(ui) { onDispose { ui.boardSection = null } }
     val drag = remember { BoardDrag() }
+    drag.onScrolls = { ui.listDragging = it }
     val cards = board.options.view.cards == true
     val pad = with(LocalDensity.current) { if (cards) CARDS_PAD.toPx() else 0f }
     SideEffect {
@@ -366,6 +368,7 @@ private fun TasksColumn(
 ) {
     val c = LocalColors.current
     val list = remember(column.key) { drag.lists.getOrPut(column.key) { LazyListState() } }
+    FingerScrolls(list) { drag.onScrolls(it) }
     DisposableEffect(column.key) { onDispose { drag.bounds.remove(column.key) } }
     // The tasks without a section: named after the list while it has none, else "No section".
     val head = column.head ?: PartHead.Section("", if (board.hasSections) stringResource(R.string.no_section) else board.name)

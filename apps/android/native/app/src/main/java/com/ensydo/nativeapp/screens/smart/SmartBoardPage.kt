@@ -143,7 +143,7 @@ fun SmartBoardPage(
             }
         }
         (state as? ScreenState.Ready)?.model?.board?.takeIf { isPhone() && it.columns.isNotEmpty() }?.let {
-            BoardJumpMenu(it, boardState, Modifier.align(Alignment.BottomEnd).then(jumpSpot()))
+            BoardJumpMenu(it, boardState, Modifier.align(Alignment.BottomEnd).then(jumpSpot()), chrome = ui)
         }
     }
 }

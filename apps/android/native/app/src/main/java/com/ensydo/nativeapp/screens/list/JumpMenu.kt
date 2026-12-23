@@ -59,6 +59,7 @@ import com.ensydo.nativeapp.ui.lucide.ArrowDownToLine
 import com.ensydo.nativeapp.ui.lucide.ArrowUpToLine
 import com.ensydo.nativeapp.ui.lucide.ChevronsUpDown
 import com.ensydo.nativeapp.ui.tap
+import com.ensydo.nativeapp.ui.steppedBack
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.launch
 
@@ -129,7 +130,8 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
         null
     }
     Box(modifier) {
-        JumpButton({ seen.value }, label, LucidePaths.ChevronsUpDown) { open = !open }
+        val back = steppedBack(ui)
+        JumpButton({ seen.value }, label, LucidePaths.ChevronsUpDown, { back.value }) { open = !open }
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
@@ -141,15 +143,15 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
     }
 }
 
-/** The jump menu's round button, faded and grown in by [seen] (0 to 1, read as it's drawn), named [label] for screen readers. */
+/** The jump menu's round button, faded and grown in by [seen] (0 to 1, read as it's drawn), stepped back by [back] ([steppedBack]), named [label] for screen readers. */
 @Composable
-internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, onTap: () -> Unit) {
+internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, back: () -> Float = { 1f }, onTap: () -> Unit) {
     val c = LocalColors.current
     Box(
         Modifier
             .graphicsLayer {
                 val s = seen()
-                alpha = s
+                alpha = s * back()
                 scaleX = 0.8f + 0.2f * s
                 scaleY = 0.8f + 0.2f * s
             }
