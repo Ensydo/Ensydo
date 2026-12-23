@@ -76,7 +76,8 @@ internal fun ColumnScope.EncryptedNote(onPrivacy: () -> Unit) {
 // @feature:account.privacy-note
 @Composable
 internal fun PrivacySheet(visible: Boolean, info: InstanceInfo?, onDismiss: () -> Unit) {
-    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
+    // @feature:views.sheet-drag
+    EnsydoSheet(visible = visible, onDismiss = onDismiss, half = true) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp).testTag("privacy-dialog"),
             verticalArrangement = Arrangement.spacedBy(16.dp),
