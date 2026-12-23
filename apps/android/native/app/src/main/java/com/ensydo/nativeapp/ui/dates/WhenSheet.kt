@@ -1,11 +1,8 @@
 package com.ensydo.nativeapp.ui.dates
 
-import android.content.res.Configuration
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.material3.DatePickerState
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import com.ensydo.nativeapp.screens.settings.LocalSynced
@@ -54,13 +51,10 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,7 +63,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -111,15 +104,10 @@ import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.is24Hour
 import com.ensydo.nativeapp.ui.segmentColors
 import com.ensydo.nativeapp.ui.segmentTrack
-import java.time.DayOfWeek
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.time.temporal.WeekFields
 import java.util.Locale
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** The picker's pages (`DueEditor.svelte` `Panel`): Wann, the start's time, the deadline and its time, the repeat and the reminders. */
 enum class WhenPage { Main, Time, Deadline, DeadlineTime, Repeat, Reminders, DeadlineReminders }
@@ -275,7 +263,7 @@ private fun MainPage(
             }
         }
     }
-    Calendar(selected = m.pickerStart?.date, deadline = false, tag = "when-calendar") { onEdit(WhenEdit.Start(it)) }
+    Calendar(selected = m.pickerStart?.date, deadline = false, tag = "when-calendar", today = m.today, start = m.start?.let { m.pickerStart?.date }, due = m.deadlineDue?.date) { onEdit(WhenEdit.Start(it)) }
     val length = m.length.picked?.let { lengthLabel(it) }
     // The start's time and the deadline, then the repeat and the reminders, two by two.
     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = gap).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -446,7 +434,7 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
             }
         }
     }
-    Calendar(selected = m.deadlineDue?.date, deadline = true, tag = "deadline-calendar") { onEdit(WhenEdit.Deadline(it)) }
+    Calendar(selected = m.deadlineDue?.date, deadline = true, tag = "deadline-calendar", today = m.today, start = m.start?.let { m.pickerStart?.date }, due = m.deadlineDue?.date) { onEdit(WhenEdit.Deadline(it)) }
     m.deadline?.let { d ->
         val long = longDate(d, locale)
         val text = buildString {
@@ -652,60 +640,14 @@ private fun RowScope.PageTile(
 }
 
 /**
- * The stock M3 date grid (docs/components.md), in the theme's colours: the picked day in the
- * state colour (the deadline's in red), its weeks from the day Settings › General says. A tap on a day is [onPick] with its `YYYY-MM-DD`.
+ * The date grid ([MonthPicker], the web's DueCalendar on the phone): the picked day in the state
+ * colour (the deadline's in red), its weeks from the day Settings › General says. A tap on a day is
+ * [onPick] with its `YYYY-MM-DD`. [today] is the core's; [start] and [due], the other date, marked.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Calendar(selected: String?, deadline: Boolean, tag: String, onPick: (String) -> Unit) {
-    val c = LocalColors.current
-    val millis = selected?.let { runCatching { LocalDate.parse(it).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull() }
+internal fun Calendar(selected: String?, deadline: Boolean, tag: String, today: String? = null, start: String? = null, due: String? = null, onPick: (String) -> Unit) {
     val firstDay = PlanHours.firstDay(LocalSynced.current.weekStart, locale())
-    val config = LocalConfiguration.current
-    val weeks = remember(config, firstDay) { Configuration(config).apply { setLocale(weekLocale(config.locales[0] ?: Locale.getDefault(), firstDay)) } }
-    // The picker takes its first weekday from the locale alone.
-    lateinit var state: DatePickerState
-    CompositionLocalProvider(LocalConfiguration provides weeks) {
-        state = rememberDatePickerState(initialSelectedDateMillis = millis, initialDisplayedMonthMillis = millis)
-    }
-    val shown by rememberUpdatedState(millis)
-    val pick by rememberUpdatedState(onPick)
-    // The core's answer (or another tile) moves the picked day; a day tapped here is sent.
-    LaunchedEffect(millis) {
-        if (state.selectedDateMillis != millis) {
-            state.selectedDateMillis = millis
-            if (millis != null) state.displayedMonthMillis = millis
-        }
-    }
-    LaunchedEffect(state) {
-        snapshotFlow { state.selectedDateMillis }.distinctUntilChanged().collect { at ->
-            if (at != null && at != shown) pick(Instant.ofEpochMilli(at).atOffset(ZoneOffset.UTC).toLocalDate().toString())
-        }
-    }
-    val pickedFill = if (deadline) c.destructive else c.state
-    val pickedInk = if (deadline) c.onDestructive else c.stateForeground
-    DatePicker(
-        state = state,
-        modifier = Modifier.padding(horizontal = 4.dp).testTag(tag),
-        title = null,
-        headline = null,
-        showModeToggle = false,
-        colors = DatePickerDefaults.colors(
-            containerColor = Color.Transparent,
-            weekdayContentColor = c.mutedForeground,
-            navigationContentColor = c.mutedForeground,
-            subheadContentColor = c.foreground,
-            yearContentColor = c.foreground,
-            currentYearContentColor = c.primaryText,
-            selectedYearContainerColor = pickedFill,
-            selectedYearContentColor = pickedInk,
-            dayContentColor = c.foreground,
-            selectedDayContainerColor = pickedFill,
-            selectedDayContentColor = pickedInk,
-            todayContentColor = c.primaryText,
-            todayDateBorderColor = c.primary,
-        ),
-    )
+    MonthPicker(selected, deadline, tag, today, start, due, firstDay, onPick)
 }
 
 /** Clear (or, on the deadline's page, Remove deadline) on the left; Done at the thumb. */
@@ -737,15 +679,6 @@ private fun DoneBar(page: WhenPage, model: WhenModel, onClear: () -> Unit, onRem
             pressed = c.primary.copy(alpha = 0.88f),
         ) { Ico(LucidePaths.Check, c.onPrimary, 18.dp, stroke = 2.5f) }
     }
-}
-
-/** [locale] with its weeks from [firstDay] (0 Sunday, 1 Monday): the language stays, the region gives way where its weeks differ. */
-internal fun weekLocale(locale: Locale, firstDay: Int): Locale {
-    // (Not by regionWeekStart, which says Monday for a week from Saturday too.)
-    if (WeekFields.of(locale).firstDayOfWeek == (if (firstDay == 0) DayOfWeek.SUNDAY else DayOfWeek.MONDAY)) return locale
-    // The device's own first day (`-u-fw-`, Android 14's regional preferences) would win over the region.
-    val bare = Locale.Builder().setLocale(locale).setUnicodeLocaleKeyword("fw", null)
-    return bare.setRegion(if (firstDay == 0) "US" else "GB").build()
 }
 
 @Composable
