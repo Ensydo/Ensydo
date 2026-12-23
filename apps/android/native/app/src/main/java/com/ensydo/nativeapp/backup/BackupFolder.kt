@@ -13,8 +13,9 @@ import org.json.JSONObject
  * BackupFolderPlugin): picked once with the Storage Access Framework, so it can be any folder or
  * provider (Drive, Nextcloud, Syncthing), not app storage, which uninstalling deletes; the
  * permission is persisted. Each backup is a new `ensydo-backup-<date>-<time>.zip` there; once it's
- * complete, the folder's other backups go but the one before it (the last two stay, so a run cut
- * off half-way leaves nothing behind). Blocking: off the main thread.
+ * written, the earlier ones this install made go but the one before it and the newest complete
+ * one (a run cut off half-way is cleaned up by the next). Backups it didn't make (another phone's,
+ * a reinstall's, a download saved there) stay. Blocking: off the main thread.
  */
 // @feature:backup.auto-folder
 object BackupFolder {
@@ -22,15 +23,15 @@ object BackupFolder {
     private const val PREFS = "backup"
     private const val KEY_TREE = "tree"
     private const val KEY_LAST = "last"
+    private const val KEY_MADE = "made"
     private const val MIME = "application/zip"
-    const val PREFIX = "ensydo-backup-"
 
     /** The folder gets a new backup when the last is older than this (the web's `BACKUP_EVERY_MS`). */
     const val EVERY_MS = 24 * 60 * 60 * 1000L
 
     data class Folder(val uri: String, val name: String)
 
-    /** The last backup written to the folder: when, how big, and the folder's last two (document IDs, newest first). */
+    /** The last backup written to the folder: when, how big, and the backups of this install still there (document IDs, newest first). */
     data class Last(val at: Long, val bytes: Long, val missing: Int, val ids: List<String>)
 
     private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -69,7 +70,7 @@ object BackupFolder {
         if (before != uri.toString()) {
             release(c, before)
             // Its backups are another folder's.
-            prefs(c).edit().putString(KEY_TREE, uri.toString()).remove(KEY_LAST).apply()
+            prefs(c).edit().putString(KEY_TREE, uri.toString()).remove(KEY_LAST).remove(KEY_MADE).apply()
         }
         return folder(c)
     }
@@ -77,7 +78,7 @@ object BackupFolder {
     /** No more backups to a folder (Stop backing up): the permission let go, the last backup forgotten. */
     fun forget(c: Context) {
         release(c, prefs(c).getString(KEY_TREE, null))
-        prefs(c).edit().remove(KEY_TREE).remove(KEY_LAST).apply()
+        prefs(c).edit().remove(KEY_TREE).remove(KEY_LAST).remove(KEY_MADE).apply()
     }
 
     private fun release(c: Context, uri: String?) {
@@ -109,11 +110,13 @@ object BackupFolder {
     }
 
     /**
-     * Writes a backup into the folder: a new file named [name], filled by [write]; then the
-     * folder's other backups go but the one before. A failure deletes the half-written file and
-     * returns null.
+     * Writes a backup into the folder: a new file named [name], filled by [write] ([skipped]: the
+     * records it couldn't read); then this install's earlier backups there go but the one before
+     * it and the newest complete one. The new file's document ID is written down before it's
+     * filled, so a run cut off half-way is deleted by a later one. A failure deletes the
+     * half-written file and returns null.
      */
-    fun write(c: Context, name: String, write: (java.io.OutputStream) -> BackupZip.Written): BackupZip.Written? {
+    fun write(c: Context, name: String, skipped: Int = 0, write: (java.io.OutputStream) -> BackupZip.Written): BackupZip.Written? {
         val tree = tree(c) ?: return null
         val cr = c.contentResolver
         val doc = try {
@@ -122,17 +125,22 @@ object BackupFolder {
             Log.w(TAG, "the backup file couldn't be made: ${e::class.simpleName}")
             null
         } ?: return null
+        val id = DocumentsContract.getDocumentId(doc)
+        saveMade(c, made(c) + Made(id, System.currentTimeMillis(), done = false, complete = false))
         val written = try {
             (cr.openOutputStream(doc, "w") ?: throw java.io.IOException("no stream")).use(write)
         } catch (e: Exception) {
             Log.w(TAG, "the backup file couldn't be written: ${e::class.simpleName}")
-            runCatching { DocumentsContract.deleteDocument(cr, doc) }
+            if (delete(c, tree, id)) saveMade(c, made(c).filterNot { it.id == id })
             return null
         }
-        val id = DocumentsContract.getDocumentId(doc)
-        val before = last(c)?.ids.orEmpty().take(1)
-        prune(c, tree, (before + id).toSet())
-        val last = Last(System.currentTimeMillis(), written.bytes, written.missing, listOf(id) + before)
+        val complete = written.missing == 0 && skipped == 0
+        val now = System.currentTimeMillis()
+        saveMade(c, made(c).map { if (it.id == id) it.copy(at = now, done = true, complete = complete) else it })
+        val gone = toDrop(made(c), id).filter { delete(c, tree, it) }.toSet()
+        val left = made(c).filterNot { it.id in gone }
+        saveMade(c, left)
+        val last = Last(now, written.bytes, written.missing, left.filter { it.done }.asReversed().map { it.id })
         prefs(c).edit().putString(
             KEY_LAST,
             JSONObject().put("at", last.at).put("bytes", last.bytes).put("missing", last.missing).put("ids", JSONArray(last.ids)).toString(),
@@ -140,22 +148,52 @@ object BackupFolder {
         return written
     }
 
-    /** Deletes the folder's backups (`ensydo-backup-*`) but [keep]. */
-    private fun prune(c: Context, tree: Uri, keep: Set<String>) {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        val cols = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-        val drop = mutableListOf<String>()
-        try {
-            c.contentResolver.query(children, cols, null, null, null)?.use { cur ->
-                while (cur.moveToNext()) {
-                    val id = cur.getString(0)
-                    val name = cur.getString(1) ?: continue
-                    if (name.startsWith(PREFIX) && id !in keep) drop += id
-                }
-            }
-        } catch (_: Exception) {
-            return
+    /**
+     * A backup this install made in the folder: its document ID, when, whether it was finished
+     * ([done]; one that isn't was cut off), and whether it's [complete] (no attachment missing,
+     * no record skipped).
+     */
+    data class Made(val id: String, val at: Long, val done: Boolean, val complete: Boolean)
+
+    /**
+     * Which of [made] (in the order they were made) go once [newest] is written: all but it, the
+     * finished one before it, and the newest complete one, which a backup with something missing
+     * never pushes out; one that was cut off goes too. Only this install's: backups another
+     * install or a download put in the folder are never touched.
+     */
+    internal fun toDrop(made: List<Made>, newest: String): List<String> {
+        val done = made.filter { it.done }.asReversed()
+        val keep = mutableSetOf(newest)
+        done.firstOrNull { it.id != newest }?.let { keep += it.id }
+        done.firstOrNull { it.complete }?.let { keep += it.id }
+        return made.map { it.id }.filterNot { it in keep }
+    }
+
+    internal fun made(c: Context): List<Made> = try {
+        val a = JSONArray(prefs(c).getString(KEY_MADE, "[]"))
+        List(a.length()) { i ->
+            val o = a.getJSONObject(i)
+            Made(o.getString("id"), o.optLong("at"), o.optBoolean("done"), o.optBoolean("complete"))
         }
-        for (id in drop) runCatching { DocumentsContract.deleteDocument(c.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** Written at once: the ID of a file about to be filled must be there if the process dies. */
+    private fun saveMade(c: Context, made: List<Made>) {
+        val a = JSONArray()
+        for (m in made) a.put(JSONObject().put("id", m.id).put("at", m.at).put("done", m.done).put("complete", m.complete))
+        prefs(c).edit().putString(KEY_MADE, a.toString()).commit()
+    }
+
+    /** Deletes this install's backup [id] from the folder: true once it's gone (or was already). */
+    private fun delete(c: Context, tree: Uri, id: String): Boolean = try {
+        DocumentsContract.deleteDocument(c.contentResolver, DocumentsContract.buildDocumentUriUsingTree(tree, id))
+    } catch (_: java.io.FileNotFoundException) {
+        true
+    } catch (e: Exception) {
+        // Tried again after the next backup.
+        Log.w(TAG, "an earlier backup couldn't be deleted: ${e::class.simpleName}")
+        false
     }
 }
