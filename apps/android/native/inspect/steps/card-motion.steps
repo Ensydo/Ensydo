@@ -1,0 +1,148 @@
+# The task card's and the new-task card's movements with a lot on them (long notes, a photo and a file, a
+# draft): opened, dragged up, down and away, closed with Back, each recorded. For what jumps on the way:
+# read the videos frame by frame (ffmpeg), the sheets of frames are ten a second. (`app start` after a
+# part that ends with Back: one Back more than the card needed leaves the app.)
+other add "Paint the hall" --top --body "The hall is first, then the kitchen and the stairs. Primer goes on in the morning so that it is dry by noon. Two thin coats are better than one thick coat, and the edges are cut in before the roller. The warm white is for the walls and the green is for the door only. Keep the windows open a hand wide. Cover the floor with the old sheets from the cellar and tape them down at the skirting. The ladder is with the neighbours on the second floor. Ask before ten. Wash the rollers the same evening, wrap the brushes in foil if the second coat waits until tomorrow, and write down which tin was used for which wall, with the number on its lid, so that a scratch can be mended next year without a new tin. The switches come off first. The last coat stands for a night before anything leans on it."
+files
+wait 3000
+tap "row:Paint the hall"
+wait 1500
+tap "Attach a file"
+wait 1200
+tap "Choose photos or videos"
+wait 4000
+tap "~Photo taken"
+wait 1200
+tap "~Add"
+wait 4000
+tap "Attach a file"
+wait 1200
+tap "Files"
+wait 4000
+tap "paint.txt"
+wait 4000
+shot filled
+back
+wait 1500
+app stop
+app start
+wait 4000
+# The task card
+aim "row:Paint the hall"
+record start task-open
+tap +0%,+0%
+wait 1500
+back
+wait 1500
+tap +0%,+0%
+wait 1500
+back
+wait 1500
+record stop
+tap "row:Paint the hall"
+wait 1500
+shot task-half
+aim card-grip
+record start task-drag
+finger down +0%,+0%
+finger move +0%,-45% 500
+finger up
+wait 1200
+swipe 50%,75% 50%,35%
+wait 1200
+swipe 50%,75% 50%,35%
+wait 1200
+swipe 50%,35% 50%,80%
+wait 1200
+swipe 50%,35% 50%,80%
+wait 1200
+swipe 50%,35% 50%,80%
+wait 1200
+record stop
+shot task-dragged
+app stop
+app start
+wait 4000
+tap "row:Paint the hall"
+wait 1500
+finger down card-grip
+finger move +0%,-45% 300
+finger up
+wait 1200
+record start task-back
+back
+wait 1500
+record stop
+app start
+wait 2000
+tap "row:Paint the hall"
+wait 1500
+record start task-keyboard
+tap card-title
+wait 1500
+back
+wait 1200
+back
+wait 1500
+record stop
+app start
+wait 2000
+shot list
+# The new-task card
+aim new-task
+record start new-open
+tap +0%,+0%
+wait 1500
+back
+wait 1000
+back
+wait 1500
+record stop
+app start
+wait 2000
+tap new-task
+wait 1500
+type "Order the paint for the hall and the stairs and ask whether the green comes in a smaller tin too"
+wait 800
+shot new-typed
+tap "Attach a file"
+wait 1200
+shot new-attach
+tap "Files"
+wait 4000
+tap "paint.txt"
+wait 4000
+shot new-file
+aim card-grip
+record start new-drag
+finger down +0%,+0%
+finger move +0%,-35% 500
+finger up
+wait 1200
+finger down 50%,15%
+finger move +0%,+30% 500
+finger up
+wait 1200
+record stop
+shot new-dragged
+record start new-back
+back
+wait 1200
+back
+wait 1500
+record stop
+app start
+wait 2000
+shot new-kept
+aim new-task
+record start new-draft
+tap +0%,+0%
+wait 1800
+back
+wait 1200
+back
+wait 1500
+record stop
+app start
+wait 2000
+shot end
