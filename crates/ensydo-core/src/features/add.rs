@@ -20,6 +20,7 @@
 //! A task card's "Add a subtask" ([`Event::Subtask`]) is the web's `TaskActions.addSubtask`: a
 //! new task under the card's, after its open subtasks, in the same queue.
 
+use ensydo_kernel::js::truthy;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -480,7 +481,7 @@ pub fn plan(
     let is_inbox = |l: &&ListName| {
         view.all_lists
             .get(&l.id)
-            .is_some_and(|o| o.fields.get("inbox").is_some_and(truthy))
+            .is_some_and(|o| truthy(o.fields.get("inbox")))
     };
     let draft_list = lists
         .iter()
@@ -720,16 +721,6 @@ fn for_new(filter: &Filter, tags: &[String], in_list_shown: bool) -> (Vec<String
     (out, assignee)
 }
 
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
-}
-
 /// `addTask`'s values for `createItem` without the order and the reminder:
 /// `{ ...values, someday, ...noteValues }`.
 fn task_values(plan: &Plan) -> Obj {
@@ -756,10 +747,7 @@ fn task_values(plan: &Plan) -> Obj {
 /// `withDefaultReminder(null, values, minutes)` for a new task: a time and no reminders gets the
 /// automatic one.
 fn with_reminder(mut values: Obj, minutes: &Value) -> Obj {
-    let timed = values
-        .get("start")
-        .and_then(|s| s.get("time"))
-        .is_some_and(truthy);
+    let timed = truthy(values.get("start").and_then(|s| s.get("time")));
     let none = values
         .get("reminders")
         .and_then(Value::as_array)
@@ -1001,8 +989,8 @@ fn with_picks(plan: &mut Plan, picks: &Obj) {
     let picked = |k: &str| picks.get(k).cloned();
     if picked_when(picks) {
         let start = picked("start").unwrap_or(Value::Null);
-        plan.someday = start.is_null() && picked("someday").is_some_and(|v| truthy(&v));
-        if !start.is_null() && picked("evening").is_some_and(|v| truthy(&v)) {
+        plan.someday = start.is_null() && truthy(picked("someday").as_ref());
+        if !start.is_null() && truthy(picked("evening").as_ref()) {
             plan.values.insert("evening".into(), json!(true));
         } else {
             plan.values.shift_remove("evening");

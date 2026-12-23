@@ -27,6 +27,7 @@ pub mod templates;
 pub mod trash;
 pub mod write;
 
+pub(crate) use crate::js::truthy;
 use serde_json::{Value, json};
 
 use crate::dates::civil_from_days;
@@ -160,17 +161,6 @@ pub(crate) fn fields_of(p: &Obj) -> &Obj {
 /// A field's value as a string, `None` if missing, null or not a string.
 pub(crate) fn str_field<'a>(f: &'a Obj, name: &str) -> Option<&'a str> {
     f.get(name).and_then(Value::as_str)
-}
-
-/// JS truthiness of a JSON value (`undefined` is `None`).
-pub(crate) fn truthy(v: Option<&Value>) -> bool {
-    match v {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|x| x != 0.0 && !x.is_nan()),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(_) => true,
-    }
 }
 
 /// `a !== b` of two values a TS caller reads off objects (`undefined` as `None`): objects and

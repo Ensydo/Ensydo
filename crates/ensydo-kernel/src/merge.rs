@@ -23,7 +23,7 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use crate::diff3::{Block, diff3_merge};
-use crate::js::{ByValue, canonical_ge, canonical_json, cmp_utf16, distinct, js_order};
+use crate::js::{ByValue, canonical_ge, canonical_json, cmp_utf16, distinct, js_order, truthy};
 
 /// JSON object.
 pub type Obj = Map<String, Value>;
@@ -860,7 +860,7 @@ fn newest(s: &Obj, strategies: Strategies) -> Result<String, MergeError> {
         }
     }
     for (name, value) in fields_of(s)? {
-        if is_entries(strategies, name) && truthy(value) {
+        if is_entries(strategies, name) && truthy(Some(value)) {
             for e in object(value)?.values() {
                 let m = newest(object(e)?, NONE)?;
                 if gt(&m, &max) {
@@ -870,17 +870,6 @@ fn newest(s: &Obj, strategies: Strategies) -> Result<String, MergeError> {
         }
     }
     Ok(max)
-}
-
-/// JS truthiness of a JSON value.
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
 }
 
 /// `mergePayloads`: two versions of a record, field by field. Commutative, associative and

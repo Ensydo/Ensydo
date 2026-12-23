@@ -14,10 +14,10 @@ use super::{
     EngineError, OPEN_BATCH, RecordRef, Result, joined_mark, meta, parse_key_id, space_key_id,
 };
 use crate::encoding::{from_base64, to_base64};
-use crate::js::cmp_utf16;
+use crate::js::{cmp_utf16, truthy};
 use crate::keys::{derive_id_key, generate_key, list_id_key_for, record_ids};
 use crate::legacy_labels::{derive_old_id_key, old_personal_area_ids};
-use crate::merge::{Obj, max_t, merge_payloads, payloads_equal};
+use crate::merge::{Obj, max_t};
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::schema::is_personal_only;
 use crate::sync::open::{OpenJob, OpenResult};
@@ -26,6 +26,7 @@ use crate::sync::storage::{Abort, LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 
 use super::SyncEngine;
+use super::keyring::restore_one;
 
 /// `BackupRecord` (`backup.ts`): a record in a backup, as the server stores it, without its seq.
 /// Field names are TS's own (`space_id`, `key_id`).
@@ -136,16 +137,6 @@ fn field_str<'a>(p: &'a Obj, name: &str) -> Option<&'a str> {
     fields_of(p)?.get(name)?.as_str()
 }
 
-/// JS truthiness of an optional value.
-fn truthy(v: Option<&Value>) -> bool {
-    match v {
-        None | Some(Value::Null | Value::Bool(false)) => false,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(_) => true,
-    }
-}
-
 fn obj(v: Value) -> Obj {
     match v {
         Value::Object(m) => m,
@@ -228,52 +219,6 @@ fn personal_area_ids(master_key: &[u8], personal_space: &str) -> Result<Vec<Stri
         personal_space,
     )?);
     Ok(ids)
-}
-
-/// `restoreOne`: a backup's version of a record merged into the one here; `None` where that
-/// changes nothing. New ones are dirty with seq 0, so they're pushed like records made offline.
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "as storage's modify callback hands it over"
-)]
-fn restore_one(cur: Option<LocalRecord>, next: &Ready, id: &str) -> Result<Option<LocalRecord>> {
-    // Another space's record under the same ID: leave it be (see mergeIncoming).
-    if cur.as_ref().is_some_and(|c| c.space_id != next.space_id) {
-        return Ok(None);
-    }
-    let Some(cur_payload) = cur.as_ref().and_then(|c| c.payload.as_ref()) else {
-        return Ok(Some(LocalRecord {
-            id: id.to_owned(),
-            space_id: next.space_id.clone(),
-            key_id: next.key_id.clone(),
-            payload: Some(next.payload.clone()),
-            seq: cur.as_ref().map_or(0, |c| c.seq),
-            dirty: true,
-            rev: cur.as_ref().map_or(0, |c| c.rev).saturating_add(1),
-            synced: cur.as_ref().and_then(|c| c.synced.clone()),
-            pending: cur.as_ref().and_then(|c| c.pending.clone()),
-        }));
-    };
-    if type_of(cur_payload) != type_of(&next.payload) {
-        return Ok(None);
-    }
-    // The key here may be the one in use on the server; a key never changes (see mergeIncoming).
-    if type_of(&next.payload) == "key" {
-        return Ok(None);
-    }
-    let Some(cur) = &cur else {
-        return Ok(None);
-    };
-    let merged = merge_payloads(cur_payload, &next.payload, cur.synced.as_ref())?;
-    if payloads_equal(&merged, cur_payload) {
-        return Ok(None);
-    }
-    Ok(Some(LocalRecord {
-        payload: Some(merged),
-        dirty: true,
-        rev: cur.rev.saturating_add(1),
-        ..cur.clone()
-    }))
 }
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
@@ -781,7 +726,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     let Some(next) = ready.get(id) else {
                         return Ok(None);
                     };
-                    match restore_one(cur, next, id) {
+                    match restore_one(cur, &next.space_id, &next.key_id, &next.payload, id) {
                         Ok(Some(next)) => {
                             changed.insert(id.to_owned());
                             Ok(Some(next))

@@ -11,7 +11,7 @@ pub use read::{HistoryEvent, HistoryIndex, HistoryOptions, Updated, history_even
 
 use serde_json::{Map, Value};
 
-use crate::js::{canonical_json, stringify};
+use crate::js::{canonical_json, stringify, truthy};
 use crate::merge::Obj;
 
 /// `HISTORY_HOLD_MS`: how long a chunk collects changes before it's pushed (unless flushed).
@@ -57,17 +57,6 @@ fn default_of(name: &str) -> Value {
         "someday" | "cancelled" => Value::Bool(false),
         "checklist" | "attachments" => Value::Object(Map::new()),
         _ => Value::Null,
-    }
-}
-
-/// JS truthiness of a JSON value.
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Value::String(s) => !s.is_empty(),
-        _ => true,
     }
 }
 
@@ -143,8 +132,8 @@ pub fn item_entries(id: &str, before: Option<&Obj>, after: &Obj, at: i64) -> Vec
     let title = snapshot(a.and_then(|a| a.get("title")));
     let Some(before) = before.filter(|b| kind_of(b) == "item") else {
         // A repeating task's done occurrence is made done: that's its completion.
-        let completed = a.and_then(|a| a.get("completedAt")).is_some_and(truthy);
-        let cancelled = a.and_then(|a| a.get("cancelled")).is_some_and(truthy);
+        let completed = truthy(a.and_then(|a| a.get("completedAt")));
+        let cancelled = truthy(a.and_then(|a| a.get("cancelled")));
         let k = if completed {
             if cancelled { "cancelled" } else { "completed" }
         } else {
@@ -158,8 +147,8 @@ pub fn item_entries(id: &str, before: Option<&Obj>, after: &Obj, at: i64) -> Vec
     let now = |name: &str| value_of(a, name);
     // Closed as done or as won't do, or turned from one into the other while closed.
     let closed = |f: &dyn Fn(&str) -> Value| -> Option<&'static str> {
-        truthy(&f("completedAt")).then(|| {
-            if truthy(&f("cancelled")) {
+        truthy(Some(&f("completedAt"))).then(|| {
+            if truthy(Some(&f("cancelled"))) {
                 "cancelled"
             } else {
                 "completed"
@@ -176,7 +165,7 @@ pub fn item_entries(id: &str, before: Option<&Obj>, after: &Obj, at: i64) -> Vec
         )));
     }
     if !same(&was("deletedAt"), &now("deletedAt")) {
-        let k = if truthy(&now("deletedAt")) {
+        let k = if truthy(Some(&now("deletedAt"))) {
             "deleted"
         } else {
             "restored"
@@ -212,14 +201,14 @@ pub fn list_entries(id: &str, before: Option<&Obj>, after: &Obj, at: i64) -> Vec
     let title = snapshot(a.and_then(|a| a.get("name")));
     // The Inbox comes with the account.
     let Some(before) = before.filter(|b| kind_of(b) == "list") else {
-        return if get(a, "inbox").as_ref().is_some_and(truthy) {
+        return if truthy(get(a, "inbox").as_ref()) {
             Vec::new()
         } else {
             vec![Value::Object(entry(at, id, true, "created", title))]
         };
     };
     let b = fields_of(before);
-    let flag = |f: Option<&Obj>, name: &str| get(f, name).as_ref().is_some_and(truthy);
+    let flag = |f: Option<&Obj>, name: &str| truthy(get(f, name).as_ref());
     let mut out = Vec::new();
     if flag(b, "deletedAt") != flag(a, "deletedAt") {
         let k = if flag(a, "deletedAt") {
