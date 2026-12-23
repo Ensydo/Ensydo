@@ -31,8 +31,8 @@ import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.SearchField
+import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.ThemeChoice
-import com.ensydo.nativeapp.ui.GreyPage
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -172,7 +172,7 @@ fun SettingsHome(
     }
     val found by rememberCoreScreen(screens, key, "settingsSearch", SettingsHits::parse)
     val head = PageHead(stringResource(R.string.settings_title), LucidePaths.Settings, c.foreground)
-    GreyPage { Page(head, ui, rememberLazyListState(), Modifier.testTag(Route.Settings.tag)) {
+    SettingsFrame { Page(head, ui, rememberLazyListState(), Modifier.testTag(Route.Settings.tag)) {
         item(key = "search", contentType = "search") {
             // @feature:settings.sections-nav
             SearchField(query, { query = it }, stringResource(R.string.settings_search), "settings-search", Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp))
