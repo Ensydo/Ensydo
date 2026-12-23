@@ -64,6 +64,16 @@ class ListScreenshotTest {
             }
         }
 
+    // Large German text: the sorting's direction and the defaults' buttons go under their row, uncut.
+    // @feature:views.sort-group
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun viewOptionsLarge() = capture(
+        "list-view-options-large-german-light",
+        sampleList.copy(options = sampleList.options.copy(sort = "changed", dir = "desc", dirApplies = true, sortings = listOf("manual", "changed"), changed = listOf("sort", "group"))),
+        card = true,
+    )
+
     // Links in titles: a link to a task is a chip with its title, a Markdown link its text.
     // @feature:tasks.task-links
     @Test

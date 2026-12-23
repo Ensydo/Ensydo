@@ -3,10 +3,12 @@ package com.ensydo.nativeapp.screens.list
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -22,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.Slider
 import com.ensydo.nativeapp.ui.Switch
@@ -38,6 +41,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Choice
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.LARGE_FONT
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
@@ -119,7 +123,7 @@ internal fun ViewOptionsCard(
                 }
             }
             Field(stringResource(R.string.view_sort)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                val sorts: @Composable (Modifier) -> Unit = { room ->
                     // @feature:views.sort-group
                     Pick(
                         stringResource(R.string.view_sort),
@@ -128,9 +132,23 @@ internal fun ViewOptionsCard(
                         "view-sort",
                         { sortLabel(it) },
                         ::sortIcon,
-                        Modifier.weight(1f),
+                        room,
                     ) { onView(o.view.copy(sort = it)) }
+                }
+                val order: @Composable () -> Unit = {
                     if (o.dirApplies) OrderButton(o) { onView(o.view.copy(dir = if (o.dir == "asc") "desc" else "asc")) }
+                }
+                // Large text: the direction goes under the sorting, which would be cut to a few letters beside it.
+                if (LocalDensity.current.fontScale >= LARGE_FONT) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        sorts(Modifier.fillMaxWidth())
+                        order()
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        sorts(Modifier.weight(1f))
+                        order()
+                    }
                 }
             }
             if (o.groupings.isNotEmpty()) {
@@ -366,19 +384,29 @@ private fun DescriptionSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 private fun DefaultsLine(o: ListOptions, onReset: (ViewConfig?) -> Unit, onUseForNew: ((ViewConfig) -> Unit)?) {
     val c = LocalColors.current
+    val names = o.changed.mapNotNull { changeLabel(it) }.joinToString(", ")
+    val said: @Composable (Modifier) -> Unit = { room ->
+        Txt(if (o.changed.isEmpty()) stringResource(R.string.view_same_defaults) else stringResource(R.string.view_changed, names), Type.xs, c.mutedForeground, room, maxLines = 3)
+    }
+    val buttons: @Composable () -> Unit = {
+        LineButton(stringResource(R.string.view_reset), c.foreground, "view-reset") { onReset(o.reset) }
+        if (onUseForNew != null) LineButton(stringResource(R.string.view_use_for_new), c.primaryText, "view-use-for-new") { onUseForNew(o.view) }
+    }
+    // Large text: the buttons go under what changed, one below the other where they don't fit beside.
+    if (o.changed.isNotEmpty() && LocalDensity.current.fontScale >= LARGE_FONT) {
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, bottom = 2.dp).testTag("view-defaults")) {
+            said(Modifier)
+            FlowRow(Modifier.offset(x = (-6).dp)) { buttons() }
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(start = 12.dp, end = 6.dp, bottom = 2.dp).testTag("view-defaults"),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (o.changed.isEmpty()) {
-            Txt(stringResource(R.string.view_same_defaults), Type.xs, c.mutedForeground)
-            return@Row
-        }
-        val names = o.changed.mapNotNull { changeLabel(it) }.joinToString(", ")
-        Txt(stringResource(R.string.view_changed, names), Type.xs, c.mutedForeground, Modifier.weight(1f), maxLines = 3)
-        LineButton(stringResource(R.string.view_reset), c.foreground, "view-reset") { onReset(o.reset) }
-        if (onUseForNew != null) LineButton(stringResource(R.string.view_use_for_new), c.primaryText, "view-use-for-new") { onUseForNew(o.view) }
+        said(Modifier.weight(1f))
+        if (o.changed.isNotEmpty()) buttons()
     }
 }
 
