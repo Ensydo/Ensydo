@@ -274,6 +274,8 @@ describe('presence', () => {
       addEventListener: (type: string, fn: (e: Event) => void) => listeners.set(type, fn),
       removeEventListener: () => {},
     });
+    // (What's told is worked out after a frame.)
+    vi.stubGlobal('requestAnimationFrame', (fn: () => void) => setTimeout(fn));
     device().use();
   });
   afterEach(() => vi.unstubAllGlobals());
