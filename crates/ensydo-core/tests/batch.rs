@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::batch::{
-    DropDay, Event as BatchEvent, ItemKind, Place, Toast, TodayDrop, Undoable,
+    DropDay, Event as BatchEvent, ItemKind, Place, RescheduleTo, Toast, TodayDrop, Undoable,
 };
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::board::ColumnKey;
@@ -3120,6 +3120,152 @@ fn the_unnest_event_as_json() {
         Event::Batch(BatchEvent::Unnest {
             now: 1,
             ids: vec!["a".into()]
+        })
+    );
+}
+
+// @feature:tasks.reschedule
+#[test]
+fn reschedule_moves_todays_overdue_dates_to_the_day_keeping_their_time_with_undo() {
+    let pin = "2026-12-01T00:00:00.000Z";
+    let mut w = world(
+        &[
+            list("l1"),
+            // Today is 2026-12-16.
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-10", "time": "09:30" }, "deadline": { "date": "2026-12-20", "time": null } }),
+            ),
+            item(
+                "b",
+                "l1",
+                &json!({ "deadline": { "date": "2026-12-14", "time": "17:00" }, "snoozedUntil": "2026-12-17T08:00:00.000Z" }),
+            ),
+            item(
+                "c",
+                "l1",
+                &json!({ "start": { "date": "2026-12-15", "time": null }, "evening": true }),
+            ),
+            item(
+                "p",
+                "l1",
+                &json!({ "start": { "date": "2026-12-01", "time": null }, "pinnedAt": pin }),
+            ),
+            // A note, a done one and one of today stay.
+            item(
+                "n",
+                "l1",
+                &json!({ "kind": "note", "start": { "date": "2026-12-01", "time": null } }),
+            ),
+            item(
+                "d",
+                "l1",
+                &json!({ "start": { "date": "2026-12-01", "time": null }, "completedAt": pin }),
+            ),
+            item(
+                "t",
+                "l1",
+                &json!({ "start": { "date": "2026-12-16", "time": null } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let to = |to: RescheduleTo| BatchEvent::Reschedule { now: NOON, to };
+    let u = undoable(&w.batch(to(RescheduleTo::Tomorrow)));
+    assert!(matches!(
+        u.toast,
+        Toast::Rescheduled {
+            count: 4,
+            day: Some(_)
+        }
+    ));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-17", "time": "09:30" })
+    );
+    assert_eq!(
+        field(&w, "a", "deadline"),
+        json!({ "date": "2026-12-20", "time": null })
+    );
+    assert_eq!(
+        field(&w, "b", "deadline"),
+        json!({ "date": "2026-12-17", "time": "17:00" })
+    );
+    assert_eq!(field(&w, "b", "snoozedUntil"), Value::Null);
+    assert_eq!(
+        field(&w, "c", "start"),
+        json!({ "date": "2026-12-17", "time": null })
+    );
+    assert_eq!(field(&w, "c", "evening"), json!(false));
+    assert_eq!(
+        field(&w, "p", "start"),
+        json!({ "date": "2026-12-17", "time": null })
+    );
+    for (id, date) in [
+        ("n", "2026-12-01"),
+        ("d", "2026-12-01"),
+        ("t", "2026-12-16"),
+    ] {
+        assert_eq!(field(&w, id, "start")["date"], json!(date), "{id}");
+    }
+    // Undo puts every one back as it was.
+    done_well(&undo(&mut w, &u));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-10", "time": "09:30" })
+    );
+    assert_eq!(
+        field(&w, "b", "snoozedUntil"),
+        json!("2026-12-17T08:00:00.000Z")
+    );
+    assert_eq!(field(&w, "c", "evening"), json!(true));
+    // Next week is the next Monday; a day of the calendar is that day.
+    undoable(&w.batch(to(RescheduleTo::NextWeek)));
+    assert_eq!(field(&w, "p", "start")["date"], json!("2026-12-21"));
+    // Nothing overdue now: nothing to undo.
+    assert!(undoable_none(&w.batch(to(RescheduleTo::Today))));
+}
+
+// @feature:tasks.reschedule
+#[test]
+fn reschedule_on_a_day_and_today_and_its_event_as_json() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-10", "time": null } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    undoable(&w.batch(BatchEvent::Reschedule {
+        now: NOON,
+        to: RescheduleTo::Today,
+    }));
+    assert_eq!(field(&w, "a", "start")["date"], json!("2026-12-16"));
+    let e: Event = serde_json::from_value(json!({
+        "feature": "batch", "event": "reschedule", "now": 1, "to": { "on": "2027-01-05" }
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Batch(BatchEvent::Reschedule {
+            now: 1,
+            to: RescheduleTo::On("2027-01-05".into())
+        })
+    );
+    let e: Event = serde_json::from_value(
+        json!({ "feature": "batch", "event": "reschedule", "now": 1, "to": "nextWeek" }),
+    )
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Batch(BatchEvent::Reschedule {
+            now: 1,
+            to: RescheduleTo::NextWeek
         })
     );
 }

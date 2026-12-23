@@ -105,6 +105,10 @@ pub struct Today {
     /// tasks today; This Evening when it has none. Each with where it goes.
     #[serde(default)]
     pub empty: Vec<EmptyGroup>,
+    /// How many tasks Reschedule moves (Overdue's heading: shown with any; batch `reschedule`,
+    /// [`overdue_picks`]): those Today shows overdue, pinned ones too, whatever the filter.
+    #[serde(default)]
+    pub reschedule: usize,
 }
 
 /// `{ date: today, time: null }`.
@@ -287,6 +291,22 @@ pub(super) fn picks_of(view: &ViewData, cx: &Cx, id: &str) -> (Vec<String>, Vec<
     )
 }
 
+/// The tasks Today shows that are overdue (`RescheduleButton.svelte`: `dueToday`'s tasks, not
+/// notes, `overdueTask`), by id, in their lists' order: what Reschedule moves.
+pub(crate) fn overdue_picks(view: &ViewData, cx: &Cx) -> Vec<String> {
+    let today = cx.today.as_str();
+    view.lists
+        .iter()
+        .flat_map(|id| picks_of(view, cx, id).0)
+        .filter(|id| view.tasks.get(id).is_some_and(|t| reschedules(t, today)))
+        .collect()
+}
+
+/// Whether Reschedule moves task `t` of Today's: overdue, and not a note.
+fn reschedules(t: &Obj, today: &str) -> bool {
+    overdue_task(t, today) && t.get("kind").and_then(Value::as_str) != Some("note")
+}
+
 /// Whether [`picks_of`] can pick task `t` (as it was or is now): a change to tasks it can't,
 /// before and after, leaves a list's picks as they were (the others keep their order).
 pub(super) fn concerns(cx: &Cx, t: &Obj) -> bool {
@@ -445,6 +465,11 @@ pub(super) fn build_from(
         // The screens add them: they're kept beside the view.
         events: super::calendars::TodayEvents::default(),
         empty: Vec::new(),
+        reschedule: picks
+            .open
+            .iter()
+            .filter(|id| view.tasks.get(*id).is_some_and(|t| reschedules(t, today)))
+            .count(),
     };
     out.empty = empty_groups(view, config, &out);
     out
