@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The calendar's hours zoom (pinch, and TalkBack's actions on the hours). -->
+<resources>
+    <string name="calendar_zoom_in">Zoom in</string>
+    <string name="calendar_zoom_out">Zoom out</string>
+</resources>
