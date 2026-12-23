@@ -389,7 +389,7 @@ open class WhenTest {
         assertEquals(0, compose.onAllNodesWithTagCount("when-clear"))
     }
 
-    /** Material's own swipe: sideways over the days for the next month, back for the one before; its arrows are TalkBack's way. */
+    /** A swipe sideways over the days for the next month, back for the one before; its arrows are TalkBack's way too. */
     // @feature:tasks.date-picker-swipe
     @Test
     fun aSwipeOverTheDaysTurnsTheMonth() {
@@ -403,7 +403,7 @@ open class WhenTest {
         compose.waitForIdle()
         compose.onNodeWithText("December 2015").assertExists()
         assertEquals(emptyList<WhenEdit>(), sent)
-        compose.onNodeWithContentDescription("Change to next month").performClick()
+        compose.onNodeWithContentDescription("Next month").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("January 2016").assertExists()
     }

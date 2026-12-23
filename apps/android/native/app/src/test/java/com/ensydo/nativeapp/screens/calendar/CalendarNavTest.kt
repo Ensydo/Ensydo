@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -111,7 +110,7 @@ class CalendarNavTest {
         compose.onNodeWithTag("calendar-title").performClick()
         compose.onNodeWithTag("calendar-jump").assertExists()
         // December 2026 is shown (today's month): the 23rd.
-        compose.onAllNodesWithText("December 23, 2026", substring = true).onFirst().performClick()
+        compose.onNodeWithTag("calendar-jump-day-2026-12-23").performClick()
         compose.waitForIdle()
         assertEquals("2026-12-23", anchor)
         compose.onNodeWithTag("calendar-today").performClick()
