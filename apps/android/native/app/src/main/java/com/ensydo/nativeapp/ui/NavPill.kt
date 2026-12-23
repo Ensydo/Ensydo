@@ -846,6 +846,9 @@ private fun StripCell(choice: BarChoice, labelStyle: TextStyle, lit: Boolean, mo
 /** Beside a label: the buttons overlap 8 dp, so two long names next to each other keep 2 dp between them. */
 private val LABEL_ROOM = 5.dp
 
+/** The room beside a label at larger text sizes: 6 dp between two long names ("Routinen", "Übersicht"), so they don't read as one. */
+private val LARGE_LABEL_ROOM = 7.dp
+
 /** How far the fixed places' names may shrink below their normal size to fit ("Demnächst" on a narrow phone). */
 private const val LEAST_LABEL = 0.85f
 
@@ -860,10 +863,20 @@ private fun barLabelStyle(labels: List<String>, room: Dp, least: Float): TextSty
     val measurer = rememberTextMeasurer()
     return remember(labels, room, least, density) {
         val scale = density.fontScale
-        val px = with(density) { room.toPx() }
-        val fit = if (scale <= 1f && least == 1f) 1f else labels.minOf { label ->
+        // How much of the style's size the names take to fit in [px] wide, the same for all.
+        fun fitIn(px: Float) = labels.minOf { label ->
             val wide = measurer.measure(label, Type.bar, softWrap = false, maxLines = 1).size.width
             if (wide <= px || wide / scale * least > px) 1f else px / (wide + 1)
+        }
+        val px = with(density) { room.toPx() }
+        val fit = when {
+            scale > 1f -> {
+                // The wider room only takes from what the phone's text size added, never from the normal size.
+                val must = fitIn(px)
+                maxOf(fitIn(px - with(density) { (LARGE_LABEL_ROOM - LABEL_ROOM).toPx() * 2 }), minOf(must, 1f / scale))
+            }
+            least == 1f -> 1f
+            else -> fitIn(px)
         }
         if (fit == 1f) Type.bar else Type.bar.copy(fontSize = Type.bar.fontSize * fit, lineHeight = Type.bar.lineHeight * fit)
     }

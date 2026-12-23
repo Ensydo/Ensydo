@@ -1,29 +1,35 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import com.ensydo.nativeapp.notes.await
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What the editor's controls send: the change's name and value only; the core applies it. */
@@ -54,6 +60,23 @@ class RoutineEditorComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("routine-editor-description").performTextInput("Ten minutes")
         rule.onNodeWithTag("routine-editor-save").assertIsEnabled().performClick()
         assertEquals(listOf("Stretch" to "Ten minutes"), saved)
+    }
+
+    // @feature:habits.create
+    @Test
+    fun over_the_keyboard_the_fields_scroll_and_create_stays() {
+        rule.setContent {
+            EnsydoTheme {
+                // What's left of a phone over its keyboard.
+                Box(Modifier.height(300.dp).testTag("room")) {
+                    RoutineEditor(RoutineEditorModel.parse(editors.getJSONObject(3)), { _, _, _ -> }, { _, _ -> })
+                }
+            }
+        }
+        val room = rule.onNodeWithTag("room").fetchSemanticsNode().boundsInRoot
+        val save = rule.onNodeWithTag("routine-editor-save").fetchSemanticsNode()
+        // (Its whole height, not what a scroller leaves of it.)
+        assertTrue("under the room's end", save.positionInRoot.y + save.size.height <= room.bottom)
     }
 
     // @feature:habits.create
