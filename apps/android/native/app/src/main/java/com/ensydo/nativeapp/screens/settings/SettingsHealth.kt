@@ -31,10 +31,10 @@ import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 /**
  * Settings › Notifications › On this phone (NativeHealth.svelte): what keeps reminders from coming
- * on time here, each with Fix (the system's page for it) while it does; the next reminder; and a
- * test reminder in a minute, which comes the way a reminder does (an exact alarm).
+ * on time here, each with Fix (the system's page for it) while it does; how updates from other
+ * devices arrive and the choice of it (SettingsWake.kt); the next reminder; and a test reminder in a minute, which comes the way a reminder does (an exact alarm).
  */
-internal fun LazyListScope.deviceHealth(device: DeviceNotify, onFix: (HealthFix) -> Unit, onTestLater: () -> Unit) {
+internal fun LazyListScope.deviceHealth(device: DeviceNotify, onFix: (HealthFix) -> Unit, onTestLater: () -> Unit, onWake: (String) -> Unit = {}) {
     val h = device.health ?: return
     item(key = "device-health", contentType = "group") {
         // @feature:reminders.device-health
@@ -48,7 +48,11 @@ internal fun LazyListScope.deviceHealth(device: DeviceNotify, onFix: (HealthFix)
             if (h.restricted) {
                 Check(false, R.string.native_check_restricted, R.string.native_check_restricted, "health-restricted") { onFix(HealthFix.Battery) }
             }
+            // How updates from other devices arrive, and the choice of it (reminders.push-choice).
+            device.wake?.let { WakeRow(it) }
+            device.wake?.let { WakeChoice(it, onWake) }
             Txt(nextLine(h), Type.meta, LocalColors.current.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag("health-next"), maxLines = 3)
+            device.wake?.let { LastWakeLine(it) }
             TestLater(device.testSent, onTestLater)
         }
     }

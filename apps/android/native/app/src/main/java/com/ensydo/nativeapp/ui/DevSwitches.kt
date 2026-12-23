@@ -89,14 +89,15 @@ object DevSwitches {
     )
 
     /**
-     * Sync in the background (reminders.push-choice, step 1): a periodic job syncs while the app
-     * is closed, tells the server the reminders' schedule and sets the alarms again
-     * (reminders/BackgroundSync.kt). Off until the push choice is built on it.
+     * Sync in the background and instant updates (reminders.push-choice): a periodic job syncs
+     * while the app is closed, tells the server the reminders' schedule and sets the alarms again
+     * (reminders/BackgroundSync.kt); a UnifiedPush wake starts it at once, chosen in On this
+     * phone (push/Wake.kt). Off until FCM is built too.
      */
     val BackgroundSync = DevSwitch(
         "background-sync",
         "Sync in the background",
-        "Every 15 minutes, with a network, a job syncs while the app is closed, sends the reminders' schedule and sets the alarms again. Not yet: the wake-up push.",
+        "Every 15 minutes, with a network, a job syncs while the app is closed, sends the reminders' schedule and sets the alarms again; a UnifiedPush wake starts it at once (Settings › Notifications › On this phone). Not yet: Google Play (FCM).",
         "a1jkqT0O",
     )
 

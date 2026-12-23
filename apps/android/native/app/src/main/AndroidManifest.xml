@@ -143,6 +143,12 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <!-- Wakes through a UnifiedPush distributor (push/Wake.kt): its endpoint, and a wake starts the background sync. -->
+        <service android:name=".push.UnifiedPushService" android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
         <!-- The quick-add notification's reply and swipe, and showing it again after a restart (capture/QuickAddNotice.kt). -->
         <receiver android:name=".capture.QuickAddReceiver" android:exported="false">
             <intent-filter>

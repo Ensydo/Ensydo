@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Notifications › On this phone: how updates from other devices arrive (push/Wake.kt, screens/settings/SettingsWake.kt): the web's messages of the same name (NativeHealth.svelte). -->
+<resources>
+    <string name="native_check_wake_fcm">Updates from other devices arrive instantly (Google Play services)</string>
+    <string name="native_check_wake_registering_fcm">Setting up instant updates with Google Play services…</string>
+    <string name="native_check_wake_up">Updates from other devices arrive instantly (%1$s)</string>
+    <string name="native_check_wake_registering">Setting up instant updates with %1$s…</string>
+    <string name="native_check_wake_failed">%1$s couldn\'t set up instant updates (%2$s): every 15 minutes</string>
+    <string name="native_check_wake_pick">Pick a push app below for instant updates; until then every 15 minutes</string>
+    <string name="native_check_wake_none">Updates from other devices come every 15 minutes (no push service on this phone)</string>
+    <string name="native_check_wake_off">Instant updates are off: updates from other devices come every 15 minutes</string>
+    <string name="native_check_wake_get">Get one</string>
+    <string name="native_check_wake_choice">Instant updates through</string>
+    <string name="native_check_wake_auto">Automatic</string>
+    <string name="native_check_wake_google">Google Play services</string>
+    <string name="native_check_wake_choice_off">Off (every 15 minutes)</string>
+    <string name="native_check_last_wake">Last instant update: %1$s (%2$s)</string>
+</resources>

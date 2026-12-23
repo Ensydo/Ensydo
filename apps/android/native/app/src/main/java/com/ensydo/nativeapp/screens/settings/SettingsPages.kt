@@ -47,6 +47,8 @@ class SettingsPageArgs(
     val templates: (@Composable () -> Unit)? = null,
     /** Signed in: the user's safety code (Settings › Profile); null: no account here. */
     val safetyCode: (@Composable () -> Unit)? = null,
+    /** On this phone: how updates from other devices arrive, picked ("auto", "off", a distributor). */
+    val onWake: (String) -> Unit = {},
 )
 
 /** A Settings page's rows, added to the page's list. */

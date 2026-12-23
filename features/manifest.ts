@@ -242,7 +242,7 @@ export const FEATURES: Feature[] = [
   { id: 'reminders.notifications', title: 'Get reminder notifications on this device, with a test notification', web: 'done', android: 'done' },
   { id: 'reminders.overdue-digest', title: 'Daily overdue summary notification, with time and days chosen', web: 'done', android: 'done' },
   { id: 'reminders.page', title: 'Reminders tool lists Missed, Now and coming up this week', web: 'done', android: 'done' },
-  { id: 'reminders.push-choice', title: 'Choose how updates from other devices arrive (Google Play, UnifiedPush, off)', web: 'done', android: 'gap:a1jkqT0O' },
+  { id: 'reminders.push-choice', title: 'Choose how updates from other devices arrive (Google Play, UnifiedPush, off)', web: 'done', android: 'partial:a1jkqT0O' },
   { id: 'reminders.set', title: 'Add reminders to a task (at time, before, on the day, custom), with deadline reminders in red', web: 'done', android: 'done' },
   { id: 'reminders.snooze', title: 'Snooze a reminder or mark Done from the notification', web: 'done', android: 'done' },
   { id: 'reminders.streak', title: 'Reminder on the last day to keep a routine streak', web: 'done', android: 'done' },
