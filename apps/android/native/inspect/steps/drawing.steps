@@ -1,0 +1,73 @@
+# The drawing editor (Dm6amjU1): a drawing on a task, drawn on, closed, its Undo; drawn on without a
+# network; turned; its app ended while drawing.
+files
+wait 2000
+tap "row:Renew passport"
+wait 1500
+# Attach sits in ⋯ unless it was chosen for the card.
+tap detail-more
+wait 1200
+tap menu-attach
+wait 1200
+tap "Files"
+wait 4000
+tap "plan.excalidraw"
+wait 5000
+shot attached
+tap attachment-open
+wait 6000
+shot empty
+# The page's toolbar, by Excalidraw's own names for its tools.
+tap "~Rectangle"
+wait 500
+swipe 30%,35% 65%,50% 600
+wait 2500
+shot drawn
+theme dark
+wait 1500
+shot drawn-dark
+theme light
+wait 1500
+turn side
+wait 2500
+shot on-its-side
+turn upright
+wait 2500
+pinch 50%,45% 15 35 700
+wait 1000
+shot zoomed
+back
+wait 3000
+shot saved
+# Until the note with Undo has gone.
+wait 8000
+tap attachment-open
+wait 6000
+shot opened-again
+# Without a network: drawn on, closed, opened again.
+offline on
+wait 1500
+tap "~Ellipse"
+wait 500
+swipe 30%,60% 65%,72% 600
+wait 2500
+back
+wait 4000
+shot saved-offline
+offline off
+wait 8000
+shot back-online
+tap attachment-open
+wait 6000
+shot both-shapes
+# Ended while drawing: the card offers what was drawn.
+tap "~Diamond"
+wait 500
+swipe 30%,20% 65%,32% 600
+wait 4000
+app stop
+app start
+wait 4000
+tap "row:Renew passport"
+wait 2500
+shot offered

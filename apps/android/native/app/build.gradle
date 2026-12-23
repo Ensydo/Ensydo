@@ -28,8 +28,39 @@ abstract class MermaidAssets extends DefaultTask {
     }
 }
 
+// The drawing editor (Dm6amjU1): the web's Excalidraw page, built by Vite from apps/web/dev/drawing-page.vite.config.ts
+// (the same node_modules as Mermaid's), into the APK's assets `drawing/`. The WebView loads nothing else (DrawingPage.kt).
+// -PdrawingPage=<dir>: a page built already (the release builds it in a job of its own).
+abstract class DrawingAssets extends DefaultTask {
+    @Internal File web
+    @Internal File built
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+    @javax.inject.Inject abstract ExecOperations getExec()
+    @javax.inject.Inject abstract FileSystemOperations getFiles()
+
+    @TaskAction
+    void build() {
+        def dir = new File(outputDir.get().asFile, 'drawing')
+        if (built != null) {
+            if (!new File(built, 'index.html').isFile()) throw new GradleException("No drawing page in $built")
+            files.sync { from(built); into(dir) }
+            return
+        }
+        def vite = new File(web, 'node_modules/vite/bin/vite.js')
+        if (!vite.isFile()) {
+            throw new GradleException("No Vite at $vite: run `pnpm install --frozen-lockfile --filter @ensydo/web` in the repository first")
+        }
+        exec.exec {
+            workingDir web
+            commandLine 'node', vite.path, 'build', '--config', 'dev/drawing-page.vite.config.ts', '--outDir', dir.path, '--logLevel', 'warn'
+        }
+    }
+}
+
 // -PmermaidJs=<file>: another copy of it (the release job downloads the pinned one and checks its hash).
 def mermaidBundle = file(findProperty('mermaidJs') ?: "$rootDir/../../web/node_modules/mermaid/dist/mermaid.min.js")
+def webDir = file("$rootDir/../../web")
+def drawingPage = findProperty('drawingPage') ? file(findProperty('drawingPage')) : null
 
 android {
     namespace 'com.ensydo.nativeapp'
@@ -94,6 +125,19 @@ androidComponents {
             inputs.files(files(mermaidBundle))
         }
         variant.sources.assets.addGeneratedSourceDirectory(copy, MermaidAssets::getOutputDir)
+        def drawing = tasks.register("drawingAsset${variant.name.capitalize()}", DrawingAssets) {
+            web = webDir
+            built = drawingPage
+            if (drawingPage != null) {
+                inputs.dir(drawingPage)
+            } else {
+                inputs.files(fileTree("$webDir/src/lib/drawing") { exclude '**/*.test.ts' })
+                inputs.files("$webDir/dev/drawing-page.vite.config.ts", "$webDir/dev/excalidraw-assets.ts")
+                // Its version and Vite's.
+                inputs.files("$webDir/package.json", "$rootDir/../../../pnpm-lock.yaml")
+            }
+        }
+        variant.sources.assets.addGeneratedSourceDirectory(drawing, DrawingAssets::getOutputDir)
     }
 }
 

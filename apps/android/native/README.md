@@ -69,6 +69,14 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   `pnpm install --frozen-lockfile --filter @ensydo/web` first; the release job instead downloads the lockfile's tarball, checks its hash and passes `-PmermaidJs`) draws it offline and answers with a PNG;
   `DiagramDrawer` keeps the pictures by text and theme and asks one at a time. A comment's
   diagrams have no Edit.
+- **Drawings** (`drawing/`, Dm6amjU1, [the decision](../../../docs/decisions/the-native-android-app-draws-in-the-webs-excalidraw.md)):
+  a tap on a task's drawing opens it in the web's Excalidraw, a page of its own
+  (`apps/web/src/lib/drawing/android`, built into the assets `drawing/` by `app/build.gradle`) in a
+  locked-down WebView (`DrawingPage`). `DrawingSession` is the app's end of its message port. What's
+  drawn is written every few moments to a file of the app (`DrawingDrafts`), closing sends that
+  as an edited picture is sent (the core's `replace`, with Undo), and what an ended app or a failed upload
+  left is offered on the task's card. A comment's drawing, and one in a list shared to look at,
+  opens to look at. Not yet: starting a new drawing.
 - **Reminders** (`reminders/`, 9XB7nBy1): tasks' and routines' reminders fire as in the Capacitor
   app, with the app closed, offline, after a reboot and across time-zone changes: the core's
   `alarms` screen, sealed on the phone and armed through `Alarms` in `:shared` (one exact alarm).

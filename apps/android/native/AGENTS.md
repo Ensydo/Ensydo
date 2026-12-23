@@ -126,7 +126,7 @@ mirror of it, `https://maven-central.storage-download.googleapis.com/maven2/`, a
 
 ## Commands
 
-Mermaid (the notes' diagrams) is copied into the assets from the web's `node_modules`: `pnpm install --frozen-lockfile --filter @ensydo/web` once (the release job downloads the lockfile's tarball, checks its hash and passes `-PmermaidJs=<file>`). From `apps/android/native`, with the core built (`crates/dev/core-android.sh build/rust-core x86_64`
+Mermaid (the notes' diagrams) is copied into the assets from the web's `node_modules`, and the drawing editor's page is built there with Vite (needs `node`): `pnpm install --frozen-lockfile --filter @ensydo/web` once (the release job downloads the lockfile's tarball, checks its hash and passes `-PmermaidJs=<file>`, and takes the page from its `drawing-page` job: `-PdrawingPage=<dir>`). From `apps/android/native`, with the core built (`crates/dev/core-android.sh build/rust-core x86_64`
 from the repo root, or `-PensydoCore=<dir>`):
 
 ```sh

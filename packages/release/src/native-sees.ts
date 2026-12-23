@@ -141,7 +141,8 @@ export const pathPattern = (p: string) => new RegExp(`^${escape(p)}${p.endsWith(
  * The repo paths besides the build graphs': the Cargo workspace's own files (its manifest, lockfile
  * and toolchain), the scripts the jobs run from crates/dev (core-android.sh, the wasm-bindgen
  * install with its checksums), the JavaScript workspace's root files, the Dockerfile whose last
- * stage runs the server, the workflow and its action.
+ * stage runs the server, the drawing editor's page (the web's Excalidraw, built into the app's
+ * assets), the workflow and its action.
  */
 export const NATIVE_FIXED = [
   'crates/Cargo.toml',
@@ -152,6 +153,9 @@ export const NATIVE_FIXED = [
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
   'Dockerfile',
+  'apps/web/src/lib/drawing/',
+  'apps/web/dev/drawing-page.vite.config.ts',
+  'apps/web/dev/excalidraw-assets.ts',
   '.github/workflows/native-app.yml',
   '.github/actions/native-server/',
 ];

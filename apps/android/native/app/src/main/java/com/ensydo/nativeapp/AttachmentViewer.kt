@@ -1,8 +1,13 @@
 package com.ensydo.nativeapp
 
+import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.core.FilesNote
+import com.ensydo.nativeapp.drawing.DrawingPage
+import com.ensydo.nativeapp.drawing.DrawingSession
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import com.ensydo.nativeapp.picture.PictureDoc
@@ -12,6 +17,8 @@ import com.ensydo.nativeapp.picture.PicturePaint
 import com.ensydo.nativeapp.picture.PictureSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,6 +71,39 @@ sealed interface Viewing {
         override fun toString() = "Text"
     }
 
+    // @feature:attachments.drawing
+    /** An Excalidraw drawing in its editor ([session]); its changes are kept in [draft] until it's closed. */
+    class Drawing(
+        override val item: String, override val id: String, override val plain: String, override val file: File, override val name: String, override val mime: String,
+        val session: DrawingSession,
+        val draft: DrawingDraft,
+        private val scope: CoroutineScope,
+    ) : Viewing {
+        /** Being closed: its last changes are on their way. */
+        internal val leaving = java.util.concurrent.atomic.AtomicBoolean()
+
+        /** Told that its changes couldn't be written: the next time it closes without them. */
+        @Volatile
+        internal var warned = false
+
+        private var shows: DrawingPage? = null
+
+        /** Its page, the same after a rotation, a new one when the last one's renderer died; null when there's no WebView. Main thread. */
+        fun page(context: Context, lang: String, dark: Boolean): DrawingPage? {
+            shows?.takeUnless { it.over }?.let { return it }
+            // A phone without a WebView, or with one that's being updated, throws.
+            return runCatching { DrawingPage(context, session, lang, dark) }.onFailure { session.gone() }.getOrNull().also { shows = it }
+        }
+
+        /** It's no longer shown: its page goes. */
+        internal fun end() {
+            scope.cancel()
+            Handler(Looper.getMainLooper()).post { shows?.destroy() }
+        }
+
+        override fun toString() = "Drawing"
+    }
+
     /** A file the app can't draw or play: its page offers another app, Share and Download. */
     class Other(override val item: String, override val id: String, override val plain: String, override val file: File, override val name: String, override val mime: String) : Viewing {
         override fun toString() = "Other"
@@ -107,6 +147,9 @@ sealed interface Notice {
 
     /** The picture couldn't be read for the editor. */
     data object CantEdit : Notice
+
+    /** The drawing's changes couldn't be written to this device. */
+    data object DrawingNotSaved : Notice
 }
 
 /** The shown picture [of] in the editor, with its edits so far. */
@@ -143,6 +186,8 @@ class AttachmentViewer(
     private val cancel: (transfer: String) -> Unit,
     /** Where the viewer's own file work runs (closing a PDF's renderer): outlives the screen. */
     val work: CoroutineScope,
+    /** Where a drawing's changes are kept while it's edited; null: a drawing opens as any other file. */
+    private val drafts: () -> DrawingDrafts? = { null },
 ) {
     private val pending = MutableStateFlow<Map<String, Opening>>(emptyMap())
 
@@ -228,7 +273,9 @@ class AttachmentViewer(
             m - gone.keys
         }
         gone.keys.forEach(cancel)
-        if (showing.value?.id == id) close()
+        val v = showing.value?.takeIf { it.id == id } ?: return
+        if (v is Viewing.Drawing) drafts()?.drop(v.draft)
+        close()
     }
 
     /** A files flow ended; the opens' ends are this one's. Any thread. */
@@ -241,7 +288,8 @@ class AttachmentViewer(
         val name = e.file
         if (e.outcome != "opened" || name == null) return
         // Not one this is waiting for (cancelled, or a view model that went in between): nobody shows it.
-        if (opening == null || editor.value != null) return discard(name)
+        // (Nor over a drawing: only closing it saves it.)
+        if (opening == null || editor.value != null || showing.value is Viewing.Drawing) return discard(name)
         val file = resolve(name) ?: return
         val mime = e.kind?.ifEmpty { null } ?: "application/octet-stream"
         val item = opening.item
@@ -255,9 +303,48 @@ class AttachmentViewer(
                 "audio" -> Viewing.Media(item, id, name, file, called, mime, video = false)
                 // A bigger text is downloaded, as on the web (`TEXT_VIEW_MAX`).
                 "text" -> if (file.length() <= TEXT_VIEW_MAX) Viewing.Text(item, id, name, file, called, mime) else Viewing.Other(item, id, name, file, called, mime)
+                "drawing" -> drafts()?.let { drawing(it, item, id, name, file, called, mime) } ?: Viewing.Other(item, id, name, file, called, mime)
                 else -> Viewing.Other(item, id, name, file, called, mime)
             },
         )
+    }
+
+    // @feature:attachments.drawing
+    /** The opened drawing, in its editor; a comment's, which isn't changed from here, only to look at. */
+    private fun drawing(drafts: DrawingDrafts, item: String, id: String, plain: String, file: File, name: String, mime: String): Viewing.Drawing {
+        val draft = DrawingDraft(item, id, name)
+        val readOnly = !removable(id)
+        // Its messages one after the other, off the main thread.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+        val session = DrawingSession(
+            readOnly,
+            scope,
+            read = {
+                // One that couldn't be uploaded is the newer one.
+                val from = (if (readOnly) null else drafts.resume(draft)) ?: file
+                withContext(Dispatchers.IO) { runCatching { from.takeIf { it.length() <= DRAWING_MAX }?.readText() }.getOrNull() }
+            },
+            keep = { drafts.keep(draft, it) },
+        )
+        return Viewing.Drawing(item, id, plain, file, name, mime, session, draft, scope)
+    }
+
+    // @feature:attachments.drawing
+    /** Closes the drawing [v], whose changes take the attachment's place; it stays, saying so, when they can't be written (the next time it closes without them). */
+    fun leaveDrawing(v: Viewing.Drawing, now: Long) {
+        if (showing.value !== v || !v.leaving.compareAndSet(false, true)) return
+        val drafts = drafts() ?: return
+        work.launch {
+            val json = v.session.scene()
+            if (json != null && !drafts.keep(v.draft, json) && !v.warned && showing.value === v) {
+                v.warned = true
+                v.leaving.set(false)
+                noticing.trySend(Notice.DrawingNotSaved)
+                return@launch
+            }
+            drafts.save(v.draft, now)
+            if (showing.value === v) close()
+        }
     }
 
     /** Closes the viewer: its file is discarded, unless a share or a save still needs it, or another app was given it (then at the next open). */
@@ -266,7 +353,15 @@ class AttachmentViewer(
         editor.value = null
         // A page on its way never pops up after the close.
         stopPages(v)
+        ended(v)
         drop(v.plain)
+    }
+
+    /** [v] is no longer shown. A drawing that wasn't closed (the app was locked): its changes so far are offered on the card. */
+    private fun ended(v: Viewing) {
+        if (v !is Viewing.Drawing) return
+        drafts()?.leave(v.draft)
+        v.end()
     }
 
     /** The pictures on their way to be paged to from [v] are cancelled. */
@@ -345,17 +440,35 @@ class AttachmentViewer(
 
     private fun hand(v: Viewing, hand: Hand) {
         if (showing.value !== v) return
+        // @feature:attachments.drawing
+        if (v is Viewing.Drawing) {
+            // As it is now, not as it was opened. (Written beside it, then in its place: another app may still read the one before.)
+            hold(v.plain)
+            work.launch {
+                val json = v.session.scene()
+                val written = json == null || withContext(Dispatchers.IO) {
+                    val next = File(v.file.parentFile, "next-" + v.file.name)
+                    runCatching { next.writeText(json); check(next.renameTo(v.file)) }.onFailure { next.delete() }.isSuccess
+                }
+                val sent = written && handing.trySend(HandOff(v.item, v.plain, v.file, v.name, v.mime, hand, chosen = true)).isSuccess
+                if (!sent) {
+                    noticing.trySend(if (hand == Hand.Share) Notice.ShareFailed(v.name) else Notice.SaveFailed(v.item, v.name, fallback = false))
+                    release(v.plain)
+                }
+            }
+            return
+        }
         hold(v.plain)
         handing.trySend(HandOff(v.item, v.plain, v.file, v.name, v.mime, hand, chosen = true)).also { if (it.isFailure) release(v.plain) }
     }
 
     /**
      * The shown file couldn't be drawn here (a picture type this device doesn't decode): another app
-     * gets it. A video, a recording or a text that doesn't play or read gets the other files' page.
+     * gets it. A video, a recording, a text or a drawing that doesn't play or read gets the other files' page.
      */
     fun cannotShow(v: Viewing) {
-        if (v is Viewing.Media || v is Viewing.Text) {
-            showing.compareAndSet(v, Viewing.Other(v.item, v.id, v.plain, v.file, v.name, v.mime))
+        if (v is Viewing.Media || v is Viewing.Text || v is Viewing.Drawing) {
+            if (showing.compareAndSet(v, Viewing.Other(v.item, v.id, v.plain, v.file, v.name, v.mime))) ended(v)
             return
         }
         if (!showing.compareAndSet(v, null)) return
@@ -463,10 +576,13 @@ class AttachmentViewer(
     companion object {
         /** The web's `TEXT_VIEW_MAX`. */
         const val TEXT_VIEW_MAX = 1024L * 1024
+
+        /** A bigger drawing isn't handed to its page. */
+        private const val DRAWING_MAX = 48L * 1024 * 1024
     }
 
     private fun show(v: Viewing) {
         editor.value = null
-        showing.getAndUpdate { v }?.let { drop(it.plain) }
+        showing.getAndUpdate { v }?.let { ended(it); drop(it.plain) }
     }
 }

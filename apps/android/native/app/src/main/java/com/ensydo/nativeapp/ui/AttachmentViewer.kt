@@ -107,6 +107,7 @@ import com.ensydo.nativeapp.Notice
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.Viewing
 import com.ensydo.nativeapp.core.Downloads
+import com.ensydo.nativeapp.drawing.DrawingEditor
 import com.ensydo.nativeapp.picture.PictureEditor
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.lucide.Download
@@ -140,7 +141,7 @@ private val Backdrop = Color.Black
 // @feature:attachments.viewer
 // @feature:attachments.download-share
 @Composable
-fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Unit, onRemove: ((item: String, id: String) -> Unit)? = null, onEdited: ((Edited) -> Unit)? = null) {
+fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Unit, onRemove: ((item: String, id: String) -> Unit)? = null, onEdited: ((Edited) -> Unit)? = null, onLeaveDrawing: (Viewing.Drawing) -> Unit = {}) {
     val context = LocalContext.current
     // The saves run on the viewer's scope, past this activity: they copy with the application's context.
     val app = context.applicationContext
@@ -173,6 +174,7 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
                 is Notice.Saved -> context.getString(if (n.picked) R.string.attachment_saved else R.string.attachment_downloaded, n.name)
                 is Notice.SaveFailed -> if (n.fallback) null.also { onNoApp(n.item) } else context.getString(R.string.attachment_save_failed, n.name)
                 is Notice.ShareFailed -> context.getString(R.string.attachment_share_failed, n.name)
+                Notice.DrawingNotSaved -> context.getString(R.string.drawing_not_saved)
                 Notice.CantEdit -> context.getString(R.string.picture_cant_edit)
                 Notice.NoApp -> context.getString(R.string.attachment_no_app)
             } ?: return@collect
@@ -192,12 +194,18 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
         val editor = editing?.takeIf { it.of === v }
         Dialog(
             // Back leaves the editor first, asking when there are edits.
-            onDismissRequest = { if (editor != null) editor.edit.leave(viewer::leaveEditor) else viewer.close() },
+            onDismissRequest = {
+                when {
+                    editor != null -> editor.edit.leave(viewer::leaveEditor)
+                    v is Viewing.Drawing -> onLeaveDrawing(v)
+                    else -> viewer.close()
+                }
+            },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             // @feature:attachments.remove
             // Remove closes the viewer (its file discarded) and removes it, with the card's Undo.
-            val remove = onRemove?.takeIf { viewer.removable(v.id) }?.let { r -> { viewer.close(); r(v.item, v.id) } }
+            val remove = onRemove?.takeIf { viewer.removable(v.id) }?.let { r -> { viewer.forget(v.id); r(v.item, v.id) } }
             val edit = if (onEdited != null && v is Viewing.Image && viewer.editable(v)) ({ viewer.edit(v, screen.width, screen.height) }) else null
             val actions = ViewerActions(onShare = { viewer.share(v) }, onDownload = { viewer.save(v) }, onRemove = remove, onEdit = edit)
             Box(Modifier.fillMaxSize()) {
@@ -210,6 +218,8 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
                     is Viewing.Pdf -> PdfViewer(v, viewer.work, viewer::close, actions) { viewer.cannotShow(v) }
                     is Viewing.Media -> key(v.plain) { MediaViewer(v, viewer.work, viewer::close, actions) { viewer.cannotShow(v) } }
                     is Viewing.Text -> TextViewer(v, viewer::close, actions) { viewer.cannotShow(v) }
+                    // @feature:attachments.drawing
+                    is Viewing.Drawing -> key(v.plain) { DrawingEditor(v, actions, onLeave = { onLeaveDrawing(v) }) { viewer.cannotShow(v) } }
                     is Viewing.Other -> OtherFileViewer(v.name, viewer::close, actions) { viewer.openWith(v) }
                 }
                 // The notices over the viewer: in its window, which is over the activity's.
