@@ -300,6 +300,21 @@ starts() {
   done
 }
 
+# The person who shares a list with the account: their CLI, in a home of its own (in a subshell).
+as_guest() { export XDG_CONFIG_HOME="$OUT/cli-home/guest"; }
+
+# The CLI with these words; task:<title> stands for that task's id.
+on_cli() {
+  local words=() word
+  for word in "$@"; do
+    if [[ $word == task:* ]]; then
+      word=$("${cli[@]}" ls --json | python3 "$INSPECT/task-id.py" "${word#task:}") || return 1
+    fi
+    words+=("$word")
+  done
+  "${cli[@]}" "${words[@]}"
+}
+
 # Runs one step, its words checked by words.py.
 step() {
   local verb=$1
@@ -371,9 +386,9 @@ step() {
         invited) # another person shares a list with the account
           (
             guest="guest-$(date +%s)-$RANDOM@example.test"
-            export XDG_CONFIG_HOME="$OUT/cli-home/guest" ENSYDO_PASSWORD="Guest$RANDOM$RANDOM$RANDOM"
+            as_guest
             mkdir -p "$XDG_CONFIG_HOME"
-            "${cli[@]}" signup "$host_server" "$guest" < /dev/null &&
+            ENSYDO_PASSWORD="Guest$RANDOM$RANDOM$RANDOM" "${cli[@]}" signup "$host_server" "$guest" < /dev/null &&
               "${cli[@]}" list add "Summer at the lake" &&
               "${cli[@]}" add "Book the cabin" --list "Summer at the lake" &&
               "${cli[@]}" share "Summer at the lake" "$email"
@@ -384,15 +399,23 @@ step() {
           email="new-$(date +%s)-$RANDOM@example.test"
           "${cli[@]}" signup "$host_server" "$email" < /dev/null && sign_in "" Inbox ;;
       esac ;;
-    other) # the account's other device; task:<title> stands for that task's id
-      local words=() word
-      for word in "$@"; do
-        if [[ $word == task:* ]]; then
-          word=$("${cli[@]}" ls --json | python3 "$INSPECT/task-id.py" "${word#task:}") || return 1
-        fi
-        words+=("$word")
-      done
-      "${cli[@]}" "${words[@]}" ;;
+    other) on_cli "$@" ;; # the account's other device
+    guest) (as_guest && on_cli "$@") ;; # the person who shared a list (`account invited`)
+    offline) # no network at all, and back
+      if [ "$1" = on ]; then
+        device cmd connectivity airplane-mode enable
+      else
+        device cmd connectivity airplane-mode disable
+      fi ;;
+    files) # what the pickers offer: a picture in the gallery, a file under Downloads
+      local shared
+      shared=$(mktemp -d)
+      cp "$INSPECT/../app/screenshots/trash-light.png" "$shared/hall.png"
+      echo "Primer first, two coats." > "$shared/paint.txt"
+      adb push "$shared/hall.png" /sdcard/Pictures/hall.png > /dev/null &&
+        adb push "$shared/paint.txt" /sdcard/Download/paint.txt > /dev/null &&
+        device content call --uri content://media --method scan_volume --arg external_primary > /dev/null
+      ;;
   esac
 }
 

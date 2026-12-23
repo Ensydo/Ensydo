@@ -1,0 +1,82 @@
+# A comment with a photo and a file (mRBdsDZS): picked, sent, opened again; one not sent yet, with its
+# file, is there after a restart; sent without a network, it waits and goes once there is one.
+files
+wait 2000
+tap "row:Renew passport"
+wait 1500
+finger down card-grip
+finger move +0%,-45% 300
+finger up
+wait 1500
+tap comment-field
+wait 1200
+type "The hall today"
+wait 600
+tap comment-attach
+wait 1000
+shot attach-menu
+tap attach-photos
+wait 4000
+shot photo-picker
+tap "~Photo taken"
+wait 1200
+shot photo-picked
+tap "~Add"
+wait 3000
+shot photo-ready
+tap comment-attach
+wait 1000
+tap attach-files
+wait 4000
+shot file-picker
+tap "paint.txt"
+wait 3000
+shot both-ready
+tap comment-send
+wait 5000
+shot sent
+theme dark
+wait 1500
+shot sent-dark
+theme light
+wait 1500
+tap attachment-open
+wait 3000
+shot photo-open
+back
+wait 1500
+tap attachment-open[2]
+wait 3000
+shot file-open
+back
+wait 1500
+app stop
+app start
+wait 3000
+tap "row:Seeded"
+wait 1500
+tap comment-field
+wait 1200
+type "Not sent yet"
+wait 600
+tap comment-attach
+wait 1000
+tap attach-files
+wait 4000
+tap "paint.txt"
+wait 3000
+shot unsent
+app stop
+app start
+wait 3000
+tap "row:Seeded"
+wait 2500
+shot unsent-after-restart
+offline on
+wait 2000
+tap comment-send
+wait 4000
+shot sent-offline
+offline off
+wait 15000
+shot sent-online
