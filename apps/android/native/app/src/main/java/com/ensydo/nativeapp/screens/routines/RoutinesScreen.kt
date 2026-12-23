@@ -44,6 +44,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -212,10 +214,7 @@ fun RoutinesContent(
         // @feature:habits.table-swipe-days
         // Table: its days and how many fit; the rest pan, header and rows together (another choice starts at today).
         val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, maxWidth - 16.dp) }
-        val pan = remember { DaysPan() }
-        val reach = with(LocalDensity.current) { COLUMN.toPx() } * ((table?.days ?: 0) - (table?.shown ?: 0))
-        LaunchedEffect(model?.daysChoice) { pan.reach(reach, restart = true) }
-        LaunchedEffect(reach) { pan.reach(reach, restart = false) }
+        val pan = rememberDaysPan(model?.daysChoice, with(LocalDensity.current) { COLUMN.toPx() } * ((table?.days ?: 0) - (table?.shown ?: 0)))
         Page(head, ui, listState, Modifier.testTag(Route.Routines.tag), onView = onView, viewMenu = viewMenu, onLayers = onLayers) {
             if (!none) item(key = "subtitle", contentType = "subtitle") {
                 Txt(
@@ -336,9 +335,8 @@ internal fun weekdayLetter(weekday: Int): String =
 @Composable
 private fun DaysHeader(days: List<DayHead>, c: EnsydoColors, table: TableDays, pan: DaysPan) {
     Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), contentAlignment = Alignment.CenterEnd) {
-        DaysWindow(table, pan, "routine-days-head") {
-            for (i in maxOf(0, days.size - table.days) until days.size) {
-                val d = days[i]
+        DaysWindow(table, pan, "routine-days-head") { back ->
+            days.getOrNull(days.lastIndex - back)?.let { d ->
                 Column(Modifier.width(DAY), horizontalAlignment = Alignment.CenterHorizontally) {
                     Txt(weekdayLetter(d.weekday), RoutineType.micro, c.mutedForeground)
                     Txt(
@@ -432,6 +430,7 @@ internal fun RoutineRow(
     val ink = c.routineInk(r.color)
     // Light pages wash the row with the routine's colour (kit.css); dark ones leave it plain.
     val wash = if (c.dark) Color.Transparent else ink.ink.copy(alpha = 0.05f)
+    val actions = daysActions(table, pan)
     Box(modifier.fillMaxWidth()) {
         Row(
             Modifier
@@ -447,6 +446,8 @@ internal fun RoutineRow(
                     .weight(1f)
                     .heightIn(min = 36.dp)
                     .tap { onOpen() }
+                    // TalkBack moves the days from here: the window is no stop of its own.
+                    .semantics { if (actions.isNotEmpty()) customActions = actions }
                     .padding(horizontal = 8.dp)
                     .testTag("routine-name"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -463,12 +464,10 @@ internal fun RoutineRow(
                     }
                 }
             }
-            DaysWindow(table, pan) {
-                val last = r.recent.lastIndex
-                for (i in maxOf(0, r.recent.size - table.days)..last) {
-                    val d = r.recent[i]
+            DaysWindow(table, pan) { back ->
+                r.recent.getOrNull(r.recent.lastIndex - back)?.let { d ->
                     val tap = if (r.watching) Modifier else Modifier.tap { onDay(d.date) }
-                    DayMark(d, i == last, r.kind, ink, c, DAY, DayShape, tap.testTag("routine-day"))
+                    DayMark(d, back == 0, r.kind, ink, c, DAY, DayShape, tap.testTag("routine-day").semantics { dayDate = d.date })
                 }
             }
         }

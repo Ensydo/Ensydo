@@ -120,10 +120,11 @@ class RoutinesModelTest {
 
     @Test
     fun asManyDaysAsFitBesideTheNames() {
-        // routines-days.test.ts: 360 px → 5, 176 + 8·32 → 8, wide → 14; a phone's 396 → 6.
-        assertEquals(5, daysThatFit(androidx.compose.ui.unit.Dp(360f)))
-        assertEquals(8, daysThatFit(androidx.compose.ui.unit.Dp(176f + 8 * 32f)))
-        assertEquals(14, daysThatFit(androidx.compose.ui.unit.Dp(2000f)))
-        assertEquals(6, daysThatFit(androidx.compose.ui.unit.Dp(396f)))
+        // routines-days.test.ts: 360 px → 5, 176 + 8·32 → 8, wide → 14; a phone's 396 → 6 (Auto, the core's 14 days).
+        fun fit(w: Float) = tableDays(RoutinesDays.Auto, 14, androidx.compose.ui.unit.Dp(w)).shown
+        assertEquals(5, fit(360f))
+        assertEquals(8, fit(176f + 8 * 32f))
+        assertEquals(14, fit(2000f))
+        assertEquals(6, fit(396f))
     }
 }

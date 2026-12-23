@@ -4,6 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +33,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -65,12 +77,32 @@ class RoutineTableDaysTest : NotesComposeTest() {
 
     /** Taps across [tag]'s first node, a quarter, half and three quarters of the way. */
     private fun tapAcross(tag: String) {
-        for (f in listOf(0.25f, 0.5f, 0.75f)) rule.onAllNodesWithTag(tag)[0].performTouchInput { click(Offset(width * f, centerY)) }
+        for (f in listOf(0.25f, 0.5f, 0.75f)) rule.onAllNodes(hasTestTag(tag) and inSight)[0].performTouchInput { click(Offset(width * f, centerY)) }
         rule.waitForIdle()
     }
 
-    /** The first row's day marks' left edges in px from the root, where they're laid, in the window or not. */
-    private fun firstRowLefts(n: Int): List<Float> = (0 until n).map { rule.onAllNodesWithTag("routine-day")[it].fetchSemanticsNode().positionInRoot.x }
+    /** The date [n] days before today. */
+    private fun back(n: Int) = today.minusDays(n.toLong()).toString()
+
+    /** Where the day [date]'s mark is laid in each row that composes it (in the window or not): its left edge in px from the root. */
+    private fun lefts(date: String): List<Float> =
+        rule.onAllNodes(SemanticsMatcher.expectValue(DayDate, date)).fetchSemanticsNodes().map { it.positionInRoot.x }
+
+    /** [date]'s mark's left edge in the first row. */
+    private fun left(date: String): Float = lefts(date).first()
+
+    /** TalkBack's actions on the first row (its name). */
+    private fun actions() = rule.onAllNodesWithTag("routine-name")[0].fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+
+    /** Runs the first row's TalkBack action [label]. */
+    private fun act(label: String) {
+        rule.runOnUiThread { actions().first { it.label == label }.action() }
+        rule.waitForIdle()
+    }
+
+    /** [table] with each group's routines [n] times over, so the page scrolls. */
+    private fun long(model: RoutinesModel, n: Int = 6) =
+        model.copy(groups = model.groups.map { g -> g.copy(routines = (0 until n).flatMap { k -> g.routines.map { it.copy(id = it.id + k, name = it.name + " " + k) } }) })
 
     @Test
     fun theDaysFitOrPanAsTheWebsTableDays() {
@@ -89,19 +121,20 @@ class RoutineTableDaysTest : NotesComposeTest() {
 
     @Test
     fun thePanStopsAtTodayAndAtTheFirstDay() {
-        val pan = DaysPan()
-        pan.reach(100f, restart = true)
+        val pan = DaysPan(10f)
+        pan.reach(100f)
         pan.by(-20f)
         assertEquals(0f, pan.shift)
         pan.by(60f)
         assertEquals(60f, pan.shift)
         pan.by(500f)
         assertEquals(100f, pan.shift)
-        // A wider page keeps what's still in reach; another choice starts at today.
-        pan.reach(80f, restart = false)
+        // A wider page keeps what's still in reach.
+        pan.reach(80f)
         assertEquals(80f, pan.shift)
-        pan.reach(200f, restart = true)
-        assertEquals(0f, pan.shift)
+        assertEquals(8, pan.columns(200f))
+        // A window draws only as far as its own days go.
+        assertEquals(30f, pan.within(30f))
     }
 
     // @feature:habits.table-swipe-days
@@ -129,9 +162,10 @@ class RoutineTableDaysTest : NotesComposeTest() {
         assertEquals(listOf(RoutinesDays.Thirty), picked)
         // The menu stays open on the pick, as the web's View options do.
         rule.onNodeWithTag("routines-view-days-30").assertIsSelected()
-        // Each row carries the 30 days now.
-        val n = count("routine-day")
-        assertTrue("$n", n > 0 && n % 30 == 0)
+        // The rows' 30 days pan now, the 30th day back in reach.
+        assertTrue(count("routine-days-window") > 0)
+        repeat(6) { if (actions().any { it.label == "Earlier days" }) act("Earlier days") }
+        assertTrue(lefts(back(29)).isNotEmpty())
     }
 
     // @feature:habits.table-swipe-days
@@ -154,23 +188,22 @@ class RoutineTableDaysTest : NotesComposeTest() {
         val tapped = mutableListOf<String>()
         show(table(RoutinesDays.Thirty)) { _, d -> tapped += d }
         await { count("routine-day") > 0 }
-        val before = firstRowLefts(30)
         val header = rule.onNodeWithTag("routine-days-head").fetchSemanticsNode().boundsInRoot
-        // Today at the right edge: the last day inside the window, the first far to its left.
-        assertTrue(before.last() < header.right && before.first() < header.left)
-        rule.onAllNodesWithTag("routine-days-window")[0].performTouchInput {
+        // Today at the right edge, inside the window.
+        assertTrue(left(back(0)) in header.left..header.right)
+        val before = left(back(3))
+        rule.onAllNodes(hasTestTag("routine-days-window") and inSight)[0].performTouchInput {
             down(Offset(centerX, centerY))
             repeat(10) { moveBy(Offset(30f, 2f)) }
             up()
         }
         rule.waitForIdle()
-        val after = firstRowLefts(30)
-        assertTrue("moved right: ${before.last()} → ${after.last()}", after.last() > before.last())
+        val after = left(back(3))
+        assertTrue("moved right: $before → $after", after > before)
         // The swipe checked nothing in.
         assertEquals(emptyList<String>(), tapped)
         // The second row moved as far as the first.
-        val second = rule.onAllNodesWithTag("routine-day")[30 + 29].fetchSemanticsNode().positionInRoot.x
-        assertEquals(after.last(), second, 0.5f)
+        assertEquals(after, lefts(back(3))[1], 0.5f)
     }
 
     // The days that don't fit lie over the name, hidden: a tap there opens the routine, it checks in no day.
@@ -203,13 +236,24 @@ class RoutineTableDaysTest : NotesComposeTest() {
     // @feature:habits.table-swipe-days
     @Test
     fun aVerticalSwipeScrollsThePageNotTheDays() {
-        show(table(RoutinesDays.Thirty))
+        lateinit var list: LazyListState
+        rule.setContent {
+            EnsydoTheme {
+                list = rememberLazyListState()
+                RoutinesContent(ScreenState.Ready(long(table(RoutinesDays.Thirty))), remember { Chrome() }, list) {}
+            }
+        }
         await { count("routine-day") > 0 }
-        val before = firstRowLefts(30).last()
-        rule.onAllNodesWithTag("routine-days-window")[0].performTouchInput { swipeUp() }
+        val today = left(back(0))
+        val row = hasTestTag("routine") and hasAnyDescendant(hasText("Snacks 1"))
+        rule.onNode(hasTestTag("routine-days-window") and inSight and hasAnyAncestor(row)).performTouchInput { swipeUp(startY = centerY, endY = centerY - 300f) }
         rule.waitForIdle()
-        val days = rule.onAllNodesWithTag("routine-day").fetchSemanticsNodes()
-        if (days.size >= 30) assertEquals(before, rule.onAllNodesWithTag("routine-day")[29].fetchSemanticsNode().positionInRoot.x, 0.5f)
+        // The page scrolled…
+        assertTrue("${list.firstVisibleItemIndex} ${list.firstVisibleItemScrollOffset}", list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0)
+        // …and the days stayed at today, in every row still shown.
+        val now = lefts(back(0))
+        assertTrue(now.isNotEmpty())
+        for (x in now) assertEquals(today, x, 0.5f)
     }
 
     // @feature:habits.table-swipe-days
@@ -217,17 +261,83 @@ class RoutineTableDaysTest : NotesComposeTest() {
     fun talkBackMovesAWindowAtATime() {
         show(table(RoutinesDays.Fourteen))
         await { count("routine-days-window") > 0 }
-        fun labels() = rule.onAllNodesWithTag("routine-days-window")[0].fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
+        // On the row's name: a node TalkBack stops on (it opens the routine and speaks as one).
+        val name = rule.onAllNodesWithTag("routine-name")[0].fetchSemanticsNode().config
+        assertTrue(name.contains(SemanticsActions.OnClick) && name.isMergingSemanticsOfDescendants)
         // At today: only Earlier days.
-        assertEquals(listOf("Earlier days"), labels().map { it.label })
-        val today = firstRowLefts(14).last()
-        rule.runOnUiThread { labels().single().action() }
+        assertEquals(listOf("Earlier days"), actions().map { it.label })
+        val day = left(back(5))
+        act("Earlier days")
+        assertTrue(left(back(5)) > day)
+        assertEquals(listOf("Earlier days", "Later days"), actions().map { it.label })
+        act("Later days")
+        assertEquals(day, left(back(5)), 0.5f)
+    }
+
+    // Before the page sets a new reach (another Days, a new width), a window draws no further than its own days.
+    // @feature:habits.table-swipe-days
+    @Test
+    fun aWindowNeverDrawsPastItsDays() {
+        val column = with(rule.density) { COLUMN.toPx() }
+        // A pan 25 columns back (Days 30's), its reach not set to these 7 days yet.
+        val pan = DaysPan(column, 25 * column)
+        rule.setContent {
+            EnsydoTheme {
+                Box(Modifier.width(360.dp), contentAlignment = Alignment.CenterEnd) {
+                    DaysWindow(TableDays(7, 5), pan) { back -> Box(Modifier.size(DAY).semantics { dayDate = back.toString() }) }
+                }
+            }
+        }
+        val window = rule.onNodeWithTag("routine-days-window").fetchSemanticsNode().boundsInRoot
+        // The oldest of its 7 days at the window's left edge.
+        assertEquals(window.left, left("6"), 0.5f)
+    }
+
+    // Another Days starts again at today.
+    // @feature:habits.table-swipe-days
+    @Test
+    fun anotherDaysStartsAtToday() {
+        var choice by mutableStateOf(RoutinesDays.Thirty)
+        rule.setContent {
+            EnsydoTheme { RoutinesContent(ScreenState.Ready(table(choice)), remember { Chrome() }, rememberLazyListState()) {} }
+        }
+        await { count("routine-days-window") > 0 }
+        val today = left(back(0))
+        act("Earlier days")
+        assertTrue(lefts(back(0)).isEmpty())
+        choice = RoutinesDays.Fourteen
         rule.waitForIdle()
-        assertTrue(firstRowLefts(14).last() > today)
-        assertEquals(listOf("Earlier days", "Later days"), labels().map { it.label })
-        rule.runOnUiThread { labels().last { it.label == "Later days" }.action() }
+        assertEquals(today, left(back(0)), 0.5f)
+    }
+
+    // A rotation keeps the days in view.
+    // @feature:habits.table-swipe-days
+    @Test
+    fun thePanStaysOverARotation() {
+        val restore = StateRestorationTester(rule)
+        restore.setContent {
+            EnsydoTheme { RoutinesContent(ScreenState.Ready(table(RoutinesDays.Fourteen)), remember { Chrome() }, rememberLazyListState()) {} }
+        }
+        await { count("routine-days-window") > 0 }
+        act("Earlier days")
+        val moved = left(back(5))
+        restore.emulateSavedInstanceStateRestore()
         rule.waitForIdle()
-        assertEquals(today, firstRowLefts(14).last(), 0.5f)
+        assertEquals(moved, left(back(5)), 0.5f)
+    }
+
+    // Only the days in view and a few beside them are composed; the others as they come into view.
+    // @feature:habits.table-swipe-days
+    @Test
+    fun onlyTheDaysInViewAreComposed() {
+        show(table(RoutinesDays.Thirty))
+        await { count("routine-day") > 0 }
+        val rows = count("routine-name")
+        assertTrue("${count("routine-day")} for $rows rows", count("routine-day") <= rows * 10)
+        assertTrue(lefts(back(29)).isEmpty())
+        repeat(5) { act("Earlier days") }
+        assertTrue(lefts(back(29)).isNotEmpty())
+        assertTrue(lefts(back(0)).isEmpty())
     }
 
     // @feature:habits.table-swipe-days
@@ -251,10 +361,7 @@ class RoutineTableDaysTest : NotesComposeTest() {
     private fun picture(name: String, choice: RoutinesDays, back: Boolean = false) {
         show(table(choice))
         await { count("routine-day") > 0 }
-        if (back) {
-            val earlier = rule.onAllNodesWithTag("routine-days-window")[0].fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty()
-            rule.runOnUiThread { earlier.first().action() }
-        }
+        if (back) act("Earlier days")
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("screenshots/$name.png")
     }
