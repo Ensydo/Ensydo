@@ -1,6 +1,8 @@
 # Every main screen and sheet once, at rest: the pictures another platform's look is built from.
 # `inspect/looks` runs it in light and in dark. A name stays the same from run to run, so pictures
 # can be compared; add new ones where their screen is.
+# (The sign-in's toast goes first.)
+wait 6000
 shot inbox
 swipe 50%,75% 50%,25%
 wait 800
