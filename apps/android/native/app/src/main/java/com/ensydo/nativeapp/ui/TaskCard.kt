@@ -172,6 +172,8 @@ data class CardRequest(
     val beside: Beside? = null,
     /** A new task's card in the list's Pinned (+ dragged onto it): added pinned (the core's `Place.pinned`). */
     val pinned: Boolean = false,
+    /** A new task's card for the Inbox, whatever the screen (+ dropped on the Inbox target). */
+    val inbox: Boolean = false,
 )
 
 /** Right above ([before]) or below task [id] of the list on screen: the core's add `Place.beside`. */
@@ -528,7 +530,7 @@ fun TaskCardOverlay(
     val barTop = barBottom + Bar.top(barShape)
     // Where rows end in sight: at the +.
     val rowsEnd = barBottom + Bar.plusRise(barShape)
-    val plusR = Bar.plus(barShape).value / 2f * px
+    val plusR = Bar.plus.value / 2f * px
 
     // The notes as they're written: saved once typing pauses and when the card closes or leaves the
     // screen, and a change from another device waits until they're no longer written in.

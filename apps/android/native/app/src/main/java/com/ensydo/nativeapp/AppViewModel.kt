@@ -2184,10 +2184,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * Adds a task (the core's add): false when nothing was sent (nothing written, the app locked
      * or closing), so no add's end will come for it ([addEnds]).
      */
-    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null, pinned: Boolean = false): Boolean {
+    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false): Boolean {
         if (title.isBlank() || unlockedAs == null) return false
         val d = driver ?: return false
-        val from = addedFrom(section, spot, beside, pinned)
+        val from = addedFrom(section, spot, beside, pinned, inbox)
         val at = now()
         val sent = d.send {
             val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray(ignored)).put("now", at).put("note", note)
@@ -2201,9 +2201,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Where a task is added from, as the core's add gets it ([addedFromJson]): the screen is taken
-     * now (the tap's); its JSON is written where it's sent, off the main thread.
+     * now (the tap's); its JSON is written where it's sent, off the main thread. [inbox]: for the
+     * Inbox, whatever the screen.
      */
-    fun addedFrom(section: String? = null, spot: CalendarSpot? = null, beside: Beside? = null, pinned: Boolean = false): AddFrom {
+    fun addedFrom(section: String? = null, spot: CalendarSpot? = null, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false): AddFrom {
+        if (inbox) return AddFrom { JSONObject().put("from", "other") }
         val route = nav.current
         val space = if (route == Route.Inbox || route is Route.List) state.spaceId else null
         return AddFrom { addedFromJson(route, space, section, spot, beside, pinned) }

@@ -304,10 +304,13 @@ fun Page(
             LocalInvitations.current?.let { InvitationBanner(it, Modifier.padding(bottom = 8.dp)) }
         }
     }
+    // @feature:tasks.add-drag-plus
+    val plusRoom = rememberPlusRoom(ui, listState)
+    val plusInset = if (pin == null) with(density) { pageInset().toPx() } else 0f
     val rows: @Composable () -> Unit = {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().testTag("tasks"),
+            modifier = Modifier.fillMaxSize().onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.parts(ui, listState)).testTag("tasks"),
             contentPadding = PaddingValues(bottom = 180.dp + nav),
         ) {
             item(key = "header") { Column {
@@ -331,6 +334,7 @@ fun Page(
     Box(modifier.fillMaxSize().onGloballyPositioned { move.page = it }) {
         if (pin == null) {
             rows()
+            PlusOutline(ui, plusRoom)
             overlay()
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -338,6 +342,7 @@ fun Page(
                 pin.under()
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     rows()
+                    PlusOutline(ui, plusRoom)
                     overlay()
                 }
             }

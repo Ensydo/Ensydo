@@ -38,14 +38,13 @@ class Chrome {
     /** + held's Section: a new section at the end of the list on screen, its name to type; null where the list can't get one (`canAddSection`). */
     var addSection by mutableStateOf<(() -> Unit)?>(null)
 
-    /** + dragged into the list: where its task would go while it's over the rows (null: nowhere). */
-    var plusDrop by mutableStateOf<PlusDrop?>(null)
+    /** + while it's dragged into the list. */
+    val plus = PlusDrag()
 
-    /** + can be dragged into the rows on screen (a list's): [onPlusDrop] opens a new task's card there. */
+    /** + can be dragged into the rows on screen (a list's): [onPlusDrop] opens a new task's or note's card there (null: in the Inbox, whose target shows where [plusToInbox]). */
     var plusDrops = false
-    var onPlusDrop: (PlusSpot) -> Unit = {}
-    /** + dragged: how far it has followed the finger from its place (px). */
-    var plusFollow by mutableStateOf(Offset.Zero)
+    var plusToInbox = false
+    var onPlusDrop: (PlusDrop?) -> Unit = {}
 
     /** + held's Ask: what it will be, until Settings › Assist. */
     var askSoon by mutableStateOf(false)
@@ -94,6 +93,8 @@ class Chrome {
     val rowBounds = HashMap<String, Rect>()
     /** The bounds of the rows on screen + dragged in can add beside (the core's `plus`: where the task really lands). */
     val plusBounds = HashMap<String, Rect>()
+    /** The subtasks' rows on screen: a task added below theirs goes below them. */
+    val subBounds = HashMap<String, Rect>()
     /** The headings and empty lists on screen + dragged onto adds a task in (a section's end, Pinned, the list's end). */
     val plusHeads = HashMap<PlusSpot, Rect>()
     /** After how many lines each row cuts its title (0: never), for the card that grows out of it. */

@@ -1,0 +1,319 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.ListContent
+import com.ensydo.nativeapp.screens.list.ListModel
+import com.ensydo.nativeapp.screens.list.ListPart
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.PartRow
+import com.ensydo.nativeapp.screens.list.sampleList
+import com.ensydo.nativeapp.ui.lucide.List
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** + dragged from the bar into a list's page (KJbfjQuW): the outline's two spots, the targets, the edges. */
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class PlusDragComposeTest : NotesComposeTest() {
+    private val ui = Chrome()
+    private lateinit var state: LazyListState
+    private var taps = 0
+
+    private fun row(id: String, title: String = id, depth: Int = 0, plus: Boolean = true) = PartRow(TaskRow(id, title, false, "work"), depth, plus = plus && depth == 0)
+
+    private val list = sampleList.copy(
+        parts = listOf(
+            ListPart("pinned", PartHead.Pinned, listOf(row("p1", "Prepare the quarterly review", plus = false)), 1),
+            ListPart("none", null, listOf(row("n1", "Reply to the landlord")), 1),
+            ListPart("sec:s1", PartHead.Section("s1", "This week", first = true), listOf(row("a1", "Book the venue"), row("a2", "Confirm the caterer", 1), row("a3", "Send the invitations")), 2),
+            ListPart("sec:s3", PartHead.Section("s3", "Someday", last = true, plus = true), emptyList(), 0),
+        ),
+    )
+
+    private fun page(model: ListModel = list, shape: BarShape = BarShape.Own, route: Route = Route.List("work")) {
+        ui.plusDropsOn(route)
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalBarShape provides shape) {
+                    Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                        val scope = rememberCoroutineScope()
+                        state = rememberLazyListState()
+                        ListContent(
+                            ScreenState.Ready(model), emptySet(), ui, PageHead("Work", LucidePaths.List, LocalColors.current.foreground), "route-list", state,
+                            {}, { _, _ -> }, {}, {}, {}, {}, {},
+                        )
+                        BarLayer(
+                            ui = ui,
+                            cards = remember { BarCardState(scope) },
+                            current = 1,
+                            barAlpha = 1f,
+                            barSink = 0f,
+                            onPlace = { _, _ -> },
+                            onSearchAgain = {},
+                            onNewTask = { taps++ },
+                            onHoldPick = {},
+                            browse = {},
+                            search = {},
+                        )
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /** Presses + and drags it over [points] (the root's px), held there. */
+    private fun drag(first: Offset, then: Offset? = null) {
+        val plus = bounds("new-task")
+        rule.onNodeWithTag("new-task").performTouchInput {
+            down(center)
+            for (p in listOfNotNull(first, then)) {
+                moveTo(center + (p - plus.center) / 2f)
+                moveTo(center + p - plus.center)
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    /** Lets go. */
+    private fun drop() {
+        rule.onNodeWithTag("new-task").performTouchInput { up() }
+        rule.waitForIdle()
+    }
+
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun between_two_tasks_it_adds_a_task_there_or_a_note_on_the_right() {
+        page()
+        val a3 = bounds("task-a3")
+        drag(Offset(200f, a3.top + 2f))
+        rule.onNodeWithTag("add-drop-task").assertIsSelected()
+        // The outline is in the room between them, under the subtask.
+        val outline = bounds("plus-drop")
+        assertEquals(a3.top, outline.top, 3f)
+        assertEquals(a3.top, plusSpots(ui.plusBounds, ui.plusHeads, ui.subBounds).getValue(PlusSpot.Next(Beside("a1", before = false))), 3f)
+        drop()
+        // (Right below a task's subtasks is as right above the next task.)
+        assertTrue("${ui.card?.beside}", ui.card?.beside in listOf(Beside("a1", before = false), Beside("a3", before = true)))
+        assertEquals(false, ui.card?.note)
+
+        drag(Offset(1100f, a3.bottom + 4f))
+        rule.onNodeWithTag("add-drop-note").assertIsSelected()
+        drop()
+        assertEquals(Beside("a3", before = false), ui.card?.beside)
+        assertEquals(true, ui.card?.note)
+        assertEquals(0, taps)
+    }
+
+    /** The rows below the gap are lower: over the gap the spot stays, however the finger came. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun over_the_gap_the_spot_stays() {
+        page()
+        val n1 = bounds("task-n1")
+        drag(Offset(200f, n1.bottom + 2f))
+        val at = ui.plus.drop?.spot
+        assertNotNull(at)
+        drag2(Offset(200f, n1.bottom + 40.dpx))
+        assertEquals(at, ui.plus.drop?.spot)
+        drop()
+    }
+
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun an_empty_section_pinned_and_an_empty_list_take_it() {
+        page()
+        drag(Offset(200f, bounds("section-sec:s3").center.y))
+        drop()
+        assertEquals("s3", ui.card?.section)
+        ui.card = null
+        drag(Offset(200f, bounds("task-p1").bottom - 2f))
+        drop()
+        assertEquals(true, ui.card?.pinned)
+    }
+
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun an_empty_list_takes_it_anywhere() {
+        page(list.copy(parts = emptyList(), doneCount = 0))
+        drag(Offset(200f, 900f))
+        rule.onNodeWithTag("plus-drop").assertExists()
+        drop()
+        assertNotNull(ui.card)
+        assertNull(ui.card?.beside)
+        assertEquals(false, ui.card?.inbox)
+    }
+
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun back_where_it_was_cancels_and_the_inbox_target_adds_to_the_inbox() {
+        page()
+        val home = bounds("new-task").center
+        val list = Offset(200f, bounds("task-a3").center.y)
+        drag(list, home)
+        rule.onNodeWithTag("add-drop-cancel").assertIsSelected()
+        rule.onNodeWithTag("plus-drop").assertDoesNotExist()
+        drop()
+        assertNull(ui.card)
+        assertEquals("a cancelled drag is no tap", 0, taps)
+
+        drag(list)
+        drag2(bounds("add-drop-inbox").center)
+        rule.onNodeWithTag("add-drop-inbox").assertIsSelected()
+        drop()
+        assertEquals(true, ui.card?.inbox)
+        assertNull(ui.card?.beside)
+    }
+
+    /** The system takes the touch (a call, the back gesture), or + goes from the page under the finger: nothing is added and nothing stays. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun a_drag_the_system_takes_adds_nothing() {
+        page()
+        drag(Offset(200f, bounds("task-a3").center.y))
+        assertNotNull(ui.plus.drop)
+        rule.onNodeWithTag("new-task").performTouchInput { cancel() }
+        rule.waitForIdle()
+        assertNull(ui.card)
+        assertEquals(0, taps)
+        assertNull(ui.plus.at)
+        rule.onNodeWithTag("plus-drop").assertDoesNotExist()
+    }
+
+    /** Below a task with completed ones shown under it is right below it, not below them. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun completed_tasks_shown_in_place_arent_its_subtasks() {
+        page(list.copy(parts = listOf(ListPart("none", null, listOf(row("o1"), row("d1", plus = false), row("d2", plus = false), row("o2")), 2))))
+        drag(Offset(200f, bounds("task-o1").bottom + 2f))
+        assertEquals(bounds("task-o1").bottom, bounds("plus-drop").top, 3f)
+        drop()
+        assertEquals(Beside("o1", before = false), ui.card?.beside)
+    }
+
+    /** A drag that went nowhere adds as a tap does (the web once added nothing: GEoCwgAS). */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun a_short_drag_or_one_along_the_bar_adds_as_a_tap() {
+        page()
+        val home = bounds("new-task").center
+        drag(home + Offset(-15.dpx, 0f))
+        drop()
+        assertEquals(1, taps)
+        drag(home + Offset(-90.dpx, 4.dpx))
+        drop()
+        assertEquals(2, taps)
+        assertNull(ui.card)
+    }
+
+    /** On the Inbox's page there's no Inbox target. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun the_inbox_page_has_no_inbox_target_and_the_new_bar_drags_too() {
+        page(shape = BarShape.Five, route = Route.Inbox)
+        drag(Offset(200f, bounds("task-a3").bottom + 2f))
+        rule.onNodeWithTag("add-drop-inbox").assertDoesNotExist()
+        rule.onNodeWithTag("add-drop-cancel").assertExists()
+        drop()
+        assertEquals(Beside("a3", before = false), ui.card?.beside)
+    }
+
+    /** Near the header or the bar the list scrolls under it, and it lands by the rows that came. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun the_list_scrolls_near_its_edges() {
+        page(list.copy(parts = listOf(ListPart("none", null, (0 until 300).map { row("r$it", "Task $it") }, 300))))
+        rule.mainClock.autoAdvance = false
+        val home = bounds("new-task")
+        dragNow(Offset(200f, home.top - 20f), Offset(200f, home.bottom))
+        rule.mainClock.advanceTimeBy(1500)
+        val down = state.firstVisibleItemIndex
+        assertTrue("scrolled down to $down", down > 5)
+        dragNow2(Offset(200f, 500f + 72.dpx * 2))
+        rule.mainClock.advanceTimeBy(300)
+        val still = state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset
+        rule.mainClock.advanceTimeBy(300)
+        assertEquals("stays in the middle", still, state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset)
+        val beside = (ui.plus.drop?.spot as PlusSpot.Next).beside.id.removePrefix("r").toInt()
+        assertTrue("$beside is in sight", beside >= state.firstVisibleItemIndex - 4)
+        dragNow2(Offset(200f, 200f))
+        rule.mainClock.advanceTimeBy(3000)
+        assertTrue("scrolled up", state.firstVisibleItemIndex < down)
+        rule.mainClock.autoAdvance = true
+        drop()
+    }
+
+    /** A screen reader adds below a task from its actions. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun a_rows_action_adds_a_task_below_it() {
+        page()
+        val action = rule.onNodeWithTag("task-n1").fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Add a task below" }
+        rule.runOnIdle { action.action() }
+        assertEquals(Beside("n1", before = false), ui.card?.beside)
+        assertTrue(rule.onNodeWithTag("task-a2").fetchSemanticsNode().config[SemanticsActions.CustomActions].none { it.label == "Add a task below" })
+    }
+
+    private fun shot(name: String, shape: BarShape, x: Float) {
+        page(shape = shape)
+        drag(Offset(x, bounds("task-a1").top + 2f))
+        rule.onRoot().captureRoboImage("screenshots/$name.png")
+        drop()
+    }
+
+    @Test
+    fun light() = shot("plus-drag-light", BarShape.Own, 500f)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun dark() = shot("plus-drag-dark", BarShape.Five, 1080f)
+
+    private val Int.dpx get() = this * rule.density.density
+
+    private fun dragNow(first: Offset, then: Offset) {
+        val plus = bounds("new-task")
+        rule.onNodeWithTag("new-task").performTouchInput {
+            down(center)
+            for (p in listOf(first, then)) moveTo(center + p - plus.center)
+        }
+    }
+
+    /** On to [p], + still held (its bounds move with the finger only as drawn). */
+    private fun dragNow2(p: Offset) {
+        val plus = bounds("new-task").center
+        rule.onNodeWithTag("new-task").performTouchInput { moveTo(center + p - plus) }
+        // (The effects see it before the paused clock goes on.)
+        rule.runOnIdle {}
+    }
+
+    private fun drag2(p: Offset) {
+        dragNow2(p)
+        rule.waitForIdle()
+    }
+}
