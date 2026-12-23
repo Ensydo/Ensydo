@@ -32,7 +32,7 @@ fun RouteScope.tagRoutes() {
                 }
             },
             head = tagHead(route.name),
-            empty = tagEmpty(route.name),
+            empty = tagEmpty(),
             tag = route.tag,
             ui = ui,
             onOpenTask = onOpenTask,
