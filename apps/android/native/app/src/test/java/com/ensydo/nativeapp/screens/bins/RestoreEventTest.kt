@@ -23,4 +23,15 @@ class RestoreEventTest {
         val e = AppViewModel.restoreEvent(Route.Trash, "l1", 5L)
         assertEquals("""{"feature":"lists","event":"restore","now":5,"id":"l1"}""", e.toString())
     }
+
+    // @feature:history.trash
+    @Test
+    fun theTrashDeletesForGoodOrLeaves() {
+        assertEquals(
+            """{"feature":"history","event":"purgeItems","now":5,"ids":["t1"]}""",
+            AppViewModel.purgeEvent("taskPurged", "t1", 5L).toString(),
+        )
+        assertEquals("""{"feature":"history","event":"purgeList","now":5,"id":"l1"}""", AppViewModel.purgeEvent("listPurged", "l1", 5L).toString())
+        assertEquals("""{"feature":"sharing","event":"leave","now":5,"list":"l1"}""", AppViewModel.purgeEvent("listLeft", "l1", 5L).toString())
+    }
 }

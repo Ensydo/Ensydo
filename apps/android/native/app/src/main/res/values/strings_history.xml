@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- History's pages (Trash, Completed, Drafts, Activity): the web's messages of the same name. -->
+<resources>
+    <string name="purge_task">Delete task for good</string>
+    <string name="purge_list">Delete list for good</string>
+    <string name="toast_task_purged">Task deleted for good</string>
+    <string name="toast_list_purged">List deleted for good</string>
+    <string name="share_left">You left the list</string>
+    <plurals name="trash_note">
+        <item quantity="one">Deleted tasks and lists stay here for %d day.</item>
+        <item quantity="other">Deleted tasks and lists stay here for %d days.</item>
+    </plurals>
+</resources>

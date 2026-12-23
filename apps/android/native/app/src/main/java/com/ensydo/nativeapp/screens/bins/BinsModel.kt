@@ -17,6 +17,8 @@ data class BinList(
     val tasks: Int,
     /** In the Trash: whole days until it's deleted for good. */
     val daysLeft: Int?,
+    /** In the Trash: the user owns it, so it can be deleted for good; else only left. */
+    val owned: Boolean = false,
 )
 
 /** A task in the Trash (the core's `bins.rs` `BinTask`). */
@@ -29,11 +31,18 @@ data class BinTask(
     val list: String?,
     /** Whole days until it's deleted for good. */
     val daysLeft: Int,
+    /** The user may delete it for good (not a viewer of its list). */
+    val canPurge: Boolean = false,
 )
 
 /** The Archive's or the Trash's lists, and the Trash's tasks (the core's `archive` and `trash` screens), in its order. */
 @Immutable
-data class BinModel(val lists: List<BinList>, val tasks: List<BinTask> = emptyList()) {
+data class BinModel(
+    val lists: List<BinList>,
+    val tasks: List<BinTask> = emptyList(),
+    /** The Trash: how many days what's deleted stays there (its note); null in the Archive. */
+    val keepDays: Int? = null,
+) {
     companion object {
         /** Parses the core's model; off the main thread ([BinViewModel]). */
         fun parse(json: JSONObject): BinModel {
@@ -48,6 +57,7 @@ data class BinModel(val lists: List<BinList>, val tasks: List<BinTask> = emptyLi
                         color = l.optString("color").takeUnless { l.isNull("color") || it.isEmpty() },
                         tasks = l.optInt("tasks"),
                         daysLeft = if (l.has("daysLeft")) l.getInt("daysLeft") else null,
+                        owned = l.optBoolean("owned"),
                     )
                 },
                 json.optJSONArray("tasks")?.let { tasks ->
@@ -58,9 +68,11 @@ data class BinModel(val lists: List<BinList>, val tasks: List<BinTask> = emptyLi
                             title = t.optString("title"),
                             list = t.optString("list").takeUnless { t.isNull("list") || it.isEmpty() },
                             daysLeft = t.optInt("daysLeft"),
+                            canPurge = t.optBoolean("canPurge"),
                         )
                     }
                 }.orEmpty(),
+                keepDays = if (json.has("keepDays")) json.getInt("keepDays") else null,
             )
         }
     }

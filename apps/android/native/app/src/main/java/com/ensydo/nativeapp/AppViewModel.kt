@@ -406,6 +406,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             if (d.send { undoEvent(t, at) }) _undo.compareAndSet(t, null)
             return
         }
+        // A purge's Undo: it stays in the Trash.
+        if (t.call == "purge") {
+            _purging.update { it - t.restore }
+            _undo.compareAndSet(t, null)
+            return
+        }
         _undo.compareAndSet(t, null)
         // Get started hidden: shown again (settings' startHide).
         if (t.call == "start") {
@@ -451,6 +457,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The toast timed out: its Undo is no longer offered. */
     fun undoGone(t: UndoToast) {
+        commitPurge(t)
         _undo.compareAndSet(t, null)
     }
 
@@ -3473,6 +3480,48 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("batch", "restore").put("now", at).put("ids", JSONArray().put(id)) }
     }
 
+    private val _purging = MutableStateFlow<Set<String>>(emptySet())
+
+    /** What the Trash deletes for good or leaves once its toast goes: hidden there meanwhile. */
+    // @feature:history.trash
+    val purging: StateFlow<Set<String>> = _purging.asStateFlow()
+
+    /** The purges already sent, so a toast that goes twice sends once. */
+    private val purged = mutableSetOf<String>()
+
+    init {
+        // A purge's toast another toast took the place of goes through too.
+        viewModelScope.launch {
+            var last: UndoToast? = null
+            _undo.collect { t ->
+                last?.takeIf { it !== t }?.let(::commitPurge)
+                last = t
+            }
+        }
+    }
+
+    /**
+     * The Trash's Delete forever ([kind] `taskPurged` or `listPurged`) or Leave (`listLeft`) of
+     * [id], as the web's `purge` and `leaveTrashed`: gone from the Trash now, sent once the toast
+     * went without its Undo ([commitPurge]).
+     */
+    // @feature:history.trash
+    fun purgeLater(kind: String, id: String) {
+        if (unlockedAs == null) return
+        _undo.value?.let(::commitPurge)
+        _purging.update { it + id }
+        _undo.value = UndoToast(undo = 0, kind = kind, count = 1, call = "purge", restore = id)
+    }
+
+    /** A purge's toast went: unless its Undo took it back, the core deletes it for good (the history feature) or leaves it (sharing). */
+    private fun commitPurge(t: UndoToast) {
+        if (t.call != "purge" || t.restore !in _purging.value || !purged.add(t.restore)) return
+        val at = now()
+        val id = t.restore
+        driver?.send { purgeEvent(t.kind, id, at) }
+        if (t.kind == "listLeft") sync()
+    }
+
     /**
      * New area's Create: the core's `createArea` puts it after the areas, the user's "Personal" area
      * ([personalName], in their language) first when they have none, so it doesn't take their lists.
@@ -3773,6 +3822,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         fun restoreEvent(from: Route.Bin, id: String, at: Long): JSONObject = when (from) {
             Route.Archive -> event("lists", "archive").put("now", at).put("id", id).put("archived", false)
             Route.Trash -> event("lists", "restore").put("now", at).put("id", id)
+        }
+
+        /** What the Trash's Delete forever ([kind] `taskPurged`, `listPurged`) or Leave (`listLeft`) of [id] sends the core. */
+        // @feature:history.trash
+        fun purgeEvent(kind: String, id: String, at: Long): JSONObject = when (kind) {
+            "taskPurged" -> event("history", "purgeItems").put("now", at).put("ids", JSONArray().put(id))
+            "listPurged" -> event("history", "purgeList").put("now", at).put("id", id)
+            else -> event("sharing", "leave").put("now", at).put("list", id)
         }
 
         /** The event a toast's Undo sends: its call's `undo`, or for an attachment's Remove (`files`) its `restore`. */

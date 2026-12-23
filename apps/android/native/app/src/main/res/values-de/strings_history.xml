@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Die Seiten des Verlaufs (Papierkorb, Erledigt, Entwürfe, Aktivität): die Meldungen des Webs gleichen Namens. -->
+<resources>
+    <string name="purge_task">Aufgabe endgültig löschen</string>
+    <string name="purge_list">Liste endgültig löschen</string>
+    <string name="toast_task_purged">Aufgabe endgültig gelöscht</string>
+    <string name="toast_list_purged">Liste endgültig gelöscht</string>
+    <string name="share_left">Du hast die Liste verlassen</string>
+    <plurals name="trash_note">
+        <item quantity="one">Gelöschte Aufgaben und Listen bleiben %d Tag hier.</item>
+        <item quantity="other">Gelöschte Aufgaben und Listen bleiben %d Tage hier.</item>
+    </plurals>
+</resources>
