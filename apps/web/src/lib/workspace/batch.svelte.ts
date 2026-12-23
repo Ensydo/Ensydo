@@ -287,6 +287,8 @@ export class BatchActions {
                 markRegrouping(id);
                 continue;
               }
+              // A list the user isn't in any more: that one stays, the others still go back.
+              if (!(await engine().storage.get(from.listId))) continue;
               const back = await this.#ws.act.moveTree(id, from.listId, from.parent);
               await updateItems(engine(), [{ id: back, changes: { section: from.section } }], {
                 along: false,
