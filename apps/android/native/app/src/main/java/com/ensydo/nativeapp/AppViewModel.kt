@@ -1010,6 +1010,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         accountSettingsAsked = false
         twoStepSettings.reset()
         closeDriver()
+        // The photos and scans whose upload never succeeded: plaintext of the account that's gone.
+        attachments.forget()
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { keys.forget() }
