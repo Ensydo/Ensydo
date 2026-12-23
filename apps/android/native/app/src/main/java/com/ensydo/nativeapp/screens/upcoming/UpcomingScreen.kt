@@ -141,6 +141,8 @@ fun UpcomingScreen(
     listState: LazyListState = rememberLazyListState(),
     switcher: (@Composable () -> Unit)? = null,
     strip: StripSource? = null,
+    /** A card let go in another column of the view's board: the core's batch `dropColumn` (id, from, to). */
+    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
@@ -161,6 +163,7 @@ fun UpcomingScreen(
                 onView = { ui.headerMenu = HeaderMenu.View },
                 pageFilter = pageFilter,
                 onOpenEvent = { openEvent = it },
+                onDropColumn = onDropColumn,
             )
         } else UpcomingContent(
             state, ui, listState, onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },

@@ -34,6 +34,8 @@ fun TodayBoard(
     listState: LazyListState = rememberLazyListState(),
     /** A calendar event's tap (the day's, above the columns): its details. */
     onOpenEvent: (String) -> Unit = {},
+    /** A card let go in another column (the core's batch `dropColumn`). */
+    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val today = (state as? ScreenState.Ready)?.model?.today
@@ -46,5 +48,6 @@ fun TodayBoard(
         routineTaps = routineTaps,
         pageFilter = pageFilter,
         onOpenEvent = onOpenEvent,
+        onDropColumn = onDropColumn,
     )
 }

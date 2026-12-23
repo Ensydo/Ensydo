@@ -68,9 +68,15 @@ class BoardDrag {
     fun slot(): BoardSlot? {
         val lifted = card ?: return null
         val column = columns.firstOrNull { c -> bounds[c.key]?.let { finger.x in it.left..it.right } == true } ?: return null
-        val part = column.part ?: return null
-        val list = lists[column.key] ?: return null
         val top = bounds[column.key]?.top ?: return null
+        // A smart view's board: into another column that takes drops, its field set by the core
+        // (no place among its cards: the sorting puts it); the slot's part is the column's key.
+        if (column.part == null) {
+            val group = column.group?.takeIf { column.drops && column.key != from } ?: return null
+            return BoardSlot(column.key, DropSlot(group, null, 0), top)
+        }
+        val part = column.part
+        val list = lists[column.key] ?: return null
         // As a list's part (dropSlots): sorted by hand, any place; by date or priority, any place in
         // its own column (it takes a neighbour's); else into another column only, at its top.
         val own = column.key == from
@@ -136,7 +142,7 @@ fun Modifier.boardDrag(
         }
         val at = origin() + down.position
         val (column, hit) = drag.cardAt(at) ?: return@awaitEachGesture
-        if (column.part == null) return@awaitEachGesture
+        if (column.part == null && column.group == null) return@awaitEachGesture
         drag.lift(hit.first, column.key, at, hit.second)
         onLift()
         try {
