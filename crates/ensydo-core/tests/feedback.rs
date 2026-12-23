@@ -13,7 +13,9 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::feedback::threads::Thread;
-use ensydo_core::features::feedback::{ASK_EVERY_MS, Device, Event as FeedbackEvent, KEY, Outcome};
+use ensydo_core::features::feedback::{
+    ASK_EVERY_MS, Device, Event as FeedbackEvent, KEY, Outcome, Screenshot,
+};
 use ensydo_core::features::report::{self, Crash, Event as ReportEvent};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
@@ -219,6 +221,7 @@ fn local_send() -> FeedbackEvent {
         locale: "de".into(),
         device: Some(device()),
         email: Some(" me@example.com ".into()),
+        screenshot: None,
     }
 }
 
@@ -293,6 +296,7 @@ fn signed_in_on_the_feedback_server_the_session_goes_along_and_no_address() {
         locale: "en".into(),
         device: None,
         email: Some("me@example.com".into()),
+        screenshot: None,
     };
     assert_eq!(w.send(e), (Outcome::Sent, None));
     let sent = &w.sent[0];
@@ -321,6 +325,7 @@ fn signed_in_elsewhere_it_goes_to_the_feedback_server_without_the_session() {
             ..device()
         }),
         email: None,
+        screenshot: None,
     };
     w.send(e);
     let sent = &w.sent[0];
@@ -564,6 +569,7 @@ fn nothing_goes_without_text() {
         locale: "en".into(),
         device: None,
         email: None,
+        screenshot: None,
     };
     let (outcome, error) = w.send(e);
     assert_eq!(outcome, Outcome::Later);
@@ -784,7 +790,7 @@ fn local_mode_never_sends_a_report() {
 fn a_message_that_goes_while_replies_are_asked_for_stays() {
     use ensydo_core::features::feedback::threads::Kept;
     let mut k = Kept::default();
-    k.start("a", "Hi", "2026-12-16T10:00:00.000Z", json!({}));
+    k.start("a", "Hi", "2026-12-16T10:00:00.000Z", json!({}), false);
     let before = k.outbox.clone();
     k.went("a", false);
     // The server answered from before it had it.
@@ -861,4 +867,45 @@ fn an_answer_in_a_thread_that_s_gone_says_so() {
             .any(|n| matches!(n, SyncOp::Done { error: Some(_), .. }))
     );
     assert!(w.sent.is_empty());
+}
+
+#[test]
+fn a_screenshot_goes_with_its_message_later_too_and_isn_t_kept_after() {
+    let mut w = World::new();
+    w.offline = true;
+    let shot = Screenshot {
+        media_type: "image/png".into(),
+        data: "AAAA".into(),
+    };
+    let mut e = local_send();
+    let FeedbackEvent::Send { screenshot, .. } = &mut e else {
+        panic!("a send")
+    };
+    *screenshot = Some(shot);
+    assert_eq!(w.send(e).0, Outcome::Kept);
+    let holds = |w: &World| w.meta.iter().filter(|(_, v)| v.contains("AAAA")).count();
+    assert_eq!(holds(&w), 1, "on its own, not in the threads");
+    let kept = &w.meta[ensydo_core::features::feedback::threads::KEY];
+    assert!(kept.contains("\"screenshot\":true"), "{kept}");
+
+    w.offline = false;
+    w.sent.clear();
+    w.threads(start(NOW + 1000));
+    assert_eq!(
+        w.sent[0].body["screenshot"],
+        json!({"type": "image/png", "data": "AAAA"})
+    );
+    assert_eq!(holds(&w), 0, "gone once it went");
+
+    // Refused as it's sent: the picture goes with the thread.
+    w.status = 400;
+    let mut e = local_send();
+    if let FeedbackEvent::Send { screenshot, .. } = &mut e {
+        *screenshot = Some(Screenshot {
+            media_type: "image/png".into(),
+            data: "AAAA".into(),
+        });
+    }
+    assert_eq!(w.send(e).0, Outcome::Refused);
+    assert_eq!(holds(&w), 0);
 }
