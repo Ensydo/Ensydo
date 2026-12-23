@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sharelink_anyone">Alle mit dem Link</string>
+    <string name="sharelink_off">Aus. Nur die Personen oben können sie öffnen.</string>
+    <string name="sharelink_create">Link erstellen</string>
+    <string name="sharelink_access">Zugriff</string>
+    <string name="sharelink_view_only">Nur ansehen</string>
+    <string name="sharelink_expires">Läuft ab</string>
+    <string name="sharelink_shows_as">Ansicht</string>
+    <string name="sharelink_expires_1">In 1 Tag</string>
+    <string name="sharelink_expires_7">In 7 Tagen</string>
+    <string name="sharelink_expires_30">In 30 Tagen</string>
+    <string name="sharelink_expires_never">Nie</string>
+    <string name="sharelink_needs_connection">Braucht eine Verbindung. Du kannst ihn jederzeit ausschalten.</string>
+    <string name="sharelink_on_until">Nur ansehen · läuft am %1$s ab</string>
+    <string name="sharelink_on_never">Nur ansehen · läuft nie ab</string>
+    <string name="sharelink_field">Link zur Liste</string>
+    <string name="sharelink_copy">Kopieren</string>
+    <string name="sharelink_copied">Link kopiert</string>
+    <string name="sharelink_not_opened">Noch nicht geöffnet</string>
+    <string name="sharelink_today">heute</string>
+    <string name="sharelink_yesterday">gestern</string>
+    <string name="sharelink_at">%1$s um %2$s</string>
+    <string name="sharelink_change">Ändern…</string>
+    <string name="sharelink_change_label">Ändern, wann der Link abläuft</string>
+    <string name="sharelink_turn_off">Link ausschalten</string>
+    <string name="sharelink_off_title">Link ausschalten?</string>
+    <string name="sharelink_off_desc">Er funktioniert sofort nicht mehr. Wer ihn geöffnet hat, behält, was er schon gesehen hat.</string>
+    <string name="sharelink_off_rekey">Ensydo erstellt einen neuen Schlüssel für „%1$s“, damit der alte Link nichts Neues mehr lesen kann.</string>
+    <string name="sharelink_off_members">%1$s bekommen den neuen Schlüssel bei ihrer nächsten Synchronisierung.</string>
+    <string name="sharelink_off_confirm">Ausschalten</string>
+    <string name="sharelink_owner_only">Nur wer die Liste besitzt, kann ihn kopieren, ändern oder ausschalten.</string>
+    <plurals name="sharelink_opened">
+        <item quantity="one">%1$d-mal geöffnet, zuletzt %2$s</item>
+        <item quantity="other">%1$d-mal geöffnet, zuletzt %2$s</item>
+    </plurals>
+</resources>
