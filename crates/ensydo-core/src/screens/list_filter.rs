@@ -24,7 +24,7 @@ use unicode_normalization::char::is_combining_mark;
 use super::Cx;
 use super::list::{DoneMode, text};
 use super::list_chips::Chips;
-use super::members::{Avatar, auto_tag_color, person_of};
+use super::members::{Avatar, auto_tag_color, person_known, person_of};
 use super::state::Change;
 use super::views::ViewPicks;
 
@@ -653,9 +653,15 @@ pub(super) fn options_of(
         found
             .into_iter()
             .map(|id| {
-                let (name, avatar) = person_of(view, &id);
+                let me = cx.me.as_deref() == Some(id.as_str());
+                // Someone else by their address when they have no profile name (0mn7OSZk).
+                let (name, avatar) = if me {
+                    person_of(view, &id)
+                } else {
+                    person_known(view, &cx.emails, &id)
+                };
                 PersonOption {
-                    me: cx.me.as_deref() == Some(id.as_str()),
+                    me,
                     nobody: false,
                     name,
                     avatar: Some(avatar),

@@ -52,6 +52,7 @@ fn cx(today: &str) -> Cx {
         week_start: 1,
         email: None,
         people: std::sync::Arc::default(),
+        emails: std::sync::Arc::default(),
     }
 }
 

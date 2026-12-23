@@ -195,6 +195,8 @@ pub(crate) fn people(
     // others now (or can't be had): only what reads them is worked out again.
     let mut fetched: BTreeSet<String> = BTreeSet::new();
     let mut moved: BTreeSet<String> = BTreeSet::new();
+    // New addresses came: the screens name people by them ([`Cx::emails`]).
+    let mut learned = false;
     // The lists whose people are needed: those of the shown members screens, and with Today
     // shown, the shared lists whose chores take turns (whose turn it is). Others are let go.
     let wanted = s.wanted_people();
@@ -302,6 +304,7 @@ pub(crate) fn people(
                                 && s.emails.get(&m.id) != Some(email)
                             {
                                 s.emails.insert(m.id.clone(), email.clone());
+                                learned = true;
                             }
                         }
                         s.named.insert(list.clone(), false);
@@ -367,13 +370,14 @@ pub(crate) fn people(
         }
     }
     let mut shown = std::mem::take(&mut s.unannounced);
-    let left = !fetched.is_empty() && s.know_people();
+    let left = (!fetched.is_empty() || learned) && s.know_people();
     if left || !moved.is_empty() {
         shown.extend(s.people_old());
     }
     fetched.extend(moved.iter().cloned());
     let keys: Vec<ScreenKey> = if left {
-        // Any screen's filter may offer them, or show their tasks as nobody's.
+        // Any screen's filter may offer them, show their tasks as nobody's, or name someone by
+        // an address that came (0mn7OSZk).
         s.shown.keys().cloned().collect()
     } else if fetched.is_empty() {
         Vec::new()

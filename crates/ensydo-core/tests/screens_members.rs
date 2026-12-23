@@ -1308,7 +1308,8 @@ fn someone_who_left_is_not_in_the_filter_and_their_tasks_are_nobodys() {
                 .collect(),
         )
     };
-    assert_eq!(model(&s, &all).0, ["u3", "u2"]);
+    // By name: Bob Builder, then carol.miller (named by her address, 0mn7OSZk).
+    assert_eq!(model(&s, &all).0, ["u2", "u3"]);
     assert_eq!(model(&s, &nobodys).1, [""; 0]);
     assert_eq!(model(&s, &bobs).1, ["t-bob"]);
 
@@ -1323,8 +1324,8 @@ fn someone_who_left_is_not_in_the_filter_and_their_tasks_are_nobodys() {
     }
     assert_eq!(model(&s, &all).0, ["u3", "none"]);
     assert_eq!(model(&s, &nobodys).1, ["t-bob"]);
-    // (Chosen before: still offered, to let go of.)
-    assert_eq!(model(&s, &bobs).0, ["u3", "u2", "none"]);
+    // (Chosen before: still offered, to let go of; by name, as above.)
+    assert_eq!(model(&s, &bobs).0, ["u2", "u3", "none"]);
     assert_eq!(model(&s, &bobs).1, [""; 0]);
 
     // A change to one task patches the list's filter bar.

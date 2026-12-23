@@ -79,6 +79,7 @@ fn today_looking(records: Vec<Record>, look: &ListLook) -> Today {
         week_start: 1,
         email: None,
         people: std::sync::Arc::default(),
+        emails: std::sync::Arc::default(),
     };
     build(&view, &cx, &|_| None, look)
 }
