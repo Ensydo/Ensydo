@@ -323,7 +323,7 @@ private fun sectionName(s: SectionSaid?): String = when (s) {
 
 /** The values changed: old → new. */
 @Composable
-private fun detailText(d: Detail): String {
+internal fun detailText(d: Detail): String {
     val words = currentRowWords()
     val none = stringResource(R.string.history_none)
     val untitled = stringResource(R.string.untitled)

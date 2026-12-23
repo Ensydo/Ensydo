@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="activity_someone">Jemand</string>
+    <string name="activity_assigned">%1$s hat dir eine Aufgabe zugewiesen</string>
+    <string name="activity_completed">%1$s hat eine Aufgabe erledigt</string>
+    <string name="activity_wontdo">%1$s hat eine Aufgabe verworfen</string>
+    <string name="activity_added">%1$s hat eine Aufgabe hinzugefügt</string>
+    <string name="activity_comment">%1$s hat kommentiert</string>
+    <string name="activity_quoted">„%1$s“</string>
+    <string name="activity_assigned_many">%1$s hat dir %2$d Aufgaben zugewiesen</string>
+    <string name="activity_completed_many">%1$s hat %2$d Aufgaben erledigt</string>
+    <string name="activity_added_many">%1$s hat %2$d Aufgaben hinzugefügt</string>
+    <string name="activity_many">%1$d Neuigkeiten in geteilten Listen</string>
+    <string name="activity_away">%1$d Neuigkeiten, während du weg warst</string>
+    <string name="activity_away_one">Eine Neuigkeit, während du weg warst</string>
+    <string name="own_device_phone">Dein Handy</string>
+    <string name="own_device_other">Dein anderes Gerät</string>
+    <string name="own_title_many">%1$s · %2$d Aufgaben</string>
+    <string name="channel_activity">Aktivität in geteilten Listen</string>
+    <string name="channel_activity_quiet">Aktivität, während du weg warst</string>
+    <string name="lock_activity">Neue Aktivität</string>
+</resources>

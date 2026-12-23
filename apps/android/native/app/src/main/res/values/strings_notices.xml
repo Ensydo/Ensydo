@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Others' news in shared lists and the own-devices card (apps/web/messages activity_*, own_*). -->
+<resources>
+    <string name="activity_someone">Someone</string>
+    <string name="activity_assigned">%1$s assigned you a task</string>
+    <string name="activity_completed">%1$s completed a task</string>
+    <string name="activity_wontdo">%1$s won’t do a task</string>
+    <string name="activity_added">%1$s added a task</string>
+    <string name="activity_comment">%1$s commented</string>
+    <string name="activity_quoted">“%1$s”</string>
+    <string name="activity_assigned_many">%1$s assigned you %2$d tasks</string>
+    <string name="activity_completed_many">%1$s completed %2$d tasks</string>
+    <string name="activity_added_many">%1$s added %2$d tasks</string>
+    <string name="activity_many">%1$d updates in shared lists</string>
+    <string name="activity_away">%1$d updates while you were away</string>
+    <string name="activity_away_one">One update while you were away</string>
+    <string name="own_device_phone">Your phone</string>
+    <string name="own_device_other">Your other device</string>
+    <string name="own_title_many">%1$s · %2$d tasks</string>
+    <string name="channel_activity">Activity in shared lists</string>
+    <string name="channel_activity_quiet">Activity while you were away</string>
+    <string name="lock_activity">New activity</string>
+</resources>
