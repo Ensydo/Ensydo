@@ -26,3 +26,16 @@ function onlyText(a: LocalRecord, b: LocalRecord): boolean {
 export function sameReminderTimes(a: readonly LocalRecord[], b: readonly LocalRecord[]): boolean {
   return a === b || (a.length === b.length && a.every((r, i) => r === b[i] || onlyText(r, b[i]!)));
 }
+
+/**
+ * Without the tasks that never remind: `reminderRecords` holds every open task with a date (the
+ * overdue nudge counts them), and the Reminders tool works its rows out again every half minute.
+ * Keeps whatever it isn't sure of: the kernel's `itemReminds` decides.
+ */
+export function withReminders(records: readonly LocalRecord[]): LocalRecord[] {
+  return records.filter(({ payload: p }) => {
+    if (p?.type !== 'item') return true;
+    const f = p.fields;
+    return !!(f.reminders?.length || f.deadlineReminders?.length || f.snoozedUntil);
+  });
+}
