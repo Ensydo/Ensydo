@@ -13,11 +13,13 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.PhoneTouch
 import com.ensydo.nativeapp.screens.list.DropSlot
@@ -44,7 +46,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class AreaComposeTest : NotesComposeTest() {
     /** The core's list screen of area Home (its own task, then its lists), as the core publishes it. */
-    private class Fake(val missing: Boolean = false) : ScreenSource {
+    private class Fake(val missing: Boolean = false, val description: String? = null) : ScreenSource {
         val sent = CopyOnWriteArrayList<JSONObject>()
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
@@ -53,7 +55,7 @@ class AreaComposeTest : NotesComposeTest() {
         }
 
         override fun read(key: String): String? =
-            if (missing) """{"screen":"missing"}""" else if (JSONObject(key).optString("screen") == "list") areaList() else null
+            if (missing) """{"screen":"missing"}""" else if (JSONObject(key).optString("screen") == "list") areaList(description = description) else null
 
         override fun send(event: () -> JSONObject) {
             sent.add(event())
@@ -66,6 +68,7 @@ class AreaComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private val drops = mutableListOf<Pair<String, DropSlot>>()
     private val off = mutableListOf<String>()
+    private val described = mutableListOf<String>()
     private var area by mutableStateOf<String?>(null)
 
     private val browse = BrowseModel(
@@ -92,7 +95,8 @@ class AreaComposeTest : NotesComposeTest() {
                     CompositionLocalProvider(LocalListDrop provides ui.listDrop, LocalRowSelection provides RowSelection(hold = {})) {
                         AreaScreen(
                             list, board, ui, rememberLazyListState(), onOpenList = { opened += it }, onOpenTask = {}, onCheck = { _, _ -> },
-                            onMissing = { left = true }, onDrop = { t, slot -> drops += t to slot },
+                            onMissing = { left = true }, onDescribe = { described += it }, notesCore = FakeNotesCore(),
+                            onDrop = { t, slot -> drops += t to slot },
                         )
                     }
                 }
@@ -176,5 +180,20 @@ class AreaComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("area:home").performClick()
         // Never there: it gets a moment to come first.
         await { rule.mainClock.advanceTimeBy(100); left }
+    }
+
+    /** Typing in an area's description writes it (the core's list description event), as on a list's page. */
+    // @feature:areas.page
+    // @feature:notes.list-description
+    @Test
+    fun typingInItsDescriptionWritesIt() {
+        core = Fake(description = "Everything about the house")
+        app()
+        rule.onNodeWithTag("area:home").performClick()
+        await { count("notes-row-0") > 0 }
+        assertEquals(1, count("list-notes"))
+        rule.onNodeWithTag("notes-row-0").performTextInput("!")
+        await { rule.mainClock.advanceTimeBy(100); described.isNotEmpty() }
+        assertEquals(listOf("md1"), described)
     }
 }
