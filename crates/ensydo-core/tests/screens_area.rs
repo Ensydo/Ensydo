@@ -671,6 +671,45 @@ fn an_areas_board_has_a_column_per_list_with_its_sections_inside() {
     assert!(board(board_records(), "site", &ListLook::default()).is_none());
 }
 
+// The area's own routines are its board's first column (the web's `ListHabits` with the area,
+// 3CA8rO8T): not its lists' routines, which are on their own pages; none while the filter's
+// Types hides them. The board says its day, for their checks, and when that day ends.
+// @feature:areas.board
+#[test]
+fn an_areas_own_routines_are_its_boards_first_column() {
+    let routine = |id: &str, space: &str| {
+        rec(
+            id,
+            space,
+            &payload("habit", &json!({ "name": id, "order": "a" })),
+        )
+    };
+    let mut records = board_records();
+    records.push(routine("stretch", "work"));
+    records.push(routine("water", "site"));
+    let b = board(records.clone(), "work", &ListLook::default()).unwrap();
+    assert_eq!(
+        b.routines.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+        ["stretch"]
+    );
+    assert_eq!(b.today, "2026-12-15");
+    assert!(b.next_day_at.is_some_and(|at| at > 1_765_796_400_000));
+    let json = serde_json::to_value(&b).unwrap();
+    assert_eq!(json["routines"][0]["id"], "stretch");
+    assert_eq!(json["today"], "2026-12-15");
+    let hidden: ListLook = serde_json::from_value(json!({
+        "filter": { "hiddenKinds": ["habit"] }
+    }))
+    .unwrap();
+    assert!(board(records, "work", &hidden).unwrap().routines.is_empty());
+    assert!(
+        board(board_records(), "work", &ListLook::default())
+            .unwrap()
+            .routines
+            .is_empty()
+    );
+}
+
 // The area's sorting sorts each column's sections; its layout is the look's, else the record's.
 // @feature:areas.board
 #[test]
