@@ -348,7 +348,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
     // Search: the bar's card and the lifted field share one search (what's typed carries over).
     // @feature:onboarding.get-started
-    ui.start = viewModel { GetStartedViewModel(appContext as android.app.Application, vm.screens, vm.localNow, vm.syncedOnce, StartHost(vm::startToast, { vm.nav.go(Route.Card(it)) }, vm::takeTour), vm.signOuts) }
+    ui.start = viewModel { GetStartedViewModel(appContext as android.app.Application, vm.screens, vm.localNow, vm.syncedOnce, StartHost(vm::startToast, { vm.nav.go(Route.Card(it)) }, vm::takeTour) { vm.nav.go(Route.SettingsPage("import")) }, vm.signOuts) }
     // The place shown goes first among the recent ones (Search slid left offers them).
     // (Only a place the bar can open: a gone list isn't kept.)
     val recentPlace = recentPlace(shown, state.inboxId)?.takeIf { id -> bar.choices.any { it.choice?.isPlace(id) == true } }

@@ -71,6 +71,6 @@ data class StartDevice(
         .toString()
 
     companion object {
-        val OFFERS = listOf("showcase", "reminders", "date")
+        val OFFERS = listOf("showcase", "reminders", "date", "import")
     }
 }
