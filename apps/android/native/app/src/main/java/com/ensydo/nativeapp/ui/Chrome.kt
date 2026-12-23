@@ -150,6 +150,9 @@ class Chrome {
     /** A task the page on screen scrolls to and flashes (a move's Show), once its row is there. */
     var reveal by mutableStateOf<String?>(null)
 
+    /** A draft History › Drafts scrolls to and lights up (a new draft's Show), once it's there. */
+    var revealDraft by mutableStateOf<String?>(null)
+
     /** A row to check off with its full animation (after its card closed). */
     var checkOff by mutableStateOf<String?>(null)
     val picks = PickRegistry()

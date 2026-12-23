@@ -31,8 +31,8 @@ class DraftsModelTest {
         assertEquals(DraftFate(true, null, DraftList(true, "")), c.fate)
         assertEquals(DraftChange("comment", text = "Hi"), c.changes.single())
         assertEquals(false, c.thisYear)
-        assertEquals(true, DraftsModel.any(json))
-        assertEquals(false, DraftsModel.any(JSONObject("""{"screen":"drafts","drafts":[]}""")))
+        assertEquals(listOf(KeptDraft("t9", t.title, false), KeptDraft("c1", c.title, true)), DraftsModel.kept(json))
+        assertEquals(emptyList<KeptDraft>(), DraftsModel.kept(JSONObject("""{"screen":"drafts","drafts":[]}""")))
     }
 
     // @feature:history.drafts

@@ -120,7 +120,9 @@ import com.ensydo.nativeapp.screens.area.areaRoutes
 import com.ensydo.nativeapp.screens.bins.binRoutes
 import com.ensydo.nativeapp.screens.calendar.calendarRoutes
 import com.ensydo.nativeapp.screens.card.cardRoutes
+import com.ensydo.nativeapp.screens.history.DRAFT_KEPT_CALL
 import com.ensydo.nativeapp.screens.history.DraftsModel
+import com.ensydo.nativeapp.screens.history.TellKeptDrafts
 import com.ensydo.nativeapp.screens.history.historyRoutes
 import com.ensydo.nativeapp.screens.list.listRoutes
 import com.ensydo.nativeapp.screens.reminders.remindersRoutes
@@ -533,7 +535,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val tiles = rememberCoreScreen(vm.screens, if (trial) BrowseTiles.KEY else null, "tiles", BrowseTiles::parse)
         LaunchedEffect(tiles) { tickAtDayEnd(vm.screens, snapshotFlow { tiles.value?.nextChangeAt }) }
         // History's Drafts row in Browse, once this device kept some.
-        val keptDrafts = rememberCoreScreen(vm.screens, Route.Drafts.coreKey, "drafts", DraftsModel::any)
+        val keptDrafts = rememberCoreScreen(vm.screens, Route.Drafts.coreKey, "drafts", DraftsModel::kept)
+        TellKeptDrafts(keptDrafts.value, vm::draftKept)
         val membersKey = remember(bulkList) { bulkList?.let(AssigneesModel::key) }
         val people by rememberCoreScreen(vm.screens, membersKey, "members", AssigneesModel::parse)
         if (ready && !route.fullScreen && bulk != null) {
@@ -679,7 +682,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             openFilter = (shown as? Route.Filter)?.id,
                             progress = listProgress.value,
                             tiles = tiles.value,
-                            drafts = keptDrafts.value == true,
+                            drafts = keptDrafts.value.isNullOrEmpty().not(),
                             favourites = favourites.takeIf { trial },
                             onOpenFilter = { id ->
                                 ui.barCard = null
@@ -1088,7 +1091,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             // (Not over a new task's card, whose text it would add or lose.)
             elsewhere = { ui.card.let { card -> card == null || card.task != null } && (it.kind == "taskMade" || it.within != null || listRoute(it.to, state.inboxId) != route) },
             onShow = {
-                if (it.to.isEmpty()) {
+                if (it.call == DRAFT_KEPT_CALL) {
+                    afterCard = { ui.revealDraft = it.task; show(Route.Drafts) }
+                } else if (it.to.isEmpty()) {
                     vm.nav.go(Route.Card(it.task))
                 } else {
                     // A card open keeps its title and closes first.

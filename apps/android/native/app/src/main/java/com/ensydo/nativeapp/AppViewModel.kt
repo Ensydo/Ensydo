@@ -107,6 +107,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import com.ensydo.nativeapp.screens.bins.Purges
 import com.ensydo.nativeapp.screens.share.SharingDone
+import com.ensydo.nativeapp.screens.history.DRAFT_KEPT_CALL
+import com.ensydo.nativeapp.screens.history.KeptDraft
+import com.ensydo.nativeapp.screens.history.draftKeptToast
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -440,7 +443,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** Ctrl+Z: the toast's Undo while one is up (a note has none); false when there's nothing to undo. */
     fun undoLatest(): Boolean {
-        val t = _undo.value?.takeUnless { it.note } ?: return false
+        val t = _undo.value?.takeUnless { it.note || it.call == DRAFT_KEPT_CALL } ?: return false
         undo(t)
         return true
     }
@@ -562,6 +565,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** This profile is on this device only (local mode). */
     val localNow: StateFlow<Boolean> = states.map { it.session?.local == true }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    // @feature:tasks.unsaved-drafts
+    /** A draft this device just kept: its note, with Show. */
+    fun draftKept(d: KeptDraft) {
+        _undo.value = draftKeptToast(d)
+    }
 
     /** Get started's toasts: hidden (its Undo shows it again) and all set up (a note). */
     fun startToast(kind: String) {
