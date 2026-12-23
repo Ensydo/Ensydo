@@ -307,9 +307,11 @@ enum Tints {
 enum Typography {
   static let title = TypeStyle(size: 24, line: 32, weight: .semibold, tracking: -0.02, tabular: false)
   static let section = TypeStyle(size: 17, line: 24, weight: .semibold, tracking: 0, tabular: false)
+  static let listSection = TypeStyle(size: 19, line: 26, weight: .semibold, tracking: -0.015, tabular: false)
   static let cardTitle = TypeStyle(size: 16.5, line: 22.7, weight: .regular, tracking: 0, tabular: false)
   static let rowTitle = TypeStyle(size: 16, line: 22, weight: .regular, tracking: 0, tabular: false)
   static let input = TypeStyle(size: 16, line: 22, weight: .regular, tracking: 0, tabular: false)
+  static let titleInput = TypeStyle(size: 20, line: 28, weight: .semibold, tracking: 0, tabular: false)
   static let sheetTitle = TypeStyle(size: 16, line: 22, weight: .semibold, tracking: 0, tabular: false)
   static let wheel = TypeStyle(size: 24, line: 32, weight: .regular, tracking: 0, tabular: false)
   static let wheelPicked = TypeStyle(size: 24, line: 32, weight: .semibold, tracking: 0, tabular: false)
