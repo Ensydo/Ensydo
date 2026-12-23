@@ -47,7 +47,7 @@ sharing.
 | Calendar                 | Calendar events     | Yes, **ephemeral** | Optional  | App functionality                                | Calendars added by link: fetched by the server and passed on, not stored or logged                                                                                                                                                          |
 
 **Everything is optional**: the app works fully on the phone without an account, and without one
-nothing leaves the device (the privacy text: "Without an account, nothing leaves your device"). Play
+nothing leaves the device (the privacy text: "Without an account, your tasks stay on your device"). Play
 counts data as optional when users can use the app without providing it.
 
 Diagnostics are **on by default** on app.ensydo.com (`TELEMETRY_DEFAULT`, `/api/instance` says

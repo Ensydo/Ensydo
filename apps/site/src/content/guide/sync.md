@@ -43,7 +43,7 @@ key.
 **It does know** what it needs to run your account:
 
 - your email address, how you sign in, your devices and your IP address;
-- who is in which shared list, and their roles;
+- who is in which shared list and group, and their roles;
 - how many encrypted items and files each list has, how big they are, and when files were added;
 - which entries are in the trash and since when, so it can delete them after 30 days;
 - when reminders are due, but not for which task;

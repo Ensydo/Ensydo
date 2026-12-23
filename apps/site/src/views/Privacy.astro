@@ -60,7 +60,7 @@ const t = pick<{
         id: 'short',
         h: 'In short',
         ul: [
-          'Without an account, nothing leaves your device.',
+          'Without an account, your tasks stay on your device. Only what you send us yourself (feedback, an error report) reaches us, and the Android app from outside Google Play and the desktop app ask our server for new versions.',
           'With an account, your tasks, lists, notes and files are end-to-end encrypted: only you and the people you share a list with can read them.',
           'The server knows what it needs to sync, send reminders and protect accounts: your email address, your devices, which lists you are in, how much you store and when.',
           'No ads, no tracking, nothing sold. Diagnostics hold no task details and can be turned off.',
@@ -88,9 +88,9 @@ const t = pick<{
         id: 'server',
         h: 'What the server knows',
         ul: [
-          '<strong>Your account:</strong> your email address and how you sign in (a hash of your password, your passkeys).',
+          '<strong>Your account:</strong> your email address, your language and how you sign in (a hash of your password, your passkeys, the secret of your two-factor authentication). If you use them: which API keys and agents you have, and when they were last used.',
           '<strong>Your devices:</strong> each sign-in’s browser and system (like “Firefox on Android”) or app, and when it was last used.',
-          '<strong>Lists and sharing:</strong> to the server a list is a random ID. It knows who is a member now and with which role (not who was before), who invited whom until the invitation is answered, how many encrypted entries and files a list has, how big they are, which entries are in the trash and since when (so it can delete them after 30 days) and when each file was added. For a read-only link it keeps a hash of the link, its expiry and how often it was opened.',
+          '<strong>Lists and sharing:</strong> to the server a list is a random ID. It knows who is a member now and with which role, who invited whom (also the email address of someone without an account) until the invitation is answered or expires, who is in which group and which lists a group shares, how many encrypted entries and files a list has, how big they are, which entries are in the trash and since when (so it can delete them after 30 days) and when each file was added. It keeps no history of members, with two exceptions: who left a list their group still shares (so that they aren’t added again), and who left by deleting their account, until the list has a new key. For a read-only link it keeps a hash of the link, its expiry and how often it was opened.',
           '<strong>Where you came from:</strong> if a link on ensydo.com opened the app before you signed up, that link’s name (like “site-hero”), kept with your account. No address, no referring page.',
           '<strong>Activity:</strong> how much you store, when your devices sync, and when reminders are due (never for which task).',
         ],
@@ -109,14 +109,14 @@ const t = pick<{
         id: 'email',
         h: 'Emails',
         p: [
-          'The server sends address confirmations, password resets, invitations and, if you turn them on, reminder emails. A reminder email says that something is due, not what. They are sent through Scaleway’s Transactional Email service (Scaleway SAS, France). Emails you write to us arrive at Proton Mail (Proton AG, Switzerland, a country the EU considers to protect data adequately).',
+          'The server sends codes that confirm your address, password resets, notices about your account’s security (like a new way to sign in), invitations and notices about sharing, messages about your free trial, replies to your feedback and, if you turn them on, reminder emails. An invitation shows your email address to the person you invite. A reminder email says that something is due, not what. They are sent through Scaleway’s Transactional Email service (Scaleway SAS, France). Emails you write to us arrive at Proton Mail (Proton AG, Switzerland, a country the EU considers to protect data adequately).',
         ],
       },
       {
         id: 'push',
         h: 'Notifications',
         ul: [
-          '<strong>In the browser</strong>, reminders come through your browser maker’s push service (Google, Mozilla or Apple), encrypted, with only a time and a code that only your devices can match to a task.',
+          '<strong>In the browser</strong>, reminders come through your browser maker’s push service (Google, Mozilla or Apple), encrypted, with only your account ID, a time and a code that only your devices can match to a task. The push service can’t read any of it.',
           '<strong>On Android</strong>, the phone sets reminders itself. The server only wakes the app to sync, with no content and no IDs in the message: through Firebase Cloud Messaging (Google) in the Play version, or UnifiedPush if you set it up. For Firebase the server keeps your device’s push token. Google may process it outside the EU, under the EU–US Data Privacy Framework.',
         ],
       },
@@ -133,7 +133,14 @@ const t = pick<{
         id: 'diagnostics',
         h: 'Diagnostics',
         p: [
-          'With Ensydo Sync, diagnostics are <strong>on until you turn them off</strong> (Settings › Privacy & security › Send diagnostics). They hold timings, errors, which screens open and the app version, with your account ID, never task details. Error reports go the same way, only with diagnostics on, without your account, with emails, IDs, links and quoted text removed. They are stored in our hosting provider’s monitoring service (Scaleway Cockpit) in Amsterdam, the Netherlands, for up to a month. With diagnostics off, nothing is sent, except a report you agree to: when something goes wrong, the app may ask whether to send a report of that one error, and shows first exactly what’s in it (the error and the code lines it came from, where in the app and on which screen, the app version and platform, when it happened and how long the app had been open). It never holds task details, isn’t tied to you or your account (it also works without one) and is stored the same way. Settings › Privacy & security › Ask to send a report turns the question off. If you turn on Settings › Privacy & security › Always send crash reports (off unless you do), such a report is sent without asking: the same report, never with task details, not tied to you. The browser extension never sends any.',
+          'With Ensydo Sync, diagnostics are <strong>on until you turn them off</strong> (Settings › Privacy & security › Send diagnostics). They hold timings, errors, which screens open, the app version, your browser’s name and version and when each request was made, with your account ID, never task details. Error reports go the same way, only with diagnostics on, without your account, with emails, IDs, links and quoted text removed. They are stored in our hosting provider’s monitoring service (Scaleway Cockpit) in Amsterdam, the Netherlands, for up to a month. With diagnostics off, nothing is sent, except a report you agree to: when something goes wrong, the app may ask whether to send a report of that one error, and shows first exactly what’s in it (the error and the code lines it came from, where in the app and on which screen, the app version and platform, when it happened and how long the app had been open). It never holds task details, isn’t tied to you or your account (it also works without one) and is stored the same way. Settings › Privacy & security › Ask to send a report turns the question off. If you turn on Settings › Privacy & security › Always send crash reports (off unless you do), such a report is sent without asking: the same report, never with task details, not tied to you. The browser extension never sends any.',
+        ],
+      },
+      {
+        id: 'feedback',
+        h: 'Feedback',
+        p: [
+          'What you write to us with <em>Send feedback</em> isn’t end-to-end encrypted: we read it, to answer you and fix problems. It holds your text, details of your device unless you switch them off (app version, platform, device name, language, last errors), an error or a screenshot if you attach one, and the address for our reply: your account’s, or one you type. It works without an account too. It’s stored encrypted on our server and deleted 180 days after the last message.',
         ],
       },
       {
@@ -165,7 +172,7 @@ const t = pick<{
         id: 'devices',
         h: 'On your devices',
         p: [
-          'Your devices keep your data decrypted, so the app works offline; the device’s own encryption and screen lock protect it. Signing out deletes it from that device. Your own backups (Settings › Backup & export) are encrypted files only your recovery key opens.',
+          'Your devices keep a copy of your data, so the app works offline. It’s encrypted on the device, and the app opens it without asking. The key is protected by the system in the Android app and, where the system can, in the desktop app; in a browser it lies next to the data. So the device’s own encryption and screen lock matter. Signing out deletes it from that device. Your own backups (Settings › Backup & export) are encrypted files only your recovery key opens.',
         ],
       },
       {
@@ -194,7 +201,7 @@ const t = pick<{
         h: 'Legal bases',
         ul: [
           '<strong>Contract</strong> (Art. 6(1)(b) GDPR): your account, sync, sharing, reminders, emails and push messages, the calendar and link fetches you ask for.',
-          '<strong>Legitimate interest</strong> (Art. 6(1)(f) GDPR): rate limits and backups (keeping the service safe and your data recoverable), diagnostics (finding errors and slow spots), and counting visits to ensydo.com and where sign-ups came from (knowing what works). You can object at any time; for diagnostics, turning them off does it.',
+          '<strong>Legitimate interest</strong> (Art. 6(1)(f) GDPR): rate limits and backups (keeping the service safe and your data recoverable), answering your feedback, diagnostics (finding errors and slow spots), and counting visits to ensydo.com and where sign-ups came from (knowing what works). You can object at any time; for diagnostics, turning them off does it.',
           '<strong>Consent</strong> (Art. 6(1)(a) GDPR): optional features you turn on yourself, like Titles for links and usage statistics, a report you agree to send when something goes wrong, and Always send crash reports. You can turn them off at any time.',
         ],
       },
@@ -206,6 +213,7 @@ const t = pick<{
           'IP addresses for rate limits: until their time window ends, at most a day (in backups as keyed hashes, 30 days).',
           'Diagnostics: up to a month.',
           'Usage statistics: 30 days.',
+          'Feedback: 180 days after the last message.',
           'Backups: 30 days after a backup is made.',
           'Invitations: until they are answered or expire.',
         ],
@@ -255,7 +263,7 @@ const t = pick<{
         id: 'short',
         h: 'Kurz gesagt',
         ul: [
-          'Ohne Konto verlässt nichts dein Gerät.',
+          'Ohne Konto bleiben deine Aufgaben auf deinem Gerät. Zu uns kommt nur, was du uns selbst schickst (Feedback, ein Fehlerbericht), und die Android-App von außerhalb von Google Play und die Desktop-App fragen unseren Server nach neuen Versionen.',
           'Mit Konto sind deine Aufgaben, Listen, Notizen und Dateien Ende-zu-Ende verschlüsselt: Nur du und die Leute, mit denen du eine Liste teilst, können sie lesen.',
           'Der Server weiß, was er zum Synchronisieren, für Erinnerungen und zum Schutz der Konten braucht: deine E-Mail-Adresse, deine Geräte, in welchen Listen du bist, wie viel du speicherst und wann.',
           'Keine Werbung, kein Tracking, nichts wird verkauft. Diagnosedaten enthalten keine Aufgabeninhalte und lassen sich abschalten.',
@@ -283,9 +291,9 @@ const t = pick<{
         id: 'server',
         h: 'Was der Server weiß',
         ul: [
-          '<strong>Dein Konto:</strong> deine E-Mail-Adresse und wie du dich anmeldest (ein Hash deines Passworts, deine Passkeys).',
+          '<strong>Dein Konto:</strong> deine E-Mail-Adresse, deine Sprache und wie du dich anmeldest (ein Hash deines Passworts, deine Passkeys, das Geheimnis deiner Zwei-Faktor-Authentifizierung). Falls du sie nutzt: welche API-Schlüssel und Agenten du hast und wann sie zuletzt genutzt wurden.',
           '<strong>Deine Geräte:</strong> bei jeder Anmeldung Browser und System (etwa „Firefox auf Android“) oder App, und wann sie zuletzt genutzt wurde.',
-          '<strong>Listen und Teilen:</strong> Für den Server ist eine Liste eine zufällige ID. Er weiß, wer jetzt Mitglied ist und mit welcher Rolle (nicht, wer es vorher war), wer wen eingeladen hat, bis die Einladung beantwortet ist, wie viele verschlüsselte Einträge und Dateien eine Liste hat, wie groß sie sind, welche Einträge seit wann im Papierkorb liegen (damit er sie nach 30 Tagen löschen kann) und wann jede Datei dazukam. Für einen Nur-Lesen-Link speichert er einen Hash des Links, seinen Ablauf und wie oft er geöffnet wurde.',
+          '<strong>Listen und Teilen:</strong> Für den Server ist eine Liste eine zufällige ID. Er weiß, wer jetzt Mitglied ist und mit welcher Rolle, wer wen eingeladen hat (auch die E-Mail-Adresse von jemandem ohne Konto), bis die Einladung beantwortet ist oder abläuft, wer in welcher Gruppe ist und welche Listen eine Gruppe teilt, wie viele verschlüsselte Einträge und Dateien eine Liste hat, wie groß sie sind, welche Einträge seit wann im Papierkorb liegen (damit er sie nach 30 Tagen löschen kann) und wann jede Datei dazukam. Einen Verlauf der Mitglieder behält er nicht, mit zwei Ausnahmen: wer eine Liste verlassen hat, die seine Gruppe noch teilt (damit er nicht wieder hinzugefügt wird), und wer durch Löschen seines Kontos gegangen ist, bis die Liste einen neuen Schlüssel hat. Für einen Nur-Lesen-Link speichert er einen Hash des Links, seinen Ablauf und wie oft er geöffnet wurde.',
           '<strong>Woher du kamst:</strong> Hat ein Link auf ensydo.com die App vor deiner Registrierung geöffnet, der Name dieses Links (etwa „site-hero“), gespeichert mit deinem Konto. Keine Adresse, keine verweisende Seite.',
           '<strong>Aktivität:</strong> wie viel du speicherst, wann deine Geräte synchronisieren und wann Erinnerungen fällig sind (nie, für welche Aufgabe).',
         ],
@@ -304,14 +312,14 @@ const t = pick<{
         id: 'email',
         h: 'E-Mails',
         p: [
-          'Der Server verschickt Bestätigungen deiner Adresse, Passwort-Resets, Einladungen und, wenn du sie einschaltest, Erinnerungs-E-Mails. Eine Erinnerungs-E-Mail sagt, dass etwas fällig ist, nicht was. Sie gehen über den E-Mail-Versanddienst von Scaleway (Transactional Email) (Scaleway SAS, Frankreich). E-Mails, die du uns schreibst, kommen bei Proton Mail an (Proton AG, Schweiz, ein Land mit angemessenem Datenschutzniveau laut EU).',
+          'Der Server verschickt Codes, die deine Adresse bestätigen, Passwort-Resets, Hinweise zur Sicherheit deines Kontos (etwa ein neuer Weg, sich anzumelden), Einladungen und Hinweise zum Teilen, Nachrichten zu deiner kostenlosen Testphase, Antworten auf dein Feedback und, wenn du sie einschaltest, Erinnerungs-E-Mails. Eine Einladung zeigt der eingeladenen Person deine E-Mail-Adresse. Eine Erinnerungs-E-Mail sagt, dass etwas fällig ist, nicht was. Sie gehen über den E-Mail-Versanddienst von Scaleway (Transactional Email) (Scaleway SAS, Frankreich). E-Mails, die du uns schreibst, kommen bei Proton Mail an (Proton AG, Schweiz, ein Land mit angemessenem Datenschutzniveau laut EU).',
         ],
       },
       {
         id: 'push',
         h: 'Benachrichtigungen',
         ul: [
-          '<strong>Im Browser</strong> kommen Erinnerungen über den Push-Dienst deines Browserherstellers (Google, Mozilla oder Apple), verschlüsselt, nur mit einer Uhrzeit und einem Code, den nur deine Geräte einer Aufgabe zuordnen können.',
+          '<strong>Im Browser</strong> kommen Erinnerungen über den Push-Dienst deines Browserherstellers (Google, Mozilla oder Apple), verschlüsselt, nur mit deiner Konto-ID, einer Uhrzeit und einem Code, den nur deine Geräte einer Aufgabe zuordnen können. Der Push-Dienst kann nichts davon lesen.',
           '<strong>Auf Android</strong> stellt das Handy Erinnerungen selbst. Der Server weckt die App nur zum Synchronisieren, ohne Inhalt und ohne IDs in der Nachricht: über Firebase Cloud Messaging (Google) in der Play-Version oder über UnifiedPush, wenn du es einrichtest. Für Firebase speichert der Server das Push-Token deines Geräts. Google verarbeitet es womöglich außerhalb der EU, auf Grundlage des EU-US Data Privacy Framework.',
         ],
       },
@@ -328,7 +336,14 @@ const t = pick<{
         id: 'diagnostics',
         h: 'Diagnosedaten',
         p: [
-          'Bei Ensydo Sync sind Diagnosedaten <strong>an, bis du sie abschaltest</strong> (Einstellungen › Datenschutz & Sicherheit › Diagnosedaten senden). Sie enthalten Zeiten, Fehler, welche Ansichten sich öffnen und die App-Version, mit deiner Konto-ID, nie Aufgabeninhalte. Fehlerberichte gehen denselben Weg, nur mit eingeschalteten Diagnosedaten, ohne dein Konto, mit entfernten E-Mail-Adressen, IDs, Links und zitiertem Text. Sie liegen bis zu einem Monat im Monitoring-Dienst unseres Hosting-Anbieters (Scaleway Cockpit) in Amsterdam, Niederlande. Sind sie aus, wird nichts gesendet, außer einem Bericht, dem du zustimmst: Geht etwas schief, kann die App fragen, ob sie einen Bericht über diesen einen Fehler senden soll, und zeigt vorher genau, was drinsteht (der Fehler und die Codezeilen, aus denen er kam, wo in der App und in welcher Ansicht, App-Version und Plattform, wann es passierte und wie lange die App schon offen war). Er enthält nie Aufgabeninhalte, ist nicht mit dir oder deinem Konto verbunden (er geht auch ohne Konto) und wird genauso gespeichert. Einstellungen › Datenschutz & Sicherheit › Fragen, ob ein Bericht gesendet wird, schaltet die Frage ab. Schaltest du Einstellungen › Datenschutz & Sicherheit › Absturzberichte immer senden ein (aus, bis du es tust), wird ein solcher Bericht ohne Nachfrage gesendet: derselbe Bericht, nie mit Aufgabeninhalten, nicht mit dir verbunden. Die Browser-Erweiterung sendet nie welche.',
+          'Bei Ensydo Sync sind Diagnosedaten <strong>an, bis du sie abschaltest</strong> (Einstellungen › Datenschutz & Sicherheit › Diagnosedaten senden). Sie enthalten Zeiten, Fehler, welche Ansichten sich öffnen, die App-Version, Name und Version deines Browsers und wann jede Anfrage kam, mit deiner Konto-ID, nie Aufgabeninhalte. Fehlerberichte gehen denselben Weg, nur mit eingeschalteten Diagnosedaten, ohne dein Konto, mit entfernten E-Mail-Adressen, IDs, Links und zitiertem Text. Sie liegen bis zu einem Monat im Monitoring-Dienst unseres Hosting-Anbieters (Scaleway Cockpit) in Amsterdam, Niederlande. Sind sie aus, wird nichts gesendet, außer einem Bericht, dem du zustimmst: Geht etwas schief, kann die App fragen, ob sie einen Bericht über diesen einen Fehler senden soll, und zeigt vorher genau, was drinsteht (der Fehler und die Codezeilen, aus denen er kam, wo in der App und in welcher Ansicht, App-Version und Plattform, wann es passierte und wie lange die App schon offen war). Er enthält nie Aufgabeninhalte, ist nicht mit dir oder deinem Konto verbunden (er geht auch ohne Konto) und wird genauso gespeichert. Einstellungen › Datenschutz & Sicherheit › Fragen, ob ein Bericht gesendet wird, schaltet die Frage ab. Schaltest du Einstellungen › Datenschutz & Sicherheit › Absturzberichte immer senden ein (aus, bis du es tust), wird ein solcher Bericht ohne Nachfrage gesendet: derselbe Bericht, nie mit Aufgabeninhalten, nicht mit dir verbunden. Die Browser-Erweiterung sendet nie welche.',
+        ],
+      },
+      {
+        id: 'feedback',
+        h: 'Feedback',
+        p: [
+          'Was du uns mit <em>Feedback senden</em> schreibst, ist nicht Ende-zu-Ende verschlüsselt: Wir lesen es, um dir zu antworten und Probleme zu beheben. Es enthält deinen Text, Angaben zu deinem Gerät, wenn du sie nicht ausschaltest (App-Version, Plattform, Gerätename, Sprache, letzte Fehler), einen Fehler oder ein Bildschirmfoto, wenn du sie anhängst, und die Adresse für unsere Antwort: die deines Kontos oder eine, die du eintippst. Es geht auch ohne Konto. Es liegt verschlüsselt auf unserem Server und wird 180 Tage nach der letzten Nachricht gelöscht.',
         ],
       },
       {
@@ -360,7 +375,7 @@ const t = pick<{
         id: 'devices',
         h: 'Auf deinen Geräten',
         p: [
-          'Deine Geräte halten deine Daten entschlüsselt, damit die App offline funktioniert; die Verschlüsselung und Bildschirmsperre des Geräts schützen sie. Abmelden löscht sie von diesem Gerät. Deine eigenen Sicherungen (Einstellungen › Sicherung & Export) sind verschlüsselte Dateien, die nur dein Wiederherstellungsschlüssel öffnet.',
+          'Deine Geräte behalten eine Kopie deiner Daten, damit die App offline funktioniert. Sie ist auf dem Gerät verschlüsselt, und die App öffnet sie ohne Nachfrage. Den Schlüssel schützt in der Android-App das System, in der Desktop-App auch, wo es das kann; im Browser liegt er neben den Daten. Darum zählen die Verschlüsselung und Bildschirmsperre des Geräts. Abmelden löscht sie von diesem Gerät. Deine eigenen Sicherungen (Einstellungen › Sicherung & Export) sind verschlüsselte Dateien, die nur dein Wiederherstellungsschlüssel öffnet.',
         ],
       },
       {
@@ -389,7 +404,7 @@ const t = pick<{
         h: 'Rechtsgrundlagen',
         ul: [
           '<strong>Vertrag</strong> (Art. 6 Abs. 1 lit. b DSGVO): dein Konto, Synchronisation, Teilen, Erinnerungen, E-Mails und Push-Nachrichten, die Kalender- und Link-Abrufe, um die du bittest.',
-          '<strong>Berechtigtes Interesse</strong> (Art. 6 Abs. 1 lit. f DSGVO): Ratenbegrenzung und Sicherungen (den Dienst sicher und deine Daten wiederherstellbar halten), Diagnosedaten (Fehler und langsame Stellen finden) sowie das Zählen von Besuchen auf ensydo.com und woher Registrierungen kamen (wissen, was funktioniert). Du kannst jederzeit widersprechen; bei Diagnosedaten genügt es, sie abzuschalten.',
+          '<strong>Berechtigtes Interesse</strong> (Art. 6 Abs. 1 lit. f DSGVO): Ratenbegrenzung und Sicherungen (den Dienst sicher und deine Daten wiederherstellbar halten), Antworten auf dein Feedback, Diagnosedaten (Fehler und langsame Stellen finden) sowie das Zählen von Besuchen auf ensydo.com und woher Registrierungen kamen (wissen, was funktioniert). Du kannst jederzeit widersprechen; bei Diagnosedaten genügt es, sie abzuschalten.',
           '<strong>Einwilligung</strong> (Art. 6 Abs. 1 lit. a DSGVO): optionale Funktionen, die du selbst einschaltest, etwa Titel für Links und Nutzungsstatistiken, ein Bericht, den du zu senden zustimmst, wenn etwas schiefgeht, und Absturzberichte immer senden. Du kannst sie jederzeit wieder abschalten.',
         ],
       },
@@ -401,6 +416,7 @@ const t = pick<{
           'IP-Adressen für die Ratenbegrenzung: bis ihr Zeitfenster endet, höchstens einen Tag (in Sicherungen als Hashes, 30 Tage).',
           'Diagnosedaten: bis zu einem Monat.',
           'Nutzungsstatistiken: 30 Tage.',
+          'Feedback: 180 Tage nach der letzten Nachricht.',
           'Sicherungen: 30 Tage, nachdem sie entstanden sind.',
           'Einladungen: bis sie beantwortet sind oder ablaufen.',
         ],
