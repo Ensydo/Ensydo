@@ -147,10 +147,10 @@ class KeptDraftCard(
     /** Saves what's written on the device as it is now: the app killed in the background mustn't lose it. */
     internal fun save() {
         if (ended) return
-        val w = written
-        if (!saved && !w.hasContent) return
+        val d = withPicks(written)
+        if (!saved && !d.hasContent) return
         saved = true
-        store.save(withPicks(w), account)
+        store.save(d, account)
     }
 
     /** Closed, [added] or not, once its notes have caught up ([settle]: the editor's wait). */
@@ -188,7 +188,7 @@ class KeptDraftCard(
         picks?.restore("{}")
     }
 
-    private fun withPicks(d: KeptDraft) = d.copy(picks = picks?.picks ?: "{}", list = list, files = files?.key, hasFiles = !files?.ids().isNullOrEmpty())
+    private fun withPicks(d: KeptDraft) = d.copy(picks = picks?.picks ?: "{}", list = list, files = files?.key, hasFiles = !files?.ids().isNullOrEmpty(), lasting = files?.lasting().orEmpty())
 }
 
 /**
@@ -226,7 +226,17 @@ internal fun KeptDraftEffects(kept: KeptDraftCard?, fields: KeptFields) {
             kept.save()
         }
     }
-    LaunchedEffect(kept) { kept.files?.changes?.collect { kept.attached() } }
+    // Its files, saved as they're picked and taken off.
+    LaunchedEffect(kept) {
+        var before = kept.files?.ids()
+        kept.files?.changes?.collectLatest { ids ->
+            kept.attached()
+            if (ids == before) return@collectLatest
+            before = ids
+            delay(KEPT_SAVE_AFTER_MS)
+            kept.save()
+        }
+    }
     // The app goes to the background: saved at once, it may be killed there before the pause is over.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(kept, lifecycle) {

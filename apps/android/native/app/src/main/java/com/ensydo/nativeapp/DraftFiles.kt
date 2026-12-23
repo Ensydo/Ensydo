@@ -14,9 +14,10 @@ import kotlinx.coroutines.flow.update
 /**
  * A file picked on a new task's card, attached once the task is added. [path]: a photo or scan
  * the app took itself ([com.ensydo.nativeapp.core.TakenFiles]), the only copy until its upload succeeds.
+ * [lasting]: a picked one this app may still read after a new start, so it's kept with its draft.
  */
 @Immutable
-data class DraftFile(val id: String, val uri: Uri, val name: String, val size: Long, val type: String, val path: String? = null) {
+data class DraftFile(val id: String, val uri: Uri, val name: String, val size: Long, val type: String, val path: String? = null, val lasting: Boolean = false) {
     // A file's name is content: never in a log.
     override fun toString() = "DraftFile($id)"
 }
@@ -50,9 +51,9 @@ class DraftFiles {
 
     private val held = MutableStateFlow(Cards())
 
-    /** A new card's key, for the account [account]. */
-    fun open(account: String): String =
-        "$KEY$account:${UUID.randomUUID()}".also { key -> held.update { Cards(it.open + (key to emptyList()), it.closed) } }
+    /** A new card's key, for the account [account]; with [files] on it (a kept draft's, read after a new start). */
+    fun open(account: String, files: List<DraftFile> = emptyList()): String =
+        "$KEY$account:${UUID.randomUUID()}".also { key -> held.update { Cards(it.open + (key to files), it.closed) } }
 
     /** This run made the card of [key]: whoever closed it sees to its files. */
     fun knows(key: String) = held.value.let { key in it.open || key in it.closed }
@@ -78,6 +79,9 @@ class DraftFiles {
 
     /** The ids of the files on the card of [key] now. */
     fun ids(key: String): List<String> = held.value.open[key].orEmpty().map { it.id }
+
+    /** Those on the card of [key] now that can still be read after a new start. */
+    fun lasting(key: String): List<DraftFile> = held.value.open[key].orEmpty().filter { it.lasting }
 
     /** The files of the card of [from], given up and kept, go on the new card of [to], as does what still comes for them ([Closed.Moved]). */
     fun move(from: String, to: String) = held.update { all ->
@@ -111,6 +115,9 @@ class CardFiles(val key: String, private val drafts: DraftFiles, private val att
 
     /** The files' ids now. */
     fun ids(): List<String> = drafts.ids(key)
+
+    /** Those of them the kept draft is written with. */
+    fun lasting(): List<DraftFile> = drafts.lasting(key)
 
     /** Takes the files of the kept draft whose card was [from]. */
     fun take(from: String) = drafts.move(from, key)

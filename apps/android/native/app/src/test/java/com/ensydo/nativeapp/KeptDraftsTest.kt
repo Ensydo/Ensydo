@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp
 
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
 import com.ensydo.shared.Vault
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +91,34 @@ class KeptDraftsTest {
         assertTrue(back.sameText(parcel))
         assertEquals(parcel.picks, back.picks)
         assertEquals("inbox", back.list)
+    }
+
+    // Its picked files come back too in a new process (the app left with Back on Android 11 and older ends
+    // there): the leave to read them is kept as long, and given back for those no draft has any more.
+    @Test
+    fun itsPickedFilesAreKeptInANewProcess() {
+        val leave = FileLeave(ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver)
+        fun file(name: String, lasting: Boolean) =
+            DraftFile(name, Uri.parse("content://docs/$name"), "$name.pdf", 7, "application/pdf", lasting = lasting)
+        val offer = file("offer", leave.keep(Uri.parse("content://docs/offer")))
+        assertTrue(offer.lasting)
+        leave.keep(Uri.parse("content://docs/attached"))
+        // Files alone, without any text.
+        store().keep(KeptDraft("", files = "new:ada:1", hasFiles = true, lasting = listOf(offer)))
+        written()
+        assertTrue(Vault.isSealed(file.readText()))
+
+        val drafts = DraftFiles()
+        val s = KeptDrafts({ file }, scope, io, reopen = { drafts.open("", it) }, leave = leave)
+        s.load()
+        written()
+        val back = s.value.value!!
+        assertTrue(back.hasContent)
+        val card = drafts.open("ada")
+        drafts.move(back.files!!, card)
+        val f = drafts.lasting(card).single()
+        assertEquals(offer.copy(id = f.id), f)
+        assertEquals(setOf(offer.uri), leave.held())
     }
 
     @Test

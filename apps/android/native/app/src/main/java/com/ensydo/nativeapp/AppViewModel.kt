@@ -635,11 +635,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The attachments' transfers under way and how they ended. */
     val files = FilesHub()
 
-    // @feature:tasks.draft-kept
-    /** The new task given up last, for the next one (KeptDrafts.kt): on this device, sealed. */
-    val keptDrafts = KeptDrafts({ getApplication<Application>().noBackupFilesDir.resolve(KeptDrafts.FILE) }, viewModelScope, dropped = { attachments.throwAway(it) }).also { it.load() }
     // @feature:tasks.add-card-picks
-    /** The files on new tasks' cards, until the task is added. */
+    /** The files on new tasks' cards, until the task is added. (Before [keptDrafts], whose reading fills it.) */
     val draftFiles = DraftFiles()
 
     /** A task's attachment writes (attach, cancel, remove, restore). */
@@ -669,6 +666,17 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             },
         ) { e -> driver?.send(e) ?: false }
     }
+
+    // @feature:tasks.draft-kept
+    /** The new task given up last, for the next one (KeptDrafts.kt): on this device, sealed. */
+    val keptDrafts = KeptDrafts(
+        { getApplication<Application>().noBackupFilesDir.resolve(KeptDrafts.FILE) },
+        viewModelScope,
+        dropped = { attachments.throwAway(it) },
+        // (No account yet: they go on the next card's key, which names it.)
+        reopen = { draftFiles.open("", it) },
+        leave = FileLeave(getApplication<Application>().contentResolver),
+    ).also { it.load() }
 
     /** The files picked for each task's next comment, and how sending them goes. */
     // @feature:comments.add

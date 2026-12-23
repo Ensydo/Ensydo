@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import com.ensydo.shared.Vault
 import kotlinx.coroutines.CoroutineDispatcher
@@ -15,6 +16,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -33,16 +35,21 @@ data class KeptDraft(
     val list: String? = null,
     /**
      * Its card's key in [DraftFiles], where its files wait (null: it had none), and whether there
-     * were any. In memory only: they aren't written with it, so a new process starts without them (a
-     * photo taken in the app gets a task of its own then, [AttachActions]).
+     * were any. In memory only: [lasting] is what's written of them (a photo taken in the app gets
+     * a task of its own after a new start, [AttachActions]).
      */
     val files: String? = null,
     val hasFiles: Boolean = false,
+    /** Its picked files that can still be read after a new start: written with it. */
+    val lasting: List<DraftFile> = emptyList(),
 ) {
     /** Whether there's anything in it worth keeping: text or files (`hasContent`). */
     val hasContent: Boolean get() = hasText || hasFiles
 
-    /** Whether there's text in it: what the file keeps. */
+    /** Whether the file keeps it: there's text in it, or a file that can still be read later. */
+    val lasts: Boolean get() = hasText || lasting.isNotEmpty()
+
+    /** Whether there's text in it. */
     val hasText: Boolean get() = title.isNotBlank() || body.isNotBlank() || lines.any { it.text.isNotBlank() }
 
     /** The same text as [o] (its lines' ids, picks and list aside): unchanged since it was restored. */
@@ -58,6 +65,7 @@ data class KeptDraft(
         .put("lines", JSONArray().apply { lines.forEach { put(JSONObject().put("text", it.text).put("ticked", it.done)) } })
         .put("picks", JSONObject(picks))
         .put("for", list ?: JSONObject.NULL)
+        .put("files", JSONArray().apply { lasting.forEach { put(JSONObject().put("uri", it.uri.toString()).put("name", it.name).put("size", it.size).put("type", it.type)) } })
         .toString()
 
     companion object {
@@ -66,6 +74,11 @@ data class KeptDraft(
             val o = JSONObject(json ?: return null)
             val ignored = o.optJSONArray("asText") ?: JSONArray()
             val lines = o.optJSONArray("lines") ?: JSONArray()
+            val files = o.optJSONArray("files") ?: JSONArray()
+            // (Ids of their own: this run counts its files anew.)
+            val lasting = List(files.length()) { i ->
+                files.getJSONObject(i).let { DraftFile("kept-${UUID.randomUUID()}", Uri.parse(it.getString("uri")), it.getString("name"), it.optLong("size"), it.optString("type"), lasting = true) }
+            }
             KeptDraft(
                 title = o.optString("text"),
                 ignored = List(ignored.length()) { ignored.getString(it) },
@@ -74,6 +87,8 @@ data class KeptDraft(
                 lines = List(lines.length()) { i -> lines.getJSONObject(i).let { DraftLine("k$i", it.getString("text"), it.optBoolean("ticked")) } },
                 picks = o.optJSONObject("picks")?.toString() ?: "{}",
                 list = if (o.isNull("for")) null else o.optString("for"),
+                hasFiles = lasting.isNotEmpty(),
+                lasting = lasting,
             )
         } catch (_: JSONException) {
             null
@@ -105,6 +120,10 @@ class KeptDrafts(
     private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     /** A kept one is dropped or replaced: its files ([KeptDraft.files]) go with it. */
     private val dropped: (files: String) -> Unit = {},
+    /** Puts the files of the one read at the start on a card's key of their own ([KeptDraft.files]). On the file thread, maybe before the app's view model is whole. */
+    private val reopen: (List<DraftFile>) -> String? = { null },
+    /** The leave to read files picked earlier ([FileLeave]). */
+    private val leave: FileLeave? = null,
 ) {
     private val file: File? by lazy { fileOf?.invoke() }
 
@@ -132,8 +151,13 @@ class KeptDrafts(
         val before = drops.get()
         scope.launch(io + NonCancellable) {
             val f = file ?: return@launch
-            val d = KeptDraft.read(runCatching { Vault.readSealed(f) }.getOrNull())
-            if (d != null && drops.get() == before) kept.compareAndSet(null, d)
+            val had = leave?.held().orEmpty()
+            val read = KeptDraft.read(runCatching { Vault.readSealed(f) }.getOrNull())
+            // Only this one still needs its files: the others were attached or dropped since.
+            val needed = read?.lasting.orEmpty().map { it.uri }.toSet()
+            leave?.release(had - needed)
+            val d = read?.let { r -> if (r.lasting.isEmpty()) r else r.copy(files = reopen(r.lasting)) }
+            if (d != null && (drops.get() != before || !kept.compareAndSet(null, d))) d.files?.let(dropped)
         }
     }
 
@@ -165,11 +189,11 @@ class KeptDrafts(
 
     /**
      * Saves a new task as it's being written, without giving it up: [value] stays (it's for new
-     * tasks started meanwhile), only the file holds this one. Without text, the file holds what's
+     * tasks started meanwhile), only the file holds this one. Without any of it to write, the file holds what's
      * kept again.
      */
     fun save(d: KeptDraft, account: Int = this.account) {
-        if (account == this.account) write(if (d.hasText) d else kept.value)
+        if (account == this.account) write(if (d.lasts) d else kept.value)
     }
 
     /** The new task being written was added or given up: the file holds what's kept again. */
@@ -184,7 +208,7 @@ class KeptDrafts(
         scope.launch(io + NonCancellable) {
             val f = file ?: return@launch
             runCatching {
-                if (d?.hasText != true) {
+                if (d?.lasts != true) {
                     f.delete()
                 } else {
                     // Never in the clear: when the Keystore can't seal, nothing is written.
