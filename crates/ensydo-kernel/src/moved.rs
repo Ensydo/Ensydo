@@ -55,8 +55,8 @@ fn differs(a: Option<&Value>, b: Option<&Value>) -> bool {
 /// `changedSince`: what a newer version of a record (`next`, from the server) brings that the
 /// version a move here copied (`copied`, with `synced`, its last synced version) doesn't have, as
 /// a kept record for `mergeIntoMoved`: values newer than the copied ones (last write wins, as a
-/// merge would), text that differs, entries that differ. `None` when there's nothing, or for
-/// records moves don't rejoin.
+/// merge would), text that differs, entries that differ; for a comment also what its copy is found
+/// by. `None` when there's nothing, or for records moves don't rejoin.
 ///
 /// # Errors
 /// When `mergeBase` of `copied` refuses it.
@@ -116,6 +116,15 @@ pub fn changed_since(
     }
     if fields.is_empty() {
         return Ok(None);
+    }
+    if kind == "comment" {
+        // What its copy is found by (`comment_copy`).
+        for name in ["item", "author", "createdAt"] {
+            if let Some(value) = fields_of(next).get(name) {
+                fields.insert(name.to_owned(), value.clone());
+                ts.insert(name.to_owned(), Value::String(time_of(next, name)));
+            }
+        }
     }
     let mut payload = next.clone();
     payload.insert("ts".to_owned(), Value::Object(ts));
@@ -788,6 +797,29 @@ mod tests {
         assert_eq!(changed.synced.get("t"), Some(&json!("")));
         // Without a synced version: the copied one's merge base (its text fields).
         assert_eq!(changed.synced.get("fields"), Some(&json!({ "body": "x" })));
+    }
+
+    #[test]
+    fn a_comments_changes_say_which_comment_it_is() {
+        let comment = |body: &str, edited: &str| {
+            obj(json!({
+                "type": "comment", "t": edited, "ts": { "item": "1", "author": "1", "createdAt": "1" },
+                "fields": { "item": "t", "author": "a", "createdAt": "2026", "body": body },
+            }))
+        };
+        let changed = changed_since(&comment("new", "2"), &comment("old", "1"), None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            changed.payload.get("fields"),
+            Some(&json!({ "body": "new", "item": "t", "author": "a", "createdAt": "2026" }))
+        );
+        assert_eq!(time_of(&changed.payload, "createdAt"), "1");
+        // Nothing but that: nothing changed.
+        assert_eq!(
+            changed_since(&comment("old", "1"), &comment("old", "1"), None),
+            Ok(None)
+        );
     }
 
     #[test]

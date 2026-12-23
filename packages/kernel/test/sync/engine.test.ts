@@ -4602,6 +4602,34 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     }
   });
 
+  it("brings an edit of a comment along that reached the server before another device's move", async () => {
+    const { engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await createComment(a, x, { body: 'other', author: userId });
+    const edited = await createComment(a, x, { body: 'first', author: userId });
+    const deleted = await createComment(a, x, { body: 'deleted', author: userId });
+    await a.sync();
+    await b.sync();
+    await editComment(b, edited, 'first, edited');
+    await deleteComment(b, deleted, new Date().toISOString());
+    await b.sync();
+    // A hasn't heard of it yet.
+    const copy = await moveTree(a, x, to);
+    for (const e of [a, b, a, b]) await e.sync();
+    for (const e of [a, b]) {
+      const comments = (await e.storage.bySpace(to)).flatMap((r) =>
+        r.payload?.type === 'comment' ? [r.payload.fields] : [],
+      );
+      expect(comments.map((c) => [c.item === copy, c.body, !!c.deletedAt]).sort()).toEqual([
+        [true, 'deleted', true],
+        [true, 'first, edited', false],
+        [true, 'other', false],
+      ]);
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
   it('one copy when several devices bring the same comment and subtask over at once', async () => {
     const { server, engines, from, to } = await devices(3);
     const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
