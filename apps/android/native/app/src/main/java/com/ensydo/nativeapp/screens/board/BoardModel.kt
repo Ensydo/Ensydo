@@ -25,7 +25,17 @@ data class BoardCard(val row: PartRow, val subtasks: List<PartRow>) {
  * section, named after the list while it has no sections (the shell words it).
  */
 @Immutable
-data class BoardColumn(val key: String, val part: String?, val head: PartHead?, val cards: List<BoardCard>, val count: Int) {
+data class BoardColumn(
+    val key: String,
+    val part: String?,
+    val head: PartHead?,
+    val cards: List<BoardCard>,
+    val count: Int,
+    /** On a smart view's board: the core's key of the column (its JSON), what a drop out of or into it names. */
+    val group: String? = null,
+    /** On a smart view's board: a card of another column can be let go in it (the core's `drops`). */
+    val drops: Boolean = false,
+) {
     /** A new task's section in this column (`""`: none), null for a group's. */
     val section: String? get() = when {
         part == "none" -> ""

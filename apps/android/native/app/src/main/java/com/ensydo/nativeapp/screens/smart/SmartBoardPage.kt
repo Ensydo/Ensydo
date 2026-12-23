@@ -55,6 +55,11 @@ fun SmartBoardPage(
     pageFilter: PageFilter? = null,
     /** A calendar event's tap above the columns (Today's, Upcoming's): its details. */
     onOpenEvent: (String) -> Unit = {},
+    /**
+     * A card held and let go in another column (the core's batch `dropColumn`): its id, and the
+     * core's keys of the column it came out of and the one it went in. Null: no dragging.
+     */
+    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
 ) {
     val insetPx = with(LocalDensity.current) { pageInset().roundToPx() }
     // The row of columns, kept here for the jump menu (phones only, as the web's).
@@ -98,6 +103,13 @@ fun SmartBoardPage(
                                 onCheck = onCheck,
                                 routineTaps = routineTaps,
                                 state = boardState,
+                                // A card let go in another column: the slot's part is that column's key.
+                                onDrop = onDropColumn?.let { drop ->
+                                    { id, slot ->
+                                        val from = model.board.columns.firstOrNull { c -> c.cards.any { it.id == id } }?.group
+                                        if (from != null) drop(id, from, slot.part)
+                                    }
+                                },
                                 modifier = Modifier.fillParentMaxHeight().layout { m, k ->
                                     val h = (k.maxHeight - insetPx).coerceAtLeast(0)
                                     val p = m.measure(k.copy(minHeight = h, maxHeight = h))

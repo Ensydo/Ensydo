@@ -27,6 +27,7 @@ fun RouteScope.upcomingRoutes() {
                     onOpenTask = onOpenTask,
                     onCheck = onCheck,
                     onDropDay = vm::dropDay,
+                    onDropColumn = vm::dropColumn,
                     onAdd = { ui.newTaskAt(it) },
                     onRoutine = onRoutine,
                 )
@@ -38,6 +39,7 @@ fun RouteScope.upcomingRoutes() {
                 onOpenTask = onOpenTask,
                 onCheck = onCheck,
                 onDropDay = vm::dropDay,
+                onDropColumn = vm::dropColumn,
             )
         }
     }

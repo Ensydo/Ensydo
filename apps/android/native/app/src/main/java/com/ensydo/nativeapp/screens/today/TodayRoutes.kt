@@ -28,6 +28,7 @@ fun RouteScope.todayRoutes() {
             onOpenTask = onOpenTask,
             onCheck = onCheck,
             onDrop = vm::dropToday,
+            onDropColumn = vm::dropColumn,
         )
     }
 }

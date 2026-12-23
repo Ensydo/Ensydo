@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A card dropped in a smart view's board's column (views.smart-board): the web's drop toasts. -->
+    <string name="drop_tag">Tagged #%1$s</string>
+    <string name="drop_untag">#%1$s removed</string>
+</resources>

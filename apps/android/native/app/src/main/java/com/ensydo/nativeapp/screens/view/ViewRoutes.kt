@@ -33,6 +33,7 @@ fun RouteScope.viewRoutes() {
             ui = ui,
             onOpenTask = onOpenTask,
             onCheck = onCheck,
+            onDropColumn = vm::dropColumn,
             smart = true,
         )
     }
@@ -67,6 +68,7 @@ fun RouteScope.viewRoutes() {
             ui = ui,
             onOpenTask = onOpenTask,
             onCheck = onCheck,
+            onDropColumn = vm::dropColumn,
             onDescribe = { md -> vm.describeFilter(route.id, md) },
             notesCore = remember(server) { UniffiNotesCore(server.orEmpty()) },
             // Deleted elsewhere while open: the Inbox shows, as after an area's.

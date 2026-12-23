@@ -49,11 +49,12 @@ data class SmartBoardModel(
                 val k = c.getJSONObject("key")
                 val rows = ListModel.partRows(c.getJSONArray("rows"), linked)
                 val count = c.optInt("count")
+                val drops = c.optBoolean("drops")
                 when (k.getString("kind")) {
-                    "evening" -> BoardColumn("evening", null, PartHead.Group("evening", null, 0, 0, null, null), BoardModel.cards(rows), count)
+                    "evening" -> BoardColumn("evening", null, PartHead.Group("evening", null, 0, 0, null, null), BoardModel.cards(rows), count, k.toString(), drops)
                     else -> {
                         val g = k.getJSONObject("group")
-                        BoardColumn("group:$g", null, groupHeadOf(g, c), BoardModel.cards(rows), count)
+                        BoardColumn("group:$g", null, groupHeadOf(g, c), BoardModel.cards(rows), count, k.toString(), drops)
                     }
                 }
             }

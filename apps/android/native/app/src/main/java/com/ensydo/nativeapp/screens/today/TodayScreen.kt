@@ -163,6 +163,8 @@ fun TodayScreen(
     hint: RoutineHintViewModel? = null,
     /** A task let go on another group: the core's batch `dropToday` value for it ([TodayModel.drops]). */
     onDrop: ((id: String, to: Any) -> Unit)? = null,
+    /** A card let go in another column of the view's board: the core's batch `dropColumn` (id, from, to). */
+    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -201,7 +203,7 @@ fun TodayScreen(
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     Box(Modifier.fillMaxSize()) {
-        if (asBoard) TodayBoard(boardState, ui, onOpenTask, onCheck, vm::showDone, taps, pageFilter, onOpenEvent = { openEvent = it }) else TodayContent(
+        if (asBoard) TodayBoard(boardState, ui, onOpenTask, onCheck, vm::showDone, taps, pageFilter, onOpenEvent = { openEvent = it }, onDropColumn = onDropColumn) else TodayContent(
             state,
             ui,
             rememberLazyListState(),

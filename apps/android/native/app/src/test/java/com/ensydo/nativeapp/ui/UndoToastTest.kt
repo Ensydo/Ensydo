@@ -52,6 +52,14 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("Done. Next: Tomorrow").assertExists()
     }
 
+    // A card dropped in a smart view's board's column: what changed, joined as the web's.
+    // @feature:views.smart-board
+    @Test
+    fun aDropInABoardsColumnSaysWhatChanged() {
+        words(parse("""{"kind":"droppedColumn","evening":false,"day":null,"noDate":true,"level":null,"tag":"home","untag":null}"""))
+        rule.onNodeWithText("Out of This Evening · Date removed · Tagged #home").assertExists()
+    }
+
     @Test
     fun aMoveNamesItsList() {
         words(parse("""{"kind":"moved","count":3,"list":"","inbox":false}"""))
