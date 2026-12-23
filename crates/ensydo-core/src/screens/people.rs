@@ -169,6 +169,9 @@ pub(super) fn people_moved(s: &mut Screens, spaces: &[ensydo_types::protocol::Sp
             slot.stale = true;
         }
     }
+    // Asked again to name someone there, if a news screen still can't (0mn7OSZk).
+    s.named
+        .retain(|list, _| of(&s.spaces, list) == of(spaces, list));
 }
 
 /// A JSON string, if it is one.
@@ -221,6 +224,7 @@ pub(crate) fn people(
                     slot.stale = true;
                     moved.insert(list.clone());
                 }
+                s.named.retain(|_, failed| !*failed);
                 continue;
             }
             // A routine's Share changed the people of the list it's in now.
@@ -275,6 +279,27 @@ pub(crate) fn people(
             };
             if let sharing::Call::Members { list } = call {
                 s.asking.remove(list);
+                // Whoever asked (and if nothing reads them now): the addresses name people in the
+                // news, and the list isn't asked for that again (0mn7OSZk).
+                match result {
+                    sharing::Outcome::Members {
+                        members, invited, ..
+                    } => {
+                        for m in members.iter().chain(invited) {
+                            if let Some(email) = m.email.as_ref().filter(|e| !e.is_empty())
+                                && s.emails.get(&m.id) != Some(email)
+                            {
+                                s.emails.insert(m.id.clone(), email.clone());
+                            }
+                        }
+                        s.named.insert(list.clone(), false);
+                    }
+                    // (Unless it's asked again at once.)
+                    _ if !s.people.get(list).is_some_and(|p| p.stale) => {
+                        s.named.entry(list.clone()).or_insert(true);
+                    }
+                    _ => {}
+                }
                 if let Some(slot) = s.people.get_mut(list) {
                     let before = (slot.data.clone(), slot.failed);
                     match result {

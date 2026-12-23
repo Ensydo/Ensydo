@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use ensydo_core::features::history::Event as HistoryEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
-use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -26,7 +26,8 @@ const SEED: [u8; 32] = [0xa5; 32];
 /// 2026-12-16 12:00 in Berlin.
 const NOON: i64 = 1_797_418_800_000;
 
-/// The shell: a store answering every storage request at once, and the notifications.
+/// The shell: a store answering every storage request at once, a server answering who's in a
+/// list, and the notifications.
 struct World {
     core: Core,
     records: BTreeMap<String, LocalRecord>,
@@ -34,6 +35,10 @@ struct World {
     open: Vec<Request>,
     notes: Vec<SyncOp>,
     now: i64,
+    /// What `GET /spaces/<list>/members` answers (`null`: it fails).
+    members: Value,
+    /// The lists whose people were asked for, in order.
+    asked: Vec<String>,
 }
 
 impl World {
@@ -96,6 +101,8 @@ impl World {
             open: Vec::new(),
             notes: Vec::new(),
             now,
+            members: json!({ "members": [], "invited": [] }),
+            asked: Vec::new(),
         };
         w.event(Event::Sync(SyncEvent::Open {
             now,
@@ -149,6 +156,7 @@ impl World {
             };
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
+                Effect::Server(op) => self.serve(op),
                 other => panic!("not a storage request: {other:?}"),
             };
             let requests = self
@@ -156,6 +164,24 @@ impl World {
                 .resolve_at(r.id.unwrap(), self.now, answer)
                 .unwrap();
             self.take(requests);
+        }
+    }
+
+    /// The server: who's in a list, nothing else.
+    fn serve(&mut self, op: &ServerOp) -> Answer {
+        let ServerOp::Fetch { path, .. } = op else {
+            panic!("not a fetch: {op:?}")
+        };
+        let list = path
+            .strip_suffix("/members")
+            .and_then(|p| p.rsplit('/').next())
+            .unwrap_or_else(|| panic!("not asked here: {path}"));
+        self.asked.push(list.to_owned());
+        // (`null`: the server can't be reached.)
+        let status = if self.members.is_null() { 503 } else { 200 };
+        Answer::Response {
+            status,
+            body: serde_json::to_vec(&self.members).unwrap(),
         }
     }
 
@@ -562,7 +588,11 @@ fn a_folded_day_and_a_long_history_show_their_counts_without_every_row() {
 
 /// A kept task: `t9` in `l1`, renamed here, deleted for good by `u2` meanwhile.
 fn kept_world() -> World {
-    let mut w = world();
+    kept_world_in(world())
+}
+
+/// [`kept_world`] in world `w`.
+fn kept_world_in(mut w: World) -> World {
     let payload = |title: &str| {
         json!({ "type": "item", "schema": 4, "t": "00000000100aadev2",
                 "fields": { "title": title, "listId": "l1", "order": "a5", "body": "" },
@@ -636,4 +666,106 @@ fn a_draft_let_go_is_gone_from_this_device() {
     wrote(&notes);
     w.settle();
     assert_eq!(w.screen(&ScreenKey::Drafts)["drafts"], json!([]));
+}
+
+/// 0mn7OSZk: `u2`, who shares no profile name, deleted the kept task in `l1`, which the user
+/// shares with them: Drafts and Activity ask the server who's in `l1` (once) and name `u2` by
+/// their address, as the web's `nameOf`, not "Someone".
+// @feature:history.drafts
+#[test]
+fn someone_without_a_profile_name_is_named_by_their_address() {
+    let spaces = json!([
+        { "id": "u1", "kind": "personal", "role": "owner", "members": 1 },
+        { "id": "l1", "kind": "list", "role": "owner", "members": 2 },
+    ]);
+    let mut w = world_in(&spaces);
+    w.members = json!({
+        "members": [
+            { "id": "u1", "email": "me@example.com", "publicKey": "", "role": "owner" },
+            { "id": "u2", "email": "dana.lee@example.com", "publicKey": "", "role": "editor" },
+        ],
+        "invited": [],
+    });
+    let mut w = kept_world_in(w);
+    let s = w.screen(&ScreenKey::Drafts);
+    assert_eq!(s["drafts"][0]["fate"], json!({ "by": "dana.lee" }));
+    assert_eq!(w.asked, ["l1"]);
+
+    let activity = ScreenKey::Activity {
+        filters: ensydo_core::screens::activity::Filters::default(),
+        limit: 0,
+    };
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: activity.clone(),
+    }));
+    w.settle();
+    let s = w.screen(&activity);
+    let by = s["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|c| c["lines"].as_array().unwrap())
+        .find(|l| l["by"]["id"] == "u2")
+        .map(|l| l["by"]["name"].clone());
+    assert_eq!(by, Some(json!("dana.lee")), "{s}");
+    let people: Vec<_> = s["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].clone())
+        .collect();
+    assert!(people.contains(&json!("dana.lee")), "{people:?}");
+    // Asked once: the address is known now.
+    assert_eq!(w.asked, ["l1"]);
+}
+
+/// 0mn7OSZk: `u2`, who deleted the kept task in `l1`, isn't among `l1`'s people anymore (they
+/// left), so Activity and For you can't name them. Shown again and again, they ask the server who's
+/// in `l1` once (`members`): again only when its people changed. So does an ask that fails
+/// (offline), until the next sync.
+fn asked_once_for_whom_they_cant_name(members: Value) {
+    let spaces = json!([
+        { "id": "u1", "kind": "personal", "role": "owner", "members": 1 },
+        { "id": "l1", "kind": "list", "role": "owner", "members": 2 },
+    ]);
+    let mut w = world_in(&spaces);
+    w.members = members;
+    let mut w = kept_world_in(w);
+    assert_eq!(w.asked, ["l1"]);
+    w.event(Event::Screens(ScreensEvent::Hide {
+        key: ScreenKey::Drafts,
+    }));
+    w.settle();
+    for n in 1..=3 {
+        let activity = ScreenKey::Activity {
+            filters: ensydo_core::screens::activity::Filters::default(),
+            limit: n,
+        };
+        let updates = ScreenKey::Updates {
+            opened: NOON + i64::from(n),
+            limit: n,
+        };
+        for key in [activity, updates] {
+            w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+            w.settle();
+            w.event(Event::Screens(ScreensEvent::Hide { key }));
+            w.settle();
+        }
+    }
+    assert_eq!(w.asked, ["l1"]);
+}
+
+// @feature:history.activity
+#[test]
+fn a_list_whose_someone_stays_unnamed_is_asked_once() {
+    asked_once_for_whom_they_cant_name(json!({
+        "members": [{ "id": "u1", "email": "me@example.com", "publicKey": "", "role": "owner" }],
+        "invited": [],
+    }));
+}
+
+// @feature:history.activity
+#[test]
+fn a_failed_ask_for_whom_they_cant_name_isnt_repeated() {
+    asked_once_for_whom_they_cant_name(Value::Null);
 }

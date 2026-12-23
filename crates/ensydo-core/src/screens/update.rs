@@ -29,6 +29,8 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 // Nor the last one's spaces: the same user's stay, a good copy while a read fails.
                 s.spaces.clear();
                 s.were_in.clear();
+                s.emails.clear();
+                s.named.clear();
                 s.spaces_good = false;
             }
             s.server = server;
