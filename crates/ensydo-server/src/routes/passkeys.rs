@@ -18,6 +18,7 @@ use crate::auth;
 use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError, Caller, ClientInfo, JsonBody, cookies, no_content};
 use crate::limits::SharedLimiter;
+use crate::logins;
 use crate::mail::Added;
 use crate::passkeys::{self, NewPasskey, PasskeyInfo};
 use crate::passwords::LoginThrottle;
@@ -284,7 +285,7 @@ pub(super) async fn register(
         Some(k) => Some(slot(k, "key")?),
     };
     let user_id = caller.session.user.id;
-    let db = state.pool.get().await?;
+    let mut db = state.pool.get().await?;
     let Some(challenge) = passkeys::take_challenge(&**db, &flow, Some(user_id)).await? else {
         return Err(refused(StatusCode::BAD_REQUEST, "expired"));
     };
@@ -302,8 +303,10 @@ pub(super) async fn register(
             return Err(refused(StatusCode::BAD_REQUEST, "invalid"));
         }
     };
+    let tx = tokio_postgres::Client::transaction(&mut db).await?;
+    logins::hold_session(&tx, user_id, caller.session.id).await?;
     let added = passkeys::add(
-        &**db,
+        &tx,
         &NewPasskey {
             id: &registered.id,
             user_id,
@@ -319,6 +322,7 @@ pub(super) async fn register(
     if !added {
         return Err(refused(StatusCode::CONFLICT, "conflict"));
     }
+    tx.commit().await?;
     sign_in_added(
         &state,
         user_id,
@@ -342,8 +346,12 @@ pub(super) async fn set_key(
     id(&passkey, "id")?;
     let body = object(&body)?;
     let key = slot(body.get("key").unwrap_or(&Value::Null), "key")?;
-    let db = state.pool.get().await?;
-    if passkeys::set_key(&**db, caller.session.user.id, &passkey, Some(&key)).await? {
+    let user_id = caller.session.user.id;
+    let mut db = state.pool.get().await?;
+    let tx = tokio_postgres::Client::transaction(&mut db).await?;
+    logins::hold_session(&tx, user_id, caller.session.id).await?;
+    if passkeys::set_key(&tx, user_id, &passkey, Some(&key)).await? {
+        tx.commit().await?;
         Ok(no_content())
     } else {
         Err(not_found())

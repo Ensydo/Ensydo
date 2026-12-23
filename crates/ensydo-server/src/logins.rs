@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::auth::{hash_token, new_token, stored_kdf};
 use crate::data_key::DataKey;
 use crate::error::ApiError;
+use http::StatusCode;
 
 /// How long a password reset link works: `RESET_TTL_MS`.
 pub const RESET_TTL_MS: i64 = 60 * 60_000;
@@ -67,6 +68,42 @@ async fn still_signed_in(
         )
         .await?
         .is_some())
+}
+
+/// For a request that makes a way into the account or replaces its keys: goes on only while the
+/// session that asked is still there, in the transaction that writes. Its check at the door is
+/// from before the body came. Locks the user's row, so a password reset or change waits for this
+/// one or is seen by it.
+///
+/// # Errors
+/// 401 `unauthenticated` when the session has ended; the database fails.
+pub async fn hold_session(
+    tx: &impl GenericClient,
+    user_id: Uuid,
+    session: Uuid,
+) -> Result<(), ApiError> {
+    tx.execute(
+        "select 1 from users where id = $1 for no key update",
+        &[&user_id],
+    )
+    .await?;
+    // The session's own row too: a sign-out takes no lock on the user's.
+    let there = tx
+        .query_opt(
+            "select 1 from sessions where id = $1 and user_id = $2 and expires_at > now()
+             for share",
+            &[&session, &user_id],
+        )
+        .await?
+        .is_some();
+    if there {
+        Ok(())
+    } else {
+        Err(ApiError::refused(
+            StatusCode::UNAUTHORIZED,
+            "unauthenticated",
+        ))
+    }
 }
 
 /// Sets a new password and ends the user's other sessions (all of them without `keep`). With

@@ -22,6 +22,7 @@ use super::schema::{js_len, object};
 use crate::auth::hash_token;
 use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError, Caller, JsonBody, no_content};
+use crate::logins;
 
 /// `bodyLimit({ maxSize: 16 * 1024 })` of PUT /api/keys.
 const KEYS_BODY_LIMIT: usize = 16 * 1024;
@@ -185,15 +186,17 @@ async fn put_keys(
     if rev != 0 && !session.recently_authed {
         return Err(ApiError::refused(StatusCode::FORBIDDEN, "reauth_required"));
     }
-    let db = state.pool.get().await?;
+    let mut db = state.pool.get().await?;
+    let tx = tokio_postgres::Client::transaction(&mut db).await?;
+    logins::hold_session(&tx, user, session.id).await?;
     if let UnlockSlot::Login(slot) = &blob.passphrase {
         // A login slot is only on the account's login parameters: on others the password
         // wouldn't open it at the next login. An older app sends the stored slot back without
         // its `kdf` (it doesn't know it): the same slot, kept as it was. Anything else (that app
         // wrapping it again with 64 MiB keys) is refused.
-        let want = login_kdf_of(&**db, user).await?;
+        let want = login_kdf_of(&tx, user).await?;
         if !same_kdf(&login_slot_kdf(slot), &want) {
-            let stored = db
+            let stored = tx
                 .query_opt("select blob from key_blobs where user_id = $1", &[&user])
                 .await?
                 .map(|row| row.try_get::<_, Value>("blob"))
@@ -216,7 +219,7 @@ async fn put_keys(
     }
     let blob = serde_json::to_value(&blob).map_err(|e| ApiError::Internal(e.to_string()))?;
     let row = if rev == 0 {
-        db.query_opt(
+        tx.query_opt(
             "insert into key_blobs (user_id, blob) values ($1, $2)
              on conflict (user_id) do nothing returning rev",
             &[&user, &blob],
@@ -227,7 +230,7 @@ async fn put_keys(
         let Ok(rev) = i32::try_from(rev) else {
             return Err(ApiError::refused(StatusCode::CONFLICT, "conflict"));
         };
-        db.query_opt(
+        tx.query_opt(
             "update key_blobs set blob = $2, rev = rev + 1, updated_at = now()
              where user_id = $1 and rev = $3 returning rev",
             &[&user, &blob, &rev],
@@ -238,6 +241,7 @@ async fn put_keys(
         return Err(ApiError::refused(StatusCode::CONFLICT, "conflict"));
     };
     let rev: i32 = row.try_get("rev")?;
+    tx.commit().await?;
     Ok(Json(json!({ "rev": rev })).into_response())
 }
 

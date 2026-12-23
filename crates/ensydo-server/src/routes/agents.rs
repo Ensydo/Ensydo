@@ -23,6 +23,7 @@ use crate::auth::create_session;
 use crate::error::ApiError;
 use crate::http::{AppRef, Caller, ClientInfo, JsonBody, no_content};
 use crate::limits::SharedLimiter;
+use crate::logins;
 use crate::mail::Added;
 
 /// Agents per person at most: agents.ts `MAX_AGENTS`.
@@ -268,9 +269,8 @@ pub(super) async fn create(
     let owner = caller.session.user.id;
     let mut db = state.pool.get().await?;
     let tx = db.transaction().await?;
-    // One at a time per owner, so two requests at once can't both pass the limit.
-    tx.execute("select 1 from users where id = $1 for update", &[&owner])
-        .await?;
+    // Also one at a time per owner, so two requests at once can't both pass the limit.
+    logins::hold_session(&*tx, owner, caller.session.id).await?;
     let n: i64 = tx
         .query_one(
             "select count(*) as n from users where owner_id = $1",
@@ -496,16 +496,18 @@ pub(super) async fn open_pairing(
     schema::key32(&body.auth, "auth")?;
     body.sealed.check(4096, "sealed")?;
     let owner = caller.session.user.id;
-    let db = state.pool.get().await?;
-    if !is_agent_of(&db, agent, owner).await? {
+    let mut db = state.pool.get().await?;
+    let tx = tokio_postgres::Client::transaction(&mut db).await?;
+    logins::hold_session(&tx, owner, caller.session.id).await?;
+    if !is_agent_of(tx.client(), agent, owner).await? {
         return Err(not_found());
     }
-    db.execute(
+    tx.execute(
         "delete from handshakes where kind = 'pairing' and expires_at < now()",
         &[],
     )
     .await?;
-    drop_pairings(&db, agent).await?;
+    drop_pairings(tx.client(), agent).await?;
     let sql = format!(
         "insert into handshakes (kind, id, user_id, agent_id, data, expires_at)
          values ('pairing', $1, $2, $3, $4,
@@ -513,13 +515,14 @@ pub(super) async fn open_pairing(
          returning {expires} as expires_at",
         expires = iso("expires_at"),
     );
-    let expires: String = db
+    let expires: String = tx
         .query_one(
             &sql,
             &[&auth_hash(&body.auth), &owner, &agent, &body.sealed.json()],
         )
         .await?
         .try_get("expires_at")?;
+    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(json!({ "expiresAt": expires }))).into_response())
 }
 
