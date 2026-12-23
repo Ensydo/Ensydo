@@ -386,22 +386,25 @@ pub fn resolve(
             if generation != s.generation {
                 return Ok(());
             }
-            if let Answer::Meta { value } = answer {
-                let spaces = value
+            // A read that failed is read too, with the spaces known so far: what waits for them
+            // (the Routines page) doesn't wait for good.
+            let spaces = match answer {
+                Answer::Meta { value } => value
                     .and_then(|v| serde_json::from_str(&v).ok())
-                    .unwrap_or_default();
-                if spaces != s.spaces || !s.spaces_read {
-                    s.spaces = spaces;
-                    s.browse.get_mut().take();
-                    s.spaces_read = true;
-                    // Rows say their lists' areas, which follow who owns and shares them.
-                    s.rows.get_mut().clear();
-                    // The lists the user only watches are the view's: their routines change.
-                    if s.loaded {
-                        s.rebuild(None);
-                    }
-                    s.refresh(fx);
+                    .unwrap_or_default(),
+                _ => s.spaces.clone(),
+            };
+            if spaces != s.spaces || !s.spaces_read {
+                s.spaces = spaces;
+                s.browse.get_mut().take();
+                s.spaces_read = true;
+                // Rows say their lists' areas, which follow who owns and shares them.
+                s.rows.get_mut().clear();
+                // The lists the user only watches are the view's: their routines change.
+                if s.loaded {
+                    s.rebuild(None);
                 }
+                s.refresh(fx);
             }
         }
         (

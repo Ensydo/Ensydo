@@ -4664,6 +4664,46 @@ fn the_page_shows_shared_routines_under_shared_with_me_from_its_first_model() {
     assert!(seen.iter().all(|g| g == "shared"), "{seen:?}");
 }
 
+// @feature:habits.page
+#[test]
+fn the_page_shows_when_the_stored_spaces_cant_be_read() {
+    let mut w = World::new(&[("h", plain())]);
+    let key = ScreenKey::Routines {
+        look: RoutinesLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.event(Event::Screens(ScreensEvent::Start {
+        now: NOW,
+        zone: "UTC".into(),
+        me: Some(ME.into()),
+        email: None,
+        inbox_name: "Inbox".into(),
+        language: Language::default(),
+        week_starts_on: None,
+        server: None,
+    }));
+    while !w.open.is_empty() {
+        let r = w.open.remove(0);
+        let answer = match &r.effect {
+            Effect::Storage(StorageOp::GetMeta { key }) if key.as_str() == "spaces" => {
+                Answer::Failed {
+                    message: "disk".into(),
+                }
+            }
+            Effect::Storage(op) => w.store(op),
+            Effect::Server(op) => w.serve(op),
+            other => panic!("not a storage request: {other:?}"),
+        };
+        let requests = w.core.resolve_at(r.id.unwrap(), NOW, answer).unwrap();
+        w.take(requests);
+    }
+    assert!(
+        matches!(w.core.screen(&key), Some(Screen::Routines(p)) if p.groups.iter().any(|g| g.routines.iter().any(|r| r.id == "h"))),
+        "{:?}",
+        w.core.screen(&key).is_some()
+    );
+}
+
 // @feature:habits.description
 #[test]
 fn describe_writes_one_line_and_the_same_text_writes_nothing() {
