@@ -169,7 +169,7 @@ object FeedParse {
         else -> SectionSaid.None
     }
 
-    private fun detail(j: JSONObject): Detail? = when (j.optString("detail")) {
+    internal fun detail(j: JSONObject): Detail? = when (j.optString("detail")) {
         "names" -> Detail.Names(j.optString("old"), j.optString("new"))
         "dates" -> Detail.Dates(j.optJSONObject("old")?.let { TaskRow.date(it) }, j.optJSONObject("new")?.let { TaskRow.date(it) })
         "priorities" -> Detail.Priorities(j.optInt("old"), j.optInt("new"))
