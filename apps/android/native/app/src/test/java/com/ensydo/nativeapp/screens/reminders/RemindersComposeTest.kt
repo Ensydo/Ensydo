@@ -7,10 +7,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.moveBy
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.up
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalColors
+import androidx.compose.foundation.background
+import androidx.compose.ui.Modifier
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -46,13 +59,14 @@ class RemindersComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 val state by vm.state.collectAsState()
-                RemindersContent(
+                // The app's page colour under the page, as the app draws it.
+                androidx.compose.foundation.layout.Box(Modifier.background(LocalColors.current.background)) { RemindersContent(
                     state,
                     "11:00",
                     remember { Chrome() },
                     rememberLazyListState(),
                     ReminderActions(onKind = vm::toggle, onSeen = vm::seen, onDone = vm::done, onSnooze = vm::snooze),
-                )
+                ) }
             }
         }
         await { count("reminder-missed") == 3 }
@@ -105,6 +119,76 @@ class RemindersComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("reminders-kind-habit").performClick()
         await { core.keys.any { JSONObject(it).optJSONArray("kinds")?.getString(0) == "habit" } }
     }
+
+    private fun swipe(id: String, dx: Float) = rule.onNodeWithTag("reminder-open-$id").performTouchInput {
+        down(Offset(centerX, centerY))
+        moveBy(Offset(dx / 2f, 0f))
+        moveBy(Offset(dx / 2f, 0f))
+        up()
+    }
+
+    private fun labels(id: String): List<String> =
+        rule.onNodeWithTag("reminder-open-$id").fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions).orEmpty().map { it.label }
+
+    // @feature:reminders.swipe
+    @Test
+    fun aSwipeLeftLaysSeenAndSnoozeOpenAndRightClosesThem() {
+        show()
+        swipe("t1", -600f)
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("reminder-swipe-seen")[0].assertIsDisplayed().performClick()
+        await { seen().size == 1 }
+        assertEquals("t1", seen().single().getJSONArray("ids").getString(0))
+        // Acting closes it; open again, Snooze snoozes.
+        swipe("t1", -600f)
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("reminder-swipe-snooze")[0].performClick()
+        await { core.sent.any { it.optString("event") == "snooze" && it.optString("id") == "t1" } }
+        // Open, a swipe to the right closes it: its buttons don't act.
+        swipe("t1", -600f)
+        rule.waitForIdle()
+        swipe("t1", 600f)
+        rule.waitForIdle()
+        val before = core.sent.size
+        rule.onAllNodesWithTag("reminder-swipe-seen")[0].performClick()
+        rule.waitForIdle()
+        assertEquals(before, core.sent.size)
+    }
+
+    // @feature:reminders.swipe
+    @Test
+    fun talkBackOffersWhatTheSwipeLaysOpen() {
+        show()
+        // A new task's: both; a routine's: Seen only; a seen task's: Snooze only.
+        assertEquals(listOf("Seen", "Snooze"), labels("t1"))
+        assertEquals(listOf("Seen"), labels("walk"))
+        assertEquals(listOf("Snooze"), labels("old"))
+        val snooze = rule.onNodeWithTag("reminder-open-old").fetchSemanticsNode().config[SemanticsActions.CustomActions].single()
+        rule.runOnUiThread { snooze.action() }
+        await { core.sent.any { it.optString("event") == "snooze" && it.optString("id") == "old" } }
+    }
+
+    private fun laidOpen(name: String) {
+        show()
+        rule.onNodeWithTag("reminder-open-t1").performTouchInput {
+            down(Offset(centerX, centerY))
+            moveBy(Offset(-300f, 0f))
+            moveBy(Offset(-300f, 0f))
+            up()
+        }
+        rule.waitForIdle()
+        // The page with its background (the section alone is see-through).
+        rule.onRoot().captureRoboImage("screenshots/$name.png")
+    }
+
+    // @feature:reminders.swipe
+    @Test
+    fun swipeOpenLight() = laidOpen("reminder-swipe-light")
+
+    // @feature:reminders.swipe
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun swipeOpenDark() = laidOpen("reminder-swipe-dark")
 
     private companion object {
         private fun row(id: String, at: Long, habit: Boolean) = """
