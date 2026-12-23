@@ -511,29 +511,36 @@ export class DexieStorage implements StorageAdapter {
     // has one: plain rows from before sealing and rows an older version of the app wrote since
     // don't (they'd be missed), so then all rows are looked at, as before, and tagLater gives
     // them theirs.
-    const tagged = await this.db.transaction('r', records, async () => {
-      const [kept, later, all, starts, laters] = await Promise.all([
-        records.where(START).aboveOrEqual(day).toArray(),
-        defer
-          ? records.where(LATER_OF).between([1, Dexie.minKey], [1, Dexie.maxKey]).toArray()
-          : records.where(LATER).equals(1).toArray(),
+    // The counts go through the whole account (~0.2 s at 20,000 tasks, more than the read), so
+    // the rows are opened meanwhile, and given up when the counts don't add up.
+    let gotRows: (rows: StoredRecord[][]) => void;
+    const rows = new Promise<StoredRecord[][]>((ok) => (gotRows = ok));
+    const tagged = this.db.transaction('r', records, async () => {
+      const [, all, starts, laters] = await Promise.all([
+        Promise.all([
+          records.where(START).aboveOrEqual(day).toArray(),
+          defer
+            ? records.where(LATER_OF).between([1, Dexie.minKey], [1, Dexie.maxKey]).toArray()
+            : records.where(LATER).equals(1).toArray(),
+        ]).then((read) => gotRows(read)),
         records.count(),
         records.orderBy(START).count(),
         records.orderBy(LATER).count(),
       ]);
-      return starts + laters === all ? { kept, later } : null;
+      return starts + laters === all;
     });
+    tagged.catch(() => {}); // awaited below, after the rows
+    const [kept, later] = await Promise.race([rows, tagged.then(() => rows)]);
     const s = await key;
-    let looked = 0;
     const keep = this.keeper(s, cutoff, defer);
-    let hot: LocalRecord[];
-    if (tagged) {
-      looked = tagged.kept.length + tagged.later.length;
-      keep.add(tagged.kept);
-      keep.add(tagged.later);
-      hot = keep.done();
-    } else {
+    keep.add(kept!);
+    keep.add(later!);
+    let looked = kept!.length + later!.length;
+    let hot = keep.done();
+    if (!(await tagged)) {
       unstarted.add(this.db.name);
+      looked = 0;
+      const keep = this.keeper(s, cutoff, defer);
       hot = await this.db.transaction('r', records, async () => {
         let after: string | null = null;
         for (;;) {
