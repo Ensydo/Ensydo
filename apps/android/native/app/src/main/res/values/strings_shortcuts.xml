@@ -1,8 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The keyboard shortcuts (features keys.*), as the web words them (ShortcutsDialog). -->
 <resources>
     <string name="shortcuts_title">Keyboard shortcuts</string>
+    <string name="shortcuts_general">Anywhere</string>
+    <string name="shortcuts_tasks">Tasks</string>
+    <string name="shortcuts_task_menu">In a task\'s menu, and on the open task</string>
+    <string name="shortcut_new_task">New task</string>
+    <string name="shortcut_new_below">New task below the one under the pointer or the open one</string>
+    <string name="shortcut_new_in_inbox">New task in the Inbox</string>
+    <string name="shortcut_new_note">New note</string>
+    <string name="shortcut_new_habit">New routine</string>
+    <string name="shortcut_new_section">New section at the end (no task open)</string>
+    <string name="shortcut_filter">Filter the tasks shown</string>
+    <string name="shortcut_list_view">Show the list as a list</string>
+    <string name="shortcut_board_view">Show the list as a board</string>
     <string name="shortcut_search">Search</string>
     <string name="shortcut_commands">Command palette: search, go to, and act on the open task</string>
-    <string name="shortcut_move">Move the open task to a list</string>
+    <string name="shortcut_close">Close the open task or new task, clear the selection</string>
+    <string name="shortcut_help">Show this overview</string>
     <string name="shortcut_undo">Undo the last change (while its Undo shows)</string>
+    <string name="shortcut_submit_title">Confirm the title</string>
+    <string name="shortcut_add_again">Add the new task and write the next one below</string>
+    <string name="shortcut_to_description">From the title to the description</string>
+    <string name="shortcut_keep_text">New task: keep the marked word at the cursor as text</string>
+    <string name="shortcut_finish">Save and close the task being edited</string>
+    <string name="shortcut_complete">Complete the open task, or reopen it</string>
+    <string name="shortcut_today">Set the open task\'s date to today</string>
+    <string name="shortcut_tomorrow">Set the open task\'s date to tomorrow</string>
+    <string name="shortcut_priority">Set the open task\'s priority (0 none, 1 low, 2 medium, 3 high)</string>
+    <string name="shortcut_move">Move the open task to a list</string>
+    <string name="add_subtask">Add a subtask</string>
+    <string name="comment_add">Add a comment</string>
+    <string name="attach_drawing">Drawing</string>
+    <string name="history_tab">Activity</string>
+    <string name="convert_to_note">Turn into a note</string>
+    <string name="key_delete">Del</string>
 </resources>

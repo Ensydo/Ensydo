@@ -346,9 +346,6 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     val moveKey = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    /** Ctrl+K's presses (MainActivity): search lifts with its commands (feature views.command-palette). */
-    val paletteKey = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-
     /** The ends of [addTask]'s adds, each with its new task's id: a new task's card closes into its row. */
     val addEnds = AddEnds()
 
