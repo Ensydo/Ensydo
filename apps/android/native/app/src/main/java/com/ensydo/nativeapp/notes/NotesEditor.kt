@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
@@ -121,6 +122,8 @@ fun NotesEditor(
     revision: Int? = null,
     /** Counts up for its last line to take the focus, the caret at its end (Tab in the title: the web's `focus('end')`). */
     focusEnd: Int = 0,
+    /** Once its rows are there (the core opens the note on its own thread), before they're laid out. */
+    onDrawn: () -> Unit = {},
 ) {
     val change by rememberUpdatedState(onChange)
     val state = remember(core) { NotesEditorState(core, markdown, { change(it) }) }
@@ -136,6 +139,7 @@ fun NotesEditor(
     }
     val model by state.model.collectAsState()
     model?.let {
+        SideEffect(onDrawn)
         val clipboard = LocalClipboard.current
         val scope = rememberCoroutineScope()
         NotesEditorContent(
