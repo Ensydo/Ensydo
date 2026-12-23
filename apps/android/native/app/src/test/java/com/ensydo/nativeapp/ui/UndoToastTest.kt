@@ -81,6 +81,13 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("No longer a subtask of \"Plan the trip\"").assertExists()
     }
 
+    // @feature:tasks.reschedule
+    @Test
+    fun aRescheduleSaysHowManyAndTheDay() {
+        words(parse("""{"kind":"rescheduled","count":3,"day":{"date":"2026-12-17","time":null,"days":1,"word":"tomorrow"}}"""))
+        rule.onNodeWithText("3 tasks moved to Tomorrow").assertExists()
+    }
+
     // @feature:tasks.unnest
     @Test
     fun severalMadeTasksAreCounted() {

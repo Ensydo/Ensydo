@@ -29,6 +29,7 @@ fun RouteScope.todayRoutes() {
             onCheck = onCheck,
             onDrop = vm::dropToday,
             onDropColumn = vm::dropColumn,
+            onReschedule = vm::reschedule,
         )
     }
 }
