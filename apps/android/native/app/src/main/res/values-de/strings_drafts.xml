@@ -17,6 +17,8 @@
     <string name="drafts_comment">Kommentar: %1$s</string>
     <string name="restore">Wiederherstellen</string>
     <string name="drafts_let_go">Loslassen</string>
+    <string name="drafts_kept_deleted">Deine Änderungen an „%1$s“ wurden behalten: Die Aufgabe wurde auf einem anderen Gerät gelöscht</string>
+    <string name="drafts_kept_moved">Deine Änderungen an „%1$s“ wurden behalten: Die Aufgabe wurde in eine Liste verschoben, die du nicht bearbeiten kannst</string>
     <plurals name="drafts_checklist">
         <item quantity="one">%1$d Checklisten-Punkt</item>
         <item quantity="other">%1$d Checklisten-Punkte</item>

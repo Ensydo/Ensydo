@@ -17,6 +17,9 @@
     <string name="drafts_comment">Comment: %1$s</string>
     <string name="restore">Restore</string>
     <string name="drafts_let_go">Let go</string>
+    <!-- A new draft's note (the web's drafts_kept_*), with Show. -->
+    <string name="drafts_kept_deleted">Your changes to \"%1$s\" were kept: it was deleted on another device</string>
+    <string name="drafts_kept_moved">Your changes to \"%1$s\" were kept: it was moved to a list you can\'t edit</string>
     <plurals name="drafts_checklist">
         <item quantity="one">%1$d checklist line</item>
         <item quantity="other">%1$d checklist lines</item>

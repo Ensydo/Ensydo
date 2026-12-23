@@ -15,6 +15,10 @@ data class DraftFate(val moved: Boolean, val by: String?, val to: DraftList?)
 @Immutable
 data class DraftChange(val what: String, val count: Int = 0, val text: String = "")
 
+/** A draft as its note names it ([DraftsModel.kept]): its title (empty: "Untitled"), and whether its task was moved (else deleted). */
+@Immutable
+data class KeptDraft(val id: String, val title: String, val moved: Boolean)
+
 /** A draft's row (the core's `DraftRow`). */
 @Immutable
 data class DraftRowModel(
@@ -61,7 +65,13 @@ data class DraftsModel(val inbox: String?, val drafts: List<DraftRowModel>) {
             return DraftsModel(json.optString("inbox").ifEmpty { null }, rows)
         }
 
-        /** Whether there are drafts, for Browse's row (the same screen, only its length). */
-        fun any(json: JSONObject): Boolean = (json.optJSONArray("drafts")?.length() ?: 0) > 0
+        /** The drafts as Browse's row and a new one's note need them (the same screen, only id, title and fate). */
+        fun kept(json: JSONObject): List<KeptDraft> {
+            val a = json.optJSONArray("drafts") ?: return emptyList()
+            return List(a.length()) { i ->
+                val d = a.getJSONObject(i)
+                KeptDraft(d.getString("id"), d.optString("title"), d.optJSONObject("fate")?.optBoolean("moved") == true)
+            }
+        }
     }
 }

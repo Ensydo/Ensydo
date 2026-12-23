@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.UndoToast
+import com.ensydo.nativeapp.screens.history.DRAFT_KEPT_CALL
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -62,6 +63,9 @@ fun undoText(t: UndoToast): String? {
         "pinned" -> stringResource(if (t.unpinned) R.string.batch_unpin else R.string.batch_pin)
         "prioritized" -> stringResource(R.string.batch_priority)
         "taskMade" -> stringResource(R.string.calendar_event_task_made)
+        // @feature:tasks.unsaved-drafts
+        "draftMoved" -> stringResource(R.string.drafts_kept_moved, t.name.ifEmpty { stringResource(R.string.untitled) })
+        "draftDeleted" -> stringResource(R.string.drafts_kept_deleted, t.name.ifEmpty { stringResource(R.string.untitled) })
         // Files left behind: one toast on a phone, so the web's separate warning takes the
         // place of its "Task duplicated" (the Undo stays).
         "duplicated" -> when {
@@ -189,7 +193,8 @@ private fun placeName(t: UndoToast): String = when {
  * over it, or the keyboard) and while a finger is on it, as the web's. A task moved somewhere
  * else than the page on screen ([elsewhere]) has Show too, which opens it there ([onShow], the
  * web's `follow`), as has one an event made; a subtask that's in another section than its parent
- * now has Make it a task ([onMakeTask]) in its place.
+ * now has Make it a task ([onMakeTask]) in its place. A new draft's note has only Show
+ * ([DRAFT_KEPT_CALL]), which opens it in History › Drafts.
  */
 // @feature:tasks.undo
 @Composable
@@ -206,7 +211,9 @@ fun BoxScope.UndoHost(
     val host = remember { SnackbarHostState() }
     val text = toast?.let { undoText(it) }
     val action = stringResource(R.string.action_undo)
+    val showLabel = stringResource(R.string.calendar_event_task_show)
     val undo by rememberUpdatedState(onUndo)
+    val show by rememberUpdatedState(onShow)
     val gone by rememberUpdatedState(onGone)
     val hidden by rememberUpdatedState(covered)
     val touched = remember { mutableStateOf(false) }
@@ -224,9 +231,17 @@ fun BoxScope.UndoHost(
             passed(time) { touched.value || hidden() || keyboard.getBottom(density) > 0 }
             host.currentSnackbarData?.dismiss()
         }
-        val result = host.showSnackbar(text, action.takeUnless { t.note }, duration = SnackbarDuration.Indefinite)
+        val shows = t.call == DRAFT_KEPT_CALL
+        val result = host.showSnackbar(text, if (shows) showLabel else action.takeUnless { t.note }, duration = SnackbarDuration.Indefinite)
         timer.cancel()
-        if (result == SnackbarResult.ActionPerformed) undo(t) else gone(t)
+        when {
+            result != SnackbarResult.ActionPerformed -> gone(t)
+            shows -> {
+                gone(t)
+                show(t)
+            }
+            else -> undo(t)
+        }
     }
     SnackbarHost(
         host,
@@ -273,7 +288,7 @@ fun BoxScope.UndoHost(
                             // Its own toast takes this one's place.
                             ToastButton({ onMakeTask(t) }, Modifier.testTag("undo-toast-make-task")) { Text(stringResource(R.string.undo_make_task)) }
                         }
-                        ToastButton(data::performAction, Modifier.testTag("undo-toast-undo")) { Text(label) }
+                        ToastButton(data::performAction, Modifier.testTag(if (t?.call == DRAFT_KEPT_CALL) "undo-toast-show" else "undo-toast-undo")) { Text(label) }
                     }
                 }
             },
