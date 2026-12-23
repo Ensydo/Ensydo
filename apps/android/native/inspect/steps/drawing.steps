@@ -45,10 +45,8 @@ shot zoomed
 back
 wait 3000
 shot saved
-# Until the note with Undo has gone. (Turning the phone closes the card under the drawing.)
+# Until the note with Undo has gone. (The card is still open under the drawing.)
 wait 8000
-tap "row:Renew passport"
-wait 2000
 shot card-after
 tap attachment-open
 wait 6000
