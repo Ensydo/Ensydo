@@ -452,9 +452,9 @@ pub(super) fn build_from(
     let mut finished = tasks_of(&picks.done);
     let done_mode = done_mode(look);
     let chips = Chips::of_view(&shown, shown_done(done_mode, &finished));
-    let filters = view_filters(view, cx.me.as_deref(), look.filter.as_ref(), &chips, None);
+    let filters = view_filters(view, cx, look.filter.as_ref(), &chips, None);
     let done_count = count_of(&finished);
-    super::list_filter::narrow(view, look.filter.as_ref(), &mut shown, &mut finished);
+    super::list_filter::narrow(view, cx, look.filter.as_ref(), &mut shown, &mut finished);
     // `todayDone`: newest first.
     finished.sort_by(|a, b| newest_done(a, b));
     let config = look.view.unwrap_or(TODAY_CONFIG);

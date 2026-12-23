@@ -21,6 +21,7 @@ use serde_json::Value;
 use unicode_normalization::UnicodeNormalization as _;
 use unicode_normalization::char::is_combining_mark;
 
+use super::Cx;
 use super::list::{DoneMode, text};
 use super::list_chips::Chips;
 use super::members::{Avatar, auto_tag_color, person_of};
@@ -93,7 +94,7 @@ impl ListFilter {
     }
 
     /// Whether task `t` passes on its own (`TaskFilter.shown`, without its subtasks).
-    fn passes(&self, t: &Obj, picks: &[(String, Pick)]) -> bool {
+    fn passes(&self, cx: &Cx, t: &Obj, picks: &[(String, Pick)]) -> bool {
         let kind = text(t, "kind").unwrap_or_else(|| "task".to_owned());
         if self.hidden_kinds.contains(&kind) {
             return false;
@@ -115,17 +116,13 @@ impl ListFilter {
         {
             return false;
         }
-        picks.is_empty()
-            || assignee_matches(
-                text(t, "assignee").filter(|a| !a.is_empty()).as_deref(),
-                picks,
-            )
+        picks.is_empty() || assignee_matches(cx.assignee_of(t), picks)
     }
 
     /// The ids of the tasks among `tasks` to show: those that pass or were [`Self::added`], and
     /// the tasks they're inside of, so a subtask that matches keeps its parent.
     #[must_use]
-    pub fn shown<'a>(&self, view: &'a ViewData, tasks: &[&'a Obj]) -> BTreeSet<&'a str> {
+    pub fn shown<'a>(&self, view: &'a ViewData, cx: &Cx, tasks: &[&'a Obj]) -> BTreeSet<&'a str> {
         let picks = self.picks();
         let chips = !self.chips_empty();
         let mut query = PageQuery::new(&self.query);
@@ -135,7 +132,7 @@ impl ListFilter {
                 .get("id")
                 .and_then(Value::as_str)
                 .is_some_and(|i| self.added.contains(i));
-            if !added && ((chips && !self.passes(t, &picks)) || !query.matches(t)) {
+            if !added && ((chips && !self.passes(cx, t, &picks)) || !query.matches(t)) {
                 continue;
             }
             let mut at: Option<&Obj> = Some(t);
@@ -298,6 +295,7 @@ impl PageQuery {
 /// keep the tasks that pass and the tasks a passing one is inside of.
 pub(super) fn narrow<'a>(
     view: &'a ViewData,
+    cx: &Cx,
     filter: Option<&ListFilter>,
     open: &mut Vec<&'a Obj>,
     done: &mut Vec<&'a Obj>,
@@ -308,7 +306,7 @@ pub(super) fn narrow<'a>(
     // Every task is matched, as the web's `TaskFilter.shown` does: a matching subtask that isn't
     // on this screen still keeps the task it's inside of.
     let all: Vec<&Obj> = view.tasks.values().collect();
-    let shown = filter.shown(view, &all);
+    let shown = filter.shown(view, cx, &all);
     let keep = |t: &&Obj| {
         t.get("id")
             .and_then(Value::as_str)
@@ -323,13 +321,13 @@ pub(super) fn narrow<'a>(
 /// page ([`super::views::ViewKind::Tag`], `here`) doesn't offer that tag.
 pub(super) fn view_filters(
     view: &ViewData,
-    me: Option<&str>,
+    cx: &Cx,
     filter: Option<&ListFilter>,
     chips: &Chips,
     here: Option<&str>,
 ) -> ListFilters {
     let none = ListFilter::default();
-    let mut f = options_of(view, me, filter.unwrap_or(&none), chips, 0);
+    let mut f = options_of(view, cx, filter.unwrap_or(&none), chips, 0);
     f.kinds = Vec::new();
     f.kinds_chip = None;
     if let Some(here) = here.map(tag_key) {
@@ -361,7 +359,7 @@ impl ViewChange<'_> {
         &self,
         chips: &mut Chips,
         view: &ViewData,
-        me: Option<&str>,
+        cx: &Cx,
         here: Option<&str>,
     ) -> ListFilters {
         if !self.count(chips) {
@@ -379,7 +377,7 @@ impl ViewChange<'_> {
             };
             *chips = Chips::of_view(&of(|p| &p.shown), &done);
         }
-        view_filters(view, me, None, chips, here)
+        view_filters(view, cx, None, chips, here)
     }
 
     /// `false` when the counts can't tell ([`Chips::change`]).
@@ -584,20 +582,20 @@ pub(super) const fn shown_done<'a, 'b>(mode: DoneMode, done: &'b [&'a Obj]) -> &
 #[must_use]
 pub fn filters_of(
     view: &ViewData,
-    me: Option<&str>,
+    cx: &Cx,
     filter: &ListFilter,
     filterable: &[&Obj],
     routines: usize,
 ) -> ListFilters {
     // Types and Tags: open ones only, as the web counts `model.filterable`.
     let chips = Chips::of(filterable.iter().copied());
-    options_of(view, me, filter, &chips, routines)
+    options_of(view, cx, filter, &chips, routines)
 }
 
 /// [`filters_of`] with the tasks counted.
 pub(super) fn options_of(
     view: &ViewData,
-    me: Option<&str>,
+    cx: &Cx,
     filter: &ListFilter,
     chips: &Chips,
     routines: usize,
@@ -640,8 +638,8 @@ pub(super) fn options_of(
     };
 
     // Assigned to: who the tasks are assigned to, and the chosen ones.
-    let mut found: BTreeSet<String> = chips.assignees().cloned().collect();
-    let mut nobody = chips.nobody();
+    let (found, mut nobody) = chips.assignees(cx);
+    let mut found: BTreeSet<String> = found.into_iter().map(str::to_owned).collect();
     for id in filter.assignees.keys() {
         if id == NOBODY {
             nobody = true;
@@ -657,7 +655,7 @@ pub(super) fn options_of(
             .map(|id| {
                 let (name, avatar) = person_of(view, &id);
                 PersonOption {
-                    me: me == Some(id.as_str()),
+                    me: cx.me.as_deref() == Some(id.as_str()),
                     nobody: false,
                     name,
                     avatar: Some(avatar),

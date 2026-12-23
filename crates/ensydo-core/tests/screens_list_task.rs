@@ -76,6 +76,7 @@ fn cx() -> Cx {
         language: ensydo_core::screens::Language::default(),
         week_start: 1,
         email: None,
+        people: std::sync::Arc::default(),
     }
 }
 

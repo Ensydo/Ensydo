@@ -55,6 +55,7 @@ fn cx(fx: &Value, case: &Value) -> Cx {
         language: Language::default(),
         week_start: 1,
         email: None,
+        people: std::sync::Arc::default(),
     }
 }
 

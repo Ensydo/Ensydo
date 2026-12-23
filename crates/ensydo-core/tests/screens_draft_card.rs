@@ -56,6 +56,7 @@ fn cx() -> Cx {
         language: Language::default(),
         week_start: 1,
         email: None,
+        people: std::sync::Arc::default(),
     }
 }
 

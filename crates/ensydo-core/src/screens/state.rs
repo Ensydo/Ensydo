@@ -272,28 +272,49 @@ impl Screens {
         self.people.get(list)?.data.as_ref()
     }
 
-    /// Whether `user` is known not to be in `list` now (`people.ts` `formerMember`, and as
-    /// `assigneeOf` nobody is in a list no longer shared): they left or were taken out. `false`
-    /// while that isn't known.
+    /// Whether `user` is known not to be in `list` now ([`Cx::left`]).
     pub(super) fn gone_from(&self, list: &str, user: &str) -> bool {
-        let Some(space) = self.spaces.iter().find(|s| s.id == list) else {
-            return false;
+        self.cx.as_ref().is_some_and(|cx| cx.left(list, user))
+    }
+
+    /// Who's in each list of the last pull, where that's known: as `assigneeOf` nobody is in a
+    /// list no longer shared.
+    fn people_known(&self) -> BTreeMap<String, BTreeSet<String>> {
+        let me = self.cx.as_ref().and_then(|cx| cx.me.as_ref());
+        let of = |space: &ensydo_types::protocol::SpaceInfo| {
+            let list = &space.id;
+            let mut all = if space.members < 2 {
+                BTreeSet::new()
+            } else {
+                let were = self.were_in.get(list)?;
+                if u32::try_from(were.len()) != Ok(space.members) {
+                    return None;
+                }
+                were.iter().chain(me).cloned().collect()
+            };
+            // (Just asked, for the assign menu say, and newer than the spaces of the last pull.)
+            let fresh = self.people.get(list).filter(|p| !p.stale);
+            if let Some(data) = fresh.and_then(|p| p.data.as_ref())
+                && !self.asking.contains(list)
+            {
+                all.extend(data.members.iter().map(|m| m.id.clone()));
+            }
+            Some((list.clone(), all))
         };
-        // (Just asked, for the assign menu say, and newer than the spaces of the last pull.)
-        let fresh = |slot: &PeopleSlot| {
-            let people = slot.data.as_ref().filter(|_| !slot.stale);
-            people.is_some_and(|p| p.members.iter().any(|m| m.id == user))
-        };
-        if !self.asking.contains(list) && self.people.get(list).is_some_and(fresh) {
-            return false;
+        self.spaces.iter().filter_map(of).collect()
+    }
+
+    /// Brings [`Cx::people`] up to what's known now; whether it changed. After any change to
+    /// what [`Self::people_known`] reads.
+    pub(super) fn know_people(&mut self) -> bool {
+        let now = self.people_known();
+        match &mut self.cx {
+            Some(cx) if *cx.people != now => {
+                cx.people = Arc::new(now);
+                true
+            }
+            _ => false,
         }
-        if space.members < 2 {
-            return true;
-        }
-        self.cx.as_ref().and_then(|cx| cx.me.as_deref()) != Some(user)
-            && self.were_in.get(list).is_some_and(|all| {
-                u32::try_from(all.len()) == Ok(space.members) && !all.contains(user)
-            })
     }
 
     /// A list's people for turns (`listPeople`), `None` while not known.
@@ -700,8 +721,7 @@ impl Screens {
             tally.count(&touched.read, view, &model.id);
             if told {
                 // The chips count the list's tasks: their tags, people and kinds may have changed.
-                model.filters =
-                    list::filters_unfiltered(view, cx.me.as_deref(), &model.id, &tally.chips);
+                model.filters = list::filters_unfiltered(view, cx, &model.id, &tally.chips);
             }
             self.tallies.insert(key.clone(), tally);
         }
