@@ -44,7 +44,7 @@
     <string name="privacy_import_title">Imports</string>
     <string name="privacy_import_text">Importing from another app (Settings › Import) happens on your device. For Todoist, your device fetches your account straight from Todoist with the API token you paste; this server never sees the token or what\'s read, and the token isn\'t saved.</string>
     <string name="privacy_link_titles_title">Titles for links</string>
-    <string name="privacy_link_titles_text">Only if you turn on Titles for links (Settings › Privacy): links you type on the web are fetched by the server, unencrypted, and only the page\'s title is passed to your device, without being stored or logged. The Android app fetches them itself, without the server.</string>
+    <string name="privacy_link_titles_text">On the web only if you turn on Titles for links (Settings › Privacy): links you type there are fetched by the server, unencrypted, and only the page\'s title is passed to your device, without being stored or logged. In this app Titles for links is on by default: the phone itself opens each link\'s page to read its title, without the server. The switch in Settings › Privacy turns it off.</string>
     <string name="privacy_device_title">On your devices</string>
     <string name="privacy_device_text">Your devices keep an encrypted copy of your data, so the app works offline. The app opens it without asking, and in a browser its key lies next to it, so the device\'s own encryption and screen lock matter. Signing out deletes it from that device.</string>
     <string name="privacy_extension_title">Browser extension</string>

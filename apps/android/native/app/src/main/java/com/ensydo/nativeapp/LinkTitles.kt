@@ -18,9 +18,13 @@ import uniffi.ensydo_core_uniffi.pageTitle
  * app reads each page itself, on the phone, as the web's Android app does (no server: nobody else
  * sees the link, and it works without an account). Which links, and the page's title in its HTML,
  * are the core's (`links_to_title`, `page_title`); putting the titles in is its `add`
- * `linkTitles` event. Neither links nor titles are logged.
+ * `linkTitles` event. Neither links nor titles are logged. Reading a page tells that website the
+ * link: Settings › Privacy's Titles for links switches it off on this phone (on by default,
+ * [LinkTitlesStore]): [on].
  */
 class LinkTitles(
+    /** Titles for links is on on this phone ([LinkTitlesStore]); off, no page is read. */
+    private val on: () -> Boolean = { false },
     /** A page's HTML (its first megabyte), or null: not a page, not found, offline. Blocking. */
     private val fetch: (String) -> String? = ::page,
     /** The page's title in its HTML (the core's). */
@@ -31,6 +35,7 @@ class LinkTitles(
 
     /** The titles of [urls] that have one. */
     suspend fun titles(urls: List<String>): Map<String, String> = coroutineScope {
+        if (!on()) return@coroutineScope emptyMap()
         urls.map { url -> async { url to of(url) } }.awaitAll()
             .mapNotNull { (url, t) -> t?.let { url to it } }
             .toMap()

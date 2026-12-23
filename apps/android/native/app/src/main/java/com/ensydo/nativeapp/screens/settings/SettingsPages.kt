@@ -65,6 +65,9 @@ class SettingsPageArgs(
     val onTour: () -> Unit = {},
     /** Help's The guide. */
     val onGuide: () -> Unit = {},
+    /** Settings › Privacy: Titles for links on this phone (null until read), and switching it. */
+    val linkTitles: Boolean? = null,
+    val onLinkTitles: (Boolean) -> Unit = {},
 )
 
 /** A Settings page's rows, added to the page's list. */
