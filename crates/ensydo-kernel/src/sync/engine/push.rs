@@ -172,7 +172,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// every change from syncing. A space neither listed nor new here holds records from the
     /// server (a list deleted, or one the user was removed from, that a pull broken off before
     /// 0pTdpHbX's fix left behind; or one pushed since the last pull): `unsure`, for the next
-    /// pull to say whether it's still there.
+    /// pull to say whether it's still there. So is one without the record that a space made here
+    /// begins with: what was written into a list just as the pull dropped it.
     pub(crate) async fn push_targets(&self, dirty: &[LocalRecord]) -> Result<PushTargets> {
         let listed: IndexMap<String, SpaceRole> = self
             .spaces()
@@ -186,13 +187,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 && !listed.contains_key(&r.space_id)
                 && !fresh.contains_key(&r.space_id)
             {
-                let none_synced = !self
-                    .storage
-                    .by_space(&r.space_id)
-                    .await?
-                    .iter()
-                    .any(|x| x.seq > 0);
-                fresh.insert(r.space_id.clone(), none_synced);
+                let there = self.storage.by_space(&r.space_id).await?;
+                let made_here = there.iter().all(|x| x.seq == 0)
+                    && there.iter().any(|x| {
+                        x.id == x.space_id || type_of(x.payload.as_ref()) == Some("profile")
+                    });
+                fresh.insert(r.space_id.clone(), made_here);
             }
         }
         let unsure = fresh

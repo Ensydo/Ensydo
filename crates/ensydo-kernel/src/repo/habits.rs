@@ -8,7 +8,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 
 use super::calendars::create_personal;
-use super::write::{fresh, key_id_for, update_entries, update_fields};
+use super::write::{fresh, key_id_for, list_there, update_entries, update_fields};
 use super::{Result, fail, fields_of, str_field, truthy, type_of};
 use crate::habits::{HabitParts, resolve_habit};
 use crate::ids::new_id;
@@ -691,6 +691,9 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
         }
         return Ok(id.to_owned());
     }
+    if let Some(l) = list_id {
+        list_there(engine, l).await?;
+    }
     let empty = Obj::new();
     let f = h.get("fields").and_then(Value::as_object).unwrap_or(&empty);
     let mut values = Obj::new();
@@ -813,6 +816,10 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
                 true,
             )
             .await?;
+    }
+    // Dropped meanwhile: the habit stays where it is.
+    if let Some(l) = list_id {
+        list_there(engine, l).await?;
     }
     let mut purged = vec![id.to_owned()];
     purged.extend(habit_records_of(engine, &[id.to_owned()], None).await?);
