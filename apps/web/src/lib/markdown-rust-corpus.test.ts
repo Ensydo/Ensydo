@@ -83,6 +83,11 @@ const samples = [
   '- ',
   '-\n- b',
   '- a\nlazy continuation',
+  // A word with a full stop is no marker (6oMzaW6t)
+  ...['Nr. 5', 'Dr. Smith', 'Mo. 9 Uhr', 'ca. 5 kg', 'ST. x', 'Mix. x', 'mild. x', 'Hr) x'],
+  '- Nr. 5\n- ca. 5\n\nDr. Smith\nnr. 5',
+  'a. x\nb. y\n   i. z\n   ii. z\nNr. 5',
+  ...['aa. x\nab. y', 'ab. x', 'bb. x', 'iv. x', 'XL. x', 'mi. x', 'B) x'],
   // Lists and quotes in each other, up to where both apps stop and past it
   stairs('- ', 16),
   stairs('1. ', 20),

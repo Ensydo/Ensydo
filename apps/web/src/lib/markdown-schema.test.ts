@@ -204,6 +204,18 @@ describe('a description whose edit changed more than was typed (EAlziNGt)', () =
     expect(out).not.toContain('\\[');
   });
 
+  it('reads a word with a full stop at the start of a line as text (6oMzaW6t)', () => {
+    for (const word of ['Nr.', 'Dr.', 'Mo.', 'ca.', 'nr.', 'ST.', 'Mix.', 'mild.', 'Hr)']) {
+      const line = `${word} 5 Uhr`;
+      expect(manager.parse(line).content?.[0], word).toMatchObject({ type: 'paragraph' });
+      expect(manager.serialize(manager.parse(line))).toBe(line);
+    }
+    for (const marker of ['1.', 'a.', 'B)', 'i.', 'iv.', 'XX.', 'aa.', 'ab.', 'bb.'])
+      expect(manager.parse(`${marker} x`).content?.[0], marker).toMatchObject({
+        type: 'orderedList',
+      });
+  });
+
   it('keeps a heading of two lines one heading', () => {
     expect(settled('**milk**\n`milk`\n---')).toBe('**milk**\n`milk`\n---');
     expect(settled('a\nb\n===')).toBe('a\nb\n===');

@@ -28,7 +28,7 @@ pub(super) fn claim(src: &str, at: usize, nest: usize) -> Option<Region> {
     let first = rest.split('\n').next().unwrap_or("");
     if task_line(first).is_some() {
         claim_task(src, at, nest)
-    } else if ordered_line(first).is_some() {
+    } else if ordered_line(first).is_some_and(|line| !is_word(line.marker)) {
         claim_ordered(src, at, nest)
     } else {
         None
@@ -350,7 +350,18 @@ fn is_roman_letter(c: char) -> bool {
     "ivxlcdmIVXLCDM".contains(c)
 }
 
-/// `^(\s*)(\d+|[ivxlcdmIVXLCDM]+|[a-zA-Z]{1,2})([.)])\s+(.*)$`
+/// `WORD_LINE_REGEX`: "ca. 5", "nr. 5": no list starts with two letters, but a numeral, "aa" or one
+/// that goes on from "z".
+fn is_word(marker: &str) -> bool {
+    let lower = marker.to_ascii_lowercase();
+    lower.len() == 2
+        && lower.starts_with(|c: char| ('b'..='z').contains(&c))
+        && !lower.chars().all(is_roman_letter)
+        && lower.get(..1) != lower.get(1..)
+}
+
+/// `^(\s*)(\d+|[a-z]{1,2}|[A-Z]{1,2}|roman)([.)])\s+(.*)$`: a word that is no numeral ("Nr. 5")
+/// is no marker.
 fn ordered_line(line: &str) -> Option<OrderedLine<'_>> {
     let indent = indent_of(line);
     let from = line
@@ -363,8 +374,8 @@ fn ordered_line(line: &str) -> Option<OrderedLine<'_>> {
         rest.chars().take_while(char::is_ascii_digit).count()
     } else if first.is_ascii_alphabetic() {
         let run = rest.chars().take_while(char::is_ascii_alphabetic).count();
-        let roman = rest.chars().take(run).all(is_roman_letter);
-        if roman || run <= 2 { run } else { return None }
+        marker_type(rest.get(..run)?)?;
+        run
     } else {
         return None;
     };
