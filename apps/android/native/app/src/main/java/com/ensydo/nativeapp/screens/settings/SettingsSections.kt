@@ -137,6 +137,7 @@ private fun searchLabel(name: String): Int? = when (name) {
     "nudge_setting" -> R.string.nudge_setting
     "settings_activity" -> R.string.settings_activity
     "settings_backup" -> R.string.settings_backup
+    "settings_export" -> R.string.settings_export
     "ai_meaning" -> R.string.ai_meaning
     "local_delete_group" -> R.string.local_delete_group
     "settings_get_apps" -> R.string.settings_get_apps

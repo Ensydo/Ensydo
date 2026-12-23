@@ -129,6 +129,8 @@ fun RouteScope.settingsRoutes() {
             },
             // @feature:account.safety-code
             safetyCode = signedIn?.let { { SafetyCodeSection(state.accountSettings.safetyCode, vm::safetyCodeOpened) } },
+            // @feature:backup.export-json
+            onExport = vm::exportAll,
             // @feature:backup.local-setup
             // @feature:backup.download
             // @feature:backup.restore

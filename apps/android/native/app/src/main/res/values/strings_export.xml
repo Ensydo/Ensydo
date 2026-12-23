@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Your data › Export: the web's messages of the same name. -->
+<resources>
+    <string name="settings_export">Export</string>
+    <string name="export_desc">Download all your data as a JSON file: lists, sections, tasks with subtasks, notes, dates, repeats, reminders, tags, checklists, comments, attachment details (not the files themselves), done and trashed tasks, and routines. The file is made on this device and nothing is sent anywhere. It isn\'t encrypted.</string>
+    <string name="export_row">All your data as a JSON file</string>
+    <string name="export_go">Export</string>
+</resources>
