@@ -238,6 +238,35 @@ fn a_tasks_own_link_opens_it_in_its_list_and_a_views_in_that_view() {
     assert_eq!(at("/settings/t/M1lkM1lk"), json!({}));
 }
 
+// @feature:comments.links
+#[test]
+fn a_link_to_a_comment_names_its_code_beside_the_task() {
+    let core = started(None, true);
+    let at = |path: &str| link(&core, &format!("https://app.ensydo.com{path}"));
+    assert_eq!(
+        at("/t/M1lkM1lk#c-C0mment1"),
+        json!({ "view": "list", "id": "listGr0cerys", "task": "taskM1lkM1lk", "comment": "C0mment1" })
+    );
+    assert_eq!(
+        link(&core, "/today/t/M1lkM1lk#c-C0mment1"),
+        json!({ "view": "today", "task": "taskM1lkM1lk", "comment": "C0mment1" })
+    );
+    // Any other fragment, or no task: no comment.
+    assert_eq!(
+        at("/t/M1lkM1lk#top"),
+        json!({ "view": "list", "id": "listGr0cerys", "task": "taskM1lkM1lk" })
+    );
+    assert_eq!(at("/today#c-C0mment1"), json!({ "view": "today" }));
+    // A code with a tab or a line break in it is none (the web's `^#c-([0-9A-Za-z]+)$`).
+    for path in ["/t/M1lkM1lk#c-C0m\tment1", "/t/M1lkM1lk#c-C0mment1\n"] {
+        assert_eq!(
+            at(path),
+            json!({ "view": "list", "id": "listGr0cerys", "task": "taskM1lkM1lk" }),
+            "{path:?}"
+        );
+    }
+}
+
 #[test]
 fn a_task_or_list_this_device_lacks_is_unknown() {
     let core = started(None, true);

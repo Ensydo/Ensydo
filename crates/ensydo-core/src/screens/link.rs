@@ -70,6 +70,10 @@ pub struct LinkPlace {
     /// The task open in the view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
+    /// The code of the task's comment the link points to (`#c-<code>`, `comment-links.svelte.ts`):
+    /// the card's comments show that one, lit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
     /// The task's row, for its card while the card's own screen is read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub row: Option<TaskRow>,
@@ -152,6 +156,14 @@ fn pathname(url: &str) -> Option<String> {
         .or_else(|_| Url::parse(DEFAULT_SERVER).and_then(|base| base.join(url)))
         .ok()?;
     Some(u.path().to_owned())
+}
+
+/// `commentCodeIn`: the comment code in a link's fragment (`#c-<code>`, letters and digits), as
+/// written: nothing taken out of it first (a URL parser drops tabs and line breaks).
+fn comment_code(url: &str) -> Option<String> {
+    let (_, fragment) = url.split_once('#')?;
+    let code = fragment.strip_prefix("c-")?;
+    (!code.is_empty() && code.bytes().all(|b| b.is_ascii_alphanumeric())).then(|| code.to_owned())
 }
 
 /// `viewAtSegment`: the view at a path segment.
@@ -295,6 +307,9 @@ impl Screens {
             return LinkPlace::default();
         };
         let mut place = self.with_links(|links, v| place(&path, links, v));
+        if place.task.is_some() {
+            place.comment = comment_code(&url);
+        }
         if let (Some(id), Some(cx)) = (place.task.as_deref(), self.cx.as_ref()) {
             place.row = task::build(self.builder.view(), cx, id).map(|card| card.row);
         }
