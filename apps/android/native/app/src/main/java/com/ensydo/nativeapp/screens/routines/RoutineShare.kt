@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,6 +45,7 @@ import com.ensydo.nativeapp.screens.share.InviteAsk
 import com.ensydo.nativeapp.screens.share.InviteAskDialog
 import com.ensydo.nativeapp.screens.share.SomeoneNew
 import com.ensydo.nativeapp.ui.Choice
+import com.ensydo.nativeapp.ui.Checkbox
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths

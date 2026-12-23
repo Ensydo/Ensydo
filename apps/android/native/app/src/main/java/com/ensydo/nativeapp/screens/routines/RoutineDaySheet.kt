@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoColors
+import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -58,7 +58,6 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.User
-import com.ensydo.nativeapp.ui.outlinedButtonColors
 import com.ensydo.nativeapp.ui.tap
 import java.text.DecimalFormatSymbols
 import java.time.LocalDate
@@ -275,8 +274,6 @@ private fun Amount(d: RoutineDayModel, onTap: (Tap) -> Unit) {
                         { onTap(Taps.by(n)) },
                         Modifier.weight(1f).testTag("routine-add-step"),
                         enabled = d.more,
-                        shape = RoundedCornerShape(EnsydoTokens.radius.control),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.foreground),
                     ) { Text("+" + num(n)) }
                 }
             }
