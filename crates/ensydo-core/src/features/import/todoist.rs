@@ -252,8 +252,7 @@ pub fn parse_todoist(data: &Value, now: f64, device: &Tz) -> Vec<TodoistList> {
                         .and_then(Value::as_str)
                         .unwrap_or("")
                         .to_owned(),
-                    sections: Vec::new(),
-                    tasks: Vec::new(),
+                    ..ImportList::default()
                 },
                 description: p
                     .get("description")
@@ -470,6 +469,7 @@ pub fn parse_todoist(data: &Value, now: f64, device: &Tz) -> Vec<TodoistList> {
             order: index,
             deadline: due_of(i.get("deadline").filter(|d| !d.is_null()), &zone),
             evening: false,
+            ..ImportTask::default()
         });
     }
 

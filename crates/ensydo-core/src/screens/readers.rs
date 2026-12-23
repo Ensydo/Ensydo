@@ -57,6 +57,10 @@ macro_rules! screen_readers {
                 /// tasks and the names that clash with lists here.
                 fn import_todoist($crate::features::import::TodoistInput),
                     "the Todoist account couldn't be read";
+                /// A file read for Settings › Import (`{"source":"ticktick","text":…,"now":…}`):
+                /// its lists, tasks and the folders and lists whose names are here, or its error.
+                fn import_file($crate::features::import::file::FileInput),
+                    "the file couldn't be read";
             }
             core_maybe {
                 /// The routine editor (`{"op":"start","id":…,"now":…}` or `{"op":"change",
