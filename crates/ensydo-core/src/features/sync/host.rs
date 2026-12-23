@@ -33,6 +33,8 @@ use ensydo_types::wire::WireError;
 use serde::{Deserialize, Serialize};
 
 use super::random::Stream;
+#[cfg(feature = "screens")]
+use crate::boundary::TransferOp;
 use crate::boundary::{Answer, Effect, PutRow, RevOf, ServerOp, StorageOp, SyncOp};
 use crate::exec::{TaskId, yield_now};
 
@@ -163,6 +165,10 @@ pub struct Bridge {
     /// notices ([`crate::screens::notices`]); none from a device's first sync (catch-up).
     #[cfg(feature = "screens")]
     pub arrived: RefCell<Vec<Received>>,
+    /// Whether this profile has no server (local mode, [`crate::features::files::Event::Local`]):
+    /// its attachments' files are kept on this device, `"<id>.local"` ([`HostFiles`]).
+    #[cfg(feature = "screens")]
+    pub local: Cell<bool>,
 }
 
 impl fmt::Debug for Bridge {
@@ -687,6 +693,26 @@ impl HostFiles {
     }
 }
 
+/// Local mode's stored file of attachment `id` ([`TransferOp::Store`]).
+#[cfg(feature = "screens")]
+#[must_use]
+pub fn local_file(id: &str) -> String {
+    format!("{id}.local")
+}
+
+#[cfg(feature = "screens")]
+impl HostFiles {
+    /// A local mode file op ([`TransferOp::Discard`], [`TransferOp::Copy`]): done, or the
+    /// shell's failure.
+    async fn local(&self, op: TransferOp) -> Result<(), TransportError> {
+        match self.bridge.ask(Effect::Transfer(op), Expects::Done).await {
+            Answer::Done => Ok(()),
+            Answer::Failed { message } => Err(TransportError::Other(message)),
+            _ => Err(TransportError::Other("the wrong kind of answer".to_owned())),
+        }
+    }
+}
+
 impl FileTransport for HostFiles {
     /// The upload's tries ([`HostFiles::tries`]), each sending `data` as it is.
     async fn put(
@@ -708,6 +734,14 @@ impl FileTransport for HostFiles {
         self.send(get_request(space, id)).await
     }
     async fn delete(&self, space: &str, id: &str) -> Result<(), TransportError> {
+        #[cfg(feature = "screens")]
+        if self.bridge.local.get() {
+            return self
+                .local(TransferOp::Discard {
+                    file: local_file(id),
+                })
+                .await;
+        }
         self.send(delete_request(space, id)).await.map(drop)
     }
     async fn copy(
@@ -717,11 +751,29 @@ impl FileTransport for HostFiles {
         to_item: &str,
         to_id: Option<&str>,
     ) -> Result<(), TransportError> {
+        // Local mode's (the web's `localFiles`): ids are unique across lists, so a file moved
+        // along stays where it is; a copy under a new id is a copy of the stored file.
+        #[cfg(feature = "screens")]
+        if self.bridge.local.get() {
+            let Some(to) = to_id.filter(|to| *to != from.id) else {
+                return Ok(());
+            };
+            let op = TransferOp::Copy {
+                file: local_file(&from.id),
+                to: local_file(to),
+            };
+            return self.local(op).await;
+        }
         let request = copy_request(from, to_space, to_item, to_id)
             .map_err(|e| TransportError::Other(e.to_string()))?;
         self.send(request).await.map(drop)
     }
     async fn missing(&self, files: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>> {
+        // Local mode has no server to lose a file.
+        #[cfg(feature = "screens")]
+        if self.bridge.local.get() {
+            return Some(Ok(Vec::new()));
+        }
         let request = match missing_request(files) {
             Ok(request) => request,
             Err(e) => return Some(Err(TransportError::Other(e.to_string()))),

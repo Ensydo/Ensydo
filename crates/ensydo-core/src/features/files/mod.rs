@@ -35,6 +35,9 @@
 //! piece ([`crate::boundary::Bytes`] shows its length); neither reaches a log. They are in
 //! events and outcomes as they are, which a trace of a session holds (traces are for tests).
 //!
+//! A profile without a server ([`Event::Local`]) keeps the sealed files on this device instead,
+//! as `"<id>.local"`: stored in place of the upload, opened in place of the download.
+//!
 //! Not here: the sweep that uploads files the server lost (`restoreFiles` needs the device's
 //! copies of the encrypted files, which the shell's file cache holds: a storage request for
 //! them comes with that cache). `Attach`, `Open`, `Remove` and `Restore` take a comment's id as
@@ -71,6 +74,9 @@ use crate::features::account::api::Failure;
 use crate::features::sync::host::{Bridge, Expects};
 use crate::features::sync::{Engine, Host};
 
+/// The largest file local mode keeps (the web's `LOCAL_FILES.maxFileBytes`): 100 MiB.
+#[cfg(feature = "screens")]
+const LOCAL_MAX_BYTES: u64 = 100 * 1024 * 1024;
 /// How much plaintext one read of the source takes: 16 chunks.
 const READ: usize = 16 * FILE_CHUNK;
 /// How much of the downloaded file one read takes: 16 sealed chunks.
@@ -327,6 +333,18 @@ pub enum Event {
         /// The one it replaced.
         old: String,
     },
+    /// This profile has no server (local mode, the web's `noServer`): from now on its
+    /// attachments' sealed files are kept on this device as the only copy (the web's
+    /// `localFiles`), `"<id>.local"` ([`TransferOp::Store`]), instead of going to a server.
+    /// `Attach` and `Comment` store them, `Open` reads them there, and the engine's file calls
+    /// (`MoveItem`'s copies, `Tidy`'s deletes) act on them; `RestoreFiles` has nothing to do.
+    /// The account's `StartLocal` and `OpenBackup` set it themselves; a shell may send it too.
+    /// Ends with [`Outcome::Local`].
+    #[cfg(feature = "screens")]
+    Local {
+        /// The time.
+        now: i64,
+    },
 }
 
 /// A file picked for [`Event::Comment`].
@@ -361,9 +379,10 @@ impl Event {
             | Self::Tidy { now }
             | Self::RestoreFiles { now, .. } => *now,
             #[cfg(feature = "screens")]
-            Self::Comment { now, .. } | Self::Replace { now, .. } | Self::PutBack { now, .. } => {
-                *now
-            }
+            Self::Comment { now, .. }
+            | Self::Replace { now, .. }
+            | Self::PutBack { now, .. }
+            | Self::Local { now } => *now,
         }
     }
 
@@ -421,6 +440,8 @@ impl Event {
                 id: id.clone(),
                 old: old.clone(),
             },
+            #[cfg(feature = "screens")]
+            Self::Local { .. } => Call::Local,
         }
     }
 }
@@ -515,6 +536,9 @@ pub enum Call {
         /// The one it replaced.
         old: String,
     },
+    /// [`Event::Local`].
+    #[cfg(feature = "screens")]
+    Local,
 }
 
 /// How a files flow ended.
@@ -589,6 +613,9 @@ pub enum Outcome {
         /// The edited attachment's id.
         id: String,
     },
+    /// [`Event::Local`] was taken: files are kept on this device from now on.
+    #[cfg(feature = "screens")]
+    Local,
     /// It failed; nothing of it stayed, unless the code says so (an upload that stored its file
     /// and then failed to record it leaves the file, which the server's sweep or the user's
     /// quota meets later).
@@ -718,6 +745,35 @@ fn cancelled() -> Failure {
 }
 
 impl Io {
+    /// Whether the files are kept on this device, without a server ([`Event::Local`]).
+    fn local(&self) -> bool {
+        #[cfg(feature = "screens")]
+        {
+            self.bridge.local.get()
+        }
+        #[cfg(not(feature = "screens"))]
+        {
+            false
+        }
+    }
+
+    /// This device's copy of attachment `id`: the stored file in local mode, else the cache's.
+    fn copy_of(&self, id: &str) -> String {
+        #[cfg(feature = "screens")]
+        if self.local() {
+            return crate::features::sync::host::local_file(id);
+        }
+        format!("{id}.kept")
+    }
+
+    /// Hands a sealed temporary that went up to the shell's cache ([`Io::keep`]); in local mode
+    /// it's stored already.
+    async fn keep_sent(&self, file: &str, id: &str) {
+        if !self.local() {
+            self.keep(file, id).await;
+        }
+    }
+
     fn live(&self) -> Result<(), Failure> {
         if self.live.cancelled() {
             Err(cancelled())
@@ -887,6 +943,14 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
             };
             replace(engine, io, file, id, now)
         }),
+        #[cfg(feature = "screens")]
+        Event::Local { .. } => {
+            host.bridge().local.set(true);
+            fx.tell(Effect::Files(FilesOp::Done {
+                call,
+                result: Outcome::Local,
+            }));
+        }
         event => {
             let bridge = host.bridge();
             let (gate, slot) = host.engine_handle();
@@ -990,7 +1054,9 @@ async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
             Err(Failure::code("failed"))
         }
         #[cfg(feature = "screens")]
-        Event::Comment { .. } | Event::Replace { .. } => Err(Failure::code("failed")),
+        Event::Comment { .. } | Event::Replace { .. } | Event::Local { .. } => {
+            Err(Failure::code("failed"))
+        }
         #[cfg(feature = "screens")]
         Event::PutBack { now, item, id, old } => {
             attachment_entry(engine, &item, &id).await?;
@@ -1091,6 +1157,13 @@ async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
 /// answer from the network ends the round (`unreachable`), the engine's mark and list kept for
 /// the next.
 async fn restore_files_kept(engine: Rc<Engine>, io: Io) -> Result<Outcome, Failure> {
+    // Local mode has no server to lose a file.
+    if io.local() {
+        return Ok(Outcome::FilesRestored {
+            uploaded: 0,
+            failed: 0,
+        });
+    }
     let stop = || EngineError::Transport(TransportError::Other("cancelled".to_owned()));
     let files = engine.files().map_err(|e| failure_of(&e))?;
     let restored = restore_files_with(&engine, async |r: &AttachmentRef| {
@@ -1198,8 +1271,8 @@ async fn attach(engine: Rc<Engine>, io: Io, file: Upload, now: i64) -> Result<Ou
         }
     };
     // Stored: this device's sealed copy, for `RestoreFiles` (the web's `cachingUploads`).
-    io.keep(&sealed, &id).await;
-    let kept = format!("{id}.kept");
+    io.keep_sent(&sealed, &id).await;
+    let kept = io.copy_of(&id);
     // Stored, then cancelled: take the file back off the server, as far as that works.
     if io.live().is_err() {
         io.discard(&kept).await;
@@ -1290,6 +1363,11 @@ async fn seal_and_upload(
     before: u64,
 ) -> Result<Stored, Failure> {
     let shown = |e: EngineError| failure_of(&e);
+    // Local mode's limit (the web's `LOCAL_FILES`); a server says its own.
+    #[cfg(feature = "screens")]
+    if io.local() && file.size > LOCAL_MAX_BYTES {
+        return Err(Failure::code("too_large"));
+    }
     let id = new_id(&mut ShellRandom(&engine.shell));
     let (mut sealer, key, header) = FileSealer::new(&mut ShellRandom(&engine.shell))
         .map_err(|e| shown(EngineError::Other(e.to_string())))?;
@@ -1306,6 +1384,11 @@ async fn seal_and_upload(
         let piece = io.read(&file.source.0, offset, READ).await?;
         let ended = piece.is_empty();
         offset += piece.len() as u64;
+        // The declared size may be wrong (a provider that doesn't know it says 0).
+        #[cfg(feature = "screens")]
+        if io.local() && offset > LOCAL_MAX_BYTES {
+            return Err(Failure::code("too_large"));
+        }
         held.extend_from_slice(&piece);
         drop(piece);
         // A read may be short: whole chunks only, and the last chunk stays until a read of 0
@@ -1333,6 +1416,16 @@ async fn seal_and_upload(
         if ended {
             break;
         }
+    }
+    // Local mode: the sealed file is kept here, the only copy.
+    #[cfg(feature = "screens")]
+    if io.local() {
+        let op = TransferOp::Store {
+            file: sealed.to_owned(),
+            to: io.copy_of(&id),
+        };
+        io.ask(op, Expects::Done).await?;
+        return Ok((id, space.to_owned(), key, offset));
     }
     let request = put_request(space, &id, &file.item, Vec::new());
     let files = engine.files().map_err(shown)?;
@@ -1440,14 +1533,20 @@ async fn open(engine: Rc<Engine>, io: Io, item: String, id: String) -> Result<Ou
     let request = get_request(&record.space_id, &id);
     // Appends create the plain file: one left under the same name must not end up in front.
     io.discard(&plain).await;
-    let result = download_and_open(&io, &request, key, size, &sealed, &plain).await;
-    // A file that opened is kept as this device's sealed copy (the web's `getFile` caches what
-    // it downloads); anything else goes.
-    if result.is_ok() {
-        io.keep(&sealed, &id).await;
+    let result = if io.local() {
+        // Local mode: opened from the stored file, which stays.
+        open_sealed(&io, key, size, &io.copy_of(&id), &plain).await
     } else {
-        io.discard(&sealed).await;
-    }
+        let result = download_and_open(&io, &request, key, size, &sealed, &plain).await;
+        // A file that opened is kept as this device's sealed copy (the web's `getFile` caches
+        // what it downloads); anything else goes.
+        if result.is_ok() {
+            io.keep(&sealed, &id).await;
+        } else {
+            io.discard(&sealed).await;
+        }
+        result
+    };
     match result {
         Ok(size) => Ok(Outcome::Opened {
             file: plain,
@@ -1478,6 +1577,17 @@ async fn download_and_open(
     };
     let (status, body) = io.ask_net(op).await?;
     sent(status, &body).map_err(|e| failure_of(&EngineError::Transport(e)))?;
+    open_sealed(io, key, size, sealed, plain).await
+}
+
+/// Opens the sealed file `sealed` piece by piece into `plain`; the plaintext size.
+async fn open_sealed(
+    io: &Io,
+    key: &str,
+    size: Option<u64>,
+    sealed: &str,
+    plain: &str,
+) -> Result<u64, Failure> {
     // A file cut short is `incomplete` (`decryptFile`'s "The file is incomplete"), so the shell
     // can say "try again" rather than "damaged": no chunk tagged final, not even a header, or a
     // last chunk that doesn't open in a file shorter than its entry's size makes

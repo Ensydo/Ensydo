@@ -1618,6 +1618,13 @@ pub fn update(state: &State, host: &mut Host, event: Event, fx: &mut Effects<'_>
     host.set_now(event.now());
     let call = event.call();
     let bridge = host.bridge();
+    // A local profile (Get started, or started from a backup): no server, so its attachments are
+    // kept on this device ([`crate::features::files::Event::Local`]), set here so no shell
+    // forgets it.
+    #[cfg(feature = "screens")]
+    if matches!(event, Event::StartLocal { .. } | Event::OpenBackup { .. }) {
+        bridge.local.set(true);
+    }
     let Some(random) = host.random() else {
         let result = Outcome::Failed(Failure::code("no_secrets"));
         fx.tell(Effect::Account(AccountOp::Done { call, result }));

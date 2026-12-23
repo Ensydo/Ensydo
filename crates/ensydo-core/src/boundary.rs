@@ -349,7 +349,8 @@ impl<'de> Deserialize<'de> for Bytes {
 /// `file` is an opaque name in one namespace the shell maps to its storage: a source it handed
 /// in with an event (a picked document's handle), a temporary the core names from the event's
 /// `transfer`, always `"<transfer>.sealed"` or `"<transfer>.plain"`, or a sealed copy the
-/// shell keeps for an attachment ([`TransferOp::Keep`]), `"<attachment id>.kept"`. Bytes that were
+/// shell keeps for an attachment ([`TransferOp::Keep`]), `"<attachment id>.kept"`, or, in local
+/// mode, the stored attachment itself (`TransferOp::Store`), `"<attachment id>.local"`. Bytes that were
 /// pushed or pulled by the network are the shell's to count: a progress bar of the network
 /// transfer itself is the shell's, the core reports plaintext progress only
 /// ([`crate::features::files::FilesOp::Progress`]). Its `Debug` hides [`TransferOp::Read`]'s
@@ -421,6 +422,27 @@ pub enum TransferOp {
         /// The attachment it is the sealed copy of.
         id: String,
     },
+    /// Moves `file` to `to`, replacing it: on a profile without a server (local mode), a sealed
+    /// temporary into this device's store of attachments, `"<attachment id>.local"`, the only
+    /// copy (the web's `localFiles`). Unlike [`TransferOp::Keep`]'s cache, the shell keeps it
+    /// until it's discarded, out of any cache. Answer: [`Answer::Done`], else
+    /// [`Answer::Failed`].
+    #[cfg(feature = "screens")]
+    Store {
+        /// The temporary.
+        file: String,
+        /// The stored file's name.
+        to: String,
+    },
+    /// Copies `file` to `to`, replacing it (a stored file of local mode for a task's copy).
+    /// Answer: [`Answer::Done`], else [`Answer::Failed`].
+    #[cfg(feature = "screens")]
+    Copy {
+        /// The file.
+        file: String,
+        /// The copy's name.
+        to: String,
+    },
 }
 
 impl std::fmt::Debug for TransferOp {
@@ -464,6 +486,18 @@ impl std::fmt::Debug for TransferOp {
                 .debug_struct("Keep")
                 .field("file", file)
                 .field("id", id)
+                .finish(),
+            #[cfg(feature = "screens")]
+            Self::Store { file, to } => f
+                .debug_struct("Store")
+                .field("file", file)
+                .field("to", to)
+                .finish(),
+            #[cfg(feature = "screens")]
+            Self::Copy { file, to } => f
+                .debug_struct("Copy")
+                .field("file", file)
+                .field("to", to)
                 .finish(),
         }
     }
