@@ -23,6 +23,9 @@ class RowDropTest {
         doneCount = 0,
     )
 
+    /** Pinned's places: between its tasks whatever the sorting. */
+    private val pinned = listOf(DropSlot("pinned", "p", 10), DropSlot("pinned", null, 20, end = true))
+
     /** The page's items, each 10 tall, in the order the page draws them. */
     private val items = listOf("head:pinned", "pinned/p", "none/a", "none/a1", "none/b", "head:sec:s", "sec:s/x", "sec:s/y", "head:sec:e")
         .mapIndexed { i, k -> LaidOut(k, i * 10, i * 10 + 10) }
@@ -33,8 +36,9 @@ class RowDropTest {
         val m = model()
         assertTrue(canDrag(m, "none", "a"))
         assertTrue(canDrag(m, "none", "a1"))
-        assertFalse(canDrag(m, "pinned", "p"))
+        assertTrue(canDrag(m, "pinned", "p"))
         assertFalse(canDrag(model(group = "priority"), "none", "a"))
+        assertFalse(canDrag(model(group = "priority"), "pinned", "p"))
     }
 
     // @feature:tasks.move
@@ -42,7 +46,7 @@ class RowDropTest {
     fun manualOrderOffersEveryPlaceCountedWithTheTaskInPlace() {
         val slots = dropSlots(model(), emptySet(), "none", items)
         assertEquals(
-            listOf(
+            pinned + listOf(
                 DropSlot("none", "a", 20), DropSlot("none", "b", 40), DropSlot("none", null, 50, end = true),
                 DropSlot("sec:s", "x", 60), DropSlot("sec:s", "y", 70), DropSlot("sec:s", null, 80, end = true),
                 DropSlot("sec:e", null, 90),
@@ -54,9 +58,52 @@ class RowDropTest {
 
     // @feature:tasks.move
     @Test
-    fun sortedByTitleOnlyTheOtherPartsTopsAreOffered() {
+    fun sortedByTitleOnlyTheOtherPartsTopsAndPinnedAreOffered() {
         val slots = dropSlots(model(sort = "title"), emptySet(), "none", items)
-        assertEquals(listOf(DropSlot("sec:s", null, 60), DropSlot("sec:e", null, 90)), slots)
+        assertEquals(pinned + listOf(DropSlot("sec:s", null, 60), DropSlot("sec:e", null, 90)), slots)
+        // A pinned one: Pinned's places, and every other part's top.
+        val out = dropSlots(model(sort = "title"), emptySet(), "pinned", items)
+        assertEquals(pinned + listOf(DropSlot("sec:s", null, 60), DropSlot("sec:e", null, 90)), out)
+    }
+
+    /** With no task without a section their part isn't on the page: it's offered where it would start (the last pinned one can go out). */
+    // @feature:tasks.pin
+    @Test
+    fun noSectionIsOfferedWhileNoTaskIsInIt() {
+        val m = model().let { m -> m.copy(parts = m.parts.filter { it.key == "pinned" }) }
+        val shown = listOf(LaidOut("head:pinned", 0, 10), LaidOut("pinned/p", 10, 20), LaidOut("after:pinned", 20, 28))
+        assertEquals(pinned + DropSlot("none", null, 28), dropSlots(m, emptySet(), "pinned", shown))
+        // Without Pinned: above the first section.
+        val s = model().let { m -> m.copy(parts = m.parts.filter { it.key == "sec:s" }) }
+        assertTrue(DropSlot("none", null, 0) in dropSlots(s, emptySet(), "sec:s", listOf(LaidOut("gap:sec:s", 0, 8), LaidOut("head:sec:s", 8, 18), LaidOut("sec:s/x", 18, 28))))
+    }
+
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aCompletedTaskShownAmongTheOthersIsOfferedNoPlaceInPinned() {
+        assertTrue(dropSlots(model(), emptySet(), "none", items, done = true).none { it.part == "pinned" })
+    }
+
+    // Sorted, several dropped in the dragged one's own part leave it where it is: no new order to wait for.
+    // @feature:tasks.drag-reorder
+    @Test
+    fun severalDroppedInTheirSortedPartStay() {
+        assertTrue(sortedInPlace(model(sort = "due"), "none", DropSlot("none", "a", 20)))
+        assertFalse(sortedInPlace(model(sort = "due"), "none", DropSlot("sec:s", null, 60)))
+        assertFalse(sortedInPlace(model(), "none", DropSlot("none", "a", 20)))
+        assertFalse(sortedInPlace(model(sort = "due"), "pinned", DropSlot("pinned", "p", 10)))
+    }
+
+    /** A completed task goes into a section (it opens again there), not into Pinned nor within Completed. */
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aCompletedTaskGoesIntoASection() {
+        val m = model().let { m -> m.copy(parts = m.parts + ListPart("done", PartHead.Completed, listOf(PartRow(TaskRow("d", "d", true, "l"), 0), PartRow(TaskRow("d1", "d1", true, "l"), 1)), 0)) }
+        assertTrue(canDrag(m, "done", "d"))
+        assertFalse(canDrag(m, "done", "d1"))
+        assertEquals(null, dropStep(m, "d", up = true))
+        val shown = items + LaidOut("head:done", 90, 100) + LaidOut("done/d", 100, 110)
+        assertEquals(setOf("none", "sec:s", "sec:e"), dropSlots(m, emptySet(), "done", shown).map { it.part }.toSet())
     }
 
     // A new place in its own part takes the neighbour's priority or date (the core's drop).
@@ -66,7 +113,7 @@ class RowDropTest {
         for (sort in listOf("priority", "due")) {
             val slots = dropSlots(model(sort = sort), emptySet(), "none", items)
             assertEquals(
-                listOf(
+                pinned + listOf(
                     DropSlot("none", "a", 20), DropSlot("none", "b", 40), DropSlot("none", null, 50, end = true),
                     DropSlot("sec:s", null, 60), DropSlot("sec:e", null, 90),
                 ),
@@ -100,7 +147,7 @@ class RowDropTest {
         assertEquals(DropSlot("none", null, 0, end = true), dropStep(m, "x", up = true))
         assertEquals(DropSlot("sec:s", null, 0, end = true), dropStep(m, "x", up = false))
         assertEquals(DropSlot("sec:e", null, 0), dropStep(m, "y", up = false))
-        // Nothing before the first; a subtask, a pinned task and another grouping don't move.
+        // Nothing before the first (a step doesn't pin, nor take the only pinned one out); a subtask and another grouping don't move.
         assertEquals(null, dropStep(m, "a", up = true))
         assertEquals(null, dropStep(m, "a1", up = false))
         assertEquals(null, dropStep(m, "p", up = false))
@@ -126,19 +173,30 @@ class RowDropTest {
         assertEquals(DropSlot("none", "f", 0), dropStep(m, "g", up = true))
     }
 
-    /** A subtask dragged out of its parent becomes a task of the part it shows in: every place there; sorted, its top. */
+    // @feature:tasks.pin
+    @Test
+    fun aStepMovesAPinnedTaskWithinPinned() {
+        val m = model(sort = "title").let { m -> m.copy(parts = m.parts.map { p -> if (p.key == "pinned") p.copy(rows = listOf(row("p"), row("q"))) else p }) }
+        assertEquals(DropSlot("pinned", null, 0, end = true), dropStep(m, "p", up = false))
+        assertEquals(DropSlot("pinned", "p", 0), dropStep(m, "q", up = true))
+        assertEquals(null, dropStep(m, "q", up = false))
+    }
+
+    /** A subtask dragged out of its parent: every place of the part it shows in (sorted, its top), and the others' as any task's. */
     // @feature:tasks.unnest
     @Test
-    fun aSubtaskDraggedOutIsOfferedThePlacesOfItsOwnPartOnly() {
+    fun aSubtaskDraggedOutIsOfferedItsOwnPartAndTheOthers() {
+        val s = listOf(DropSlot("sec:s", "x", 60), DropSlot("sec:s", "y", 70), DropSlot("sec:s", null, 80, end = true), DropSlot("sec:e", null, 90))
         val stays = DropSlot("none", null, 30, stays = true)
         assertTrue(draggedOut(model(), "none", "a1"))
         assertFalse(draggedOut(model(), "none", "a"))
         assertEquals(
             // Right below it (before b) is where it is: it stays there.
-            listOf(stays, DropSlot("none", "a", 20), DropSlot("none", null, 50, end = true)),
+            listOf(stays, DropSlot("none", "a", 20), DropSlot("none", null, 50, end = true)) + pinned + s,
             dropSlots(model(), emptySet(), "none", items, "a1"),
         )
-        assertEquals(listOf(stays, DropSlot("none", null, 20)), dropSlots(model(sort = "title"), emptySet(), "none", items, "a1"))
+        val tops = listOf(DropSlot("sec:s", null, 60), DropSlot("sec:e", null, 90))
+        assertEquals(listOf(stays, DropSlot("none", null, 20)) + pinned + tops, dropSlots(model(sort = "title"), emptySet(), "none", items, "a1"))
         // A done subtask stays where it is.
         val done = model().let { m -> m.copy(parts = m.parts.map { p -> if (p.key == "none") p.copy(rows = listOf(row("a"), PartRow(TaskRow("d", "d", true, "l"), 1))) else p }) }
         assertFalse(canDrag(done, "none", "d"))

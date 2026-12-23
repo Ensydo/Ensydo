@@ -49,17 +49,19 @@ class ListDrop(private val picks: PickRegistry) {
     var onQuick: (task: String, option: String) -> Unit = { _, _ -> }
 
     private var task: String? = null
-    private var from: String? = null
 
-    /** The drag may go onto Browse's lists (a subtask dragged out of its parent may not). */
-    private var browse = true
+    /** The task dragged (last) takes no other selected one along. */
+    var alone = false
+        private set
+    private var from: String? = null
 
     /** The Browse row lit as the target, null for none. */
     val lit: String? get() = picks.lit?.takeIf { task != null }
 
-    fun start(task: String, browse: Boolean = true) {
+    /** Lifts [task]; [alone]: a subtask under its parent, which takes no other selected task along (the web's `#withOthers`). */
+    fun start(task: String, alone: Boolean = false) {
         this.task = task
-        this.browse = browse
+        this.alone = alone
         quick.start(task)
         from = current()
         onSlot = false
@@ -73,7 +75,7 @@ class ListDrop(private val picks: PickRegistry) {
             onSlot = false
             return true
         }
-        onSlot = browse && browseSlot.contains(p)
+        onSlot = browseSlot.contains(p)
         if (browsing) {
             picks.slide(p) { at ->
                 val key = picks.at(at)?.takeIf { targetOf(it) != null }

@@ -222,7 +222,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     ui.listDrop.current = { state.spaceId }
     ui.listDrop.onOpen = { ui.barCard = BarCard.Browse }
     ui.listDrop.onClose = { ui.barCard = null }
-    ui.listDrop.onMove = { task, list -> vm.moveTask(task, list, null) }
+    // One of the selected tasks takes them all, as the web's.
+    ui.listDrop.onMove = { task, list -> if (!ui.listDrop.alone && task in picked?.picked.orEmpty()) selection.move(list) else vm.moveTask(task, list, null) }
     ui.listDrop.onToday = { task -> vm.dropToday(task) }
     ui.listDrop.onQuick = { task, option ->
         val all = picked?.picked.orEmpty()
