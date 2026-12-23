@@ -147,6 +147,7 @@ import com.ensydo.nativeapp.ui.pageInset
 import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
+import com.ensydo.nativeapp.ui.rowArrives
 import com.ensydo.nativeapp.ui.rowLeaves
 import com.ensydo.nativeapp.core.StartMarks
 
@@ -751,7 +752,7 @@ private fun LazyListScope.list(
                 inset = INDENT * row.depth,
                 modifier = Modifier
                     .animateItem(
-                        fadeInSpec = null,
+                        fadeInSpec = rowArrives(ui, row.task.id),
                         placementSpec = if (gap.landing.value) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out),
                         fadeOutSpec = rowLeaves(groups, gap.landing.value),
                     )

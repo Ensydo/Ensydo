@@ -251,6 +251,11 @@ fun LazyItemScope.groupGlide(groups: PageGroups?, landing: Boolean = false): Mod
 fun rowLeaves(groups: PageGroups?, landing: Boolean = false): FiniteAnimationSpec<Float>? =
     if (groups == null || landing) null else LocalMotion.current.tween(EnsydoTokens.duration.fade, easing = Ease.CssEaseOut)
 
+/** The row of the task just added shows once the rows below it have made room, not on top of them; every other row is there at once. */
+@Composable
+fun rowArrives(ui: Chrome, id: String): FiniteAnimationSpec<Float>? =
+    if (ui.newestAdded() != id) null else LocalMotion.current.tween(EnsydoTokens.duration.fade, delayMillis = EnsydoTokens.duration.move - EnsydoTokens.duration.fade, easing = Ease.CssEaseOut)
+
 /** The room for a row not read yet, on its group's ground: a one-line task's [height] in the plain list. */
 @Composable
 fun RowRoom(height: Dp, modifier: Modifier = Modifier) {

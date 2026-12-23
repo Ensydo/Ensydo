@@ -20,6 +20,10 @@ class AddEnds {
     /** The new tasks' ids, as their adds end. */
     val added: Flow<String> = ends.mapNotNull { it.second }
 
+    /** The newest new task: its row waits for its gap in the list ([com.ensydo.nativeapp.ui.rowArrives]). */
+    var newest: String? = null
+        private set
+
     /** An add was sent to the core. */
     fun sent() {
         sent++
@@ -28,6 +32,7 @@ class AddEnds {
     /** An add ended: with the new task's id, or none (it failed). */
     fun ended(id: String?) {
         ended++
+        if (id != null) newest = id
         ends.tryEmit(ended to id)
     }
 
