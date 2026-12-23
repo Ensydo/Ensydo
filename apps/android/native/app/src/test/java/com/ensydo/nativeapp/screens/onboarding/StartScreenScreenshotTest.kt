@@ -13,7 +13,7 @@ import org.robolectric.annotation.GraphicsMode
  * what everyone signed out sees (Sync my devices, Log in) light, dark and with a large font; and
  * Get started behind its developer switch (VGdZPQAR), light and dark; the ways with an account
  * as the server decides them (V2tb0rPV): no new accounts (Log in) light and dark, and new accounts
- * with nothing for sale (Log in or sign up).
+ * with nothing for sale (Log in or sign up); a kept local profile's Continue, light and dark.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -61,4 +61,19 @@ class StartScreenScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun logInOrSignUpLight() = capture("start-screen-signup-light", ways = StartWays.LogInOrSignUp)
+
+    // A local profile kept here: Continue (riEC3FLV).
+    // @feature:onboarding.local-mode
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun continueLight() = captureRoboImage("screenshots/start-screen-continue-light.png") {
+        EnsydoTheme { StartScreen(busy = false, error = null, actions = StartActions({}, {}, {}), local = true, accounts = false, kept = true) }
+    }
+
+    // @feature:onboarding.local-mode
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun continueDark() = captureRoboImage("screenshots/start-screen-continue-dark.png") {
+        EnsydoTheme { StartScreen(busy = false, error = null, actions = StartActions({}, {}, {}), local = true, accounts = false, kept = true) }
+    }
 }
