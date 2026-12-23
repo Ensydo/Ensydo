@@ -11,11 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +29,8 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -39,6 +39,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Button
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide
@@ -146,22 +147,17 @@ private fun EditForm(text: String, href: String, onCancel: () -> Unit, onSave: (
         Modifier.width(FORM_WIDTH).padding(horizontal = Spacing.spacing * 3, vertical = Spacing.spacing),
         verticalArrangement = Arrangement.spacedBy(Spacing.spacing * 2),
     ) {
-        OutlinedTextField(
-            newText,
-            { newText = it },
-            Modifier.fillMaxWidth().testTag("link-menu-text"),
-            placeholder = { Text(stringResource(R.string.link_text)) },
-            label = { Text(stringResource(R.string.link_text)) },
-            singleLine = true,
-        )
-        OutlinedTextField(
+        SheetField(stringResource(R.string.link_text), newText, { newText = it }, "link-menu-text", capitals = KeyboardCapitalization.Sentences, inset = 0.dp)
+        SheetField(
+            stringResource(R.string.format_link_url),
             newHref,
             { newHref = it },
-            Modifier.fillMaxWidth().focusRequester(address).testTag("link-menu-url"),
-            placeholder = { Text("https://") },
-            label = { Text(stringResource(R.string.format_link_url)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            "link-menu-url",
+            keyboard = KeyboardType.Uri,
+            ime = ImeAction.Done,
+            modifier = Modifier.focusRequester(address),
+            inset = 0.dp,
+            placeholder = "https://",
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.spacing, androidx.compose.ui.Alignment.End)) {
             TextButton(onCancel, Modifier.testTag("link-menu-cancel")) { Text(stringResource(R.string.action_cancel), color = LocalColors.current.foreground) }
