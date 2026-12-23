@@ -303,15 +303,15 @@ function nextPlan(): Plan {
     motion: { run: false, scope: 'all', surfaces: '', specs: '' },
     android: false,
     native: true,
-    kernel_tests: false,
+    kernel_tests: true,
     rust: true,
     tokens: false,
     next: true,
     why: [
       `e2e: the core specs (${NEXT_SPECS.join(', ')})`,
       'native app: its core and unit tests, no smoke run',
-      'rust: always on next',
-      'screenshots, motion, android, kernel tests, tokens: skipped (the pull request to main runs what the diff reaches)',
+      'kernel tests, rust: always on next',
+      'screenshots, motion, android, tokens: skipped (the pull request to main runs what the diff reaches)',
     ],
   };
 }

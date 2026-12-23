@@ -61,8 +61,9 @@ metadata`, kept current by `rust-lint`'s `native-sees --check`; the Gradle build
 - **`next`'s pushes get a fast run, never a gate** ([decision](decisions/2026-12-22-next-has-a-fast-run-of-its-own.md)).
   When several agents work at once they push to the branch `next`, and one of them lands it on main
   in batches, as pull requests with the full gate. A push to `next` runs the always-on part, the
-  Rust workspace, the native app's core and unit tests (no APK, no emulator) and one shard of core
-  e2e specs (`NEXT_SPECS` in `pr-gates.ts`), whatever it changed. One run at a time; pushes that
+  Rust workspace, `kernel-tests` (what the core hands the apps has size caps there), the native
+  app's core and unit tests (no APK, no emulator) and one shard of core e2e specs (`NEXT_SPECS` in
+  `pr-gates.ts`), whatever it changed. One run at a time; pushes that
   wait collapse into the newest, so a green run stands for every commit before it. Its summary
   check is named `next`, not `gate`, and `gh-release.ts` counts only main's pushes.
 - **The merge queue skips what the pull request already tested.** A green pull-request run ends its
