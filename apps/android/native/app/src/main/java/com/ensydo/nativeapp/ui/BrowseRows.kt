@@ -190,10 +190,12 @@ private val viewRows: BrowseRows = {
     // K1QQfQmn); each shows while it's the view shown (opened by its link).
     // @feature:views.assigned-to-me
     // Assigned to me also while the core offers it (something is assigned to me), with its late count.
+    val notesOn = LocalNotesView.current
     for (kind in Route.ViewKind.entries) {
         val offered = browse?.smart?.firstOrNull { it.view == kind.key }
-        // @feature:notes.view (Notes always, the web's default: Settings' switch is settings.notes-view's)
-        if (view?.kind != kind && offered == null && kind != Route.ViewKind.Notes) continue
+        // @feature:notes.view
+        // @feature:settings.notes-view (Notes while Settings' switch is on, as the web's nav.svelte.ts)
+        if (view?.kind != kind && offered == null && !(kind == Route.ViewKind.Notes && notesOn)) continue
         val head = viewHead(kind)
         BrowseRow(
             ui,
