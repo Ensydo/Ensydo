@@ -24,6 +24,7 @@ use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, Stora
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
+use ensydo_types::payload::NotifyLevel;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -2611,4 +2612,74 @@ fn a_new_list_into_a_shared_area_is_shared_there() {
     })
     .unwrap();
     assert!(plain.get("into").is_none(), "{plain}");
+}
+
+fn list_key(id: &str) -> ScreenKey {
+    ScreenKey::List {
+        id: id.into(),
+        look: ListLook::default(),
+    }
+}
+
+// A shared list's Notifications (`ListMenuItems.svelte`'s `list-notify`): its screen says the
+// level (`default` without a choice) only while others are in it; Notify sets it, kept in the
+// user's own records; someone else's list says so (its ⋯ has no Archive or Delete).
+// @feature:lists.notifications @feature:lists.menu
+#[test]
+fn a_shared_lists_notifications_are_chosen_and_its_screen_says_them() {
+    let mut w = world(&[
+        list("l1", &json!({})),
+        list("l2", &json!({})),
+        list("l3", &json!({})),
+    ]);
+    spaces(&mut w, &[("l1", "owner", 2), ("l2", "editor", 3)]);
+    for id in ["l1", "l2", "l3"] {
+        w.event(Event::Screens(ScreensEvent::Show { key: list_key(id) }));
+    }
+    w.settle();
+    let shown = w.screen(&list_key("l1"));
+    assert_eq!(
+        (&shown["notify"], shown.get("member")),
+        (&json!("default"), None)
+    );
+    let theirs = w.screen(&list_key("l2"));
+    assert_eq!(
+        (&theirs["notify"], &theirs["member"]),
+        (&json!("default"), &json!(true))
+    );
+    // Only the user's: no Notifications.
+    assert!(w.screen(&list_key("l3")).get("notify").is_none());
+
+    let (_, ids, error) = done(&w.lists(ListsEvent::Notify {
+        now: NOON,
+        id: "l1".into(),
+        level: NotifyLevel::Mine,
+    }));
+    assert_eq!((ids.len(), error), (1, None));
+    let mark = w.records[&ids[0]].payload.as_ref().unwrap();
+    assert_eq!(
+        (
+            &mark["type"],
+            &mark["fields"]["list"],
+            &mark["fields"]["level"]
+        ),
+        (&json!("notify"), &json!("l1"), &json!("mine"))
+    );
+    assert_eq!(w.screen(&list_key("l1"))["notify"], "mine");
+    assert_eq!(w.screen(&list_key("l2"))["notify"], "default");
+}
+
+#[test]
+fn a_notify_reads_as_json() {
+    let e: ListsEvent =
+        serde_json::from_value(json!({ "event": "notify", "now": 1, "id": "l1", "level": "off" }))
+            .unwrap();
+    assert_eq!(
+        e,
+        ListsEvent::Notify {
+            now: 1,
+            id: "l1".into(),
+            level: NotifyLevel::Off
+        }
+    );
 }

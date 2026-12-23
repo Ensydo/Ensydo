@@ -489,7 +489,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   setCheckin: { pending: 'cF33YnGC', feature: 'habits.check-in' },
   setFollow: { core: ['comments::Follow'] },
   setHabitDay: { pending: 'cF33YnGC', feature: 'habits.past-days' },
-  setNotifyLevel: { pending: 'YAFjltcK', feature: 'lists.notifications' },
+  setNotifyLevel: { core: ['lists::Notify'] },
   setPlacement: { pending: 'fYlVvK8D', feature: 'import.ticktick' },
   skipItem: { pending: 'cF33YnGC', feature: 'tasks.repeat' },
   trashTree: { pending: 'cF33YnGC', feature: 'tasks.delete' },

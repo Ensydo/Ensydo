@@ -470,6 +470,8 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             next_day_at: l.next_day_at,
             area: l.area,
             move_targets: l.move_targets.clone(),
+            notify: l.notify.clone(),
+            member: l.member,
         })),
         Screen::View(v) => Screen::View(Box::new(ViewScreen {
             groups: Vec::new(),

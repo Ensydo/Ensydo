@@ -1077,6 +1077,9 @@ impl Screens {
                     l.move_targets = browse::move_targets(v, &self.spaces, id);
                     // An area's page: its lists after its own tasks.
                     area::add_lists(&mut l, &rows, v, &self.spaces, look, cx.me.as_deref());
+                    l.notify = list::notify_of(v, &self.spaces, id);
+                    l.member = routine_move::role_in(&self.spaces, id)
+                        != ensydo_types::protocol::SpaceRole::Owner;
                     Screen::List(Box::new(l))
                 })
             }
