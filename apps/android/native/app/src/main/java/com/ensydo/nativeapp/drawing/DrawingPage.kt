@@ -83,6 +83,8 @@ class DrawingPage(context: Context, private val session: DrawingSession, private
     fun attach(context: Context): WebView {
         around.baseContext = context
         (view.parent as? ViewGroup)?.removeView(view)
+        // Said, or its new parent says WRAP_CONTENT, for which a WebView lays its page out 0 high: nothing to see or to draw on.
+        view.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         return view
     }
 
