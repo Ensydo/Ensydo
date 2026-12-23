@@ -71,6 +71,8 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.ui.Choice
 import com.ensydo.nativeapp.ui.lucide.Bell
+import com.ensydo.nativeapp.ui.lucide.Hash
+import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.BellPlus
 import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -207,14 +209,14 @@ private fun ColumnScope.Main(
     val c = LocalColors.current
     val d = model.draft
     val ink = c.routineInk(d.color)
-    // The icon's tile beside the name, as New list has them.
-    Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.Bottom) {
+    // The icon's tile beside the name, the name as a title with no label over it (the web's
+    // `IconNameField`): TalkBack still calls it Name.
+    Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // The icon's tile: opens Icon and colour.
         val iconLabel = stringResource(R.string.icon_and_colour)
         val tile = RoundedCornerShape(EnsydoTokens.radius.tile)
         Box(
             Modifier
-                .padding(bottom = 5.dp)
                 .size(48.dp)
                 .clip(tile)
                 .background(ink.ink.copy(alpha = if (c.dark) 0.12f else 0.08f), tile)
@@ -224,23 +226,29 @@ private fun ColumnScope.Main(
             contentAlignment = Alignment.Center,
         ) { RoutineIcon(d.icon, ink.icon, 22.dp) }
         SheetField(
-            stringResource(R.string.name),
+            null,
             name,
             onName,
             tag = "routine-editor-name",
             capitals = KeyboardCapitalization.Sentences,
             modifier = Modifier.weight(1f),
+            inset = 0.dp,
             placeholder = stringResource(R.string.habit_name_placeholder),
+            style = Type.titleInput,
+            description = stringResource(R.string.name),
         )
     }
+    // Its description: what it's for inside the field, as the web's (TalkBack: Description).
     SheetField(
-        stringResource(R.string.habit_description_field),
+        null,
         description,
         // One line, as the core saves it.
         { onDescription(it.replace('\n', ' ').take(model.descriptionMax)) },
         tag = "routine-editor-description",
         ime = ImeAction.Done,
         capitals = KeyboardCapitalization.Sentences,
+        placeholder = stringResource(R.string.habit_description_field),
+        description = stringResource(R.string.view_description),
     )
     // The rest keeps the page's margin (the fields have their own).
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Rest(model, change, open) }
@@ -259,18 +267,21 @@ private fun Rest(model: RoutineEditorModel, change: (EditorChange) -> Unit, open
     ) { change(EditorChanges.kind(it)) }
     Column {
         PageRow(
+            LucidePaths.Repeat,
             stringResource(if (model.limit) R.string.routine_limit else R.string.routine_often),
             oftenLabel(model.often),
             "routine-editor-often",
         ) { open(EditorPage.Often) }
         if (model.showAmount) {
             PageRow(
+                LucidePaths.Hash,
                 stringResource(R.string.routine_how_much),
                 if (model.once) stringResource(R.string.amount_once) else amountText(d.target.toDouble(), d.amountUnit),
                 "routine-editor-amount",
             ) { open(EditorPage.Amount) }
         }
         PageRow(
+            LucidePaths.Bell,
             stringResource(R.string.habit_reminders),
             if (d.reminders.isEmpty()) stringResource(R.string.value_none) else d.reminders.map { timeLabel(it) }.joinToString(", "),
             "routine-editor-reminders",
@@ -278,6 +289,8 @@ private fun Rest(model: RoutineEditorModel, change: (EditorChange) -> Unit, open
         if (model.showList) {
             val picked = model.lists.firstOrNull { it.on }
             PageRow(
+                // Only me: a lock; a list: its mark.
+                if (picked != null) LucidePaths.List else LucidePaths.Lock,
                 // "Shared with" says who sees it: only me, or a list's people; a list nobody else is in is just its list.
                 stringResource(if (model.inList && !model.shared) R.string.habit_list else R.string.habit_in_list),
                 picked?.let { it.name.ifEmpty { stringResource(R.string.untitled) } } ?: stringResource(R.string.habit_only_me),
@@ -285,11 +298,12 @@ private fun Rest(model: RoutineEditorModel, change: (EditorChange) -> Unit, open
             ) { open(EditorPage.List) }
         }
         if (model.showWho) {
-            PageRow(stringResource(R.string.routine_who), whoLabel(model.who), "routine-editor-who") { open(EditorPage.Who) }
+            PageRow(LucidePaths.Users, stringResource(R.string.routine_who), whoLabel(model.who), "routine-editor-who") { open(EditorPage.Who) }
         }
         if (model.showCategory) {
             val picked = model.categories.firstOrNull { it.on }
             PageRow(
+                LucidePaths.Rows3,
                 stringResource(R.string.habit_category),
                 picked?.let { it.name.ifEmpty { stringResource(R.string.untitled) } } ?: stringResource(R.string.habit_category_none),
                 "routine-editor-category",
@@ -507,17 +521,19 @@ private val ROW_INSET = PaddingValues(horizontal = 4.dp)
 private val LABEL = Modifier.padding(start = 4.dp)
 
 /**
- * A row that opens a page: its label, what's picked, a chevron. Our own, not M3's menu row: that
- * one gives a long value its whole width first and cuts the label; here the value is cut.
+ * A row that opens a page: its [icon] (`HabitEditor.svelte`'s; none in a page's own pick), its label, what's picked, a
+ * chevron. Our own, not M3's menu row: that one gives a long value its whole width first and cuts
+ * the label; here the value is cut.
  */
 @Composable
-private fun PageRow(label: String, value: String, tag: String, onClick: () -> Unit) {
+private fun PageRow(icon: List<String>?, label: String, value: String, tag: String, onClick: () -> Unit) {
     val c = LocalColors.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).testTag(tag).padding(ROW_INSET),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (icon != null) Ico(icon, c.mutedForeground, 16.dp, modifier = Modifier.padding(end = 4.dp))
         Txt(label, Type.row, c.foreground)
         Txt(value, Type.row, c.mutedForeground, Modifier.weight(1f).padding(start = 8.dp), align = TextAlign.End)
         Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
@@ -703,7 +719,7 @@ private fun Select(label: String, options: List<String>, on: String, tag: String
     val c = LocalColors.current
     var open by remember { mutableStateOf(false) }
     Box {
-        PageRow(label, says(on), tag) { open = true }
+        PageRow(null, label, says(on), tag) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.popover) {
             options.forEach { o ->
                 DropdownMenuItem(

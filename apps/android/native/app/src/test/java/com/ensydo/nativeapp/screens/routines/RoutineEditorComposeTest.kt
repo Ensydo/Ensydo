@@ -1,11 +1,17 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -47,6 +53,19 @@ class RoutineEditorComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("routine-editor-description").performTextInput("Ten minutes")
         rule.onNodeWithTag("routine-editor-save").assertIsEnabled().performClick()
         assertEquals(listOf("Stretch" to "Ten minutes"), saved)
+    }
+
+    // @feature:habits.create
+    @Test
+    fun the_name_and_description_say_what_they_are_with_no_label_shown() {
+        open(3)
+        // No label over them (the web's): TalkBack still says Name and Description.
+        // Empty, the greyed hint says it; typed in, the unseen label does, after what's typed (no content description over that).
+        rule.onAllNodesWithText("Description (optional)", useUnmergedTree = true).assertCountEquals(1)
+        rule.onNodeWithTag("routine-editor-name").performTextInput("Stretch")
+        rule.onNodeWithTag("routine-editor-name").assert(hasText("Name") and hasText("Stretch") and SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+        rule.onNodeWithTag("routine-editor-description").performTextInput("Before breakfast")
+        rule.onNodeWithTag("routine-editor-description").assert(hasText("Description") and hasText("Before breakfast") and SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
     }
 
     // @feature:habits.kinds

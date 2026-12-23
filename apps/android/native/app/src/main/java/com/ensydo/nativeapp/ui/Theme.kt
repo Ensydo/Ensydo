@@ -488,6 +488,8 @@ object Type {
     val cardTitle = s(16.5.sp, 22.7.sp)
     val rowTitle = s(TextSizes.textBody, 22.sp)
     val input = s(TextSizes.textBody, 22.sp)
+    /** A name typed as a title beside its icon (the web's Input `title-lg`: New routine's name). */
+    val titleInput = s(TextSizes.textXl, LineHeights.textXl, FontWeights.fontSemibold)
     val sheetTitle = s(TextSizes.textBody, 22.sp, FontWeights.fontSemibold)
     /** A time wheel's rows (TimeWheel's `text-2xl` on a phone), the picked one semibold */
     val wheel = s(TextSizes.text2xl, LineHeights.text2xl)
