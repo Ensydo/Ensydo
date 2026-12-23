@@ -1,5 +1,5 @@
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { NOT_WARM, setUp, syncStatus, test, tasks } from './helpers';
+import { NOT_WARM, openHistory, setUp, syncStatus, test, tasks } from './helpers';
 
 // Something shared into the Android app while it runs opens as a new Inbox task with the caret at
 // the end of its title, ready to be put in other words (lNcSbQRd: the keyboard came up, but no
@@ -195,5 +195,8 @@ test('a share opens as its task without waiting for the server', async ({ page }
   await undo.getByRole('button', { name: 'Undo' }).click();
   await expect(tasks(page)).toHaveCount(0);
   await expect(page.locator('[data-detail-title]')).toHaveCount(0);
+  // Into the Trash: it opened for typing, so it may hold more than the link brought.
+  await openHistory(page, 'Trash');
+  await expect(page.getByText('Buy oat milk')).toBeVisible();
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
