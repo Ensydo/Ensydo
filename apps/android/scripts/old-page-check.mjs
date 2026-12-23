@@ -1,0 +1,37 @@
+// THROWAWAY (cloud/web-old-browser-emulator): the page a WebView without CSS round() gets.
+import { execFileSync } from 'node:child_process';
+import { _android } from '@playwright/test';
+const PKG = 'com.ensydo.app';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sh = (c) => execFileSync('adb', ['shell', c], { maxBuffer: 64 << 20 }).toString().trim();
+let bad = 0;
+const check = (what, ok, detail = '') => { if (!ok) bad++; console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${detail !== '' ? ` (${detail})` : ''}`); };
+const until = async (f, ms = 60000) => { const end = Date.now() + ms; let v; do { v = await f().catch(() => false); if (v) return v; await sleep(300); } while (Date.now() < end); return v; };
+const front = () => sh('dumpsys activity activities | grep -E "topResumedActivity|mResumedActivity" | head -1').includes(PKG);
+const shot = (name) => console.log(`SHOT ${name} ${execFileSync('bash', ['-c', 'adb exec-out screencap -p | python3 -c "import sys,base64;sys.stdout.write(base64.b64encode(sys.stdin.buffer.read()).decode())"'], { maxBuffer: 64 << 20 })}`);
+const open = async () => {
+  sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
+  const [d] = (await _android.devices()).filter((d) => d.serial() === process.env.ANDROID_SERIAL);
+  const page = await (await d.webView({ pkg: PKG }, { timeout: 90000 })).page();
+  page.on('pageerror', (e) => console.log('pageerror:', String(e.stack ?? e).slice(0, 400)));
+  return page;
+};
+const heading = (page) => page.evaluate(() => [...document.querySelectorAll('h1')].find((h) => h.offsetParent)?.textContent);
+const TITLE = 'Please update Android System WebView';
+sh('input keyevent KEYCODE_WAKEUP'); sh('wm dismiss-keyguard'); await sleep(4000);
+let page = await open();
+console.log(`--- Android ${sh('getprop ro.build.version.release')}, ${await page.evaluate(() => navigator.userAgent.match(/Chrome\/\d+/)?.[0])}`);
+check('the update page shows', await until(async () => (await heading(page)) === TITLE), await heading(page).catch(String));
+await sleep(7000); shot('page');
+check('nothing stored', (await page.evaluate(async () => (await indexedDB.databases()).length + localStorage.length)) === 0);
+check('at the start address', (await page.evaluate(() => location.pathname)) === '/');
+sh('input keyevent KEYCODE_BACK'); check('Back leaves the app', await until(async () => !front(), 10000));
+sh(`am force-stop ${PKG}`); await sleep(1500);
+page = await open();
+await until(async () => (await heading(page)) === TITLE);
+await page.evaluate(() => [...document.querySelectorAll('a.open')].find((a) => a.offsetParent).click());
+const app = await until(() => page.evaluate(() => !document.querySelector('a.open') && document.querySelectorAll('button').length > 0 && !document.getElementById('boot-shell')?.offsetParent && document.body.innerText.trim().slice(0, 80)));
+check('open it anyway opens the app', !!app, app);
+await sleep(4000); shot('anyway');
+console.log(bad ? `--- ${bad} failed` : '--- all passed');
+process.exit(bad ? 1 : 0);
