@@ -289,7 +289,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.theme', title: 'Choose Light, Dark or System theme', web: 'done', android: 'done' },
   { id: 'settings.tips-reset', title: 'Show all tips again', web: 'done', android: 'done' },
   { id: 'share.admin-invite', title: 'On invite-only servers ask the admin to invite them', web: 'done', android: 'gap:m6z6i52m' },
-  { id: 'share.agents', title: 'Add my agents to a list like members', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'share.agents', title: 'Add my agents to a list like members', web: 'done', android: 'done' },
   { id: 'share.area', title: 'Share a whole area', web: 'done', android: 'done' },
   { id: 'share.assign', title: 'Assign tasks to members; Assigned to me collects them', web: 'done', android: 'done' },
   { id: 'share.groups', title: 'Share with everyone in a group of family or friends', web: 'done', android: 'gap:I5o8GmCZ' },
