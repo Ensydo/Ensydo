@@ -175,7 +175,7 @@ class AttachmentViewer(
         if (showing.value !== v || pending.value.values.any { o -> among.any { it.id == o.id } }) return
         val next = among.getOrNull(among.indexOfFirst { it.id == v.id } + step) ?: return
         // Not [open]: a page is no new open from a card, so the files given to other apps stay.
-        start(v.item, next, removable(v.id), among)
+        start(v.item, next, removable(v.id), among, editable = v.id in ownPictures || removable(v.id))
     }
 
     // @feature:attachments.viewer
@@ -185,17 +185,22 @@ class AttachmentViewer(
     /** Whether attachment [id]'s viewer offers Remove. */
     fun removable(id: String): Boolean = id !in fixed
 
+    // @feature:comments.add
+    /** The pictures opened without Remove that can still be edited: those on the user's own comments (the web's `onedit`). */
+    private val ownPictures = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     /** Opens [attachment] of [item]: nothing when it's already opening. [removable]: its viewer offers Remove; [among]: the files listed with it. */
-    fun open(item: String, attachment: CardAttachment, removable: Boolean = true, among: List<CardAttachment> = emptyList()) {
+    fun open(item: String, attachment: CardAttachment, removable: Boolean = true, among: List<CardAttachment> = emptyList(), editable: Boolean = removable) {
         if (pending.value.values.any { it.id == attachment.id }) return
         // The files handed on before: the other app has had its time with them.
         synchronized(given) { given.toList().also { given.clear() } }.forEach(discard)
-        start(item, attachment, removable, among)
+        start(item, attachment, removable, among, editable)
     }
 
-    private fun start(item: String, attachment: CardAttachment, removable: Boolean, among: List<CardAttachment>) {
+    private fun start(item: String, attachment: CardAttachment, removable: Boolean, among: List<CardAttachment>, editable: Boolean = removable) {
         if (attachment.kind == "image") galleries[attachment.id] = among.filter { it.kind == "image" }
         if (removable) fixed.remove(attachment.id) else fixed.add(attachment.id)
+        if (editable && !removable) ownPictures.add(attachment.id) else ownPictures.remove(attachment.id)
         val transfer = transferName()
         pending.update { it + (transfer to Opening(item, attachment.id, attachment.kind)) }
         if (!send(item, attachment.id, transfer)) pending.update { it - transfer }
@@ -285,8 +290,8 @@ class AttachmentViewer(
     /** The shown picture in the editor, or null. Here so the edits outlive a rotation. */
     val editing: StateFlow<Editing?> = editor.asStateFlow()
 
-    /** Whether the shown [v] can be edited: a picture type the editor saves, on a task (a comment's files aren't changed from here). */
-    fun editable(v: Viewing): Boolean = v is Viewing.Image && removable(v.id) && PictureFormat.editable(v.mime)
+    /** Whether the shown [v] can be edited: a picture type the editor saves, on a task or on the user's own comment. */
+    fun editable(v: Viewing): Boolean = v is Viewing.Image && (removable(v.id) || v.id in ownPictures) && PictureFormat.editable(v.mime)
 
     // @feature:attachments.edit-picture
     /** Opens the shown [v] in the editor, read off the main thread at about [width]×[height] (the screen's); [v] shows until then. */
@@ -446,6 +451,7 @@ class AttachmentViewer(
         close()
         galleries.clear()
         fixed.clear()
+        ownPictures.clear()
         while (true) {
             val h = handing.tryReceive().getOrNull() ?: break
             discard(h.plain)

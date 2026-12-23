@@ -108,7 +108,7 @@ class CommentFileActions(
     /** What the paperclip offers beyond the pickers on this phone (the camera, the scanner): the card's. */
     val sources: AttachSources = AttachSources(),
     val onUnpick: (uri: String) -> Unit,
-    val onOpen: (comment: String, file: CardAttachment, among: List<CardAttachment>) -> Unit,
+    val onOpen: (comment: String, file: CardAttachment, among: List<CardAttachment>, own: Boolean) -> Unit,
     val ended: SharedFlow<FilesNote.Done>? = null,
 )
 
@@ -529,7 +529,7 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
     val errors = files?.ended?.let { rememberAttachErrors(it, comment.id) }.orEmpty()
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("comment-attachments-${comment.id}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         comment.files.forEach { a ->
-            AttachmentRow(a, a.id in opening, files?.let { f -> { file: CardAttachment -> f.onOpen(comment.id, file, comment.files) } }, onRemove = null)
+            AttachmentRow(a, a.id in opening, files?.let { f -> { file: CardAttachment -> f.onOpen(comment.id, file, comment.files, comment.own) } }, onRemove = null)
         }
         errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
     }
@@ -541,7 +541,9 @@ fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLauncher
     taking = launchers?.taking(CommentFiles.itemOf(task)),
     sources = sources,
     onUnpick = { uri -> vm.commentFiles.remove(task, uri) },
-    onOpen = { comment, file, among -> vm.viewer.open(comment, file, removable = false, among = among) },
+    // @feature:comments.add
+    // A picture on the user's own comment can be edited (the web's `onedit`): the edited copy takes its place.
+    onOpen = { comment, file, among, own -> vm.viewer.open(comment, file, removable = false, among = among, editable = own) },
     ended = vm.files.ended,
 )
 
