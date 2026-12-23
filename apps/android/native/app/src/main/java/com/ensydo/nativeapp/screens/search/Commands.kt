@@ -23,6 +23,7 @@ import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Settings
+import com.ensydo.nativeapp.ui.lucide.Sparkles
 import com.ensydo.nativeapp.ui.lucide.Sunrise
 import com.ensydo.nativeapp.ui.lucide.Undo2
 import com.ensydo.nativeapp.ui.lucide.CalendarX
@@ -70,6 +71,8 @@ sealed interface CommandAction {
     data class Place(val place: BarChoice) : CommandAction
     /** A page the bar has no place for (the Reminders tool). */
     data object Reminders : CommandAction
+    /** The Updates tool (For you). */
+    data object Updates : CommandAction
     data object NewTask : CommandAction
     data object Settings : CommandAction
 
@@ -163,6 +166,8 @@ fun paletteCommands(model: CommandsModel?): List<PaletteCommand> {
             is CoreCommand.Go -> when {
                 cmd.place == "reminders" ->
                     PaletteCommand("go-reminders", stringResource(goTo, stringResource(R.string.tool_reminders)), lucide(LucidePaths.Bell), CommandAction.Reminders)
+                cmd.place == "updates" ->
+                    PaletteCommand("go-updates", stringResource(goTo, stringResource(R.string.tool_updates)), lucide(LucidePaths.Sparkles), CommandAction.Updates)
                 else -> goPlace(cmd.place)?.let { p ->
                     PaletteCommand("go-${p.value}", stringResource(goTo, placeLabel(p)), placeGlyph(p), CommandAction.Place(p))
                 }
