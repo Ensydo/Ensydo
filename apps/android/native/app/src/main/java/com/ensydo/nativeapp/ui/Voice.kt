@@ -149,6 +149,8 @@ class VoiceInput(private val context: Context) {
         private set
     var explaining by mutableStateOf(false)
     var note by mutableStateOf<Int?>(null)
+    /** Asked to listen at once (the quick-add notification's Speak): its button does as a tap does. */
+    var asked by mutableStateOf(false)
     /** The voice's level, 0 to 1 (0: quiet or not listening). */
     var level by mutableFloatStateOf(0f)
         private set
@@ -332,17 +334,24 @@ fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
     }
     fun go() = if (voice.allowed) voice.start(current, set) else ask.launch(Manifest.permission.RECORD_AUDIO)
     val label = stringResource(if (voice.listening) R.string.voice_stop else R.string.voice_speak)
+    fun tap() {
+        when {
+            voice.listening -> voice.stop()
+            !voice.explained -> voice.explaining = true
+            else -> go()
+        }
+    }
     // Where it'd be turned into text, looked before the explanation can show.
     LaunchedEffect(voice) { voice.look() }
+    // @feature:capture.quick-add-notification
+    LaunchedEffect(voice.asked) {
+        if (!voice.asked) return@LaunchedEffect
+        voice.asked = false
+        if (!voice.listening) tap()
+    }
     Box {
         PressBox(
-            onClick = {
-                when {
-                    voice.listening -> voice.stop()
-                    !voice.explained -> voice.explaining = true
-                    else -> go()
-                }
-            },
+            onClick = { tap() },
             modifier = Modifier
                 .height(42.dp)
                 .widthIn(min = 42.dp)

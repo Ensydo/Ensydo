@@ -107,7 +107,9 @@ import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
+import com.ensydo.nativeapp.capture.QuickAddAsk
 import com.ensydo.nativeapp.capture.QuickAddNotice
+import com.ensydo.nativeapp.capture.TodayCount
 import com.ensydo.nativeapp.capture.ShareTarget
 import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.CoreLibrary
@@ -698,6 +700,36 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 if (AlarmBook.save(app, json)) Notices.arm(app)
             }
         }
+    }
+
+    /**
+     * Today's count, while the app's core is open: the quick-add notification's line follows it
+     * (QuickAddNotice). Read and kept on [alarmWork], never here.
+     */
+    // @feature:capture.quick-add-notification
+    private val todayCountDirty = AtomicBoolean()
+    private val todayCountWatch = screens.watch(TodayCount.KEY) { todayCountChanged() }
+
+    private fun todayCountChanged() {
+        if (!todayCountDirty.compareAndSet(false, true)) return
+        runCatching {
+            alarmWork.execute {
+                todayCountDirty.set(false)
+                val count = screens.read(TodayCount.KEY)?.let { TodayCount.parse(JSONObject(it)) } ?: return@execute
+                runCatching { QuickAddNotice.counted(getApplication(), count) }
+            }
+        }
+    }
+
+    /**
+     * The quick-add notification's Quick add and Speak (MainActivity): the new task card for the
+     * Inbox, listening for Speak; taken by the app once it's ready ([quickAddTaken]).
+     */
+    // @feature:capture.quick-add-notification
+    val quickAddAsk = MutableStateFlow<QuickAddAsk?>(null)
+
+    fun quickAddTaken(ask: QuickAddAsk) {
+        quickAddAsk.compareAndSet(ask, null)
     }
 
     /** A reminder's button while this core is open: sent once it's unlocked (the engine opens then). */
@@ -3006,6 +3038,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         routineEditor.close()
         closeDriver()
         alarmsWatch.close()
+        todayCountWatch.close()
         alarmWork.shutdown()
     }
 

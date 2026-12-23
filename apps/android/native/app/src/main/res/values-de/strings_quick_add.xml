@@ -6,4 +6,22 @@
     <string name="quick_add_failed">Konnte nicht gespeichert werden. Versuch es noch mal.</string>
     <string name="settings_quick_add_notification">Neue Aufgabe in der Benachrichtigungsleiste</string>
     <string name="settings_quick_add_notification_desc">Eine stille Benachrichtigung, die bleibt, um eine Aufgabe hinzuzufügen, ohne die App zu öffnen.</string>
+    <!-- The notification's title, its line (today's count, the core's), and its buttons (the Capacitor app's words). -->
+    <string name="quick_add_title">Ensydo · Heute</string>
+    <string name="quick_add_today_none">Heute nichts fällig</string>
+    <plurals name="quick_add_today_count">
+        <item quantity="one">%d Aufgabe heute</item>
+        <item quantity="other">%d Aufgaben heute</item>
+    </plurals>
+    <string name="quick_add_open">Schnell hinzufügen</string>
+    <string name="quick_add_speak">Sprechen</string>
+    <!-- From the third swipe on, the question in its place, then the Undo after Turn off. -->
+    <string name="quick_add_ask_title">„%1$s“ behalten?</string>
+    <string name="quick_add_ask_body">Wieder anzeigen, 30 Minuten ausblenden oder ausschalten. Du kannst das jederzeit in der App unter Einstellungen → Benachrichtigungen ändern.</string>
+    <string name="quick_add_show">Wieder anzeigen</string>
+    <string name="quick_add_snooze">30 Min. ausblenden</string>
+    <string name="quick_add_turn_off">Ausschalten</string>
+    <string name="quick_add_off_title">„%1$s“ ausgeschaltet</string>
+    <string name="quick_add_off_body">Schalte sie in der App unter Einstellungen → Benachrichtigungen wieder ein.</string>
+    <string name="quick_add_undo">Rückgängig</string>
 </resources>
