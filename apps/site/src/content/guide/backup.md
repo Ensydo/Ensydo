@@ -19,6 +19,8 @@ A backup is one encrypted file, `ensydo-backup-<date>.zip`. Only your **recovery
   once.
 - **On the desktop app:** backups go to `Documents/Ensydo backups` (or a folder you choose), once a
   day, and it keeps one for each of the last 7 days and the last 4 weeks.
+- Both only delete old backups they made themselves for the same account. Others in the folder stay
+  until you delete them, for example those from another device, an older version of the app or before a reinstall.
 - **In the browser:** **Download** next to **Encrypted backup file** saves one whenever you like.
   The browser doesn't make them by itself.
 

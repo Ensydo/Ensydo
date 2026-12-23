@@ -369,7 +369,7 @@ function backupBeforeUpdate(): boolean {
   return true;
 }
 
-const backups = new BackupFolder();
+const backups = new BackupFolder(join(app.getPath('userData'), 'backups-made.json'));
 
 /** The daily backups' folder: the one picked, else the default; null when they're turned off. */
 function backupDir(): string | null {
@@ -416,10 +416,10 @@ function registerBackups() {
     return describeDir(backupDir());
   });
   handle('forget', () => prefs({ backupDir: null }));
-  handle('create', (o: { name?: unknown }) => {
+  handle('create', (o: { name?: unknown; owner?: unknown }) => {
     const dir = backupDir();
     if (!dir) throw new Error('No backup folder');
-    return backups.create(dir, str(o?.name));
+    return backups.create(dir, str(o?.name), str(o?.owner));
   });
   handle('write', (o: { handle?: unknown; data?: unknown }) =>
     backups.write(str(o?.handle), str(o?.data)),
