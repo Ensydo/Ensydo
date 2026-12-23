@@ -100,7 +100,7 @@ object BackupRun {
             }
             val kept = Transfers.keptOf(c)
             val entries = files?.backupFiles.orEmpty().map { it to File(kept, it.id + ".kept") }
-            val zip = BackupFolder.write(c, backupName()) { BackupZip.write(it, manifest, records, System.currentTimeMillis(), entries) }
+            val zip = BackupFolder.write(c, backupName(), written.skipped) { BackupZip.write(it, manifest, records, System.currentTimeMillis(), entries) }
             return if (zip != null) Outcome.Written else Outcome.Failed
         } finally {
             manifest.delete()

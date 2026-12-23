@@ -1,0 +1,37 @@
+package com.ensydo.nativeapp.backup
+
+import com.ensydo.nativeapp.backup.BackupFolder.Made
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Which backups in the folder go after a new one: only this install's, never the last complete one. */
+// @feature:backup.auto-folder
+class BackupFolderTest {
+    private fun made(id: String, done: Boolean = true, complete: Boolean = true) = Made(id, 0, done, complete)
+
+    @Test
+    fun theFirstBackupDeletesNothingItDidntMake() {
+        // Another phone's, a reinstall's or a download saved there aren't in the list: never dropped.
+        assertEquals(emptyList<String>(), BackupFolder.toDrop(listOf(made("new")), "new"))
+    }
+
+    @Test
+    fun theLastTwoStayAndTheOlderOnesOfThisInstallGo() {
+        assertEquals(listOf("a", "b"), BackupFolder.toDrop(listOf(made("a"), made("b"), made("c"), made("new")), "new"))
+    }
+
+    @Test
+    fun aRunCutOffHalfWayIsDeletedByTheNext() {
+        val made = listOf(made("a"), made("cut", done = false), made("new"))
+        assertEquals(listOf("cut"), BackupFolder.toDrop(made, "new"))
+    }
+
+    @Test
+    fun theNewestCompleteBackupStaysWhileNewerOnesMissSomething() {
+        val made = listOf(made("a"), made("b"), made("c", complete = false), made("new", complete = false))
+        assertEquals(listOf("a"), BackupFolder.toDrop(made, "new"))
+        // Once a complete one is the newest or the one before, the older complete one goes.
+        val later = listOf(made("b"), made("c", complete = false), made("new"))
+        assertEquals(listOf("b"), BackupFolder.toDrop(later, "new"))
+    }
+}
