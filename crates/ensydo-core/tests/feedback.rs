@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::feedback::{Device, Event as FeedbackEvent, KEY, Outcome};
+use ensydo_core::features::report::{self, Crash, Event as ReportEvent};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use serde_json::{Value, json};
@@ -127,7 +128,6 @@ impl World {
                 message: "offline".into(),
             };
         }
-        assert_eq!(path, "/feedback");
         Answer::Response {
             status: self.status,
             body: serde_json::to_vec(&json!({"id": "x"})).unwrap(),
@@ -373,4 +373,118 @@ fn the_shell_s_json() {
     })
     .unwrap();
     assert_eq!(note, json!({"call": "feedback", "outcome": "refused"}));
+}
+
+// The crash report (`features::report`), the web's `asked-report.ts` for a crash.
+
+fn crash() -> Crash {
+    Crash {
+        place: "app".into(),
+        name: "java.lang.IllegalStateException".into(),
+        message: "Can't open \"Buy milk\" for me@example.com {\"title\":\"x\"}\n  again".into(),
+        frames: vec![
+            "at com.ensydo.nativeapp.ui.TaskCard.open(TaskCard.kt:120)".into(),
+            "Caused by: something".into(),
+            "  at android.os.Handler.dispatchMessage(Handler.java:99)".into(),
+        ],
+        at: NOW,
+        uptime: 12_345,
+    }
+}
+
+#[test]
+fn a_crash_report_holds_only_the_web_s_fields_cleaned() {
+    assert_eq!(
+        report::build(&crash(), "2026.12.3"),
+        json!({
+            "kind": "crash app java.lang.illegalstateexception taskcard.kt:120",
+            "source": "crash",
+            "where": "app",
+            // Redacted, the quoted title and the braced object out, one line.
+            "message": "java.lang.IllegalStateException: Can't open \"…\" for <email> {…} again",
+            "stack": [
+                "at com.ensydo.nativeapp.ui.TaskCard.open(TaskCard.kt:120)",
+                "at android.os.Handler.dispatchMessage(Handler.java:99)",
+            ],
+            "version": "2026.12.3",
+            "platform": "android",
+            "screen": "/other",
+            "at": NOW,
+            "uptime": 12_345,
+        })
+    );
+    // A crash the system noted (native, not responding): its place, nothing more.
+    let native = report::build(
+        &Crash {
+            place: "native".into(),
+            at: NOW,
+            ..Crash::default()
+        },
+        "2026.12.3",
+    );
+    assert_eq!(native["kind"], "crash native");
+    assert_eq!(native["message"], "");
+    assert_eq!(native["stack"], json!([]));
+}
+
+#[test]
+fn messages_and_names_are_cleaned_as_the_web_cleans_them() {
+    assert_eq!(report::clean_message("can't read 'x'"), "can't read '…'");
+    assert_eq!(report::clean_message("a «b» c"), "a «…» c");
+    assert_eq!(report::clean_message(&"x".repeat(400)).len(), 300);
+    assert_eq!(report::our_name("Hello, World!", 60), "hello world");
+    assert_eq!(report::our_name("!!", 60), "-");
+}
+
+impl World {
+    fn report(&mut self, local: bool, send: bool) -> (Value, Option<bool>) {
+        self.notes.clear();
+        self.event(Event::Report(ReportEvent::Report {
+            now: NOW,
+            local,
+            version: "2026.12.3".into(),
+            crash: crash(),
+            send,
+        }));
+        self.settle();
+        let notes = std::mem::take(&mut self.notes);
+        notes
+            .iter()
+            .find_map(|n| match n {
+                SyncOp::Done {
+                    call: Call::Report { report, sent },
+                    error: None,
+                } => Some((report.clone(), *sent)),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no report note: {notes:?}"))
+    }
+}
+
+#[test]
+fn a_yes_sends_the_report_without_the_session_to_the_app_s_server() {
+    let mut w = World::new();
+    w.status = 204;
+    let (shown, sent) = w.report(false, false);
+    assert_eq!(sent, None);
+    assert!(w.sent.is_empty(), "only built: nothing goes");
+    let (report, sent) = w.report(false, true);
+    assert_eq!(sent, Some(true));
+    assert_eq!(report, shown);
+    let [request] = &w.sent[..] else {
+        panic!("one request: {:?}", w.sent)
+    };
+    assert_eq!(request.path, "/problem-reports");
+    assert!(request.anonymous);
+    assert_eq!(request.server, None);
+    assert_eq!(request.body, json!({ "reports": [shown] }));
+    w.offline = true;
+    assert_eq!(w.report(false, true).1, Some(false));
+}
+
+#[test]
+fn local_mode_never_sends_a_report() {
+    let mut w = World::new();
+    assert_eq!(w.report(true, true).1, None);
+    assert!(w.sent.is_empty());
 }

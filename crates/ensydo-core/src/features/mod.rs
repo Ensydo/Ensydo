@@ -31,6 +31,8 @@ pub mod records;
 #[cfg(feature = "screens")]
 pub mod reminder;
 #[cfg(feature = "screens")]
+pub mod report;
+#[cfg(feature = "screens")]
 pub mod routine;
 #[cfg(feature = "screens")]
 pub mod settings;
