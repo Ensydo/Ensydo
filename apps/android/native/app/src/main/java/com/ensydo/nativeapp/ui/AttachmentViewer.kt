@@ -319,7 +319,7 @@ private fun PdfPage(doc: PdfPages, index: Int, width: Int) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActions?, content: @Composable () -> Unit) {
+internal fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActions?, content: @Composable () -> Unit) {
     val dark = remember { EnsydoColors(true) }
     CompositionLocalProvider(LocalColors provides dark) {
         EnsydoMaterial(true) {
@@ -373,7 +373,7 @@ private fun LoadFailed() {
 
 /** Pinch and drag to zoom and pan (1× to 5×, kept on screen); a double tap zooms in at the tap, or back out. */
 @Composable
-private fun Modifier.zoomable(): Modifier {
+internal fun Modifier.zoomable(): Modifier {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
