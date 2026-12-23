@@ -11,6 +11,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesCore
@@ -55,6 +61,8 @@ class AddSubtaskTest {
         TaskRow("s2", "Renew the passport", done = true, listId = "l1"),
     )
     private val sent = mutableListOf<String>()
+    private lateinit var root: android.view.View
+    private lateinit var focus: androidx.compose.ui.focus.FocusManager
 
     private val notes = """{"doc":{"type":"doc","content":[{"type":"paragraph"}]},"rows":[{"path":[0],"kind":"paragraph","level":0,"depth":0,"marker":{"type":"none"},"quote":0,"text":"","spans":[],"links":[]}]}"""
     private val core = object : NotesCore {
@@ -65,7 +73,10 @@ class AddSubtaskTest {
     private fun show(card: TaskRow = task, subtasks: List<TaskRow> = subs) = compose.setContent {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                val add = rememberSubtaskAdd(card.id) { parent, text -> sent += "$parent:$text" }
+                root = LocalView.current
+                focus = LocalFocusManager.current
+                // As App.kt makes it: none for a note.
+                val add = rememberSubtaskAdd(card) { parent, text -> sent += "$parent:$text" }
                 TaskCardOverlay(
                     req = CardRequest(card, CardOrigin.None),
                     listName = "Travel",
@@ -165,17 +176,70 @@ class AddSubtaskTest {
         assertEquals(emptyList<String>(), sent)
     }
 
-    // A note has no subtasks (the web's `!note`).
+    // Typed and left on a task without subtasks yet: it's added and the field stays, so the section
+    // doesn't go and come back with the new subtask.
     // @feature:tasks.subtasks
     @Test
-    fun aNoteHasNoField() {
-        show(card = task.copy(kind = "note"), subtasks = emptyList())
+    fun leftWithOneTypedTheFieldStays() {
+        show(subtasks = emptyList())
         compose.waitForIdle()
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("menu-subtask", useUnmergedTree = true).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTagCount("subtask-add") == 1 }
         compose.waitForIdle()
+        compose.onNodeWithTag("subtask-add").performTextInput("Pack")
+        compose.runOnUiThread { focus.clearFocus() }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Pack"), sent)
+        compose.onNodeWithTag("subtask-add").assertExists()
+    }
+
+    // A note has no subtasks (the web's `!note`): no field, and ⋯ offers no Subtask.
+    // @feature:tasks.subtasks
+    @Test
+    fun aNoteHasNoFieldAndNoSubtaskEntry() {
+        show(card = task.copy(kind = "note"), subtasks = emptyList())
+        compose.waitForIdle()
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu-subtask", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("subtask-add").assertDoesNotExist()
+    }
+
+    // Typed and left by Back: kept, as the web adds it when the details close.
+    // @feature:tasks.subtasks
+    @Test
+    fun backKeepsOneStillBeingTyped() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("subtask-add").performClick()
+        compose.onNodeWithTag("subtask-add").performTextInput("Pack")
+        compose.runOnUiThread { (root.context as androidx.activity.ComponentActivity).onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Pack"), sent)
+    }
+
+    // Typed and left by a tap on the veil over the page: kept too.
+    // @feature:tasks.subtasks
+    @Test
+    fun theVeilKeepsOneStillBeingTyped() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("subtask-add").performClick()
+        compose.onNodeWithTag("subtask-add").performTextInput("Pack")
+        compose.onRoot().performTouchInput { click(Offset(centerX, 40f)) }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Pack"), sent)
+    }
+
+    // What the view model sends: the core's `add` `subtask` event (tests/add.rs reads the same).
+    @Test
+    fun theEventIsTheCoresSubtaskEvent() {
+        assertEquals(
+            """{"feature":"add","event":"subtask","now":5,"parent":"t1","text":"Pack"}""",
+            subtaskEvent("t1", "Pack", 5).toString(),
+        )
     }
 
     @Test

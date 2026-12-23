@@ -3,6 +3,7 @@ package com.ensydo.nativeapp
 import com.ensydo.nativeapp.ui.AreaMove
 import com.ensydo.nativeapp.ui.Beside
 import com.ensydo.nativeapp.ui.UnshareFailed
+import com.ensydo.nativeapp.ui.subtaskEvent
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.CardCalendar
 import com.ensydo.nativeapp.ui.ChecklistTap
@@ -3206,21 +3207,21 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /**
-     * A tap on task [id]'s checklist or the band's toggle: the core's `checklist` event, which
-     * splits the notes into lines and back, adds, ticks, edits, moves or deletes a line, from the
-     * task as stored (the core works out every order). A deleted line's toast offers Undo, the
-     * core's `restore`, as on the web.
-     */
-    /**
      * "Add a subtask" on task [parent]'s card: the core's `add` `subtask` event reads [text], puts
      * the new task after the open subtasks and writes it here (pushed with the next sync).
      */
     fun addSubtask(parent: String, text: String) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("add", "subtask").put("now", at).put("parent", parent).put("text", text) }
+        driver?.send { subtaskEvent(parent, text, at) }
     }
 
+    /**
+     * A tap on task [id]'s checklist or the band's toggle: the core's `checklist` event, which
+     * splits the notes into lines and back, adds, ticks, edits, moves or deletes a line, from the
+     * task as stored (the core works out every order). A deleted line's toast offers Undo, the
+     * core's `restore`, as on the web.
+     */
     fun checklist(id: String, tap: ChecklistTap) {
         if (unlockedAs == null) return
         val at = now()

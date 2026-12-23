@@ -761,7 +761,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     )
                 }
                 // @feature:tasks.subtasks
-                val subtaskAdd = rememberSubtaskAdd(req.task?.takeIf { it.kind != "note" }?.id, vm::addSubtask)
+                val subtaskAdd = rememberSubtaskAdd(req.task, vm::addSubtask)
                 TaskCardOverlay(
                     req = req,
                     startMore = req.more,
