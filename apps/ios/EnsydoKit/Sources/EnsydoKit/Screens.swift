@@ -9,6 +9,8 @@ public enum ScreenKey: Hashable, Sendable {
   case alarms
   case task(String)
   case list(String)
+  /// What's typed; the tasks opened last here come first while nothing is.
+  case search(String, opened: [String] = [])
 
   public var json: JSON {
     switch self {
@@ -18,6 +20,11 @@ public enum ScreenKey: Hashable, Sendable {
     case .alarms: ["screen": "alarms"]
     case .task(let id): ["screen": "task", "id": .string(id)]
     case .list(let id): ["screen": "list", "id": .string(id)]
+    case .search(let query, let opened):
+      // As the core writes the key, which is how its changes are matched: nothing for none.
+      opened.isEmpty
+        ? ["screen": "search", "query": .string(query)]
+        : ["screen": "search", "query": .string(query), "opened": .array(opened.map { .string($0) })]
     }
   }
 }
@@ -144,5 +151,24 @@ public final class ScreenModel<Model: Decodable & Sendable> {
         return nil
       }
     }
+  }
+}
+
+/// Search: a screen of the core's for each text typed. What's found stays until the newer text's is
+/// there, so typing never blanks the page.
+@MainActor
+@Observable
+public final class Finder {
+  public private(set) var found: SearchResults?
+  @ObservationIgnored private let hub: ScreenHub
+
+  public init(_ hub: ScreenHub) { self.hub = hub }
+
+  /// Until it's cancelled: in a `.task(id:)` of the text.
+  public func run(_ query: String, opened: [String]) async {
+    let blank = query.allSatisfy(\.isWhitespace)
+    let screen = ScreenModel<SearchResults>(.search(query, opened: blank ? opened : []), hub)
+    screen.onModel = { [weak self] in self?.found = $0 }
+    await screen.run()
   }
 }

@@ -32,7 +32,7 @@ struct RootView: View {
 }
 
 enum MainTab: Hashable {
-  case inbox, today, upcoming, browse
+  case inbox, today, upcoming, browse, search
 
   /// Where the app opens.
   static var first: MainTab {
@@ -40,6 +40,7 @@ enum MainTab: Hashable {
     case "lists": .browse
     case "upcoming": .upcoming
     case "inbox": .inbox
+    case "search": .search
     default: .today
     }
   }
@@ -83,6 +84,12 @@ private struct Tabs: View {
         }
       } label: {
         label("Browse", .menu)
+      }
+      // iOS sets it apart from the others and puts the field where the bar was.
+      Tab(value: MainTab.search, role: .search) {
+        SearchView(hub: session.hub)
+      } label: {
+        label("Search", .search)
       }
     }
     .environment(card)
