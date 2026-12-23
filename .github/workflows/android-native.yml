@@ -24,93 +24,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-
-      - name: Set up pnpm
-        id: pnpm
+      # THROWAWAY (cloud/web-back-released, never merged): the released apps, nothing built.
+      - name: The released apps
         run: |
-          corepack enable
-          echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache the pnpm store
-        id: pnpm-cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm.outputs.store }}
-          key: pnpm-android-native-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-android-native-
-
-      # The web app (what the APK shows) and the Android app's Capacitor plugins, as release.yml.
-      - name: Install
-        run: pnpm install --frozen-lockfile
-
-      - name: Save the pnpm store
-        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm.outputs.store }}
-          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
-
-      - name: Cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: crates
-          shared-key: android-native
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      # The runner's Android SDK has an NDK; the generator must be the uniffi version in Cargo.lock.
-      - name: Rust for Android
-        working-directory: crates
-        run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-          cargo ndk --version 2>/dev/null | grep -q 4.1.2 || cargo install --locked cargo-ndk --version 4.1.2
-          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
-
-      - name: The native library
-        run: |
-          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" crates/dev/core-android.sh out/native
-          {
-            echo "### The native library per ABI (bytes)"
-            echo
-            echo "| ABI | libensydo_core_uniffi.so | gzip -9 |"
-            echo "|---|---|---|"
-            for so in out/native/jniLibs/*/libensydo_core_uniffi.so; do
-              echo "| $(basename "$(dirname "$so")") | $(stat -c %s "$so") | $(gzip -9c "$so" | wc -c) |"
-            done
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: The APKs
-        run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64"
-          # The web app on the Rust kernel, as the release builds it.
-          crates/dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
-          crates/ensydo-wasm/shim/build.sh --app
-          pnpm -C apps/web build
-          pnpm -C apps/android exec cap sync android
-          cd apps/android/android
-          ./gradlew --no-daemon -q assembleFossDebug
-          cp app/build/outputs/apk/foss/debug/app-foss-debug.apk ../../../out/base.apk
-          ./gradlew --no-daemon -q assembleFossDebug -PensydoNative="$GITHUB_WORKSPACE/out/native"
-          cp app/build/outputs/apk/foss/debug/app-foss-debug.apk ../../../out/native.apk
-          cd "$GITHUB_WORKSPACE"
-          {
-            echo "### The debug APK (bytes; release builds don't change)"
-            echo
-            echo "| | APK |"
-            echo "|---|---|"
-            echo "| without the native store | $(stat -c %s out/base.apk) |"
-            echo "| with it (every ABI, and JNA's) | $(stat -c %s out/native.apk) |"
-            echo
-            echo '```'
-            unzip -lv out/native.apk | grep '\.so$' || true
-            echo '```'
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p out && touch out/summary.md
+          curl -fsSL --retry 3 -o out/709.apk https://github.com/Ensydo/Ensydo/releases/download/v0.709.0/ensydo-0.709.0-09d35e0-play.apk
+          curl -fsSL --retry 3 -o out/708.apk https://github.com/Ensydo/Ensydo/releases/download/v0.708.0/ensydo-0.708.0-83fb82d-play.apk
 
       - name: KVM
         run: |
@@ -130,5 +49,5 @@ jobs:
         run: |
           docker run --rm --device /dev/kvm -v "$PWD:/repo" -w /repo \
             -e SUMMARY=/repo/out/summary.md ensydo-android-emu \
-            apps/android/scripts/native-start.sh out/base.apk out/native.apk
+            apps/android/scripts/native-start.sh out/709.apk out/708.apk
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"

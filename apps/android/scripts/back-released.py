@@ -1,0 +1,110 @@
+# THROWAWAY (cloud/web-back-released): Back in a released app, by hand-like input only: the emulator's
+# own touch screen and keys (its console), what's on screen read by uiautomator. Nothing in the app.
+import base64, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+WHAT = sys.argv[1]; PKG = 'com.ensydo.app'
+passed = failed = 0
+def run(*a, t=60):
+    try: return subprocess.run(['adb', *a], capture_output=True, timeout=t).stdout
+    except subprocess.TimeoutExpired: return b''
+def sh(c, t=60): return run('shell', c, t=t).decode(errors='replace').strip()
+def say(*a): print(*a, flush=True)
+def check(w, ok):
+    global passed, failed
+    passed += ok; failed += not ok
+    say('PASS' if ok else 'FAIL', w); return ok
+W, H = map(int, re.search(r'(\d+)x(\d+)', sh('wm size')).groups())
+def nodes(windows=False):
+    for _ in range(5):
+        sh('rm -f /sdcard/w.xml; uiautomator dump %s /sdcard/w.xml' % ('--windows' if windows else ''), 40)
+        x = run('exec-out', 'cat', '/sdcard/w.xml').decode(errors='replace')
+        try: return [n.attrib for n in ET.fromstring(x).iter('node')]
+        except ET.ParseError: time.sleep(1)
+    return []
+def find(rx, ns=None, last=False):
+    hit = [n for n in (ns or nodes()) if re.search(rx, n.get('text', '')) or re.search(rx, n.get('content-desc', '')) or re.search(rx, n.get('resource-id', ''))]
+    hit = [n for n in hit if n['bounds'] != '[0,0][0,0]']
+    return (hit[-1] if last else hit[0]) if hit else None
+def mid(n):
+    a, b, c, d = map(int, re.findall(r'\d+', n['bounds'])); return (a + c) // 2, (b + d) // 2
+def touch(points, step=0.03):
+    for x, y in points: run('emu', 'event', 'mouse', str(x), str(y), '0', '1'); time.sleep(step)
+    run('emu', 'event', 'mouse', str(points[-1][0]), str(points[-1][1]), '0', '0')
+def tap(rx, last=False, windows=False, wait=30):
+    end = time.time() + wait
+    while time.time() < end:
+        n = find(rx, nodes(windows), last)
+        if n: touch([mid(n)]); time.sleep(1.5); return True
+        time.sleep(1)
+    return False
+def back(way):
+    if way == 'edge swipe':
+        y = int(H * 0.45); touch([(1, y)] + [(int(W * 0.5 * i / 8), y) for i in range(1, 9)])
+    elif way == 'hardware key': run('emu', 'event', 'send', 'EV_KEY:KEY_BACK:1'); run('emu', 'event', 'send', 'EV_KEY:KEY_BACK:0')
+    elif way == 'Back button':
+        if not tap(r'systemui:id/back$', windows=True, wait=8): say('note no Back button found')
+    else: sh('input keyevent KEYCODE_BACK')
+    time.sleep(1.8)
+def keyboard(): return 'mInputShown=true' in sh('dumpsys input_method')
+def shot(name):
+    sh('screencap -p /sdcard/s.png'); b = run('exec-out', 'cat', '/sdcard/s.png')
+    say('SHOT', name.replace(' ', '-'), len(b))
+    s = base64.b64encode(b).decode()
+    for i in range(0, len(s), 30000): say('PNG', s[i:i + 30000])
+def dump(w):
+    say(f'note {w}: focus', ' '.join(sh('dumpsys window | grep -E "mCurrentFocus"').split()))
+    say(f'note {w}: back', ' '.join(sh('dumpsys window windows | grep -iE "Window #|BackInvokedCallbackInfo" | grep -iB1 BackInvoked').split())[:700])
+    say(f'note {w}: log', sh('logcat -d -t 600 -v brief | grep -iE "back(preview|disp|invok)|ImeBack|OnBack" | tail -8').replace('\n', ' | ')[:1300])
+def open_browse():
+    for _ in range(4):
+        if find(r'^Upcoming$'): return True
+        tap(r'^Browse$', last=True, wait=6); time.sleep(1)
+    return bool(find(r'^Upcoming$'))
+def browse(when, way, times=2):
+    for i in range(1, times + 1):
+        if not open_browse(): check(f'{when}: Browse opens', False); shot(f'{when} not open'); return
+        sh('logcat -c'); back(way)
+        ok = not find(r'^Upcoming$')
+        if not check(f'{when}: {way} {i} closes Browse', ok):
+            dump(when)
+            if i == 1: shot(f'{when} {way}')
+            touch([(W // 2, int(H * 0.12))]); time.sleep(1.5)
+def start():
+    sh(f'monkey -p {PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1'); time.sleep(8)
+def nav(three):
+    on, off = ('threebutton', 'gestural') if three else ('gestural', 'threebutton')
+    sh(f'cmd overlay disable com.android.internal.systemui.navbar.{off}; cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.{on}'); time.sleep(5)
+say(f'--- {WHAT}: version {sh(f"dumpsys package {PKG} | grep -m1 versionName")}, WebView {sh("dumpsys package com.google.android.webview | grep -m1 versionName")}')
+sh('setprop log.tag.CoreBackPreview VERBOSE; setprop log.tag.WindowOnBackDispatcher VERBOSE; settings put system screen_off_timeout 1800000')
+sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'); nav(False)
+try:
+    start()
+    if not tap(r'^Get started$', wait=60): shot('no start'); raise RuntimeError('no Get started: ' + str([n.get('text') for n in nodes()][:20]))
+    time.sleep(4)
+    end = time.time() + 45
+    while time.time() < end:
+        if tap(r'^Skip$', wait=2): break
+    time.sleep(2); shot('started')
+    for way in ('edge swipe', 'hardware key', 'input command'): browse('before typing', way)
+    if not tap(r'^(Add a task|New task)$', last=True): shot('no plus')
+    time.sleep(2); say('note the keyboard is', 'up' if keyboard() else 'not up')
+    sh('input text Stamps'); time.sleep(1.5); shot('typing')
+    back('edge swipe'); check('an edge swipe hides the keyboard', not keyboard())
+    dump('keyboard hidden')
+    for i in range(3):
+        if find(r'^Browse$'): break
+        back('edge swipe')
+    check('edge swipes close the card', bool(find(r'^Browse$'))); shot('card closed')
+    for _ in range(2):
+        if find(r'^Browse$'): break
+        touch([(W // 2, int(H * 0.12))]); time.sleep(2)
+    if not find(r'^Browse$'):
+        start()
+    for way in ('edge swipe', 'hardware key', 'input command'): browse('after typing', way)
+    nav(True); browse('after typing', 'Back button'); nav(False)
+    sh(f'am force-stop {PKG}'); time.sleep(1); start()
+    browse('after a restart', 'edge swipe'); browse('after a restart', 'hardware key')
+except Exception as e:
+    check(f'the script ran to its end ({e!r})'[:400], False); shot('end')
+say(f'--- {WHAT}: {passed} passed, {failed} failed')
+sys.exit(1 if failed else 0)
