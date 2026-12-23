@@ -188,9 +188,9 @@ pub struct Section {
 
 /// The sections a native app lists, in the web's order and groups (`sections.ts`), without the
 /// ones it never shows there: the desktop app's, the hidden Sync, the admin's and the
-/// developer's, the plan and groups (an account's, from the server), and Support Ensydo (never in
-/// the Play build: `billing.sells`).
-pub const SECTIONS: [(&str, Option<&str>); 15] = [
+/// developer's, the plan (an account's, from the server), and Support Ensydo (never in the Play
+/// build: `billing.sells`). Groups need an account: the shell leaves it out without one.
+pub const SECTIONS: [(&str, Option<&str>); 16] = [
     ("profile", None),
     ("appearance", Some("app")),
     ("notifications", Some("app")),
@@ -202,6 +202,7 @@ pub const SECTIONS: [(&str, Option<&str>); 15] = [
     ("tags", Some("data")),
     ("data", Some("data")),
     ("import", Some("data")),
+    ("groups", Some("account")),
     ("privacy", Some("account")),
     ("yourfeedback", Some("help")),
     ("help", Some("help")),
