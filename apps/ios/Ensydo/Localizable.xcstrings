@@ -2521,6 +2521,16 @@
         }
       }
     },
+    "Pick how often it repeats below.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle darunter, wie oft sie sich wiederholt."
+          }
+        }
+      }
+    },
     "Pin": {
       "localizations": {
         "de": {

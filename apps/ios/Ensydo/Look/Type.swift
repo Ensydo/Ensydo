@@ -49,3 +49,10 @@ private struct TypeModifier: ViewModifier {
       .padding(.vertical, extra / 2)
   }
 }
+
+extension Text {
+  /// A field's placeholder: iOS's own is too pale to read on our cards.
+  static func quiet(_ words: LocalizedStringKey) -> Text {
+    Text(words).foregroundStyle(Tone.mutedForeground)
+  }
+}
