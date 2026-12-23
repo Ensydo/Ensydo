@@ -72,6 +72,8 @@ class StartHost(
     val toast: (String) -> Unit,
     /** Opens a task's card (the date step's Pick a date). */
     val openTask: (String) -> Unit,
+    /** Makes the tour's sample lists and opens them (the tour step's Start the tour). */
+    val takeTour: () -> Unit = {},
 )
 
 /**
@@ -184,6 +186,9 @@ class GetStartedViewModel(
         screens.send { JSONObject().put("feature", "settings").put("event", "startHide").put("now", at).put("hidden", hidden) }
     }
 
+    // @feature:onboarding.tour
+    fun takeTour() = host.takeTour()
+
     fun pickDate() {
         _model.value?.dateTask?.let(host.openTask)
     }
@@ -207,6 +212,8 @@ private data class StepWords(val title: String, val desc: String, val go: String
 
 @Composable
 private fun words(id: String): StepWords = when (id) {
+    // @feature:onboarding.tour
+    "showcase" -> StepWords(stringResource(R.string.start_step_showcase), stringResource(R.string.start_step_showcase_desc), stringResource(R.string.start_step_showcase_go), true)
     "reminders" -> StepWords(stringResource(R.string.start_step_reminders), stringResource(R.string.start_step_reminders_desc), stringResource(R.string.start_step_reminders_go), true)
     "date" -> StepWords(stringResource(R.string.start_step_date), stringResource(R.string.start_step_date_desc), stringResource(R.string.start_step_date_go), true)
     else -> StepWords(stringResource(R.string.start_step_task), "", null, false)
@@ -246,7 +253,13 @@ fun GetStartedSlot(vm: GetStartedViewModel?) {
         folded,
         expanded,
         StepActions(
-            go = { id -> if (id == "reminders") turnOn() else if (id == "date") vm.pickDate() },
+            go = { id ->
+                when (id) {
+                    "showcase" -> vm.takeTour()
+                    "reminders" -> turnOn()
+                    "date" -> vm.pickDate()
+                }
+            },
             skip = vm::skip,
             fold = { vm.folded.value = true },
             toggle = { vm.expanded.value = !vm.expanded.value },

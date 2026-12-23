@@ -109,6 +109,10 @@ class Chrome {
     var dragOff: (name: String) -> Unit = {}
     var listDragging by mutableStateOf(false)
 
+    /** A tour's banner's End the tour, on its first list's id; Help's Take the tour. */
+    var endTour: (String) -> Unit = {}
+    var takeTour: () -> Unit = {}
+
     /** Get started atop the Inbox and Today (one for the app); null in previews. */
     var start: GetStartedViewModel? = null
 

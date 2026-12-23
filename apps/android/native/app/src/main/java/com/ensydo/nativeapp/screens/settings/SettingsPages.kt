@@ -61,6 +61,8 @@ class SettingsPageArgs(
     val imports: (@Composable () -> Unit)? = null,
     /** Settings › Feedback: Send feedback's card and sheet (SettingsFeedback.kt); null: none here (a preview). */
     val feedback: (@Composable () -> Unit)? = null,
+    /** Help's Take the tour. */
+    val onTour: () -> Unit = {},
 )
 
 /** A Settings page's rows, added to the page's list. */

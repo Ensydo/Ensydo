@@ -4167,6 +4167,36 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /**
+     * Take the tour (Get started's tour step, Settings › Help): the core's `takeTour` makes the
+     * area of sample lists with its filter, "Personal" first when the user has no area yet, and
+     * remembers it (the synced `showcases`, which ticks Get started's step). The tour's first
+     * list opens once it's written ([SyncNote.ListsDone]).
+     */
+    // @feature:onboarding.tour
+    fun takeTour() {
+        if (unlockedAs == null) return
+        val at = now()
+        // A second tap before the lists open would make them all twice.
+        if (at - tourAt in 0..TOUR_AGAIN_MS) return
+        tourAt = at
+        // The copy in the app's language, as the screens' (screensStart).
+        val locale = java.util.Locale.getDefault().language
+        val personal = getApplication<android.app.Application>().getString(R.string.area_default)
+        driver?.send { event("lists", "takeTour").put("now", at).put("locale", locale).put("personalName", personal) }
+    }
+
+    private var tourAt = 0L
+
+    /** The tour's banner's End the tour: its area, lists and filter to the trash, with Undo (the core's `endTour`); the Inbox shows meanwhile. */
+    // @feature:onboarding.tour
+    fun endTour(id: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        state.inboxId?.let { open(it); nav.go(Route.List(it)) }
+        driver?.send { event("lists", "endTour").put("now", at).put("id", id) }
+    }
+
     /** An area's Move up or down: to [to] among the user's areas in Browse's order (the core's `moveArea`). */
     fun moveArea(id: String, to: Int) {
         if (unlockedAs == null) return
@@ -4373,6 +4403,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     companion object {
+        /** How long after Take the tour another tap on it does nothing. */
+        private const val TOUR_AGAIN_MS = 3_000L
+
         private const val TAG = "Ensydo"
 
         /** The back stack in the saved state. */
