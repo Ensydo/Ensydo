@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONException
@@ -86,6 +87,21 @@ class RoutinesViewModel(
      */
     private val queued = ArrayDeque<Pair<String, (RoutineLayerRow) -> LayerAct?>>()
 
+    private val _folded = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * The Layers sheet's areas folded away, on this device (what's open is the shell's, as the
+     * web keeps it in `ensydo:sidebar-folded`): read with the look, kept at each fold.
+     */
+    // @feature:habits.sidebar
+    val folded: StateFlow<Set<String>> = _folded.asStateFlow()
+
+    /** Folds area heading [key]'s lists away, or opens them again. */
+    fun fold(key: String) {
+        val next = _folded.updateAndGet { if (key in it) it - key else it + key }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { looks.saveFolded(next) } }
+    }
+
     /** The Layers sheet's model: the page's, with the rows its last taps set. */
     val layers: StateFlow<RoutineLayersModel?> = combine(_state, sets) { st, set -> (st as? ScreenState.Ready)?.model?.layers?.with(set.mapValues { it.value.set }) }
         .flowOn(Dispatchers.Default)
@@ -95,6 +111,7 @@ class RoutinesViewModel(
         viewModelScope.launch(Dispatchers.Default) {
             // Read off the main thread; a look picked meanwhile wins.
             _look.compareAndSet(null, runCatching { looks.load() }.getOrDefault(PageLook()))
+            runCatching { looks.folded() }.getOrNull()?.let { f -> _folded.update { if (it.isEmpty()) f else it } }
             _look.filterNotNull().distinctUntilChanged().collectLatest { show(key(it)) }
         }
     }
@@ -289,6 +306,11 @@ interface RoutinesViewStore {
 
     fun save(look: PageLook)
 
+    /** The Layers sheet's areas folded away (the web's `ensydo:sidebar-folded`, not synced). */
+    fun folded(): Set<String> = emptySet()
+
+    fun saveFolded(folded: Set<String>) = Unit
+
     /** Keeps nothing: the defaults (a test, a preview). */
     object None : RoutinesViewStore {
         override fun load() = PageLook()
@@ -320,6 +342,12 @@ interface RoutinesViewStore {
                     .putString("kindsHidden", look.kindsHidden.joinToString(","))
                     .putBoolean("todayOnly", look.todayOnly)
                     .apply()
+            }
+
+            override fun folded() = list("folded").toSet()
+
+            override fun saveFolded(folded: Set<String>) {
+                prefs.edit().putString("folded", folded.joinToString(",")).apply()
             }
         }
     }

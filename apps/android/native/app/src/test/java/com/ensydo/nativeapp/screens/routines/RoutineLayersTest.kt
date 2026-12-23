@@ -19,6 +19,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
@@ -30,14 +40,21 @@ class RoutineLayersTest : NotesComposeTest() {
         val m = sampleLayers
         assertEquals(listOf("kind:build", "kind:avoid"), m.kinds.map { it.key })
         assertEquals(listOf("cat:health", "cat:"), m.categories.map { it.key })
-        assertEquals(listOf("mine", "list:home"), m.lists.map { it.key })
+        assertEquals(listOf("mine", "area:garden", "list:home", "area:work", "list:beds"), m.lists.map { it.key })
+        // An area's heading with its icon and colour; its lists say they're under it.
+        val garden = m.lists[1].mark as RoutineLayerMark.Area
+        assertEquals("green", garden.color)
+        assertTrue(garden.glyph != null && !garden.legacy)
+        assertEquals("area:work", m.lists[4].under)
+        assertEquals("area:garden", m.lists[2].under)
+        assertNull(m.lists[0].under)
         assertTrue(m.titled)
         assertEquals(2, m.hidden)
         assertFalse(m.kinds[1].shown)
         assertEquals(RoutineLayerMark.Kind("avoid"), m.kinds[1].mark)
         assertEquals(RoutineLayerMark.NoCategory, m.categories[1].mark)
         assertNull(m.categories[1].name)
-        val home = m.lists[1]
+        val home = m.lists[2]
         assertTrue(home.mark is RoutineLayerMark.List)
         assertFalse(home.shown)
         // A tap on Home shows it again in the settings record; this device's look stays.
@@ -68,8 +85,9 @@ class RoutineLayersTest : NotesComposeTest() {
     fun aTapSwitchesARowAndAHoldOffersShowOnlyThis() {
         val acts = mutableListOf<LayerAct>()
         val today = mutableListOf<Boolean>()
-        rule.setContent { EnsydoTheme { RoutineLayers(sampleLayers, { acts += it }, { today += it }) } }
-        val home = sampleLayers.lists[1]
+        // Scrolled as the sheet does: the foot is below a phone's height.
+        rule.setContent { EnsydoTheme { Column(Modifier.verticalScroll(rememberScrollState())) { RoutineLayers(sampleLayers, { acts += it }, { today += it }) } } }
+        val home = sampleLayers.lists.first { it.key == "list:home" }
         rule.onNodeWithTag("routine-layer-list:home").assertExists()
         rule.onNodeWithText("Home").performClick()
         assertEquals(home.toggle, acts.last())
@@ -78,10 +96,25 @@ class RoutineLayersTest : NotesComposeTest() {
         assertEquals(home.only, acts.last())
         rule.onNodeWithTag("routine-layers-today-switch").performClick()
         assertEquals(listOf(true), today)
-        rule.onNodeWithTag("routine-layers-show-all").performClick()
+        rule.onNodeWithTag("routine-layers-show-all").performScrollTo().performClick()
         assertEquals(sampleLayers.showAll, acts.last())
-        rule.onNodeWithTag("routine-layers-hide-all").performClick()
+        rule.onNodeWithTag("routine-layers-hide-all").performScrollTo().performClick()
         assertEquals(sampleLayers.hideAll, acts.last())
+    }
+
+    // @feature:habits.sidebar
+    @Test
+    fun anAreaHeadingFoldsItsListsAway() {
+        var folded by mutableStateOf(emptySet<String>())
+        rule.setContent { EnsydoTheme { RoutineLayers(sampleLayers, {}, {}, folded = folded, onFold = { k -> folded = if (k in folded) folded - k else folded + k }) } }
+        rule.onNodeWithTag("routine-layer-list:beds").assertExists()
+        rule.onNode(hasTestTag("routine-layer-fold") and hasAnyAncestor(hasTestTag("routine-layer-area:work"))).performClick()
+        assertEquals(setOf("area:work"), folded)
+        rule.onNodeWithTag("routine-layer-list:beds").assertDoesNotExist()
+        // The other area's lists stay; the heading opens them again.
+        rule.onNodeWithTag("routine-layer-list:home").assertExists()
+        rule.onNode(hasTestTag("routine-layer-fold") and hasAnyAncestor(hasTestTag("routine-layer-area:work"))).performClick()
+        rule.onNodeWithTag("routine-layer-list:beds").assertExists()
     }
 }
 

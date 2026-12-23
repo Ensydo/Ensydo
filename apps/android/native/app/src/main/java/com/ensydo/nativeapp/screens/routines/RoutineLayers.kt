@@ -23,6 +23,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.ensydo.nativeapp.ui.lucide.Layers
+import com.ensydo.nativeapp.ui.lucide.Users
+import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.AreaMark
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -89,8 +96,12 @@ internal fun RoutineLayers(
     modifier: Modifier = Modifier,
     onToggle: (RoutineLayerRow) -> Unit = { onAct(it.toggle) },
     onSolo: (RoutineLayerRow) -> Unit = { onAct(it.soloTap) },
+    /** The areas' headings folded away (their keys), on this device. */
+    folded: Set<String> = emptySet(),
+    /** An area heading's chevron: folds it away or opens it; null: none. */
+    onFold: ((String) -> Unit)? = null,
 ) {
-    val taps = RowTaps(onToggle, onSolo, onAct)
+    val taps = RowTaps(onToggle, onSolo, onAct, onFold)
     val c = LocalColors.current
     val showAll = model.showAll.takeIf { model.hidden > 0 }
     Column(modifier.fillMaxWidth().testTag("habits-layers-content")) {
@@ -116,7 +127,11 @@ internal fun RoutineLayers(
             for (r in model.categories) key(r.key) { LayerRowItem(r, showAll, taps) }
         }
         if (model.titled) Title(stringResource(R.string.routines_group_lists))
-        for (r in model.lists) key(r.key) { LayerRowItem(r, showAll, taps) }
+        for (r in model.lists) {
+            // A folded area's lists go with it (the web's `isFolded`).
+            if (r.under != null && r.under in folded) continue
+            key(r.key) { LayerRowItem(r, showAll, taps, folded = r.key in folded) }
+        }
         // How many are hidden with Show all, and Hide all (the web's ShowStatus).
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp).testTag("routine-layers-status"),
@@ -139,7 +154,7 @@ internal fun RoutineLayers(
 
 /** What a row's taps do: its switch, its solo, and a whole act (Show only this, Show all). */
 @androidx.compose.runtime.Immutable
-private class RowTaps(val toggle: (RoutineLayerRow) -> Unit, val solo: (RoutineLayerRow) -> Unit, val act: (LayerAct) -> Unit)
+private class RowTaps(val toggle: (RoutineLayerRow) -> Unit, val solo: (RoutineLayerRow) -> Unit, val act: (LayerAct) -> Unit, val fold: ((String) -> Unit)? = null)
 
 @Composable
 private fun Title(text: String) {
@@ -154,7 +169,7 @@ private fun Title(text: String) {
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps) {
+private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps, folded: Boolean = false) {
     val c = LocalColors.current
     var menu by remember { mutableStateOf(false) }
     val name = rowName(r)
@@ -184,10 +199,8 @@ private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps) 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (r.mark !is RoutineLayerMark.Area) {
-                    Box(Modifier.size(20.dp).alpha(if (r.shown) 1f else 0.4f), contentAlignment = Alignment.Center) {
-                        Mark(r.mark, if (r.shown) null else c.mutedForeground)
-                    }
+                Box(Modifier.size(20.dp).alpha(if (r.shown) 1f else 0.4f), contentAlignment = Alignment.Center) {
+                    Mark(r.mark, if (r.shown) null else c.mutedForeground)
                 }
                 val ink = if (r.shown) c.foreground else c.mutedForeground.copy(alpha = 0.7f)
                 Txt(name, if (r.heading) Type.rowMedium else Type.row, ink, Modifier.weight(1f))
@@ -212,6 +225,23 @@ private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps) 
                     contentAlignment = Alignment.Center,
                 ) {
                     Ico(LucidePaths.Focus, if (r.soloed) c.primaryText else c.mutedForeground.copy(alpha = 0.5f), 18.dp, stroke = if (r.soloed) 2.6f else 2f)
+                }
+            }
+            // An area's heading folds its lists away (the web's ShowRow `onfold`): a stock icon button.
+            val fold = taps.fold
+            if (r.heading && fold != null) {
+                val label = stringResource(R.string.toggle_section, name)
+                IconButton(
+                    onClick = { fold(r.key) },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .semantics {
+                            contentDescription = label
+                            if (folded) expand { fold(r.key); true } else collapse { fold(r.key); true }
+                        }
+                        .testTag("routine-layer-fold"),
+                ) {
+                    Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp, modifier = Modifier.rotate(if (folded) 0f else 90f))
                 }
             }
         }
@@ -247,6 +277,13 @@ private fun Mark(mark: RoutineLayerMark, grey: Color?) {
         RoutineLayerMark.Mine -> Ico(LucidePaths.Lock, quiet, 20.dp)
         RoutineLayerMark.People -> Ico(LucidePaths.UsersRound, quiet, 20.dp)
         is RoutineLayerMark.List -> ListMark(false, mark.color, mark.glyph, 20.dp, mono = grey)
-        is RoutineLayerMark.Area -> Unit
+        // An area's icon as Tasks heads it: on a square in its colour, a legacy heading as a
+        // list's; Shared with you and the areas without one as the web's (Users, Layers).
+        is RoutineLayerMark.Area -> when {
+            mark.glyph != null && mark.legacy -> ListMark(false, mark.color, mark.glyph, 20.dp, mono = grey)
+            mark.glyph != null -> AreaMark(mark.color, mark.glyph, 20.dp)
+            mark.shared -> Ico(LucidePaths.Users, quiet, 20.dp)
+            else -> Ico(LucidePaths.Layers, quiet, 20.dp)
+        }
     }
 }

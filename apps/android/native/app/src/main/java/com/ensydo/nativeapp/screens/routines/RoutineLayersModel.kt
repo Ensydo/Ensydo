@@ -72,8 +72,12 @@ sealed interface RoutineLayerMark {
 
     data object Mine : RoutineLayerMark
 
-    /** An area's heading ([shared]: "Shared with you"). */
-    data class Area(val shared: Boolean) : RoutineLayerMark
+    /**
+     * An area's heading ([shared]: "Shared with you"): its [glyph] and [color] as Tasks heads it
+     * (on an area's square; [legacy], a list heading a group: as a list's); no glyph for "Shared
+     * with you" and "Personal".
+     */
+    data class Area(val shared: Boolean, val glyph: ListGlyph? = null, val color: String? = null, val legacy: Boolean = false) : RoutineLayerMark
 
     /** A list: its icon and colour as in Browse. */
     data class List(val glyph: ListGlyph, val color: String?) : RoutineLayerMark
@@ -101,6 +105,8 @@ data class RoutineLayerRow(
     val solo: LayerAct,
     /** Its solo button while it's soloed. */
     val unsolo: LayerAct,
+    /** The area heading's key it's under: folded away with it. */
+    val under: String? = null,
 ) {
     /** What a tap on it changes now. */
     val toggle: LayerAct get() = if (shown) hide else show
@@ -170,7 +176,7 @@ data class RoutineLayersModel(
             "noCategory" -> RoutineLayerMark.NoCategory
             "sharedWithMe" -> RoutineLayerMark.SharedWithMe
             "mine" -> RoutineLayerMark.Mine
-            "area" -> RoutineLayerMark.Area(m.getBoolean("shared"))
+            "area" -> RoutineLayerMark.Area(m.getBoolean("shared"), m.optJSONObject("icon")?.let(::listGlyph), m.text("color"), m.optBoolean("legacy"))
             "list" -> RoutineLayerMark.List(listGlyph(m.getJSONObject("icon")), m.text("color"))
             "people" -> RoutineLayerMark.People
             // A mark this app doesn't know (a newer core's) fails the parse, as a missing field does.
@@ -190,6 +196,7 @@ data class RoutineLayersModel(
             only = r.optJSONObject("only")?.let(::act),
             solo = act(r.getJSONObject("solo")),
             unsolo = act(r.getJSONObject("unsolo")),
+            under = r.text("under"),
         )
 
         fun parse(json: JSONObject) = RoutineLayersModel(

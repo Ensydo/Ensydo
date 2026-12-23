@@ -4,7 +4,7 @@
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, reason = "tests")]
 
-use ensydo_core::screens::routine_layers::LayerAct;
+use ensydo_core::screens::routine_layers::{LayerAct, LayerMark};
 use ensydo_core::screens::routines::Progress;
 use ensydo_core::screens::routines_page::{
     GroupBy, GroupKind, Label, OftenSays, RECENT_DAYS, RoutineCard, RoutinesDays, RoutinesLook,
@@ -988,13 +988,48 @@ fn two_taps_on_one_model_add_up() {
     reason = "the test reads and writes its fixture file"
 )]
 fn the_native_apps_layers_sample_is_the_cores() {
-    let (v, cx) = three();
+    let (mut v, cx) = three();
+    // And Weed, in Beds, filed in a second area (Work): the lists come under their areas'
+    // headings, Home under the first one (Garden, with its icon and colour).
+    let mut weed = v.habits[0].clone();
+    weed.insert("id".into(), json!("weed"));
+    weed.insert("name".into(), json!("weed"));
+    weed.insert("listId".into(), json!("beds"));
+    v.habits.push(weed);
+    let garden = &mut v.all_lists.get_mut("garden").unwrap().fields;
+    garden.insert("icon".into(), json!("lucide:leaf"));
+    garden.insert("color".into(), json!("green"));
+    let work = &mut v.all_lists.get_mut("work").unwrap().fields;
+    work.insert("kind".into(), json!("area"));
+    let beds = &mut v.all_lists.get_mut("beds").unwrap().fields;
+    beds.insert("parent".into(), json!("work"));
     let look = RoutinesLook {
         kinds_hidden: vec!["avoid".into()],
         ..RoutinesLook::default()
     };
     let settings = json!({ "habitsHidden": ["list:home"] });
     let p = page(&v, &cx, &look, &|_| None, settings.as_object(), &[]);
+    let l = &p.layers;
+    let keys: Vec<&str> = l.lists.iter().map(|r| r.key.as_str()).collect();
+    assert_eq!(
+        keys,
+        ["mine", "area:garden", "list:home", "area:work", "list:beds"]
+    );
+    // An area's heading carries its icon and colour as Tasks heads it, and its lists say they're
+    // under it (they fold away with it).
+    let row = |k: &str| l.lists.iter().find(|r| r.key == k).unwrap();
+    match &row("area:garden").mark {
+        LayerMark::Area {
+            icon: Some(_),
+            color,
+            legacy: false,
+            ..
+        } => assert_eq!(color.as_deref(), Some("green")),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(row("list:beds").under.as_deref(), Some("area:work"));
+    assert_eq!(row("list:home").under.as_deref(), Some("area:garden"));
+    assert_eq!(row("mine").under, None);
     let json = serde_json::to_string_pretty(&p.layers).unwrap() + "\n";
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),

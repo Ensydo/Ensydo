@@ -166,6 +166,17 @@ pub enum LayerMark {
     Area {
         /// "Shared with you".
         shared: bool,
+        /// Its icon, as Tasks heads it (the web's AreaIcon); none for "Shared with you" and
+        /// "Personal", which have none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon: Option<ListIcon>,
+        /// Its colour as stored; none for none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+        /// A plain list heading the group (nesting from before areas): its icon drawn as a
+        /// list's, not on an area's square.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        legacy: bool,
     },
     /// A list: its icon and colour, as in the sidebar.
     List {
@@ -198,6 +209,10 @@ pub struct LayerRow {
     pub heading: bool,
     /// A step in, under an area's heading.
     pub nested: bool,
+    /// The key of the area's heading it's under (`area:<key>`), which folds it away (the web's
+    /// `toggleFold`, kept on the device); none: not under one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub under: Option<String>,
     /// What a tap on it while it's off changes (an area: all its lists on).
     pub show: LayerAct,
     /// What a tap on it while it shows changes.
@@ -414,6 +429,7 @@ impl State<'_> {
             soloed: self.soloed(key),
             heading: false,
             nested,
+            under: None,
             show: self.set_many(&[(key.to_owned(), true)], None, true),
             hide: self.set_many(&[(key.to_owned(), false)], None, true),
             only: Some(self.only(key)),
@@ -443,6 +459,7 @@ pub(super) fn build(view: &ViewData, s: &State<'_>, mine: &dyn Fn(&str) -> bool)
                     },
                     heading: false,
                     nested: false,
+                    under: None,
                     show: s.set_kind(kind, true),
                     hide: s.set_kind(kind, false),
                     only: Some(State::only_kind(kind)),
@@ -511,20 +528,28 @@ pub(super) fn build(view: &ViewData, s: &State<'_>, mine: &dyn Fn(&str) -> bool)
             let all = |on: bool| -> Vec<(String, bool)> {
                 keys.iter().map(|k| (k.clone(), on)).collect()
             };
+            let head = g.area.and_then(|i| area_lists.get(i));
+            let look = |key: &str| {
+                head.and_then(|a| view.all_lists.get(&a.id))
+                    .and_then(|l| l.fields.get(key))
+                    .and_then(|v| v.as_str())
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_owned)
+            };
             lists.push(LayerRow {
                 key: format!("area:{}", g.key),
-                name: g
-                    .area
-                    .and_then(|i| area_lists.get(i))
-                    .map(|a| a.name.clone())
-                    .filter(|n| !n.is_empty()),
+                name: head.map(|a| a.name.clone()).filter(|n| !n.is_empty()),
                 mark: LayerMark::Area {
                     shared: g.key == SHARED_WITH_YOU,
+                    icon: head.map(|_| ListIcon::of(look("icon").as_deref(), false)),
+                    color: look("color"),
+                    legacy: g.legacy,
                 },
                 shown: any_shown,
                 soloed: all_soloed,
                 heading: true,
                 nested: false,
+                under: None,
                 show: s.set_many(&all(true), None, true),
                 hide: s.set_many(&all(false), None, true),
                 only: None,
@@ -543,7 +568,7 @@ pub(super) fn build(view: &ViewData, s: &State<'_>, mine: &dyn Fn(&str) -> bool)
                     .and_then(|v| v.as_str())
                     .filter(|v| !v.is_empty())
             };
-            lists.push(s.row(
+            let mut row = s.row(
                 &format!("list:{}", l.id),
                 Some(name.clone()),
                 LayerMark::List {
@@ -551,7 +576,9 @@ pub(super) fn build(view: &ViewData, s: &State<'_>, mine: &dyn Fn(&str) -> bool)
                     color: stored("color").map(str::to_owned),
                 },
                 headings,
-            ));
+            );
+            row.under = headings.then(|| format!("area:{}", g.key));
+            lists.push(row);
         }
     }
     if with.contains("people") {

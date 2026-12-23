@@ -296,7 +296,9 @@
       "only": {
         "hidden": {
           "show": [],
-          "hide": []
+          "hide": [
+            "list:beds"
+          ]
         },
         "solo": {
           "clear": "place"
@@ -326,6 +328,62 @@
       }
     },
     {
+      "key": "area:garden",
+      "name": "Garden",
+      "mark": {
+        "mark": "area",
+        "shared": false,
+        "icon": {
+          "kind": "lucide",
+          "name": "leaf"
+        },
+        "color": "green"
+      },
+      "shown": false,
+      "soloed": false,
+      "heading": true,
+      "nested": false,
+      "show": {
+        "hidden": {
+          "show": [
+            "list:home"
+          ],
+          "hide": []
+        }
+      },
+      "hide": {
+        "hidden": {
+          "show": [],
+          "hide": [
+            "list:home"
+          ]
+        }
+      },
+      "only": null,
+      "solo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "add": [
+            "list:home"
+          ]
+        }
+      },
+      "unsolo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "remove": [
+            "list:home"
+          ]
+        }
+      }
+    },
+    {
       "key": "list:home",
       "name": "Home",
       "mark": {
@@ -339,7 +397,8 @@
       "shown": false,
       "soloed": false,
       "heading": false,
-      "nested": false,
+      "nested": true,
+      "under": "area:garden",
       "show": {
         "hidden": {
           "show": [
@@ -362,7 +421,8 @@
             "list:home"
           ],
           "hide": [
-            "mine"
+            "mine",
+            "list:beds"
           ]
         },
         "solo": {
@@ -391,6 +451,127 @@
           ]
         }
       }
+    },
+    {
+      "key": "area:work",
+      "name": "Work",
+      "mark": {
+        "mark": "area",
+        "shared": false,
+        "icon": {
+          "kind": "lucide",
+          "name": "list"
+        }
+      },
+      "shown": true,
+      "soloed": false,
+      "heading": true,
+      "nested": false,
+      "show": {
+        "hidden": {
+          "show": [
+            "list:beds"
+          ],
+          "hide": []
+        }
+      },
+      "hide": {
+        "hidden": {
+          "show": [],
+          "hide": [
+            "list:beds"
+          ]
+        }
+      },
+      "only": null,
+      "solo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "add": [
+            "list:beds"
+          ]
+        }
+      },
+      "unsolo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "remove": [
+            "list:beds"
+          ]
+        }
+      }
+    },
+    {
+      "key": "list:beds",
+      "name": "Beds",
+      "mark": {
+        "mark": "list",
+        "icon": {
+          "kind": "lucide",
+          "name": "list"
+        },
+        "color": null
+      },
+      "shown": true,
+      "soloed": false,
+      "heading": false,
+      "nested": true,
+      "under": "area:work",
+      "show": {
+        "hidden": {
+          "show": [
+            "list:beds"
+          ],
+          "hide": []
+        }
+      },
+      "hide": {
+        "hidden": {
+          "show": [],
+          "hide": [
+            "list:beds"
+          ]
+        }
+      },
+      "only": {
+        "hidden": {
+          "show": [],
+          "hide": [
+            "mine"
+          ]
+        },
+        "solo": {
+          "clear": "place"
+        }
+      },
+      "solo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "add": [
+            "list:beds"
+          ]
+        }
+      },
+      "unsolo": {
+        "hidden": {
+          "show": [],
+          "hide": []
+        },
+        "solo": {
+          "remove": [
+            "list:beds"
+          ]
+        }
+      }
     }
   ],
   "titled": true,
@@ -413,7 +594,8 @@
     "hidden": {
       "show": [],
       "hide": [
-        "mine"
+        "mine",
+        "list:beds"
       ]
     },
     "solo": {

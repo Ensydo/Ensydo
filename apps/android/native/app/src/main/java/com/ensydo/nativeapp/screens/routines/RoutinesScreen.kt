@@ -146,7 +146,8 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
         RoutineLayer(layer, ui, open, { open = it }, local)
     }
     val layersModel by vm.layers.collectAsState()
-    RoutineLayersSheet(layers, layersModel, vm, vm::setTodayOnly) { layers = false }
+    val folded by vm.folded.collectAsState()
+    RoutineLayersSheet(layers, layersModel, folded, vm, vm::setTodayOnly) { layers = false }
     RoutinesLegendSheet(legend) { legend = false }
 }
 
@@ -156,6 +157,7 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
 private fun RoutineLayersSheet(
     visible: Boolean,
     model: RoutineLayersModel?,
+    folded: Set<String>,
     vm: RoutinesViewModel,
     onTodayOnly: (Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -163,7 +165,7 @@ private fun RoutineLayersSheet(
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     EnsydoSheet(visible = visible, onDismiss = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).testTag("habits-layers-sheet")) {
-            if (model != null) RoutineLayers(model, { vm.act(it) }, onTodayOnly, onToggle = vm::toggle, onSolo = vm::solo)
+            if (model != null) RoutineLayers(model, { vm.act(it) }, onTodayOnly, onToggle = vm::toggle, onSolo = vm::solo, folded = folded, onFold = vm::fold)
             Spacer(Modifier.height(nav + 12.dp))
         }
     }
