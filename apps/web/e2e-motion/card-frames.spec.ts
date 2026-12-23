@@ -150,6 +150,40 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
     const errors: string[] = [];
     const { done, page, stage } = await onPhone(browser, async (page) => {
       page.on('pageerror', (e) => errors.push(e.message));
+      await page.addInitScript(() => {
+        const w = window as unknown as { startLog: string[] };
+        w.startLog = [];
+        const say = (x: string) => {
+          if (w.startLog.length < 60) w.startLog.push(`@${Math.round(performance.now())} ${x} inner ${innerHeight} vv ${Math.round(visualViewport?.height ?? 0)}`);
+        };
+        const who = () => (new Error().stack ?? '').split('\n').slice(3, 7).map((l) => l.trim().replace(/https?:\/\/[^/]+/, '').slice(0, 90)).join(' < ');
+        const into = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = function (a) {
+          const l = this.closest('.overflow-y-auto');
+          const st = () => `row ${Math.round(this.getBoundingClientRect().top)} top ${Math.round(l?.scrollTop ?? -1)} of ${l?.scrollHeight}/${l?.clientHeight}`;
+          const b = st();
+          into.call(this, a);
+          say(`into ${JSON.stringify(a)} ${b} -> ${st()} by ${who()}`);
+        };
+        for (const k of ['scrollTo', 'scrollBy'] as const) {
+          const o = Element.prototype[k] as (...a: unknown[]) => void;
+          (Element.prototype as unknown as Record<string, unknown>)[k] = function (this: Element, ...a: unknown[]) {
+            say(`${k} ${JSON.stringify(a)} by ${who()}`);
+            return o.apply(this, a);
+          };
+        }
+        const d = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!;
+        Object.defineProperty(Element.prototype, 'scrollTop', {
+          ...d,
+          set(this: Element, v: number) {
+            say(`scrollTop = ${v} by ${who()}`);
+            d.set!.call(this, v);
+          },
+        });
+        addEventListener('scroll', (e) => say(`scroll ${Math.round((e.target as Element).scrollTop ?? -1)} of ${(e.target as Element).scrollHeight}`), { capture: true, passive: true });
+        addEventListener('resize', () => say('resize'));
+        addEventListener('focusin', (e) => say(`focus ${(e.target as Element).tagName}`), { capture: true });
+      });
       // (Touch only, as a phone: without it the page took the first pointer for a mouse, and +
       // dragged into the list opened no card.)
       return openStage(page, id, {
@@ -158,6 +192,7 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
         ...(ANDROID ? {} : { init: touchOnlyPhone }),
       });
     });
+    console.log(`PROBE ${id} START ${await page.evaluate(() => JSON.stringify((window as unknown as { startLog: string[] }).startLog))}`);
     await page.evaluate(PROBE_ON);
     console.log(`PROBE ${id} 00-start ${String(await page.evaluate(PROBE_READ))}`);
     const cdp = await stage.cdp();
