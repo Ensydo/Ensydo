@@ -1,36 +1,42 @@
 //! Settings › Import (fYlVvK8D): pasted text or Markdown into a list (`PastedImport.svelte` over
 //! `pasted.ts` and `import.ts` `importPasted`), and a Todoist account read with an API token
-//! (`TodoistImport.svelte` over `todoist.ts` and `todoist-import.ts` `importTodoist`). The web
-//! does both in TS; the native apps through these events (DR-2), the same steps through the
-//! kernel's writes: `create_list`, `update_list`, `set_placement`, `create_section`,
-//! `create_item` and `create_comment`.
+//! (`TodoistImport.svelte` over `todoist.ts` and `todoist-import.ts` `importTodoist`), and a file
+//! another app wrote ([`file`]: `FileImport.svelte` over `ticktick.ts` and `import.ts`
+//! `importTickTick`). The web does them in TS; the native apps through these events (DR-2), the
+//! same steps through the kernel's writes: `create_area`, `create_list`, `update_list`,
+//! `set_placement`, `create_section`, `create_item` and `create_comment`.
 //!
-//! The shell reads first ([`pasted_preview`], [`todoist_preview`]: what was found, the lists it
+//! The shell reads first ([`pasted_preview`], [`todoist_preview`], [`file::file_preview`]: what was found, the lists it
 //! may go into, the names that clash), then sends an [`Event`]. The parse is the core's
 //! ([`pasted`], [`todoist`]); fetching Todoist's account is the shell's (the core does no IO), and
 //! the token never reaches the core. An import runs on the engine after the edits before it,
-//! tells [`SyncOp::ImportProgress`] after each task a Todoist import makes (the web's
+//! tells [`SyncOp::ImportProgress`] after each task a Todoist or file import makes (the web's
 //! `importProgress`), and ends in one [`SyncOp::Done`] for [`Call::Import`] with what it made;
 //! the screens then read every record again.
 
 pub mod emoji;
+pub mod file;
 pub mod pasted;
+pub mod ticktick;
 pub mod todoist;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ensydo_kernel::dates::days_from_civil;
+use ensydo_kernel::ids::new_id;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::{order_between, orders_between};
 use ensydo_kernel::quickadd::{self, Due};
 use ensydo_kernel::repo::comments::{CommentValues, create_comment};
 use ensydo_kernel::repo::iso_string;
-use ensydo_kernel::repo::items::create_item;
+use ensydo_kernel::repo::items::{create_item, new_checklist};
 use ensydo_kernel::repo::lists::{create_list, create_section, update_list};
 use ensydo_kernel::repo::settings::{default_reminder, with_default_reminder};
 use ensydo_kernel::sharing::set_placement;
+use ensydo_kernel::sync::shell::{Shell as _, ShellRandom};
 use ensydo_kernel::view::ViewData;
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -44,9 +50,10 @@ use crate::features::sync::{self, Call, Engine};
 use crate::screens::quick_add::targets;
 use crate::screens::{Cx, Screens};
 
-/// A task to import (`import.ts` `ImportTask`): pasted text's or Todoist's. Its kind is a task,
-/// never cancelled, pinned or with a checklist (only the file importers have those).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A task to import (`import.ts` `ImportTask`, over `ticktick.ts` `TickTickTask`): a file's
+/// ([`file`]), pasted text's or Todoist's. Only the file importers make notes, cancelled, pinned
+/// or checklist tasks; the others keep the defaults.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImportTask {
     /// Its key in the source: its parent's names it.
     pub key: String,
@@ -76,13 +83,46 @@ pub struct ImportTask {
     pub deadline: Option<Due>,
     /// Today's "This Evening" part.
     pub evening: bool,
+    /// A task or a note (TickTick's notes: no date, priority or completion).
+    pub kind: TaskKind,
+    /// Closed, not done (TickTick's Won't Do); it has a `completed_at` too.
+    pub cancelled: bool,
+    /// Its checklist's lines, if it's a checklist.
+    pub checklist: Option<Vec<ChecklistLine>>,
+    /// When it was pinned (ISO), if it is.
+    pub pinned_at: Option<String>,
 }
 
-/// A list to import, with its sections and tasks (`import.ts` `ImportList`).
+/// A task's kind (`TickTickTask` `kind`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TaskKind {
+    /// A task.
+    #[default]
+    Task,
+    /// A note.
+    Note,
+}
+
+/// A checklist line to import (`TickTickTask` `checklist`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChecklistLine {
+    /// Its text.
+    pub text: String,
+    /// Ticked.
+    pub done: bool,
+}
+
+/// A list to import, with its sections and tasks (`import.ts` `ImportList`, `ticktick.ts`
+/// `TickTickList`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImportList {
     /// Its name.
     pub name: String,
+    /// Its folder in the source: an area here (a file's; none for pasted text and Todoist).
+    pub folder: Option<String>,
+    /// Archived in the source: goes to the archive here.
+    pub archived: bool,
     /// Its sections' names, in order.
     pub sections: Vec<String>,
     /// Its tasks.
@@ -124,6 +164,29 @@ pub enum Event {
         /// The clashing names to add to the list here (else a second list with that name).
         #[serde(default)]
         merge: Vec<String>,
+    },
+    /// A file's Import (`FileImport.svelte` `run`): `text`, a file of `source`, is read again
+    /// ([`file::parse_file`]); its lists as `choices` says (by index, as the preview listed them:
+    /// [`file::chosen`]) become lists, its folders areas ([`file::import_file`]); a clash whose
+    /// key ([`file::FileClash::key`]) is in `merge` adds to the area or list here with that name.
+    /// A file that isn't one ends in the Done's error ([`file::FileError`]'s name), having
+    /// written nothing.
+    File {
+        /// The time (ms).
+        now: i64,
+        /// Which app wrote it.
+        source: file::Source,
+        /// The file's text.
+        text: String,
+        /// Per list of the file: Keep, Omit or Archive (missing: as the preview started it).
+        #[serde(default)]
+        choices: Vec<file::ListChoice>,
+        /// The clashing names to add to the one here (else a second one with that name).
+        #[serde(default)]
+        merge: Vec<String>,
+        /// "Personal" in the user's language (`m.area_personal()`): the area made first when a
+        /// folder makes one and the user has no area of their own yet.
+        personal_name: String,
     },
 }
 
@@ -484,6 +547,30 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
                 ended(made, result)
             });
         }
+        Event::File {
+            now,
+            source,
+            text,
+            choices,
+            merge,
+            personal_name,
+        } => {
+            let cx = screens.cx_at(now).into_owned();
+            let plan = file::parse_file(source, &text, now, &cx.tz).map(|lists| {
+                let lists = file::chosen(lists, &choices);
+                file::file_plan(screens.view(), lists, &merge, personal_name)
+            });
+            host.run_edit(now, fx, move |engine| async move {
+                let result = match (engine, plan) {
+                    (_, Err(e)) => Err(e.to_string()),
+                    (None, _) => Err("the engine isn't open".to_owned()),
+                    (Some(engine), Ok(plan)) => {
+                        file::import_file(&engine, plan, now, &bridge).await
+                    }
+                };
+                ended(result)
+            });
+        }
     }
 }
 
@@ -726,11 +813,14 @@ async fn fill(
         };
         for t in batch {
             let mut v = Obj::new();
-            v.insert("kind".into(), json!("task"));
+            v.insert("kind".into(), json!(t.kind));
             v.insert("title".into(), json!(t.title));
             v.insert("body".into(), json!(t.body));
             v.insert("order".into(), json!(order_of.get(t.key.as_str())));
             v.insert("completedAt".into(), json!(t.completed_at));
+            if t.cancelled {
+                v.insert("cancelled".into(), json!(true));
+            }
             v.insert("start".into(), json!(t.start));
             v.insert("reminders".into(), json!(t.reminders));
             v.insert("repeat".into(), t.repeat.clone().unwrap_or(Value::Null));
@@ -743,15 +833,19 @@ async fn fill(
             v.insert("section".into(), json!(section));
             let parent = t.parent_key.as_deref().and_then(|p| ids.get(p));
             v.insert("parent".into(), json!(parent));
-            v.insert("checklistMode".into(), json!(false));
-            v.insert("pinnedAt".into(), Value::Null);
+            v.insert("checklistMode".into(), json!(t.checklist.is_some()));
+            v.insert("pinnedAt".into(), json!(t.pinned_at));
             if let Some(d) = &t.deadline {
                 v.insert("deadline".into(), json!(d));
             }
             if t.evening && t.start.is_some() {
                 v.insert("evening".into(), json!(true));
             }
-            let values = with_default_reminder(None, &v, Some(reminder));
+            let mut values = with_default_reminder(None, &v, Some(reminder));
+            // Its checklist's lines with it, in one write (`updateChecklist` after it on the web).
+            if let Some(lines) = t.checklist.as_deref().filter(|l| !l.is_empty()) {
+                values.insert("checklist".into(), checklist_of(engine, lines)?);
+            }
             let id = create_item(engine, list_id, &values, None)
                 .await
                 .map_err(|e| e.to_string())?;
@@ -782,4 +876,22 @@ mod tests {
             })) if e == "disk full"
         ));
     }
+}
+
+/// A new task's checklist value: `lines` in their order, the ticked ones done now.
+fn checklist_of(engine: &Engine, lines: &[ChecklistLine]) -> Result<Value, String> {
+    let orders = orders_between(None, None, lines.len()).map_err(|e| e.to_string())?;
+    let stamp = iso_string(ms(engine.shell.wall())).map_err(|e| e.to_string())?;
+    let mut checklist = IndexMap::new();
+    for (line, order) in lines.iter().zip(orders) {
+        let mut c = Obj::new();
+        c.insert("text".into(), json!(line.text));
+        c.insert(
+            "done".into(),
+            if line.done { json!(stamp) } else { Value::Null },
+        );
+        c.insert("order".into(), json!(order));
+        checklist.insert(new_id(&mut ShellRandom(&engine.shell)), c);
+    }
+    Ok(new_checklist(&checklist, &engine.now()))
 }
