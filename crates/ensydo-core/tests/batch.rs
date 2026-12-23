@@ -910,6 +910,33 @@ fn move_to_another_list_copies_each_with_its_subtasks() {
     }
 }
 
+#[test]
+fn a_moves_undo_puts_a_picked_grandchild_back_in_its_section() {
+    let at = |parent: Value| json!({ "section": "s1", "parent": parent });
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            section("s2", "l1"),
+            item("a", "l1", &at(Value::Null)),
+            item("b", "l1", &at(json!("a"))),
+            item("c", "l1", &at(json!("b"))),
+        ],
+        &json!("unset"),
+    );
+    let (undo, _) = ended(&w.batch(move_to("l1", Some("s2"), &["a", "c"])));
+    for id in ["a", "b", "c"] {
+        assert_eq!(w.fields(id)["section"], json!("s2"), "{id}");
+    }
+    done_well(&w.batch(BatchEvent::Undo {
+        now: NOON,
+        undo: undo.unwrap().undo,
+    }));
+    for id in ["a", "b", "c"] {
+        assert_eq!(w.fields(id)["section"], json!("s1"), "{id}");
+    }
+}
+
 /// Three tasks, `b` one no write goes through for.
 fn with_a_broken_one() -> World {
     let mut w = world(
