@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.assertCountEquals
@@ -25,11 +30,12 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class BrowseSheetComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
+    private lateinit var sheet: BarCardState
 
     private fun app(progress: ListProgress? = null) = rule.setContent {
         EnsydoTheme {
             val scope = rememberCoroutineScope()
-            val cards = remember { BarCardState(scope).apply { browseH = 3000f } }
+            val cards = remember { BarCardState(scope).apply { browseH = 3000f }.also { sheet = it } }
             BrowseCard(
                 BrowseSheetScreenshotTest.SAMPLE,
                 remember { Chrome() },
@@ -63,6 +69,34 @@ class BrowseSheetComposeTest : NotesComposeTest() {
             rule.waitForIdle()
             assertEquals(want, opened.lastOrNull())
         }
+    }
+
+    // Pulled up by its head Browse stands tall, down it's half again, then closed; TalkBack's Expand
+    // and Collapse on the grip do the same (B7IuJ8sg).
+    // @feature:views.browse-pull
+    @Test
+    fun pulledUpItStandsTallAndPulledDownItCloses() {
+        app()
+        rule.runOnIdle {
+            sheet.halfPx = 900f
+            sheet.tallPx = 2000f
+            sheet.open(BarCard.Browse)
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("browse-head").performTouchInput { swipe(center, center - Offset(0f, 700f), 200) }
+        rule.waitForIdle()
+        assertTrue(sheet.tall)
+        rule.onNodeWithTag("browse-grip").performSemanticsAction(SemanticsActions.Collapse)
+        rule.waitForIdle()
+        assertEquals(900f, sheet.browseH, 1f)
+        rule.onNodeWithTag("browse-grip").performSemanticsAction(SemanticsActions.Expand)
+        rule.waitForIdle()
+        assertTrue(sheet.tall)
+        rule.runOnIdle { sheet.stand(false) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("browse-head").performTouchInput { swipe(center, center + Offset(0f, 700f), 200) }
+        rule.waitForIdle()
+        assertEquals(null, sheet.shown)
     }
 
     // @feature:views.sidebar
