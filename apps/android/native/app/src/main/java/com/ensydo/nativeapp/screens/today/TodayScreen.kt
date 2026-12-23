@@ -188,6 +188,7 @@ fun TodayScreen(
         } else {
             RoutineTaps(
                 check = { r -> if (today.isNotEmpty()) routines.checkin(r.id, today, Taps.ring()) },
+                skip = { r -> if (today.isNotEmpty()) routines.checkin(r.id, today, Taps.skip()) },
                 open = { open = it },
                 join = { routines.join(it) },
                 // + makes one of the user's own (`ListHabits.svelte` without a list).
