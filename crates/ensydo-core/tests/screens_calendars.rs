@@ -1276,6 +1276,26 @@ fn the_alarms_carry_the_notifying_calendars_event_reminders() {
 
 // @feature:calendars.notifications
 #[test]
+fn an_alarm_carries_the_start_of_a_long_title() {
+    let records = vec![calendar("home", HOME_URL, json!({ "notify": "10" }))];
+    let (mut core, out) = loaded(NOON, records);
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Alarms,
+    }));
+    let [(id, StorageOp::Calendars)] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let long = "ü".repeat(5_000);
+    let file = ics(&[&format!(
+        "BEGIN:VEVENT\nUID:a\nSUMMARY:{long}\nDTSTART:20261216T110000Z\nEND:VEVENT"
+    )]);
+    let calendars = vec![kept("home", HOME_URL, &file, NOON)];
+    core.resolve(id, Answer::Calendars { calendars }).unwrap();
+    assert_eq!(alarms(&core).events[0].title, "ü".repeat(1_000));
+}
+
+// @feature:calendars.notifications
+#[test]
 fn off_hidden_and_removed_calendars_lose_their_alarms() {
     let mut core = notifying();
     let all_day = |on: bool| {
