@@ -32,6 +32,7 @@ use serde_json::Value;
 pub use crate::ago::{Ago, AgoUnit, ago};
 
 use super::Cx;
+use super::arrange::{as_read, hide_escapes};
 use super::browse::ListIcon;
 use super::calendars::Calendars;
 use super::row::{Rows, TaskRow};
@@ -601,7 +602,7 @@ pub(super) fn unnamed_lists(
 
 /// `plainMarkdown`: markdown as it reads (no markers, links as their text, one line).
 fn plain_markdown(md: &str) -> String {
-    let text = labels_only(&labels_only(md, "!["), "[");
+    let text = labels_only(&labels_only(&hide_escapes(md), "!["), "[");
     let lines: String = text
         .split('\n')
         .map(strip_block)
@@ -612,7 +613,7 @@ fn plain_markdown(md: &str) -> String {
         .replace("__", "")
         .replace("~~", "")
         .replace('`', "");
-    let emphasised = unemphasise(&plain.chars().collect::<Vec<_>>());
+    let emphasised = as_read(&unemphasise(&plain.chars().collect::<Vec<_>>()));
     emphasised.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -1143,6 +1144,7 @@ mod tests {
         assert_eq!(plain_markdown("snake_case stays"), "snake_case stays");
         assert_eq!(plain_markdown("\t- buy milk"), "buy milk");
         assert_eq!(plain_markdown("- [x]done"), "[x]done");
+        assert_eq!(plain_markdown("24\\. Dec\n\\- x\n\\# y"), "24. Dec - x # y");
     }
 
     #[test]

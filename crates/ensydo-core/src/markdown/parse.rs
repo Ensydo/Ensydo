@@ -1527,8 +1527,59 @@ mod tests {
         format!("{}x{}", open.repeat(n), close.repeat(n))
     }
 
+    /// Where bold and italic overlap, both editors write the rest with a tag; it was shown as text
+    /// here (6oMzaW6t).
+    #[test]
+    fn overlapping_bold_and_italic_read_as_they_were() {
+        for (from, over, to, again) in [
+            ("bold", "italic", "em", "**one *two*** *three*"),
+            ("italic", "bold", "strong", "*one **two*** **three**"),
+        ] {
+            let node = |text: &str, kinds: &[&str]| {
+                Node::text(
+                    text,
+                    kinds
+                        .iter()
+                        .map(|kind| crate::markdown::Mark::new(kind))
+                        .collect(),
+                )
+            };
+            let doc =
+                Node::new("doc").with_content(vec![Node::new("paragraph").with_content(vec![
+                    node("one ", &[from]),
+                    node("two", &[from, over]),
+                    node(" three", &[over]),
+                ])]);
+            let written = crate::markdown::serialize(&doc);
+            assert!(
+                written.contains(&format!("<{to}>three</{to}>")),
+                "{written}"
+            );
+            let read = parse(&written);
+            let text: Vec<(&str, usize)> = read.content[0]
+                .content
+                .iter()
+                .map(|n| (n.text.as_deref().unwrap_or(""), n.marks.len()))
+                .collect();
+            assert_eq!(
+                text,
+                [("one ", 1), ("two", 2), (" ", 0), ("three", 1)],
+                "{written}"
+            );
+            assert_eq!(crate::markdown::serialize(&read), again);
+        }
+        // (What somebody typed stays text.)
+        let typed = parse("&lt;em&gt;x&lt;/em&gt; <u>y</u>");
+        assert_eq!(
+            typed.content[0].content[0].text.as_deref(),
+            Some("<em>x</em> <u>y</u>")
+        );
+    }
+
     fn hostile() -> Vec<String> {
         let mut inputs = vec![
+            nested("<em>", "</em>", 5000),
+            "<em>x".repeat(5000) + "</em>",
             "- 1. ".repeat(500),
             "1. ".repeat(1000),
             ">".repeat(10_000),

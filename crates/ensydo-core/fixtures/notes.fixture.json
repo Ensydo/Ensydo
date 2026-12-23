@@ -916,6 +916,12 @@
       "all": []
     },
     {
+      "body": "24\\. Dec\n\\- x and \\# y\nz\\. B. \\+ and \\= and \\*",
+      "one": ["24. Dec"],
+      "three": ["24. Dec", "- x and # y", "z. B. + and = and *"],
+      "all": ["24. Dec", "- x and # y", "z. B. + and = and *"]
+    },
+    {
       "body": "*x* or *y* and _a_ and _b_ and `a` and `bc` and **a** and **b** and *a*b*",
       "one": ["x* or *y and a_ and _b and a` and `bc and a** and **b and a*b"],
       "three": ["x* or *y and a_ and _b and a` and `bc and a** and **b and a*b"],

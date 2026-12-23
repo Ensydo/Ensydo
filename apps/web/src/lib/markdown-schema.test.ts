@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getSchema } from '@tiptap/core';
+import { getSchema, type JSONContent } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import { markdownParser } from './markdown-parser.js';
 import {
@@ -204,11 +204,33 @@ describe('a description whose edit changed more than was typed (EAlziNGt)', () =
     expect(out).not.toContain('\\[');
   });
 
+  it('writes no stars where a mark could not be read back (6oMzaW6t)', () => {
+    const written = (text: string) =>
+      manager.serialize({
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              { type: 'text', text: 'buy milk' },
+              { type: 'text', text, marks: [{ type: 'italic' }] },
+            ],
+          },
+        ],
+      });
+    expect(written('y')).toBe('buy milk*y*');
+    // "milk*!*" shows its stars.
+    expect(written('!')).toBe('buy milk!');
+  });
+
   it('reads a word with a full stop at the start of a line as text (6oMzaW6t)', () => {
     for (const word of ['Nr.', 'Dr.', 'Mo.', 'ca.', 'nr.', 'ST.', 'Mix.', 'mild.', 'Hr)']) {
       const line = `${word} 5 Uhr`;
       expect(manager.parse(line).content?.[0], word).toMatchObject({ type: 'paragraph' });
-      expect(manager.serialize(manager.parse(line))).toBe(line);
+      // (Written with the sign escaped where an older app reads a list.)
+      const written = manager.serialize(manager.parse(line));
+      expect(written.replace('\\', '')).toBe(line);
+      expect(manager.parse(written)).toEqual(manager.parse(line));
     }
     for (const marker of ['1.', 'a.', 'B)', 'i.', 'iv.', 'XX.', 'aa.', 'ab.', 'bb.'])
       expect(manager.parse(`${marker} x`).content?.[0], marker).toMatchObject({
@@ -219,6 +241,117 @@ describe('a description whose edit changed more than was typed (EAlziNGt)', () =
   it('keeps a heading of two lines one heading', () => {
     expect(settled('**milk**\n`milk`\n---')).toBe('**milk**\n`milk`\n---');
     expect(settled('a\nb\n===')).toBe('a\nb\n===');
+  });
+});
+
+describe('a line that only looks like a list or a heading (6oMzaW6t)', () => {
+  type Json = { type: string; text?: string; attrs?: object; content?: Json[] };
+  const text = (value: string): Json => ({ type: 'text', text: value });
+  const p = (...content: Json[]): Json => ({ type: 'paragraph', content });
+  const br: Json = { type: 'hardBreak' };
+  const list = (type: string, item: string, ...content: Json[]): Json => ({
+    type,
+    content: [{ type: item, content }],
+  });
+  /** What stands where, whatever its attributes */
+  const shape = (node: Json): string =>
+    `${node.type}${node.text ?? ''}(${(node.content ?? []).map(shape).join()})`;
+
+  it('reads an abbreviation at the start of a line as text', () => {
+    for (const line of ['Dr. Who at 5', 'Nr. 5', 'Mo. 5 pm', 'Mr. Smith\nMs. Jones'])
+      expect(shape(manager.parse(line) as Json), line).toBe(
+        shape({ type: 'doc', content: [p(text(line))] }),
+      );
+  });
+
+  it('keeps a numbered list under a bullet whose text starts with a number', () => {
+    for (const md of ['- 1. a\n  1. b', '- 1. a\n\n  2. b\n- c', '- 1. milk\n\n  1. x\n- y']) {
+      expect(kept(md)).toBe(md);
+      expect(shape(manager.parse(kept(md)) as Json)).toBe(shape(manager.parse(md) as Json));
+    }
+  });
+
+  it('keeps the initials of names under each other', () => {
+    const names = kept('A. Smith\nM. Jones\nC. Brown');
+    for (const name of ['A. Smith', 'M. Jones', 'C. Brown']) expect(names).toContain(name);
+  });
+
+  it('still reads a list of letters or numerals', () => {
+    for (const md of ['a. x\nb. y\nc. z', 'i. x\nii. y\niii. z', 'A) x\nB) y'])
+      expect((manager.parse(md) as Json).content?.map((n) => n.content?.length)).toEqual([
+        md.split('\n').length,
+      ]);
+  });
+
+  const places: Record<string, (line: string) => Json> = {
+    'a paragraph': (line) => p(text(line)),
+    'the line below another': (line) => p(text(`A\n${line}`)),
+    'the line after a break': (line) => p(text('A'), br, text(line)),
+    'a quote': (line) => ({ type: 'blockquote', content: [p(text(line))] }),
+    'a bullet': (line) => list('bulletList', 'listItem', p(text(line))),
+    'a numbered item': (line) => list('orderedList', 'listItem', p(text(line))),
+    'a checkbox': (line) => list('taskList', 'taskItem', p(text(line))),
+    "a bullet's second line": (line) => list('bulletList', 'listItem', p(text(`A\n${line}`))),
+    "a checkbox's line after a break": (line) =>
+      list('taskList', 'taskItem', p(text('A'), br, text(line))),
+    "a bullet's second paragraph": (line) =>
+      list('bulletList', 'listItem', p(text('A')), p(text(line))),
+  };
+  it.each(Object.entries(places))('keeps it as text in %s', (_, place) => {
+    const lines = ['# x', '#', '#x', '- x', '-', '+ x', '1. x', '24. Dec', '1) x', '2.'];
+    lines.push('---', '===', '- - -', 'a. x', 'z. B. so', 'iv. x', 'Dr. Who', '- [ ] x');
+    for (const line of lines) {
+      const doc = { type: 'doc', content: [place(line)] };
+      const md = manager.serialize(doc);
+      expect(shape(manager.parse(md) as Json), md).toBe(shape(doc));
+    }
+  });
+});
+
+describe('the signs in a line (6oMzaW6t)', () => {
+  const doc = (...content: JSONContent[]) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content }],
+  });
+  const text = (value: string, ...types: string[]) => ({
+    type: 'text',
+    text: value,
+    marks: types.map((type) => ({ type })),
+  });
+
+  it('puts no backslash into an address', () => {
+    for (const typed of ['https://example.com/a_b_c', 'www.example.com/a_b', 'a_b@example.com'])
+      expect(manager.serialize(doc(text(`see ${typed} now`)))).toBe(`see ${typed} now`);
+    expect(manager.serialize(doc(text('a_b https://example.com/a_b_')))).toBe(
+      'a\\_b https://example.com/a_b\\_',
+    );
+  });
+
+  it('opens a typed address with an "&" as it was typed', () => {
+    const typed = 'https://example.com/?a=1&b=2';
+    const read = manager.parse(manager.serialize(doc(text(typed))));
+    expect(read.content![0]!.content).toEqual([
+      { type: 'text', text: typed, marks: [{ type: 'link', attrs: { href: typed, title: null } }] },
+    ]);
+  });
+
+  it('keeps bold with a sign at its end next to a letter', () => {
+    const out = manager.serialize(doc(text('Note:', 'bold'), text('this')));
+    expect(out).toBe('**Note**:this');
+    expect(manager.serialize(doc(text('Note:', 'bold'), text(' this')))).toBe('**Note:** this');
+  });
+
+  it('keeps a line with four spaces before it text', () => {
+    const out = manager.serialize(doc(text('    four')));
+    expect(out).toBe('&#32;   four');
+    expect(manager.parse(out).content![0]).toMatchObject({ type: 'paragraph' });
+  });
+
+  it('keeps signs that would make the line above a table, or go from a heading', () => {
+    const br = { type: 'hardBreak' };
+    expect(manager.serialize(doc(text('Oben'), br, text(':--')))).toBe('Oben  \n\\:--');
+    const heading = { type: 'heading', attrs: { level: 2 }, content: [text('C #')] };
+    expect(manager.serialize({ type: 'doc', content: [heading] })).toBe('## C \\#');
   });
 });
 

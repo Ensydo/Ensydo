@@ -4,7 +4,7 @@
  * come from core's matcher (match.ts: case, accents, ß, umlauts as ae/oe/ue, typos when the
  * search fell back to them), so they show what search matched, on the text as written.
  */
-import { anyAddress, replaceLinks } from './text-marks';
+import { anyAddress, asRead, hideEscapes, replaceLinks } from './text-marks';
 import { matchesAny, matchRanges, searchWords, type SearchWord } from '@ensydo/kernel';
 
 export type Piece = { text: string; hit: boolean };
@@ -41,13 +41,16 @@ export const hasAny = (text: string, words: SearchWord[]) => matchesAny(text, wo
  */
 export function plainMarkdown(md: string): string {
   const label = (text: string) => text;
-  const text = replaceLinks(md, { loose: true, pictures: 'only', address: anyAddress() }, label);
-  return replaceLinks(text, { loose: true, address: anyAddress() }, label)
+  const text = replaceLinks(
+    hideEscapes(md),
+    { loose: true, pictures: 'only', address: anyAddress() },
+    label,
+  );
+  const plain = replaceLinks(text, { loose: true, address: anyAddress() }, label)
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]\s+\[[ xX]\]|[-*+]|\d+[.)])\s+/gm, '')
     .replace(/(\*\*|__|~~|`)/g, '')
-    .replace(/(^|\W)[*_](\S[^*_]*\S|\S)[*_](?=\W|$)/g, '$1$2')
-    .replace(/\s+/g, ' ')
-    .trim();
+    .replace(/(^|\W)[*_](\S[^*_]*\S|\S)[*_](?=\W|$)/g, '$1$2');
+  return asRead(plain).replace(/\s+/g, ' ').trim();
 }
 
 /**
