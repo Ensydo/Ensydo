@@ -48,7 +48,7 @@ use crate::feature::Effects;
 use crate::features::calendar;
 use crate::features::shared;
 use crate::features::sync::{self, Call, Engine};
-use crate::screens::quick_add::{QuickAddInput, has_note_prefix, targets};
+use crate::screens::quick_add::{QuickAddInput, has_note_prefix, picked_when, targets};
 use crate::screens::{Cx, Screens};
 
 /// `COLD_DAYS` of `sync/storage.ts`: tasks completed longer ago than this aren't in the web's view
@@ -519,8 +519,8 @@ pub fn plan(
     let ignored = &input.ignored;
     let read = |note: bool| {
         let note_title = note || has_note_prefix(text);
-        let parsed =
-            (!note_title).then(|| parse_quick_add(text, now, &zone, &reading, &lists, ignored));
+        let parsed = (!note_title && !input.picked)
+            .then(|| parse_quick_add(text, now, &zone, &reading, &lists, ignored));
         let marks = if note_title {
             let m = parse_note_marks(text, &lists, ignored, now, &zone);
             (m.rest, m.tags, 0, m.list_id, None)
@@ -978,8 +978,7 @@ async fn add(
 /// title's.
 fn with_picks(plan: &mut Plan, picks: &Obj) {
     let picked = |k: &str| picks.get(k).cloned();
-    let when = ["start", "someday", "evening", "repeat", "reminders"];
-    if when.iter().any(|k| picks.contains_key(*k)) {
+    if picked_when(picks) {
         let start = picked("start").unwrap_or(Value::Null);
         plan.someday = start.is_null() && picked("someday").is_some_and(|v| truthy(&v));
         if !start.is_null() && picked("evening").is_some_and(|v| truthy(&v)) {
@@ -996,10 +995,11 @@ fn with_picks(plan: &mut Plan, picks: &Obj) {
     if picks.contains_key("deadline") {
         plan.values
             .insert("deadline".into(), picked("deadline").unwrap_or(Value::Null));
-        plan.values.insert(
-            "deadlineReminders".into(),
-            picked("deadlineReminders").unwrap_or(json!([])),
-        );
+        plan.values.insert("deadlineReminders".into(), json!([]));
+    }
+    // (Picked alone they're the title's deadline's.)
+    if let Some(reminders) = picked("deadlineReminders") {
+        plan.values.insert("deadlineReminders".into(), reminders);
     }
     for k in ["duration", "priority", "assignee"] {
         if let Some(v) = picked(k) {
@@ -1054,12 +1054,13 @@ pub fn update(
 ) {
     let (input, planned, draft) = match event {
         Event::Add {
-            input,
+            mut input,
             from,
             notebooks,
             filter,
             draft,
         } => {
+            input.picked |= draft.as_ref().is_some_and(|d| picked_when(&d.picks));
             let cx = screens.cx_at(input.now);
             let planned = plan(
                 screens.view(),
@@ -1090,6 +1091,7 @@ pub fn update(
                 ignored: Vec::new(),
                 now,
                 note: false,
+                picked: false,
             };
             let cx = screens.cx_at(now);
             let planned = if made.title.trim().is_empty() {

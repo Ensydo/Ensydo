@@ -3008,10 +3008,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /** Quick add's marks on a new task's [text] as typed, but for the words kept as text ([ignored]). */
-    suspend fun quickMarks(text: String, ignored: List<String>, note: Boolean = false): List<QuickMark> {
+    suspend fun quickMarks(text: String, ignored: List<String>, note: Boolean = false, dated: Boolean = false): List<QuickMark> {
         val at = now()
         return withContext(Dispatchers.Default) {
-            val input = JSONObject().put("text", text).put("ignored", JSONArray(ignored)).put("now", at).put("note", note).toString()
+            val input = JSONObject().put("text", text).put("ignored", JSONArray(ignored)).put("now", at).put("note", note).put("picked", dated).toString()
             driver?.quickAdd(input)?.let(QuickMark::parse).orEmpty()
         }
     }
@@ -3677,13 +3677,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val zone = ZoneId.systemDefault().id
             val locale = Locale.getDefault()
             return event("screens", "start").put("now", at).put("zone", zone).put("me", session.userId).put("inboxName", inboxName)
-                .put("language", JSONObject().put("language", locale.language).put("dayFirst", locale.country !in MONTH_FIRST))
+                .put("language", JSONObject().put("language", locale.language).put("dayFirst", dayFirst(locale)))
                 // The region's; the settings' weekStart, when set, goes first in the core.
                 .put("weekStartsOn", regionWeekStart(locale))
                 .put("email", session.email)
         }
 
-        /** Where "10/12" is 12 October (the core's `Language.dayFirst` is false): the US and the Philippines. */
+        /** "10/12" is 10 December: in every language but English, and in English where the region says so (the web's `reading`). */
+        internal fun dayFirst(locale: Locale) = locale.language != "en" || (locale.country.isNotEmpty() && locale.country !in MONTH_FIRST)
+
+        /** Where English's "10/12" is 12 October: the US and the Philippines. */
         private val MONTH_FIRST = setOf("US", "PH")
         private const val LAST_SPACE = ColdStart.LAST_SPACE
 

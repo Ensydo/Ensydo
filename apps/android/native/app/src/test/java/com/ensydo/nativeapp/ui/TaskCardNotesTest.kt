@@ -315,4 +315,82 @@ class TaskCardNotesTest : NotesComposeTest() {
         assertEquals(listOf("https://x.org/"), opened)
         assertEquals("[docs](https://x.org/) now", rule.onNodeWithTag("card-title").fetchSemanticsNode().config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.InputText)?.text)
     }
+
+    /** A new task's title with a link still has its quick add marks: tinted beside the link's words, and a tap keeps one as text. */
+    // @feature:tasks.title
+    // @feature:tasks.quick-add-keep-text
+    @Test
+    fun aNewTasksMarksShowAndTapBesideALink() {
+        val titleCore = object : NotesCore by core {
+            override fun titleLinks(title: String) =
+                if (title.startsWith("[docs]")) """[{"from":0,"to":22,"text":"docs","url":"https://x.org/","bare":false}]""" else "[]"
+        }
+        val keptWords = mutableListOf<List<String>>()
+        rule.setContent {
+            EnsydoTheme {
+                TaskCardOverlay(
+                    req = CardRequest(null, CardOrigin.None),
+                    listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {},
+                    quickMarks = { t, kept ->
+                        keptWords += kept
+                        val at = t.indexOf("friday")
+                        if (at < 0 || "friday" in kept) emptyList() else listOf(QuickMark(at, at + 6, deadline = false))
+                    },
+                    onSaveNew = { _, _, _ -> },
+                    onRename = { _, _ -> },
+                    body = "", notesCore = titleCore,
+                    onDone = {}, onCheckOff = {}, onUncheck = {},
+                )
+            }
+        }
+        await { count("new-task-input") > 0 }
+        // A break in what's pasted is one space, with the space around it.
+        rule.onNodeWithTag("new-task-input").performTextInput("[docs](https://x.org/) \r\n friday")
+        await { rule.mainClock.advanceTimeBy(50); text("new-task-input") == "docs friday" }
+        fun layout() = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
+            rule.onNodeWithTag("new-task-input").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(it)
+        }.first()
+        fun tinted() = layout().layoutInput.text.spanStyles.filter { it.item.background != androidx.compose.ui.graphics.Color.Unspecified }.map { it.start to it.end }
+        await { rule.mainClock.advanceTimeBy(50); tinted() == listOf(5 to 11) }
+        val box = layout().getBoundingBox(7)
+        rule.onNodeWithTag("new-task-input").performTouchInput { click(box.center) }
+        await { rule.mainClock.advanceTimeBy(50); keptWords.last() == listOf("friday") }
+        await { rule.mainClock.advanceTimeBy(50); tinted().isEmpty() }
+    }
+
+    /** Asked to close from outside (the Undo card's Show): the title typed is saved first. */
+    // @feature:tasks.undo
+    @Test
+    fun shutFromOutsideTheCardSavesItsTitleAndCloses() {
+        val renamed = mutableListOf<String>()
+        var done = false
+        val shut = androidx.compose.runtime.mutableStateOf(false)
+        rule.setContent {
+            EnsydoTheme {
+                TaskCardOverlay(
+                    req = CardRequest(TaskRow("t3", "Write", done = false, listId = "list"), CardOrigin.None),
+                    listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {},
+                    shut = shut.value,
+                    onRename = { _, t -> renamed += t },
+                    body = "", notesCore = core,
+                    onDone = { done = true }, onCheckOff = {}, onUncheck = {},
+                )
+            }
+        }
+        await { count("card-title") > 0 }
+        rule.onNodeWithTag("card-title").performTextInput("!")
+        assertEquals(emptyList<String>(), renamed)
+        shut.value = true
+        await { rule.mainClock.advanceTimeBy(100); done }
+        assertEquals(listOf("!Write"), renamed)
+    }
+
+    /** A break pasted is one space; before other words nothing gets shorter, so the cursor stays after it. */
+    // @feature:tasks.title
+    @Test
+    fun aPastedBreakIsASpace() {
+        assertEquals("Buy milk and eggs", oneLine("Buy ", "Buy milk \r\n and\neggs"))
+        assertEquals("a   b tail", oneLine("tail", "a \r\nb tail"))
+        assertEquals("as  typed", oneLine("as ", "as  typed"))
+    }
 }
