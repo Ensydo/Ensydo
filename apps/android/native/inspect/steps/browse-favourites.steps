@@ -35,13 +35,13 @@ wait 900
 finger up
 wait 700
 shot list-held
-tap favourite-add
+tap "~Add to favourites"
 wait 900
 finger down "~Studio Nordlicht"
 wait 900
 finger up
 wait 700
-tap favourite-add
+tap "~Add to favourites"
 wait 900
 shot two
 finger down "~Website relaunch"
@@ -49,7 +49,7 @@ wait 900
 finger up
 wait 700
 shot cell-held
-tap favourite-change
+tap "~Change"
 wait 900
 shot picker
 back

@@ -354,6 +354,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // A task opened (or just added) goes first among the recent ones.
     // @feature:views.jump-to-recent
     LaunchedEffect(ui.card?.task?.id) { ui.card?.task?.id?.let { search.rememberTask(it) } }
+    ui.newestAdded = { vm.addEnds.newest }
     LaunchedEffect(Unit) { vm.addEnds.added.collect { search.rememberTask(it, added = true) } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {

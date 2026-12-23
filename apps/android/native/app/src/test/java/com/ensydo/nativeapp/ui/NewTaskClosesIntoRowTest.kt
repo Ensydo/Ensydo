@@ -25,13 +25,13 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
     private val ends = AddEnds()
 
     /** [late]: an earlier add, still running, ends just before this one (its row on screen too). */
-    private fun show(row: Rect?, late: Boolean = false, core: NotesCore = FakeNotesCore(), beforeAdd: suspend () -> Unit = {}) = rule.setContent {
+    private fun show(row: Rect?, there: () -> Boolean = { true }, late: Boolean = false, origin: CardOrigin = CardOrigin.Plus(Offset(360f, 800f)), core: NotesCore = FakeNotesCore(), beforeAdd: suspend () -> Unit = {}) = rule.setContent {
         EnsydoTheme {
             TaskCardOverlay(
-                req = CardRequest(null, CardOrigin.Plus(Offset(360f, 800f))),
+                req = CardRequest(null, origin),
                 listName = "Inbox",
                 inInbox = true,
-                rowRect = { id -> if (id == "n1" || id == "a") row else null },
+                rowRect = { id -> if ((id == "n1" || id == "a") && there()) row else null },
                 onSave = {},
                 onSaveNew = { title, _, _ ->
                     beforeAdd()
@@ -137,6 +137,25 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
     @Test
     fun withoutItsRowOnScreenItGoesBackIntoThePlus() {
         show(null)
+        addIt()
+        assertEquals(listOf<String?>(null), done)
+    }
+
+    // A card dropped into the list (+ dragged in) has no + to go back into: it waits for its row, which may be slow.
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun droppedItWaitsForItsRow() {
+        var at = Long.MAX_VALUE
+        show(Rect(0f, 300f, 400f, 344f), there = { rule.mainClock.currentTime >= at }, beforeAdd = { at = rule.mainClock.currentTime + 600 }, origin = CardOrigin.None)
+        addIt()
+        assertEquals(listOf<String?>("n1"), done)
+    }
+
+    /** Its row never comes (a filter leaves it out): the card still goes. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun droppedItGoesWithoutItsRowToo() {
+        show(null, origin = CardOrigin.None)
         addIt()
         assertEquals(listOf<String?>(null), done)
     }
