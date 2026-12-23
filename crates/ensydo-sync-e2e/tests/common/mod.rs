@@ -515,10 +515,24 @@ impl Drop for Server {
         self.down();
         remove_dir(&self.files_dir);
         let (admin, name) = (self.admin.clone(), self.db_name.clone());
-        self.rt.block_on(admin_exec(
-            &admin,
-            &format!("drop database if exists {name} with (force)"),
-        ));
+        self.rt.block_on(drop_database(&admin, &name));
+    }
+}
+
+/// Drops a test's database, whoever is still connected. Not `with (force)`: that also ends an
+/// autovacuum worker in it, which a role that isn't a superuser may not ("permission denied to
+/// terminate process"). A plain drop ends those by itself, so only our own connections are
+/// closed here, and new ones refused.
+async fn drop_database(admin: &str, name: &str) {
+    for sql in [
+        format!("alter database {name} with allow_connections false"),
+        format!(
+            "select pg_terminate_backend(pid) from pg_stat_activity
+             where datname = '{name}' and usename = current_user"
+        ),
+        format!("drop database {name}"),
+    ] {
+        admin_exec(admin, &sql).await;
     }
 }
 
