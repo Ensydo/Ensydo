@@ -63,6 +63,9 @@ android {
         java.srcDirs += "$ensydoCore/kotlin"
         jniLibs.srcDirs += "$ensydoCore/jniLibs"
     }
+    // -PensydoCoreNames=true keeps the core's function names in the APK, for a profile
+    // (inspect/README.md, "Smoothness"); never in a release's.
+    if (findProperty('ensydoCoreNames') == 'true') packaging.jniLibs.keepDebugSymbols += '**/libensydo_core_uniffi.so'
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
