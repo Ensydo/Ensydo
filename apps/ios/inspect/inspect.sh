@@ -64,8 +64,8 @@ wait "$recorder" || true
 kill "$other" 2>/dev/null || true
 cat "$out/other.log"
 if [ "$status" != 0 ]; then
+  # The screens are still taken, as far as it got; it fails at the end.
   xcrun simctl io "$sim" screenshot "$out/failed.png" 2>/dev/null || true
-  exit "$status"
 fi
 
 # look <name> <arguments of Launch>
@@ -91,3 +91,4 @@ xcrun simctl ui "$sim" appearance light
 kill "$(cat "$server/server.pid")"
 look today-offline
 echo "inspected after $SECONDS s"
+exit "$status"

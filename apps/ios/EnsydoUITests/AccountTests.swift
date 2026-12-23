@@ -35,12 +35,23 @@ nonisolated final class AccountTests: XCTestCase {
     secret.enter(password)
     app.buttons["sign in now"].tap()
 
-    // The account's tasks. What iOS asks meanwhile (save the password, notifications) lies above.
+    // The account's tasks. What iOS asks meanwhile (save the password, notifications) lies above, and
+    // the password's question can come seconds after the tasks: it's waited for, or it would cover the
+    // field typed into next. It doesn't come every time.
     let theirs = app.buttons["check Call the dentist"]
-    for _ in 0..<60 where !theirs.exists || !theirs.isHittable {
+    var asked = false
+    var quiet = 0
+    for _ in 0..<90 {
       for (from, name) in [(home, "Allow"), (home, "Not Now"), (app, "Not Now")] {
         let button = from.buttons[name]
-        if button.exists { button.tap() }
+        if button.exists {
+          button.tap()
+          asked = asked || name == "Not Now"
+        }
+      }
+      if theirs.exists && theirs.isHittable {
+        quiet += 1
+        if asked || quiet > 20 { break }
       }
       Thread.sleep(forTimeInterval: 1)
     }
@@ -48,9 +59,9 @@ nonisolated final class AccountTests: XCTestCase {
 
     // Both ways: the other device answers this task with one of its own.
     app.buttons["add"].firstMatch.tap()
-    XCTAssert(app.textViews["new task"].waitForExistence(timeout: 15), "no quick add")
-    app.textViews["new task"].enter("Added on the iPhone")
-    app.textViews["new task"].typeText("\n")
+    XCTAssert(app.field("new task").waitForExistence(timeout: 15), "no quick add")
+    app.field("new task").enter("Added on the iPhone")
+    app.field("new task").typeText("\n")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
     XCTAssert(
       app.buttons["check Added on the other device"].waitForExistence(timeout: 120),
