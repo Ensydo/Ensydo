@@ -72,4 +72,9 @@ describe('repeats drawn ahead', () => {
       repeatsAhead('2026-10-31', { ...daily, from: 'done' }, '2026-10-31', '2026-12-01'),
     ).toEqual([]);
   });
+  it("draws none from a date that isn't one", () => {
+    const daily = { freq: 'daily' as const, interval: 1 };
+    expect(repeatsAhead('soon', daily, '2026-10-31', '2026-12-01')).toEqual([]);
+    expect(repeatsAhead('2026-13-01', daily, '2026-10-31', '2026-12-01')).toEqual([]);
+  });
 });
