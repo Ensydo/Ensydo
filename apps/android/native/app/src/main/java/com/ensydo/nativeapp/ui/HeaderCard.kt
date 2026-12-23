@@ -81,9 +81,11 @@ fun HeaderCard(
                     val s = lerpF(0.9f, 1f, g.value)
                     scaleX = s
                     scaleY = s
-                    alpha = g.value
                     transformOrigin = TransformOrigin(1f, 0f)
                 }
+                .shadowRoom()
+                .graphicsLayer { alpha = g.value }
+                .padding(SHADOW_ROOM)
                 .drawShadowBehind(c, 18.dp)
                 .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.card))
                 .verticalScroll(rememberScrollState())
