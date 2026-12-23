@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -47,6 +48,7 @@ import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Bot
+import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
@@ -217,6 +219,9 @@ fun SharePeopleContent(
         // @feature:share.withdraw
         for (w in p.pending) {
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).testTag("share-pending"), verticalAlignment = Alignment.CenterVertically) {
+                // As wide as a person's circle, so the addresses line up.
+                Box(Modifier.size(36.dp).background(c.fillQuiet, CircleShape), contentAlignment = Alignment.Center) { Ico(LucidePaths.Mail, c.mutedForeground, 18.dp) }
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Txt(w.email, Type.body, c.foreground)
                     Txt(stringResource(if (w.admin) R.string.share_pending_admin else R.string.share_pending_email), Type.xs, c.mutedForeground)
@@ -263,7 +268,7 @@ private fun PersonRow(p: SharePerson, busy: Boolean, onDetails: (String) -> Unit
             .testTag(if (p.invited) "share-invited" else "share-member"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PersonAvatar(p.avatar, 36.dp)
+        PersonAvatar(p.avatar, 36.dp, Type.label)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -361,7 +366,7 @@ fun PersonDetails(p: SharePerson, onBack: () -> Unit, modifier: Modifier = Modif
             Text(stringResource(R.string.action_back), color = c.foreground)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PersonAvatar(p.avatar, 48.dp)
+            PersonAvatar(p.avatar, 48.dp, Type.sheetTitle)
             Spacer(Modifier.width(12.dp))
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -443,7 +448,7 @@ fun PeopleAskDialog(ask: PeopleAsk, people: SharePeople, name: String, area: Boo
         },
         confirmButton = {
             TextButton(onClick = onYes, modifier = Modifier.testTag("share-people-ask-yes")) {
-                Text(yes, color = if (destructive) c.destructive else c.primary)
+                Text(yes, color = if (destructive) c.destructive else c.primaryText)
             }
         },
     )

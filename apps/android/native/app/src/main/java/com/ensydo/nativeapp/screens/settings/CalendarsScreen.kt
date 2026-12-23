@@ -272,7 +272,7 @@ private fun CalendarRow(cal: CalendarItem, onOpen: () -> Unit) {
                 Type.meta,
                 if (cal.error != null && !cal.loading) c.destructive else c.mutedForeground,
                 Modifier.testTag("calendar-status"),
-                maxLines = 1,
+                maxLines = 3,
             )
         }
         Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)

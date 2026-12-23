@@ -86,7 +86,12 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.ui.tokens.TextSizes
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EnsydoSheet
@@ -571,7 +576,14 @@ private fun RowScope.QuickTile(label: String, shape: Shape, on: Boolean, tag: St
     ) {
         Column(Modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (!red) extra()
-            Txt(label, Type.meta, if (on && red) c.onDestructive else c.foreground, maxLines = 1)
+            // Smaller letters rather than a cut day ("Tomorr…") at a large text size.
+            BasicText(
+                label,
+                Modifier.padding(horizontal = 4.dp),
+                style = Type.meta.copy(color = if (on && red) c.onDestructive else c.foreground),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = TextSizes.textTiny, maxFontSize = Type.meta.fontSize, stepSize = 0.5.sp),
+            )
             if (red) extra()
         }
     }
@@ -617,7 +629,7 @@ private fun RowScope.PageTile(
                 if (value != null) {
                     Column {
                         Txt(label, Type.xs, c.mutedForeground, maxLines = 1)
-                        Txt(value, Type.bodyMedium, if (red) c.destructive else c.foreground, Modifier.testTag("$name-value"), maxLines = 1)
+                        Txt(value, Type.bodyMedium.copy(lineBreak = LineBreak.Heading), if (red) c.destructive else c.foreground, Modifier.testTag("$name-value"), maxLines = 2)
                     }
                 } else {
                     Txt(label, Type.body, if (enabled) c.foreground else c.mutedForeground, Modifier.testTag("$name-value"), maxLines = 1)

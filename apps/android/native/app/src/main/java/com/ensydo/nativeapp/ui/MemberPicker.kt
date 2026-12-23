@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardAssignee
@@ -63,9 +64,9 @@ fun MemberPicker(
     }
 }
 
-/** `MemberAvatar.svelte`: the picture, else the letters on their colour, else the person glyph. */
+/** `MemberAvatar.svelte`: the picture, else the letters (in [letters], larger on a large circle) on their colour, else the person glyph. */
 @Composable
-fun PersonAvatar(a: CardAssignee, size: Dp) {
+fun PersonAvatar(a: CardAssignee, size: Dp, letters: TextStyle = Type.label.copy(fontSize = TextSizes.textTiny, lineHeight = TextSizes.textTiny)) {
     val c = LocalColors.current
     val m = Modifier.size(size).clip(CircleShape)
     val picture = a.picture
@@ -73,8 +74,8 @@ fun PersonAvatar(a: CardAssignee, size: Dp) {
         picture != null -> Image(picture, null, m, contentScale = ContentScale.Crop)
         a.letters.isNotEmpty() -> {
             val tone = c.tintTone(a.color)
-            Box(m.background(tone.solid), contentAlignment = Alignment.Center) {
-                Txt(a.letters, Type.label.copy(fontSize = TextSizes.textTiny, lineHeight = TextSizes.textTiny), tone.onText)
+            Box(m.background(tone.fill), contentAlignment = Alignment.Center) {
+                Txt(a.letters, letters, tone.onText)
             }
         }
         else -> Box(m.background(c.fillQuiet), contentAlignment = Alignment.Center) { Ico(LucidePaths.User, c.mutedForeground, size * 0.6f) }
