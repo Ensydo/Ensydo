@@ -19,7 +19,19 @@ import kotlinx.coroutines.flow.update
  * the sealed file (0 until it goes up).
  */
 @Immutable
-data class Upload(val transfer: String, val item: String, val name: String, val sent: Long = 0, val total: Long = 0)
+data class Upload(
+    val transfer: String,
+    val item: String,
+    val name: String,
+    val sent: Long = 0,
+    val total: Long = 0,
+    // @feature:attachments.add
+    /** A picture's own bytes on this device (a `content:` URI): its tile shows them while it goes up (hb4sVXgG). */
+    val source: String? = null,
+) {
+    // A file's name is content: never in a log.
+    override fun toString() = "Upload($transfer)"
+}
 
 /**
  * A photo or scan the app took whose upload didn't succeed (it failed, there's no server, or the

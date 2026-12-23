@@ -30,4 +30,8 @@
     <string name="attachment_downloaded_open">Open</string>
     <string name="attachment_drop">Drop to attach</string>
     <string name="attachment_drop_comment">Drop to add to your comment</string>
+    <plurals name="attachment_pages">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
 </resources>
