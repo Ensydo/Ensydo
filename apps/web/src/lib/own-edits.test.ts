@@ -68,7 +68,7 @@ const d: Describe = {
 beforeEach(() => _resetOwn());
 
 describe('own edits on the web', () => {
-  it('drains edits of my other devices once the view has the task, and says them on a card', () => {
+  it('drains edits of my other devices once the view has the task, and says them on a card', async () => {
     const before = task(TASK, { priority: 0 });
     const after = task(TASK, { priority: 3 }, { priority: now });
     const done = task(TASK2, { completedAt: new Date(NOW).toISOString() }, { completedAt: now });
@@ -78,7 +78,7 @@ describe('own edits on the web', () => {
     ];
     queueOwn(got);
     // Not in the view yet: waits.
-    expect(drainOwn(project([list]), HERE)).toEqual([]);
+    expect(await drainOwn(project([list]), HERE)).toEqual([]);
     const view = project([
       list,
       device(PHONE, 'Android app'),
@@ -86,9 +86,9 @@ describe('own edits on the web', () => {
       rec(TASK, LIST, after),
       rec(TASK2, LIST, done),
     ]);
-    const edits = drainOwn(view, HERE);
+    const edits = await drainOwn(view, HERE);
     expect(edits.map((e) => e.itemId)).toEqual([TASK, TASK2]);
-    expect(drainOwn(view, HERE)).toEqual([]); // drained
+    expect(await drainOwn(view, HERE)).toEqual([]); // drained
 
     const card = ownCard(edits, view, d);
     expect(card).toMatchObject({
@@ -116,7 +116,7 @@ describe('own edits on the web', () => {
     expect(JSON.stringify(t)).not.toMatch(/plumber|stamps/);
   });
 
-  it('nothing without device records (no other devices known)', () => {
+  it('nothing without device records (no other devices known)', async () => {
     queueOwn([
       {
         spaceId: LIST,
@@ -125,7 +125,7 @@ describe('own edits on the web', () => {
         after: task(TASK, { priority: 3 }, { priority: now }),
       },
     ]);
-    expect(drainOwn(project([list, rec(TASK, LIST, task(TASK, {}))]), HERE)).toEqual([]);
+    expect(await drainOwn(project([list, rec(TASK, LIST, task(TASK, {}))]), HERE)).toEqual([]);
   });
 
   it('device names and icons by kind', () => {

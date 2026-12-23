@@ -12,6 +12,7 @@ import type { ActivityCard, DeviceIcon } from './activity-card.svelte';
 import { deviceLabel } from './devices';
 import { describe, type Describe } from './history';
 import { m } from './i18n';
+import { inParts } from './in-parts';
 import { plainTitle } from './links';
 
 /**
@@ -43,25 +44,31 @@ export function queueOwn(records: Received[], now = Date.now()) {
     if (r.after.type === 'item' || r.after.type === 'comment') queue.push({ r, since: now });
 }
 
+/** The last `drainOwn`, done or not */
+let draining: Promise<unknown> = Promise.resolve();
+
 const taskOf = (r: Received) => (r.after.type === 'comment' ? r.after.fields.item : r.id);
 
 /**
  * With the view after a change: the edits of the user's other devices in what came in (this
  * device: `here`). Records the view doesn't have yet wait for a later one.
  */
-export function drainOwn(view: View, here: string, now = Date.now()): OwnEdit[] {
+export async function drainOwn(view: View, here: string, now = Date.now()): Promise<OwnEdit[]> {
   if (!queue.length) return [];
-  const ready = queue.filter((q) => view.tasks.has(taskOf(q.r)));
-  queue = queue.filter((q) => !ready.includes(q) && now - q.since < WAIT_MS);
+  const ready: Received[] = [];
+  queue = queue.filter((q) => {
+    if (!view.tasks.has(taskOf(q.r))) return now - q.since < WAIT_MS;
+    ready.push(q.r);
+    return false;
+  });
   if (!ready.length || !view.devices.size) return [];
-  return ownEditsFrom(
-    ready.map((q) => q.r),
-    view.devices,
-    here,
-    now,
-    OWN_EDIT_LIVE_MS,
-    opened,
+  const since = opened;
+  // One after the other: a later edit of a task folds into an earlier one, in that order.
+  const edits = draining.then(() =>
+    inParts(ready, (part) => ownEditsFrom(part, view.devices, here, now, OWN_EDIT_LIVE_MS, since)),
   );
+  draining = edits.catch(() => {});
+  return edits;
 }
 
 /** "Your phone", "Firefox on Windows", "Command line": generic, by kind */

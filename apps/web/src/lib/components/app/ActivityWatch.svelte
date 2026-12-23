@@ -102,9 +102,8 @@
     const view = data.view;
     const here = data.reader()?.hlc.device;
     if (!here) return;
-    const edits = drainOwn(view, here);
-    if (!edits.length) return;
-    untrack(() => {
+    void drainOwn(view, here).then((edits) => {
+      if (!edits.length) return;
       if (!app.synced.notifyOwnDevices.current || document.visibilityState !== 'visible') return;
       tellOwn(edits, view);
     });
