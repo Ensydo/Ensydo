@@ -22,19 +22,23 @@ import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.push.Wake
+import com.ensydo.nativeapp.screens.updates.NoticesModel
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.withLock
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Sync in the background (reminders.push-choice, step 1; a1jkqT0O), as the Capacitor app's
  * BackgroundWork: every 15 minutes, with a network, what other devices changed comes down while
  * the app is closed, the server is told the reminders' schedule (for the reminder emails and the
  * user's other devices; the core's `reminder` `upload`, which waits for the records the pull
- * brought) and the alarms are set again from the core's alarms screen. Everything it changes is
+ * brought), the alarms are set again from the core's alarms screen and others' news in shared
+ * lists is posted (the core's notices screen, [ActivityNotices]). Everything it changes is
  * the core's work; this only schedules it and keeps what the core worked out.
  *
  * With the app's core open, that core syncs ([ReminderActions.Live.sync]; its sync's end uploads
@@ -81,6 +85,9 @@ object BackgroundSync {
 
         /** The core's alarms screen now; null when it hasn't worked them out. */
         fun alarms(): String?
+
+        /** What the sync brought in to tell (updates.shared-notices), said to the core as told; null when it isn't worked out in time. */
+        fun notices(): NoticesModel? = null
     }
 
     /** The session kept on this device (a test sets its own). */
@@ -175,7 +182,10 @@ object BackgroundSync {
                 if (stop()) return Outcome.Skipped
                 steps.upload()
                 // Kept under the gate: the app's core, opened after this one, keeps newer ones.
-                steps.alarms()?.let { AlarmBook.save(c, it) } == true
+                val saved = steps.alarms()?.let { AlarmBook.save(c, it) } == true
+                // Others' news in shared lists, as notifications (the app isn't open).
+                steps.notices()?.let { runCatching { ActivityNotices.post(c, it.events) } }
+                saved
             } finally {
                 steps.close()
             }
@@ -212,11 +222,34 @@ object BackgroundSync {
 
         override fun alarms(): String? = ReminderActions.alarms(d, deadline, notes.stop)
 
+        // @feature:updates.shared-notices
+        override fun notices(): NoticesModel? {
+            d.send { com.ensydo.nativeapp.AppViewModel.event("screens", "show").put("key", JSONObject(NoticesModel.KEY)) }
+            val until = minOf(System.nanoTime() + NOTICES_MS * 1_000_000, deadline)
+            while (System.nanoTime() < until) {
+                if (notes.stop()) return null
+                val model = d.screen(NoticesModel.KEY)?.let { NoticesModel.parse(JSONObject(it)) }
+                if (model != null) {
+                    if (model.events.isNotEmpty()) {
+                        val keys = JSONArray(model.events.map { it.key })
+                        d.send { com.ensydo.nativeapp.AppViewModel.event("screens", "noticesTold").put("keys", keys) }
+                    }
+                    return model
+                }
+                Thread.sleep(20L)
+            }
+            Log.w(TAG, "the notices weren't worked out in time")
+            return null
+        }
+
         // The store closed before the gate lets go: the app opens it next.
         override fun close() {
             if (!d.closeAndWait(ReminderActions.closing)) Log.w(TAG, "the background sync's store didn't close in time")
         }
     }
+
+    /** How long the notices may take to be worked out. */
+    private const val NOTICES_MS = 5_000L
 
     /** The core's `call` an upload ends with (`Call::RemindersUploaded`). */
     private const val UPLOADED = "remindersUploaded"

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.ensydo.nativeapp.screens.updates.ActivityWatch
 import com.ensydo.nativeapp.screens.tags.TagPageNav
 import com.ensydo.nativeapp.screens.routines.ShareAsks
 import com.ensydo.nativeapp.screens.filters.FilterEditorHost
@@ -790,6 +791,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:capture.quick-add-notification
     private val todayCountDirty = AtomicBoolean()
     private val todayCountWatch = screens.watch(TodayCount.KEY) { todayCountChanged() }
+
+    /** What a sync just brought in to tell: a card in view, notifications out of it. */
+    // @feature:updates.shared-notices @feature:updates.own-devices
+    val activity = ActivityWatch(getApplication(), screens, { shown }, alarmWork)
 
     private fun todayCountChanged() {
         if (!todayCountDirty.compareAndSet(false, true)) return
@@ -3795,6 +3800,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         closeDriver()
         alarmsWatch.close()
         todayCountWatch.close()
+        activity.close()
         alarmWork.shutdown()
     }
 

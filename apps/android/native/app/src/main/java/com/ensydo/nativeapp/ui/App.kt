@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.reminders.ActivityNotices
 import com.ensydo.nativeapp.feedback.Crashes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
@@ -299,6 +300,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // A link's task (views.url-links): its card, over the place the link opened.
     val linkCard by vm.links.card.collectAsState()
     LaunchedEffect(linkCard) { linkCard?.let { openTask(it); vm.links.cardOpened() } }
+    // A task opened here takes its notification away (updates.shared-notices), after the card's frame.
+    val openedTask = ui.card?.task?.id
+    LaunchedEffect(openedTask) { openedTask?.let { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ActivityNotices.cancel(appContext, id) } } }
     val rowWrites = remember(vm) {
         RowWrites(trash = vm::trash, startIn = vm::startIn, pickDate = { rowWhen = it }, menu = { openTask(it, more = true) })
     }
@@ -1074,6 +1078,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val undoToast by vm.undoToast.collectAsState()
         // The app stopped last time: told once, at the top (feedback/Crashes.kt).
         CrashCardHost(Crashes.card.collectAsState().value, Crashes::dismiss)
+        // What others did in shared lists, or the user on another device (updates.shared-notices).
+        ActivityCardHost(vm.activity.others.collectAsState().value, vm.activity.own.collectAsState().value, vm.activity::othersGone, vm.activity::ownGone) { task, list ->
+            if (task != null) vm.nav.go(Route.Card(task)) else if (list != null) openList(list)
+        }
         if (ready) UndoHost(
             undoToast, barBottom + Bar.height(shape) + 8.dp, onUndo = vm::undo, onGone = vm::undoGone, covered = { sheetsUp.intValue > 0 },
             // A move is shown where it went, unless that list is the page on screen; its section always is.
