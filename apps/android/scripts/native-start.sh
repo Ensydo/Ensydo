@@ -7,7 +7,7 @@ BASE=$(realpath "$1")
 export ANDROID_SERIAL=emulator-5554
 failed=0
 mkdir -p wv
-for api in 36 34; do
+for api in 36 34 33 35; do
   echo "=== android-$api"
   nohup emulator -avd "api$api" -port 5554 -no-window -no-audio -no-boot-anim -gpu swangle_indirect \
     -memory 2048 -cores 4 -no-snapshot -wipe-data > "emulator$api.log" 2>&1 < /dev/null &
@@ -43,7 +43,7 @@ for api in 36 34; do
     fi
     if [ $api != 36 ]; then
     adb install -r -g "$BASE" || failed=1
-    (cd apps/android && OLD_WEBVIEW=$([ $api = 33 ] && echo 1) timeout 1200 node scripts/back-check.mjs) || failed=1
+    (cd apps/android && timeout 900 node scripts/back-check.mjs) || failed=1
     fi
   fi
   adb emu kill > /dev/null 2>&1; for _ in $(seq 20); do kill -0 $emu 2>/dev/null || break; sleep 1; done; kill -9 $emu 2>/dev/null

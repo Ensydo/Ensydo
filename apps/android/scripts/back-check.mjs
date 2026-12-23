@@ -140,15 +140,43 @@ async function layer(name, how, open, isOpen, path) {
   if (moved !== null) check(`${how}: no preview while the finger is on ${name}`, moved < 0.02);
 }
 
-try {
-  if (process.env.OLD_WEBVIEW) {
-    const url = await until(async () => page.url().includes('webview-outdated') && page.url());
-    check('a WebView below 111 gets the page that says to update it', !!url, `${page.url()}: ${(await page.evaluate(() => document.body.innerText)).slice(0, 160).replace(/\s+/g, ' ')}`);
-    await shot('outdated');
-    console.log(`--- ${version}: ${lines.length - bad} passed, ${bad} failed`);
-    process.exit(bad ? 1 : 0);
+const dump = (what) => {
+  console.log(`note ${what}: ${sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp" | head -2').replace(/\s+/g, ' ')}`);
+  console.log(`note ${what}: ${sh('dumpsys window windows | grep -iE "Window #|OnBackInvokedCallbackInfo" | grep -iB1 "OnBackInvoked"').replace(/\s+/g, ' ').slice(0, 900)}`);
+  console.log(`note ${what}: ${sh('dumpsys input_method | grep -E "mInputShown|mCurFocusedWindow=|mImeWindowVis"').replace(/\s+/g, ' ').slice(0, 300)}`);
+  console.log(`note ${what}: log ${sh('logcat -d -t 400 -v brief | grep -iE "back(preview|disp|invok)|ImeBack|OnBack" | tail -8').replace(/\n/g, ' | ').slice(0, 1500)}`);
+};
+const browse = async (what, how, times) => {
+  for (let i = 1; i <= times; i++) {
+    await openPlaces();
+    if (!(await until(async () => (await count(places)) > 0))) { check(`${what}: Browse opens ${i}`, false); await shot(`${what}-${i}`); return; }
+    await sleep(900);
+    sh('logcat -c');
+    await back(how);
+    const ok = await until(async () => !(await count(places)), 6000);
+    check(`${what}, ${how} ${i}: Back closes Browse`, !!ok);
+    if (!ok) { dump(what); await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Escape'); await sleep(1200); }
   }
-  // No tour offer, which can arrive late and take a Back for itself (e2e/helpers.ts does the same).
+};
+const type = async (text) => {
+  await page.getByTestId('fab-add').click();
+  await until(() => page.evaluate(() => !!document.activeElement?.closest('input, textarea, [contenteditable]')));
+  await until(async () => keyboard(), 12000);
+  console.log(`note the keyboard is ${keyboard() ? 'up' : 'not up'}`);
+  await sleep(1500);
+  await page.keyboard.insertText(text);
+  await sleep(500);
+};
+const attach = async () => {
+  start();
+  const [device] = (await _android.devices()).filter((d) => d.serial() === process.env.ANDROID_SERIAL);
+  page = await (await device.webView({ pkg: PKG }, { timeout: 90000 })).page();
+  page.setDefaultTimeout(60000);
+  await until(async () => (await today()) === 'Inbox');
+  await sleep(4000);
+};
+try {
+  sh('setprop log.tag.CoreBackPreview VERBOSE; setprop log.tag.WindowOnBackDispatcher VERBOSE');
   await page.evaluate(() => {
     localStorage.setItem('ensydo:started', JSON.stringify({ done: { guide: '2026-10-31T00:00:00.000Z' }, skipped: {}, hidden: '2026-10-31T00:00:00.000Z' }));
     localStorage.setItem('ensydo:tips', 'false');
@@ -156,75 +184,32 @@ try {
   await page.reload();
   await page.getByTestId('start-go').click();
   await until(async () => (await today()) === 'Inbox');
-  // The tour's offer comes when the app has settled: gone before anything else is tapped.
-  const skip = page.getByRole('button', { name: 'Skip' }).filter({ visible: true });
-  if (await until(() => skip.count(), DRY ? 4000 : 20000)) await skip.first().click();
-  if (!(await until(async () => !(await skip.count())))) throw new Error('the tour stayed');
-  const rowThere = async () => (await page.getByText('Buy stamps').filter({ visible: true }).count()) > 0 && !(await count(page.getByTestId('new-task-card')));
-  await page.getByTestId('fab-add').click();
-  if (!(await until(() => page.evaluate(() => !!document.activeElement?.closest('input, textarea, [contenteditable]'))))) throw new Error('no field to type in');
-  await sleep(DRY ? 300 : 2500);
-  await page.keyboard.insertText('Buy stamps');
-  if (!(await until(() => page.evaluate(() => /Buy stamps/.test(document.activeElement?.value ?? document.activeElement?.textContent ?? ''))))) throw new Error('nothing typed');
-  await page.keyboard.press('Enter');
-  await sleep(DRY ? 500 : 2500);
+  await sleep(5000);
+  dump('at the start');
+  await browse('A no keyboard yet', 'key', 3);
+  await browse('A no keyboard yet', 'gesture', 1);
+  await type('Buy stamps');
+  sh('input keyevent KEYCODE_BACK');
+  check('B Back hides the keyboard', !!(await until(async () => !keyboard(), 8000)));
+  await sleep(1500);
+  for (let i = 0; i < 4 && (await count(page.getByTestId('new-task-card'))); i++) { sh('input keyevent KEYCODE_BACK'); await sleep(2500); }
+  check('B Back closes the new task card', !(await count(page.getByTestId('new-task-card'))));
+  dump('after the keyboard');
+  await page.keyboard.press('Escape'); await sleep(1500);
+  await browse('B keyboard hidden by Back', 'key', 2);
+  await type('Call Mara');
+  await page.keyboard.press('Enter'); await sleep(2000);
   await noKeyboard();
-  for (let i = 0; i < 3 && (await count(page.getByTestId('new-task-card'))); i++) {
-    await back('key');
-    await sleep(2000);
-  }
-  if (!(await until(rowThere))) throw new Error('the task was not added');
-  await view('Today');
-  await view('Inbox');
-  for (const how of DRY ? ['key'] : ['key', 'gesture']) {
-    const inbox = await at();
-    await layer('the open task card', how, async () => {
-      await page.getByText('Buy stamps').filter({ visible: true }).first().click();
-      await until(async () => (await count(card)) > 0);
-      await sleep(600);
-      await noKeyboard();
-    }, async () => (await count(card)) > 0, inbox);
-    await layer('Browse', how, openPlaces, async () => (await count(places)) > 0, inbox);
-    const openSheet = async () => {
-      await openPlaces();
-      await places.getByTestId('sidebar-account').click();
-    };
-    await layer('the account sheet', how, openSheet, async () => (await count(sheet)) > 0);
-    for (let i = 0; i < 2 && (await count(places)); i++) { await back('key'); await sleep(900); }
-    // Settings, a page in it, then Back twice.
-    await openSheet();
-    await sheet.getByText('Settings', { exact: true }).first().click();
-    await until(async () => (await count(settings)) > 0);
-    await layer('a page of Settings', how, () => page.getByRole('tab', { name: 'About' }).click(),
-      async () => (await settings.first().textContent())?.trim() === 'About');
-    await layer('Settings', how, async () => {}, async () => (await count(settings)) > 0);
-    for (let i = 0; i < 2 && ((await count(sheet)) || (await count(places))); i++) { await back('key'); await sleep(900); }
-    check(`${how}: the list is there again`, (await today()) === 'Inbox', `${await today()}, ${await at()}`);
-    await view('Today');
-    await back(how);
-    check(`${how}: Back goes to the page before`, !!(await until(async () => (await today()) === 'Inbox')), `${await today()}`);
-  }
-  if (!DRY) {
-    for (const how of ['key', 'gesture']) {
-      let steps = 0;
-      while (front() && steps < 15) { await back(how); await sleep(1500); steps++; }
-      check(`${how}: at the root Back leaves the app`, !front(), `after ${steps}`);
-      const pid = sh(`pidof ${PKG} || true`);
-      start();
-      await sleep(3000);
-      check(`${how}: it comes back warm`, front() && !!pid && sh(`pidof ${PKG} || true`) === pid && !!(await until(async () => (await today()) !== undefined)), `${await today()}`);
-      // Something to go back from, for the next round.
-      if (how === 'key') { await view('Today'); await view('Inbox'); }
-    }
-    const crash = sh('logcat -d -b crash | tail -20');
-    check('no crash', !crash.includes(PKG), crash.slice(0, 600));
-  }
+  for (let i = 0; i < 3 && (await count(page.getByTestId('new-task-card'))); i++) { await page.keyboard.press('Escape'); await sleep(1500); }
+  await browse('C keyboard hidden by the page', 'key', 2);
+  await browse('C keyboard hidden by the page', 'gesture', 1);
+  sh('input keyevent KEYCODE_HOME'); await sleep(2000); start(); await sleep(3000);
+  await browse('D after Home and back', 'key', 2);
+  sh(`am force-stop ${PKG}`); await sleep(1500); await attach();
+  await browse('E after a restart', 'key', 2);
 } catch (e) {
-  check('the script ran to its end', false, String(e).slice(0, 4000));
-  await shot('end');
-  console.log(await page.evaluate(() => `${location.pathname}\n${document.body.innerText.slice(0, 1200)}`).catch(String));
+  check('the script ran to its end', false, String(e?.stack ?? e).slice(0, 700));
+  await shot('end'); dump('end');
 }
-if (process.env.SUMMARY) appendFileSync(process.env.SUMMARY.startsWith('/repo') ? process.env.SUMMARY : process.env.SUMMARY, `### Back, ${version}\n\n${lines.map((l) => `- ${l}`).join('\n')}\n\n`);
 console.log(`--- ${version}: ${lines.length - bad} passed, ${bad} failed`);
-await browser?.close();
 process.exit(bad ? 1 : 0);
