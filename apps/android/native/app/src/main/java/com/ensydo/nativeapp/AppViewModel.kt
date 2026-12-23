@@ -2452,7 +2452,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 val zip = { out: java.io.OutputStream -> BackupZip.write(out, manifest, records, System.currentTimeMillis(), entries) }
                 withContext(Dispatchers.IO) {
                     // @feature:backup.auto-folder
-                    if (f.uri == null) return@withContext BackupFolder.write(app, backupName(), zip)
+                    if (f.uri == null) return@withContext BackupFolder.write(app, backupName(), note.skipped, zip)
                     val uri = android.net.Uri.parse(f.uri)
                     // Zipped and checked here first: the picked file is written only with a complete backup.
                     var copying = false
