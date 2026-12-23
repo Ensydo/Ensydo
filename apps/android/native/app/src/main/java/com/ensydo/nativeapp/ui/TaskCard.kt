@@ -118,8 +118,6 @@ import com.ensydo.nativeapp.notes.linkTaps
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
-import com.ensydo.nativeapp.ui.lucide.ListChecks
-import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.ui.lucide.ListIndentDecrease
@@ -704,10 +702,7 @@ fun TaskCardOverlay(
             add(CardMenuEntry("unnest", stringResource(R.string.unnest_task), LucidePaths.ListIndentDecrease) { onUnnest(task) })
         }
         addAll(moreEntries)
-        if (checklist.allowed && "checklist" !in shown) {
-            add(CardMenuEntry("checklist", stringResource(if (checklist.on) R.string.checklist_off else R.string.checklist_on), LucidePaths.ListChecks) { onChecklist(task, ChecklistTap.Mode(!checklist.on)) })
-        }
-        if (attachButton != null && !attachOpen.shown) add(CardMenuEntry("attach", stringResource(R.string.attach_file), LucidePaths.Paperclip) { attachOpen.open.value = true })
+        addAll(cardMoreDetail(shown, checklist, { onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
             add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks) {
@@ -718,15 +713,7 @@ fun TaskCardOverlay(
     }
     val menu = if (moreOpen) fullMenu else emptyList()
     // @feature:tasks.detail-actions
-    val quick = CardQuick.of(
-        shown,
-        listOfNotNull(
-            if (canPriority) CardMenuEntry("priority", stringResource(R.string.priority), LucidePaths.Flag, tint = c.priority(facts.priority).takeIf { facts.priority > 0 }) { priorityOpen = true } else null,
-            onAssignee?.let { CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, onClick = it) },
-            onTags?.let { CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, onClick = it) },
-        ) + fullMenu,
-        done = task?.done == true,
-    )
+    val quick = cardQuick(shown, fullMenu, task?.done == true, facts.priority.takeIf { canPriority }, { priorityOpen = true }, onAssignee, onTags)
 
     val openThroughClose = rememberUpdatedState { id: String -> close { onOpenTask(id) } }
     val cardLinks = remember(links) { links.withOpenTask { openThroughClose.value(it) } }
