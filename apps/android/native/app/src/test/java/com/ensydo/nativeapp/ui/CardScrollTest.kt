@@ -1,10 +1,12 @@
 package com.ensydo.nativeapp.ui
 
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -65,10 +67,12 @@ class CardScrollTest {
     private val chips = CardFacts(whenChip = WhenChip(deadline = DateFact("2026-12-17", null, 2, "weekday"), left = 2), priority = 3)
     private val long = "Write the report on the trip, with what each of the three days cost and who paid for which part of it"
 
+    private lateinit var view: View
     private val ticked = mutableListOf<String>()
 
     private fun show(title: String, facts: CardFacts = CardFacts(), full: Boolean = true, subtasks: List<TaskRow> = emptyList()) {
         compose.setContent {
+            view = LocalView.current
             EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     TaskCardOverlay(
@@ -156,6 +160,19 @@ class CardScrollTest {
         compose.onNodeWithTag("card-title").performTouchInput { click(Offset(40f, 35f * density)) }
         compose.waitForIdle()
         compose.onNodeWithTag("card-title").assertIsNotFocused()
+    }
+
+    /** Nor does what's cut off of it keep TalkBack's finger from what scrolls there (1GSQVFon). */
+    @Test
+    @Config(qualifiers = "w412dp-h520dp-xxhdpi")
+    fun aFingerUnderTheStuckTitlesLineFindsWhatScrolls() {
+        show(long)
+        scrollBy(110f)
+        val title = compose.onNodeWithTag("card-title").fetchSemanticsNode()
+        // Down the strip its second and third lines had: lines of the note, or the room between two (the scroller's).
+        val found = (30..60 step 3).map { compose.touched(view, title.positionInRoot + Offset(40f, it * compose.density.density)) }
+        val behind = compose.onNode(scroller).fetchSemanticsNode().id
+        assertTrue("only $found", found.any { it != null && it != behind && it != title.id })
     }
 
     private fun surface() = compose.onNodeWithTag("card-surface").fetchSemanticsNode().size.height

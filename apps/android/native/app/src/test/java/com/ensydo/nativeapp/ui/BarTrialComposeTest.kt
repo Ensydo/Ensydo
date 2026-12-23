@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import android.view.View
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -7,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
@@ -151,5 +155,39 @@ class BarTrialComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(listOf("add:routine"), picked)
         assertEquals(1, tasks)
+    }
+
+    /**
+     * With TalkBack a finger finds the page's rows through the bar's layer, which is as large as the
+     * screen: until 2026-12-23 it found nothing outside the bar (1GSQVFon).
+     */
+    @Test
+    fun aFingerFindsThePageUnderTheBar() {
+        lateinit var view: View
+        rule.setContent {
+            view = LocalView.current
+            EnsydoTheme {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().testTag("page").clickable { })
+                    BarLayer(
+                        ui = ui,
+                        cards = rememberCoroutineScope().let { remember { BarCardState(it) } },
+                        current = 0,
+                        barAlpha = 1f,
+                        barSink = 0f,
+                        onPlace = { _, _ -> },
+                        onSearchAgain = {},
+                        onNewTask = {},
+                        onHoldPick = {},
+                        browse = {},
+                        search = {},
+                        places = BarModel.START.places,
+                    )
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.assertTouchFinds(view, "page")
+        rule.assertTouchFinds(view, "nav-slot-1")
     }
 }
