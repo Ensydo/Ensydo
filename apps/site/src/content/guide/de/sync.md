@@ -48,7 +48,7 @@ Wiederherstellungsschlüssel bekommt er nie.
 **Er weiß**, was er braucht, um dein Konto zu betreiben:
 
 - deine E-Mail-Adresse, wie du dich anmeldest, deine Geräte und deine IP-Adresse;
-- wer in welcher geteilten Liste ist, und mit welcher Rolle;
+- wer in welcher geteilten Liste und Gruppe ist, und mit welcher Rolle;
 - wie viele verschlüsselte Einträge und Dateien jede Liste hat, wie groß sie sind und wann Dateien
   hinzukamen;
 - welche Einträge seit wann im Papierkorb liegen, damit er sie nach 30 Tagen löschen kann;
