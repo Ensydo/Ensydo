@@ -63,6 +63,16 @@ class RoutineCheckinsTest {
         assertEquals(0, JSONObject(toast.undo).getInt("count"))
     }
 
+    // @feature:habits.watch
+    @Test
+    fun aCheckinThatCantBeSavedYetSaysSo() {
+        // Whose list the routine is in isn't known (the stored lists can't be read): nothing was
+        // written, and the toast says to try again shortly, not that the change was lost.
+        assertEquals(CheckinEnd.NotYet, CheckinEnd.parse(sample.getJSONObject("notKnown").toString()))
+        // A check-in that failed in the engine (no outcome) still says it wasn't saved.
+        assertEquals(CheckinEnd.Failed, CheckinEnd.parse("""{"call":"checkin","id":"h","date":"2026-10-29","outcome":null,"error":"disk"}"""))
+    }
+
     // @feature:habits.check-in
     @Test
     fun aTapSendsTheCheckinEvent() {

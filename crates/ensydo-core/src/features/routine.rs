@@ -660,15 +660,15 @@ pub fn update(
         outcome,
         written,
     };
-    // Whose list it's in isn't known (the spaces couldn't be read, and no good copy is known): it
-    // may be someone else's. Answered as for one the user watches, not as an error: nothing
-    // changes until a read works, which this asks for.
-    let not_known = unknown(screens, shown, fx).is_some();
-    // Someone else's routine the user only watches: theirs to check off.
-    if watching || not_known {
+    // Someone else's routine the user only watches: theirs to check off. One whose list isn't
+    // known (the spaces couldn't be read, and no good copy says it's the user's: it may be
+    // someone else's) changes nothing too, until a read works, which this asks for; its error
+    // says why, so the shell can say it can't be saved right now, to try again shortly.
+    let not_known = unknown(screens, shown, fx);
+    if watching || not_known.is_some() {
         fx.tell(Effect::Sync(SyncOp::Done {
             call: call(Some(Outcome::Nothing), Vec::new(), &inputs),
-            error: None,
+            error: not_known.filter(|_| !watching).map(str::to_owned),
         }));
         return;
     }

@@ -30,6 +30,13 @@ sealed interface CheckinEnd {
     /** A routine's write failed: "Your last change wasn't saved." */
     data object Failed : CheckinEnd
 
+    /**
+     * A check-in that can't be saved right now (the core's `nothing` with an error: whose list the
+     * routine is in isn't known yet, while the stored lists can't be read): "Can't save this right
+     * now. Try again in a moment."
+     */
+    data object NotYet : CheckinEnd
+
     /** Leave or Stop watching failed (offline, or the server refused): "That didn't work. Check your connection and try again." (`confirmLeave`). */
     data object LeaveFailed : CheckinEnd
 
@@ -61,7 +68,13 @@ sealed interface CheckinEnd {
          */
         fun parse(call: String): CheckinEnd? = try {
             val c = JSONObject(call)
-            if (c.has("error")) return if (c.optString("call") == "routineLeft") LeaveFailed else Failed
+            if (c.has("error")) {
+                return when {
+                    c.optString("call") == "routineLeft" -> LeaveFailed
+                    c.optString("call") == "checkin" && c.optJSONObject("outcome")?.optString("outcome") == "nothing" -> NotYet
+                    else -> Failed
+                }
+            }
             if (c.optString("call") == "routineSet") return set(c)
             if (c.optString("call") == "routineCategory") return category(c)
             // Leave's or Stop watching's end (one that wasn't left: nothing to say).

@@ -294,17 +294,30 @@ impl Screens {
     }
 
     /// Routine `h` may be one the user only watches without the screens knowing: the last read
-    /// of the spaces failed, no good copy of them is known ([`Self::spaces_good`]: with one, a
-    /// list not among them is the user's own), and its list isn't among them. Writes on it are
-    /// refused until a read works ([`Self::retry_spaces`]); the user's own routines, in no list,
-    /// never are.
+    /// of the spaces failed and its list isn't among the spaces known. With a good copy of them
+    /// ([`Self::spaces_good`]) such a list is the user's own only when it was made on this device
+    /// and never reached the server (its list record's `seq` is 0: the kernel's `push_targets`
+    /// takes such a space as `fresh`); one with a record from the server may have been shared
+    /// with the user since, as a viewer, so it isn't known. Writes on it are refused until a
+    /// read works ([`Self::retry_spaces`]); the user's own routines, in no list, never are.
+    /// (The list record alone is looked at, not every record of its space, so a tap walks no
+    /// space: a list shared with the user came with its list record from the server.)
     pub(crate) fn watch_unknown(&self, h: &Obj) -> bool {
-        self.spaces_failed
-            && !self.spaces_good
-            && h.get("listId")
-                .and_then(serde_json::Value::as_str)
-                .filter(|l| !l.is_empty())
-                .is_some_and(|l| !self.spaces.iter().any(|s| s.id == l))
+        if !self.spaces_failed {
+            return false;
+        }
+        let Some(list) = h
+            .get("listId")
+            .and_then(serde_json::Value::as_str)
+            .filter(|l| !l.is_empty())
+        else {
+            return false;
+        };
+        if self.spaces.iter().any(|s| s.id == list) {
+            return false;
+        }
+        let made_here = self.revs.get(list).is_some_and(|&(_, seq)| seq == 0);
+        !(self.spaces_good && made_here)
     }
 
     /// What Make a task writes for calendar event `key`: the Inbox and the new task's values
