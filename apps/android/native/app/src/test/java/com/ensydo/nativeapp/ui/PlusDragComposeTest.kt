@@ -143,6 +143,22 @@ class PlusDragComposeTest : NotesComposeTest() {
         assertEquals(0, taps)
     }
 
+    /** The rows move while + stays at the same spot between them (the list's last bit of scrolling at an edge): the outline goes with its gap. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun the_outline_stays_in_its_gap_when_the_rows_move_under_a_still_finger() {
+        page(list.copy(parts = listOf(ListPart("sec:s1", PartHead.Section("s1", "This week", first = true), (1..40).map { row("t$it", "Task $it") }, 40))))
+        drag(Offset(200f, bounds("tasks").center.y))
+        val spot = ui.plus.drop?.spot
+        assertNotNull(spot)
+        val before = bounds("plus-drop").top
+        rule.runOnIdle { state.dispatchRawDelta(40f) }
+        rule.waitForIdle()
+        assertEquals("the same spot", spot, ui.plus.drop?.spot)
+        assertEquals(before - 40f, bounds("plus-drop").top, 3f)
+        drop()
+    }
+
     /** The rows below the gap are lower: over the gap the spot stays, however the finger came. */
     // @feature:tasks.add-drag-plus
     @Test

@@ -100,6 +100,8 @@ internal class PlusRoom {
 
     /** How far down the outline is (px in the list), and how clearly it shows. */
     fun outline(ui: Chrome, room: Float): Pair<Float, Float> {
+        // (Read, so it goes with its gap when a scroll moves the rows under a finger held still.)
+        ui.plus.moves
         var shift = 0f
         var y = 0f
         var shares = 0f

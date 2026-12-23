@@ -203,6 +203,7 @@ fun TaskRow(
         if (takesPlus) ui.plusBounds[task.id] = item else ui.plusBounds.remove(task.id)
         if (takesPlus && plusGroup != null) ui.plusGroups[task.id] = plusGroup else ui.plusGroups.remove(task.id)
         if (sub) ui.subBounds[task.id] = item else ui.subBounds.remove(task.id)
+        ui.plus.rowMoved()
     }
     Box(
         modifier
