@@ -194,6 +194,15 @@ pub enum Call {
         /// Sent, later or refused.
         outcome: crate::features::feedback::Outcome,
     },
+    /// [`crate::features::report::Event`] (`screens` feature): a crash's report, and whether it
+    /// went (none: only built, or local mode).
+    #[cfg(feature = "screens")]
+    Report {
+        /// The report, exactly as it's sent.
+        report: Value,
+        /// It went (sent or refused for good: done); false: not now (offline).
+        sent: Option<bool>,
+    },
     /// [`crate::features::usage::Event`] (`screens` feature): the anonymous usage statistics.
     #[cfg(feature = "screens")]
     Usage {

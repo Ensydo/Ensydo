@@ -1,0 +1,290 @@
+//! "Something went wrong. Send a report?" after a crash (8hkzzCvi), the native apps' (the web's
+//! `asked-report.ts`, its builder, and `asked-report.svelte.ts`, its send): one report is that one
+//! error: what kind it was, its message and stack frames, the app's version and platform, and two
+//! timings. **Never task details**: only these fields, the message redacted with every quoted and
+//! braced value taken out, only the stack's frames. What [`build`] returns is exactly what's sent,
+//! and the app's "What's in it" shows it first.
+//!
+//! The app asks once for each crash (its crash card), sends without asking with Always send crash
+//! reports on, and never in local mode (no server): it goes to the app's server's
+//! `POST /api/problem-reports` without the session ([`Api::post_anonymous`]), tied to no one.
+//!
+//! Each event ends in one [`SyncOp::Done`] for [`Call::Report`]: the report, and whether it went.
+
+use ensydo_kernel::redact::redact;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::boundary::{Effect, SyncOp};
+use crate::feature::Effects;
+use crate::features::account::api::Api;
+use crate::features::sync::{self, Call};
+
+const MAX_MESSAGE: usize = 300;
+const MAX_FRAMES: usize = 30;
+const MAX_FRAME: usize = 200;
+
+/// What the shell asks of this feature.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "event",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Event {
+    /// The report of a crash: only built (for "What's in it"), or built and sent (a yes, or
+    /// Always send crash reports). Never sent in local mode.
+    Report {
+        /// The time (ms).
+        now: i64,
+        /// Local mode: nothing goes.
+        local: bool,
+        /// The app's version.
+        version: String,
+        /// The crash, as the app noted it.
+        crash: Crash,
+        /// Send it.
+        send: bool,
+    },
+}
+
+/// A crash as the app noted it before the process ended.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Crash {
+    /// Where: `app` (an uncaught exception), `native`, `anr`.
+    pub place: String,
+    /// The error's name (its class), none when unknown.
+    #[serde(default)]
+    pub name: String,
+    /// Its message, as thrown (cleaned here).
+    #[serde(default)]
+    pub message: String,
+    /// Its stack's frames, `at …` each.
+    #[serde(default)]
+    pub frames: Vec<String>,
+    /// When it happened (ms).
+    pub at: i64,
+    /// How long the app had been open (ms).
+    #[serde(default)]
+    pub uptime: i64,
+}
+
+/// A name of ours: only `[a-z0-9 :._-]`, so nothing a person typed can pass whole (`ourName`).
+#[must_use]
+pub fn our_name(text: &str, max: usize) -> String {
+    let out: String = text
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || " :._-".contains(*c))
+        .take(max)
+        .collect();
+    if out.is_empty() { "-".to_owned() } else { out }
+}
+
+/// At most `max` UTF-16 units of `text` (JS's `slice`), never half a character.
+fn slice16(text: &str, max: usize) -> String {
+    let mut n = 0;
+    text.chars()
+        .take_while(|c| {
+            n += c.len_utf16();
+            n <= max
+        })
+        .collect()
+}
+
+const OPEN: &str = "\"'`“‘«„";
+const CLOSE: &str = "\"'`”’»“";
+
+fn word(c: Option<char>) -> bool {
+    c.is_some_and(char::is_alphanumeric)
+}
+
+/// Every quoted value as `…` between its quotes (`cleanMessage`'s first pattern): a quote opens
+/// after a non-letter and closes before one, so "can't" stays a word.
+fn unquote(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while let Some(&c) = chars.get(i) {
+        let opens = OPEN.contains(c) && (i == 0 || !word(chars.get(i - 1).copied()));
+        let close = opens
+            .then(|| {
+                (i + 1..chars.len())
+                    .take_while(|&j| chars.get(j) != Some(&'\n'))
+                    .find(|&j| {
+                        chars.get(j).is_some_and(|d| CLOSE.contains(*d))
+                            && !word(chars.get(j + 1).copied())
+                    })
+            })
+            .flatten();
+        match close {
+            Some(j) => {
+                out.push(c);
+                out.push('…');
+                out.extend(chars.get(j));
+                i = j + 1;
+            }
+            None => {
+                out.push(c);
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// Every braced value as `{…}` (`/\{[^{}\n]*\}/g`): an object printed as JSON.
+fn unbrace(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('{') {
+        let (before, from) = rest.split_at(at);
+        out.push_str(before);
+        let inner = from.get(1..).unwrap_or_default();
+        match inner.find(['{', '}', '\n']) {
+            Some(end) if inner.as_bytes().get(end) == Some(&b'}') => {
+                out.push_str("{…}");
+                rest = inner.get(end + 1..).unwrap_or_default();
+            }
+            _ => {
+                out.push('{');
+                rest = inner;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Message text as sent (`cleanMessage`): redacted, quoted and braced values out, whitespace
+/// as one space, cut short.
+#[must_use]
+pub fn clean_message(text: &str) -> String {
+    let out = unbrace(&unquote(&redact(text)));
+    let out = out.split_whitespace().collect::<Vec<_>>().join(" ");
+    slice16(&out, MAX_MESSAGE)
+}
+
+/// The stack's frames only (`cleanStack`, a JVM's `at …` lines), each cleaned, at most 30.
+#[must_use]
+pub fn clean_stack(frames: &[String]) -> Vec<String> {
+    frames
+        .iter()
+        .map(|f| f.trim())
+        .filter(|f| {
+            f.strip_prefix("at")
+                .is_some_and(|r| r.starts_with(char::is_whitespace))
+        })
+        .take(MAX_FRAMES)
+        .map(|f| slice16(&clean_message(f), MAX_FRAME))
+        .collect()
+}
+
+/// An error's first frame without its column (`firstFrame`): `File.kt:12`.
+fn first_frame(frames: &[String]) -> String {
+    let Some(frame) = frames.first() else {
+        return String::new();
+    };
+    let tail = frame.strip_suffix(')').unwrap_or(frame);
+    let mut parts: Vec<&str> = tail.rsplitn(3, ':').collect();
+    parts.reverse();
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    // `file:line` or `file:line:column`.
+    let (file, line) = match parts.as_slice() {
+        [.., f, l, c] if digits(l) && digits(c) => (*f, *l),
+        [.., f, l] if digits(l) => (*f, *l),
+        _ => return String::new(),
+    };
+    let name: String = file
+        .chars()
+        .rev()
+        .take_while(|c| c.is_alphanumeric() || *c == '_' || *c == '.' || *c == '-')
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    let has_ext = name
+        .rsplit_once('.')
+        .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty());
+    if has_ext {
+        format!("{name}:{line}")
+    } else {
+        String::new()
+    }
+}
+
+/// The kind of an error (`reportKind`): where, the error's name and its first frame.
+#[must_use]
+pub fn kind(place: &str, name: &str, frames: &[String]) -> String {
+    let parts = [
+        "crash".to_owned(),
+        place.to_owned(),
+        our_name(name, 40),
+        our_name(&first_frame(frames), 80),
+    ];
+    let joined = parts
+        .iter()
+        .filter(|p| !p.is_empty() && p.as_str() != "-")
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" ");
+    slice16(&joined, 200)
+}
+
+/// The report of a crash (`buildReport` for a `crash`): exactly `AskedReport`'s fields, each
+/// cleaned, as the web sends them.
+#[must_use]
+pub fn build(crash: &Crash, version: &str) -> Value {
+    let place = our_name(&crash.place, 60);
+    let stack = clean_stack(&crash.frames);
+    let named = if crash.message.is_empty() {
+        crash.name.clone()
+    } else {
+        format!("{}: {}", crash.name, crash.message)
+    };
+    json!({
+        "kind": kind(&place, &crash.name, &stack),
+        "source": "crash",
+        "where": place,
+        "message": clean_message(&named),
+        "stack": stack,
+        "version": our_name(version, 40),
+        "platform": "android",
+        // The screen it showed isn't known after a crash.
+        "screen": "/other",
+        "at": crash.at,
+        "uptime": crash.uptime.max(0),
+    })
+}
+
+/// Handles an [`Event`]: builds the report, and sends it when asked to (never in local mode).
+pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
+    let Event::Report {
+        now,
+        local,
+        version,
+        crash,
+        send,
+    } = event;
+    let report = build(&crash, &version);
+    let api = Api::new(host.bridge());
+    host.run_task(now, fx, move |_| async move {
+        let sent =
+            if send && !local {
+                let status = api
+                    .post_anonymous(None, "/problem-reports", &json!({ "reports": [report] }))
+                    .await;
+                // Sent, or refused for good: done; offline or too many: not now.
+                Some(status.is_some_and(|s| {
+                    (200..300).contains(&s) || ((400..500).contains(&s) && s != 429)
+                }))
+            } else {
+                None
+            };
+        vec![Effect::Sync(SyncOp::Done {
+            call: Call::Report { report, sent },
+            error: None,
+        })]
+    });
+}
