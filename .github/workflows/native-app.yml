@@ -3,7 +3,9 @@
 # Rust server, with the CLI as a second device of the account (apps/android/native/smoke/smoke.sh):
 # sign in, the list, a task added and one ticked, both reaching the other device, and the cold start
 # to the last opened list painted, timed and reported in the run's summary (goal ≤ 1 s; reported,
-# not judged: a shared runner's emulator is too noisy for a limit).
+# not judged: a shared runner's emulator is too noisy for a limit); files on a card (a voice memo and
+# an .mp3 played, a picture pasted from another app, 30 photos scrolled with the frames and memory
+# measured and reported the same way: smoke/attachments.sh).
 # The jobs (VZbYkqFI): `core` builds the Rust core for Android first, so a change that breaks the
 # Rust → NDK build fails in ~4 min and starts nothing else; then `unit` (the unit tests and the
 # screenshot checks), `apk` (the release APK alone) and `server` (the Rust server and the CLI) run
@@ -311,7 +313,7 @@ jobs:
     needs: [apk, server]
     if: ${{ !inputs.warm && !inputs.parts }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     defaults:
       run:
         shell: bash
@@ -329,7 +331,7 @@ jobs:
         timeout-minutes: 15
         uses: ./.github/actions/native-server
       - name: Smoke run on the emulator
-        timeout-minutes: 25
+        timeout-minutes: 30
         env:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080

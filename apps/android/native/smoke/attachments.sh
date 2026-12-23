@@ -1,0 +1,333 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2154 # cli, SDK, PKG, SMOKE, OUT, APK: smoke.sh's and lib.sh's
+# Files on a task's card, on the emulator (F5Jo95EE), sourced by smoke.sh once the app is signed in
+# and the CLI is its second device: `attachments` runs it all.
+#  - A voice memo (.m4a, AAC) and an .mp3 the CLI attached: their waveforms show bars of different
+#    heights (read off the screen), Play plays and the time moves on, a tap on the waveform seeks.
+#  - A picture another app copied (clip/, built here) pasted with Ctrl+V into the card's title and
+#    into a comment: each becomes an attachment the CLI sees.
+#  - A card with 30 photos scrolled: the frames (dumpsys gfxinfo: janky share, percentiles; the main
+#    thread's own time per frame, ../inspect/frames.py), the app's memory before and after, and what
+#    the main thread ran meanwhile (simpleperf): decoding or file reads there fail the run.
+# What it measures goes to the log, to <out>/attachments.txt and to the run's summary: reported, not
+# judged (a shared runner's emulator draws on its processor).
+
+attach_report() { echo "$*" | tee -a "$OUT/attachments.txt"; }
+
+# The test files: a voice memo whose loudness swells and fades (so its bars differ), the same as an
+# .mp3, and 30 photos of a phone camera's size, in $media.
+media_files() {
+  media=$(mktemp -d)
+  if ! command -v ffmpeg > /dev/null; then
+    { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg; } > "$OUT/apt.log" 2>&1 ||
+      { tail -20 "$OUT/apt.log" >&2; return 1; }
+  fi
+  local tone="aevalsrc=sin(440*2*PI*t)*(0.08+0.92*abs(sin(PI*t/4))):s=44100:d=10"
+  ffmpeg -loglevel error -f lavfi -i "$tone" -c:a aac -b:a 64k "$media/voice-memo.m4a"
+  ffmpeg -loglevel error -f lavfi -i "$tone" -c:a libmp3lame -b:a 96k "$media/song.mp3"
+  ffmpeg -loglevel error -f lavfi -i "testsrc2=size=2400x1800:rate=1:duration=30" -vf noise=alls=24:allf=t -q:v 3 "$media/photo-%02d.jpg"
+  attach_report "media: $(find "$media" -type f -printf '%s\n' | awk '{ s += $1 } END { print NR " files, " int(s / 1048576) " MB" }')"
+}
+
+# The other app (clip/): built with the SDK's tools, signed with a key made for it, installed.
+clip_app() {
+  local tools android dir
+  tools=$(printf '%s\n' "$SDK"/build-tools/* | sort -V | tail -1)
+  android=$(printf '%s\n' "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)
+  dir=$(mktemp -d)
+  "$tools/aapt2" link -o "$dir/base.apk" -I "$android" --manifest "$SMOKE/clip/AndroidManifest.xml" \
+    --min-sdk-version 26 --target-sdk-version 35
+  javac --release 17 -cp "$android" -d "$dir/classes" "$SMOKE/clip/Clip.java"
+  "$tools/d8" --min-api 26 --lib "$android" --output "$dir" "$dir"/classes/com/ensydo/smokeclip/*.class
+  (cd "$dir" && zip -q base.apk classes.dex)
+  "$tools/zipalign" -f 4 "$dir/base.apk" "$dir/aligned.apk"
+  keytool -genkeypair -keystore "$dir/key.jks" -storepass smokeclip -keypass smokeclip -alias clip \
+    -keyalg RSA -keysize 2048 -validity 30 -dname CN=smoke > /dev/null 2>&1
+  "$tools/apksigner" sign --ks "$dir/key.jks" --ks-pass pass:smokeclip --out "$dir/clip.apk" "$dir/aligned.apk"
+  adb install -r "$dir/clip.apk" > /dev/null
+}
+
+# A picture on the clipboard from the other app ($1: its name), and the app back in front. The
+# clipboard's own preview over the screen is off where the system has the switch.
+copy_picture() {
+  adb shell device_config put systemui clipboard_overlay_enabled false > /dev/null 2>&1 || true
+  adb shell am start -W -n com.ensydo.smokeclip/.Clip --es name "$1" > /dev/null
+  sleep 1
+  grep -qF "copied content://com.ensydo.smokeclip.files/$1" <<< "$(adb logcat -d -s SmokeClip:I)" ||
+    { echo "the other app didn't copy $1:" >&2; adb logcat -d -s SmokeClip:* >&2; return 1; }
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 1
+}
+
+paste_keys() { adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_V; }
+
+# The CLI's JSON of task $1 (its id) through the Python expression $2 on `t`, retried until that
+# gives something (the CLI syncs on each call); prints it.
+cli_json() {
+  local got
+  for _ in $(seq 1 30); do
+    got=$("${cli[@]}" show "$1" --json 2> /dev/null | python3 -c "import json, sys; t = json.load(sys.stdin); print(($2) or '')" 2> /dev/null || true)
+    [ -n "$got" ] && { echo "$got"; return 0; }
+    sleep 2
+  done
+  return 1
+}
+
+# Adds a task from the CLI with these files ($1: title, the rest: files); prints the CLI's id of it.
+cli_task_with() {
+  local title=$1 id
+  shift
+  id=$("${cli[@]}" add "$title" --json | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+  [ "$#" = 0 ] || "${cli[@]}" attach "$id" "$@" > /dev/null
+  echo "$id"
+}
+
+# Opens the card of the task titled $1 (the app shows it), waiting up to $2 s for its row.
+open_card() {
+  local id
+  see "$1" "${2:-150}"
+  id=$(task_id "$1") || { echo "no row for: $1" >&2; return 1; }
+  tap "task-$id"
+}
+
+close_card() {
+  hide_keyboard
+  adb shell input keyevent KEYCODE_BACK
+  sleep 2
+}
+
+# The n-th ($2, from 1) node tagged $1 on the screen now: "x1 y1 x2 y2<TAB>its text".
+nth() { python3 "$SMOKE/measure.py" nodes "$OUT/ui.xml" "$1" "${3:-text}" | sed -n "${2}p"; }
+
+# Waits (up to 60 s) for the n-th recording's waveform to show bars of different heights.
+# @feature:attachments.viewer
+wave_varies() {
+  local n=$1 name=$2 box got=
+  for _ in $(seq 1 30); do
+    dump > "$OUT/ui.xml"
+    box=$(nth audio-wave "$n" | cut -f1)
+    if [ -n "$box" ]; then
+      adb exec-out screencap > "$OUT/screen.raw"
+      # shellcheck disable=SC2086 # "x1 y1 x2 y2"
+      got=$(python3 "$SMOKE/measure.py" bars "$OUT/screen.raw" $box) && { attach_report "$name waveform: $got"; rm -f "$OUT/screen.raw"; return 0; }
+    fi
+    sleep 2
+  done
+  rm -f "$OUT/screen.raw"
+  echo "$name: the waveform stayed flat (${got:-no waveform on the screen})" >&2
+  return 1
+}
+
+# The time the n-th player shows, in seconds ("0:07" → 7); empty when there's none.
+audio_seconds() {
+  dump > "$OUT/ui.xml"
+  nth audio-time "$1" | cut -f2 | awk -F: 'NF == 2 { print $1 * 60 + $2 }'
+}
+
+# Plays the n-th recording ($3: its file's name): the time it shows moves on (two later moments,
+# each later than the one before); then Play again pauses it, and a tap at 80 % of its waveform
+# takes it there (10 s: 0:07 to 0:09).
+plays_and_seeks() {
+  local n=$1 name=$2 file=$3 seen=() s last=-1 box x1 y1 x2 y2 at
+  dump > "$OUT/ui.xml"
+  at=$(nth audio-play "$n" | cut -f1)
+  [ -n "$at" ] || { echo "$name: no play button" >&2; return 1; }
+  read -r x1 y1 x2 y2 <<< "$at"
+  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+  for _ in $(seq 1 20); do
+    s=$(audio_seconds "$n")
+    if [ -n "$s" ] && [ "$s" -gt 0 ] && [ "$s" -lt 10 ] && [ "$s" -gt "$last" ]; then
+      seen+=("$s")
+      last=$s
+    fi
+    [ "${#seen[@]}" -ge 2 ] && break
+    grep -q 'resource-id="audio-error"' "$OUT/ui.xml" && { echo "$name: $(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" audio-error text)" >&2; return 1; }
+    sleep 0.5
+  done
+  [ "${#seen[@]}" -ge 2 ] || { echo "$name: the time didn't move on while playing (saw: ${seen[*]:-nothing})" >&2; shot "audio-$n-stuck"; return 1; }
+  attach_report "$name plays: the time went ${seen[*]} s"
+  # Paused (Play again), then a tap at 80 % of the waveform.
+  read -r x1 y1 x2 y2 <<< "$at"
+  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+  sleep 0.5
+  dump > "$OUT/ui.xml"
+  grep -qF "content-desc=\"Play $file\"" "$OUT/ui.xml" ||
+    { echo "$name: Play didn't pause it" >&2; shot "audio-$n-pause"; return 1; }
+  box=$(nth audio-wave "$n" | cut -f1)
+  read -r x1 y1 x2 y2 <<< "$box"
+  adb shell input tap $((x1 + (x2 - x1) * 8 / 10)) $(((y1 + y2) / 2))
+  sleep 0.5
+  s=$(audio_seconds "$n")
+  [ -n "$s" ] && [ "$s" -ge 7 ] && [ "$s" -le 9 ] || { echo "$name: a tap at 80 % of the waveform showed ${s:-nothing} s, not 7 to 9" >&2; shot "audio-$n-seek"; return 1; }
+  attach_report "$name seeks: a tap at 80 % of its waveform showed 0:0$s"
+}
+
+# What the app's threads have used of the processor so far (ns), "<tid> <ns> <name>" each.
+cpu_times() {
+  # shellcheck disable=SC2016 # expanded on the device
+  adb shell 'for t in /proc/'"$1"'/task/*; do echo "${t##*/} $(cut -d" " -f1 $t/schedstat) $(cat $t/comm)"; done' 2> /dev/null | tr -d '\r'
+}
+mem_line() { adb shell dumpsys meminfo "$PKG" > "$OUT/meminfo-$1.txt"; python3 "$SMOKE/measure.py" mem "$OUT/meminfo-$1.txt"; }
+
+# Flings the open card's content $1 rounds: three times down, then once back up, a short swipe
+# from well below the top. Only a finger moves the card itself (TaskCard's `moves`), so a fling that
+# reaches the top leaves it open; a longer swipe up there would pull it down and close it.
+scroll_card() {
+  local size w h
+  size=$(adb shell wm size | sed -n 's/.*size: \([0-9]*x[0-9]*\).*/\1/p' | tail -1)
+  w=${size%x*} h=${size#*x}
+  for _ in $(seq 1 "$1"); do
+    for _ in 1 2 3; do adb shell input swipe $((w / 2)) $((h * 8 / 10)) $((w / 2)) $((h * 3 / 10)) 150; sleep 0.8; done
+    adb shell input swipe $((w / 2)) $((h * 45 / 100)) $((w / 2)) $((h * 6 / 10)) 100
+    sleep 1.5
+  done
+  dump > "$OUT/ui.xml"
+  grep -q 'resource-id="attachment-grid"' "$OUT/ui.xml" || { echo "the card closed while scrolling" >&2; return 1; }
+}
+
+# One measured stretch of scrolling ($1: its name): the frames and the main thread's share.
+measured_scroll() {
+  local pid
+  pid=$(adb shell pidof "$PKG" | tr -d '\r')
+  adb shell dumpsys gfxinfo "$PKG" reset > /dev/null
+  cpu_times "$pid" > "$OUT/cpu-before.txt"
+  scroll_card "${2:-2}"
+  cpu_times "$pid" > "$OUT/cpu-after.txt"
+  adb shell dumpsys gfxinfo "$PKG" > "$OUT/gfxinfo-$1.txt"
+  adb shell dumpsys gfxinfo "$PKG" framestats > "$OUT/framestats-$1.txt"
+  attach_report "$1: $(python3 "$SMOKE/measure.py" gfx "$OUT/gfxinfo-$1.txt")"
+  attach_report "  $(python3 "$SMOKE/../inspect/frames.py" "$1" "$OUT/framestats-$1.txt" "$OUT/cpu-before.txt" "$OUT/cpu-after.txt")"
+}
+
+# What the main thread ran while the card scrolled with its previews still to make: no decoding and no
+# file reads there (the app's rule; its debug build's StrictMode isn't in the release APK measured here).
+MAIN_THREAD_IO='BitmapFactory|ImageDecoder|SkCodec|SkJpeg|SkPng|SkWebp|jpeg_|png_read|MediaCodec|MediaExtractor|MediaMetadataRetriever|MediaPlayer\.prepare|ExifInterface|PdfRenderer|FileInputStream|IoBridge\.(read|open)|libcore\.io\.Linux\.(read|open|pread)|AudioWave'
+profiled_scroll() {
+  local pid report=(simpleperf report -i /data/local/tmp/scroll.data) mapping hits
+  as_root
+  pid=$(adb shell pidof "$PKG" | tr -d '\r')
+  adb shell simpleperf record -p "$pid" -e cpu-clock -f 1000 -g --duration 120 -o /data/local/tmp/scroll.data > "$OUT/simpleperf.log" 2>&1 &
+  local profiler=$!
+  sleep 2
+  scroll_card 2
+  adb shell pkill -INT simpleperf || true
+  wait "$profiler" || { echo "simpleperf failed:" >&2; tail -5 "$OUT/simpleperf.log" >&2; return 1; }
+  adb shell "${report[@]}" --tids "$pid" --children --sort symbol --percent-limit 0.2 > "$OUT/profile-main-thread.txt" 2>&1
+  mapping=$(dirname "$APK")/mapping.txt
+  [ ! -f "$mapping" ] || python3 "$SMOKE/../inspect/names.py" "$mapping" "$OUT/profile-main-thread.txt"
+  echo "the main thread while scrolling, by function (children's share first):"
+  tr -d '\r' < "$OUT/profile-main-thread.txt" | grep -E '^ *[0-9.]+%' | sed -n '1,25p'
+  hits=$(tr -d '\r' < "$OUT/profile-main-thread.txt" | grep -E '^ *[0-9.]+%' | grep -E "$MAIN_THREAD_IO" || true)
+  if [ -n "$hits" ]; then
+    attach_report "main thread while scrolling: decoding or file reads:"
+    attach_report "$hits"
+    return 1
+  fi
+  attach_report "main thread while scrolling: no decoding or file reads in $(grep -cE '^ *[0-9.]+%' "$OUT/profile-main-thread.txt") functions sampled"
+}
+
+# 1. The recordings.
+attach_audio() {
+  open_card "Voice memos"
+  wave_varies 1 "m4a (AAC)"
+  wave_varies 2 "mp3"
+  shot 10-audio
+  plays_and_seeks 1 "m4a (AAC)" voice-memo.m4a
+  plays_and_seeks 2 "mp3" song.mp3
+  shot 10b-audio-played
+  close_card
+}
+
+# 2. A picture pasted into the card (its title has the focus), then into a comment being written.
+# @feature:attachments.add
+attach_paste() {
+  local on_card on_comment
+  open_card "Pasted pictures"
+  copy_picture pasted-card.png
+  tap card-title
+  sleep 1
+  paste_keys
+  on_card=$(cli_json "$pasted" '" ".join(a["name"] for a in t["attachments"])') ||
+    { echo "the picture pasted into the card never reached the CLI" >&2; return 1; }
+  see attachment-preview 60
+  shot 11-pasted-on-card
+  hide_keyboard
+  copy_picture pasted-comment.png
+  tap comment-field
+  sleep 1
+  paste_keys
+  see comment-file 30
+  type_text "A pasted picture"
+  hide_keyboard
+  tap comment-send
+  on_comment=$(cli_json "$pasted" '" ".join(a["name"] for c in t["comments"] for a in c["attachments"])') ||
+    { echo "the picture pasted into a comment never reached the CLI" >&2; return 1; }
+  shot 11b-pasted-in-comment
+  attach_report "paste: a picture copied in another app, pasted with Ctrl+V, reached the CLI on the card ($on_card) and on a comment ($on_comment)"
+  close_card
+}
+
+# 3. Thirty photos: memory before, the first scroll with the previews still to make, two more with
+# them in memory, memory after, the card closed; then a cold start's first scroll profiled.
+attach_photos() {
+  attach_report "memory, the list: $(mem_line before)"
+  open_card "Thirty photos"
+  see attachment-grid 60
+  measured_scroll "scroll, previews being made" 2
+  attach_report "memory, after the first scroll: $(mem_line first)"
+  shot 12-photos
+  measured_scroll "scroll, previews in memory" 2
+  measured_scroll "scroll again" 2
+  attach_report "memory, after three scrolls: $(mem_line scrolled)"
+  close_card
+  sleep 3
+  attach_report "memory, the card closed: $(mem_line closed)"
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  open_card "Thirty photos" 60
+  see attachment-grid 60
+  profiled_scroll
+  close_card
+}
+
+attachments() {
+  : > "$OUT/attachments.txt"
+  media_files
+  cli_task_with "Voice memos" "$media/voice-memo.m4a" "$media/song.mp3" > /dev/null
+  cli_task_with "Thirty photos" "$media"/photo-*.jpg > /dev/null
+  pasted=$(cli_task_with "Pasted pictures")
+  rm -r "$media"
+  clip_app
+
+  # Compiled as after a night on a phone (the frames measured below), then opened cold: it syncs.
+  compile > /dev/null
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+
+  # Each part on its own (a subshell, where `set -e` holds), so one that fails leaves the others
+  # their say; after one fails the app starts afresh.
+  local part code failed=()
+  for part in attach_audio attach_paste attach_photos; do
+    set +e
+    (set -e; "$part")
+    code=$?
+    set -e
+    if [ "$code" != 0 ]; then
+      failed+=("$part")
+      shot "zz-$part-failed"
+      dump > "$OUT/ui-$part-failed.xml"
+      adb shell am force-stop "$PKG"
+      adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+    fi
+  done
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    {
+      echo "### Native app: files on a card"
+      echo
+      echo '```'
+      cat "$OUT/attachments.txt"
+      echo '```'
+      echo "Emulator on a shared runner with a software GPU: a trend, not a phone's number."
+    } >> "$GITHUB_STEP_SUMMARY"
+  fi
+  [ "${#failed[@]}" = 0 ] || { echo "files on a card: ${failed[*]} failed" >&2; return 1; }
+}
