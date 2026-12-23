@@ -441,7 +441,8 @@ class AttachActions(
         if (after != null) files.whenEnded(transfer, after)
         if (fromCard) fromCards.add(transfer)
         // Its placeholder at once: uploads finish in any order, the files keep the order they were picked in.
-        files.started(Upload(transfer, item, name))
+        // A picture shows as itself while it goes up.
+        files.started(Upload(transfer, item, name, source = uri.toString().takeIf { kind.startsWith("image/") && kind != "image/svg+xml" }))
         val sent = send {
             // An edited picture takes its original's place (and its time); the core removes the original once it's there.
             (if (edited != null) event("replace").put("id", edited.id) else event("attach").put("addedAt", Instant.ofEpochMilli(now + i).toString()))

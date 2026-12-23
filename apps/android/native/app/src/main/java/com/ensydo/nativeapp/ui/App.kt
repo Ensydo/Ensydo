@@ -965,6 +965,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 onRetry = { k -> vm.attachments.retry(k.path, System.currentTimeMillis()) },
                                 onSave = LocalAttachLaunchers.current?.let { l -> l::save },
                                 onDiscard = { k -> vm.attachments.discard(k.path) },
+                                item = task.id,
+                                previews = vm.previews,
                             )
                         }
                     } ?: stage?.let { key ->
