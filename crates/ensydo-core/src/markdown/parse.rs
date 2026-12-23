@@ -21,9 +21,12 @@ mod inline;
 mod lists;
 
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::ops::Range;
 
-use pulldown_cmark::{BrokenLink, CodeBlockKind, Event, Options, Parser, RefDefs, Tag, TagEnd};
+use pulldown_cmark::{
+    BrokenLink, CodeBlockKind, CowStr, Event, LinkType, Options, Parser, RefDefs, Tag, TagEnd,
+};
 use serde_json::Value;
 
 use self::inline::{
@@ -250,21 +253,33 @@ fn lex(src: &str, nest: Nest<'_>) -> Vec<Blk> {
     let src = protected.as_deref().unwrap_or(src);
     let mut from = 0;
     let mut size = src.len();
-    // The addresses given for links, in all the text: a part may not have them.
+    // The addresses given for links, in all the text and in the parts read: a part may not have
+    // them.
     let mut given: Option<Parser<'_>> = None;
+    let mut found = BTreeMap::new();
     let gives = src.contains("]:");
     while from < src.len() {
         let to = part_end(src, from.saturating_add(size));
-        let links = given.as_ref().map(Parser::reference_definitions);
+        let links = given.as_ref().map(|given| Links {
+            given: given.reference_definitions(),
+            found: &found,
+            part: from..to,
+        });
         let part = Part {
             src,
             from,
             whole: to == src.len(),
         };
-        let mut reader = Reader::new(slice(src, from..to), nest, links);
+        let mut reader = Reader::new(slice(src, from..to), nest, links.as_ref());
         let Some(next) = reader.part(&part, &mut out) else {
             break;
         };
+        for def in reader.given {
+            found.entry(link_key(&def.name)).or_insert(Address {
+                dest: def.dest,
+                title: def.title,
+            });
+        }
         size = if next == 0 { size * 2 } else { next * 2 }.max(PART);
         from += next;
         if gives && given.is_none() {
@@ -272,6 +287,54 @@ fn lex(src: &str, nest: Nest<'_>) -> Vec<Blk> {
         }
     }
     out
+}
+
+/// An address given for links (`[1]: https://…`).
+#[derive(Clone)]
+struct Address {
+    dest: CowStr<'static>,
+    title: Option<CowStr<'static>>,
+}
+
+/// A definition of an address for links, where it is in a part.
+struct Definition {
+    name: String,
+    dest: CowStr<'static>,
+    title: Option<CowStr<'static>>,
+    span: Range<usize>,
+}
+
+/// What an address is looked up by: its name in any case.
+fn link_key(name: &str) -> String {
+    name.to_lowercase()
+}
+
+/// The addresses given for links outside of a part: in the parts above it as they were read, and
+/// below it as all the text gives them.
+struct Links<'l> {
+    found: &'l BTreeMap<String, Address>,
+    given: &'l RefDefs<'l>,
+    part: Range<usize>,
+}
+
+impl Links<'_> {
+    /// The address given for `name` above the part: it's the one, whatever the part gives.
+    fn above(&self, name: &str) -> Option<Address> {
+        self.found.get(&link_key(name)).cloned()
+    }
+
+    /// The first address the text gives `name`, for one the part doesn't give.
+    fn get(&self, name: &str) -> Option<Address> {
+        self.above(name).or_else(|| {
+            // (One in the part was read as text there.)
+            let def = self.given.get(name);
+            def.filter(|def| def.span.start >= self.part.end)
+                .map(|def| Address {
+                    dest: def.dest.clone().into_static(),
+                    title: def.title.clone().map(CowStr::into_static),
+                })
+        })
+    }
 }
 
 /// The end of the line `at` is in.
@@ -452,6 +515,18 @@ fn line_start(src: &str, at: usize) -> usize {
         .map_or(0, |i| i + 1)
 }
 
+/// Where the definitions at the end of `gap`, what's between two blocks, start: below its last blank
+/// line. `None` when it ends with one.
+fn definitions_start(src: &str, gap: Range<usize>) -> Option<usize> {
+    let mut start = None;
+    let mut at = gap.start;
+    for line in slice(src, gap).split_inclusive('\n') {
+        start = (!line.trim().is_empty()).then(|| start.unwrap_or(at));
+        at += line.len();
+    }
+    start.map(|start| line_start(src, start))
+}
+
 /// What a block is, for the rules that look at the first block of an item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -503,7 +578,9 @@ struct Item {
 struct Reader<'a, 'b> {
     src: &'a str,
     events: Vec<(Event<'a>, Range<usize>)>,
-    definitions: Vec<Range<usize>>,
+    definitions: Vec<Definition>,
+    /// The definitions in the blocks read.
+    given: Vec<Definition>,
     pos: usize,
     /// How many containers deep the blocks being read are, in this reader.
     depth: usize,
@@ -518,41 +595,65 @@ struct Reader<'a, 'b> {
 }
 
 impl<'a, 'b> Reader<'a, 'b> {
-    fn new(src: &'a str, nest: Nest<'b>, links: Option<&RefDefs<'a>>) -> Self {
+    fn new(src: &'a str, nest: Nest<'b>, links: Option<&Links<'_>>) -> Self {
         Self::with(src, nest, options(), links)
     }
 
     /// `links` are addresses given for links elsewhere.
-    fn with(src: &'a str, nest: Nest<'b>, options: Options, links: Option<&RefDefs<'a>>) -> Self {
-        let find = |link: BrokenLink<'a>| {
-            let found = links?.get(&link.reference)?;
+    fn with(src: &'a str, nest: Nest<'b>, options: Options, links: Option<&Links<'_>>) -> Self {
+        let fits = |found: &Address| {
             let size = found.dest.len() + found.title.as_ref().map_or(0, |title| title.len());
             let left = nest.links.get();
             nest.links.set(left.saturating_sub(size));
-            if left == 0 {
-                return None;
-            }
-            Some((
-                found.dest.clone(),
-                found.title.clone().unwrap_or_else(|| "".into()),
-            ))
+            left > 0
+        };
+        let find = |link: BrokenLink<'a>| {
+            let found = links?.get(&link.reference).filter(fits)?;
+            Some((found.dest, found.title.unwrap_or_else(|| "".into())))
         };
         let mut iter =
             Parser::new_with_broken_link_callback(src, options, Some(find)).into_offset_iter();
         let mut events = vec![];
-        for item in iter.by_ref() {
-            events.push(item);
+        for (mut event, range) in iter.by_ref() {
+            // (An address given above wins; past the limit the part's own stays.)
+            if let Event::Start(
+                Tag::Link {
+                    link_type: LinkType::Reference | LinkType::Collapsed | LinkType::Shortcut,
+                    dest_url,
+                    title,
+                    id,
+                }
+                | Tag::Image {
+                    link_type: LinkType::Reference | LinkType::Collapsed | LinkType::Shortcut,
+                    dest_url,
+                    title,
+                    id,
+                },
+            ) = &mut event
+                && let Some(first) = links.and_then(|links| links.above(id))
+                && fits(&first)
+            {
+                *dest_url = first.dest;
+                *title = first.title.unwrap_or_else(|| "".into());
+            }
+            events.push((event, range));
         }
-        let mut definitions: Vec<Range<usize>> = iter
+        let mut definitions: Vec<Definition> = iter
             .reference_definitions()
             .iter()
-            .map(|(_, def)| def.span.clone())
+            .map(|(name, def)| Definition {
+                name: name.to_owned(),
+                dest: def.dest.clone().into_static(),
+                title: def.title.clone().map(CowStr::into_static),
+                span: def.span.clone(),
+            })
             .collect();
-        definitions.sort_by_key(|r| r.start);
+        definitions.sort_by_key(|def| def.span.start);
         Self {
             src,
             events,
             definitions,
+            given: vec![],
             pos: 0,
             depth: 0,
             nest,
@@ -653,30 +754,37 @@ impl<'a, 'b> Reader<'a, 'b> {
         };
         let mut definitions = std::mem::take(&mut self.definitions).into_iter().peekable();
         let mut covered = 0;
+        // Where the list taken last ends: its lines are text.
+        let mut listed = 0;
         loop {
             let next = self.peek();
             let start = next
                 .as_ref()
                 .map_or(usize::MAX, |(_, range)| line_start(self.src, range.start));
-            while let Some(def) = definitions.next_if(|def| def.start < start) {
-                if def.start < covered {
+            while let Some(def) = definitions.next_if(|def| def.span.start < start) {
+                let span = def.span.clone();
+                if span.start < covered {
                     // One that starts in the lines of the list taken last and goes on below them:
                     // what's below is read on its own.
-                    if trim_end_of(self.src, &def, false) > covered {
+                    if trim_end_of(self.src, &span, false) > covered {
                         return Some(covered);
                     }
-                } else if def.start < open {
-                    let end = trim_end_of(self.src, &def, false);
+                    if span.start >= listed {
+                        self.given.push(def);
+                    }
+                } else if span.start < open {
+                    let end = trim_end_of(self.src, &span, false);
                     let blk = Blk {
                         kind: Kind::Definition,
                         nodes: vec![],
-                        raw_start: def.start,
-                        start: line_start(self.src, def.start),
+                        raw_start: span.start,
+                        start: line_start(self.src, span.start),
                         end,
                         cut: None,
                     };
                     covered = end;
                     out.push(blk.shifted(part.from));
+                    self.given.push(def);
                 }
             }
             let Some((event, range)) = next else {
@@ -702,6 +810,7 @@ impl<'a, 'b> Reader<'a, 'b> {
                     cut: None,
                 });
                 covered = region.end - part.from;
+                listed = covered;
                 continue;
             }
             // `marked` doesn't start a list at a marker with only spaces after it: that line is
@@ -715,7 +824,7 @@ impl<'a, 'b> Reader<'a, 'b> {
             let table = matches!(event, Event::Start(Tag::Paragraph))
                 && table_start(self.src, &range).is_some();
             if start >= open && !table {
-                return Some(start);
+                return Some(open.max(covered));
             }
             for blk in self.block().unwrap_or_default() {
                 covered = covered.max(blk.end);
@@ -730,12 +839,15 @@ impl<'a, 'b> Reader<'a, 'b> {
         (!part.whole).then(|| covered.max(if open == usize::MAX { 0 } else { open }))
     }
 
-    /// Where the last block starts: what comes after a part may belong to it.
+    /// Where the last block starts: what comes after a part may belong to it. With the definitions
+    /// right above it: their last lines may turn out to be its first ones, or the other way round.
     fn last_start(&self) -> usize {
         let mut depth = 0_usize;
+        let mut above = 0;
         let mut last = 0..0;
         for (event, range) in &self.events {
             if depth == 0 {
+                above = last.end;
                 last = range.clone();
             }
             match event {
@@ -744,8 +856,10 @@ impl<'a, 'b> Reader<'a, 'b> {
                 _ => {}
             }
         }
-        let definition = self.definitions.last().filter(|def| def.start >= last.end);
-        line_start(self.src, definition.map_or(last.start, |def| def.start))
+        // (What no event is for are definitions.)
+        definitions_start(self.src, last.end..self.src.len())
+            .or_else(|| definitions_start(self.src, above..line_start(self.src, last.start)))
+            .unwrap_or_else(|| line_start(self.src, last.start))
     }
 
     fn blk(&self, kind: Kind, nodes: Vec<Node>, range: &Range<usize>) -> Blk {
@@ -1570,6 +1684,54 @@ mod tests {
                 .find(|p| slice(&src, p.text.clone()).contains("$$"));
             let nodes = &doc.content[formula.unwrap().nodes.clone()];
             assert!(nodes.iter().any(|n| text_of(n).contains("$$")));
+        }
+    }
+
+    #[test]
+    fn an_address_given_twice_is_the_first_one_below_a_cut_too() {
+        let hrefs = |text: &str| {
+            let doc = serde_json::to_string(&parse(text)).unwrap();
+            let found = doc.split("\"href\":\"").skip(1);
+            found
+                .map(|rest| rest.split('"').next().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(hrefs("[a]:1\n- [x] 3\n[a]:5\n\n[a]"), ["1"]);
+        for name in ["1", "The Docs"] {
+            let text = format!(
+                "See [docs][{name}]\n\n[{name}]: https://first.example\n\n- [x] done\n- [ ] not\n\n\
+                 See [other][{}]\n\n[{name}]: https://second.example",
+                name.to_uppercase()
+            );
+            assert_eq!(hrefs(&text), ["https://first.example"; 2], "{name}");
+        }
+        // One that's shown as text doesn't stand for its name.
+        assert_eq!(hrefs("2. $$\nx\n$$\n2. [a]: http://w1\n"), ["http://w1"]);
+        // Given right below a checklist, for all that's below.
+        let text = "- [x] 3\n[a]: http://w4\nw8 [a] [w9 and some more of it after the word][b]\n\n";
+        assert_eq!(hrefs(text), ["http://w4"]);
+    }
+
+    #[test]
+    fn an_address_stays_together_with_the_lines_below_it() {
+        let title =
+            "A long title of a link that goes on for a good while over more\n  than one line w2";
+        let text = format!(
+            "1. Open\n$$\nx\n$$\n\n[d]: https://w1.example\n  \"{title}\"\n\nSee [the docs][d] w3.\n"
+        );
+        let (src, doc, pieces) = read(&text);
+        assert!(!text_of(&doc).contains("long title"), "{doc:?}");
+        assert!(text_of(&doc).contains("See the docs w3."));
+        assert!(pieces.iter().all(|p| {
+            let piece = slice(&src, p.text.clone());
+            piece.contains("[d]:") == piece.contains("than one line")
+        }));
+        // An indented line right below one is text, not code, whatever is above the definition.
+        for more in ["", "[b]: http://w1\n"] {
+            let text = format!("- [ ] a\n{more}[b]: http://w1\n      <long>\n   w2 [b]\n\nw3");
+            let json = serde_json::to_string(&parse(&text)).unwrap();
+            assert!(!json.contains("codeBlock"), "{json}");
+            assert!(json.contains("http://w1"), "{json}");
         }
     }
 
