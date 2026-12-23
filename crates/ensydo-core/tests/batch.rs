@@ -942,6 +942,36 @@ fn a_moves_undo_puts_a_picked_grandchild_back_in_its_section() {
     }
 }
 
+#[test]
+fn a_moves_undo_leaves_out_a_list_that_is_gone_and_takes_back_the_rest() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            list("l3"),
+            item("a", "l1", &json!({})),
+            item("b", "l2", &json!({})),
+            item("c", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(move_to("l3", None, &["a", "b", "c"])));
+    // The user was removed from it meanwhile.
+    w.records.remove("l2");
+    done_well(&undo(&mut w, &u));
+    let mut now: Vec<(String, String)> = w
+        .records
+        .values()
+        .filter_map(|r| {
+            let title = r.payload.as_ref()?.get("fields")?.get("title")?.as_str()?;
+            Some((title.to_owned(), r.space_id.clone()))
+        })
+        .collect();
+    now.sort();
+    let at = |t: &str, l: &str| (t.to_owned(), l.to_owned());
+    assert_eq!(now, [at("a", "l1"), at("b", "l3"), at("c", "l1")]);
+}
+
 /// Three tasks, `b` one no write goes through for.
 fn with_a_broken_one() -> World {
     let mut w = world(

@@ -3086,6 +3086,11 @@ async fn move_back(
         if now_in == tree.list {
             continue;
         }
+        // A list the user isn't in any more: that one stays, the others still go back.
+        let list = engine.storage.get(&tree.list).await;
+        if list.map_err(|e| e.to_string())?.is_none() {
+            continue;
+        }
         // Its list's members, when they can be had; offline, the kernel's own check of each
         // assignee (`keepsAssignee` without them) rather than no Undo.
         let members = sharing::move_members(people.0, engine, people.1, &tree.list)
