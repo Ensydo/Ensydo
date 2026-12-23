@@ -408,6 +408,13 @@ impl Shell {
                 body: Vec::new(),
             };
         }
+        // The profile the core makes after a sync (sharing's `SyncProfile`): not this server's.
+        if path == "/profile/space" {
+            return Answer::Response {
+                status: 503,
+                body: b"{}".to_vec(),
+            };
+        }
         if let Some(list) = path
             .strip_suffix("/members")
             .and_then(|p| p.rsplit('/').next())

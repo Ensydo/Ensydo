@@ -336,6 +336,7 @@ impl Core {
             screens::follow(&mut self.screens, &mut fx, Vec::new());
             follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_housekeeping(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+            follow_profile(&self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_invitations(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_groups(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_share_links(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
@@ -382,6 +383,7 @@ impl Core {
                     screens::follow(&mut self.screens, &mut fx, wrote);
                     follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_housekeeping(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+                    follow_profile(&self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_invitations(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_groups(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_share_links(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
@@ -686,6 +688,48 @@ fn follow_share_links(
         };
         view_links::update(sharing, server.as_deref(), sync, load, fx);
     });
+}
+
+/// After a sync that reached the server, on a signed-in user's screens: their profile space made
+/// and shared, as the web's `#sync` runs `profiles.sync` (sharing's
+/// [`sharing::Event::SyncProfile`]).
+#[cfg(feature = "screens")]
+fn follow_profile(
+    screens: &Screens,
+    sharing: &sharing::State,
+    sync: &mut sync::Host,
+    fx: &mut Effects<'_>,
+) {
+    use crate::boundary::{Effect, SyncOp};
+    // Only the app in front, signed in, as the web runs `profiles.sync` in its own sync loop:
+    // syncing alone (the engine's tests) and background or reminder cores ask nothing more.
+    if !screens.in_front_for_account() {
+        return;
+    }
+    let mut synced = false;
+    let mut made = false;
+    for r in fx.requests() {
+        match &r.effect {
+            Effect::Sync(SyncOp::Done {
+                call: sync::Call::Sync,
+                error: None,
+            }) => synced = true,
+            Effect::Sharing(sharing::SharingOp::Done {
+                result: sharing::Outcome::ProfileSynced { made: true, .. },
+                ..
+            }) => made = true,
+            _ => {}
+        }
+    }
+    // A key minted now goes out at once (the web's `host.changed()`): held back, another device
+    // opening meanwhile would see no key and could mint its own version 1.
+    if made {
+        fx.tell(Effect::Sync(SyncOp::PushSoon));
+    }
+    if synced {
+        let now = sync.now();
+        sharing::update(sharing, sync, sharing::Event::SyncProfile { now }, fx);
+    }
 }
 
 /// A calendar link the screens tried and found good ([`screens::Event::TryCalendar`]): written

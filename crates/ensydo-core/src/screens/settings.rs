@@ -179,6 +179,11 @@ pub struct SettingsScreen {
     /// stored spaces were read; empty fields while they have none yet. Changed with sharing's
     /// `UpdateProfile`.
     pub profile: Option<super::invitations::OwnProfile>,
+    /// The picture the user uploaded for their profile, kept while the letters show (settings'
+    /// `ownAvatar`): Settings › Profile's Picture shows it again.
+    pub own_avatar: Option<String>,
+    /// The colours a profile's letters can be on, after the default one (`colors.ts` `PALETTE`).
+    pub profile_colors: Vec<String>,
 }
 
 /// A section of Settings (`sections.ts` `SETTINGS_SECTIONS`): its id (the web's, so a link
@@ -753,5 +758,13 @@ pub fn build(view: &ViewData, fields: Option<&Obj>) -> SettingsScreen {
         profile: None,
         detail_options: DETAIL_ACTIONS.iter().map(|a| (*a).to_owned()).collect(),
         detail_shown: detail,
+        own_avatar: fields
+            .and_then(|f| f.get("ownAvatar"))
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        profile_colors: super::colors::SWATCHES
+            .iter()
+            .map(|c| (*c).to_owned())
+            .collect(),
     }
 }

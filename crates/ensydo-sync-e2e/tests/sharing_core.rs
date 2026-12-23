@@ -1870,3 +1870,136 @@ fn a_list_shared_with_a_group_reaches_its_people_and_who_joins_later() {
     assert_eq!(carol.title(&task(1)), Some(json!("Milk")));
     assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
 }
+
+/// A sync, and what the profile step the core ran after it ended with.
+fn sync_with_profile(server: &Server, phone: &mut Phone) -> Outcome {
+    phone.sharing_ops.clear();
+    assert_eq!(phone.sync(server), None);
+    let mut done: Vec<_> = std::mem::take(&mut phone.sharing_ops)
+        .into_iter()
+        .filter_map(|op| match op {
+            ensydo_core::features::sharing::SharingOp::Done {
+                call: ensydo_core::features::sharing::Call::SyncProfile,
+                result,
+            } => Some(result),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(done.len(), 1, "one profile step after the sync: {done:?}");
+    done.remove(0)
+}
+
+fn profile_spaces(server: &Server, phone: &Phone) -> i64 {
+    server.count(&format!(
+        "select count(*) from spaces s join space_members m on m.space_id = s.id
+         where s.kind = 'profile' and m.user_id = '{}'",
+        phone.user_id
+    ))
+}
+
+/// The key of space `space` this phone holds (version 1), and its profile record's name.
+fn profile_of(phone: &Phone, space: &str) -> (Option<Value>, Option<Value>) {
+    let records = phone.store.all().unwrap();
+    let key = records
+        .iter()
+        .filter_map(|r| r.payload.as_ref())
+        .find(|p| p.get("type") == Some(&json!("key")) && p.get("spaceId") == Some(&json!(space)))
+        .and_then(|p| p.get("key").cloned());
+    let name = records
+        .iter()
+        .find(|r| r.id == space)
+        .and_then(|r| r.payload.as_ref())
+        .and_then(|p| p.get("fields")?.get("name").cloned());
+    (key, name)
+}
+
+/// The profile is made once, by the core after a sync: the server hands it out, the next sync's
+/// pull lists it empty and its key is minted. Alice's second device finds it with the same key
+/// and reads her name; Bob, who joins her list, is given it and reads her name too (m6z6i52m).
+#[test]
+fn the_profile_is_made_once_and_goes_to_the_people_of_shared_lists() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+    follow(&server, &mut alice, "alice");
+
+    // Handed out after a sync, minted after the next (whose pull lists it), then named.
+    let no_profile = Outcome::Failed(ensydo_core::features::account::api::Failure::code(
+        "no_profile",
+    ));
+    assert_eq!(sync_with_profile(&server, &mut alice), no_profile);
+    let Outcome::ProfileSynced {
+        space_id: space,
+        made: true,
+        ..
+    } = sync_with_profile(&server, &mut alice)
+    else {
+        panic!("not made")
+    };
+    let now = alice.now();
+    let out = alice.sharing(
+        &server,
+        &SharingEvent::UpdateProfile {
+            now,
+            changes: json!({ "name": "Alice" }).as_object().unwrap().clone(),
+        },
+    );
+    assert_eq!(
+        out,
+        Outcome::ProfileUpdated {
+            space_id: space.clone()
+        }
+    );
+    let Outcome::ProfileSynced { space_id, made, .. } = sync_with_profile(&server, &mut alice)
+    else {
+        panic!("no profile")
+    };
+    assert_eq!((space_id.as_str(), made), (space.as_str(), false));
+    assert_eq!(profile_spaces(&server, &alice), 1);
+    let (key, name) = profile_of(&alice, &space);
+    assert!(key.is_some());
+    assert_eq!(name, Some(json!("Alice")));
+
+    // Her second device finds it once it has pulled: the same key, her name readable.
+    let clock = Clock::new();
+    let mut tablet = Phone::new(&clock, "alice-tablet");
+    let out = tablet.sign_in(&server, &email("alice"), &PW);
+    assert!(matches!(out, AccountOutcome::SignedIn { .. }), "{out:?}");
+    assert_eq!(tablet.open(&server), None);
+    follow(&server, &mut tablet, "alice");
+    let Outcome::ProfileSynced { space_id, made, .. } = sync_with_profile(&server, &mut tablet)
+    else {
+        panic!("no profile on the tablet")
+    };
+    assert_eq!((space_id.as_str(), made), (space.as_str(), false));
+    assert_eq!(profile_of(&tablet, &space), (key, Some(json!("Alice"))));
+    assert_eq!(profile_spaces(&server, &alice), 1);
+
+    // Bob joins her list: the profile's key goes to him, and he reads her name.
+    let _ = invite(&server, &mut alice, &list, "bob", None);
+    let inv = invitation(&server, &mut bob);
+    let _ = accept(&server, &mut bob, &inv.share_id);
+    let out = sync_with_profile(&server, &mut alice);
+    assert!(
+        matches!(&out, Outcome::ProfileSynced { space_id, shared: 1, removed: 0, .. } if *space_id == space),
+        "{out:?}"
+    );
+    assert_eq!(
+        server.count(&format!(
+            "select count(*) from space_shares where kind = 'profile' and space_id = '{space}'
+             and to_user = '{}'",
+            bob.user_id
+        )),
+        1
+    );
+    // Once his phone has the list, his next look for shares takes the profile's key, and the
+    // sync after it brings her profile.
+    assert_eq!(bob.sync(&server), None);
+    let now = bob.now();
+    let out = bob.sharing(&server, &SharingEvent::ReceiveShares { now, ask: None });
+    assert!(matches!(out, Outcome::Received { .. }), "{out:?}");
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(profile_of(&bob, &space).1, Some(json!("Alice")));
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+}
