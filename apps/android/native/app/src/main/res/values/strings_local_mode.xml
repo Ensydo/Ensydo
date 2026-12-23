@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A profile on this device only (local mode, VGdZPQAR): Settings without an account, and the links an account needs. privacy_desc and privacy_local_diagnostics are the web's messages of the same name (apps/web/messages/en.json); the link notes and start_kept_unreadable are the app's own, after join_signed_in. -->
+<resources>
+    <string name="privacy_desc">What the app sends, and how your data is protected.</string>
+    <string name="privacy_local_diagnostics">Diagnostics: off.</string>
+    <string name="join_local">Your tasks are only on this device, without an account. To use the invitation, first delete them (Settings › Backup &amp; export) or move them to an account.</string>
+    <string name="reset_local">Your tasks are only on this device, without an account. To reset a password, first delete them (Settings › Backup &amp; export) or move them to an account.</string>
+    <string name="start_kept_unreadable">This phone\'s secure storage didn\'t open just now. Try again: nothing kept here was changed.</string>
+</resources>

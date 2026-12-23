@@ -41,9 +41,12 @@ fun RouteScope.settingsRoutes() {
         val language = LanguageStore.of(context)
         LaunchedEffect(language) { language?.load() }
         val spoken = language?.state?.collectAsState()?.value
-        SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken), LocalDev.current.shown) { id ->
-            // Calendars is a page of its own (CalendarsScreen), the others the core's sections.
-            vm.nav.go(if (id == "calendars") Route.Calendars else Route.SettingsPage(id))
+        // A local profile's Settings name and show no account (LocalNoAccount).
+        CompositionLocalProvider(LocalNoAccount provides state.localProfile) {
+            SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken), LocalDev.current.shown) { id ->
+                // Calendars is a page of its own (CalendarsScreen), the others the core's sections.
+                vm.nav.go(if (id == "calendars") Route.Calendars else Route.SettingsPage(id))
+            }
         }
     } }
     on<Route.SettingsPage> { route -> NoInvitations {
@@ -65,7 +68,9 @@ fun RouteScope.settingsRoutes() {
         }
         val context = LocalContext.current
         val app = context.applicationContext as Application
-        SettingsScreen(
+        // A local profile has no account: no Sign-in, devices or password, no API keys or agents.
+        val signedIn = state.session?.takeUnless { it.local }
+        CompositionLocalProvider(LocalNoAccount provides state.localProfile) { SettingsScreen(
             route.id,
             AppearanceStore.of(context),
             synced,
@@ -77,9 +82,10 @@ fun RouteScope.settingsRoutes() {
             onDevShown = vm::devToast,
             onBack = { vm.nav.back() },
             onLink = { followLink(context, it, vm.nav) },
-            // As the web's deleteLocal: the core syncs first; changes still unsent ask again (LogoutDialog).
+            // A local profile's goes at once (the web's deleteLocal); signed in, the core syncs first
+            // and changes still unsent ask again (LogoutDialog).
             // @feature:settings.local-delete
-            onDeleteLocal = { vm.logout() },
+            onDeleteLocal = vm::deleteEverything,
             // @feature:tags.settings
             tags = remember(vm) { TagSettingsActions(vm::renameTag, vm::removeTag, vm::colorTag) },
             // @feature:settings.bottom-bar
@@ -87,10 +93,10 @@ fun RouteScope.settingsRoutes() {
             bar = barPlaces.state.collectAsState().value,
             onBarPick = barPlaces::pick,
             // @feature:reminders.email
-            emails = state.accountSettings.reminderEmails.takeIf { state.session?.local == false },
+            emails = state.accountSettings.reminderEmails.takeIf { signedIn != null },
             onEmails = vm::setReminderEmails,
             // @feature:settings.agents
-            access = state.session?.let { session ->
+            access = signedIn?.let { session ->
                 { AccessSettings(viewModel { AccessViewModel(vm.screens, session.server, session.email) }) }
             },
             // @feature:account.profile
@@ -109,7 +115,7 @@ fun RouteScope.settingsRoutes() {
             // @feature:account.privacy-note
             // @feature:account.delete
             // @feature:account.safety-code
-            account = state.session?.let { session ->
+            account = signedIn?.let { session ->
                 {
                     AccountSettingsSection(
                         state.accountSettings,
@@ -141,7 +147,7 @@ fun RouteScope.settingsRoutes() {
                     )
                 }
             },
-        )
+        ) }
     } }
     // @feature:settings.licenses
     on<Route.Licenses> { LicensesScreen(ui, onBack = { vm.nav.back() }) }
