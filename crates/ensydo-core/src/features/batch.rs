@@ -1797,9 +1797,13 @@ async fn run(
                         let updates = with_subtasks_along(engine, vec![(id, put)])
                             .await
                             .map_err(|e| e.to_string())?;
-                        let mut was = Vec::new();
+                        // (One picked along with a task it went with already: its section is the
+                        // first one kept.)
+                        let mut was: Vec<(String, Obj)> = Vec::new();
                         for (id, _) in &updates {
-                            if let Some(f) = fields(engine, id).await? {
+                            if !sections.iter().any(|(kept, _)| kept == id)
+                                && let Some(f) = fields(engine, id).await?
+                            {
                                 was.push((id.clone(), as_was(&f, ["section"].iter())));
                             }
                         }
