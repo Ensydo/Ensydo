@@ -8,9 +8,10 @@ import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.core.ScreenSource
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -87,56 +88,108 @@ class RoutineLayersTest : NotesComposeTest() {
 /** The page's view model over a core that never answers a tap: its taps all land on the one model. */
 @RunWith(RobolectricTestRunner::class)
 class RoutineLayersTapsTest {
+    /**
+     * The core as far as the sheet goes: the sample's rows, shown and soloed as the key's look
+     * and the synced rows say, with a new model at each write.
+     */
     private class Core : ScreenSource {
         val sent = mutableListOf<JSONObject>()
-        val page = JSONObject().put("screen", "routines").put("groups", JSONArray()).put("layers", JSONObject(RoutineLayersTest::class.java.getResource("/routine-layers.json")!!.readText())).toString()
+        private val sample = RoutineLayersTest::class.java.getResource("/routine-layers.json")!!.readText()
+        private val hidden = JSONObject(sample).let { l -> listOf("categories", "lists").flatMap { g -> l.getJSONArray(g).let { a -> List(a.length()) { a.getJSONObject(it) } } } }
+            .filter { !it.getBoolean("shown") }.map { it.getString("key") }.toMutableSet()
+        private val watchers = mutableListOf<() -> Unit>()
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+            synchronized(watchers) { watchers += onChange }
             onChange()
-            return AutoCloseable {}
+            return AutoCloseable { synchronized(watchers) { watchers -= onChange } }
         }
 
-        override fun read(key: String) = page
+        private fun JSONArray?.strings() = if (this == null) emptyList() else List(length()) { getString(it) }
+
+        override fun read(key: String): String {
+            val look = JSONObject(key).optJSONObject("look")
+            val solo = look?.optJSONArray("solo").strings()
+            val kindsHidden = look?.optJSONArray("kindsHidden").strings()
+            val layers = JSONObject(sample)
+            for (g in listOf("kinds", "categories", "lists")) {
+                val rows = layers.getJSONArray(g)
+                for (i in 0 until rows.length()) {
+                    val r = rows.getJSONObject(i)
+                    val k = r.getString("key")
+                    val shown = if (g == "kinds") k.removePrefix("kind:") !in kindsHidden else synchronized(hidden) { k !in hidden }
+                    r.put("shown", shown).put("soloed", k in solo)
+                }
+            }
+            return JSONObject().put("screen", "routines").put("groups", JSONArray()).put("layers", layers).toString()
+        }
 
         override fun send(event: () -> JSONObject) {
-            sent += event()
+            val e = event()
+            synchronized(sent) { sent += e }
+            e.optJSONObject("changes")?.let { c ->
+                synchronized(hidden) {
+                    hidden += c.getJSONArray("hide").strings()
+                    hidden -= c.getJSONArray("show").strings().toSet()
+                }
+            }
+            synchronized(watchers) { watchers.toList() }.forEach { it() }
         }
+
+        fun changes() = synchronized(sent) { sent.mapNotNull { it.optJSONObject("changes") } }
     }
 
-    private fun RoutinesViewModel.row(key: String, shown: Boolean? = null): RoutineLayerRow {
-        val l = runBlocking { withTimeout(5_000) { layers.first { l -> l != null && (shown == null || l.row(key).shown == shown) }!! } }
-        return l.row(key)
+    private fun <T> waitFor(what: () -> T?): T = runBlocking {
+        withTimeoutOrNull(5_000) {
+            var v = what()
+            while (v == null) {
+                delay(10)
+                v = what()
+            }
+            v
+        } ?: throw AssertionError("timed out: look ${vm?.look?.value}, rows ${vm?.layers?.value?.let { l -> (l.kinds + l.categories + l.lists).map { "${it.key}=${it.shown}/${it.soloed}" } }}, sent ${core?.sent}")
     }
 
-    private fun RoutineLayersModel.row(key: String) = (kinds + categories + lists).first { it.key == key }
+    private var vm: RoutinesViewModel? = null
+    private var core: Core? = null
+
+    private fun RoutinesViewModel.row(key: String, shown: Boolean? = null): RoutineLayerRow =
+        waitFor { layers.value?.row(key)?.takeIf { shown == null || it.shown == shown } }
+
+    private fun RoutineLayersModel.row(key: String) = (kinds + categories + lists).firstOrNull { it.key == key }
+
+    private fun JSONArray.strings() = List(length()) { getString(it) }
 
     // @feature:habits.sidebar
     @Test
     fun quickTapsBeforeTheModelComesAddUp() {
-        val core = Core()
-        val vm = RoutinesViewModel(core)
-        // Solo Only me, then Home: both soloed.
-        vm.solo(vm.row("mine"))
-        vm.solo(vm.row("list:home"))
-        assertEquals(listOf("mine", "list:home"), vm.look.value!!.solo)
-        // Avoid (off) on, Build off, Avoid off again, each tap on the row as first drawn: as tapped.
+        val core = Core().also { this.core = it }
+        val vm = RoutinesViewModel(core).also { this.vm = it }
+        // Solo Only me, then Home at once: both soloed.
+        val mine = vm.row("mine")
+        val home = vm.row("list:home")
+        vm.solo(mine)
+        vm.solo(home)
+        waitFor { vm.look.value?.solo?.takeIf { it == listOf("mine", "list:home") } }
+        // Avoid off, Build off, Avoid on again, each tap on the row as first drawn: as tapped.
         val avoid = vm.row("kind:avoid")
-        assertFalse(avoid.shown)
+        assertTrue(avoid.shown)
         vm.toggle(avoid)
         vm.toggle(vm.row("kind:build"))
-        assertEquals(listOf("build"), vm.look.value!!.kindsHidden)
         vm.toggle(avoid)
-        assertEquals(listOf("build", "avoid"), vm.look.value!!.kindsHidden)
-        // The sheet draws the last taps.
-        assertFalse(vm.row("kind:avoid", shown = false).shown)
+        waitFor { vm.look.value?.kindsHidden?.takeIf { it == listOf("build") } }
+        // The sheet draws the last taps, then the models.
+        assertTrue(vm.row("kind:avoid", shown = true).shown)
         assertFalse(vm.row("kind:build", shown = false).shown)
         // Home (hidden) shown, then hidden again from the same drawn row: the second tap isn't lost.
-        val home = vm.row("list:home")
-        vm.toggle(home)
-        vm.toggle(home)
-        val changes = core.sent.map { it.getJSONObject("changes") }
-        assertEquals(listOf("list:home"), changes[0].getJSONArray("show").let { a -> List(a.length()) { a.getString(it) } })
-        assertEquals(listOf("list:home"), changes[1].getJSONArray("hide").let { a -> List(a.length()) { a.getString(it) } })
+        val list = vm.row("list:home")
+        assertFalse(list.shown)
+        vm.toggle(list)
+        vm.toggle(list)
+        val changes = waitFor { core.changes().takeIf { it.size == 2 } }
+        assertEquals(listOf("list:home"), changes[0].getJSONArray("show").strings())
+        assertEquals(listOf("list:home"), changes[1].getJSONArray("hide").strings())
+        assertFalse(vm.row("list:home", shown = false).shown)
     }
 
     // @feature:habits.page
@@ -149,9 +202,9 @@ class RoutineLayersTapsTest {
         // Its place (off) and its kind (on): only the place is shown again.
         vm.showRows(listOf("list:home", "kind:build"))
         assertTrue(vm.row("list:home", shown = true).shown)
-        val changes = core.sent.map { it.getJSONObject("changes") }
+        val changes = core.changes()
         assertEquals(1, changes.size)
-        assertEquals(listOf("list:home"), changes[0].getJSONArray("show").let { a -> List(a.length()) { a.getString(it) } })
+        assertEquals(listOf("list:home"), changes[0].getJSONArray("show").strings())
     }
 }
 
