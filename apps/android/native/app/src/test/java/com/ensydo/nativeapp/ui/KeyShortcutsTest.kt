@@ -68,12 +68,22 @@ class KeyShortcutsTest {
         }
     }
 
-    private fun show(backOpen: Boolean = false) = compose.setContent {
+    private val layouts = mutableListOf<String>()
+    private val calendar = object : CalendarKeys {
+        override fun can(act: KeyAct) = act != KeyAct.CalSchedule
+        override fun run(act: KeyAct) {
+            calls += act.name
+        }
+    }
+
+    private fun show(backOpen: Boolean = false, layout: Boolean = false, onCalendar: Boolean = false) = compose.setContent {
         CompositionLocalProvider(LocalKeyRouter provides router) {
             EnsydoTheme {
                 var text by remember { mutableStateOf("") }
                 BasicTextField(text, { text = it }, Modifier.testTag("field"))
                 BackHandler(enabled = backOpen) { closed++ }
+                if (layout) LayoutKeys(ui) { layouts += it }
+                if (onCalendar) CalendarKeysOn(ui.keys, calendar)
                 KeyShortcuts(ui, app)
             }
         }
@@ -158,5 +168,39 @@ class KeyShortcutsTest {
         assertEquals(emptyList<String>(), calls)
         compose.onNodeWithText("/?m").assertExists()
         compose.onNodeWithTag("shortcuts").assertDoesNotExist()
+    }
+
+    // @feature:keys.layout
+    @Test
+    fun lAndBChooseThePagesLayoutAndFItsFilter() {
+        var filtered = 0
+        ui.pageFilter = { filtered++ }
+        show(layout = true)
+        assertTrue(press(KeyEvent.KEYCODE_B))
+        assertTrue(press(KeyEvent.KEYCODE_L))
+        assertTrue(press(KeyEvent.KEYCODE_F))
+        assertEquals(listOf("board", "list"), layouts)
+        assertEquals(1, filtered)
+    }
+
+    // @feature:keys.layout
+    @Test
+    fun noLayoutNoFilterTheKeysGoOn() {
+        show()
+        assertFalse(press(KeyEvent.KEYCODE_L))
+        assertFalse(press(KeyEvent.KEYCODE_F))
+    }
+
+    // @feature:keys.calendar
+    @Test
+    fun theCalendarsKeysWhileItShows() {
+        show(onCalendar = true)
+        assertTrue(press(KeyEvent.KEYCODE_W))
+        assertTrue(press(KeyEvent.KEYCODE_3))
+        assertTrue(press(KeyEvent.KEYCODE_P))
+        assertTrue(press(KeyEvent.KEYCODE_J))
+        // A view its host's switch doesn't offer: not taken.
+        assertFalse(press(KeyEvent.KEYCODE_A))
+        assertEquals(listOf("CalWeek", "CalMonth", "CalPlan", "CalLater"), calls)
     }
 }

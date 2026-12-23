@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,8 +69,17 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp) {
     // @feature:keys.shortcuts-dialog
     var overview by remember { mutableStateOf(false) }
 
+    val targets = ui.keys
+
     fun can(act: KeyAct): Boolean = when (act) {
         KeyAct.Search, KeyAct.Palette, KeyAct.Settings, KeyAct.Undo, KeyAct.Close, KeyAct.Help, KeyAct.Move -> true
+        // @feature:keys.layout
+        KeyAct.Filter -> ui.pageFilter != null
+        KeyAct.ListLayout, KeyAct.BoardLayout -> targets.layout != null
+        // @feature:keys.calendar
+        KeyAct.CalDay, KeyAct.CalWeek, KeyAct.CalMonth, KeyAct.CalDays, KeyAct.CalSchedule,
+        KeyAct.CalPlan, KeyAct.CalEarlier, KeyAct.CalLater,
+        -> targets.calendar?.can(act) == true
     }
 
     fun run(act: KeyAct): Boolean {
@@ -92,12 +102,18 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp) {
             KeyAct.Close -> if (back?.hasEnabledCallbacks() == true) back.onBackPressed()
             KeyAct.Help -> overview = true
             KeyAct.Move -> app.move()
+            KeyAct.Filter -> ui.pageFilter?.invoke()
+            KeyAct.ListLayout -> targets.layout?.invoke("list")
+            KeyAct.BoardLayout -> targets.layout?.invoke("board")
+            KeyAct.CalDay, KeyAct.CalWeek, KeyAct.CalMonth, KeyAct.CalDays, KeyAct.CalSchedule,
+            KeyAct.CalPlan, KeyAct.CalEarlier, KeyAct.CalLater,
+            -> targets.calendar?.run(act)
         }
         return true
     }
 
     val handle by rememberUpdatedState { chord: Chord ->
-        val act = KeyMap.resolve(chord, taskOpen = ui.card?.task != null, calendar = false, can = ::can)
+        val act = KeyMap.resolve(chord, taskOpen = ui.card?.task != null, calendar = targets.calendar != null, can = ::can)
         act != null && run(act)
     }
     DisposableEffect(router) {
@@ -106,4 +122,48 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp) {
         onDispose { if (router.handle === mine) router.handle = null }
     }
     ShortcutsSheet(overview, onDismiss = { overview = false })
+}
+
+/** The calendar's keys ([KeyWhere.Calendar]): what it can do now, and doing it. */
+interface CalendarKeys {
+    fun can(act: KeyAct): Boolean
+    fun run(act: KeyAct)
+}
+
+/**
+ * What the page on screen offers the keys: it sets them while it's composed ([LayoutKeys],
+ * [CalendarKeysOn]). A page below another has a [Chrome] of its own, so only the top one's count.
+ */
+@Stable
+class KeyTargets {
+    /** The page shows as a list or a board (its View options' Layout): `list` or `board`. */
+    var layout by mutableStateOf<((String) -> Unit)?>(null)
+    var calendar by mutableStateOf<CalendarKeys?>(null)
+}
+
+/** L and B on this page: [onLayout] with `list` or `board`, as its View options' Layout. */
+// @feature:keys.layout
+@Composable
+fun LayoutKeys(ui: Chrome, onLayout: (String) -> Unit) {
+    val latest by rememberUpdatedState(onLayout)
+    DisposableEffect(ui) {
+        val mine: (String) -> Unit = { latest(it) }
+        ui.keys.layout = mine
+        onDispose { if (ui.keys.layout === mine) ui.keys.layout = null }
+    }
+}
+
+/** The calendar's keys while it's on screen ([keys] null: a preview, none). */
+// @feature:keys.calendar
+@Composable
+fun CalendarKeysOn(keys: KeyTargets?, calendar: CalendarKeys) {
+    val latest by rememberUpdatedState(calendar)
+    DisposableEffect(keys) {
+        val mine = object : CalendarKeys {
+            override fun can(act: KeyAct) = latest.can(act)
+            override fun run(act: KeyAct) = latest.run(act)
+        }
+        keys?.calendar = mine
+        onDispose { if (keys?.calendar === mine) keys.calendar = null }
+    }
 }

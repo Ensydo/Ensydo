@@ -98,6 +98,10 @@ class Chrome {
     // @feature:views.page-filter
     var pageFilter by mutableStateOf<(() -> Unit)?>(null)
 
+    /** What the page on screen offers the hardware keyboard's shortcuts (L, B, the calendar's). */
+    // @feature:keys.layout
+    val keys = KeyTargets()
+
     /** ⋮'s Add/Edit description was picked: the list's page opens its description and focuses it (a nonce). */
     var describe by mutableStateOf(0L)
 

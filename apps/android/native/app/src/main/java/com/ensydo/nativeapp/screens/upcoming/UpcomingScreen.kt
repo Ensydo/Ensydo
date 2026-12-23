@@ -124,6 +124,7 @@ import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowArrives
 import com.ensydo.nativeapp.ui.rowLeaves
+import com.ensydo.nativeapp.ui.LayoutKeys
 
 /** Upcoming's page header: its name, icon and colour, and what it holds. */
 @Composable
@@ -156,6 +157,8 @@ fun UpcomingScreen(
     val scheduleFolded by vm.scheduleFold.folded.collectAsState()
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
+    // @feature:keys.layout
+    LayoutKeys(ui, vm::setLayout)
     Box(Modifier.fillMaxSize()) {
         if (asBoard) {
             SmartBoardPage(

@@ -26,6 +26,7 @@ fun RouteScope.calendarRoutes() {
                 onAdd = { ui.newTaskAt(it) },
                 onOpen = onOpenTask,
                 onRoutine = onRoutine,
+                keys = ui.keys,
             )
         }
     }

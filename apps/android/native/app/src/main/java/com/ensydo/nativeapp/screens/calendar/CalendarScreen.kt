@@ -1,5 +1,9 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import com.ensydo.nativeapp.ui.KeyTargets
+import com.ensydo.nativeapp.ui.KeyAct
+import com.ensydo.nativeapp.ui.CalendarKeysOn
+import com.ensydo.nativeapp.ui.CalendarKeys
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -132,6 +136,8 @@ fun CalendarScreen(
     onRoutine: (id: String, date: String, ring: Boolean) -> Unit = { _, _, _ -> },
     /** The day it opens at (in Day when its view is the month, as a day tapped there); null: today. */
     openAt: String? = null,
+    /** Where its hardware keys go (the page's [Chrome.keys]); null: none (a preview). */
+    keys: KeyTargets? = null,
 ) {
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
     // The view chosen last (kept on the device); known at once but for the first open after the
@@ -157,6 +163,18 @@ fun CalendarScreen(
             }
         }
     }
+    val pickRange = { r: CalendarRange ->
+        // By a host's switch from a day opened in the month back to the month: where it was, as Back.
+        if (switcher == null || !peeking || r != chosen) {
+            vm.choose(r)
+            anchor = null
+        }
+        peeking = false
+        placingIn = false
+    }
+    // @feature:keys.calendar
+    // D W M X A (1 to 5) its views, P Plan, J K and the arrows a page later or earlier (the web's).
+    CalendarKeysOn(keys, calendarKeys(switcher, planState, pickRange) { by -> scope.launch { pager.animateScrollToPage(pager.currentPage + by) } })
     BackHandler(enabled = range != chosen) {
         peeking = false
         placingIn = false
@@ -167,15 +185,7 @@ fun CalendarScreen(
         monthOf = { month -> heldMonth(vm, month) },
         range = range,
         anchor = anchor,
-        onRange = {
-            // By a host's switch from a day opened in the month back to the month: where it was, as Back.
-            if (switcher == null || !peeking || it != chosen) {
-                vm.choose(it)
-                anchor = null
-            }
-            peeking = false
-            placingIn = false
-        },
+        onRange = pickRange,
         onAnchor = { anchor = it },
         onDay = { day ->
             anchor = day
@@ -970,3 +980,31 @@ private fun CalendarPreview() {
 /** The pager's middle page (this month), for the screenshot test. */
 internal const val CALENDAR_CENTRE = CENTRE
 internal const val CALENDAR_PAGES = PAGES
+
+/** The calendar's keys ([KeyAct]'s Cal…): a view the host's switch offers ([switcher]), Plan, a page either way. */
+// @feature:keys.calendar
+internal fun calendarKeys(switcher: ViewSwitcher?, plan: PlanState, onRange: (CalendarRange) -> Unit, onStep: (Int) -> Unit) = object : CalendarKeys {
+    fun rangeOf(act: KeyAct) = when (act) {
+        KeyAct.CalDay -> CalendarRange.Day
+        KeyAct.CalWeek -> CalendarRange.Week
+        KeyAct.CalMonth -> CalendarRange.Month
+        KeyAct.CalDays -> CalendarRange.ThreeDays
+        KeyAct.CalSchedule -> CalendarRange.Schedule
+        else -> null
+    }
+
+    override fun can(act: KeyAct): Boolean {
+        val range = rangeOf(act)
+        return if (range != null) switcher == null || range in switcher.views else act == KeyAct.CalPlan || act == KeyAct.CalEarlier || act == KeyAct.CalLater
+    }
+
+    override fun run(act: KeyAct) {
+        val range = rangeOf(act)
+        when {
+            range != null -> onRange(range)
+            act == KeyAct.CalPlan -> plan.on = !plan.on
+            act == KeyAct.CalEarlier -> onStep(-1)
+            act == KeyAct.CalLater -> onStep(1)
+        }
+    }
+}
