@@ -2292,8 +2292,10 @@ async fn write_save(
     Ok((id.clone(), vec![id, prefs]))
 }
 
-/// Why a write on a routine is refused while whose list it's in isn't known.
-const UNKNOWN: &str = "whose list the routine is in isn't known yet";
+/// The error of a write on a routine refused while whose list it's in isn't known: a code the
+/// shells match (as sharing's `still_in_lists`), so they say it can't be saved right now, to try
+/// again in a moment; nothing was written, and a later write goes through once the spaces read.
+const UNKNOWN: &str = "not_known";
 
 /// [`UNKNOWN`] for routine `shown` while it may be one the user only watches
 /// ([`Screens::watch_unknown`]); the spaces are read again then, so a read that works lets the

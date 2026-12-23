@@ -331,14 +331,14 @@ add's parser for nothing).
   with them, taken whatever the day or the models' shape but only for the same user (a start as
   someone else doesn't take them), so a cold start whose read of the stored spaces fails still
   knows which lists the user only watches. While that read fails (or what's stored doesn't
-  parse: a sync is asked for, once a run; a stored `""` is none, as the engine's `meta_list`
-  reads it) the spaces are read again at each tick and on a refused write, and a write on a
-  routine is refused (`whose list the routine is in isn't known yet`) when its list isn't among
+  parse: a sync is asked for, once until the screens start again or a read parses; a stored
+  `""` is none, as the engine's `meta_list` reads it) the spaces are read again at each tick and
+  on a refused write, and a write on a routine is refused (error code `not_known`) when its list isn't among
   the spaces known and either no good copy is known or the list has a record from the server
   (its list record's `seq` isn't 0: it may have been shared with the user since, as a viewer;
   one made on this device that never synced, the kernel's `push_targets` `fresh`, is the
-  user's). A check-in then writes nothing: its end is `nothing` with that error, which the
-  shell shows as "can't save this right now, try again shortly". With kept
+  user's). A check-in then writes nothing: its end is `nothing` with that error. The shell shows
+  `not_known` on any routine write as "can't save this right now, try again shortly". With kept
   models the calendar files are read before every record, so the first Today worked out has
   their events. So a large account's cold start shows Today in milliseconds instead of after
   seconds of reading and opening every record.

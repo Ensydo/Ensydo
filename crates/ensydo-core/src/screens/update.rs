@@ -57,6 +57,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.loaded = false;
             s.spaces_read = false;
             s.spaces_failed = false;
+            // A new run: spaces that don't parse ask for a sync again (another user's, or the
+            // same user's after a sign-in again).
+            s.spaces_sync_asked = false;
             s.load_failed = false;
             s.load_error = None;
             s.behind = false;
@@ -592,6 +595,8 @@ pub fn resolve(
             s.spaces_failed = failed;
             if !failed {
                 s.spaces_good = true;
+                // Should they stop parsing later in this run, a sync is asked for again.
+                s.spaces_sync_asked = false;
             }
             if spaces != s.spaces || !s.spaces_read {
                 // @feature:share.live

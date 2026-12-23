@@ -112,6 +112,6 @@
     "outcome": {
       "outcome": "nothing"
     },
-    "error": "whose list the routine is in isn't known yet"
+    "error": "not_known"
   }
 }
