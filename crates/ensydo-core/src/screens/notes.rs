@@ -17,6 +17,7 @@ use super::arrange::{
 };
 use super::list::{DoneMode, ListLook, ListOptions};
 use super::row::{TaskRow, list_name, task_row};
+use crate::ahead::{Ahead, labels_only};
 
 const WEEK_MS: f64 = 7.0 * 86_400_000.0;
 
@@ -261,79 +262,54 @@ fn strip_item(line: &str) -> &str {
         .map_or(rest, trim_start_ws)
 }
 
-/// `/!\[([^\]]*)\]\([^)]*\)/g` → its alt text.
-fn strip_images(line: &str) -> String {
-    let mut out = String::new();
-    let mut rest = line;
-    while let Some((before, after)) = rest.split_once("![") {
-        let image = after.split_once(']').and_then(|(alt, tail)| {
-            let (_, tail) = tail.strip_prefix('(')?.split_once(')')?;
-            Some((alt, tail))
-        });
-        out.push_str(before);
-        match image {
-            Some((alt, tail)) => {
-                out.push_str(alt);
-                rest = tail;
-            }
-            None => {
-                // Not an image here (none can start at its `[` either): the search goes on.
-                out.push_str("![");
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
-}
-
 /// `/(\*\*|__|\*|_|~~|`)(\S(?:.*?\S)?)\1/g` → the text between: emphasis and code ticks.
 fn strip_emphasis(line: &str) -> String {
     const MARKS: [&str; 6] = ["**", "__", "*", "_", "~~", "`"];
-    let mut out = String::new();
-    let mut rest = line;
-    'scan: while !rest.is_empty() {
-        for mark in MARKS {
-            let Some(body) = rest.strip_prefix(mark) else {
-                continue;
-            };
-            if body.chars().next().is_none_or(ws) {
+    let mut closers: [Ahead; 6] = Default::default();
+    let mut line_end = Ahead::default();
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    'scan: while let Some(c) = line.get(i..).and_then(|rest| rest.chars().next()) {
+        for (mark, closer) in MARKS.iter().zip(&mut closers) {
+            if !line.get(i..).is_some_and(|rest| rest.starts_with(mark)) {
                 continue;
             }
+            let body = i + mark.len();
+            let first = line.get(body..).and_then(|rest| rest.chars().next());
+            let Some(first) = first.filter(|&c| !ws(c)) else {
+                continue;
+            };
             // `(\S(?:.*?\S)?)\1`: the optional part is greedy, so the shortest text of two
             // characters or more that the mark closes within the line comes first, and the first
             // character alone only when none does.
-            let first_end = body.chars().next().map_or(0, char::len_utf8);
-            let closed = |end: usize| {
-                body.split_at_checked(end)
-                    .and_then(|(text, after)| Some((text, after.strip_prefix(mark)?)))
-            };
-            for (k, c) in body.char_indices().skip(1) {
-                if terminator(c) {
-                    break;
-                }
-                if ws(c) {
-                    continue;
-                }
-                if let Some((text, after)) = closed(k + c.len_utf8()) {
-                    out.push_str(text);
-                    rest = after;
-                    continue 'scan;
-                }
-            }
-            if let Some((text, after)) = closed(first_end) {
-                out.push_str(text);
-                rest = after;
+            let alone = body + first.len_utf8();
+            let end = line_end.char(line, body, terminator).unwrap_or(line.len());
+            let close = closer
+                .at(alone + 1, || next_closer(line, mark, alone + 1))
+                .filter(|&close| close <= end)
+                .or_else(|| line.get(alone..)?.starts_with(mark).then_some(alone));
+            if let Some(close) = close {
+                out.push_str(line.get(body..close).unwrap_or_default());
+                i = close + mark.len();
                 continue 'scan;
             }
         }
-        let mut chars = rest.chars();
-        if let Some(c) = chars.next() {
-            out.push(c);
-        }
-        rest = chars.as_str();
+        out.push(c);
+        i += c.len_utf8();
     }
     out
+}
+
+/// The first `mark` at `from` or after it with something other than a space before it.
+fn next_closer(line: &str, mark: &str, from: usize) -> Option<usize> {
+    let signs = line.as_bytes().windows(mark.len()).enumerate().skip(from);
+    signs
+        .filter(|(_, sign)| *sign == mark.as_bytes())
+        .map(|(at, _)| at)
+        .find(|&at| {
+            let before = line.get(..at).and_then(|s| s.chars().next_back());
+            before.is_some_and(|c| !ws(c))
+        })
 }
 
 /// `notePreview(body, lines)`: the first lines of a note's Markdown as plain text, without
@@ -349,7 +325,7 @@ pub fn note_preview(body: &str, lines: usize) -> Vec<String> {
         if fence_or_rule(raw) {
             continue;
         }
-        let line = strip_emphasis(&strip_images(strip_item(strip_marks(raw))));
+        let line = strip_emphasis(&labels_only(strip_item(strip_marks(raw)), "!["));
         let line = plain_title(&line);
         let line = trim_ws(&line);
         if !line.is_empty() {
@@ -357,4 +333,77 @@ pub fn note_preview(body: &str, lines: usize) -> Vec<String> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `strip_emphasis`, looking for the end anew at every mark.
+    fn plain_emphasis(line: &str) -> String {
+        const MARKS: [&str; 6] = ["**", "__", "*", "_", "~~", "`"];
+        let mut out = String::new();
+        let mut rest = line;
+        'scan: while !rest.is_empty() {
+            for mark in MARKS {
+                let Some(body) = rest.strip_prefix(mark) else {
+                    continue;
+                };
+                if body.chars().next().is_none_or(ws) {
+                    continue;
+                }
+                // `(\S(?:.*?\S)?)\1`: the optional part is greedy, so the shortest text of two
+                // characters or more that the mark closes within the line comes first, and the first
+                // character alone only when none does.
+                let first_end = body.chars().next().map_or(0, char::len_utf8);
+                let closed = |end: usize| {
+                    body.split_at_checked(end)
+                        .and_then(|(text, after)| Some((text, after.strip_prefix(mark)?)))
+                };
+                for (k, c) in body.char_indices().skip(1) {
+                    if terminator(c) {
+                        break;
+                    }
+                    if ws(c) {
+                        continue;
+                    }
+                    if let Some((text, after)) = closed(k + c.len_utf8()) {
+                        out.push_str(text);
+                        rest = after;
+                        continue 'scan;
+                    }
+                }
+                if let Some((text, after)) = closed(first_end) {
+                    out.push_str(text);
+                    rest = after;
+                    continue 'scan;
+                }
+            }
+            let mut chars = rest.chars();
+            if let Some(c) = chars.next() {
+                out.push(c);
+            }
+            rest = chars.as_str();
+        }
+        out
+    }
+
+    #[test]
+    fn emphasis_is_the_same_as_looking_ahead_at_every_mark() {
+        let parts = [
+            "*", "**", "_", "__", "~~", "~", "`", "a", "é", "😀", " ", "\r", "\u{a0}", "b c",
+        ];
+        for line in crate::ahead::texts(&parts, 60_000) {
+            assert_eq!(strip_emphasis(&line), plain_emphasis(&line), "{line:?}");
+        }
+    }
+
+    #[test]
+    fn long_notes_are_previewed_in_linear_time() {
+        for line in ["*a ", "_a ", "~~a ", "**a ", "![", "[", "`a "] {
+            crate::ahead::assert_quick(line.repeat(30_000), |body| {
+                let _ = note_preview(body, 2);
+            });
+        }
+    }
 }

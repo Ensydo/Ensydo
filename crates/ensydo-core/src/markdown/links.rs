@@ -2,7 +2,10 @@
 //! to one of this server's tasks (a chip, as the web's `task-links.svelte.ts` draws it) and
 //! which task. The rules are the web's, `appPath`, `taskLinkCode` and `bareLink` over `safeHref`.
 
+use std::collections::BTreeSet;
+
 use super::edit::safe_href;
+use crate::ahead::Links;
 
 /// A link of a row: a run of text that has the same address, as the web's `task-link-marks.ts`
 /// reads them (two marks next to each other on the same address are one link).
@@ -140,6 +143,7 @@ pub fn is_app(url: Option<&str>, origins: &Origins) -> bool {
 #[must_use]
 pub fn task_codes(markdown: &str) -> Vec<String> {
     let mut found = Vec::new();
+    let mut seen = BTreeSet::new();
     if !markdown.contains("/t/") {
         return found;
     }
@@ -152,7 +156,7 @@ pub fn task_codes(markdown: &str) -> Vec<String> {
                 .and_then(split)
                 .and_then(|(_, path)| task_in(path));
             if let Some(code) = code
-                && !found.iter().any(|c| c == code)
+                && seen.insert(code.to_owned())
             {
                 found.push(code.to_owned());
             }
@@ -174,40 +178,6 @@ pub struct TitleLink {
     pub text: String,
     /// Where it opens, as the URL standard writes it.
     pub url: String,
-}
-
-/// `LINK`'s Markdown alternative at the start of `s`, `[label](url)` with the label
-/// `[^\]\n]+` and the address `(?:[^()\s]|\([^()\s]*\))+`: the label, the address and the
-/// length of the whole link.
-fn markdown_title_link(s: &str) -> Option<(&str, &str, usize)> {
-    let rest = s.strip_prefix('[')?;
-    let close = rest.find([']', '\n'])?;
-    if close == 0 || !rest.get(close..)?.starts_with(']') {
-        return None;
-    }
-    let label = rest.get(..close)?;
-    let after = rest.get(close + 1..)?.strip_prefix('(')?;
-    let mut chars = after.char_indices();
-    let mut end = None;
-    while let Some((i, c)) = chars.next() {
-        match c {
-            ')' => {
-                end = Some(i);
-                break;
-            }
-            '(' => loop {
-                match chars.next() {
-                    Some((_, ')')) => break,
-                    Some((_, c)) if c != '(' && !c.is_whitespace() => {}
-                    _ => return None,
-                }
-            },
-            c if c.is_whitespace() => return None,
-            _ => {}
-        }
-    }
-    let end = end.filter(|&e| e > 0)?;
-    Some((label, after.get(..end)?, 1 + close + 2 + end + 1))
 }
 
 /// `LINK`'s plain alternative at the start of `s` (after a word boundary): the length of the
@@ -246,23 +216,36 @@ pub fn title_links(title: &str) -> Vec<TitleLink> {
     if !title.contains(['[', ':', '.']) {
         return out;
     }
-    let units = |s: &str| s.encode_utf16().count();
+    let units = |from: usize, to: usize| {
+        title
+            .get(from..to)
+            .unwrap_or_default()
+            .encode_utf16()
+            .count()
+    };
+    // How many UTF-16 units there are up to a place, counted on from link to link.
+    let mut counted = (0, 0);
+    let mut links = Links::default();
     let mut i = 0;
     let mut prev: Option<char> = None;
     while let Some(s) = title.get(i..).filter(|s| !s.is_empty()) {
-        let found = markdown_title_link(s).or_else(|| {
-            (!prev.is_some_and(is_word))
-                .then(|| plain_title_link(s))
-                .flatten()
-                .and_then(|len| s.get(..len).map(|a| (a, a, len)))
-        });
+        let markdown = s.starts_with('[').then(|| links.at(title, i)).flatten();
+        let found = markdown
+            .map(|l| (l.label, l.address, l.end - i))
+            .or_else(|| {
+                (!prev.is_some_and(is_word))
+                    .then(|| plain_title_link(s))
+                    .flatten()
+                    .and_then(|len| s.get(..len).map(|a| (a, a, len)))
+            });
         if let Some((text, url, len)) = found {
-            let at = units(title.get(..i).unwrap_or_default());
-            let whole = units(s.get(..len).unwrap_or_default());
+            let at = counted.1 + units(counted.0, i);
+            let to = at + units(i, i + len);
+            counted = (i + len, to);
             if let Some(url) = safe_href(url) {
                 out.push(TitleLink {
                     from: at,
-                    to: at + whole,
+                    to,
                     text: text.to_owned(),
                     url,
                 });
@@ -282,13 +265,14 @@ pub fn title_links(title: &str) -> Vec<TitleLink> {
 /// [`task_codes`] for a note). In order of appearance, each once.
 #[must_use]
 pub fn title_task_codes(title: &str) -> Vec<String> {
-    let mut found: Vec<String> = Vec::new();
+    let mut found = Vec::new();
+    let mut seen = BTreeSet::new();
     if !title.contains("/t/") {
         return found;
     }
     for link in title_links(title) {
         if let Some(code) = split(&link.url).and_then(|(_, path)| task_in(path))
-            && !found.iter().any(|c| c == code)
+            && seen.insert(code.to_owned())
         {
             found.push(code.to_owned());
         }
@@ -557,5 +541,55 @@ mod tests {
             vec!["AbCd1234".to_owned(), "Xy9Xy9Xy".to_owned()]
         );
         assert!(title_task_codes("no links").is_empty());
+    }
+
+    #[test]
+    fn where_a_titles_links_are_counts_in_utf16_units() {
+        let parts = [
+            "[",
+            "](",
+            ")",
+            "é",
+            "😀",
+            " ",
+            "https://x.org/a",
+            "[b](www.x.org)",
+            "[c](x:y)",
+            "(",
+        ];
+        let mut found = 0;
+        for title in crate::ahead::texts(&parts, 20_000) {
+            let units: Vec<u16> = title.encode_utf16().collect();
+            for link in title_links(&title) {
+                let written =
+                    String::from_utf16_lossy(units.get(link.from..link.to).unwrap_or(&[]));
+                let markdown = written.starts_with(&format!("[{}](", link.text));
+                assert!(
+                    (markdown && written.ends_with(')')) || written == link.text,
+                    "{title:?}: {written:?}"
+                );
+                found += 1;
+            }
+        }
+        assert!(found > 5000, "{found}");
+    }
+
+    #[test]
+    fn long_titles_are_read_in_linear_time() {
+        for title in [
+            "[".repeat(200_000),
+            format!("{}](https://{}", "[".repeat(50_000), "a".repeat(50_000)),
+            "www.a ".repeat(20_000),
+        ] {
+            crate::ahead::assert_quick(title, |t| {
+                let _ = title_links(t);
+            });
+        }
+        let links: String = (0..15_000)
+            .map(|i| format!("https://a.b/t/{i:08} "))
+            .collect();
+        crate::ahead::assert_quick(links, |t| {
+            let _ = title_task_codes(t);
+        });
     }
 }

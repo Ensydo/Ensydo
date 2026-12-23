@@ -262,14 +262,18 @@ fn visit(
                 .map(|r| r.content.len())
                 .max()
                 .unwrap_or(0);
-            let align = |col: usize| {
-                node.content.iter().find_map(|r| {
-                    match r.content.get(col)?.attr("align")?.as_str()? {
-                        a @ ("left" | "center" | "right") => Some(a.to_owned()),
-                        _ => None,
+            // Each column's, from its first cell that has one.
+            let mut align: Vec<Option<&str>> = vec![None; cols];
+            for tr in &node.content {
+                for (cell, found) in tr.content.iter().zip(&mut align) {
+                    if found.is_none() {
+                        *found = cell
+                            .attr("align")
+                            .and_then(|a| a.as_str())
+                            .filter(|a| matches!(*a, "left" | "center" | "right"));
                     }
-                })
-            };
+                }
+            }
             for (r, tr) in node.content.iter().enumerate() {
                 path.push(r);
                 for (c, cell) in tr.content.iter().enumerate() {
@@ -283,7 +287,7 @@ fn visit(
                         col: c,
                         rows: node.content.len(),
                         cols,
-                        align: align(c),
+                        align: align.get(c).copied().flatten().map(str::to_owned),
                         quote: around.quote,
                         depth: around.depth,
                     };
@@ -761,5 +765,12 @@ mod tests {
             };
             assert!(apply(&doc, &caret, &Edit::ToggleCheck).is_ok());
         }
+    }
+
+    #[test]
+    fn a_long_tables_rows_are_made_in_linear_time() {
+        crate::ahead::assert_quick("|a|b|\n|-|-|\n".repeat(6000), |text| {
+            let _ = rows(&parse(text));
+        });
     }
 }

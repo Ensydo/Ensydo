@@ -8,6 +8,8 @@
 
 #[cfg(feature = "screens")]
 pub mod ago;
+#[cfg(any(feature = "markdown", feature = "screens"))]
+mod ahead;
 pub mod boundary;
 mod compute;
 mod core;

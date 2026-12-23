@@ -1,0 +1,212 @@
+//! Reading the marks of a text in one pass, whatever is in it: looking for the end of every `[`
+//! or `*` through all that follows takes time with the square of a text's length.
+
+/// The next place of something in a text, looked for from places that only go forward: what was
+/// found, or that there is none, holds until they are past it.
+#[derive(Default)]
+pub struct Ahead(Option<Option<usize>>);
+
+impl Ahead {
+    /// The first place at `from` or after it, where `find` looks for it when it isn't known.
+    pub fn at(&mut self, from: usize, find: impl FnOnce() -> Option<usize>) -> Option<usize> {
+        match self.0 {
+            Some(None) => None,
+            Some(Some(place)) if place >= from => Some(place),
+            _ => {
+                let place = find();
+                self.0 = Some(place);
+                place
+            }
+        }
+    }
+
+    /// The first character at `from` or after it that `is` is true for.
+    pub fn char(&mut self, text: &str, from: usize, is: impl Fn(char) -> bool) -> Option<usize> {
+        self.at(from, || Some(from + text.get(from..)?.find(is)?))
+    }
+}
+
+/// A Markdown link in a line: `[label](address)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Link<'a> {
+    pub label: &'a str,
+    pub address: &'a str,
+    /// The byte offset after its `)`.
+    pub end: usize,
+}
+
+/// The Markdown links of one text, read from its start to its end:
+/// `/\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)/`.
+#[derive(Default)]
+pub struct Links {
+    label_end: Ahead,
+    /// The label's end the address was last read after, and the address's end: every `[` before
+    /// the same `]` has the same address.
+    address: Option<(usize, Option<usize>)>,
+}
+
+impl Links {
+    /// The link whose `[` is at `open`, which only goes forward from call to call.
+    pub fn at<'a>(&mut self, text: &'a str, open: usize) -> Option<Link<'a>> {
+        let from = open + 1;
+        let close = self
+            .label_end
+            .char(text, from, |c| matches!(c, ']' | '\n'))?;
+        let label = text.get(from..close).filter(|l| !l.is_empty())?;
+        let address = text.get(close..)?.strip_prefix("](")?;
+        let len = match self.address {
+            Some((after, len)) if after == close => len,
+            _ => {
+                let len = address_len(address);
+                self.address = Some((close, len));
+                len
+            }
+        }?;
+        Some(Link {
+            label,
+            address: address.get(..len)?,
+            end: close + 2 + len + 1,
+        })
+    }
+}
+
+/// The length of the address `s` starts with, up to its `)`: no spaces, and one level of
+/// parentheses inside.
+fn address_len(s: &str) -> Option<usize> {
+    let mut inside = false;
+    for (i, c) in s.char_indices() {
+        match c {
+            '(' if inside => return None,
+            '(' => inside = true,
+            ')' if inside => inside = false,
+            ')' => return (i > 0).then_some(i),
+            c if c.is_whitespace() => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Every link (`open` is `[`) or picture (`![`) as its label, whatever its address:
+/// `replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')`.
+#[cfg(feature = "screens")]
+#[must_use]
+pub fn labels_only(text: &str, open: &str) -> String {
+    let mut label_end = Ahead::default();
+    let mut address_end = Ahead::default();
+    let mut out = String::with_capacity(text.len());
+    let mut done = 0;
+    let mut at = 0;
+    while let Some(i) = text.get(at..).and_then(|rest| rest.find(open)) {
+        let start = at + i;
+        let label = start + open.len();
+        at = label;
+        let Some(close) = label_end.char(text, label, |c| c == ']') else {
+            break;
+        };
+        if !text.get(close..).is_some_and(|s| s.starts_with("](")) {
+            continue;
+        }
+        let Some(end) = address_end.char(text, close + 2, |c| c == ')') else {
+            break;
+        };
+        out.push_str(text.get(done..start).unwrap_or_default());
+        out.push_str(text.get(label..close).unwrap_or_default());
+        done = end + 1;
+        at = done;
+    }
+    out.push_str(text.get(done..).unwrap_or_default());
+    out
+}
+
+/// Short texts made of `parts`, the same ones every time: for tests that compare a reader with
+/// the plain way to write it.
+#[cfg(test)]
+pub fn texts(parts: &[&str], count: usize) -> Vec<String> {
+    let mut seed: u32 = 7;
+    let mut next = |below: usize| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        usize::try_from(seed >> 8).unwrap_or(0) % below
+    };
+    (0..count)
+        .map(|_| {
+            let len = 1 + next(14);
+            (0..len)
+                .filter_map(|_| parts.get(next(parts.len())))
+                .copied()
+                .collect()
+        })
+        .collect()
+}
+
+/// That `read` is done with `text` in two seconds: one that looks through the whole rest at every
+/// mark isn't.
+#[cfg(test)]
+pub fn assert_quick(text: String, read: fn(&str)) {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let start: String = text.chars().take(20).collect();
+    std::thread::spawn(move || {
+        read(&text);
+        let _ = sender.send(());
+    });
+    // The clock is an input elsewhere: a timeout on the answer measures here.
+    let done = receiver.recv_timeout(std::time::Duration::from_secs(2));
+    assert!(done.is_ok(), "too slow for {start:?}");
+}
+
+#[cfg(all(test, feature = "screens"))]
+mod tests {
+    use super::*;
+
+    const PARTS: [&str; 12] = [
+        "[", "]", "(", ")", "](", "![", "a", "é", " ", "\n", "http://x", "😀",
+    ];
+
+    /// `labels_only`, looking ahead anew at every mark.
+    fn plain_labels(text: &str, open: &str) -> String {
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some((before, after)) = rest.split_once(open) {
+            out.push_str(before);
+            let link = after.split_once(']').and_then(|(label, tail)| {
+                let (_, tail) = tail.strip_prefix('(')?.split_once(')')?;
+                Some((label, tail))
+            });
+            if let Some((label, tail)) = link {
+                out.push_str(label);
+                rest = tail;
+            } else {
+                out.push_str(open);
+                rest = after;
+            }
+        }
+        out + rest
+    }
+
+    #[test]
+    fn labels_are_the_same_as_looking_ahead_at_every_mark() {
+        for text in texts(&PARTS, 30_000) {
+            for open in ["[", "!["] {
+                assert_eq!(
+                    labels_only(&text, open),
+                    plain_labels(&text, open),
+                    "{text:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn links_are_the_same_read_in_one_pass_and_one_by_one() {
+        let mut found = 0;
+        for text in texts(&["[", "](", ")", "(", "a", "é", " ", "]"], 30_000) {
+            let mut links = Links::default();
+            for (i, _) in text.match_indices('[') {
+                let link = links.at(&text, i);
+                assert_eq!(link, Links::default().at(&text, i), "{text:?} at {i}");
+                found += usize::from(link.is_some());
+            }
+        }
+        assert!(found > 100, "{found}");
+    }
+}

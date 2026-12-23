@@ -4,7 +4,8 @@
 //! the blocks that changed are written anew. As `apps/web/src/lib/markdown-source.ts`, whose
 //! fixture `fixtures/markdown/source.json` tests/markdown_source.rs reads.
 
-use std::collections::BTreeSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use super::Node;
@@ -21,6 +22,8 @@ pub(super) struct Piece {
 
 /// More blocks changed than this (times those they were) are written anew, not looked for.
 const LOOK: usize = 250_000;
+/// Bytes read again to see whether blocks can stand alone: past it they're written anew.
+const READ_AGAIN: usize = 5_000_000;
 
 /// `doc` written as Markdown, what's still in it of the document `source` is with `source`'s own
 /// text. The empty line the editor keeps below a closing heading, list, quote, code block or table isn't
@@ -254,6 +257,15 @@ fn block_below(blocks: &[Node], at: usize) -> Option<usize> {
     Some(at + below)
 }
 
+/// The next block above `blocks[at]` (`up`), or from it on.
+fn next_block(blocks: &[Node], at: usize, up: bool) -> Option<usize> {
+    if up {
+        block_above(blocks, at)
+    } else {
+        block_below(blocks, at)
+    }
+}
+
 fn kind_of(blocks: &[Node], at: Option<usize>) -> &str {
     at.and_then(|at| blocks.get(at))
         .map_or("", |n| n.kind.as_str())
@@ -296,6 +308,18 @@ struct Gap<'a> {
     nodes: Range<usize>,
 }
 
+/// Pieces without an empty line between them that are all still there, `from` one up to before
+/// `to`, and where each of them ends in the document to write.
+#[derive(Default)]
+struct Run {
+    from: usize,
+    to: usize,
+    ends: Vec<usize>,
+}
+
+/// A list of the source, the one now in its place, and whether to go up from them.
+type Lists = (Option<usize>, Option<usize>, bool);
+
 /// Writes a document over its source. The gap `g` is the one before the piece `g`.
 struct Writer<'a> {
     text: &'a str,
@@ -326,6 +350,14 @@ struct Writer<'a> {
     /// The pieces with addresses inside; those of them that can't keep their text.
     inside: BTreeSet<usize>,
     rewritten: BTreeSet<usize>,
+    /// The addresses given in the gaps, as written.
+    apart_text: Vec<&'a str>,
+    /// How many bytes were read again (`READ_AGAIN`).
+    read_again: Cell<usize>,
+    /// Whether the lists from two blocks on are of the same kinds, where that was asked.
+    lists_known: RefCell<BTreeMap<Lists, bool>>,
+    /// The run of pieces looked at last.
+    run: RefCell<Run>,
 }
 
 impl<'a> Writer<'a> {
@@ -352,9 +384,18 @@ impl<'a> Writer<'a> {
             lost: vec![],
             inside: BTreeSet::new(),
             rewritten: BTreeSet::new(),
+            apart_text: vec![],
+            read_again: Cell::new(0),
+            lists_known: RefCell::default(),
+            run: RefCell::default(),
         };
         writer.apart = (0..=pieces.len())
             .filter(|g| !writer.gap(*g).between.trim().is_empty())
+            .collect();
+        writer.apart_text = writer
+            .apart
+            .iter()
+            .map(|g| writer.gap(*g).between.trim())
             .collect();
         writer
     }
@@ -422,18 +463,24 @@ impl<'a> Writer<'a> {
     /// them (`last`) or more. (`- [ ]` is a box only with a line end.)
     fn alone(&self, range: Range<usize>, last: bool) -> bool {
         let end = if last { "" } else { "\n" };
-        let given: Vec<&str> = (0..=self.pieces.len())
-            .map(|g| self.gap(g).between.trim())
+        let given: Vec<&str> = self
+            .apart_text
+            .iter()
+            .copied()
             .chain(
                 self.given_inside
                     .iter()
                     .filter(|(k, _)| !range.contains(k))
                     .map(|(_, line)| line.as_str()),
             )
-            .filter(|between| !between.is_empty())
             .collect();
         let given = given.join("\n");
         let raw = self.raw(range.clone());
+        self.read_again
+            .set(self.read_again.get() + given.len() + raw.len());
+        if self.read_again.get() > READ_AGAIN {
+            return false;
+        }
         let b = range.end.checked_sub(1).and_then(|k| self.pieces.get(k));
         let (Some(a), Some(b)) = (self.pieces.get(range.start), b) else {
             return false;
@@ -452,6 +499,34 @@ impl<'a> Writer<'a> {
         })
     }
 
+    /// Whether the lists that follow each other next to `before`'s block `a` are of the same kinds
+    /// as those next to `now`'s `b`. (Known for all of them once it's asked for one.)
+    fn same_lists(&self, a: usize, b: usize, up: bool) -> bool {
+        let (mut a, mut b) = (next_block(self.before, a, up), next_block(self.now, b, up));
+        let mut known = self.lists_known.borrow_mut();
+        let mut walked = vec![];
+        let same = loop {
+            let kinds = (kind_of(self.before, a), kind_of(self.now, b));
+            if !is_list(kinds.0) && !is_list(kinds.1) {
+                break true;
+            }
+            if kinds.0 != kinds.1 {
+                break false;
+            }
+            if let Some(same) = known.get(&(a, b, up)) {
+                break *same;
+            }
+            walked.push((a, b, up));
+            let on = |at: Option<usize>| at.map_or(0, |at| if up { at } else { at + 1 });
+            (a, b) = (
+                next_block(self.before, on(a), up),
+                next_block(self.now, on(b), up),
+            );
+        };
+        known.extend(walked.into_iter().map(|key| (key, same)));
+        same
+    }
+
     /// Whether the lists above the piece `k` (`up`) or below it, a list too, were there from the
     /// start: they're what's now next to the block `is`, and were next to `was`. (With another
     /// marker than `-` the next one was a list apart, and written anew it has that.)
@@ -461,25 +536,11 @@ impl<'a> Writer<'a> {
         if !gap.between.trim().is_empty() {
             return false;
         }
-        let next = |blocks, at| {
-            if up {
-                block_above(blocks, at)
-            } else {
-                block_below(blocks, at)
-            }
+        let Some(at) = next_block(self.before, was, up) else {
+            return false;
         };
-        let (mut a, mut b) = (next(self.before, was), next(self.now, is));
-        let Some(at) = a else { return false };
-        loop {
-            let kinds = (kind_of(self.before, a), kind_of(self.now, b));
-            if !is_list(kinds.0) && !is_list(kinds.1) {
-                break;
-            }
-            if kinds.0 != kinds.1 {
-                return false;
-            }
-            let on = |at: Option<usize>| at.map_or(0, |at| if up { at } else { at + 1 });
-            (a, b) = (next(self.before, on(a)), next(self.now, on(b)));
+        if !self.same_lists(was, is, up) {
+            return false;
         }
         let marker = |k: usize| self.raw(k..k + 1).trim_start().chars().next();
         let other = self
@@ -497,23 +558,34 @@ impl<'a> Writer<'a> {
             return index;
         }
         let len = |k: usize| self.pieces.get(k).map_or(0, |p| p.nodes.len());
-        let mut ends = vec![at + len(index)];
-        let mut to = index + 1;
-        while self.tight(to) {
-            let end = ends.last().copied().unwrap_or(at);
-            let Some(p) = self.pieces.get(to) else { break };
-            if !self.are_at(end, p.nodes.clone()) || self.linkless(to) {
-                break;
+        let mut run = self.run.borrow_mut();
+        // (The run of the piece above goes on to the same end.)
+        let goes_on = index < run.to && index > run.from;
+        if !goes_on || run.ends.get(index - run.from - 1) != Some(&at) {
+            let mut ends = vec![at + len(index)];
+            let mut to = index + 1;
+            while self.tight(to) {
+                let end = ends.last().copied().unwrap_or(at);
+                let Some(p) = self.pieces.get(to) else { break };
+                if !self.are_at(end, p.nodes.clone()) || self.linkless(to) {
+                    break;
+                }
+                ends.push(end + len(to));
+                to += 1;
             }
-            ends.push(end + len(to));
-            to += 1;
+            *run = Run {
+                from: index,
+                to,
+                ends,
+            };
         }
+        let Run { from, to, ref ends } = *run;
         // (What follows the last one is mostly why they don't; then ever fewer, to read them
         // seldom.)
         let mut less = 0;
         loop {
             let to = to.saturating_sub(less).max(index + 1);
-            let end = ends.get(to - index - 1).copied().unwrap_or(at);
+            let end = ends.get(to - from - 1).copied().unwrap_or(at);
             if self.fits(at..end, index..to, follows) {
                 return to;
             }
