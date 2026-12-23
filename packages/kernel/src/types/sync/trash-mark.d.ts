@@ -1,7 +1,7 @@
 /**
  * The trash mark a pushed record carries (PushRecord.trashed, 5iguuKMi): the server notes since
- * when a record is in the trash (its own clock) and empties the trash itself past TRASH_DAYS
- * plus a margin, also where no app does it any more (the server's trash purge).
+ * when a record is in the trash (its own clock) and empties the trash itself past TRASH_DAYS,
+ * also where no app does it any more (the server's trash purge).
  *
  * The same records as the apps' own purge (repo/trash.ts purgeExpired): a list's own record,
  * tasks, sections, comments, habits and the rest with their own `deletedAt`, and what goes with
