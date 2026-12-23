@@ -21,7 +21,7 @@ use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{Transport, TransportError};
-use crate::sync::trash_mark::{trash_mark, trash_parent_id};
+use crate::sync::trash_mark::{in_trash, trash_mark, trash_parent_id, trashed_anew};
 
 /// How many refused records are set aside at most ([`SyncEngine::push_or_split`]).
 pub(super) const MAX_REFUSED: usize = 10;
@@ -229,6 +229,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// round has nothing to send (or `MAX_PUSH_ROUNDS`).
     async fn push_record_rounds(&self, flush: bool) -> Result<()> {
         let hold = self.history_hold_ms();
+        // Tasks and habits this push sent as trashed anew: what follows them there is so too, also
+        // when it comes back as a conflict and goes out again after them.
+        let mut gone_anew: BTreeSet<String> = BTreeSet::new();
         for _ in 0..MAX_PUSH_ROUNDS {
             let mut dirty = self.storage.dirty().await?;
             if self.rekey_dirty(&dirty).await {
@@ -293,10 +296,25 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     None => None,
                 };
                 let trashed = trash_mark(local, parent.as_ref());
-                if let Some(record) = self.encrypt_for_push(local, &key_id, trashed).await? {
+                let anew = trashed_anew(local, parent.as_ref())
+                    || (trashed
+                        && parent
+                            .as_ref()
+                            .is_some_and(|parent| gone_anew.contains(&parent.id)));
+                if let Some(mut record) = self.encrypt_for_push(local, &key_id, trashed).await? {
+                    record.trashed_anew = anew.then_some(true);
+                    if anew && in_trash(&local.id, &local.space_id, local.payload.as_ref()) {
+                        gone_anew.insert(local.id.clone());
+                    }
                     prepared.push((record, local.clone()));
                 }
             }
+            // Those marked anew for their task's or habit's sake go before it: should this break
+            // off, it's still dirty and they get the mark next time too.
+            prepared.sort_by_key(|(record, local)| {
+                record.trashed_anew != Some(true)
+                    || in_trash(&local.id, &local.space_id, local.payload.as_ref())
+            });
             // Only records whose list key is unknown yet are left: nothing to do until a pull
             // brings it.
             if prepared.is_empty() {
@@ -417,6 +435,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             // Keys are never overwritten on the server (docs/decisions.md).
             create_only: (type_of(r.payload.as_ref()) == Some("key")).then_some(true),
             trashed: trashed.then_some(true),
+            trashed_anew: None,
         }))
     }
 

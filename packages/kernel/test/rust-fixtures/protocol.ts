@@ -125,7 +125,8 @@ export const protocolFixtures: Fixture[] = [
             key_id: `${id(2)}:3`,
             ciphertext: bytes(3, ...Array.from({ length: 300 }, (_, i) => i % 256)),
             base_seq: 12,
-            trashed: false,
+            trashed: true,
+            trashed_anew: true,
           },
         ],
         purges: [

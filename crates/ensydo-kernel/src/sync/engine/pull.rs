@@ -9,7 +9,7 @@ use std::pin::pin;
 use std::rc::Rc;
 
 use ensydo_types::js::Record;
-use ensydo_types::protocol::{PullResponse, Purge, SpaceInfo, SpaceRole};
+use ensydo_types::protocol::{PullResponse, Purge, PurgedRecord, SpaceInfo, SpaceRole};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -287,8 +287,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let mut reached: BTreeMap<String, u64> = cursors.0.iter().cloned().collect_map();
         // The page after the one in hand, asked for while that one was applied.
         let mut ahead: Option<PullResponse> = None;
+        // Purged on the pages before, while a list waits for the last one (`waiting`).
+        let mut purged_before: Vec<PurgedRecord> = Vec::new();
         loop {
-            let page = match ahead.take() {
+            let mut page = match ahead.take() {
                 Some(page) => page,
                 None => self.transport().pull(&cursors.0, epoch.as_deref()).await?,
             };
@@ -332,6 +334,21 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 }
             }
             spaces = page.spaces.iter().map(|s| s.id.clone()).collect();
+            // Its cursor stays till then, so one that breaks off before finds it gone again.
+            let waiting = if page.more {
+                self.restored_waiting(&known, &page.spaces).await?
+            } else {
+                Vec::new()
+            };
+            for s in &waiting {
+                let at = cursors.get(&s.id).copied().unwrap_or(0);
+                page.cursors.insert(s.id.clone(), at);
+            }
+            let purged = if waiting.is_empty() {
+                Vec::new()
+            } else {
+                page.purged.clone()
+            };
             let (more, next) = (page.more, page.cursors.clone());
             let mut moved_on = false;
             for (space, cursor) in &next.0 {
@@ -341,7 +358,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     moved_on = true;
                 }
             }
-            let apply = self.apply_page(page, &known);
+            let apply = self.apply_page(page, &known, &waiting, &purged_before);
             if more && moved_on {
                 // The next page comes in while this one is applied: a new device has dozens, each
                 // a round trip. It's looked at once this one is stored, its cursors too; until
@@ -358,6 +375,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             } else {
                 apply.await?;
             }
+            purged_before.extend(purged);
             cursors = next;
             known = cursors.0.iter().map(|(k, _)| k.clone()).collect();
             if !more {
@@ -379,8 +397,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// What a pulled page brings, stored: its records, purges and spaces, and last its cursors
     /// (one that breaks off before is pulled again). `known`: the spaces this device had cursors
-    /// for.
-    async fn apply_page(&self, page: PullResponse, known: &[String]) -> Result<()> {
+    /// for. `waiting`: lists that are gone but wait for the last page (`restored_waiting`), with
+    /// what the pages before said was purged (`purged_before`).
+    async fn apply_page(
+        &self,
+        page: PullResponse,
+        known: &[String],
+        waiting: &[SpaceInfo],
+        purged_before: &[PurgedRecord],
+    ) -> Result<()> {
         let (began, held) = (self.wall(), self.st().held_ms);
         self.receive(&page.records).await?;
         let purges = self.drop_purged(&page.purged).await?;
@@ -407,7 +432,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let spaces: Vec<String> = page.spaces.iter().map(|s| s.id.clone()).collect();
         let gone: Vec<String> = known
             .iter()
-            .filter(|id| !spaces.contains(id))
+            .filter(|id| !spaces.contains(id) && !waiting.iter().any(|s| s.id == **id))
             .cloned()
             .collect();
         if !gone.is_empty() {
@@ -418,6 +443,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .filter(|s| s.role == SpaceRole::Owner)
                 .map(|s| s.id)
                 .collect_set();
+            // History still to be written would make a record in a list that's gone, which the
+            // server refuses the whole push for.
+            self.history_written().await?;
+            let purged = [purged_before, &page.purged].concat();
+            self.bring_back_restored(&gone, &page.spaces, &purged)
+                .await?;
             for id in &gone {
                 self.drop_space(id, true).await?;
             }
@@ -425,7 +456,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             self.log_space_deletes(&deleted).await?;
         }
         self.storage
-            .set_meta(meta::SPACES, &serde_json::to_string(&page.spaces)?)
+            .set_meta(
+                meta::SPACES,
+                &serde_json::to_string(&[&page.spaces, waiting].concat())?,
+            )
             .await?;
         // A server without the tag (rolled back) must not leave an old one behind.
         self.storage

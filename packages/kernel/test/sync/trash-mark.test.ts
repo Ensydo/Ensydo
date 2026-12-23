@@ -12,6 +12,7 @@ import {
   setCheckin,
   updateHabit,
   updateItem,
+  updateList,
 } from '@ensydo/kernel';
 import { SyncEngine } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
@@ -92,6 +93,134 @@ describe('the trash mark (5iguuKMi)', () => {
       ]),
     );
   });
+
+  it('restored and trashed again between two syncs, its time in the trash starts anew', async () => {
+    const { server, a, list } = await setup();
+    const task = await createItem(a, list, { title: 'x', order: 'a0' });
+    const comment = await createComment(a, task, { body: 'hi', author: FAKE_USER_ID });
+    await a.sync();
+    const day = (n: number) => `2026-11-${String(n).padStart(2, '0')}T10:00:00.000Z`;
+    await deleteItem(a, task);
+    await updateList(a, list, { deletedAt: day(1) });
+    await a.sync();
+    const anew = (from: number) =>
+      new Map(
+        server.pushes.slice(from).flatMap((p) => p.records.map((r) => [r.id, r.trashed_anew])),
+      );
+
+    // Edited in the trash: it's been there since.
+    let from = server.pushes.length;
+    await updateItem(a, task, { title: 'y' });
+    await updateList(a, list, { color: 'red' });
+    await a.sync();
+    expect(anew(from)).toEqual(
+      new Map([
+        [task, undefined],
+        [list, undefined],
+      ]),
+    );
+
+    from = server.pushes.length;
+    await updateItem(a, task, { deletedAt: null });
+    await updateItem(a, task, { deletedAt: day(29) });
+    await updateList(a, list, { deletedAt: null });
+    await updateList(a, list, { deletedAt: day(29) });
+    await a.sync();
+    expect(anew(from)).toEqual(
+      new Map([
+        [task, true],
+        [comment, true],
+        [list, true],
+      ]),
+    );
+  });
+
+  it('starts anew for all its comments, also when the push breaks off among them', async () => {
+    const { server, a, list } = await setup();
+    const task = await createItem(a, list, { title: 'x', order: 'a0' });
+    for (let i = 0; i < 520; i++)
+      await createComment(a, task, { body: `c${i}`, author: FAKE_USER_ID });
+    await updateItem(a, task, { deletedAt: '2026-11-01T10:00:00.000Z' });
+    await a.sync();
+    await updateItem(a, task, { deletedAt: null });
+    await updateItem(a, task, { deletedAt: '2026-11-29T10:00:00.000Z' });
+    const from = server.pushes.length;
+    const inner = a as unknown as { transport: ReturnType<FakeServer['transport']> };
+    const real = inner.transport;
+    let sent = 0;
+    inner.transport = {
+      ...real,
+      push: (req) =>
+        req.records.length && ++sent > 1 ? Promise.reject(new Error('offline')) : real.push(req),
+    };
+    await expect(a.sync()).rejects.toThrow('offline');
+    inner.transport = real;
+    await a.sync();
+    const records = server.pushes.slice(from).flatMap((p) => p.records);
+    expect(new Set(records.map((r) => r.id)).size).toBe(521);
+    expect(records.filter((r) => !r.trashed_anew)).toEqual([]);
+  });
+
+  it('starts anew also when an edit made elsewhere came in after it', async () => {
+    const { server, a, list, make } = await setup();
+    const task = await createItem(a, list, { title: 'x', order: 'a0' });
+    await updateItem(a, task, { deletedAt: '2026-11-01T10:00:00.000Z' });
+    await a.sync();
+    const b = await make();
+    await b.sync();
+    await updateItem(b, task, { deletedAt: null });
+    await updateItem(b, task, { deletedAt: '2026-11-25T10:00:00.000Z' });
+    await new Promise((r) => setTimeout(r, 5));
+    await updateItem(a, task, { title: 'renamed' });
+    await a.sync();
+    const from = server.pushes.length;
+    await b.sync();
+    const sent = server.pushes.slice(from).flatMap((p) => p.records);
+    expect(sent.map((r) => [r.id, r.trashed, r.trashed_anew])).toEqual([[task, true, true]]);
+  });
+
+  it.each([false, true])(
+    'starts anew also for a comment edited elsewhere (heard of while pushing: %s)',
+    async (whilePushing) => {
+      const { server, a, list, make } = await setup();
+      const task = await createItem(a, list, { title: 'x', order: 'a0' });
+      const comment = await createComment(a, task, { body: 'hi', author: FAKE_USER_ID });
+      await updateItem(a, task, { deletedAt: '2026-11-01T10:00:00.000Z' });
+      await a.sync();
+      const b = await make();
+      await b.sync();
+      await updateItem(b, task, { deletedAt: null });
+      await updateItem(b, task, { deletedAt: '2026-11-29T10:00:00.000Z' });
+      await editComment(a, comment, 'edited', '2026-11-28T10:00:00.000Z');
+      let heard = !whilePushing;
+      if (heard) await a.sync();
+      const real = server.transport({
+        beforePush: async () => {
+          if (heard) return;
+          heard = true;
+          await a.sync();
+        },
+      });
+      // What the server took from b as trashed anew.
+      const anew = new Set<string>();
+      (b as unknown as { transport: typeof real }).transport = {
+        ...real,
+        push: async (req) => {
+          const res = await real.push(req);
+          const sent = req.records.filter((r) => r.trashed_anew).map((r) => r.id);
+          for (const { id } of res.accepted) if (sent.includes(id)) anew.add(id);
+          return res;
+        },
+      };
+      await b.sync();
+      await b.sync();
+      expect(anew).toEqual(new Set([task, comment]));
+      expect((await b.storage.get(comment))?.payload?.fields).toMatchObject({ body: 'edited' });
+      // (The activity history waits a while on the device.)
+      const left = (await b.storage.dirty()).filter((r) => r.payload?.type !== 'log');
+      expect(left).toEqual([]);
+    },
+  );
 
   it("a deleted comment carries its own mark; a comment edited in a trashed task keeps the task's", async () => {
     const { server, a, list } = await setup();

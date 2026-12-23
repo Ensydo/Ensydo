@@ -67,7 +67,18 @@ fn rescued_type(payload: &crate::merge::Obj) -> bool {
 fn changed_here(k: &Rescued) -> bool {
     k.partial != Some(true)
         && k.context != Some(true)
-        && merge_base(&k.payload).ok().as_ref() != k.synced.as_ref()
+        && !k
+            .synced
+            .as_ref()
+            .is_some_and(|was| as_base(&k.payload, was))
+}
+
+/// Whether a record is as its base has it: nothing in it was changed here.
+fn as_base(payload: &crate::merge::Obj, was: &crate::merge::Obj) -> bool {
+    // Not by the time a base keeps, which one from before that lacks.
+    let now = merge_base(payload).ok();
+    let but_ts = |(k, _): &(&String, &Value)| k.as_str() != "ts";
+    now.is_some_and(|now| now.iter().filter(but_ts).eq(was.iter().filter(but_ts)))
 }
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
@@ -474,11 +485,30 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             records.push(cur);
         }
+        // A list made here that the server never had, and whose key was deleted for good: it's one
+        // another device brought back and deleted since (`bring_back_restored`), gone too. (Only
+        // a copy has a base before the server had it: one restored from a backup stays.)
+        let keyless: Vec<String> = records
+            .iter()
+            .filter_map(|r| r.payload.as_ref())
+            .filter(|p| p.get("type").and_then(Value::as_str) == Some("key"))
+            .filter_map(|p| p.get("spaceId")?.as_str().map(str::to_owned))
+            .collect();
         let going: BTreeSet<String> = had.iter().map(|h| h.id.clone()).collect_set();
         self.remove_keeping(records, async |now: &[LocalRecord]| {
             self.keep_changed(now, &going).await
         })
         .await?;
+        for list in keyless {
+            if self
+                .storage
+                .get(&list)
+                .await?
+                .is_some_and(|l| l.seq == 0 && l.synced.is_some())
+            {
+                self.drop_space(&list, true).await?;
+            }
+        }
         Ok(had)
     }
 
@@ -497,6 +527,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let Some(payload) = cur.payload.as_ref().filter(|_| cur.dirty) else {
                 continue;
             };
+            // Copied with its list (`bring_back_restored`), not changed here.
+            if cur.seq == 0 && cur.synced.as_ref().is_some_and(|was| as_base(payload, was)) {
+                continue;
+            }
             if rescued_type(payload) {
                 kept.push(Rescued {
                     id: cur.id.clone(),
@@ -971,12 +1005,25 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     pub(crate) async fn drop_deleted(&self, res: &PushResponse, asked: &[String]) -> Result<()> {
         let had = self.drop_purged(&res.purged).await?;
         self.log_purges(&had).await?;
-        let listed: BTreeSet<String> = self.spaces().await?.into_iter().map(|s| s.id).collect_set();
+        let spaces = self.spaces().await?;
+        let listed: Vec<&String> = spaces.iter().map(|s| &s.id).collect();
+        let elsewhere: Vec<String> = res
+            .deleted_spaces
+            .iter()
+            .filter(|id| !asked.contains(id))
+            .cloned()
+            .collect();
+        if !res.deleted_spaces.is_empty() {
+            // Else written into the dropped list (see `pull`).
+            self.history_written().await?;
+        }
+        self.bring_back_restored(&elsewhere, &spaces, &res.purged)
+            .await?;
         for id in &res.deleted_spaces {
             let own = asked.contains(id);
             self.drop_space(id, !own).await?;
             // Queued here; push_deletions sends them next.
-            if own || !listed.contains(id) {
+            if own || !listed.contains(&id) {
                 self.purge_keys(id).await?;
             } else {
                 self.shell.warn(&format!(
