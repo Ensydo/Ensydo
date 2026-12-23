@@ -953,3 +953,362 @@ fn housekeeping_flows_run_one_at_a_time() {
     assert_eq!(done.len(), 2);
     assert!(done.iter().all(|o| matches!(o, Outcome::Refreshed { .. })));
 }
+
+/// The app on `phone` signed in and on screen: its screens started for the account, with the
+/// invitations followed, as the Android app does. From then on, each sync runs the sharing
+/// housekeeping by itself (the web's `#sync`).
+fn follow(server: &Server, phone: &mut Phone, name: &str) {
+    use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
+    let now = phone.now();
+    phone.run(
+        server,
+        ensydo_core::Event::Screens(ScreensEvent::Start {
+            now,
+            zone: "Europe/Berlin".into(),
+            me: Some(phone.user_id.clone()),
+            inbox_name: "Inbox".into(),
+            language: Language {
+                language: "en".into(),
+                day_first: true,
+            },
+            week_starts_on: None,
+            server: None,
+            email: Some(email(name)),
+        }),
+    );
+    phone.run(
+        server,
+        ensydo_core::Event::Screens(ScreensEvent::Show {
+            key: ScreenKey::Invitations,
+        }),
+    );
+}
+
+/// How many housekeeping runs ended since the last look, and the last one's outcome.
+fn refreshed(phone: &mut Phone) -> (usize, Option<Outcome>) {
+    use ensydo_core::features::sharing::{Call, SharingOp};
+    let runs: Vec<Outcome> = std::mem::take(&mut phone.sharing_ops)
+        .into_iter()
+        .filter_map(|op| match op {
+            SharingOp::Done {
+                call: Call::Refresh,
+                result,
+            } => Some(result),
+            _ => None,
+        })
+        .collect();
+    (runs.len(), runs.last().cloned())
+}
+
+/// Sends `event` and answers what follows until nothing is open, as [`Phone::run`] does;
+/// `served` sees each server call (method in lower case, path) once it was answered.
+fn drive(
+    server: &Server,
+    phone: &mut Phone,
+    event: ensydo_core::Event,
+    mut served: impl FnMut(&mut Phone, &str, &str),
+) {
+    use ensydo_core::{Answer, Effect, ServerOp, SyncOp};
+    let mut open = Vec::new();
+    let mut account = Vec::new();
+    let first = phone.core.update(event);
+    phone.take(first, &mut open, &mut account);
+    while !open.is_empty() {
+        let r = open.remove(0);
+        let id = r.id.unwrap();
+        let call = match &r.effect {
+            Effect::Server(ServerOp::Fetch { path, method, .. }) => {
+                Some((format!("{method:?}").to_lowercase(), path.clone()))
+            }
+            _ => None,
+        };
+        let answer = match r.effect {
+            Effect::Storage(op) => phone.store.answer(op),
+            Effect::Compute(op) => ensydo_core::compute(op),
+            Effect::Server(op) => phone.serve(server, op),
+            Effect::Sync(SyncOp::BeforeMerge { .. }) => Answer::Done,
+            other => panic!("not a request: {other:?}"),
+        };
+        if let Some((method, path)) = call {
+            served(phone, &method, &path);
+        }
+        let next = phone
+            .core
+            .resolve_at(id, phone.clock.tick(), answer)
+            .unwrap();
+        phone.take(next, &mut open, &mut account);
+    }
+}
+
+/// Alice's list shared with Bob (an editor), both synced, both apps on screen.
+fn shared(server: &Server) -> (Phone, Phone, String) {
+    let (mut alice, mut bob, list) = start(server);
+    assert!(matches!(
+        invite(server, &mut alice, &list, "bob", Some(Role::Editor)),
+        Outcome::Invited { .. }
+    ));
+    let inv = invitation(server, &mut bob);
+    assert!(matches!(
+        accept(server, &mut bob, &inv.share_id),
+        Outcome::Joined { .. }
+    ));
+    assert_eq!(bob.sync(server), None);
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
+    follow(server, &mut alice, "alice");
+    follow(server, &mut bob, "bob");
+    assert_eq!(alice.sync(server), None);
+    assert_eq!(bob.sync(server), None);
+    refreshed(&mut alice);
+    refreshed(&mut bob);
+    (alice, bob, list)
+}
+
+/// m6z6i52m: Bob leaves by himself. Alice's app never sends the housekeeping, yet her next sync
+/// gives the list a new key, once.
+#[test]
+fn someone_leaving_gets_a_new_key_on_the_owners_next_sync() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = shared(&server);
+    let now = bob.now();
+    let out = bob.sharing(
+        &server,
+        &SharingEvent::Leave {
+            now,
+            list: list.clone(),
+        },
+    );
+    assert_eq!(out, Outcome::Left);
+    assert_eq!(key_version(&alice, &list), 1);
+
+    assert_eq!(alice.sync(&server), None);
+    let (runs, last) = refreshed(&mut alice);
+    assert_eq!(runs, 1, "one housekeeping run for one sync");
+    assert!(
+        matches!(last, Some(Outcome::Refreshed { rekeyed: 1, .. })),
+        "{last:?}"
+    );
+    assert_eq!(key_version(&alice, &list), 2, "the key was not rotated");
+    // The next sync has nothing left to do, and runs it once again, no more.
+    assert_eq!(alice.sync(&server), None);
+    let (runs, last) = refreshed(&mut alice);
+    assert_eq!(runs, 1);
+    assert!(
+        matches!(last, Some(Outcome::Refreshed { rekeyed: 0, .. })),
+        "{last:?}"
+    );
+    assert_eq!(key_version(&alice, &list), 2);
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+}
+
+/// m6z6i52m: Alice takes Bob out, and the connection is lost right after the server did: the
+/// new key never went out. Her next sync makes it.
+#[test]
+fn a_removal_cut_off_after_the_server_gets_its_new_key_on_the_next_sync() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, bob, list) = shared(&server);
+    let gone = format!("/spaces/{list}/members/{}", bob.user_id);
+    let now = alice.now();
+    let remove = ensydo_core::Event::Sharing(SharingEvent::Remove {
+        now,
+        list: list.clone(),
+        user: bob.user_id.clone(),
+    });
+    let mut cut = false;
+    drive(&server, &mut alice, remove, |phone, method, path| {
+        if path == gone && method == "delete" {
+            // The server took him out; the connection goes before anything else gets through.
+            phone.offline = true;
+            cut = true;
+        }
+    });
+    assert!(cut, "no DELETE of the member");
+    assert_eq!(
+        server.count(&format!(
+            "select count(*) from space_members where user_id = '{}' and space_id = '{list}'",
+            bob.user_id
+        )),
+        0
+    );
+    assert_eq!(key_version(&alice, &list), 1, "the new key didn't go out");
+
+    // Offline, the sync fails and nothing runs; back online, the next sync makes the key.
+    assert!(alice.sync(&server).is_some());
+    assert_eq!(refreshed(&mut alice).0, 0);
+    alice.offline = false;
+    assert_eq!(alice.sync(&server), None);
+    let (runs, last) = refreshed(&mut alice);
+    assert_eq!(runs, 1);
+    assert!(
+        matches!(last, Some(Outcome::Refreshed { rekeyed: 1, .. })),
+        "{last:?}"
+    );
+    assert_eq!(key_version(&alice, &list), 2, "the key was not rotated");
+}
+
+/// After a sync, a member's app says which key version it holds (`confirmKeyVersions`), which
+/// the owner's re-encryption waits for.
+#[test]
+fn a_members_sync_confirms_the_key_version_held() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (_alice, bob, list) = shared(&server);
+    let confirmed = bob
+        .store
+        .all()
+        .unwrap()
+        .into_iter()
+        .filter(|r| r.space_id == list)
+        .filter_map(|r| r.payload)
+        .filter(|p| p["type"] == "member" && p["fields"]["user"] == json!(bob.user_id))
+        .filter_map(|p| p["fields"]["keyVersion"].as_u64())
+        .max();
+    assert_eq!(
+        confirmed,
+        Some(1),
+        "Bob's member record names no key version"
+    );
+}
+
+/// After a sync the invitations are asked of the server only when the pull says the shares
+/// changed (`receiveChangedShares`), as the web does; an invitation sent meanwhile is.
+#[test]
+fn the_shares_are_fetched_after_a_sync_only_when_they_changed() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    use ensydo_core::screens::{Screen, ScreenKey};
+    let (mut alice, mut bob, list) = start(&server);
+    follow(&server, &mut bob, "bob");
+    let sync = |server: &Server, bob: &mut Phone| {
+        let now = bob.now();
+        let mut fetched = 0;
+        drive(
+            server,
+            bob,
+            ensydo_core::Event::Sync(ensydo_core::features::sync::Event::Sync { now }),
+            |_, method, path| {
+                if method == "get" && path == "/shares" {
+                    fetched += 1;
+                }
+            },
+        );
+        fetched
+    };
+    // The first after the start fetches them; nothing changed since: the next doesn't.
+    sync(&server, &mut bob);
+    assert_eq!(sync(&server, &mut bob), 0, "fetched with nothing changed");
+    // Alice invites him: his next sync's pull says so, and they're fetched.
+    assert!(matches!(
+        invite(&server, &mut alice, &list, "bob", None),
+        Outcome::Invited { .. }
+    ));
+    assert!(sync(&server, &mut bob) > 0, "the invitation wasn't fetched");
+    match bob.core.screen(&ScreenKey::Invitations) {
+        Some(Screen::Invitations(m)) => assert_eq!(m.invitations.len(), 1),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// m6z6i52m: Alice, Bob and Carol share a list; Bob leaves. Alice's next sync gives the list a
+/// new key by itself and sends it to Carol; what Alice writes then is under that key on the
+/// server, and Carol reads it.
+#[test]
+fn after_someone_leaves_the_others_read_what_is_written_under_the_new_key() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = shared(&server);
+    let clock = alice.clock.clone();
+    let mut carol = sign_up(&server, &clock, "carol");
+    open(&server, &mut carol);
+    assert!(matches!(
+        invite(&server, &mut alice, &list, "carol", Some(Role::Editor)),
+        Outcome::Invited { .. }
+    ));
+    let inv = invitation(&server, &mut carol);
+    assert!(matches!(
+        accept(&server, &mut carol, &inv.share_id),
+        Outcome::Joined { .. }
+    ));
+    follow(&server, &mut carol, "carol");
+    assert_eq!(carol.sync(&server), None);
+    assert_eq!(carol.title(&task(1)), Some(json!("Milk")));
+    assert_eq!(alice.sync(&server), None);
+    refreshed(&mut alice);
+
+    let now = bob.now();
+    let out = bob.sharing(
+        &server,
+        &SharingEvent::Leave {
+            now,
+            list: list.clone(),
+        },
+    );
+    assert_eq!(out, Outcome::Left);
+
+    let owner = alice.user_id.clone();
+    let sent_to = |user: &str| {
+        server.count(&format!(
+            "select count(*) from space_shares where space_id = '{list}' and from_user = '{owner}' \
+             and to_user = '{user}' and kind = 'key'"
+        ))
+    };
+    let (carol_before, bob_before) = (sent_to(&carol.user_id), sent_to(&bob.user_id));
+
+    // Alice's sync runs the housekeeping: a new key, and it goes to Carol, not to Bob.
+    assert_eq!(alice.sync(&server), None);
+    let (_, last) = refreshed(&mut alice);
+    assert!(
+        matches!(last, Some(Outcome::Refreshed { rekeyed: 1, .. })),
+        "{last:?}"
+    );
+    assert_eq!(key_version(&alice, &list), 2);
+    // (The new version and the chain before it; Carol's sync below shows she got version 2.)
+    assert!(
+        sent_to(&carol.user_id) > carol_before,
+        "the server holds no new key for Carol"
+    );
+    assert_eq!(
+        sent_to(&bob.user_id),
+        bob_before,
+        "Bob was sent the new key"
+    );
+
+    // A task Alice writes now is under version 2, as the server holds it.
+    let now = alice.now();
+    let write = ensydo_core::features::sync::Event::Write {
+        now,
+        record: ensydo_kernel::sync::engine::RecordRef {
+            space_id: list.clone(),
+            id: task(2),
+            // The list's current key.
+            key_id: String::new(),
+        },
+        fields: obj(json!({ "title": "Bread", "order": "a1" })),
+    };
+    assert_eq!(alice.sync_call(&server, write), None);
+    assert_eq!(alice.sync(&server), None);
+    let v2 = format!("{list}:2");
+    assert_eq!(
+        server.text(&format!(
+            "select key_id from records where space_id = '{list}' and id = '{}'",
+            task(2)
+        )),
+        v2
+    );
+
+    // Carol takes the new key from the shares and reads the task.
+    assert_eq!(carol.sync(&server), None);
+    assert_eq!(carol.sync(&server), None);
+    assert_eq!(key_version(&carol, &list), 2, "Carol has no key version 2");
+    assert_eq!(carol.title(&task(2)), Some(json!("Bread")));
+    let held = carol.store.get(&task(2)).unwrap().unwrap();
+    assert_eq!(held.key_id, v2);
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+    assert!(carol.warnings.is_empty(), "{:?}", carol.warnings);
+}

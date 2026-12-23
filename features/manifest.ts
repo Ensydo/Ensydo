@@ -305,6 +305,7 @@ export const FEATURES: Feature[] = [
   { id: 'share.routines', title: 'Share routines with people', web: 'done', android: 'done' },
   { id: 'share.security-code', title: 'Compare security codes and get warned when a person\'s key changes', web: 'done', android: 'done' },
   { id: 'share.trust-new-key', title: 'Trust a changed key and invite anyway', web: 'done', android: 'done' },
+  // Android (m6z6i52m): no view links yet, and the core has no `maintainViewLinks`: after a key rotation on the phone a list's read-only view link isn't sealed to the new key until an owner's web app syncs.
   { id: 'share.view-link', title: 'Create a view-only link with expiry that opens without an account', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'share.withdraw', title: 'Withdraw a pending invitation', web: 'done', android: 'done' },
   { id: 'sync.first-sync', title: 'First sync on a new device explains it is fetching the tasks', web: 'done', android: 'done' },

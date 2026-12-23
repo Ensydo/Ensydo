@@ -58,8 +58,14 @@
 //!
 //! **Not in yet:** groups (`linkGroup` is there for the kernel, nothing sends groups), read-only
 //! view links, share requests (a server without user discovery: `GET /shares` brings them and
-//! [`Event::ReceiveShares`] leaves them out), the profiles exchange of `#sync` (`profiles.sync`) and
-//! `receiveChangedShares`' skipping (a [`Event::ReceiveShares`] always asks the server).
+//! [`Event::ReceiveShares`] leaves them out) and the profiles exchange of `#sync`
+//! (`profiles.sync`).
+//!
+//! **After a sync** (feature `screens`): the native core runs `#sync` itself
+//! (`screens::housekeeping`: [`Event::Refresh`] after each sync, and the invitations screen's
+//! [`Event::ReceiveShares`]; asked for in that order, but the gate isn't FIFO, so only that they
+//! never overlap is sure, and either order is safe). That one asks the server only when the pull says the shares changed
+//! (`receiveChangedShares`); one sent without an `ask` always does.
 
 pub mod sharer;
 
@@ -686,6 +692,24 @@ pub struct State {
     members: Rc<RefCell<BTreeMap<String, Outcome>>>,
     /// Held by [`Event::Refresh`], [`Event::ReceiveShares`] and [`Event::Accept`] while they run.
     housekeeping: Rc<Lock>,
+    /// The shares as the invitations screen's last ask fetched them ([`ChangedShares`]).
+    #[cfg(feature = "screens")]
+    shares_seen: Rc<RefCell<Option<ChangedShares>>>,
+}
+
+/// The shares as an [`Event::ReceiveShares`] of the invitations screen (one with an `ask`) last
+/// fetched them, as the web's `SharingState.sharesSeen`: the next ask goes to the server only
+/// when a pull says they changed, the user's spaces did or an hour went by
+/// (`receiveChangedShares`); else it ends with what the last one brought. For one account (the
+/// engine's user); an answer to an invitation forgets it.
+#[cfg(feature = "screens")]
+struct ChangedShares {
+    /// Whose.
+    me: String,
+    /// The pull's tag and spaces then.
+    seen: ensydo_kernel::account::SharesSeen,
+    /// What that ask ended with: its invitations, no keys taken.
+    received: Outcome,
 }
 
 impl State {
@@ -775,6 +799,8 @@ pub(crate) struct Flows {
     registered: Rc<Cell<bool>>,
     kept: Rc<RefCell<BTreeMap<String, Outcome>>>,
     gate: Rc<Lock>,
+    #[cfg(feature = "screens")]
+    shares_seen: Rc<RefCell<Option<ChangedShares>>>,
 }
 
 impl State {
@@ -785,6 +811,8 @@ impl State {
             registered: Rc::clone(&self.registered),
             kept: Rc::clone(&self.members),
             gate: Rc::clone(&self.housekeeping),
+            #[cfg(feature = "screens")]
+            shares_seen: Rc::clone(&self.shares_seen),
         }
     }
 }
@@ -811,6 +839,15 @@ impl Flows {
     ) -> Outcome {
         let call = event.call();
         let s = self.sharer(engine, bridge);
+        #[cfg(feature = "screens")]
+        if let Event::ReceiveShares { now, ask: Some(_) } = event {
+            let _held = self.gate.lock().await;
+            let result = receive_changed(&s, &self.shares_seen, now)
+                .await
+                .unwrap_or_else(Outcome::Failed);
+            self.after(&s, bridge, &call, &result);
+            return result;
+        }
         let result = run(&s, &self.registered, &self.gate, &self.kept, event)
             .await
             .unwrap_or_else(Outcome::Failed);
@@ -973,6 +1010,11 @@ impl Flows {
                 | Outcome::Left,
             ) => {
                 self.kept.borrow_mut().remove(list);
+            }
+            // The shares changed: the invitations screen's next ask goes to the server.
+            #[cfg(feature = "screens")]
+            (Call::Accept { .. } | Call::Decline { .. }, _) => {
+                self.shares_seen.borrow_mut().take();
             }
             _ => {}
         }
@@ -1628,6 +1670,60 @@ async fn receive(s: &CoreSharer, now: i64) -> Result<Outcome, Failure> {
     )
     .await
     .map_err(account_failure)?;
+    Ok(received_outcome(received))
+}
+
+/// [`Event::ReceiveShares`] of the invitations screen: [`receive`] only when the last pull says
+/// the shares changed since the last one, as the web's `#sync` asks (`receiveChangedShares`,
+/// [`ChangedShares`]); else what that one ended with.
+#[cfg(feature = "screens")]
+async fn receive_changed(
+    s: &CoreSharer,
+    kept: &RefCell<Option<ChangedShares>>,
+    now: i64,
+) -> Result<Outcome, Failure> {
+    let me = s.engine.personal_space();
+    let seen = kept
+        .borrow()
+        .as_ref()
+        .filter(|k| k.me == me)
+        .map(|k| k.seen.clone());
+    let (received, seen) = ensydo_kernel::account::receive_changed_shares(
+        &s.api,
+        &s.engine,
+        ReceiveOptions {
+            profiles: true,
+            join_from: None,
+            now,
+        },
+        seen,
+        now,
+    )
+    .await
+    .map_err(account_failure)?;
+    let Some(received) = received else {
+        // Unchanged: what the last ask brought (none of it taken again).
+        return Ok(kept
+            .borrow()
+            .as_ref()
+            .map(|k| k.received.clone())
+            .unwrap_or(Outcome::Received {
+                joined: 0,
+                got_keys: false,
+                invitations: Vec::new(),
+            }));
+    };
+    let outcome = received_outcome(received);
+    *kept.borrow_mut() = seen.map(|seen| ChangedShares {
+        me: me.to_owned(),
+        seen,
+        received: outcome.clone(),
+    });
+    Ok(outcome)
+}
+
+/// What [`receive_shares`] brought, as [`Outcome::Received`].
+fn received_outcome(received: ensydo_kernel::account::ReceivedShares) -> Outcome {
     let invitations = received
         .invitations
         .into_iter()
@@ -1650,11 +1746,11 @@ async fn receive(s: &CoreSharer, now: i64) -> Result<Outcome, Failure> {
             viewer: i.share.viewer,
         })
         .collect();
-    Ok(Outcome::Received {
+    Outcome::Received {
         joined: received.joined,
         got_keys: received.got_keys,
         invitations,
-    })
+    }
 }
 
 /// What the user saw of an invitation they accept ([`Event::Accept`]): the share must still be
