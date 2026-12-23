@@ -323,11 +323,14 @@ export interface MembersResponse {
   groups?: string[];
   /**
    * Invited, not accepted yet; `invitedBy`: who sent it (editors invite too); `role`: to read only
-   * (6p0xZrPZ), else as an editor
+   * (6p0xZrPZ), else as an editor; `groups`: the group it was sent for, if any;
+   * `bundled`: it came with an invitation to a group and is accepted with that one
    */
   invited: (UserInfo & {
     invitedBy?: string;
     role?: 'viewer';
+    groups?: string[];
+    bundled?: boolean;
   })[];
   /** Invited by email, no account to send the invitation to yet */
   pending?: PendingInvite[];

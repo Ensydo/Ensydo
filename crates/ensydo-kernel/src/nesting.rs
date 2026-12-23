@@ -63,10 +63,12 @@ pub struct Person {
     pub role: Option<SpaceRole>,
     /// `direct`: `false` when they're in the list only through groups.
     pub direct: Option<bool>,
-    /// `groups`: the groups they're in it through.
+    /// `groups`: the groups they're in it through; the one an invitation was sent for.
     pub groups: Vec<String>,
     /// `invitedBy`: who sent the invitation.
     pub invited_by: Option<String>,
+    /// `bundled`: the invitation came with one to a group, and is accepted with that.
+    pub bundled: bool,
 }
 
 /// `MembersResponse` (protocol.ts), what the flows here read of it.
@@ -314,32 +316,47 @@ async fn owns_keys<S: Sharer>(s: &S, id: &str) -> Result<bool> {
     Ok(owner.is_some_and(|o| o.user == s.me()) || next_is_me)
 }
 
-/// `ownerFor`: the list's owner as this user knows them, for an invitation (`None` if unknown):
-/// `(id, publicKey)`. A key noted before the identity reset is first checked against the one the
-/// server has now.
-async fn owner_for<S: Sharer>(s: &S, id: &str) -> Result<Option<(String, String)>> {
-    let engine = s.engine();
-    let Some(owner) = list_owner(engine, id).await? else {
+/// Whom an invitation names: `(id, publicKey)`.
+type Named = (String, String);
+
+/// `ownerFor`: the list's owner as this user knows them, for an invitation (`None` if unknown),
+/// and whom they're handing it to, if anyone.
+async fn owner_for<S: Sharer>(s: &S, id: &str) -> Result<Option<(Named, Option<Named>)>> {
+    let Some(owner) = list_owner(s.engine(), id).await? else {
         return Ok(None);
     };
-    if owner.user == s.me() {
+    let Some(user) = key_known(s, id, &owner.user).await? else {
+        return Ok(None);
+    };
+    let next = match owner.next.filter(|n| !n.is_empty()) {
+        Some(next) => key_known(s, id, &next).await?,
+        None => None,
+    };
+    Ok(Some((user, next)))
+}
+
+/// A user with the key this user knows for them (`None` if none). A key noted before the identity
+/// reset is first checked against the one the server has now.
+async fn key_known<S: Sharer>(s: &S, list: &str, user: &str) -> Result<Option<Named>> {
+    let engine = s.engine();
+    if user == s.me() {
         return Ok(Some((s.me().to_owned(), engine.identity()?.public_key)));
     }
-    let mut contact = get_contact(engine, &owner.user).await?;
+    let mut contact = get_contact(engine, user).await?;
     let epoch = f64::from(engine.identity_epoch().await?);
     if contact.as_ref().is_some_and(|c| c.key_epoch < epoch) {
-        let now = people_of(s, id)
+        let now = people_of(s, list)
             .await
-            .and_then(|p| p.into_iter().find(|p| p.id == owner.user));
+            .and_then(|p| p.into_iter().find(|p| p.id == user));
         let Some(now) = now else {
             return Ok(None);
         };
         if check_key(engine, &now).await?.status != KeyStatus::Known {
             return Ok(None);
         }
-        contact = get_contact(engine, &owner.user).await?;
+        contact = get_contact(engine, user).await?;
     }
-    Ok(contact.map(|c| (owner.user, c.public_key)))
+    Ok(contact.map(|c| (user.to_owned(), c.public_key)))
 }
 
 /// What [`invite`] seals besides the keys.
@@ -353,6 +370,8 @@ struct Invitation<'a> {
     group: Option<&'a str>,
     /// `role`
     role: Option<SpaceRole>,
+    /// `next`: whom this user, its owner, is handing the list to now.
+    next: Option<Named>,
 }
 
 /// `invite`: invites someone to a list and notes them in it (a member record).
@@ -364,13 +383,17 @@ async fn invite<S: Sharer>(
 ) -> Result<()> {
     let engine = s.engine();
     let owner = owner_for(s, &list.id).await?;
+    let named = |(id, public_key): Named| json!({ "id": id, "publicKey": public_key });
     let mut extra = Obj::new();
     extra.insert("name".into(), json!(list.name));
     if let Some(parent) = how.parent {
         extra.insert("parent".into(), json!(parent));
     }
-    if let Some((id, public_key)) = owner {
-        extra.insert("owner".into(), json!({ "id": id, "publicKey": public_key }));
+    if let Some((owner, next)) = owner {
+        extra.insert("owner".into(), named(owner));
+        if let Some(next) = how.next.or(next) {
+            extra.insert("next".into(), named(next));
+        }
     }
     if let Some(holds) = how.holds {
         extra.insert("holds".into(), json!(holds));
@@ -845,9 +868,14 @@ async fn linked<St: StorageAdapter, T: Transport, Sh: Shell>(
 }
 
 /// `announceOwner`: tells the members of a list this user owns whom it's handed to (the newest
-/// key again, naming the new owner). Only to someone the list itself names with the key the
-/// server gives for them.
-async fn announce_owner<S: Sharer>(s: &S, id: &str, to: &str) -> Result<()> {
+/// key again, naming the new owner), and the people invited to it (their invitation again).
+/// Only someone the list itself names with the key the server gives for them.
+async fn announce_owner<S: Sharer>(
+    s: &S,
+    id: &str,
+    list: Option<&NestedList>,
+    to: &str,
+) -> Result<()> {
     let engine = s.engine();
     let res = s.members(id).await?;
     let next = res.members.iter().find(|p| p.user.id == to);
@@ -866,11 +894,19 @@ async fn announce_owner<S: Sharer>(s: &S, id: &str, to: &str) -> Result<()> {
     }
     vouch_for_self(engine, id).await?;
     engine.sync().await?;
+    let next = (to.to_owned(), next.user.public_key.clone());
+    let mut res = res;
+    if let Some(list) = list.filter(|_| !res.invited.is_empty()) {
+        for p in &res.invited {
+            // Not sent (they joined meanwhile, someone else's agent, too many invitations): the
+            // one they have stays, and the handover goes on.
+            let _ = invite_again(s, list, p, &next).await;
+        }
+        // Who joined meanwhile is told as a member.
+        res = s.members(id).await?;
+    }
     let mut extra = Obj::new();
-    extra.insert(
-        "owner".into(),
-        json!({ "id": to, "publicKey": next.user.public_key }),
-    );
+    extra.insert("owner".into(), json!({ "id": next.0, "publicKey": next.1 }));
     for p in &res.members {
         if p.user.id == s.me() || !sealable(&p.user) || !vouched(engine, id, &p.user).await? {
             continue;
@@ -881,15 +917,48 @@ async fn announce_owner<S: Sharer>(s: &S, id: &str, to: &str) -> Result<()> {
     Ok(())
 }
 
+/// An open invitation again, naming whom the list is being handed to (noykaVGa). It names this
+/// user as the owner too: should the handover fail, the invitee still takes their keys. As the
+/// owner's it replaces the open one, whoever sent that. Not one that came with an invitation to a
+/// group: sent alone it would no longer belong to that.
+async fn invite_again<S: Sharer>(
+    s: &S,
+    list: &NestedList,
+    person: &Person,
+    next: &Named,
+) -> Result<()> {
+    let engine = s.engine();
+    if person.bundled
+        || !sealable(&person.user)
+        || !vouched(engine, &list.id, &person.user).await?
+        || check_key(engine, &person.user).await?.status == KeyStatus::Changed
+    {
+        return Ok(());
+    }
+    let how = Invitation {
+        parent: list.shared_parent.as_deref(),
+        group: person.groups.first().map(String::as_str),
+        role: person.role,
+        next: Some(next.clone()),
+        ..Invitation::default()
+    };
+    invite(s, list, &person.user, how).await
+}
+
 /// One list's handover in [`make_owner`]. Asks the server first: the members are told of the next
 /// owner before the roles change, and a refusal after that would leave them with a wrong one.
-async fn hand_over<S: Sharer>(s: &S, id: &str, user_id: &str) -> Result<()> {
+async fn hand_over<S: Sharer>(
+    s: &S,
+    id: &str,
+    list: Option<&NestedList>,
+    user_id: &str,
+) -> Result<()> {
     s.check_owner(id, user_id).await?;
     ensure_owner(s, id, None).await?;
-    announce_owner(s, id, user_id).await?;
+    announce_owner(s, id, list, user_id).await?;
     s.make_owner(id, user_id).await?;
     let version = held_key_version(s.engine(), id).await?;
-    note_list_owner(s.engine(), id, user_id, None, None, version).await?;
+    note_list_owner(s.engine(), id, user_id, None, None, None, version).await?;
     view_link_handed_over(s.engine(), id).await?;
     Ok(())
 }
@@ -920,11 +989,12 @@ pub async fn make_owner<S: Sharer>(
             }
         }
     }
-    hand_over(s, list_id, user_id).await?;
+    let list = lists.iter().find(|l| l.id == list_id);
+    hand_over(s, list_id, list, user_id).await?;
     let mut along = 0;
     for sub in subs {
         // Not in it (they left it), or no connection: it stays this user's.
-        if hand_over(s, &sub.id, user_id).await.is_ok() {
+        if hand_over(s, &sub.id, Some(sub), user_id).await.is_ok() {
             along += 1;
         }
     }
@@ -2301,11 +2371,15 @@ pub async fn resend_invites<S: Sharer>(s: &S) -> Result<u32> {
                 }
                 let how = Invitation {
                     parent: list.shared_parent.as_deref(),
+                    group: p.groups.first().map(String::as_str),
                     role: p.role,
                     ..Invitation::default()
                 };
-                invite(s, list, &p.user, how).await?;
-                done += 1;
+                // One the server refuses (they left the group it was sent for) keeps none of the
+                // others waiting.
+                if invite(s, list, &p.user, how).await.is_ok() {
+                    done += 1;
+                }
             }
             Ok::<_, SharingError>(())
         };

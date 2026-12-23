@@ -162,6 +162,7 @@ fn person_in(value: &JsValue) -> Result<Person, JsValue> {
         direct: get(value, "direct")?.as_bool(),
         groups: strings(&get(value, "groups")?)?,
         invited_by: get(value, "invitedBy")?.as_string(),
+        bundled: get(value, "bundled")?.as_bool() == Some(true),
     })
 }
 

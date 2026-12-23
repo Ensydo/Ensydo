@@ -74,7 +74,15 @@ export const peopleFixtures: Fixture[] = [
   payload('owner-minimal', { ...base('owner', 33), fields: { list: id(1), user: id(50) } }),
   payload('owner-full', {
     ...base('owner', 34),
-    fields: { later: 1, list: id(1), user: id(50), next: id(51), prior: id(52), seen: 3 },
+    fields: {
+      later: 1,
+      list: id(1),
+      user: id(50),
+      next: id(51),
+      prior: id(52),
+      giver: id(53),
+      seen: 3,
+    },
   }),
   payload('owner-null', {
     ...base('owner', 35),

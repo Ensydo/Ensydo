@@ -670,10 +670,11 @@ fn message_str<'m>(message: &'m ShareMessage, name: &str) -> Option<&'m str> {
     message.json.get(name).and_then(|v| v.as_str())
 }
 
-/// The message's `owner` (`{ id, publicKey }`), as [`UserInfo`] without an email.
-fn message_owner(message: &ShareMessage) -> Option<UserInfo> {
-    let owner = message.json.get("owner")?.as_object()?;
-    let text = |k: &str| owner.get(k).and_then(|v| v.as_str()).map(str::to_owned);
+/// Whom the message names as `owner` or `next` (`{ id, publicKey }`), as [`UserInfo`] without an
+/// email.
+fn message_person(message: &ShareMessage, name: &str) -> Option<UserInfo> {
+    let person = message.json.get(name)?.as_object()?;
+    let text = |k: &str| person.get(k).and_then(|v| v.as_str()).map(str::to_owned);
     Some(UserInfo {
         id: text("id")?,
         email: None,
@@ -741,8 +742,16 @@ pub async fn take_invitation<St: StorageAdapter, T: Transport, Sh: Shell>(
     let known = check_key(engine, &share.from).await?;
     let keep = known.status == KeyStatus::Known && known.verified;
     trust_contact(engine, &share.from, verified || keep).await?;
-    if let Some(owner) = message_owner(&message) {
+    if let Some(owner) = message_person(&message, "owner") {
         pin_key(engine, &owner).await?;
+        // Whom the owner is handing the list to (noykaVGa): their keys count too, as for the
+        // members the owner told.
+        let next = message_person(&message, "next")
+            .filter(|n| n.id != owner.id && n.id != engine.personal_space());
+        if let Some(next) = &next {
+            pin_key(engine, next).await?;
+        }
+        let next = next.as_ref().map(|n| n.id.as_str());
         // An owner kept from having been in the list stays (the invitation may be an old one
         // replayed); the one it names is only whom the list may be going to (takeOwner).
         match list_owner(engine, &message.space_id).await? {
@@ -753,13 +762,33 @@ pub async fn take_invitation<St: StorageAdapter, T: Transport, Sh: Shell>(
                 } else {
                     0
                 };
-                note_list_owner(engine, &message.space_id, &owner.id, None, None, seen).await?;
-            }
-            Some(kept) if kept.user != owner.id => {
-                set_list_owner(engine, &message.space_id, &kept.user, Some(&owner.id), None)
+                note_list_owner(engine, &message.space_id, &owner.id, next, None, None, seen)
                     .await?;
             }
-            Some(_) => {}
+            // Someone else than the one who sends it as the owner: both of them count, the sender
+            // too should the handover fail (`ListOwner::giver`). The one kept may be whom it's
+            // going to.
+            Some(kept) if kept.user != owner.id => {
+                let (next, giver) = match next.filter(|n| *n != kept.user) {
+                    Some(next) => (next, Some(owner.id.as_str())),
+                    None => (owner.id.as_str(), None),
+                };
+                note_list_owner(
+                    engine,
+                    &message.space_id,
+                    &kept.user,
+                    Some(next),
+                    None,
+                    giver,
+                    0,
+                )
+                .await?;
+            }
+            Some(kept) => {
+                if next.is_some() && message.version >= kept.seen {
+                    set_list_owner(engine, &message.space_id, &kept.user, next, None).await?;
+                }
+            }
         }
     }
     Ok(message)
@@ -781,7 +810,8 @@ async fn pin_key<St: StorageAdapter, T: Transport, Sh: Shell>(
 }
 
 /// `fromListOwner`: whether a new key version for a list comes from the one this user takes for
-/// its owner (or the one the owner is handing it to), from the key this user knows for them.
+/// its owner (or the one the owner is handing it to, or who hands it over), from the key this
+/// user knows for them.
 async fn from_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     share: &IncomingShare,
@@ -802,10 +832,13 @@ async fn from_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
     if owner.user == engine.personal_space() {
         return Ok(false);
     }
-    if from != owner.user && Some(from) != owner.next.as_deref() {
+    if from != owner.user
+        && Some(from) != owner.next.as_deref()
+        && Some(from) != owner.giver.as_deref()
+    {
         return Ok(false);
     }
-    // Whom it was going to, only while the list itself still names them.
+    // Whom it was going to and who hands it over, only while the list itself still names them.
     if from != owner.user && !named_in(engine, &share.space_id, from).await? {
         return Ok(false);
     }
@@ -934,22 +967,29 @@ async fn take_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
     let from = share.from.id.as_str();
     let held = held.max(owner.seen);
     let (mut user, mut next, mut prior) = (owner.user, owner.next, owner.prior);
+    let mut giver = owner.giver;
     if prior.as_deref() == Some(from) && from != user {
         if message.version < held {
             return Ok(());
         }
         (user, next, prior) = (from.to_owned(), None, None);
+        giver = None;
     } else if next.as_deref() == Some(from) {
         user = from.to_owned();
         next = None;
+        giver = None;
+    } else if giver.as_deref() == Some(from) {
+        // Still the owner; whether the handover goes on, their message says (below).
+        user = from.to_owned();
+        giver = None;
     }
     if message.version >= held {
-        match message_owner(message) {
+        match message_person(message, "owner") {
             Some(o) if o.id != from => {
                 next = Some(o.id.clone());
                 pin_key(engine, &o).await?;
             }
-            None if from == user => next = None,
+            None if from == user => (next, giver) = (None, None),
             _ => {}
         }
     }
@@ -960,6 +1000,7 @@ async fn take_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
         &user,
         next.as_deref(),
         Some(prior.as_deref()),
+        giver.as_deref(),
         seen,
     )
     .await?;

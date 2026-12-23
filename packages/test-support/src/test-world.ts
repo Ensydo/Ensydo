@@ -49,8 +49,18 @@ export class World {
   deleted = new Map<string, string[]>();
   /** Accounts with no room for another list (or lists they have none for): no handover. */
   full = new Set<string>();
-  /** `made`: the identity generation (below) it was sealed in */
-  shares: (IncomingShare & { to: string; made?: number })[] = [];
+  /** Who is in a group (one not in here: whoever is asked about) */
+  groupMembers = new Map<string, Set<string>>();
+  /**
+   * `made`: the identity generation (below) it was sealed in; `bundled`: it came with an
+   * invitation to `group`
+   */
+  shares: (IncomingShare & {
+    to: string;
+    made?: number;
+    group?: string;
+    bundled?: boolean;
+  })[] = [];
   /** The generation of identity keys the server holds (PullResponse.identity; reset: 2) */
   identity = 1;
   /** The server's database as it was started or restored (PullResponse.epoch; unset: none) */
@@ -201,6 +211,7 @@ export class World {
           ...this.users.get(s.to)!,
           invitedBy: s.from.id,
           ...(s.role ? { role: s.role } : {}),
+          ...(s.bundled ? { bundled: true } : s.group ? { groups: [s.group] } : {}),
         })),
       pending: this.pending.filter((p) => p.space === space).map(({ space: _, ...p }) => p),
     };
@@ -210,18 +221,31 @@ export class World {
   share(
     from: string,
     space: string,
-    req: { to: string; kind: string; sealed: string; role?: 'editor' | 'viewer' },
+    req: {
+      to: string;
+      kind: string;
+      sealed: string;
+      role?: 'editor' | 'viewer';
+      group?: string;
+    },
   ) {
     const role = this.roleOf(space, from);
     if (role !== 'owner' && !(req.kind === 'invite' && role === 'editor')) throw new Error('403');
     if (req.kind === 'key' && !this.roleOf(space, req.to)) throw new Error('409');
+    if (req.kind === 'invite' && this.roleOf(space, req.to)) throw new Error('409');
+    // Because of a group: only someone in it.
+    if (req.group && this.groupMembers.get(req.group)?.has(req.to) === false)
+      throw Object.assign(new Error('409'), { status: 409 });
+    const open = (s: { spaceId: string; to: string; kind: string }) =>
+      s.spaceId === space && s.to === req.to && s.kind === 'invite';
+    // An editor's invitation doesn't replace someone else's.
+    if (req.kind === 'invite' && role === 'editor')
+      if (this.shares.some((s) => open(s) && s.from.id !== from)) return;
     // An invitation replaces the one before it.
-    if (req.kind === 'invite')
-      this.shares = this.shares.filter(
-        (s) => !(s.spaceId === space && s.to === req.to && s.kind === 'invite'),
-      );
+    if (req.kind === 'invite') this.shares = this.shares.filter((s) => !open(s));
     this.send(from, req.to, space, req.kind as IncomingShare['kind'], req.sealed);
     if (req.role === 'viewer') this.shares.at(-1)!.role = 'viewer';
+    if (req.group) this.shares.at(-1)!.group = req.group;
   }
 
   /** A share as it reaches `to`: also one the server made up. */
@@ -299,7 +323,7 @@ export class World {
       // As the server: with the sender's key now, none from someone without one.
       getShares: async () =>
         this.shares
-          .filter((s) => s.to === me && this.keyed(s.from.id))
+          .filter((s) => s.to === me && !s.bundled && this.keyed(s.from.id))
           .map(({ to: _, made: __, ...s }) => ({ ...s, from: this.users.get(s.from.id)! })),
       acceptShare: async (id) => {
         const s = this.shares.find((x) => x.id === id && x.to === me);
