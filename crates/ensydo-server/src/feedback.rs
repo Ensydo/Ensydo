@@ -465,23 +465,6 @@ pub async fn inbox(db: &impl GenericClient, key: &DataKey) -> Result<Vec<Value>,
         .collect()
 }
 
-/// How many threads are new (never answered, open): the dot on Admin › Feedback,
-/// `newFeedbackCount`.
-///
-/// # Errors
-/// The database fails.
-pub async fn new_count(db: &impl GenericClient) -> Result<i32, ApiError> {
-    Ok(db
-        .query_one(
-            "select count(*)::int as n from feedback_threads t
-             where t.status = 'open'
-               and not exists (select 1 from feedback_messages m where m.thread_id = t.id and m.team)",
-            &[],
-        )
-        .await?
-        .try_get("n")?)
-}
-
 /// One thread for the inbox; None if it's gone: `feedbackThread`.
 ///
 /// # Errors

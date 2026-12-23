@@ -3,6 +3,7 @@
 //! array object when it's the same as before), as the TS's view does, and the records'
 //! objects for `reminderRecords`.
 
+use ensydo_kernel::js::truthy;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -1016,17 +1017,6 @@ impl ViewBuilder {
         drop(kernel);
         self.view = Some(view.clone());
         Ok(view)
-    }
-}
-
-/// `!!v` for a JSON value, as the TS reads a field.
-fn truthy(v: Option<&Value>) -> bool {
-    match v {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
-        Some(_) => true,
     }
 }
 

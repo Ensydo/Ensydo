@@ -1,6 +1,7 @@
 //! Port of the sync loop of the TS core's `sync/engine.ts`: `sync`, `pull`, restarting after
 //! a server restore, and the file checks.
 
+use crate::js::truthy;
 use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -33,16 +34,6 @@ const MAX_RESTARTS: u32 = 3;
 )]
 fn ms(n: i64) -> f64 {
     n as f64
-}
-
-/// JS truthiness of a JSON value (`!a.deletedAt`).
-fn truthy(v: Option<&Value>) -> bool {
-    match v {
-        None | Some(Value::Null | Value::Bool(false)) => false,
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Some(_) => true,
-    }
 }
 
 /// `Date.parse` of an ISO 8601 date or date-time (`2024-05-01`, `2024-05-01T10:00:00.000Z`,

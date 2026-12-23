@@ -101,7 +101,7 @@ fn list_key(key: &[u8]) -> ListKey {
 ///
 /// # Errors
 /// A merge that fails.
-fn restore_one(
+pub(super) fn restore_one(
     cur: Option<LocalRecord>,
     space_id: &str,
     key_id: &str,
@@ -134,7 +134,7 @@ fn restore_one(
             payload: Some(payload.clone()),
             seq,
             dirty: true,
-            rev: rev + 1,
+            rev: rev.saturating_add(1),
             synced: cur.synced,
             pending: cur.pending,
         }));
@@ -153,7 +153,7 @@ fn restore_one(
     Ok(Some(LocalRecord {
         payload: Some(merged),
         dirty: true,
-        rev: cur.rev + 1,
+        rev: cur.rev.saturating_add(1),
         ..cur
     }))
 }

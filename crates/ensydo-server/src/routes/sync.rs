@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::{Body, Bytes};
@@ -29,6 +29,7 @@ use crate::config::discovery_on;
 use crate::error::{ApiError, error_json};
 use crate::feed::FeedEvent;
 use crate::http::{Api, AppRef, BuildError, Caller};
+use crate::limits::RateLimiter;
 use crate::sync::{self, RecordQuota, SyncError, limits};
 
 /// `MAX_PUSH_BODY`: the ciphertexts plus overhead per record.
@@ -39,41 +40,6 @@ const PULL_BODY: usize = 1024 * 1024;
 pub(super) const EVENT_PING: Duration = Duration::from_secs(25);
 /// app.ts `streamCheckMs`: an open stream checks its session this often.
 pub(super) const STREAM_CHECK: Duration = Duration::from_secs(5 * 60);
-
-/// limits.ts `RateLimiter`: hits per key in a fixed window, in this process's memory.
-struct RateLimiter {
-    max: u64,
-    window: Duration,
-    windows: Mutex<BTreeMap<Uuid, (u64, Instant)>>,
-}
-
-impl RateLimiter {
-    fn new(max: u64, window: Duration) -> Self {
-        Self {
-            max,
-            window,
-            windows: Mutex::new(BTreeMap::new()),
-        }
-    }
-
-    /// `take`: counts `cost` hits; whether they're still within the limit.
-    fn take(&self, key: Uuid, now: Instant, cost: u64) -> bool {
-        let mut windows = self.windows.lock().unwrap_or_else(PoisonError::into_inner);
-        if windows.len() > 10_000 {
-            windows.retain(|_, (_, since)| now.duration_since(*since) <= self.window);
-        }
-        match windows.get_mut(&key) {
-            Some((count, since)) if now.duration_since(*since) <= self.window => {
-                *count += cost;
-                *count <= self.max
-            }
-            _ => {
-                windows.insert(key, (cost, now));
-                self.max >= cost
-            }
-        }
-    }
-}
 
 /// What the sync routes keep between requests (`syncRoutes`' closures).
 struct Sync {
@@ -376,16 +342,17 @@ async fn push(
     let user = session.user.id;
     let now = Instant::now();
     // Deletions first: a push they refuse doesn't spend the account's write budget.
+    let key = user.to_string();
     let deleting = (req.purges.len() + req.delete_spaces.len()) as u64;
-    if deleting > 0 && !sync.deletions.take(user, now, deleting) {
+    if deleting > 0 && !sync.deletions.take_at(&key, now, deleting) {
         return Ok(json_error(StatusCode::TOO_MANY_REQUESTS, "too_many_writes"));
     }
     if !req.records.is_empty() {
         let bytes: usize = req.records.iter().map(|r| r.ciphertext.len()).sum();
         // Both counted, so neither lets through what the other refused.
         let ok = [
-            sync.writes.take(user, now, req.records.len() as u64),
-            sync.write_bytes.take(user, now, bytes as u64),
+            sync.writes.take_at(&key, now, req.records.len() as u64),
+            sync.write_bytes.take_at(&key, now, bytes as u64),
         ];
         if !ok.iter().all(|ok| *ok) {
             return Ok(json_error(StatusCode::TOO_MANY_REQUESTS, "too_many_writes"));
@@ -663,22 +630,6 @@ mod tests {
             &sse("ready", Some(1234))[..],
             b"event: ready\ndata: \nretry: 1234\n\n"
         );
-    }
-
-    #[test]
-    fn rate_limits_count_in_a_window() {
-        let limiter = RateLimiter::new(3, Duration::from_secs(60));
-        let user = uuid::Builder::from_random_bytes(crate::random::bytes()).into_uuid();
-        let now = Instant::now();
-        assert!(limiter.take(user, now, 2));
-        assert!(limiter.take(user, now, 1));
-        assert!(!limiter.take(user, now, 1));
-        assert!(limiter.take(user, now + Duration::from_secs(61), 3));
-        assert!(!limiter.take(
-            uuid::Builder::from_random_bytes(crate::random::bytes()).into_uuid(),
-            now,
-            4
-        ));
     }
 
     #[test]
