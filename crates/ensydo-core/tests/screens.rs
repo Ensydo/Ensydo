@@ -1251,11 +1251,11 @@ fn a_card_names_the_files_to_read_for_search_by_role() {
             (own, own.map(|_| Unread::Ocr), None),
             "{role}"
         );
-        assert_eq!(
-            told(&out).contains(&task_key("a")),
-            role == "editor",
-            "{role}"
-        );
+        let Some(Screen::Task(card)) = core.screen(&task_key("a")) else {
+            panic!()
+        };
+        assert_eq!(card.view_only, role == "viewer", "{role}");
+        assert!(told(&out).contains(&task_key("a")), "{role}");
     }
 }
 
