@@ -14,6 +14,8 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.rememberChipTaps
+import com.ensydo.nativeapp.screens.list.rememberPageFilter
 import com.ensydo.nativeapp.screens.smart.SmartViewCard
 import com.ensydo.nativeapp.screens.tickAtDayEnd
 import com.ensydo.nativeapp.ui.Chrome
@@ -39,10 +41,16 @@ fun notesHead(): PageHead = PageHead(stringResource(R.string.view_notes), Lucide
 fun NotesViewScreen(vm: ViewPageViewModel, screens: ScreenSource, tag: String, ui: Chrome, onOpenTask: (TaskRow) -> Unit, onCheck: (TaskRow, Boolean) -> Unit) {
     val state by vm.state.collectAsState()
     LaunchedEffect(vm) { tickAtDayEnd(screens, snapshotFlow { (vm.state.value as? ScreenState.Ready)?.model?.nextChangeAt }) }
+    // @feature:views.page-filter
+    val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
+    // @feature:tags.filter
+    val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter)
     Box(Modifier.fillMaxSize()) {
         ViewPageContent(
             state, notesHead(), stringResource(R.string.empty_notes_view), tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window,
             onView = { ui.headerMenu = HeaderMenu.View },
+            chips = chips,
+            pageFilter = pageFilter,
         )
         // @feature:views.options
         SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView)

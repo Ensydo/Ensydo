@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.view
 
+import com.ensydo.nativeapp.screens.list.ChipTaps
+import com.ensydo.nativeapp.screens.list.FilterBar
+import com.ensydo.nativeapp.screens.list.rememberChipTaps
 import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.ui.plusGroupOf
 import android.content.res.Configuration
@@ -34,7 +37,6 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.PageFilter
 import com.ensydo.nativeapp.screens.list.rememberPageFilter
 import com.ensydo.nativeapp.screens.list.underHead
-import com.ensydo.nativeapp.screens.list.DoneChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListNotes
 import com.ensydo.nativeapp.screens.smart.SmartViewCard
@@ -73,7 +75,6 @@ import com.ensydo.nativeapp.ui.lucide.ListFilter
 import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.UserRoundCheck
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.screens.list.partTone
@@ -179,6 +180,8 @@ fun ViewPageScreen(
     DisposableEffect(ui) { onDispose { ui.listDescribed = null } }
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
+    // @feature:tags.filter
+    val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter)
     // @feature:keys.layout
     LayoutKeys(ui, vm::setLayout)
     // The view as a board (View options' Layout, Sk7dTdLv): the core's columns in place of the list.
@@ -198,11 +201,12 @@ fun ViewPageScreen(
                 pageFilter = pageFilter,
                 onDropColumn = onDropColumn,
                 columnWidth = columnWidth,
+                chips = chips,
             )
         } else ViewPageContent(
             state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDescribe, notesCore,
             onView = if (smart) ({ ui.headerMenu = HeaderMenu.View }) else null,
-            onCycleDone = if (smart) vm::cycleDone else null,
+            chips = if (smart) chips else null,
             pageFilter = pageFilter,
         )
         // @feature:views.options
@@ -243,13 +247,13 @@ fun ViewPageContent(
     notesCore: NotesCore = UniffiNotesCore(""),
     /** The header's View button (View options); null: none. */
     onView: (() -> Unit)? = null,
-    /** The Completed chip's tap; null: no chip (a tag's view, a saved filter's). */
-    onCycleDone: (() -> Unit)? = null,
+    /** The filter chips' taps; null: no chips. */
+    chips: ChipTaps? = null,
     /** The page filter (⋮'s Filter tasks): its field under the title while it's open. */
     pageFilter: PageFilter? = null,
 ) {
     val model = (state as? ScreenState.Ready)?.model
-    val chip = onCycleDone != null && model?.doneChip == true
+    val chip = chips != null && model?.chips?.any == true
     val density = LocalDensity.current
     val line = pageLine()
     // The section under the pill (C3b, 3KkysFsI), from the grown pill's bottom; only its key is read here.
@@ -293,9 +297,9 @@ fun ViewPageContent(
         },
     ) {
         if (model != null) {
-            // The Completed chip (the web's filter bar), while it has anything to say.
-            if (chip && onCycleDone != null) {
-                item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
+            // The filter chips (the web's filter bar), while they have anything to say.
+            if (chip && chips != null) {
+                item(key = "filter-bar", contentType = "filter-bar") { FilterBar(model.chips, chips) }
             }
             // A saved filter's description, as a list's (ListDescription): always an item, so the rows' indices stay put.
             // @feature:notes.list-description

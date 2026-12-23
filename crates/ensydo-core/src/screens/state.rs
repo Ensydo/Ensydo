@@ -581,10 +581,10 @@ impl Screens {
             let rows = row::Rows::kept(view, &cx.today, cx.me.as_deref(), &self.spaces, &self.rows);
             return match self.shown.get_mut(key) {
                 Some(Screen::View(model)) => {
-                    views_patch::patch(model, &touched.tasks, &picks, &rows, view, &cx.today)
+                    views_patch::patch(model, touched, &picks, &rows, view, cx)
                 }
                 Some(Screen::Upcoming(model)) => {
-                    upcoming_patch::patch(model, &touched.tasks, &picks, &rows, view, &cx.today)
+                    upcoming_patch::patch(model, touched, &picks, &rows, view, cx)
                 }
                 _ => list_patch::Patched::Not,
             };

@@ -174,6 +174,9 @@ data class ListModel(
     // @feature:notes.notebook
     val notebook: Boolean = false,
 ) {
+    /** What the filter bar shows. */
+    val chips: ChipBar get() = ChipBar(filters, doneCount, options.doneMode)
+
     /** Read by windows ([count] and each part's `at` are the core's item indices). */
     val windowed: Boolean get() = count >= 0
 

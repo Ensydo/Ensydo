@@ -22,6 +22,8 @@ use super::arrange::{GroupKey, Grouping, SORTINGS, ViewConfig, arrange};
 use super::board::{BoardColumn, ColumnKey};
 use super::calendars::{TodayEvents, UpcomingEvents};
 use super::list::{DoneMode, ListLook, ListOptions, ListRow};
+use super::list_chips::Chips;
+use super::list_filter::{ListFilters, count_of, view_filters};
 use super::routines::RoutineRow;
 use super::row::{Rows, list_name};
 use super::settings::TagColor;
@@ -78,7 +80,7 @@ pub struct SmartBoard {
     /// Evening ([`ColumnKey::Evening`]); another view's groups as `arrange` makes them. Only
     /// groups with cards.
     pub columns: Vec<BoardColumn>,
-    /// How many completed tasks the view offers (the Completed chip's count).
+    /// How many completed tasks the view offers, before the filter (the Completed chip's count).
     pub done_count: u32,
     /// Whether the Completed chip is offered (not by a saved filter that picks by status).
     pub offers_done: bool,
@@ -97,6 +99,9 @@ pub struct SmartBoard {
     /// filled in by the screens' state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag_color: Option<TagColor>,
+    /// What the filter bar offers (Assigned to and Tags), of the tasks before the filter.
+    #[serde(default)]
+    pub filters: ListFilters,
 }
 
 /// What the board shows of the view: the tasks it picked, open and completed, by id in their
@@ -168,6 +173,18 @@ pub(super) fn build_from(
     if !offers_done {
         done.clear();
     }
+    let show_done = look.show_done.unwrap_or(false);
+    let filters = view_filters(
+        view,
+        cx.me.as_deref(),
+        look.filter.as_ref(),
+        &Chips::of_view(&shown, if show_done { &done } else { &[] }),
+        match of {
+            SmartOf::View { view } => view.tag(),
+            _ => None,
+        },
+    );
+    let done_count = count_of(&done);
     super::list_filter::narrow(view, look.filter.as_ref(), &mut shown, &mut done);
     done.sort_by(|a, b| newest_done(a, b));
     let stored = look.view.unwrap_or_else(|| default_config(of));
@@ -182,7 +199,6 @@ pub(super) fn build_from(
         overdue: None,
         ..stored
     };
-    let show_done = look.show_done.unwrap_or(false);
     // (A board has no Completed section: shown, they're in its columns.)
     if show_done {
         shown.extend(done.iter().copied());
@@ -262,12 +278,13 @@ pub(super) fn build_from(
             )
         },
         columns,
-        done_count: u32::try_from(done.len()).unwrap_or(u32::MAX),
+        done_count,
         offers_done,
         routines,
         day_events: None,
         week_events: None,
         tag_color: None,
+        filters,
     })
 }
 

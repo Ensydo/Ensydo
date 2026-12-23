@@ -15,6 +15,8 @@ use serde_json::Value;
 use super::Cx;
 use super::arrange::{Dir, GroupKey, Grouping, SORTINGS, Sorting, ViewConfig, arrange};
 use super::list::{DoneMode, ListLook, ListOptions};
+use super::list_chips::Chips;
+use super::list_filter::{ListFilters, count_of, shown_done, view_filters};
 use super::row::{Row, Rows, list_name};
 use super::settings::TagColor;
 
@@ -49,6 +51,15 @@ pub enum ViewKind {
 }
 
 impl ViewKind {
+    /// The tag, of a tag's view.
+    #[must_use]
+    pub fn tag(&self) -> Option<&str> {
+        match self {
+            Self::Tag { tag } => Some(tag),
+            _ => None,
+        }
+    }
+
     /// `defaultConfig(view)`: by list in the dragged order; Assigned by list and date; a filter
     /// ungrouped by date.
     #[must_use]
@@ -62,6 +73,7 @@ impl ViewKind {
                 lines: None,
                 notes: None,
                 cards: None,
+                card: None,
                 overdue: None,
             },
             Self::Assigned => ViewConfig {
@@ -72,6 +84,7 @@ impl ViewKind {
                 lines: None,
                 notes: None,
                 cards: None,
+                card: None,
                 overdue: None,
             },
             Self::Filter { .. } | Self::Tag { .. } => ViewConfig {
@@ -82,6 +95,7 @@ impl ViewKind {
                 lines: None,
                 notes: None,
                 cards: None,
+                card: None,
                 overdue: None,
             },
         }
@@ -136,6 +150,15 @@ pub struct ViewScreen {
     /// `tag-colour`); filled in by the screens' state from the settings record.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tag_color: Option<TagColor>,
+    /// What the filter bar offers (Assigned to and Tags), of the tasks before the filter.
+    #[serde(default)]
+    pub filters: ListFilters,
+    /// How many completed tasks there are before the filter: the Completed chip's count.
+    #[serde(default)]
+    pub done_count: u32,
+    /// The tasks counted for `filters`, to patch them.
+    #[serde(skip)]
+    pub(super) chips: Chips,
 }
 
 /// Whether task `t` (as it was or is now) can be part of the view, among its tasks or its
@@ -427,7 +450,6 @@ pub(super) fn build_from(
     };
     let mut shown: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.shown)).collect();
     let mut done: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.done)).collect();
-    super::list_filter::narrow(view, look.filter.as_ref(), &mut shown, &mut done);
     done.sort_by(|a, b| newest_done(a, b));
     let config = look.view.unwrap_or_else(|| kind.default_config());
     let show_done = look.show_done.unwrap_or(false);
@@ -436,6 +458,16 @@ pub(super) fn build_from(
         (true, true) => DoneMode::Section,
         (true, false) => DoneMode::Inline,
     };
+    let chips = Chips::of_view(&shown, shown_done(done_mode, &done));
+    let filters = view_filters(
+        view,
+        cx.me.as_deref(),
+        look.filter.as_ref(),
+        &chips,
+        kind.tag(),
+    );
+    let done_count = count_of(&done);
+    super::list_filter::narrow(view, look.filter.as_ref(), &mut shown, &mut done);
     if done_mode == DoneMode::Inline {
         shown.extend(done.iter().copied());
     }
@@ -465,5 +497,8 @@ pub(super) fn build_from(
         done: done.into_iter().map(row).collect(),
         offers_done,
         tag_color: None,
+        filters,
+        done_count,
+        chips,
     })
 }

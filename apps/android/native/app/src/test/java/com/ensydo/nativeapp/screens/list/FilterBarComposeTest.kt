@@ -21,7 +21,7 @@ class FilterBarComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 var filter by remember { mutableStateOf(ListFilter()) }
-                FilterBar(model, {}, {}, { change -> filter = change(filter); chosen = filter }, filter)
+                FilterBar(model.chips, ChipTaps(filter, onFilter = { change -> filter = change(filter); chosen = filter }))
             }
         }
     }
@@ -52,5 +52,15 @@ class FilterBarComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("kind-filter").performClick()
         rule.onAllNodesWithTag("kind-filter-eye")[1].performClick()
         assertEquals(setOf("note"), chosen.hiddenKinds)
+    }
+
+    /** A page without completed tasks shares its look with one where Completed is on (saved filters do): nothing to reset. */
+    @Test
+    fun resetShowsOnlyForWhatThePageOffers() {
+        val some = sampleFiltersList.filters
+        assertEquals(false, ChipBar(some, 0, DoneMode.Section, offersDone = false).filtered)
+        assertEquals(true, ChipBar(some, 0, DoneMode.Section).filtered)
+        assertEquals(false, ChipBar(some, 3, DoneMode.Off).filtered)
+        assertEquals(true, ChipBar(some.copy(active = true), 0, DoneMode.Off, offersDone = false).filtered)
     }
 }

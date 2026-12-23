@@ -8,6 +8,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.ChipTaps
 import com.ensydo.nativeapp.screens.list.PageFilter
 import com.ensydo.nativeapp.screens.onboarding.TodayEmpty
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
@@ -39,6 +40,8 @@ fun TodayBoard(
     onDropColumn: ((ColumnDrop) -> Unit)? = null,
     /** View options' Column width as it's dragged; null: the board's own. */
     columnWidth: Int? = null,
+    /** The filter chips' taps. */
+    chips: ChipTaps = ChipTaps(),
 ) {
     val c = LocalColors.current
     val today = (state as? ScreenState.Ready)?.model?.today
@@ -53,5 +56,6 @@ fun TodayBoard(
         onOpenEvent = onOpenEvent,
         onDropColumn = onDropColumn,
         columnWidth = columnWidth,
+        chips = chips,
     )
 }

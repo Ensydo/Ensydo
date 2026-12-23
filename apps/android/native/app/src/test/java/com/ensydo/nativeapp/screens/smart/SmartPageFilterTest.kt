@@ -3,6 +3,8 @@ package com.ensydo.nativeapp.screens.smart
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.FilterPick
 import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.ViewConfig
@@ -162,5 +164,26 @@ class SmartPageFilterTest {
 
         vm.setQuery("rp")
         assertEquals(ListFilter(query = "rp"), vm.look.value?.filter)
+    }
+
+    // @feature:tags.filter
+    @Test
+    fun theChipsRideInTheKeyForTheSessionAndResetLetsThemGo() {
+        val screens = Fake()
+        val store = Mem()
+        val vm = TodayViewModel(screens, looks = store, io = Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        vm.setQuery("rpt")
+        vm.setFilter { it.withTag("work", FilterPick.In).withAssignee("u1", FilterPick.Out) }
+        val filter = ListFilter(mapOf("work" to FilterPick.In), mapOf("u1" to FilterPick.Out), query = "rpt")
+        wait { if (screens.watched.contains(Route.Today.keyOf(ListLook(filter = filter)))) true else null }
+        vm.cycleDone()
+        wait { if (store.saved.isNotEmpty()) true else null }
+        assertNull(store.looks[SmartView.Today]?.filter)
+        assertEquals(filter, vm.look.value?.filter)
+        // Reset: the chips go and Completed is off; what's typed stays.
+        vm.resetFilter()
+        assertEquals(ListFilter(query = "rpt"), vm.look.value?.filter)
+        assertEquals(DoneMode.Off, vm.look.value?.doneMode)
     }
 }

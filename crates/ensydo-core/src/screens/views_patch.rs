@@ -19,10 +19,13 @@ use ensydo_kernel::tasks::{Obj, newest_done};
 use ensydo_kernel::view::ViewData;
 use serde_json::Value;
 
+use super::Cx;
 use super::arrange::{GroupKey, Grouping, Sorter, group_of, same_group};
 use super::list::DoneMode;
+use super::list_filter::ViewChange;
 use super::list_patch::Patched;
 use super::row::{Row, Rows, list_name};
+use super::state::Touched;
 use super::views::{ViewGroup, ViewPicks, ViewScreen};
 
 /// Where a row is in the model.
@@ -38,12 +41,13 @@ enum At {
 /// or is now (`touched`); `picks`: what the view picks from each of the view's lists now.
 pub(super) fn patch(
     model: &mut ViewScreen,
-    touched: &[Obj],
+    touched: &Touched,
     picks: &[&ViewPicks],
     rows: &Rows<'_>,
     view: &ViewData,
-    today: &str,
+    cx: &Cx,
 ) -> Patched {
+    let today = cx.today.as_str();
     let o = &model.options;
     if o.done_mode == DoneMode::Inline || o.group == Grouping::Tag {
         return Patched::Not;
@@ -56,7 +60,7 @@ pub(super) fn patch(
                 .is_some_and(|i| view.subtasks.get(i).is_none_or(Vec::is_empty))
     };
     let mut ids: BTreeSet<&str> = BTreeSet::new();
-    for t in touched {
+    for t in &touched.tasks {
         let Some(id) = t.get("id").and_then(Value::as_str) else {
             return Patched::Not;
         };
@@ -77,7 +81,28 @@ pub(super) fn patch(
         .collect();
     let before = at_ids(model, &ids);
     match apply(model, &ids, &came, picks, rows, view, today) {
-        Some(()) => Patched::Done(before != at_ids(model, &ids)),
+        Some(()) => {
+            let filters = ViewChange {
+                read: &touched.read,
+                had: &|id| {
+                    before.iter().fold((false, false), |(g, d), at| match at {
+                        At::Group(_, _, r) => (g || r.id == id, d),
+                        At::Done(_, r) => (g, d || r.id == id),
+                    })
+                },
+                came: &came,
+                picks,
+                shows_done: model.options.done_mode == DoneMode::Section,
+            }
+            .filters(&mut model.chips, view, cx.me.as_deref(), model.view.tag());
+            let done_count = u32::try_from(model.done.len()).unwrap_or(u32::MAX);
+            let told = before != at_ids(model, &ids)
+                || model.filters != filters
+                || model.done_count != done_count;
+            model.filters = filters;
+            model.done_count = done_count;
+            Patched::Done(told)
+        }
         None => Patched::Spoiled,
     }
 }

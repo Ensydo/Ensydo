@@ -206,7 +206,7 @@ class UpcomingModelTest {
         assertEquals(2, model.parts[1].open)
         // Completed, the chip off: counted, not shown; no day takes a drop.
         assertEquals(1, model.doneCount)
-        assertTrue(model.doneChip)
+        assertTrue(model.chips.doneChip)
         assertTrue(model.drops.isEmpty())
         // Grouping none: one group without a heading.
         val none = UpcomingModel.parse(
@@ -214,7 +214,7 @@ class UpcomingModelTest {
         )
         assertEquals(listOf("all"), none.parts.map { it.key })
         assertNull(none.parts.single().head)
-        assertFalse(none.doneChip)
+        assertFalse(none.chips.doneChip)
     }
 
     /** The Completed chip's section: the completed tasks under Completed at the end, whole and by windows. */

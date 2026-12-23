@@ -17,6 +17,8 @@ use super::arrange::{
     Dir, GroupKey, Grouping, SORTINGS, Sorting, ViewConfig, arrange_unpinned, sort_tasks,
 };
 use super::list::{DoneMode, ListLook, ListOptions};
+use super::list_chips::Chips;
+use super::list_filter::{ListFilters, count_of, shown_done, view_filters};
 use super::row::{Row, Rows, days_between, list_name};
 use super::today::done_mode;
 use super::views::{VIEW_GROUPINGS, ViewGroup, ViewPicks};
@@ -79,6 +81,15 @@ pub struct Upcoming {
     /// No date that has no tasks (`groupSlots` and `withEmptyGroups`), each with where it goes.
     /// Grouped by date only.
     pub empty: Vec<EmptyGroup>,
+    /// What the filter bar offers (Assigned to and Tags), of the tasks before the filter.
+    #[serde(default)]
+    pub filters: ListFilters,
+    /// How many completed tasks there are before the filter: the Completed chip's count.
+    #[serde(default)]
+    pub done_count: u32,
+    /// The tasks counted for `filters`, to patch them.
+    #[serde(skip)]
+    pub(super) chips: Chips,
 }
 
 /// A group of Upcoming without tasks, shown while a task is dragged so it can be dropped there.
@@ -220,6 +231,7 @@ pub const UPCOMING_CONFIG: ViewConfig = ViewConfig {
     lines: None,
     notes: None,
     cards: None,
+    card: None,
     overdue: None,
 };
 
@@ -250,10 +262,13 @@ pub(super) fn build_from(
     };
     let mut open: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.shown)).collect();
     let mut finished: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.done)).collect();
+    let done_mode = done_mode(look);
+    let chips = Chips::of_view(&open, shown_done(done_mode, &finished));
+    let filters = view_filters(view, cx.me.as_deref(), look.filter.as_ref(), &chips, None);
+    let done_count = count_of(&finished);
     super::list_filter::narrow(view, look.filter.as_ref(), &mut open, &mut finished);
     finished.sort_by(|a, b| newest_done(a, b));
     let config = look.view.unwrap_or(UPCOMING_CONFIG);
-    let done_mode = done_mode(look);
     if done_mode == DoneMode::Inline {
         open.extend(finished.iter().copied());
     }
@@ -301,6 +316,9 @@ pub(super) fn build_from(
             parts,
             done: finished.into_iter().map(|t| row(t, None)).collect(),
             events: super::calendars::UpcomingEvents::default(),
+            filters,
+            done_count,
+            chips,
         };
     }
     sort_tasks(view, &mut rest, config.sort, config.dir, today);
@@ -345,5 +363,8 @@ pub(super) fn build_from(
         parts: Vec::new(),
         done: finished.into_iter().map(|t| row(t, None)).collect(),
         events: super::calendars::UpcomingEvents::default(),
+        filters,
+        done_count,
+        chips,
     }
 }

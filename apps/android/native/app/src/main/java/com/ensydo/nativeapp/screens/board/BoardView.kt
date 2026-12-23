@@ -81,6 +81,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalRowSelection
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.RowShows
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -239,7 +240,7 @@ fun BoardColumns(
             items(shown, key = { it.key }, contentType = { if (it is Shown.Tasks) "column" else it.key }) { col ->
                 when (col) {
                     Shown.Routines -> RoutinesColumn(board.routines, routineAddLabel(board.id, board.name), routineTaps, faces, Modifier.width(width))
-                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone)
+                    is Shown.Tasks -> TasksColumn(board, col.column, cards, board.options.lines, board.options.view, ui, onOpenTask, onCheck, drag, menus, onAddSection != null, Modifier.width(width), tone)
                     is Shown.End -> Column(Modifier.width(width).fillMaxHeight().testTag("board-end")) {
                         if (col.add && onAddSection != null) AddSection(onAddSection)
                         col.done?.let {
@@ -289,7 +290,7 @@ fun BoardColumns(
                     .background(LocalColors.current.background)
                     .testTag("lifted-${lifted.id}"),
             ) {
-                BoardCardView(lifted, cards, board.options.lines, ui, {}, { _, _ -> })
+                BoardCardView(lifted, cards, board.options.lines, board.options.view, ui, {}, { _, _ -> })
             }
         }
     }
@@ -370,6 +371,7 @@ private fun TasksColumn(
     column: BoardColumn,
     cards: Boolean,
     lines: Int,
+    view: ViewConfig,
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
@@ -407,7 +409,7 @@ private fun TasksColumn(
                 items(column.cards, key = { it.id }, contentType = { "card" }) { card ->
                     // The lifted card's place stays, faint, until it's dropped.
                     Box(Modifier.graphicsLayer { alpha = if (drag.card?.id == card.id) 0.35f else 1f }) {
-                        BoardCardView(card, cards, lines, ui, onOpenTask, onCheck)
+                        BoardCardView(card, cards, lines, view, ui, onOpenTask, onCheck)
                     }
                 }
             }
@@ -478,8 +480,9 @@ private fun ColumnMenu(section: PartHead.Section, count: Int, menus: SectionMenu
 
 /** A card: its task's row and its subtasks' under it, on white while the board shows cards (the web's `[data-board-card]`). */
 @Composable
-internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, ui: Chrome, onOpenTask: (TaskRow) -> Unit, onCheck: (TaskRow, Boolean) -> Unit) {
+internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, view: ViewConfig, ui: Chrome, onOpenTask: (TaskRow) -> Unit, onCheck: (TaskRow, Boolean) -> Unit) {
     val c = LocalColors.current
+    val shows = remember(view.card) { RowShows(view.shows("date"), view.shows("tags"), view.shows("counts")) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -492,6 +495,7 @@ internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, ui: Chro
             onOpen = { onOpenTask(card.row.task) },
             onCheck = onCheck,
             lines = lines,
+            shows = shows,
             description = card.row.description,
         )
         for (sub in card.subtasks) {
@@ -501,6 +505,7 @@ internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, ui: Chro
                 onOpen = { onOpenTask(sub.task) },
                 onCheck = onCheck,
                 lines = lines,
+                shows = shows,
                 description = sub.description,
                 modifier = Modifier.padding(start = INDENT * sub.depth),
             )

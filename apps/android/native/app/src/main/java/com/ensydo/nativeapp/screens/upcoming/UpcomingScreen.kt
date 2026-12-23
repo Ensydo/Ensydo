@@ -3,6 +3,9 @@ package com.ensydo.nativeapp.screens.upcoming
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.DisposableEffect
+import com.ensydo.nativeapp.screens.list.ChipTaps
+import com.ensydo.nativeapp.screens.list.FilterBar
+import com.ensydo.nativeapp.screens.list.rememberChipTaps
 import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.ui.plusGroupOf
 import android.content.res.Configuration
@@ -49,11 +52,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -73,7 +74,6 @@ import com.ensydo.nativeapp.screens.calendar.ScheduleDayView
 import com.ensydo.nativeapp.screens.calendar.heldEvent
 import com.ensydo.nativeapp.screens.calendar.minuteClock
 import com.ensydo.nativeapp.screens.list.HeadingRow
-import com.ensydo.nativeapp.screens.list.DoneChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.smart.SmartViewCard
@@ -157,6 +157,8 @@ fun UpcomingScreen(
     val scheduleFolded by vm.scheduleFold.folded.collectAsState()
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
+    // @feature:tags.filter
+    val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter)
     // @feature:keys.layout
     LayoutKeys(ui, vm::setLayout)
     Box(Modifier.fillMaxSize()) {
@@ -169,13 +171,14 @@ fun UpcomingScreen(
                 onOpenEvent = { openEvent = it },
                 onDropColumn = onDropColumn,
                 columnWidth = columnWidth,
+                chips = chips,
             )
         } else UpcomingContent(
             state, ui, listState, onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },
             scheduleFolded = scheduleFolded,
             onFoldSchedule = vm.scheduleFold::toggle,
             onView = { ui.headerMenu = HeaderMenu.View },
-            onCycleDone = vm::cycleDone,
+            chips = chips,
             switcher = switcher,
             strip = strip,
             pageFilter = pageFilter,
@@ -222,8 +225,8 @@ fun UpcomingContent(
     onDropDay: ((id: String, day: Any) -> Unit)? = null,
     /** The header's View button (View options); null: none. */
     onView: (() -> Unit)? = null,
-    /** The Completed chip's tap. */
-    onCycleDone: () -> Unit = {},
+    /** The filter chips' taps. */
+    chips: ChipTaps = ChipTaps(),
     /** Under the header ([UpcomingPlace]'s switch): the header stays put then ([PagePin]). */
     switcher: (@Composable () -> Unit)? = null,
     /** With [switcher]: the week under it ([WeekStrip]), from these days. */
@@ -519,8 +522,8 @@ fun UpcomingContent(
         ) {
             if (model != null) {
                 // The Completed chip (the web's filter bar above the Schedule), while it has anything to say.
-                if (model.doneChip) {
-                    item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
+                if (model.chips.any) {
+                    item(key = "filter-bar", contentType = "filter-bar") { FilterBar(model.chips, chips) }
                 }
                 schedule(model.events, now, onOpenEvent, groups, scheduleFolded, onFoldSchedule)
                 upcoming(model, ui, onOpenTask, onCheck, groups, gap, emptyDay?.let { UpcomingModel.dayKey(it) })
@@ -681,8 +684,8 @@ private val PINNED_LINE = 8.dp
 /** The room above a heading (the web's mt-8 on touch). */
 private val SECTION_GAP = 32.dp
 
-/** The items above the first part: the page's header, the Completed chip, the Schedule's, and the empty state when there is one. */
-private fun itemsAbove(model: UpcomingModel, folded: Boolean) = 1 + (if (model.doneChip) 1 else 0) + scheduleItems(model.events, folded) + if (model.empty) 1 else 0
+/** The items above the first part: the page's header, the filter chips, the Schedule's, and the empty state when there is one. */
+private fun itemsAbove(model: UpcomingModel, folded: Boolean) = 1 + (if (model.chips.any) 1 else 0) + scheduleItems(model.events, folded) + if (model.empty) 1 else 0
 
 /** Calls [on] with each part and the list index of its heading (or first row), as [upcoming] lays the items out. */
 private inline fun walk(model: UpcomingModel, folded: Boolean, on: (ListPart, Int) -> Unit) {

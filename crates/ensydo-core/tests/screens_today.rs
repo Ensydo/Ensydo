@@ -390,6 +390,7 @@ fn grouped_otherwise_a_drag_shows_only_the_evening_before_an_overdue_at_the_bott
             lines: None,
             notes: None,
             cards: None,
+            card: None,
             overdue: Some(OverduePlace::Bottom),
         }),
         ..ListLook::default()
