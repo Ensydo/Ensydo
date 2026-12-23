@@ -72,6 +72,7 @@ import com.ensydo.nativeapp.ui.PullHints
 import com.ensydo.nativeapp.nav.RouteCode
 import com.ensydo.nativeapp.nav.listRoute
 import com.ensydo.nativeapp.push.Wake
+import com.ensydo.nativeapp.reading.FileTexts
 import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.ui.account.AccountSettingsState
 import com.ensydo.nativeapp.ui.account.DeviceLinkAsk
@@ -707,6 +708,21 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         cancel = { transfer -> attachments.cancel(transfer, now()) },
         work = fileWork,
     )
+
+    // @feature:attachments.text-search
+    /** Reads the shown cards' files for search. */
+    val fileTexts by lazy {
+        FileTexts(
+            files,
+            resolve = { name -> openedFiles.file(name) },
+            discard = { name -> fileWork.launch { openedFiles.discard(name) } },
+            open = { item, id, transfer -> attachments.open(item, id, transfer, now()) },
+            write = { item, id, w -> attachments.setText(item, id, w.text, if (w.whole) AttachActions.OCR_TEXT else AttachActions.OWN_TEXT, now()) },
+            trying = FileTexts.Trying { getApplication<Application>().getSharedPreferences("file-texts", android.content.Context.MODE_PRIVATE) },
+            metered = { connectivity?.isActiveNetworkMetered ?: true },
+            scope = viewModelScope,
+        )
+    }
 
     /** Where the app is: the back stack. */
     val nav = Nav(RouteCode.stack(saved.get<Bundle>(NAV)?.getStringArrayList(NAV)))
@@ -2384,6 +2400,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         screens.attach(null)
         // The account's opened files go with it: nothing of it stays on screen or on disk.
         viewer.reset()
+        fileTexts.reset()
         // The comment typed a moment ago reaches the core's store first (a log-out dropped it:
         // [forgetHere]); the ones typed go from the screen.
         draftQueue.flush()
