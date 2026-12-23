@@ -64,8 +64,12 @@ def main(width, height, ms, *paths):
     times = 1 + paths.count("again")
     paths = [path for path in paths if path != "again"]
     fingers = [[tuple(float(n) for n in place.split(",")) for place in path.split(":")] for path in paths]
-    found = screen(subprocess.run(["adb", "shell", "getevent", "-p"], capture_output=True, text=True, check=True).stdout)
-    if not found:
+    for _ in range(5):  # now and then it can't open the devices for a moment
+        found = screen(subprocess.run(["adb", "shell", "getevent", "-p"], capture_output=True, text=True).stdout)
+        if found:
+            break
+        time.sleep(1)
+    else:
         sys.exit("no touch screen that takes several fingers")
     path, top_x, top_y, pressure = found
 

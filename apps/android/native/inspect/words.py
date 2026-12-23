@@ -38,7 +38,7 @@ VERBS = {
     "pinch": [(WHERE, PERCENT, PERCENT, [MS])],
     "actions": [(NAME,)],
     "act": [(LABEL,)],
-    "talkback": [(r"on|off|next|previous|up|down|menu|activate",), ("touch", WHERE)],
+    "talkback": [(r"on|off|next|previous|up|down|menu|activate",), ("find|to", WHERE)],
     "tasks": [(NAME,)],
     "back-start": [([r"left|right"], [PERCENT])],
     "back-end": [([r"release|cancel"],)],
