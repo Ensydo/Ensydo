@@ -217,6 +217,48 @@ pub struct Missed {
     pub seen: bool,
     /// The newest fired today: the row says its time, else its weekday.
     pub today: bool,
+    /// Why it waits, as For you says it ("Planned Today", "Deadline Fri", "Routine, open today");
+    /// none for a task not in the view, or reminded by a snooze.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<Why>,
+}
+
+/// Why a missed one waits (`ReminderRow.svelte`'s `why` in For you): the facts, the shell words them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "why", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum Why {
+    /// "Planned {day}": the task's start.
+    Starts {
+        /// The start's day.
+        day: DateFact,
+    },
+    /// "Deadline {day}".
+    Deadline {
+        /// The deadline's day.
+        day: DateFact,
+    },
+    /// "Routine, open today".
+    Routine,
+}
+
+/// [`Why`] for `e`: its source's date on the task, as it is (not moved to the occurrence).
+fn why(view: &ViewData, e: &TimelineEntry, cx: &Cx) -> Option<Why> {
+    if e.kind == "habit" {
+        return Some(Why::Routine);
+    }
+    let t = view.tasks.get(&e.id)?;
+    let field = match e.source {
+        Source::Start => "start",
+        Source::Deadline => "deadline",
+        _ => return None,
+    };
+    let (date, _) = due_of(t.get(field))?;
+    let day = fact_on(&date, None, &cx.today)?;
+    Some(if e.source == Source::Start {
+        Why::Starts { day }
+    } else {
+        Why::Deadline { day }
+    })
 }
 
 /// The Reminders tool.
@@ -516,6 +558,7 @@ pub fn build(
                 .unwrap_or(-1.0)
                 >= e.at,
             today: cx.tz.local_date(e.at) == cx.today,
+            why: why(view, e, cx),
             last: row(e),
             occs,
         })

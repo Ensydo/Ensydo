@@ -5,7 +5,7 @@
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
 use ensydo_core::screens::alarms;
-use ensydo_core::screens::reminders::{Kind, Note, Reminder, When, build};
+use ensydo_core::screens::reminders::{Kind, Note, Reminder, When, Why, build};
 use ensydo_core::screens::row::DateFact;
 use ensydo_core::screens::task::{self, evening_reminders};
 use ensydo_core::screens::zone::Tz;
@@ -159,6 +159,59 @@ fn the_reminders_tool_is_the_webs() {
         }
         assert!(s.coming.iter().all(|c| c.at <= cx.now + 7.0 * 86_400_000.0));
     }
+}
+
+/// For you's line under a missed one (`ReminderRow.svelte`'s `why`): a task's start or deadline,
+/// whichever reminded, as the task has it; a routine's "open today"; nothing for a snooze.
+#[test]
+fn a_missed_one_says_why_it_waits() {
+    let fx = fixture();
+    let records = records(&fx);
+    let v = view(&fx, &records);
+    let concerned: Vec<HabitRecord<'_>> = records
+        .iter()
+        .map(|r| HabitRecord {
+            id: &r.id,
+            space_id: &r.space_id,
+            payload: r.payload.as_ref(),
+        })
+        .filter(|r| concerns_reminders(r.payload))
+        .collect();
+    let mut said = std::collections::BTreeSet::new();
+    for case in fx["cases"].as_array().unwrap() {
+        let cx = cx(&fx, case);
+        for m in build(&concerned, &v, &cx, &[]).missed {
+            let r = &m.last;
+            let task = v.tasks.get(&r.id);
+            let date = |field: &str| {
+                task.and_then(|t| t[field]["date"].as_str())
+                    .map(str::to_owned)
+            };
+            match (&m.why, r.source.as_str()) {
+                (Some(Why::Routine), _) => assert_eq!(r.kind, Kind::Habit, "{}", r.id),
+                (Some(Why::Starts { day }), "start") => {
+                    assert_eq!(Some(day.date.clone()), date("start"));
+                }
+                (Some(Why::Deadline { day }), "deadline") => {
+                    assert_eq!(Some(day.date.clone()), date("deadline"));
+                }
+                (None, source) => {
+                    assert!(source == "snooze" || task.is_none(), "{} {source}", r.id);
+                }
+                (why, source) => panic!("{}: {why:?} for {source}", r.id),
+            }
+            said.insert(match &m.why {
+                Some(Why::Routine) => "routine",
+                Some(Why::Starts { .. }) => "starts",
+                Some(Why::Deadline { .. }) => "deadline",
+                None => "none",
+            });
+        }
+    }
+    assert!(
+        said.contains("routine") && said.contains("starts"),
+        "{said:?}"
+    );
 }
 
 #[test]
