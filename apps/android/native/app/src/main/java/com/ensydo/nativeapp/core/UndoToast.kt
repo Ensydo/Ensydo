@@ -65,9 +65,21 @@ data class UndoToast(
     /** A removed attachment's item (task or comment) and id (`files`). */
     val item: String = "",
     val attachment: String = "",
-    /** The task an event made (`taskMade`): its Show opens it. */
+    /** The task an event made (`taskMade`), or the first one moved (`moved`), where it is now: its Show opens it. */
     val task: String = "",
+    /** The list a move went to, by its id (`moved`): Show opens it at [task]. */
+    val to: String = "",
+    /** A move within its list (`moved`): the toast names the section instead. */
+    val within: Within? = null,
 ) {
+
+    /**
+     * The section a move within its list went to: its [name] (empty: "Untitled"; null: "No
+     * section"). [apart]: a subtask that's in another section than its parent now, so the toast
+     * offers to make it a task too.
+     */
+    @Immutable
+    data class Within(val name: String?, val apart: Boolean = false)
 
     /** Whether a call's end ([call], the Undo number it answers: [undid]) is this Undo's own reply. */
     fun answeredBy(call: String, undid: Long?): Boolean = call == this.call && undid == undo
@@ -103,6 +115,8 @@ data class UndoToast(
                 show = t.optString("of"),
                 filter = t.optString("filter"),
                 task = t.optString("task"),
+                to = t.optString("to"),
+                within = t.optJSONObject("within")?.let { Within(if (it.isNull("name")) null else it.getString("name"), it.optBoolean("apart")) },
                 left = t.optJSONArray("left")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
             )
         }

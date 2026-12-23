@@ -58,6 +58,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.links.copyLinkEntry
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.nav.listRoute
 import com.ensydo.nativeapp.nav.shown
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardComments
@@ -712,6 +713,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         HeaderMenuLayer(ui, state, vm)
 
         TellCardTask(ui, vm.screens::cardTask)
+        // What waits for the open card to have saved and closed (the Undo card's Show).
+        var afterCard by remember { mutableStateOf<(() -> Unit)?>(null) }
+        LaunchedEffect(ui.card == null, afterCard) { if (ui.card == null) afterCard?.let { afterCard = null; it() } }
         ui.card?.let { req ->
             key(req.nonce) {
                 // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.
@@ -752,6 +756,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 TaskCardOverlay(
                     req = req,
                     startMore = req.more,
+                    shut = afterCard != null,
                     // (A new task's `~list` in its title: where it goes.)
                     listName = state.browse?.name(goesTo) ?: stringResource(R.string.list_inbox),
                     sectionName = card?.section,
@@ -763,12 +768,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         picks?.retitle(text, kept)
                         vm.quickMarks(text, kept, picks?.note ?: req.note, picks?.dated == true)
                     },
+                    marksBy = picks?.let { it.note to it.dated },
                     onSaveNew = { title, kept, draft ->
                         if (picks == null) {
                             vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned, req.inbox)
                         } else {
                             // (In the app's scope: the task is added even if the card goes first.)
-                    marksBy = picks?.let { it.note to it.dated },
                             scope.launch { vm.addTask(title, req.section, req.at, kept, draft.copy(picks = picks.settled()), req.note, req.beside, req.pinned, req.inbox) }.join()
                         }
                     },
@@ -1027,7 +1032,25 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val undoToast by vm.undoToast.collectAsState()
         // The app stopped last time: told once, at the top (feedback/Crashes.kt).
         CrashCardHost(Crashes.card.collectAsState().value, Crashes::dismiss)
-        if (ready) UndoHost(undoToast, barBottom + Bar.height(shape) + 8.dp, onUndo = vm::undo, onGone = vm::undoGone, onShow = { vm.nav.go(Route.Card(it.task)) })
+        if (ready) UndoHost(
+            undoToast, barBottom + Bar.height(shape) + 8.dp, onUndo = vm::undo, onGone = vm::undoGone, covered = { sheetsUp.intValue > 0 },
+            // A move is shown where it went, unless that list is the page on screen; its section always is.
+            // (Not over a new task's card, whose text it would add or lose.)
+            elsewhere = { ui.card.let { card -> card == null || card.task != null } && (it.kind == "taskMade" || it.within != null || listRoute(it.to, state.inboxId) != route) },
+            onShow = {
+                if (it.to.isEmpty()) {
+                    vm.nav.go(Route.Card(it.task))
+                } else {
+                    // A card open keeps its title and closes first.
+                    afterCard = {
+                        vm.open(it.to)
+                        vm.nav.go(listRoute(it.to, state.inboxId))
+                        ui.reveal = it.task
+                    }
+                }
+            },
+            onMakeTask = { BatchEvents.unnest(vm.screens, listOf(it.task)) },
+        )
         // A list's Export: the system's picker asks where its file goes.
         // @feature:lists.export
         // @feature:areas.share-confirm

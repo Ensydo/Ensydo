@@ -343,6 +343,7 @@ fun ListContent(
     // bottom. Only its key is read here, so the page recomposes when it changes, not per frame.
     val linePx = with(density) { line.roundToPx() }
     SectionInSight(model, folded, menus, listState, linePx)
+    RevealTask(ui, model, folded, listState, linePx, onToggleFold, onWindow)
     val starts = remember(model, folded) { model?.takeIf { !it.board }?.let { partStarts(it, folded) }.orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
@@ -364,7 +365,8 @@ fun ListContent(
     val shownFolded by rememberUpdatedState(folded)
     LaunchedEffect(listState) {
         snapshotFlow {
-            val m = shownModel?.takeIf { it.windowed }
+            // (Not while a task is looked for all over the list: [RevealTask].)
+            val m = shownModel?.takeIf { it.windowed && ui.reveal == null }
             val visible = listState.layoutInfo.visibleItemsInfo
             if (m == null || visible.isEmpty()) null else coreRange(m, shownFolded, visible.first().index, visible.last().index)
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }

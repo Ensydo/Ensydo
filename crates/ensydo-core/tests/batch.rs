@@ -13,7 +13,8 @@
 use std::collections::BTreeMap;
 
 use ensydo_core::features::batch::{
-    DropDay, Event as BatchEvent, ItemKind, Place, RescheduleTo, Toast, TodayDrop, Undoable,
+    DropDay, Event as BatchEvent, ItemKind, MovedWithin, Place, RescheduleTo, Toast, TodayDrop,
+    Undoable,
 };
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::board::ColumnKey;
@@ -1852,7 +1853,13 @@ fn undo_of_a_move_within_the_list_puts_back_the_sections() {
         Toast::Moved {
             count: 2,
             list: "l1".into(),
-            inbox: false
+            inbox: false,
+            to: "l1".into(),
+            task: Some("a".into()),
+            within: Some(MovedWithin {
+                name: Some("s1".into()),
+                apart: false,
+            }),
         }
     );
     assert_eq!(field(&w, "a1", "section"), json!("s1"));
@@ -1860,6 +1867,39 @@ fn undo_of_a_move_within_the_list_puts_back_the_sections() {
     assert_eq!(field(&w, "a", "section"), json!("s2"));
     assert_eq!(field(&w, "a1", "section"), json!("s2"));
     assert!(field(&w, "c", "section").is_null());
+}
+
+// The toast of a subtask moved to another section than its parent's offers Make it a task (the
+// web's `movedApart`); one moved back beside it, and a task of its own, don't.
+#[test]
+fn a_subtask_moved_to_another_section_than_its_parent_is_apart() {
+    let mut w = world(
+        &[
+            list("l1"),
+            section("s1", "l1"),
+            item("p", "l1", &json!({})),
+            item("a", "l1", &json!({ "parent": "p" })),
+            item("b", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let mut within =
+        |section: Option<&str>, id: &str| match undoable(&w.batch(move_to("l1", section, &[id])))
+            .toast
+        {
+            Toast::Moved {
+                within: Some(within),
+                ..
+            } => within,
+            other => panic!("{other:?}"),
+        };
+    let to = |section: Option<&str>, apart| MovedWithin {
+        name: section.map(str::to_owned),
+        apart,
+    };
+    assert_eq!(within(Some("s1"), "a"), to(Some("s1"), true));
+    assert_eq!(within(None, "a"), to(None, false));
+    assert_eq!(within(Some("s1"), "b"), to(Some("s1"), false));
 }
 
 #[test]
@@ -1881,14 +1921,20 @@ fn undo_of_a_move_to_another_list_moves_the_tree_back_as_it_was() {
         *notebook = true;
     }
     let u = undoable(&w.batch(e));
-    assert_eq!(
-        u.toast,
-        Toast::Moved {
-            count: 1,
-            list: "l2".into(),
-            inbox: false
-        }
-    );
+    // Its Show opens the other list at the copy.
+    let Toast::Moved {
+        count: 1,
+        list,
+        inbox: false,
+        to,
+        task: Some(copy),
+        within: None,
+    } = &u.toast
+    else {
+        panic!("{:?}", u.toast)
+    };
+    assert_eq!((list.as_str(), to.as_str()), ("l2", "l2"));
+    assert_eq!(field(&w, copy, "title"), json!("a"));
     assert_eq!(in_list(&w, "l2").len(), 2);
     done_well(&undo(&mut w, &u));
     assert!(in_list(&w, "l2").is_empty());
@@ -1950,11 +1996,20 @@ fn the_undo_event_and_its_toast_as_json() {
             count: 1,
             list: "Work".into(),
             inbox: false,
+            to: "l1".into(),
+            task: Some("a".into()),
+            within: Some(MovedWithin {
+                name: None,
+                apart: true,
+            }),
         },
     };
     assert_eq!(
         serde_json::to_value(&u).unwrap(),
-        json!({ "undo": 3, "toast": { "kind": "moved", "count": 1, "list": "Work", "inbox": false } })
+        json!({ "undo": 3, "toast": {
+            "kind": "moved", "count": 1, "list": "Work", "inbox": false, "to": "l1", "task": "a",
+            "within": { "name": null, "apart": true },
+        } })
     );
 }
 

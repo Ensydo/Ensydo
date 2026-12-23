@@ -3,7 +3,11 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -249,5 +253,70 @@ class UndoToastTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = {}) } } }
         rule.onNodeWithTag("undo-toast-undo").assertExists()
         rule.onNodeWithTag("undo-toast-show").assertDoesNotExist()
+    }
+
+    private val moved = """{"kind":"moved","count":1,"list":"Work","inbox":false,"to":"l2","task":"t9"}"""
+
+    // The web's Follow: a move's Show opens the list it went to at the task; there it's gone, the Undo isn't.
+    // @feature:tasks.undo
+    @Test
+    fun aMoveIsShownWhereItWentUnlessThatsThePageOnScreen() {
+        val t = parse(moved)
+        assertEquals(UndoToast(7, "moved", 1, list = "Work", to = "l2", task = "t9"), t)
+        var at by mutableStateOf("l1")
+        rule.setContent {
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = {}, onShow = { at = it.to }, elsewhere = { it.to != at }) } }
+        }
+        rule.onNodeWithText("Moved to Work").assertExists()
+        rule.onNodeWithContentDescription("Show in Work").performClick()
+        rule.waitForIdle()
+        assertEquals("l2", at)
+        rule.onNodeWithTag("undo-toast-show").assertDoesNotExist()
+        rule.onNodeWithTag("undo-toast-undo").assertExists()
+    }
+
+    // @feature:tasks.undo
+    @Test
+    fun aMoveWithinItsListNamesTheSection() {
+        val t = parse("""{"kind":"moved","count":2,"list":"Work","inbox":false,"to":"l1","task":"t1","within":{"name":"Later"}}""")
+        assertEquals(UndoToast.Within("Later"), t.within)
+        words(t)
+        rule.onNodeWithText("2 tasks moved to Later").assertExists()
+    }
+
+    // The web's `movedApart`: a subtask that went to another section than its parent's can be made a task from its toast.
+    // @feature:tasks.unnest
+    @Test
+    fun aSubtaskMovedApartOffersToMakeItATask() {
+        val made = mutableListOf<String>()
+        val t = parse("""{"kind":"moved","count":1,"list":"Work","inbox":false,"to":"l1","task":"s1","within":{"name":null,"apart":true}}""")
+        rule.setContent {
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = {}, onMakeTask = { made += it.task }) } }
+        }
+        rule.onNodeWithText("Moved to No section").assertExists()
+        rule.onNodeWithTag("undo-toast-undo").assertExists()
+        rule.onNodeWithText("Make it a task").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("s1"), made)
+    }
+
+    // Its time waits while a sheet covers it, as the web's Undo card does while a task sheet is open.
+    // @feature:tasks.undo
+    @Test
+    fun theTimeWaitsWhileItsCovered() {
+        rule.mainClock.autoAdvance = false
+        val gone = mutableListOf<Long>()
+        var covered by mutableStateOf(true)
+        val t = parse(moved)
+        rule.setContent {
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = { gone += it.undo }, covered = { covered }) } }
+        }
+        rule.mainClock.advanceTimeBy(3 * UNDO_MS)
+        assertEquals(emptyList<Long>(), gone)
+        covered = false
+        rule.mainClock.advanceTimeBy(UNDO_MS - 500)
+        assertEquals("still offered", emptyList<Long>(), gone)
+        rule.mainClock.advanceTimeBy(1500)
+        assertEquals(listOf(7L), gone)
     }
 }

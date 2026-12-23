@@ -16,6 +16,8 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
@@ -209,9 +211,16 @@ internal fun <T> rememberHeld(live: Boolean, value: T): T {
     return held[0] as T
 }
 
+/** How many sheets are up: each is a window over the app's own, which hides what that shows (the Undo toast). */
+internal val sheetsUp = mutableIntStateOf(0)
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boolean, look: SheetLook?, state: SheetState, content: @Composable ColumnScope.() -> Unit) {
+    DisposableEffect(Unit) {
+        sheetsUp.intValue++
+        onDispose { sheetsUp.intValue-- }
+    }
     // (A sheet opened from a grey page isn't grey itself.)
     val c = LocalColors.current.let { if (look?.joined == true) it.greySheet else it.plain }
     val r = sheetRadius(look)

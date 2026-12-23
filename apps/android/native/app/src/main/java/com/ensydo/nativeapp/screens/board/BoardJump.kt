@@ -16,7 +16,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +36,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.list.Arrow
 import com.ensydo.nativeapp.screens.list.JumpButton
 import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.REVEAL_MS
 import com.ensydo.nativeapp.screens.list.headingText
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
@@ -54,7 +57,10 @@ import com.ensydo.nativeapp.ui.lucide.ArrowRightToLine
 import com.ensydo.nativeapp.ui.lucide.ChevronsLeftRight
 import com.ensydo.nativeapp.ui.steppedBack
 import com.ensydo.nativeapp.ui.tokens.Radii
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where the jump menu's button sits on a phone: 12 dp left of the bar's +, bottoms level (the web's). */
 @Composable
@@ -64,6 +70,47 @@ fun jumpSpot(): Modifier {
         end = Bar.edge(shape) + Bar.plus + 12.dp,
         bottom = Bar.bottom() + Bar.height(shape) + Bar.plusLift,
     )
+}
+
+/**
+ * The card a move's toast shows where it went ([Chrome.reveal]) on a board, once it's there: its
+ * column comes to the middle, scrolls to it, and it flashes (the web's `revealTask`).
+ */
+// @feature:tasks.undo
+@Composable
+internal fun RevealCard(ui: Chrome, board: BoardModel, state: LazyListState, drag: BoardDrag) {
+    val id = ui.reveal
+    val now by rememberUpdatedState(board)
+    val motion = LocalMotion.current
+    LaunchedEffect(id) {
+        if (id == null) return@LaunchedEffect
+        val place = withTimeoutOrNull(REVEAL_MS) { snapshotFlow { cardPlace(now, id) }.filterNotNull().first() }
+        if (place != null) {
+            val index = columnIndex(now, place.first)
+            // (A frame first: the row may not be laid out yet.)
+            withFrameNanos { }
+            val info = state.layoutInfo
+            val size = info.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: info.visibleItemsInfo.firstOrNull()?.size ?: 0
+            val offset = -((info.viewportSize.width - size) / 2 - info.beforeContentPadding)
+            if (motion.reduced) state.scrollToItem(index, offset) else state.animateScrollToItem(index, offset)
+            // The column's own list is made as it comes into sight.
+            val list = now.columns.getOrNull(place.first)?.let { drag.lists[it.key] }
+            val shown = list?.layoutInfo
+            val seen = shown?.visibleItemsInfo?.any { it.index == place.second && it.offset >= shown.viewportStartOffset && it.offset + it.size <= shown.viewportEndOffset } == true
+            if (list != null && !seen) if (motion.reduced) list.scrollToItem(place.second) else list.animateScrollToItem(place.second)
+            ui.flash = id to System.nanoTime()
+        }
+        ui.reveal = null
+    }
+}
+
+/** The column and the place in it of task [id]'s card, or of the card it's a subtask on; null: it isn't on the board (yet). */
+internal fun cardPlace(board: BoardModel, id: String): Pair<Int, Int>? {
+    board.columns.forEachIndexed { i, col ->
+        val at = col.cards.indexOfFirst { card -> card.id == id || card.subtasks.any { !it.placeholder && it.task.id == id } }
+        if (at >= 0) return i to at
+    }
+    return null
 }
 
 /** Where [column] is in [BoardColumns]' row: after the routines' column while there is one. */

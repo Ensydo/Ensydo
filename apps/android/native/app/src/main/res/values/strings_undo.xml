@@ -39,4 +39,6 @@
         <item quantity="other">%d tasks duplicated</item>
     </plurals>
     <string name="duplicate_files_left">The copy has no files: they can only be copied while online.</string>
+    <string name="undo_show_in">Show in %1$s</string>
+    <string name="undo_make_task">Make it a task</string>
 </resources>

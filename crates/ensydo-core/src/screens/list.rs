@@ -595,7 +595,7 @@ pub(super) fn blocks(rows: Vec<ListRow>) -> Vec<Vec<ListRow>> {
 }
 
 /// A list record's sections, in order.
-pub(super) fn sections_of(f: &Obj) -> Vec<Section> {
+pub(crate) fn sections_of(f: &Obj) -> Vec<Section> {
     f.get("sections")
         .and_then(Value::as_array)
         .into_iter()

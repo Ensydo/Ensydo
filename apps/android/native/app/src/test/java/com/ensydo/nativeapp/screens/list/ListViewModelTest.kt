@@ -375,6 +375,11 @@ class ListViewModelTest {
         vm.window(285, 300)
         vm.window(286, 300)
         assertEquals(listOf(245 to 340), windows(screens).drop(2))
+        // Read whole (to find a task in), then by a window again as soon as the page says what it shows.
+        vm.window(0, 300)
+        assertEquals(0 to 340, windows(screens).last())
+        vm.window(285, 300)
+        assertEquals(245 to 340, windows(screens).last())
         // A new look: its key is asked for the rows where the page is, not from the top.
         vm.cycleDone()
         val inline = JSONObject(listKey("l", ListLook(showDone = true, doneSection = false))).toString()

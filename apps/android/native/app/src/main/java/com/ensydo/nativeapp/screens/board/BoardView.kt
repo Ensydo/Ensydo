@@ -172,6 +172,7 @@ fun BoardColumns(
         drag.sort = board.options.sort
         drag.pad = pad
     }
+    RevealCard(ui, board, state, drag)
     val fling = rememberColumnFling(state)
     // A drag's edge scroll leaves the board between columns: once it's dropped, it snaps to the nearest.
     var dragged by remember { mutableStateOf(false) }
