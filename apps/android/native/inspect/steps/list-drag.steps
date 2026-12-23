@@ -1,0 +1,87 @@
+# Tasks dragged in a list (hkuvXXNi): along a section and into another, into Pinned and out, three
+# selected at once, and held at the screen's edge until the list scrolls. A row is about 4.8% of the
+# screen's height.
+include list-drag-setup day
+# 1. A few rows down, then on into the other section.
+record start reorder
+finger down "row:Kitchen boxes"
+wait 700
+finger move +0%,+5% 600
+wait 300
+shot reorder-one
+finger move +0%,-2% 300
+finger up
+wait 1500
+record stop
+shot reordered
+record start to-section
+finger down "row:Books"
+wait 700
+finger move +0%,+15% 900
+finger move +0%,+18% 1200
+wait 300
+shot section-over
+finger up
+wait 1500
+record stop
+shot section-moved
+# 2. Into Pinned, and out again.
+record start pin
+finger down "row:Books"
+wait 700
+finger move "50%,18%" 1000
+wait 300
+shot pin-over
+finger up
+wait 1500
+record stop
+shot pinned
+finger down "row:Books"
+wait 700
+finger move +0%,+18% 1000
+wait 300
+shot unpin-over
+finger up
+wait 1500
+shot unpinned
+# 3. Three selected, one dragged: all go along, in their order.
+hold "row:Books" 700
+wait 900
+tap "row:Book the van"
+wait 500
+tap "row:Fuel"
+wait 700
+shot selected
+record start three
+finger down "row:Books"
+wait 700
+finger move +0%,-7% 900
+wait 300
+shot three-over
+finger up
+wait 1500
+record stop
+shot three-moved
+back
+wait 900
+shot three-after
+# 4. At the screen's edge the list scrolls under the task (left of Quick edit).
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1500
+shot long-list
+record start edge
+finger down "row:Page 1: proofread"
+wait 700
+finger move 12%,85% 900
+wait 2500
+shot edge-down
+finger move 12%,60% 600
+wait 400
+finger up
+wait 1500
+record stop
+shot edge-dropped

@@ -1,0 +1,67 @@
+# What a drag offers to undo (hkuvXXNi): a subtask out of its parent, between two tasks and into
+# another section; a task onto the Inbox in Browse, with Show and with Undo. The undo card stays 6 s
+# and a shot takes two, so its button is tapped before any shot.
+include list-drag-setup day
+# Between two tasks of its section.
+finger down "row:Primer"
+wait 700
+finger move +0%,-12% 1000
+wait 300
+shot between-over
+finger up
+wait 500
+tap undo-toast-undo
+wait 1500
+shot between-undone
+finger down "row:Primer"
+wait 700
+finger move +0%,-12% 1000
+wait 300
+finger up
+wait 7500
+shot between-moved
+# Into the other section.
+record start unnest
+finger down "row:Brushes"
+wait 700
+finger move +0%,+18% 1200
+wait 300
+finger up
+wait 500
+tap undo-toast-undo
+wait 1500
+record stop
+shot unnest-undone
+# Onto the Inbox in Browse: Show. (Quickly off its button: at Browse's lower edge it scrolls.)
+record start to-inbox
+finger down "row:Books"
+wait 700
+finger move 88%,92% 900
+wait 1500
+shot browse-open
+finger move 40%,67.7% 50
+wait 400
+shot browse-lit
+finger up
+wait 600
+tap undo-toast-show
+wait 400
+shot shown
+wait 2500
+record stop
+shot shown-after
+back
+wait 1200
+shot back-in-list
+# And Undo.
+finger down "row:Kitchen boxes"
+wait 700
+finger move 88%,92% 900
+wait 1500
+finger move 40%,67.7% 50
+wait 400
+finger up
+wait 600
+tap undo-toast-undo
+wait 1500
+shot inbox-undone

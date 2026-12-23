@@ -1,0 +1,29 @@
+# The list the drags of tasks go through (list-drag, list-drag-undo): Pinned, two sections, a task
+# with three subtasks. `include list-drag-setup day` makes "Moving day" and opens it.
+other list add "Moving {}" --area Home
+other add "Keys to Mara" --list "Moving {}"
+other add "Kitchen boxes" --list "Moving {}" --section "Boxes"
+other add "Books" --list "Moving {}" --section "Boxes"
+other add "Paint the hall" --list "Moving {}" --section "Boxes"
+other add "Primer" --list "Moving {}" --parent "task:Paint the hall"
+other add "Brushes" --list "Moving {}" --parent "task:Paint the hall"
+other add "Roller" --list "Moving {}" --parent "task:Paint the hall"
+other add "Book the van" --list "Moving {}" --section "Van"
+other add "Fuel" --list "Moving {}" --section "Van"
+wait 3000
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Moving {}"
+wait 1500
+# Pinned needs a first one.
+tap "row:Keys to Mara"
+wait 1200
+tap detail-more
+wait 1000
+tap menu-pin
+wait 1200
+back
+wait 1200
+shot list
