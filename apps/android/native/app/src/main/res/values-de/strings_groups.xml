@@ -22,7 +22,7 @@
     <string name="groups_name">Name der Gruppe</string>
     <string name="groups_rename">Umbenennen</string>
     <string name="groups_shared">Mit dieser Gruppe geteilt</string>
-    <string name="groups_shared_none">Noch nichts. Teile einen Bereich oder eine Liste über „Teilen“ mit „Alle in %1$s“.</string>
+    <string name="groups_shared_none">Noch nichts. Teile in der Web-App einen Bereich oder eine Liste über „Teilen“ mit „Alle in %1$s“.</string>
     <string name="groups_leave">Gruppe verlassen</string>
     <string name="groups_leave_title">%1$s verlassen?</string>
     <string name="groups_leave_desc">Du verlierst, was du nur über %1$s hast.</string>
