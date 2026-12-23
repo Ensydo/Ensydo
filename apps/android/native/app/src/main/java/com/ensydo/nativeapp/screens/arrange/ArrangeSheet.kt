@@ -72,7 +72,7 @@ private const val SETTLE_MS = 1500L
  * (where its reach lets it go); an area among the user's own. "Personal" before it's made, "Shared
  * with you" and others' areas stay where they are. A drop sends [onMove]; Done closes it.
  */
-// @feature:views.phone-arrange
+// @feature:views.phone-arrange @feature:lists.reorder
 @Composable
 internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onDone: () -> Unit) {
     val c = LocalColors.current
