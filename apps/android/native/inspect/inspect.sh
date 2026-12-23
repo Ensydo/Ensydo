@@ -59,6 +59,22 @@ set_screen() {
   fi
   measure
 }
+# The phone really turned, with what then sits at its sides: a camera hole and the three buttons.
+turn() {
+  local hole=com.android.internal.display.cutout.emulation.hole
+  local buttons=com.android.internal.systemui.navbar.threebutton gestures=com.android.internal.systemui.navbar.gestural
+  device settings put system accelerometer_rotation 0
+  if [ "$1" = side ]; then
+    device cmd overlay enable "$hole" && device cmd overlay enable-exclusive --category "$buttons" &&
+      device settings put system user_rotation 1
+  else
+    device settings put system user_rotation 0 && device cmd overlay disable "$hole" &&
+      device cmd overlay enable-exclusive --category "$gestures"
+  fi || return 1
+  sleep 2
+  measure
+  if [ "$1" = side ]; then local w=$width; width=$height height=$w; fi
+}
 # What places in per cent count from.
 measure() {
   local size
@@ -248,6 +264,7 @@ step() {
     font) set_font "$1" ;;
     language) set_language "$1" ;;
     screen) set_screen "$1" ;;
+    turn) turn "$1" ;;
     app)
       case $1 in
         start) open_app ;;
