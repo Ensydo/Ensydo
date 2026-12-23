@@ -46,6 +46,7 @@ use serde_json::{Value, json};
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::calendar;
+use crate::features::shared;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::quick_add::{QuickAddInput, has_note_prefix, targets};
 use crate::screens::{Cx, Screens};
@@ -56,6 +57,10 @@ const COLD_DAYS: f64 = 7.0;
 const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// What the shell asks of this feature.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one per add, sent and dropped: never kept in bulk"
+)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "event",
@@ -84,6 +89,26 @@ pub enum Event {
         /// notes and checklist. None: only its title (quick add).
         #[serde(default)]
         draft: Option<Draft>,
+    },
+    /// Something shared from another app (the Android share sheet; the web's `saveShared`): a new
+    /// Inbox task, its title and description made of what was shared ([`shared::shared_task`],
+    /// with `files` the names of the files shared with it, [`shared::shared_files_task`]), not
+    /// read for dates or tags. Ends as [`Event::Add`] does, with the new task's id.
+    Shared {
+        /// The time (ms).
+        now: i64,
+        /// What the app named it (`EXTRA_SUBJECT`: a page's title).
+        #[serde(default)]
+        title: String,
+        /// Its text (`EXTRA_TEXT`).
+        #[serde(default)]
+        text: String,
+        /// Its link, when the app gave one apart.
+        #[serde(default)]
+        url: String,
+        /// The names of the files shared with it (the shell attaches them to the new task).
+        #[serde(default)]
+        files: Vec<String>,
     },
 }
 
@@ -1015,16 +1040,63 @@ pub fn update(
     event: Event,
     fx: &mut Effects<'_>,
 ) {
-    let Event::Add {
-        input,
-        from,
-        notebooks,
-        filter,
-        draft,
-    } = event;
+    let (input, planned, draft) = match event {
+        Event::Add {
+            input,
+            from,
+            notebooks,
+            filter,
+            draft,
+        } => {
+            let cx = screens.cx_at(input.now);
+            let planned = plan(
+                screens.view(),
+                &cx,
+                &input,
+                &from,
+                &notebooks,
+                filter.as_ref(),
+            );
+            (input, planned, draft)
+        }
+        Event::Shared {
+            now,
+            title,
+            text,
+            url,
+            files,
+        } => {
+            let made = if files.is_empty() {
+                shared::shared_task(&title, &text, &url)
+            } else {
+                shared::shared_files_task(&title, &text, &files)
+            };
+            // A plain Inbox task's values (a title without marks, from no screen), with what was
+            // shared for its title as it is (no dates or tags read from a page's title).
+            let input = QuickAddInput {
+                text: "-".to_owned(),
+                ignored: Vec::new(),
+                now,
+                note: false,
+            };
+            let cx = screens.cx_at(now);
+            let planned = if made.title.trim().is_empty() {
+                Err(NotAdded::NoTitle)
+            } else {
+                plan(screens.view(), &cx, &input, &AddedFrom::Other, &[], None).map(|mut p| {
+                    p.values.insert("title".into(), json!(made.title));
+                    p
+                })
+            };
+            let draft = Draft {
+                body: made.body,
+                ..Draft::default()
+            };
+            (input, planned, Some(draft))
+        }
+    };
     let cx = screens.cx_at(input.now).into_owned();
     let view = screens.view();
-    let planned = plan(view, &cx, &input, &from, &notebooks, filter.as_ref());
     let mut plan = match planned {
         Ok(p) => p,
         Err(e) => {
