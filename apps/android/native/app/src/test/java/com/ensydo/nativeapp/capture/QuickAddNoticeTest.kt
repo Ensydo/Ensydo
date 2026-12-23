@@ -80,14 +80,15 @@ class QuickAddNoticeTest {
         val added = mutableListOf<String>()
         ReminderActions.live = object : ReminderActions.Live {
             override fun reminder(event: JSONObject) = Unit
-            override fun add(title: String) {
+            override fun add(title: String, until: Long): Boolean? {
                 added += title
+                return true
             }
         }
         try {
-            var wrote = false
+            var wrote: Boolean? = false
             off { wrote = ReminderActions.add(c, "Call Anna tomorrow") }
-            assertTrue(wrote)
+            assertEquals(true, wrote)
             assertEquals(listOf("Call Anna tomorrow"), added)
         } finally {
             ReminderActions.live = null
@@ -227,6 +228,32 @@ class QuickAddNoticeTest {
         repeat(QuickAddNotice.FREE_SWIPES) { receive(QuickAddNotice.DISMISSED) }
         assertTrue(shown())
         assertNull(question())
+    }
+
+    private fun line() = nm.activeNotifications.first { it.id == QuickAddNotice.ID }.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+
+    /** Told as failed only when it wasn't written: one whose end didn't come may be, and isn't typed twice (YAFjltcK). */
+    // @feature:capture.quick-add-notification
+    @Test
+    fun failedOnlyWhenItWasntWritten() {
+        var told: Boolean? = null
+        ReminderActions.live = object : ReminderActions.Live {
+            override fun reminder(event: JSONObject) = Unit
+            override fun add(title: String, until: Long): Boolean? = told
+        }
+        val failed = c.getString(com.ensydo.nativeapp.R.string.quick_add_failed)
+        try {
+            receive(QuickAddNotice.ADD, "Call Anna")
+            assertFalse(line() == failed)
+            told = false
+            receive(QuickAddNotice.ADD, "Call Anna")
+            assertEquals(failed, line())
+            told = true
+            receive(QuickAddNotice.ADD, "Call Anna")
+            assertFalse(line() == failed)
+        } finally {
+            ReminderActions.live = null
+        }
     }
 
     /** Off the main thread, as the receiver runs it. */

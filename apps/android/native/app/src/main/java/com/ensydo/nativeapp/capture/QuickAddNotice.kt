@@ -373,7 +373,8 @@ class QuickAddReceiver : BroadcastReceiver() {
                 QuickAddNotice.UNDO -> QuickAddNotice.undo(c)
                 QuickAddNotice.WAKE -> QuickAddNotice.wake(c)
                 QuickAddNotice.ADD -> {
-                    val added = text.isNullOrEmpty() || runCatching { ReminderActions.add(c, text) }.getOrDefault(false)
+                    // Failed only when it wasn't written (YAFjltcK): one whose end didn't come may be.
+                    val added = text.isNullOrEmpty() || runCatching { ReminderActions.add(c, text) }.getOrDefault(false) != false
                     // Posted again, which also ends the reply field's spinner.
                     QuickAddNotice.refresh(c, failed = !added)
                 }
