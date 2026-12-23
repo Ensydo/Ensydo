@@ -1,0 +1,78 @@
+package com.ensydo.nativeapp.ui.account
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.core.UndoToast
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.SignInBody
+import com.ensydo.nativeapp.ui.UndoHost
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** The sign-in sheet's "Continue with the browser" (account.app-handoff). */
+class BrowserSignInComposeTest : NotesComposeTest() {
+    // @feature:account.app-handoff
+    @Test
+    fun theSignInSheetContinuesWithTheBrowserForTheServerTyped() {
+        var asked: String? = null
+        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(), onBrowser = { asked = it }) { _, _, _ -> } } } }
+        rule.onNodeWithText("Logged in on this phone's browser? One tap there").assertIsDisplayed()
+        rule.onNodeWithTag("signin-browser").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals("https://app.ensydo.com", asked)
+    }
+
+    // @feature:account.app-handoff
+    @Test
+    fun itWaitsWhileASignInRuns() {
+        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(signingIn = true), onBrowser = {}) { _, _, _ -> } } } }
+        rule.onNodeWithTag("signin-browser").assertIsNotEnabled()
+    }
+
+    // @feature:account.app-handoff
+    @Test
+    fun withoutTheKeyItSaysToLogInAnotherWay() {
+        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(signInError = "handoff_no_key"), onBrowser = {}) { _, _, _ -> } } } }
+        rule.onNodeWithText("The browser didn't hand over the key to your data. Log in with your password or a passkey instead.").assertIsDisplayed()
+    }
+
+    // @feature:account.app-handoff
+    @Test
+    fun creatingAnAccountDoesntOfferIt() {
+        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(signingUp = true), onBrowser = {}) { _, _, _ -> } } } }
+        rule.onNodeWithTag("signin-browser").assertDoesNotExist()
+    }
+
+    // @feature:account.app-handoff
+    @Test
+    fun aRedirectWithNoSignInWaitingSaysItExpired() {
+        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(signInError = "handoff_expired"), onBrowser = {}) { _, _, _ -> } } } }
+        rule.onNodeWithText("That sign-in expired. Try again.").assertIsDisplayed()
+    }
+
+    // @feature:account.app-handoff
+    @Test
+    fun signedInFromTheBrowserItSaysAsWhom() {
+        val t = UndoToast(undo = 0, kind = "signedInAs", count = 0, call = "account", name = "ada@example.test", note = true)
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 8.dp, onUndo = {}, onGone = {}) } } }
+        rule.onNodeWithText("Signed in as ada@example.test").assertExists()
+    }
+
+    // @feature:account.app-handoff
+    @Test
+    fun signedInAlreadyAStaleRedirectIsANote() {
+        val t = UndoToast(undo = 0, kind = "handoffExpired", count = 0, call = "account", note = true)
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 8.dp, onUndo = {}, onGone = {}) } } }
+        rule.onNodeWithText("That sign-in expired. Try again.").assertExists()
+    }
+}

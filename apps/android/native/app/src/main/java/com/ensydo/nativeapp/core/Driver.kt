@@ -190,6 +190,11 @@ sealed interface AccountNote {
         override fun toString() = "LinkAsked"
     }
 
+    /** `startHandoff`: the browser's page that asks to sign this app in (account.app-handoff). */
+    class HandoffAsked(val url: String) : AccountNote {
+        override fun toString() = "HandoffAsked"
+    }
+
     /** `checkLink`: no answer yet; [expired]: the link is gone, none will come. */
     @Immutable
     data class LinkWaiting(val expired: Boolean) : AccountNote
@@ -948,6 +953,8 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
         result.optJSONObject("revoked")?.let { Revoked(it.optInt("apiKeys"), it.optInt("agents"), it.optInt("passkeys")) },
     )
     "passkeySignedIn" -> AccountNote.SignedIn(result.getString("userId"), result.getString("token"), null, email = result.getString("email"))
+    "handoffAsked" -> AccountNote.HandoffAsked(result.getString("url"))
+    "handedOver" -> AccountNote.SignedIn(result.getString("userId"), result.getString("token"), null, email = result.getString("email"))
     "methods" -> AccountNote.Methods(
         result.optBoolean("signup"),
         result.optBoolean("inviteOnly"),

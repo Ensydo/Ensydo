@@ -15,9 +15,10 @@ export interface HandoffRequest {
   publicKey: string;
   /**
    * The desktop app asked (`t=desktop`): the redirect goes to its loopback `port` (`p`). The
-   * browser extension (`t=extension`): to the server's page whose URL it watches in this tab.
+   * browser extension (`t=extension`): to the server's page whose URL it watches in this tab. The
+   * native Android app (`t=native`): by the app's scheme, never the App Link (not verified for it).
    */
-  to?: 'desktop' | 'extension';
+  to?: 'desktop' | 'extension' | 'native';
   port?: number;
 }
 
@@ -35,6 +36,7 @@ export function parseHandoff(url: string): HandoffRequest | null {
     // The app's X-Wing key itself (1216 bytes): no QR code to keep small here.
     if (!publicKey || !/^[\w-]{1622}$/.test(publicKey)) return null;
     if (q.get('t') === 'extension') return { challenge, state, publicKey, to: 'extension' };
+    if (q.get('t') === 'native') return { challenge, state, publicKey, to: 'native' };
     if (q.get('t') !== 'desktop') return { challenge, state, publicKey };
     // The desktop app listens on 127.0.0.1 at this port; without one there's nowhere to go.
     const port = Number(q.get('p'));

@@ -240,6 +240,8 @@ class MainActivity : ComponentActivity() {
         val fresh = intent?.takeIf { it.action == Intent.ACTION_VIEW && it.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 }
         val url = fresh?.dataString ?: return
         ViewModelProvider(this)[AppViewModel::class.java].openLink(url, fresh = started)
+        // Taken: the activity's own intent no longer holds it (a sign-in's one-time code among them).
+        if (fresh === this.intent) setIntent(Intent(fresh).setData(null))
     }
 
     /** The hardware keyboard's shortcuts (ui/Keys.kt): the keys nothing on screen took (a field types its own). */

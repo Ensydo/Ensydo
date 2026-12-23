@@ -22,7 +22,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.ui.account.BrowserSignInButton
 import com.ensydo.nativeapp.ui.account.EncryptedNote
+import com.ensydo.nativeapp.ui.account.browserSignInMessage
 import com.ensydo.nativeapp.ui.account.PasskeySignInButton
 import com.ensydo.nativeapp.ui.account.passkeySignInMessage
 import com.ensydo.nativeapp.ui.account.PrivacySheet
@@ -43,7 +45,7 @@ internal fun signInMessage(code: String, backup: Boolean = false): String = when
 internal fun SignInError(code: String?, signUp: Boolean = false, backup: Boolean = false) {
     code ?: return
     Txt(
-        passkeySignInMessage(code) ?: signUpMessage(code, signUp) ?: signInMessage(code, backup),
+        passkeySignInMessage(code) ?: browserSignInMessage(code) ?: signUpMessage(code, signUp) ?: signInMessage(code, backup),
         Type.xs,
         LocalColors.current.destructive,
         Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"),
@@ -121,6 +123,8 @@ internal fun ColumnScope.SignInBody(
     passwordState: MutableState<String> = remember { mutableStateOf("") },
     /** "Log in with a passkey", with the server to sign in to; null: not offered. */
     onPasskey: ((String) -> Unit)? = null,
+    /** "Continue with the browser", with the server to sign in to; null: not offered. */
+    onBrowser: ((String) -> Unit)? = null,
     onSubmit: (String, String, String) -> Unit,
 ) {
     var server by rememberSaveable { mutableStateOf(DEFAULT_SERVER) }
@@ -196,6 +200,10 @@ internal fun ColumnScope.SignInBody(
         // @feature:account.unlock-passkey
         if (onPasskey != null) {
             PasskeySignInButton(enabled = !state.signingIn && server.isNotBlank()) { onPasskey(server) }
+        }
+        // @feature:account.app-handoff
+        if (onBrowser != null && !joining) {
+            BrowserSignInButton(enabled = !state.signingIn && server.isNotBlank()) { onBrowser(server) }
         }
     }
     // @feature:account.sign-up
