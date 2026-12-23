@@ -47,6 +47,8 @@ data class CardMenuEntry(
     val closesCard: Boolean = false,
     /** What it opens to pick from, as a page of the same sheet in a [SheetLook]; else [onClick] opens it. */
     val sub: List<CardMenuEntry> = emptyList(),
+    /** False: shown greyed out, in its place (only in a [MenuOrder]). */
+    val enabled: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -65,12 +67,15 @@ fun CardMoreSheet(
     headingTag: String = "more-menu",
     /** The task's name: the head in a [SheetLook]. */
     title: String? = null,
+    /** With a [MenuOrder] picked: everything at once, and what its Set rows show and do. */
+    set: MenuSet? = null,
 ) {
     val look = sheetLook()
     if (look != null) {
         val held = rememberHeld(visible, entries)
+        val heldSet = rememberHeld(visible, set)
         EnsydoSheet(visible = visible, onDismiss = onDismiss, look = look) {
-            CardMenuPages(look, held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag)
+            CardMenuPages(look, held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag, heldSet)
         }
         return
     }
@@ -101,7 +106,9 @@ private enum class CardMenuPage { Menu, Sub }
 
 /** The menu in a [SheetLook]: its entries in groups, and what one of them picks from as a page over it. */
 @Composable
-internal fun CardMenuPages(look: SheetLook, entries: List<CardMenuEntry>, onPick: (CardMenuEntry) -> Unit, title: String, headingTag: String) {
+internal fun CardMenuPages(look: SheetLook, all: List<CardMenuEntry>, onPick: (CardMenuEntry) -> Unit, title: String, headingTag: String, set: MenuSet? = null) {
+    val order = menuOrder().takeIf { set != null }
+    val entries = if (order == null) all else ordered(order, all, stringResource(R.string.more))
     // The entry whose page is open; it stays while that slides out.
     var shown by rememberSaveable { mutableStateOf<String?>(null) }
     var stack by rememberSaveable { mutableStateOf(listOf(CardMenuPage.Menu)) }
@@ -112,6 +119,23 @@ internal fun CardMenuPages(look: SheetLook, entries: List<CardMenuEntry>, onPick
             SheetHead(title, tag = headingTag)
         } else {
             SheetHead(sub?.label.orEmpty(), onBack = { stack = listOf(CardMenuPage.Menu) }, tag = sub?.let { it.id + "-menu" })
+        }
+        if (page == CardMenuPage.Menu && set != null && order != null) {
+            CardMenuAll(
+                order,
+                entries,
+                set,
+                onPick = { e ->
+                    if (e.sub.isEmpty()) {
+                        onPick(e)
+                    } else {
+                        shown = e.id
+                        stack = listOf(CardMenuPage.Menu, CardMenuPage.Sub)
+                    }
+                },
+                Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+            )
+            return@SheetPages
         }
         val listed = if (page == CardMenuPage.Menu) entries else sub?.sub.orEmpty()
         val rows = List(MENU_GROUPS) { g ->
