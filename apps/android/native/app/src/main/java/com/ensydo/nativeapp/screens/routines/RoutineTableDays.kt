@@ -15,7 +15,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.key
-import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
@@ -89,15 +89,20 @@ internal fun tableDays(choice: RoutinesDays, days: Int, width: Dp): TableDays {
  * How far the table's day windows are moved (`daysPan`): [shift] px towards earlier days, 0 with
  * today at the right edge, at most [max]. One for the header and every row, so they move together;
  * read in their layers, so a move redraws them without composing or allocating. [column] is a
- * day's column in px: what [saver] keeps it in, so a rotation keeps the same days in view.
+ * day's column in px: [saver] keeps the shift in columns with its Days [choice], so a rotation or
+ * a new process shows the same days, at any density.
  */
 @Stable
-internal class DaysPan(private val column: Float, start: Float = 0f) {
+internal class DaysPan(private var column: Float, start: Float = 0f, choice: String? = null) {
     var shift by mutableFloatStateOf(start)
         private set
 
     /** The columns that don't fit, in px; until [reach] says, any (a window draws only as far as its own days go: [within]). */
     var max by mutableFloatStateOf(Float.POSITIVE_INFINITY)
+        private set
+
+    /** The Days it's for (the core's name); null until the page is known. */
+    var choice = choice
         private set
 
     /** A sideways drag: right (positive) goes to earlier days, as a scroller does. */
@@ -107,8 +112,18 @@ internal class DaysPan(private val column: Float, start: Float = 0f) {
         shift = (shift + dx).coerceIn(0f, max)
     }
 
-    /** A new reach (a wider page, a rotation): what's still in it stays. */
-    fun reach(px: Float) {
+    /** The page's Days: another than the pan's starts again at today. */
+    fun pick(choice: String) {
+        if (this.choice != null && this.choice != choice) shift = 0f
+        this.choice = choice
+    }
+
+    /** A new reach (a wider page, a rotation) and a day's [column] px (another density): the same days stay, as far as they go. */
+    fun reach(px: Float, column: Float = this.column) {
+        if (column != this.column) {
+            shift = shift / this.column * column
+            this.column = column
+        }
         max = px.coerceAtLeast(0f)
         shift = shift.coerceIn(0f, max)
     }
@@ -120,20 +135,27 @@ internal class DaysPan(private val column: Float, start: Float = 0f) {
     fun columns(reach: Float) = (within(reach) / column).toInt()
 
     companion object {
-        /** Kept in columns. */
-        fun saver(column: Float) = Saver<DaysPan, Float>(save = { it.shift / column }, restore = { DaysPan(column, it * column) })
+        /** Kept as its Days and the columns moved; restored at [column] px a column. */
+        fun saver(column: Float) = listSaver<DaysPan, Any>(
+            save = { listOf(it.choice.orEmpty(), it.shift / it.column) },
+            restore = { DaysPan(column, (it[1] as Float) * column, (it[0] as String).ifEmpty { null }) },
+        )
     }
 }
 
 /**
- * The table's pan for the Days [choice] (another starts again at today), kept over a rotation;
+ * The table's pan, kept over a rotation and a new process. Another Days [choice] starts again at
+ * today, in the same composition (no frame drawn with the old pan); while the page isn't known
+ * ([choice] null, loading after a new process) or shows no table ([reach] null) it's kept as it
+ * is, so Table → Week → Table shows the same days again, as a page left and come back to does.
  * [reach] (px) is set before the frame is drawn.
  */
 @Composable
-internal fun rememberDaysPan(choice: Any?, reach: Float): DaysPan {
+internal fun rememberDaysPan(choice: String?, reach: Float?): DaysPan {
     val column = with(LocalDensity.current) { COLUMN.toPx() }
-    val pan = rememberSaveable(choice, column, saver = DaysPan.saver(column)) { DaysPan(column) }
-    SideEffect { pan.reach(reach) }
+    val pan = rememberSaveable(saver = DaysPan.saver(column)) { DaysPan(column) }
+    if (choice != null) pan.pick(choice)
+    SideEffect { if (reach != null) pan.reach(reach, column) }
     return pan
 }
 
