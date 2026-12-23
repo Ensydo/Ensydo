@@ -789,6 +789,44 @@ fn upcoming_s_events_move_with_the_clock() {
     assert_eq!(e.next_change_at, Some(midnight + 2 * HOUR));
 }
 
+/// Today and Upcoming as boards carry the same events as their lists (the web's `ScheduleBlock`
+/// above a smart view's board), and they move with the clock as theirs do.
+// @feature:views.smart-board
+#[test]
+fn todays_and_upcomings_boards_carry_their_events() {
+    use ensydo_core::screens::list::ListLook;
+    use ensydo_core::screens::smart_board::SmartOf;
+    let board = |of: SmartOf| ScreenKey::SmartBoard {
+        of,
+        look: ListLook::default(),
+    };
+    let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
+    for of in [SmartOf::Today, SmartOf::Upcoming] {
+        core.update(ev(screens::Event::Show { key: board(of) }));
+    }
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::upcoming(),
+    }));
+    let of_board = |core: &Core, of: SmartOf| match core.screen(&board(of)) {
+        Some(Screen::SmartBoard(b)) => (b.day_events.clone(), b.week_events.clone()),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(of_board(&core, SmartOf::Today), (Some(events(&core)), None));
+    assert_eq!(
+        of_board(&core, SmartOf::Upcoming),
+        (None, Some(upcoming_events(&core)))
+    );
+    // Lunch ends: both boards are told, their past row struck through.
+    let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
+    let changed = told(&out);
+    assert!(changed.contains(&board(SmartOf::Today)), "{out:?}");
+    assert!(changed.contains(&board(SmartOf::Upcoming)), "{out:?}");
+    let (day, _) = of_board(&core, SmartOf::Today);
+    assert!(day.unwrap().rows[0].past);
+    let (_, week) = of_board(&core, SmartOf::Upcoming);
+    assert_eq!(week, Some(upcoming_events(&core)));
+}
+
 /// A record of `kind` in space `space`.
 fn record(id: &str, space: &str, kind: &str, fields: serde_json::Value) -> LocalRecord {
     LocalRecord {

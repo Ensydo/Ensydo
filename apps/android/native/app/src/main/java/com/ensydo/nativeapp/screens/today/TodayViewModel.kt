@@ -89,7 +89,7 @@ class TodayViewModel(
     init {
         viewModelScope.tickAtDayEnd(screens, combine(state, board, showsBoard) { s, b, asBoard ->
             // As a board, the board's day (Sk7dTdLv); else the list's.
-            if (asBoard) (b as? ScreenState.Ready)?.model?.nextDayAt else (s as? ScreenState.Ready)?.model?.nextTickAt
+            if (asBoard) (b as? ScreenState.Ready)?.model?.nextTickAt else (s as? ScreenState.Ready)?.model?.nextTickAt
         })
         if (store != null) viewModelScope.launch(this.io) { _routinesFolded.value = ROUTINES_FOLD in store.folded() }
     }

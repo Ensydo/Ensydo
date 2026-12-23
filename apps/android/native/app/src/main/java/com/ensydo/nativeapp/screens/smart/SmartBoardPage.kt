@@ -31,7 +31,7 @@ import com.ensydo.nativeapp.ui.pageInset
 /**
  * A smart view as a board (Today, Upcoming, Anytime, Someday, Assigned, a tag's; Sk7dTdLv): the
  * page's header, the Completed chip (its completed tasks in the columns or not, the web's
- * `showViewDone`), then the core's columns drawn by the list board's [BoardColumns] filling the
+ * `showViewDone`), Today's or Upcoming's calendar events ([boardSchedule]), then the core's columns drawn by the list board's [BoardColumns] filling the
  * page under the header, Today's routines first. Nothing is grouped here: the core laid the
  * columns out ([SmartBoardModel]). [empty] stands in for the columns while there are none.
  * Stateless, so the screenshot test draws it from a fixed model.
@@ -53,6 +53,8 @@ fun SmartBoardPage(
     routineTaps: RoutineTaps = RoutineTaps(),
     /** The page filter (⋮'s Filter tasks): its field under the title while it's open. */
     pageFilter: PageFilter? = null,
+    /** A calendar event's tap above the columns (Today's, Upcoming's): its details. */
+    onOpenEvent: (String) -> Unit = {},
 ) {
     val insetPx = with(LocalDensity.current) { pageInset().roundToPx() }
     // The row of columns, kept here for the jump menu (phones only, as the web's).
@@ -80,6 +82,8 @@ fun SmartBoardPage(
                             DoneChipBar(model.doneCount, if (on) DoneMode.Inline else DoneMode.Off) { onShowDone(!on) }
                         }
                     }
+                    // The day's or the week's events above the columns, as the list has them above its groups.
+                    boardSchedule(model, onOpenEvent)
                     if (model.board.columns.isEmpty() && model.board.routines.isEmpty()) {
                         item(key = "empty", contentType = "empty") { empty(model) }
                     } else {
