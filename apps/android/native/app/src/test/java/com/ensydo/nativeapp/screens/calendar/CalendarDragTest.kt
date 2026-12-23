@@ -240,4 +240,32 @@ class CalendarDragTest {
         assertTrue(ticked.single().second)
     }
 
+    /** TalkBack hears a checkbox with its state; a finger has 48 dp around its 20 dp box. */
+    // @feature:calendar.views
+    @Test
+    fun theSchedulesCheckboxSaysItsStateAndIsFingerSized() {
+        compose.setContent { EnsydoTheme { Schedule(days, 0.dp) } }
+        val checks = compose.onAllNodesWithTag("calendar-schedule-check", useUnmergedTree = true).fetchSemanticsNodes()
+        val min = with(compose.density) { CHECK_TARGET.toPx() }
+        assertTrue(checks.isNotEmpty())
+        for (check in checks) {
+            assertEquals(androidx.compose.ui.semantics.Role.Checkbox, check.config[androidx.compose.ui.semantics.SemanticsProperties.Role])
+            assertTrue(check.config.contains(androidx.compose.ui.semantics.SemanticsProperties.ToggleableState))
+            assertTrue("a ${check.size} px checkbox", check.size.width >= min - 0.5f && check.size.height >= min - 0.5f)
+        }
+    }
+
+    /** Past midnight the run's today is yesterday until the core's next days: no line across it. */
+    // @feature:calendar.views
+    @Test
+    fun theNowLineGoesAtMidnightUntilTheNextDaysCome() {
+        var time = java.time.LocalTime.of(23, 59)
+        compose.mainClock.autoAdvance = false
+        compose.setContent { EnsydoTheme { DaysGrid(days, 0.dp, { time }) } }
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(1, compose.onAllNodesWithTag("calendar-now", useUnmergedTree = true).fetchSemanticsNodes().size)
+        time = java.time.LocalTime.of(0, 0)
+        compose.mainClock.advanceTimeBy(61_000L)
+        assertEquals(0, compose.onAllNodesWithTag("calendar-now", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
 }
