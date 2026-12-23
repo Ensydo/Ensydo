@@ -96,6 +96,9 @@ shot archive-talkback-3
 talkback next
 shot archive-talkback-4
 talkback off
+tap "Take out of the archive"
+wait 1500
+shot unarchived
 app stop
 app start
 wait 4000
