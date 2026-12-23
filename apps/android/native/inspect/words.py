@@ -66,6 +66,7 @@ VERBS = {
     "files": [()],
     "state": [(NAME,)],
     "pulled": [(NAME,)],
+    "special": [()],
     "friends": [(r".+",)],
     "ana": [(CLI, ...)],
     "ben": [(CLI, ...)],
