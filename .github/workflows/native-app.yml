@@ -79,6 +79,9 @@ jobs:
         run: |
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" x86_64
+          # The runner's own build of it, for the unit tests that use the real core (-PrustLib).
+          mkdir "$RUNNER_TEMP/rust-core/host"
+          strip --strip-debug -o "$RUNNER_TEMP/rust-core/host/libensydo_core_uniffi.so" crates/target/debug/libensydo_core_uniffi.so
 
       - name: Upload the core
         timeout-minutes: 5
@@ -169,7 +172,7 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           tasks=(:shared:testDebugUnitTest :app:verifyRoborazziRelease)
           if [ "$SAVES" = true ]; then tasks+=(:app:assembleRelease); fi
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" "${tasks[@]}"
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" "${tasks[@]}"
 
       - name: Save the Gradle cache
         timeout-minutes: 5
