@@ -836,6 +836,20 @@ impl Screens {
         {
             return;
         }
+        // For you's history, while it shows: brought up to date with what's read (let go else).
+        if self
+            .shown
+            .keys()
+            .any(|k| matches!(k, ScreenKey::Updates { .. }))
+        {
+            let kept = record
+                .as_ref()
+                .filter(|r| r.payload.is_some())
+                .map(|r| feed::history_record(&r.id, &r.space_id, r.payload.clone(), r.rev, r.seq));
+            self.history.note(id, kept);
+        } else {
+            self.history.drop_it();
+        }
         match record {
             Some(r) if r.payload.is_some() => {
                 self.revs.insert(r.id.clone(), (r.rev, r.seq));

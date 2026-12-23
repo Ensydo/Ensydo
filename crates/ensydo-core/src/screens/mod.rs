@@ -46,6 +46,7 @@ mod cx;
 pub mod delete_account;
 pub mod draft_card;
 pub mod event_text;
+pub mod feed;
 pub mod filter_editor;
 mod held;
 pub mod invitations;
@@ -93,6 +94,7 @@ pub mod today;
 pub mod upcoming;
 mod upcoming_patch;
 mod update;
+pub mod updates;
 pub mod views;
 mod views_patch;
 pub mod when_text;
@@ -448,6 +450,15 @@ pub enum ScreenKey {
     /// The reminders this device fires itself ([`alarms`]): a native app's alarm, shown for as
     /// long as the core runs, so every write and sync that moves one says so.
     Alarms,
+    /// Updates › For you ([`updates`]): others' news in the shared lists and the missed
+    /// reminders. What's seen is taken when it opens: a new `opened` takes it again.
+    Updates {
+        /// When it opened (ms): the shell's, a new one each time it opens or comes back.
+        opened: i64,
+        /// How many events show ("Show more" adds [`updates::STEP`]); 0: the first step.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        limit: u32,
+    },
     /// The Notes view: every note, pinned first, then This week and Earlier.
     Notes {
         /// This device's View options for it (the web's `ensydo:view-config`'s `notes`).
@@ -694,6 +705,8 @@ pub enum Screen {
     Reminders(Box<reminders::RemindersScreen>),
     /// [`ScreenKey::Alarms`].
     Alarms(Box<alarms::Alarms>),
+    /// [`ScreenKey::Updates`].
+    Updates(Box<updates::UpdatesScreen>),
     /// [`ScreenKey::Notes`].
     Notes(Box<notes::NotesScreen>),
     /// [`ScreenKey::Settings`].
@@ -839,6 +852,10 @@ pub struct Screens {
     /// Both, as the store's compare-and-set: a local write moves `rev`, a server version merged
     /// into a clean record moves only `seq`.
     revs: BTreeMap<String, (u64, u64)>,
+    /// The history, while For you shows it ([`feed::HistorySlot`]).
+    history: feed::HistorySlot,
+    /// What was seen as For you opened: the start and the key's `opened` it's of.
+    updates_seen: std::cell::RefCell<Option<(u32, i64, updates::Seen)>>,
     /// The lists quick add's "~name" can name, worked out again only when lists changed.
     targets: Arc<[ListName]>,
     /// Each list's tasks Today shows ([`today::picks_of`]), kept until its tasks change, and the
@@ -920,6 +937,90 @@ impl Screens {
             cx.me.as_deref(),
             cx.email.as_deref(),
         )
+    }
+
+    /// For you ([`updates`]): the history kept while it shows, what was seen as it opened.
+    fn updates(
+        &self,
+        v: &ViewData,
+        cx: &Cx,
+        rows: &row::Rows<'_>,
+        opened: i64,
+        limit: u32,
+    ) -> Screen {
+        let me = cx.me.clone().unwrap_or_default();
+        let shared: BTreeSet<String> = self
+            .spaces
+            .iter()
+            .filter(|s| s.members > 1)
+            .map(|s| s.id.clone())
+            .collect();
+        let seen = {
+            let mut slot = self.updates_seen.borrow_mut();
+            match slot.as_ref() {
+                Some((g, o, s)) if *g == self.generation && *o == opened => s.clone(),
+                _ => {
+                    let looked = self
+                        .builder
+                        .ids()
+                        .filter_map(|id| self.builder.get(id)?.payload.as_ref())
+                        .filter(|p| {
+                            p.get("type").and_then(serde_json::Value::as_str) == Some("looked")
+                        });
+                    let s = updates::Seen::take(v, looked);
+                    *slot = Some((self.generation, opened, s.clone()));
+                    s
+                }
+            }
+        };
+        let reminders: Vec<HabitRecord<'_>> = self
+            .reminder_ids
+            .iter()
+            .filter_map(|id| self.builder.get(id))
+            .map(|r| HabitRecord {
+                id: &r.id,
+                space_id: &r.space_id,
+                payload: r.payload.as_ref(),
+            })
+            .collect();
+        let missed = reminders::build(&reminders, v, cx, &[]).missed;
+        let record = |id: &str| {
+            let r = self.builder.get(id)?;
+            let (_, seq) = self.revs.get(id)?;
+            Some((r.space_id.clone(), *seq))
+        };
+        let all = || {
+            self.builder
+                .ids()
+                .filter_map(|id| {
+                    let r = self.builder.get(id)?;
+                    let (rev, seq) = self.revs.get(id).copied().unwrap_or_default();
+                    Some(feed::history_record(
+                        &r.id,
+                        &r.space_id,
+                        r.payload.clone(),
+                        rev,
+                        seq,
+                    ))
+                })
+                .collect()
+        };
+        self.history
+            .with_events(self.generation, &me, &shared, all, |events| {
+                Screen::Updates(Box::new(updates::build(
+                    v,
+                    cx,
+                    rows,
+                    updates::Inputs {
+                        events,
+                        seen: &seen,
+                        record: &record,
+                        shared: &shared,
+                        missed,
+                        limit,
+                    },
+                )))
+            })
     }
 
     fn compute(&self, key: &ScreenKey) -> Screen {
@@ -1031,6 +1132,11 @@ impl Screens {
                     }
                 }
             }
+            // Whose lists are shared comes with the stored spaces.
+            ScreenKey::Updates { .. } if !self.spaces_read => {
+                self.kept.get(key).cloned().unwrap_or(Screen::Loading)
+            }
+            ScreenKey::Updates { opened, limit } => self.updates(v, cx, &rows, *opened, *limit),
             ScreenKey::Notes { look } => Screen::Notes(Box::new(notes::build(v, cx, look))),
             ScreenKey::Settings => {
                 let mut s = settings::build(v, self.settings_fields());
@@ -1401,7 +1507,16 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::Alarms
             | ScreenKey::Invitations
             | ScreenKey::Settings
+            | ScreenKey::Updates { .. }
     )
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde's skip_serializing_if"
+)]
+const fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[cfg(test)]
