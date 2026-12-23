@@ -24,9 +24,18 @@ tar -C "$stage" -c . |
   docker run --rm -i --privileged -v ensydo-flatpak:/root/.local/share/flatpak -e ALLOWED="$ALLOWED" \
     "$image" bash -c '
     set -euo pipefail
-    dnf -q -y install flatpak ostree jq > /dev/null 2>&1
-    flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    flatpak install --user -y --noninteractive flathub org.flatpak.Builder > /dev/null
+    # A mirror that hangs gets 4 minutes, then one more try, and the log says which one it was.
+    get() {
+      echo "== getting $1"; shift
+      timeout 240 "$@" > /tmp/get.log 2>&1 && return
+      echo "failed or hung (exit $?), once more:"; tail -n 5 /tmp/get.log
+      timeout 240 "$@" > /tmp/get.log 2>&1 && return
+      echo "failed again (exit $?):"; tail -n 20 /tmp/get.log
+      return 1
+    }
+    get "flatpak, ostree and jq (dnf)" dnf -y install flatpak ostree jq
+    get "the Flathub remote" flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    get "org.flatpak.Builder (Flathub)" flatpak install --user -y --noninteractive flathub org.flatpak.Builder
     mkdir /w && cd /w && tar --no-same-owner -x
     ostree init --mode=archive-z2 --repo=repo
     flatpak build-import-bundle repo app.flatpak > /dev/null
