@@ -79,10 +79,16 @@ private val sampleRowsList by lazy {
         id = "inbox",
         name = "Inbox",
         options = ListOptions("none", "manual", "asc", DoneMode.Off, listOf("none"), listOf("manual")),
-        parts = listOf(ListPart("none", null, sampleRows.map { PartRow(it, 0) }, sampleRows.count { !it.done })),
+        parts = listOf(ListPart("none", null, (sampleRows + sampleNotes).map { PartRow(it, 0) }, (sampleRows + sampleNotes).count { !it.done })),
         doneCount = sampleRows.count { it.done },
     )
 }
+
+/** Notes: the page's mark in place of the box, a priority's colour on it. */
+private val sampleNotes = listOf(
+    TaskRow("n1", "Colours that worked", false, hasNotes = true, kind = "note"),
+    TaskRow("n2", "The door code", false, priority = 3, kind = "note"),
+)
 
 /** One of each kind of detail, as the core's rows say them on 2026-12-16 (`when` and `tagColor` included). */
 internal val sampleRows = listOf(

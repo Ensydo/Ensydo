@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesCore
@@ -103,6 +104,23 @@ class CardNotePlaceholderTest {
         compose.setContent { Card("", empty, task.copy(kind = "note")) }
         compose.awaitNotes()
         compose.onNodeWithTag("note-placeholder", useUnmergedTree = true).assertTextEquals("Write your note…")
+    }
+
+    // @feature:notes.add
+    @Test
+    fun aNotesCardHasItsMarkAndNothingToTick() {
+        compose.setContent { Card("", empty, task.copy(title = "", kind = "note")) }
+        compose.awaitNotes()
+        compose.onNodeWithTag("card-note", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("card-check", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("New note", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun noteScreenshot() {
+        compose.setContent { Card("Call first", written, task.copy(title = "The door code", kind = "note")) }
+        compose.awaitNotes()
+        captureScreenRoboImage("screenshots/task-card-of-a-note-light.png")
     }
 
     @Test
