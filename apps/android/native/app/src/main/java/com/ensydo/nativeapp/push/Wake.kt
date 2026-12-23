@@ -1,0 +1,360 @@
+package com.ensydo.nativeapp.push
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.util.Log
+import androidx.annotation.VisibleForTesting
+import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.core.Http
+import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.core.Session
+import com.ensydo.nativeapp.reminders.BackgroundSync
+import com.ensydo.nativeapp.ui.DevStore
+import com.ensydo.nativeapp.ui.DevSwitches
+import org.json.JSONObject
+import org.unifiedpush.android.connector.UnifiedPush
+
+/**
+ * Instant sync (reminders.push-choice, a1jkqT0O; the Capacitor app's Push.kt and the web's
+ * native/wake.ts in one): the server wakes this app when the user's data changed elsewhere (a
+ * push of `{"t":"wake"}`, no content), and the wake starts the background sync at once
+ * ([BackgroundSync.runSoon]) instead of within 15 minutes.
+ *
+ * Transports: a UnifiedPush distributor the user picked in Settings, else the only one installed
+ * (Automatic), else none (the 15-minute background sync only). No FCM yet: this app has no
+ * Firebase project of its own (the Play build's google-services.json names only
+ * com.ensydo.app, which this app takes over at the switch), so `fcm` is never offered.
+ *
+ * The choice is this device's (kept here, never synced: the web keeps it in the phone's
+ * preferences too). [sync] keeps the server's subscription for this session (`PUT` / `DELETE
+ * /api/push/wake`) in step with what the distributor gave, as wake.ts does: after the app's first
+ * sync, in every background run, and when the endpoint changes. Behind
+ * [DevSwitches.BackgroundSync] like the background sync it starts: off, nothing registers and
+ * what was registered is let go. One at a time (the app's and a background run's may meet).
+ */
+object Wake {
+    private const val TAG = "EnsydoWake"
+    private const val PREFS = "ensydo-wake"
+
+    /** The user's choice: "auto", "off", or a distributor's package. */
+    private const val CHOICE = "choice"
+    private const val VAPID = "vapid"
+    private const val UP_ENDPOINT = "upEndpoint"
+    private const val UP_P256DH = "upP256dh"
+    private const val UP_AUTH = "upAuth"
+    private const val UP_ERROR = "upError"
+    private const val UP_VAPID = "upVapid"
+
+    /** The subscription last sent to the server from this device (JSON). */
+    private const val SENT = "sent"
+    private const val LAST_WAKE = "lastWake"
+
+    /** The developer switch as [switched] last saw it. */
+    private const val ON = "on"
+
+    /** What the server can wake with (GET /api/push/wake), and this session's transport there. */
+    data class Info(val vapidKey: String?, val fcmProject: String?, val transport: String?)
+
+    /** The server's wake API for one session (a test passes a fake). Each throws when it failed. */
+    interface Api {
+        /** null: a server from before instant sync (404). */
+        fun info(): Info?
+
+        fun put(subscription: JSONObject)
+
+        fun delete()
+    }
+
+    /** UnifiedPush's connector (a test passes a fake). */
+    interface Distributors {
+        /** Installed, not this app. */
+        fun all(c: Context): List<String>
+
+        fun saved(c: Context): String?
+
+        fun save(c: Context, pkg: String)
+
+        /** Asks the saved distributor for an endpoint: it comes to [UnifiedPushService.onNewEndpoint]. */
+        fun register(c: Context, vapid: String?)
+
+        /** Lets the saved distributor go. */
+        fun unregister(c: Context)
+
+        fun label(c: Context, pkg: String): String
+    }
+
+    @VisibleForTesting
+    @Volatile
+    var api: (Session) -> Api = { HttpApi(Http(it.server, it.token)) }
+
+    @VisibleForTesting
+    @Volatile
+    var up: Distributors = Connector
+
+    /** Starts the background sync now (a test counts). */
+    @VisibleForTesting
+    @Volatile
+    var soon: (Context) -> Unit = BackgroundSync::runSoon
+
+    private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun on(c: Context) = DevStore.onNow(c, DevSwitches.BackgroundSync)
+
+    private fun choice(c: Context) = prefs(c).getString(CHOICE, "auto")!!
+
+    private fun distributors(c: Context): List<String> = try {
+        up.all(c).filter { it != c.packageName }
+    } catch (e: Exception) {
+        Log.w(TAG, "distributors: ${e::class.simpleName}")
+        emptyList()
+    }
+
+    /** The distributor to use now, or null (none, off, or the switch off). */
+    private fun pick(c: Context): String? {
+        if (!on(c)) return null
+        val all = distributors(c)
+        return when (val ch = choice(c)) {
+            "off", "fcm" -> null
+            "auto" -> all.singleOrNull() ?: runCatching { up.saved(c) }.getOrNull()?.takeIf { it in all }
+            else -> ch.takeIf { it in all }
+        }
+    }
+
+    /** (Re)registers with the picked distributor, or lets go of the one there was. Off the main thread. */
+    @Synchronized
+    fun register(c: Context) {
+        OffMain.check("Wake.register")
+        val p = prefs(c)
+        val pkg = pick(c)
+        val saved = runCatching { up.saved(c) }.getOrNull()
+        if (pkg != null) {
+            try {
+                if (saved != pkg) {
+                    up.save(c, pkg)
+                    p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).commit()
+                }
+                // Again only without an endpoint or for another server's key: the distributor keeps it.
+                val vapid = p.getString(VAPID, null)
+                if (p.getString(UP_ENDPOINT, null) == null || p.getString(UP_VAPID, null) != vapid) {
+                    p.edit().putString(UP_VAPID, vapid).commit()
+                    up.register(c, vapid)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "UnifiedPush register: ${e::class.simpleName}")
+                p.edit().putString(UP_ERROR, e::class.simpleName).commit()
+            }
+        } else if (saved != null) {
+            runCatching { up.unregister(c) }.onFailure { Log.w(TAG, "UnifiedPush unregister: ${it::class.simpleName}") }
+            p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).remove(UP_VAPID).commit()
+        }
+    }
+
+    /** What Settings shows; null while the switch is off. Off the main thread. */
+    fun state(c: Context): WakeState? {
+        OffMain.check("Wake.state")
+        if (!on(c)) return null
+        val p = prefs(c)
+        val pkg = pick(c)
+        val names = distributors(c).map { Distributor(it, label(c, it)) }
+        val endpoint = p.getString(UP_ENDPOINT, null).takeIf { pkg != null }
+        return WakeState(
+            choice = choice(c),
+            transport = if (pkg != null) "unifiedpush" else null,
+            distributor = pkg?.let { Distributor(it, label(c, it)) },
+            endpoint = endpoint,
+            p256dh = p.getString(UP_P256DH, null).takeIf { endpoint != null },
+            auth = p.getString(UP_AUTH, null).takeIf { endpoint != null },
+            error = p.getString(UP_ERROR, null).takeIf { pkg != null },
+            distributors = names,
+            fcmAvailable = false,
+            lastWake = p.getString(LAST_WAKE, null)?.let { runCatching { LastWake.parse(JSONObject(it)) }.getOrNull() },
+        )
+    }
+
+    private fun label(c: Context, pkg: String) = runCatching { up.label(c, pkg) }.getOrDefault(pkg)
+
+    /**
+     * Keeps the server's subscription for [s] as this device's registration is (wake.ts
+     * `syncWake`): sent when it differs from what was sent last or the server lost it, taken away
+     * when there's none (off, the switch off); left as it is while a distributor is still
+     * registering. Network: off the main thread. False when it couldn't reach the server.
+     */
+    @Synchronized
+    fun sync(c: Context, s: Session): Boolean {
+        OffMain.check("Wake.sync")
+        if (s.local) return true
+        // Off, and nothing registered or sent to let go of: no request.
+        if (!on(c) && prefs(c).getString(SENT, null) == null && runCatching { up.saved(c) }.getOrNull() == null) return true
+        return try {
+            val a = api(s)
+            // A server from before instant sync: the 15-minute background sync only.
+            val info = a.info() ?: return true
+            prefs(c).edit().putString(VAPID, info.vapidKey).commit()
+            register(c)
+            val st = state(c)
+            val sub = st?.subscription()
+            val want = sub?.toString()
+            val p = prefs(c)
+            // Unchanged, and the server still has it (it drops one a push service calls gone).
+            if (want == p.getString(SENT, null) && sub?.optString("transport") == info.transport) return true
+            // Registering, not done yet: what the server has stays until the endpoint is known.
+            if (sub == null && st?.transport != null) return true
+            if (sub != null) a.put(sub) else a.delete()
+            p.edit().apply { if (want != null) putString(SENT, want) else remove(SENT) }.commit()
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "wake subscription: ${e::class.simpleName}")
+            false
+        }
+    }
+
+    /**
+     * The developer switch as the app starts or it's flipped: on a change, registers or lets go,
+     * and tells the server ([session]: the one kept here, read only then). Off the main thread.
+     */
+    @Synchronized
+    fun switched(c: Context, session: () -> Session?) {
+        OffMain.check("Wake.switched")
+        val on = on(c)
+        val p = prefs(c)
+        if (p.contains(ON) && p.getBoolean(ON, false) == on) return
+        p.edit().putBoolean(ON, on).commit()
+        val s = session()
+        if (s != null) sync(c, s) else register(c)
+    }
+
+    /** Settings: "auto", "off" or a distributor's package; then the server is told. Off the main thread. */
+    @Synchronized
+    fun choose(c: Context, choice: String, s: Session?) {
+        prefs(c).edit().putString(CHOICE, choice).commit()
+        register(c)
+        if (s != null) sync(c, s)
+    }
+
+    /** The distributor's endpoint (UnifiedPushService): a new one goes to the server from a background run. */
+    fun upEndpoint(c: Context, url: String, p256dh: String?, auth: String?) {
+        val p = prefs(c)
+        if (p.getString(UP_ENDPOINT, null) == url && p.getString(UP_P256DH, null) == p256dh && p.getString(UP_AUTH, null) == auth) return
+        p.edit().putString(UP_ENDPOINT, url).putString(UP_P256DH, p256dh).putString(UP_AUTH, auth).remove(UP_ERROR).apply()
+        soon(c)
+    }
+
+    /** The distributor refused or dropped the registration: the server's subscription goes with the next run. */
+    fun upFailed(c: Context, reason: String) {
+        prefs(c).edit().remove(UP_ENDPOINT).putString(UP_ERROR, reason).apply()
+        soon(c)
+    }
+
+    /**
+     * A wake arrived: noted for Settings and the background sync started. Nothing else on the
+     * receiver's thread (the preference is written in the background, the work only enqueued).
+     */
+    fun received(c: Context, transport: String, urgency: String?) {
+        val w = JSONObject().put("at", System.currentTimeMillis()).put("transport", transport)
+        if (urgency != null) w.put("urgency", urgency)
+        prefs(c).edit().putString(LAST_WAKE, w.toString()).apply()
+        soon(c)
+    }
+
+    /**
+     * Logging out: the server's subscription for [s] is taken away while the session still
+     * holds (the server drops it with the session too, so a failure here costs nothing). The
+     * distributor's registration stays for the next account. Off the main thread.
+     */
+    fun unsubscribe(c: Context, s: Session) {
+        OffMain.check("Wake.unsubscribe")
+        if (s.local) return
+        runCatching { api(s).delete() }.onFailure { Log.w(TAG, "wake unsubscribe: ${it::class.simpleName}") }
+        loggedOut(c)
+    }
+
+    /** Signed out: nothing was sent for the next session yet. */
+    fun loggedOut(c: Context) {
+        prefs(c).edit().remove(SENT).remove(LAST_WAKE).commit()
+    }
+
+    /** GET/PUT/DELETE /api/push/wake with the session's token. */
+    private class HttpApi(private val h: Http) : Api {
+        override fun info(): Info? {
+            val r = h.send("GET", "/push/wake")
+            if (r.status == 404) return null
+            check(r.status in 200..299) { "wake info: ${r.status}" }
+            val o = JSONObject(r.text)
+            fun opt(k: String) = if (o.isNull(k)) null else o.optString(k).ifEmpty { null }
+            return Info(opt("vapidKey"), opt("fcmProject"), opt("transport"))
+        }
+
+        override fun put(subscription: JSONObject) {
+            val r = h.json("PUT", "/push/wake", subscription.toString())
+            check(r.status in 200..299) { "wake subscription: ${r.status}" }
+        }
+
+        override fun delete() {
+            val r = h.send("DELETE", "/push/wake")
+            check(r.status in 200..299) { "wake unsubscribe: ${r.status}" }
+        }
+    }
+
+    private object Connector : Distributors {
+        override fun all(c: Context): List<String> = UnifiedPush.getDistributors(c)
+
+        override fun saved(c: Context): String? = UnifiedPush.getSavedDistributor(c)
+
+        override fun save(c: Context, pkg: String) = UnifiedPush.saveDistributor(c, pkg)
+
+        override fun register(c: Context, vapid: String?) = UnifiedPush.register(c, messageForDistributor = "Ensydo", vapid = vapid)
+
+        override fun unregister(c: Context) {
+            UnifiedPush.unregister(c)
+            UnifiedPush.removeDistributor(c)
+        }
+
+        override fun label(c: Context, pkg: String): String {
+            val pm = c.packageManager
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, PackageManager.GET_META_DATA)).toString()
+        }
+    }
+}
+
+@Immutable
+data class Distributor(val id: String, val name: String)
+
+/** The last wake: when, through what, how urgent (FCM's). */
+@Immutable
+data class LastWake(val at: Long, val transport: String, val urgency: String?) {
+    companion object {
+        fun parse(o: JSONObject) = LastWake(o.getLong("at"), o.getString("transport"), o.optString("urgency").ifEmpty { null })
+    }
+}
+
+/**
+ * How updates from other devices arrive on this phone (Settings › Notifications › On this phone):
+ * the choice, the transport it gives (`unifiedpush` or null) with its distributor, endpoint and
+ * keys once known, a registration's error, the distributors installed, the last wake.
+ */
+@Immutable
+data class WakeState(
+    val choice: String = "auto",
+    val transport: String? = null,
+    val distributor: Distributor? = null,
+    val endpoint: String? = null,
+    val p256dh: String? = null,
+    val auth: String? = null,
+    val error: String? = null,
+    val distributors: List<Distributor> = emptyList(),
+    val fcmAvailable: Boolean = false,
+    val lastWake: LastWake? = null,
+) {
+    /** What the server is sent (wake.ts `wakeSubscription`); null: nothing to wake with (yet). */
+    fun subscription(): JSONObject? {
+        if (transport != "unifiedpush" || endpoint == null || p256dh == null || auth == null) return null
+        return JSONObject().put("transport", "unifiedpush").put("endpoint", endpoint)
+            .put("keys", JSONObject().put("p256dh", p256dh).put("auth", auth))
+    }
+
+    /** Ready: the server can wake this phone. */
+    val ready: Boolean get() = subscription() != null
+
+    /** What the chooser offers (NativeHealth.svelte `wakeOptions`): Automatic, each distributor, Off. */
+    val options: List<String> get() = listOf("auto") + (if (fcmAvailable) listOf("fcm") else emptyList()) + distributors.map { it.id } + "off"
+}

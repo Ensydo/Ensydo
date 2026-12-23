@@ -9,6 +9,9 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.capture.QuickAddNotice
+import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.push.WakeState
+import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.reminders.DeviceHealth
 import com.ensydo.nativeapp.reminders.Health
 import com.ensydo.nativeapp.reminders.HealthFix
@@ -36,6 +39,8 @@ data class DeviceNotify(
     val testSent: Boolean = false,
     /** The quick-add notification is on (capture.quick-add-notification); null until read. */
     val quickAdd: Boolean? = null,
+    /** How updates from other devices arrive (reminders.push-choice); null until read, or the background sync off. */
+    val wake: WakeState? = null,
 )
 
 /**
@@ -57,7 +62,23 @@ class NotifyDevice(private val app: Application) : AndroidViewModel(app) {
             // The same answer as On this phone's: allowed, and neither reminders' channel off.
             val on = health?.notifications ?: runCatching { NotifyAsk.allowed(app) }.getOrDefault(false)
             val quickAdd = runCatching { QuickAddNotice.on(app) }.getOrNull()
-            _state.update { it.copy(allowed = on, asks = asks, testFailed = it.testFailed && !on, health = health, quickAdd = quickAdd) }
+            val wake = runCatching { Wake.state(app) }.getOrNull()
+            _state.update { it.copy(allowed = on, asks = asks, testFailed = it.testFailed && !on, health = health, quickAdd = quickAdd, wake = wake) }
+        }
+    }
+
+    /**
+     * Instant updates through [choice] ("auto", "off", a distributor): kept on this phone, the
+     * distributor registered or let go, the server told; then the row shows what it gave (a
+     * distributor's endpoint comes a moment later: the row says it's being set up until then).
+     */
+    // @feature:reminders.push-choice
+    fun chooseWake(choice: String) {
+        _state.update { s -> s.copy(wake = s.wake?.copy(choice = choice)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { Wake.choose(app, choice, DeviceKeys(app).session()) }
+            val wake = runCatching { Wake.state(app) }.getOrNull()
+            _state.update { it.copy(wake = wake) }
         }
     }
 

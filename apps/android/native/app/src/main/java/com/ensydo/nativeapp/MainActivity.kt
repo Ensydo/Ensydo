@@ -29,10 +29,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.capture.QuickAddAsk
 import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.capture.SharedIn
+import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.feedback.Crashes
 import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.reminders.SyncWork
+import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineGiven
@@ -111,7 +113,11 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(backgroundSync) {
                 val on = backgroundSync ?: return@LaunchedEffect
                 val app = applicationContext
-                withContext(Dispatchers.IO) { if (on) SyncWork.schedule(app) else SyncWork.cancel(app) }
+                withContext(Dispatchers.IO) {
+                    if (on) SyncWork.schedule(app) else SyncWork.cancel(app)
+                    // Its wakes (reminders.push-choice): registered when it's turned on, let go when off.
+                    runCatching { Wake.switched(app) { DeviceKeys(app).session() } }
+                }
             }
             val look = loaded ?: Appearance()
             // The system bars' icons follow the picked theme, not only the system's night mode.

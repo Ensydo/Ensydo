@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="native_check_wake_fcm">Änderungen von anderen Geräten kommen sofort (Google-Play-Dienste)</string>
+    <string name="native_check_wake_registering_fcm">Sofortige Updates über die Google-Play-Dienste werden eingerichtet…</string>
+    <string name="native_check_wake_up">Änderungen von anderen Geräten kommen sofort (%1$s)</string>
+    <string name="native_check_wake_registering">Sofortige Updates über %1$s werden eingerichtet…</string>
+    <string name="native_check_wake_failed">%1$s konnte sofortige Updates nicht einrichten (%2$s): alle 15 Minuten</string>
+    <string name="native_check_wake_pick">Wähle unten eine Push-App für sofortige Updates; bis dahin alle 15 Minuten</string>
+    <string name="native_check_wake_none">Änderungen von anderen Geräten kommen alle 15 Minuten (kein Push-Dienst auf diesem Handy)</string>
+    <string name="native_check_wake_off">Sofortige Updates sind aus: Änderungen von anderen Geräten kommen alle 15 Minuten</string>
+    <string name="native_check_wake_get">Holen</string>
+    <string name="native_check_wake_choice">Sofortige Updates über</string>
+    <string name="native_check_wake_auto">Automatisch</string>
+    <string name="native_check_wake_google">Google-Play-Dienste</string>
+    <string name="native_check_wake_choice_off">Aus (alle 15 Minuten)</string>
+    <string name="native_check_last_wake">Letztes sofortiges Update: %1$s (%2$s)</string>
+</resources>

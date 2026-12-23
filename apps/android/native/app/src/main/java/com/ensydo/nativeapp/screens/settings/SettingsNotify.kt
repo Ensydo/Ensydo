@@ -23,7 +23,7 @@ import com.ensydo.nativeapp.ui.dates.reminderLabel
 import org.json.JSONObject
 
 /** Settings › Notifications. */
-internal val notificationsPage: SettingsPage = { a -> notifications(a.synced, a.device, a.onSync, a.onSyncAll, a.onDevice, a.onTest, a.onFix, a.onTestLater, a.emails, a.onEmails, a.onQuickAdd) }
+internal val notificationsPage: SettingsPage = { a -> notifications(a.synced, a.device, a.onSync, a.onSyncAll, a.onDevice, a.onTest, a.onFix, a.onTestLater, a.emails, a.onEmails, a.onQuickAdd, a.onWake) }
 
 /**
  * Settings › Notifications (NotificationsPage.svelte): Reminders, with this device's
@@ -43,6 +43,7 @@ internal fun LazyListScope.notifications(
     emails: ReminderEmails? = null,
     onEmails: (Boolean) -> Unit = {},
     onQuickAdd: (Boolean) -> Unit = {},
+    onWake: (String) -> Unit = {},
 ) {
     item(key = "reminders", contentType = "group") {
         val c = LocalColors.current
@@ -120,7 +121,7 @@ internal fun LazyListScope.notifications(
             )
         }
     }
-    deviceHealth(device, onFix, onTestLater)
+    deviceHealth(device, onFix, onTestLater, onWake)
     if (synced == null) return
     // Worked out on each device (the web's lib/activity.ts): the defaults; a list can say otherwise.
     item(key = "activity", contentType = "group") {

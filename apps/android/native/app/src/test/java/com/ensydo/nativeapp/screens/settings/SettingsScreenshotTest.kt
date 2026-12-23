@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.push.Distributor
+import com.ensydo.nativeapp.push.WakeState
 import com.ensydo.nativeapp.reminders.DeviceHealth
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
@@ -162,6 +164,30 @@ class SettingsScreenshotTest {
     @Config(qualifiers = "w412dp-h2600dp-night-xxhdpi")
     fun notificationsAndLanguageDark() =
         capture("settings-notifications-dark", synced = notifySample(), language = LanguageChoice.System, device = healthSample, page = "notifications")
+
+    /** On this phone with instant updates through ntfy, one of two distributors (no last wake: its time would follow the machine's zone). */
+    private val pushSample = healthSample.copy(
+        wake = WakeState(
+            transport = "unifiedpush",
+            distributor = Distributor("io.heckel.ntfy", "ntfy"),
+            endpoint = "https://push.example/up/1",
+            p256dh = "k",
+            auth = "a",
+            choice = "io.heckel.ntfy",
+            distributors = listOf(Distributor("io.heckel.ntfy", "ntfy"), Distributor("org.unifiedpush.distributor.sunup", "Sunup")),
+        ),
+    )
+
+    // How updates from other devices arrive, and the choice of it, in On this phone.
+    // @feature:reminders.push-choice
+    @Test
+    @Config(qualifiers = "w412dp-h2600dp-xxhdpi")
+    fun notificationsPush() = capture("settings-notifications-push", synced = notifySample(), device = pushSample, page = "notifications")
+
+    // @feature:reminders.push-choice
+    @Test
+    @Config(qualifiers = "w412dp-h2600dp-night-xxhdpi")
+    fun notificationsPushDark() = capture("settings-notifications-push-dark", synced = notifySample(), device = pushSample, page = "notifications")
 
     // The language, then the synced formats.
     // @feature:settings.language @feature:settings.formats

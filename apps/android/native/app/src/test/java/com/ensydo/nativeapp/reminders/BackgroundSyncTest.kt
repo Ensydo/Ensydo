@@ -48,6 +48,9 @@ class BackgroundSyncTest {
     private var synced = true
     private var alarmsAfter: String? = null
 
+    /** The sessions whose wake subscription a run kept up. */
+    private val wakes = mutableListOf<String>()
+
     private inner class FakeSteps : BackgroundSync.Steps {
         override fun sync(): Boolean = synced.also { asked += "sync" }
 
@@ -68,6 +71,7 @@ class BackgroundSyncTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(c)
         BackgroundSync.session = { account }
         BackgroundSync.open = { _, _, _, _ -> FakeSteps().also { asked += "open" } }
+        BackgroundSync.wake = { _, s -> wakes += s.userId }
         switch(true)
         offMain {
             Notices.clear(c)
@@ -78,6 +82,7 @@ class BackgroundSyncTest {
     @After
     fun tearDown() {
         BackgroundSync.session = { com.ensydo.nativeapp.core.DeviceKeys(it).session() }
+        BackgroundSync.wake = { c, s -> com.ensydo.nativeapp.push.Wake.sync(c, s) }
         ReminderActions.live = null
         ReminderActions.appWaiting.set(0)
         ReminderActions.actionWaiting.set(0)
@@ -118,6 +123,43 @@ class BackgroundSyncTest {
         // The switch off takes it away.
         offMain { SyncWork.cancel(c) }
         assertTrue(jobs().all { it.state == WorkInfo.State.CANCELLED })
+    }
+
+    // @feature:reminders.push-choice
+    @Test
+    fun aWakeStartsTheBackgroundSyncAtOnce() {
+        // As UnifiedPushService passes a wake on: only the work is enqueued on its thread.
+        com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
+        val now = WorkManager.getInstance(c).getWorkInfosForUniqueWork(SyncWork.NOW).get().single()
+        assertEquals(WorkInfo.State.ENQUEUED, now.state)
+        assertEquals(null, now.periodicityInfo)
+        assertEquals(NetworkType.CONNECTED, now.constraints.requiredNetworkType)
+        // A second wake while one waits: one more after it, never a run beside it.
+        com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
+        assertEquals(1, WorkManager.getInstance(c).getWorkInfosForUniqueWork(SyncWork.NOW).get().count { it.state == WorkInfo.State.ENQUEUED })
+        // The run it starts syncs, sets the alarms and keeps the wake subscription up.
+        assertEquals(ListenableWorker.Result.success(), work())
+        assertEquals(listOf("open", "sync", "upload", "alarms", "close"), asked)
+        assertEquals(listOf("u1"), wakes)
+        // The switch off takes the waiting one away too.
+        offMain { SyncWork.cancel(c) }
+        assertTrue(WorkManager.getInstance(c).getWorkInfosForUniqueWork(SyncWork.NOW).get().all { it.state.isFinished })
+    }
+
+    // @feature:reminders.push-choice
+    @Test
+    fun theWakeSubscriptionIsKeptUpByEveryRunButNotForALocalProfileOrTheAppsStart() {
+        synced = false
+        work()
+        assertEquals(listOf("u1"), wakes)
+        BackgroundSync.session = { account.copy(local = true) }
+        work()
+        assertEquals(listOf("u1"), wakes)
+        // The app opening keeps it up itself, after its first sync.
+        BackgroundSync.session = { account }
+        ReminderActions.appWaiting.set(1)
+        work()
+        assertEquals(listOf("u1"), wakes)
     }
 
     @Test
