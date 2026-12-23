@@ -24,3 +24,4 @@ settings-appearance|-tab lists -settings appearance
 settings-notifications|-tab lists -settings notifications
 settings-region|-tab lists -settings general
 settings-tags|-tab lists -settings tags
+tags|-card 'Call the dentist' -tags YES

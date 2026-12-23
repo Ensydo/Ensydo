@@ -37,6 +37,8 @@ public struct Undoable: Hashable, Sendable {
   public let name: String?
   /// To the archive, not out of it.
   public let archived: Bool
+  /// A repeating task's next date, once it moved on.
+  public let next: DateFact?
   /// What a list's copy came without: `done`, `comments`, `files`, `assignees`.
   public let left: [String]
 
@@ -53,6 +55,9 @@ public struct Undoable: Hashable, Sendable {
     inbox = toast["inbox"]?.bool ?? false
     name = toast["name"]?.string
     archived = toast["archived"]?.bool ?? false
+    next = toast["next"]?.present.flatMap {
+      try? JSONDecoder().decode(DateFact.self, from: Data($0.text.utf8))
+    }
     left = toast["left"]?.array?.compactMap(\.string) ?? []
   }
 }
@@ -574,6 +579,8 @@ public final class Session {
 
   /// The account's server; nil in local mode.
   public var server: URL? { kept?.server }
+  /// A task's address on the web, for an account's.
+  public func link(to code: String) -> URL? { server?.appending(path: "t/\(code)") }
   /// What it was signed in with; nil in local mode, and for a sign-in from before it was kept.
   public var email: String? { kept?.email }
 
@@ -805,6 +812,16 @@ public final class Session {
   public func reopen(_ ids: [String]) { batch("reopen", ids) }
   public func trash(_ ids: [String]) { batch("trash", ids) }
 
+  /// Given up, not done; one that repeats goes on to its next date, or with `series` ends.
+  public func wontDo(_ ids: [String], series: Bool = false) {
+    batch("wontDo", ids, ["series": .bool(series)])
+  }
+  /// On to its next date.
+  public func skip(_ ids: [String]) { batch("skip", ids) }
+  /// On (`add`) or off.
+  public func tag(_ ids: [String], _ tag: String, add: Bool) {
+    batch("tag", ids, ["tag": .string(tag), "add": .bool(add)])
+  }
   public func pin(_ ids: [String]) { batch("pin", ids) }
   public func duplicate(_ ids: [String]) { batch("duplicate", ids) }
   public func prioritise(_ ids: [String], _ level: Int) {
