@@ -158,12 +158,18 @@ class PushTest : AppTest() {
         installDistributor("io.heckel.ntfy")
         state()
         Push.upEndpoint(c, "https://ntfy.sh/upABC", "BPkey", "authsecret")
-        Push.upFailed(c, "UNREGISTERED")
-        state()
-        assertEquals(1, registrations())
-        assertEquals("UNREGISTERED", Push.state(c).getString("error"))
-        Push.clock = { System.currentTimeMillis() + 61 * 60_000L }
+        val day = 24 * 3_600_000L
+        // A day after the ask, the distributor sends UNREGISTERED: the hour counts from now.
+        Push.clock = { System.currentTimeMillis() + day }
         try {
+            Push.upFailed(c, "UNREGISTERED")
+            state()
+            assertEquals(1, registrations())
+            assertEquals("UNREGISTERED", Push.state(c).getString("error"))
+            Push.clock = { System.currentTimeMillis() + day + 30 * 60_000L }
+            state()
+            assertEquals(1, registrations())
+            Push.clock = { System.currentTimeMillis() + day + 61 * 60_000L }
             state()
             assertEquals(2, registrations())
         } finally {
