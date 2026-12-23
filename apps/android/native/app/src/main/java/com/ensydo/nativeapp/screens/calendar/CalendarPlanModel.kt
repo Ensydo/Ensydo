@@ -48,9 +48,12 @@ data class PlanTask(
     val duration: Int? = null,
 )
 
-/** To schedule (the core's `CalendarPlan`): overdue tasks, then those without a date. */
+/**
+ * To schedule (the core's `CalendarPlan`): overdue tasks, then those without a date; [today] is
+ * the core's (the app's time zone), which days are named from.
+ */
 @Immutable
-data class CalendarPlanModel(val tasks: List<PlanTask>, val count: Int) {
+data class CalendarPlanModel(val tasks: List<PlanTask>, val count: Int, val today: String? = null) {
     companion object {
         fun parse(json: JSONObject) = CalendarPlanModel(
             tasks = json.getJSONArray("tasks").objects().map { t ->
@@ -63,6 +66,7 @@ data class CalendarPlanModel(val tasks: List<PlanTask>, val count: Int) {
                 )
             },
             count = json.getInt("count"),
+            today = json.optString("today").ifEmpty { null },
         )
     }
 }

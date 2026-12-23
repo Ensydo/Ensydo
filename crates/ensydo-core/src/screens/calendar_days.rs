@@ -83,7 +83,8 @@ pub struct CalendarDays {
     /// When today ends (epoch ms): the shell sends `tick` then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub next_day_at: Option<i64>,
-    /// When today's free stretches next move (epoch ms): the shell sends `tick` then too.
+    /// When today's free stretches next move (epoch ms), while Plan mode is on: the shell sends
+    /// `tick` then too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_moves_at: Option<i64>,
     /// The bars over the run's days (the time grid's all-day row), as the month's per week.
@@ -241,7 +242,8 @@ fn span_item(s: &Span) -> MonthItem {
 
 /// `count` days from `from` (none: today). A page is `count` days, or 7 for longer runs
 /// (Schedule's 14 move by a week). `picks`: what [`picks_of`] took from each of `view.lists`.
-/// `plan_hours`: the settings' `planHours`.
+/// `plan`: the settings' `planHours`, and whether Plan mode is on (To schedule shown): only then
+/// is [`CalendarDays::plan_moves_at`] set, so the clock wakes nothing while it's off.
 #[must_use]
 pub(super) fn build(
     view: &ViewData,
@@ -250,7 +252,7 @@ pub(super) fn build(
     layers: &Layers<'_>,
     (from, count): (Option<&str>, u8),
     picks: &[&ViewPicks],
-    plan_hours: Option<&serde_json::Value>,
+    (plan_hours, plan_on): (Option<&serde_json::Value>, bool),
 ) -> CalendarDays {
     let days = days_of(cx, from, count);
     let first = days.first().cloned().unwrap_or_default();
@@ -291,7 +293,9 @@ pub(super) fn build(
         from: first,
         today: cx.today.clone(),
         next_day_at: cx.tz.next_midnight(cx.now),
-        plan_moves_at: super::calendar_plan::moves_at(cx, plan_hours, &days),
+        plan_moves_at: plan_on
+            .then(|| super::calendar_plan::moves_at(cx, plan_hours, &days))
+            .flatten(),
         bars,
         days: out,
         routines: routines.into_iter().map(|(r, _)| r).collect(),

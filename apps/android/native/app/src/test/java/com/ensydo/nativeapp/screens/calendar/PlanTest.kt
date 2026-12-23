@@ -4,6 +4,9 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -20,7 +23,6 @@ import com.ensydo.nativeapp.screens.upcoming.ViewSwitch
 import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.github.takahirom.roborazzi.captureRoboImage
-import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -62,12 +64,15 @@ class PlanTest {
     fun theCoresPlanIsRead() {
         val days = planDays()
         assertNull(days.days[0].plan)
-        assertEquals(DayPlan(90, listOf(PlanGap(630, 720), PlanGap(780, 1260)), true), days.days[1].plan)
-        assertEquals(1_800_000_000_000L, days.planMovesAt)
+        assertEquals(DayPlan(90, listOf(PlanGap(780, 1260)), true), days.days[1].plan)
+        // Today's stretches move at 12:01 (the minute after the half hour).
+        assertEquals(1_797_332_460_000L, days.planMovesAt)
         val plan = toSchedule()
         assertEquals(5, plan.count)
-        assertEquals(PlanTask("t1", "Write report", "l1", overdue = "2026-12-12", duration = 90), plan.tasks[0])
+        assertEquals("2026-12-15", plan.today)
+        assertEquals(PlanTask("conf", "Conference", "work", overdue = "2026-12-02", duration = 2880), plan.tasks[0])
         assertNull(plan.tasks[1].duration)
+        assertNull(plan.tasks[3].overdue)
     }
 
     // @feature:calendar.plan-mode
@@ -82,8 +87,8 @@ class PlanTest {
         // The booked hours under each day from today, and the free stretches drawn.
         compose.onAllNodesWithTag("calendar-booked").assertCountEquals(2)
         compose.onNodeWithTag("calendar-plan-open").performClick()
-        compose.onAllNodesWithTag("tray-task").assertCountEquals(2)
-        compose.onAllNodes(hasTestTag("tray-task") and hasText("Call the bank", substring = true)).onFirst().performClick()
+        compose.onAllNodesWithTag("tray-task").assertCountEquals(5)
+        compose.onAllNodes(hasTestTag("tray-task") and hasText("Book flights", substring = true)).onFirst().performClick()
         compose.onNodeWithTag("calendar-placing").assertIsDisplayed()
         // Tomorrow's column, 4 h 40 min below the hours' top in sight (the grid opens at 8:30
         // less 10 dp, about 8:17, with now at 10:00): about 12:57, so the task goes there at 12:30.
@@ -91,7 +96,7 @@ class PlanTest {
             click(androidx.compose.ui.geometry.Offset(width * 5f / 6f, HOUR.toPx() * (4 + 40 / 60f)))
         }
         compose.waitForIdle()
-        assertEquals(listOf(Triple("t2", "2026-12-16", 750)), placed)
+        assertEquals(listOf(Triple("flights", "2026-12-16", 750)), placed)
         compose.onAllNodesWithTag("calendar-placing").assertCountEquals(0)
     }
 
@@ -102,58 +107,51 @@ class PlanTest {
         compose.setContent { PlanDays(planSchedule(), CalendarRange.Schedule, state, onPlace = { id, d, m -> placed += Triple(id, d, m) }) }
         compose.onAllNodesWithTag("calendar-gap").onFirst().performClick()
         compose.onNodeWithTag("calendar-plan-sheet").assertIsDisplayed()
-        compose.onAllNodes(hasTestTag("tray-task") and hasText("Write report", substring = true)).onFirst().performClick()
+        compose.onAllNodes(hasTestTag("tray-task") and hasText("Plan the sprint", substring = true)).onFirst().performClick()
         compose.waitForIdle()
-        assertEquals(listOf(Triple("t1", "2026-12-15", 630)), placed)
+        assertEquals(listOf(Triple("sprint", "2026-12-15", 780)), placed)
+    }
+
+    // @feature:calendar.plan-mode
+    @Test
+    fun talkBackPlacesATaskAtAFreeStretchOrOnADay() {
+        val state = PlanState(on = true)
+        compose.setContent { PlanDays(planDays(), CalendarRange.ThreeDays, state, onPlace = { id, d, m -> placed += Triple(id, d, m) }) }
+        // Nothing waiting: a free stretch's action opens To schedule for it.
+        val hours = compose.onNodeWithTag("calendar-hours").fetchSemanticsNode()
+        val actions = hours.config[SemanticsActions.CustomActions]
+        assertEquals(3, actions.size)
+        compose.runOnIdle { actions.first { it.label.startsWith("Free from 1:00") || it.label.startsWith("Free from 13:00") }.action() }
+        compose.onNodeWithTag("calendar-plan-sheet").assertIsDisplayed()
+        compose.onAllNodes(hasTestTag("tray-task") and hasText("Book flights", substring = true)).onFirst().performClick()
+        compose.waitForIdle()
+        assertEquals(Triple("flights", "2026-12-15", 780), placed.last())
+        // A task waiting: the action places it at the stretch's start, the day's head all day.
+        state.placing = toSchedule().tasks[1]
+        compose.waitForIdle()
+        val place = compose.onNodeWithTag("calendar-hours").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        compose.runOnIdle { place.first { it.label.startsWith("Place at") && it.label.endsWith("16") && "9:30" in it.label }.action() }
+        assertEquals(Triple("sprint", "2026-12-16", 570), placed.last())
+        state.placing = toSchedule().tasks[2]
+        compose.onNode(hasClickLabel("Place here, all day") and hasText("16")).performClick()
+        assertEquals(Triple("water", "2026-12-16", null), placed.last())
     }
 }
 
-/** The core's 3 days (14 to 16 December, today the 15th, 10:00) with Plan mode's facts. */
-internal fun planDays(): CalendarDaysModel = withPlan("/calendar-days.json") { date ->
-    when (date) {
-        "2026-12-15" -> plan(90, listOf(630 to 720, 780 to 1260))
-        "2026-12-16" -> plan(30, listOf(480 to 540, 570 to 1260))
-        else -> null
-    }
+/** The core's 3 days (14 to 16 December, today the 15th at noon) with Plan mode on (its sample). */
+internal fun planDays(): CalendarDaysModel = CalendarDaysModel.parse(resource("/calendar-days.json"))
+
+/** The core's Schedule from the 15th, Plan mode on (its sample). */
+internal fun planSchedule(): CalendarDaysModel = CalendarDaysModel.parse(resource("/calendar-schedule.json"))
+
+/** To schedule as the core writes it for the sample: three overdue tasks, then two without a date. */
+internal fun toSchedule(): CalendarPlanModel = CalendarPlanModel.parse(resource("/calendar-plan.json"))
+
+private fun resource(file: String) = JSONObject(PlanTest::class.java.getResource(file)!!.readText())
+
+private fun hasClickLabel(label: String) = SemanticsMatcher("onClickLabel $label") {
+    it.config.getOrNull(SemanticsActions.OnClick)?.label == label
 }
-
-/** The core's Schedule from the 15th with Plan mode's facts on its first three days. */
-internal fun planSchedule(): CalendarDaysModel = withPlan("/calendar-schedule.json") { date ->
-    when (date) {
-        "2026-12-15" -> plan(90, listOf(630 to 720, 780 to 1260))
-        "2026-12-16" -> plan(30, listOf(480 to 540, 570 to 1260))
-        "2026-12-17" -> plan(0, listOf(480 to 1260))
-        else -> null
-    }
-}
-
-private fun plan(booked: Int, gaps: List<Pair<Int, Int>>, soon: Boolean = true) = JSONObject()
-    .put("booked", booked)
-    .put("gaps", JSONArray(gaps.map { JSONObject().put("start", it.first).put("end", it.second) }))
-    .put("soon", soon)
-
-private fun withPlan(file: String, planOf: (String) -> JSONObject?): CalendarDaysModel {
-    val j = JSONObject(PlanTest::class.java.getResource(file)!!.readText())
-    j.put("planMovesAt", 1_800_000_000_000L)
-    val days = j.getJSONArray("days")
-    for (i in 0 until days.length()) {
-        val d = days.getJSONObject(i)
-        planOf(d.getString("date"))?.let { d.put("plan", it) }
-    }
-    return CalendarDaysModel.parse(j)
-}
-
-/** To schedule as the core writes it: one overdue task, then one without a date (of five). */
-internal fun toSchedule(): CalendarPlanModel = CalendarPlanModel.parse(
-    JSONObject()
-        .put("count", 5)
-        .put(
-            "tasks",
-            JSONArray()
-                .put(JSONObject().put("id", "t1").put("title", "Write report").put("listId", "l1").put("overdue", "2026-12-12").put("duration", 90))
-                .put(JSONObject().put("id", "t2").put("title", "Call the bank").put("listId", "l1")),
-        ),
-)
 
 /** [days] in [range] with Plan mode in [state]; a placed task to [onPlace]. */
 @Composable

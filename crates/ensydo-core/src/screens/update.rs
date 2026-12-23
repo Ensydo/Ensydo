@@ -102,7 +102,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let card_moved = s.shown.values().any(
                 |v| matches!(v, Screen::Task(t) if t.next_change_at.is_some_and(|at| at <= now_ms)),
             );
-            // Plan mode's free stretches today start from the next half hour.
+            // Plan mode's free stretches today start from the next half hour (only while it's on).
             let plan_moved = s.shown.values().any(|v| {
                 matches!(v, Screen::CalendarDays(d) if d.plan_moves_at.is_some_and(|at| at <= now_ms))
             });
@@ -154,9 +154,14 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let screen = s.compute(&key);
             s.held_in.remove(&key);
             let spaces = needs_spaces(&key);
+            let plan = key == ScreenKey::CalendarPlan;
             if s.shown.get(&key) != Some(&screen) {
                 s.shown.insert(key.clone(), screen);
                 fx.tell(Effect::Screens { changed: vec![key] });
+            }
+            // Plan mode on: the runs of days shown say when today's free stretches move.
+            if plan {
+                s.refresh_days(fx);
             }
             if spaces && s.cx.is_some() {
                 s.read_spaces(fx);
@@ -176,6 +181,10 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.held_in.remove(&key);
             s.tallies.remove(&key);
             s.windows.remove(&key);
+            // Plan mode off: they stop, so the clock wakes nothing for it.
+            if key == ScreenKey::CalendarPlan {
+                s.refresh_days(fx);
+            }
         }
         Event::Changed { ids } => s.reread(ids, fx),
         Event::Keep => {

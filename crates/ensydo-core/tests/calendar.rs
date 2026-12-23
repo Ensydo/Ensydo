@@ -333,6 +333,7 @@ fn moved(id: &str, minute: Option<i64>) -> CalendarEvent {
         date: "2026-12-18".into(),
         minute,
         keep: false,
+        exact: false,
     }
 }
 

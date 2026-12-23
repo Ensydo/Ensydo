@@ -16,4 +16,8 @@
     <string name="calendar_free">free</string>
     <string name="calendar_booked">%1$s booked</string>
     <string name="calendar_free_until">Free until %1$s</string>
+    <!-- TalkBack: a day's head while a task waits, and the time grid's free stretches as actions. -->
+    <string name="calendar_place_all_day">Place here, all day</string>
+    <string name="calendar_place_at">Place at %1$s, %2$s</string>
+    <string name="calendar_plan_free">Free from %1$s to %2$s, %3$s</string>
 </resources>

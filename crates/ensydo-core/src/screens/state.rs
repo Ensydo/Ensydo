@@ -450,6 +450,20 @@ impl Screens {
         model
     }
 
+    /// The runs of days shown worked out again (Plan mode turned on or off: they say, or stop
+    /// saying, when today's free stretches move), told when they changed.
+    pub(super) fn refresh_days(&mut self, fx: &mut Effects<'_>) {
+        if self.cx.is_none() || !self.loaded {
+            return;
+        }
+        let keys: Vec<ScreenKey> = self
+            .shown
+            .keys()
+            .filter(|k| matches!(k, ScreenKey::CalendarDays { .. }))
+            .cloned()
+            .collect();
+        self.refresh_only(fx, BTreeSet::new(), keys);
+    }
     /// Works out again only the events of shown Today, Upcoming (as lists or boards) and Browse's tiles (an event ended, nothing else
     /// moved), telling those that changed; their tasks are kept as they are.
     pub(super) fn refresh_events(&mut self, fx: &mut Effects<'_>) {

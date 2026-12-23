@@ -424,7 +424,8 @@ fn a_task_elsewhere_leaves_the_month_alone() {
     );
 }
 
-/// The month of the web-and-native comparison's sample, and its 3 days and Schedule (the native
+/// The month of the web-and-native comparison's sample, its 3 days, Schedule and Plan mode's To
+/// schedule (the native
 /// app's screenshot tests draw them: apps/android/native/app/src/test/resources/calendar-month.json, written anew with
 /// `UPDATE_FIXTURES=1`): what the core sends the app, so the app is tested on the core's JSON.
 #[test]
@@ -543,6 +544,10 @@ fn the_native_apps_sample_is_the_cores_month() {
     days(&mut core, Some("2026-12-14"), 3);
     days(&mut core, None, 14);
     event(&mut core, "home/lunch").unwrap();
+    // Plan mode on: To schedule, and the runs' free stretches moving with the clock.
+    core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::CalendarPlan,
+    }));
     let samples = [
         (key(None), "calendar-month.json"),
         (
@@ -565,6 +570,7 @@ fn the_native_apps_sample_is_the_cores_month() {
             },
             "calendar-event.json",
         ),
+        (ScreenKey::CalendarPlan, "calendar-plan.json"),
     ];
     for (k, file) in samples {
         let screen = core.screen(&k).unwrap();
@@ -1211,4 +1217,252 @@ fn a_crowded_day_counts_what_it_leaves_out() {
     assert_eq!(crowded.items[0].key, "t00");
     let quiet = on(&m, "2026-12-17");
     assert_eq!((quiet.items.len(), quiet.more), (0, 0));
+}
+
+/// Plan mode's records: planning hours on Tuesdays 9:00–17:00, none on Wednesdays, Thursdays
+/// 8:00–12:00 (the others the default 8:00–21:00), and a timed task at 9:00 on the 15th.
+fn plan_records() -> Vec<LocalRecord> {
+    let hours = json!([
+        null,
+        null,
+        { "from": "09:00", "to": "17:00" },
+        null,
+        { "from": "08:00", "to": "12:00" },
+        null,
+        null
+    ]);
+    // `null` days are days off: the default only applies without `planHours` at all.
+    vec![
+        list("u1", None),
+        record("set", "u1", "settings", json!({ "planHours": hours })),
+        calendar(),
+        task(
+            "nine",
+            "u1",
+            json!({ "start": { "date": "2026-12-15", "time": "09:00" }, "duration": 30 }),
+        ),
+    ]
+}
+
+/// On the 15th (Berlin): 13:00–14:00 and 13:30–14:30 overlapping, 15:00–16:00 marked free, and
+/// an all-day event; nothing on the other days.
+fn plan_feed() -> String {
+    [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "BEGIN:VEVENT\r\nUID:a\r\nSUMMARY:A\r\nDTSTART:20261215T120000Z\r\nDTEND:20261215T130000Z\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:b\r\nSUMMARY:B\r\nDTSTART:20261215T123000Z\r\nDTEND:20261215T133000Z\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:free\r\nSUMMARY:Free\r\nTRANSP:TRANSPARENT\r\nDTSTART:20261215T140000Z\r\nDTEND:20261215T150000Z\r\nEND:VEVENT",
+        "BEGIN:VEVENT\r\nUID:all\r\nSUMMARY:All day\r\nDTSTART;VALUE=DATE:20261215\r\nDTEND;VALUE=DATE:20261216\r\nEND:VEVENT",
+        "END:VCALENDAR",
+    ]
+    .join("\r\n")
+}
+
+/// A day's plan: minutes booked, free stretches, whether Schedule shows them.
+type Plan = (u16, Vec<(u16, u16)>, bool);
+
+fn plan_of(d: &CalendarDays, date: &str) -> Option<Plan> {
+    let day = d.days.iter().find(|x| x.date == date)?;
+    day.plan.as_ref().map(|p| {
+        (
+            p.booked,
+            p.gaps.iter().map(|g| (g.start, g.end)).collect(),
+            p.soon,
+        )
+    })
+}
+
+fn tick(core: &mut Core, now: i64) {
+    core.update(Event::Screens(screens::Event::Tick { now }));
+}
+
+const MINUTE: i64 = 60_000;
+
+// @feature:calendar.plan-mode
+#[test]
+fn plan_books_timed_items_and_finds_free_stretches_within_the_planning_hours() {
+    let mut core = loaded_from(plan_records(), false, plan_feed(), None);
+    // The week of the 15th: Monday the 14th to Sunday the 20th; now Tuesday 12:00.
+    let d = days(&mut core, Some("2026-12-15"), 7);
+    // A day before today has none.
+    assert_eq!(plan_of(&d, "2026-12-14"), None);
+    // Today: 9:00–9:30, then 13:00–14:30 (the overlap counted once); the free event and the
+    // all-day one book nothing. The stretches start at now (12:00), within 9:00–17:00, and
+    // 45 minutes or longer.
+    assert_eq!(
+        plan_of(&d, "2026-12-15"),
+        Some((120, vec![(720, 780), (870, 1020)], true))
+    );
+    // No planning hours on Wednesdays: booked hours still, no stretches.
+    assert_eq!(plan_of(&d, "2026-12-16"), Some((0, vec![], true)));
+    assert_eq!(plan_of(&d, "2026-12-17"), Some((0, vec![(480, 720)], true)));
+    // Schedule shows them on three days from today only.
+    assert_eq!(plan_of(&d, "2026-12-18").map(|p| p.2), Some(false));
+}
+
+// @feature:calendar.plan-mode
+#[test]
+fn plan_starts_today_from_the_next_half_hour_and_moves_the_minute_after() {
+    let mut core = loaded_from(plan_records(), false, plan_feed(), None);
+    let key = ScreenKey::CalendarDays {
+        from: Some("2026-12-15".into()),
+        count: 3,
+    };
+    // Plan off: the clock wakes nothing for it.
+    assert_eq!(days(&mut core, Some("2026-12-15"), 3).plan_moves_at, None);
+    // Plan on (To schedule shown): the run is told, and moves at 12:01.
+    let out = core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::CalendarPlan,
+    }));
+    assert!(told(&out).contains(&key));
+    let at = |core: &Core| match core.screen(&key) {
+        Some(Screen::CalendarDays(d)) => (**d).clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(at(&core).plan_moves_at, Some(NOON + MINUTE));
+    // 12:01: today's stretches start at 12:30 (12:30–13:00 is too short), until 12:31.
+    tick(&mut core, NOON + MINUTE);
+    let d = at(&core);
+    assert_eq!(plan_of(&d, "2026-12-15").unwrap().1, vec![(870, 1020)]);
+    assert_eq!(d.plan_moves_at, Some(NOON + 31 * MINUTE));
+    // At 16:29 it still moves at 16:31; from then nothing does, the planning hours (to 17:00)
+    // being behind.
+    tick(&mut core, NOON + (4 * 60 + 29) * MINUTE);
+    assert_eq!(at(&core).plan_moves_at, Some(NOON + (4 * 60 + 31) * MINUTE));
+    tick(&mut core, NOON + (4 * 60 + 31) * MINUTE);
+    let d = at(&core);
+    assert_eq!(plan_of(&d, "2026-12-15").unwrap().1, vec![]);
+    assert_eq!(d.plan_moves_at, None);
+}
+
+// @feature:calendar.plan-mode
+#[test]
+fn plan_off_wakes_nothing() {
+    let mut core = loaded_from(plan_records(), false, plan_feed(), None);
+    core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::CalendarPlan,
+    }));
+    assert!(
+        days(&mut core, Some("2026-12-15"), 3)
+            .plan_moves_at
+            .is_some()
+    );
+    let out = core.update(Event::Screens(screens::Event::Hide {
+        key: ScreenKey::CalendarPlan,
+    }));
+    let key = ScreenKey::CalendarDays {
+        from: Some("2026-12-15".into()),
+        count: 3,
+    };
+    assert!(told(&out).contains(&key));
+    let Some(Screen::CalendarDays(d)) = core.screen(&key) else {
+        panic!()
+    };
+    assert_eq!(d.plan_moves_at, None);
+    // A tick then refreshes nothing for it.
+    let out = core.update(Event::Screens(screens::Event::Tick { now: NOON + MINUTE }));
+    assert!(!told(&out).contains(&key));
+}
+
+// @feature:calendar.plan-mode
+#[test]
+fn plan_from_10_31_starts_at_11_00() {
+    // The reviewer's case: at 10:31 the stretches start at 11:00 (not 10:30, in the past).
+    let mut core = loaded_from(plan_records(), false, plan_feed(), None);
+    core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::CalendarPlan,
+    }));
+    tick(&mut core, NOON - 89 * MINUTE);
+    let d = days(&mut core, Some("2026-12-15"), 3);
+    assert_eq!(
+        plan_of(&d, "2026-12-15").unwrap().1,
+        vec![(660, 780), (870, 1020)]
+    );
+    assert_eq!(d.plan_moves_at, Some(NOON - 59 * MINUTE));
+}
+
+fn to_schedule(core: &mut Core) -> screens::calendar_plan::CalendarPlan {
+    core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::CalendarPlan,
+    }));
+    match core.screen(&ScreenKey::CalendarPlan) {
+        Some(Screen::CalendarPlan(p)) => (**p).clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+// @feature:calendar.plan-mode
+#[test]
+fn to_schedule_is_overdue_then_undated_by_priority_then_title() {
+    let records = vec![
+        list("u1", None),
+        list("l", None),
+        list("hid", None),
+        record(
+            "set",
+            "u1",
+            "settings",
+            json!({ "calendarHidden": ["list:hid"] }),
+        ),
+        task(
+            "b-late",
+            "u1",
+            json!({ "start": day("2026-12-01"), "title": "B late" }),
+        ),
+        task(
+            "a-late",
+            "l",
+            json!({ "start": day("2026-12-10"), "title": "A late", "duration": 90 }),
+        ),
+        task(
+            "urgent-late",
+            "l",
+            json!({ "start": day("2026-12-12"), "title": "Z late", "priority": 3 }),
+        ),
+        task("undated", "u1", json!({ "title": "Undated" })),
+        task("first", "u1", json!({ "title": "Another", "priority": 1 })),
+        // Not offered: today's, a later one, Someday, a note, done, a hidden list's.
+        task("today", "u1", json!({ "start": day("2026-12-15") })),
+        task("later", "u1", json!({ "start": day("2026-12-20") })),
+        task("someday", "u1", json!({ "someday": true })),
+        task("memo", "u1", json!({ "kind": "note" })),
+        task(
+            "done",
+            "u1",
+            json!({ "completedAt": "2026-12-14T08:00:00.000Z" }),
+        ),
+        task("hidden", "hid", json!({})),
+    ];
+    let mut core = loaded(records, false);
+    let p = to_schedule(&mut core);
+    let ids: Vec<&str> = p.tasks.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        vec!["urgent-late", "a-late", "b-late", "first", "undated"]
+    );
+    assert_eq!(p.count, 5);
+    assert_eq!(p.today, "2026-12-15");
+    let a = &p.tasks[1];
+    assert_eq!(
+        (a.overdue.as_deref(), a.duration, a.list_id.as_str()),
+        (Some("2026-12-10"), Some(90), "l")
+    );
+    assert_eq!(
+        (p.tasks[3].overdue.as_deref(), p.tasks[3].duration),
+        (None, None)
+    );
+}
+
+// @feature:calendar.plan-mode
+#[test]
+fn to_schedule_offers_at_most_200_and_counts_them_all() {
+    use screens::calendar_plan::MAX_TASKS;
+    let mut records = vec![list("u1", None)];
+    records.extend((0..MAX_TASKS + 5).map(|n| task(&format!("t{n:03}"), "u1", json!({}))));
+    let mut core = loaded(records, false);
+    let p = to_schedule(&mut core);
+    assert_eq!(p.tasks.len(), MAX_TASKS);
+    assert_eq!(p.count, u32::try_from(MAX_TASKS + 5).unwrap());
+    assert_eq!(p.tasks[0].id, "t000");
 }

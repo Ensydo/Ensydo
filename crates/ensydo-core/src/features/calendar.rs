@@ -62,6 +62,10 @@ pub enum Event {
         /// The task's own time kept (`minute` is then unread).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         keep: bool,
+        /// Plan mode's placing (`placeAt`): `minute` as it is, not snapped (a free stretch
+        /// starts where an event ends, 10:20 say, and the task goes there, as the web's).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exact: bool,
     },
     /// Task `id`'s bottom edge dragged to `end` minutes from midnight of its start's day, before
     /// snapping.
@@ -216,7 +220,11 @@ fn minutes_of(time: &str) -> Option<i64> {
 pub fn changes(task: &Obj, event: &Event) -> Option<Obj> {
     let c = match event {
         Event::Move {
-            date, minute, keep, ..
+            date,
+            minute,
+            keep,
+            exact,
+            ..
         } => {
             let time = if *keep {
                 task.get("start")
@@ -224,7 +232,13 @@ pub fn changes(task: &Obj, event: &Event) -> Option<Obj> {
                     .cloned()
                     .unwrap_or(Value::Null)
             } else {
-                minute.map_or(Value::Null, |m| json!(hhmm(snapped(m))))
+                minute.map_or(Value::Null, |m| {
+                    json!(hhmm(if *exact {
+                        m.clamp(0, DAY_MIN - 1)
+                    } else {
+                        snapped(m)
+                    }))
+                })
             };
             json!({ "start": { "date": date, "time": time }, "someday": false })
         }
@@ -565,6 +579,7 @@ mod tests {
             date: "2026-12-18".into(),
             minute,
             keep: false,
+            exact: false,
         }
     }
 
@@ -627,6 +642,7 @@ mod tests {
             date: "2026-12-18".into(),
             minute: Some(60),
             keep: true,
+            exact: false,
         };
         let timed = task(json!({ "start": { "date": "2026-12-17", "time": "10:00" } }));
         assert_eq!(
@@ -659,6 +675,32 @@ mod tests {
     }
 
     #[test]
+    fn plan_modes_placing_keeps_the_minute() {
+        let t = task(json!({}));
+        let place = |minute| Event::Move {
+            now: 0,
+            id: "t".into(),
+            date: "2026-12-18".into(),
+            minute: Some(minute),
+            keep: false,
+            exact: true,
+        };
+        // A free stretch from 10:20 (an event ends then): not 10:15, under the event.
+        let c = changes(&t, &place(10 * 60 + 20)).unwrap();
+        assert_eq!(c["start"], json!({ "date": "2026-12-18", "time": "10:20" }));
+        let late = changes(&t, &place(DAY_MIN + 5)).unwrap();
+        assert_eq!(late["start"]["time"], json!("23:59"));
+        let read = |v: Value| serde_json::from_value::<crate::core::Event>(v).unwrap();
+        assert_eq!(
+            read(
+                json!({ "feature": "calendar", "event": "move", "now": 0, "id": "t",
+                         "date": "2026-12-18", "minute": 620, "exact": true })
+            ),
+            crate::core::Event::Calendar(place(620))
+        );
+    }
+
+    #[test]
     fn the_native_apps_events_read() {
         let read = |v: Value| serde_json::from_value::<crate::core::Event>(v).unwrap();
         let m = read(
@@ -671,7 +713,8 @@ mod tests {
                 id: "t".into(),
                 date: "2026-12-18".into(),
                 minute: None,
-                keep: false
+                keep: false,
+                exact: false,
             })
         );
         let r = read(
