@@ -159,6 +159,11 @@ class ListsAccessibilityTest : NotesComposeTest() {
         assertEquals(listOf("Home", "Routines", "Chores", "\uD83C\uDF31", "Repairs"), headings())
         val chores = all().first { it.at(SemanticsProperties.Heading) != null && words(it).first() == "Chores" }
         assertEquals(null, chores.at(SemanticsActions.Collapse))
+        // Its count of open tasks after its name (none for Repairs, which has none), and what a tap does.
+        assertEquals(listOf("Chores", "2"), words(chores))
+        val repairs = all().first { it.at(SemanticsProperties.Heading) != null && words(it).first() == "Repairs" }
+        assertEquals(listOf("Repairs"), words(repairs))
+        assertEquals("Open Chores", chores.at(SemanticsActions.OnClick)!!.label)
         rule.runOnIdle { chores.at(SemanticsActions.OnClick)!!.action!!() }
         assertEquals(listOf("chores"), opened)
     }

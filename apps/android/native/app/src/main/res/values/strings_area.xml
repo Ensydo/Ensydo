@@ -4,4 +4,6 @@
     <string name="area_board_show_more">Show %1$d more</string>
     <!-- Why a row of an area's list can't be dragged on the area's page (drag_reason_sublist). -->
     <string name="drag_reason_sublist">these tasks belong to \"%1$s\"</string>
+    <!-- What tapping a list's heading on its area's page does, for TalkBack (sublist_open). -->
+    <string name="sublist_open">Open %1$s</string>
 </resources>
