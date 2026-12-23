@@ -6,8 +6,8 @@
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
-use crate::dates::{days_from_civil, iso_date, utc_weekday};
-use crate::js::{cmp_utf16, num_value, to_number, truthy};
+use crate::dates::{days_from_civil, is_date, iso_date, utc_weekday};
+use crate::js::{cmp_utf16, distinct, num_value, to_number, truthy};
 use crate::merge::time_of;
 use crate::routines::routine_of;
 use crate::schema::is_personal_only;
@@ -80,6 +80,14 @@ pub struct Day {
     pub for_user: Option<String>,
 }
 
+impl Day {
+    /// Whether anything was checked in, or it was skipped.
+    #[must_use]
+    pub fn checked_in(&self) -> bool {
+        self.count > 0.0 || self.skipped
+    }
+}
+
 /// `habits.ts` `HabitDays`: check-ins by local date, in the order JS keeps them.
 pub type HabitDays = IndexMap<String, Day>;
 
@@ -101,12 +109,13 @@ pub fn days_json(days: &HabitDays) -> Value {
     )
 }
 
-/// `HabitDays` from JSON (what isn't an object is no day).
+/// `HabitDays` from JSON (what isn't an object is no day, nor is one without a date).
 #[must_use]
 pub fn days_from_json(v: Option<&Value>) -> HabitDays {
     v.and_then(Value::as_object)
         .into_iter()
         .flatten()
+        .filter(|(date, _)| is_date(date))
         .map(|(date, c)| {
             (
                 date.clone(),
@@ -140,15 +149,19 @@ impl Goal {
             per: get("per").and_then(Value::as_str).unwrap_or("").to_owned(),
             count: to_number(get("count")),
             days: get("days").filter(|d| truthy(Some(d))).map(|d| {
-                d.as_array()
+                distinct(d.as_array().into_iter().flatten())
                     .into_iter()
-                    .flatten()
                     .filter_map(Value::as_i64)
                     .collect()
             }),
         }
     }
 }
+
+/// Where a habit's history starts at the earliest: what's worked out day by day has an end then.
+/// Also the start of one whose start date can't be read, while nothing is checked in
+/// ([`HabitData::start_unknown`]).
+const EARLIEST: &str = "1970-01-01";
 
 /// `habits.ts` `HabitData`: what the statistics need of a habit.
 #[derive(Debug, Clone, PartialEq)]
@@ -165,15 +178,29 @@ impl HabitData {
     /// `HabitData` from JSON (`routine`, if any, isn't read here).
     #[must_use]
     pub fn from_json(v: &Value) -> Self {
+        let checkins = days_from_json(v.get("checkins"));
+        let start_date = match v.get("startDate").and_then(Value::as_str) {
+            None => String::new(),
+            Some(date) if is_date(date) => date.max(EARLIEST).to_owned(),
+            // Not a date: it starts with its first check-in, and nothing before it was missed.
+            Some(_) => {
+                let days = checkins.iter().filter(|(_, c)| c.checked_in());
+                let first = days.map(|(date, _)| date.as_str()).min();
+                first.unwrap_or(EARLIEST).max(EARLIEST).to_owned()
+            }
+        };
         Self {
             goal: Goal::from_json(v.get("goal")),
-            start_date: v
-                .get("startDate")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_owned(),
-            checkins: days_from_json(v.get("checkins")),
+            start_date,
+            checkins,
         }
+    }
+
+    /// Whether nothing says since when it's to be done: no start date after [`EARLIEST`] and no
+    /// check-in.
+    #[must_use]
+    pub fn start_unknown(&self) -> bool {
+        self.start_date == EARLIEST && !self.checkins.values().any(Day::checked_in)
     }
 }
 
@@ -471,14 +498,18 @@ pub fn resolve_habits(records: &[HabitRecord<'_>], me: Option<&str>) -> IndexMap
     out
 }
 
-/// `habits.ts` `firstDay`: where its history starts: the start date, or an earlier day filled in.
+/// `habits.ts` `firstDay`: where its history starts: the start date, or an earlier day filled in
+/// (not before 1970).
 #[must_use]
 pub fn first_day(h: &HabitData) -> String {
     let mut first = h.start_date.clone();
     for (date, c) in &h.checkins {
-        if cmp_utf16(date, &first).is_lt() && (c.count > 0.0 || c.skipped) {
+        if cmp_utf16(date, &first).is_lt() && c.checked_in() {
             first.clone_from(date);
         }
+    }
+    if !first.is_empty() && cmp_utf16(&first, EARLIEST).is_lt() {
+        return EARLIEST.to_owned();
     }
     first
 }

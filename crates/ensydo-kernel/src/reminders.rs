@@ -6,13 +6,15 @@
 use std::collections::BTreeSet;
 
 use indexmap::IndexMap;
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::dates::add_days;
 use crate::habits::{HabitError, HabitRecord, shift_date};
-use crate::js::{cmp_utf16, to_number, truthy};
+use crate::js::{cmp_utf16, distinct, to_number, truthy};
 use crate::nudge::{Habit, NUDGE_ITEM, nudge_setting, nudge_times};
-use crate::repeat::{RepeatError, Rule, advance, anchored, join_repeat, next_occurrence};
+use crate::repeat::{
+    RepeatError, Rule, advance, anchored, dates_only, join_repeat, next_occurrence,
+};
 use crate::repo::{iso_string, parse_date};
 use crate::routines::{day_progress, is_due_on};
 use crate::streak_reminder::{StreakSetting, streak_ends_on, streak_fire_times, streak_setting_of};
@@ -48,6 +50,9 @@ pub const REMINDER_HORIZON_DAYS: i64 = 35;
 /// A repeat's occurrences in the schedule, at most: a daily one over the horizon.
 const MAX_OCCURRENCES: f64 = 37.0;
 const DAY_MS: f64 = 86_400_000.0;
+/// The most reminders of a task's start, and of its deadline, that fire: its first ones. The
+/// record keeps them all.
+const MAX_FIRING: usize = 200;
 
 /// `ReminderSource`: what a reminder is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,49 +175,103 @@ pub(crate) fn slice_end(len: usize, max: f64) -> usize {
     end
 }
 
-/// The distinct values of a JSON array (`new Set(...)`), in order.
-fn distinct(v: Option<&Value>) -> Vec<&Value> {
-    let mut out: Vec<&Value> = Vec::new();
-    for x in v.and_then(Value::as_array).into_iter().flatten() {
-        if !out.contains(&x) {
-            out.push(x);
+/// An item's reminders, in minutes from its start and its deadline: read from its fields once for
+/// all of a repeat's occurrences.
+struct Offsets {
+    start: Vec<f64>,
+    deadline: Vec<f64>,
+}
+
+impl Offsets {
+    fn of(fields: &Obj) -> Self {
+        // (`new Set(...)`)
+        let list = |k: &str| -> Vec<f64> {
+            distinct(
+                fields
+                    .get(k)
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten(),
+            )
+            .into_iter()
+            .take(MAX_FIRING)
+            .map(|m| to_number(Some(m)))
+            .collect()
+        };
+        Self {
+            start: list("reminders"),
+            deadline: list("deadlineReminders"),
         }
     }
-    out
+
+    /// `taggedFireTimes` with these dates.
+    fn fire_times(
+        &self,
+        start: Option<&Value>,
+        deadline: Option<&Value>,
+        snoozed: Option<&Value>,
+        zone: &dyn Zone,
+    ) -> Vec<FireTime> {
+        let mut times = Vec::new();
+        for (due, minutes, source) in [
+            (start, &self.start, Source::Start),
+            (deadline, &self.deadline, Source::Deadline),
+        ] {
+            if let Some(d) = due.filter(|d| truthy(Some(d))) {
+                times.extend(minutes.iter().map(|m| FireTime {
+                    at: reminder_at(d, *m, zone),
+                    source,
+                }));
+            }
+        }
+        if let Some(s) = snoozed.filter(|s| truthy(Some(s))) {
+            let at = match s {
+                Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+                Value::String(s) => parse_date(s),
+                _ => f64::NAN,
+            };
+            times.push(FireTime {
+                at,
+                source: Source::Snooze,
+            });
+        }
+        times.retain(|t| !t.at.is_nan());
+        times.sort_by(|a, b| a.at.total_cmp(&b.at));
+        times
+    }
+
+    /// `taggedFireTimes` of the item as it is.
+    fn now(&self, f: &Obj, zone: &dyn Zone) -> Vec<FireTime> {
+        self.fire_times(
+            f.get("start"),
+            f.get("deadline"),
+            f.get("snoozedUntil"),
+            zone,
+        )
+    }
+
+    /// `taggedFireTimes(shifted(f, date))`: as if the item had moved on to the occurrence on
+    /// `date` (its deadline moved along, no snooze).
+    fn on(&self, f: &Obj, date: &str, zone: &dyn Zone) -> Vec<FireTime> {
+        let moved = |due: Option<&Value>, date: String| {
+            let time = due.and_then(|d| d.get("time")).cloned();
+            json!({ "date": date, "time": time })
+        };
+        let start = moved(f.get("start"), date.to_owned());
+        let deadline = f.get("deadline").filter(|d| truthy(Some(d))).map(|d| {
+            let first = parse_date(&start_date(f));
+            let shift = ((parse_date(date) - first) / DAY_MS + 0.5).floor();
+            moved(Some(d), add_days(text_of(d.get("date")), shift))
+        });
+        self.fire_times(Some(&start), deadline.as_ref(), None, zone)
+    }
 }
 
 /// `taggedFireTimes`: the times an item's reminders fire (before its start and its deadline,
 /// and a snooze), in order.
 #[must_use]
 pub fn tagged_fire_times(fields: &Obj, zone: &dyn Zone) -> Vec<FireTime> {
-    let mut times = Vec::new();
-    for (due, list, source) in [
-        ("start", "reminders", Source::Start),
-        ("deadline", "deadlineReminders", Source::Deadline),
-    ] {
-        if let Some(d) = fields.get(due).filter(|d| truthy(Some(d))) {
-            for m in distinct(fields.get(list)) {
-                times.push(FireTime {
-                    at: reminder_at(d, to_number(Some(m)), zone),
-                    source,
-                });
-            }
-        }
-    }
-    if let Some(s) = fields.get("snoozedUntil").filter(|s| truthy(Some(s))) {
-        let at = match s {
-            Value::Number(n) => n.as_f64().unwrap_or(f64::NAN),
-            Value::String(s) => parse_date(s),
-            _ => f64::NAN,
-        };
-        times.push(FireTime {
-            at,
-            source: Source::Snooze,
-        });
-    }
-    times.retain(|t| !t.at.is_nan());
-    times.sort_by(|a, b| a.at.total_cmp(&b.at));
-    times
+    Offsets::of(fields).now(fields, zone)
 }
 
 /// `fireTimes`
@@ -344,10 +403,11 @@ fn start_date(f: &Obj) -> String {
 }
 
 /// `reminderTimeline`: the reminders of open tasks and of habits from `from` to `to`, in order.
-/// Those up to `now` are the ones that fired and still wait.
+/// Those up to `now` are the ones that fired and still wait. A record's dates that can't be read
+/// have no reminders; every other date's and record's are there.
 ///
 /// # Errors
-/// When a date isn't one.
+/// When `now` isn't a time.
 pub fn reminder_timeline(
     records: &[HabitRecord<'_>],
     from: f64,
@@ -369,6 +429,8 @@ pub fn reminder_timeline(
     let streak = streak_of(records);
     let in_range = |t: f64| t >= from && t <= to;
     let horizon = now + DAY_MS * 35.0;
+    let today = zone.local_date(now);
+    shift_date(&today, 0)?;
     let habit_days = js_max(0.0, js_min(35.0, ((to - now) / DAY_MS).ceil() + 1.0));
     for h in Habit::all(records, None) {
         if h.list_id.as_deref().is_some_and(|l| trashed.contains(l)) {
@@ -382,11 +444,10 @@ pub fn reminder_timeline(
             source,
             occ,
         };
-        let today = zone.local_date(now);
         if from <= now {
             let mut fired: IndexMap<u64, TimelineEntry> = IndexMap::new();
             if reminds(&h) {
-                for t in habit_day_times(&h, &today, week_start, zone)? {
+                for t in habit_day_times(&h, &today, week_start, zone).unwrap_or_default() {
                     if t <= now && in_range(t) {
                         fired.insert(t.to_bits(), entry(t, Source::Habit, today.clone()));
                     }
@@ -396,13 +457,14 @@ pub fn reminder_timeline(
             if streak.on
                 && at <= now
                 && in_range(at)
-                && streak_ends_on(&h.streak, &today, &today, week_start)?
+                && streak_ends_on(&h.streak, &today, &today, week_start).unwrap_or(false)
             {
                 fired.insert(at.to_bits(), entry(at, Source::Streak, today.clone()));
             }
             out.extend(fired.into_values());
         }
-        for t in habit_tagged_times(&h, now, week_start, habit_days, &streak, &today, zone)? {
+        let coming = habit_tagged_times(&h, now, week_start, habit_days, &streak, &today, zone);
+        for t in coming.unwrap_or_default() {
             if in_range(t.at) {
                 out.push(entry(t.at, t.source, zone.local_date(t.at)));
             }
@@ -433,7 +495,7 @@ pub fn reminder_timeline(
                 _ => f64::NAN,
             };
             let past = if every {
-                past_occurrences(f, now, zone)?
+                past_occurrences(f, now, zone)
             } else {
                 vec![(start_date(f), tagged_fire_times(f, zone))]
             };
@@ -450,7 +512,7 @@ pub fn reminder_timeline(
             }
         }
         let coming = if every {
-            tagged_occurrences(f, now, js_min(to, horizon), MAX_OCCURRENCES, zone)?
+            tagged_occurrences(f, now, js_min(to, horizon), MAX_OCCURRENCES, zone)
         } else {
             vec![(start_date(f), tagged_fire_times(f, zone))]
         };
@@ -491,47 +553,28 @@ fn rule_of(v: Option<&Value>) -> Option<&Rule> {
 }
 
 /// `pastOccurrences`: an on-schedule repeat's occurrences from its open one up to today, each
-/// with its reminders.
-fn past_occurrences(f: &Obj, now: f64, zone: &dyn Zone) -> Result<Vec<(String, Vec<FireTime>)>> {
+/// with its reminders. A date that can't be worked out ends it.
+fn past_occurrences(f: &Obj, now: f64, zone: &dyn Zone) -> Vec<(String, Vec<FireTime>)> {
     let first = start_date(f);
-    let mut out = vec![(first.clone(), tagged_fire_times(f, zone))];
-    let Some(joined) = join_repeat(rule_of(f.get("repeat")), rule_of(f.get("repeatEnd"))) else {
-        return Ok(out);
+    let offsets = Offsets::of(f);
+    let mut out = vec![(first.clone(), offsets.now(f, zone))];
+    let joined = join_repeat(rule_of(f.get("repeat")), rule_of(f.get("repeatEnd")));
+    let Some(Ok(rule)) = joined.map(|j| anchored(&first, &dates_only(&j))) else {
+        return out;
     };
-    let rule = anchored(&first, &joined)?;
     let until = rule.get("until").and_then(Value::as_str);
     let today = zone.local_date(now);
     let mut date = first;
     for _ in 0..400 {
-        date = next_occurrence(&date, &rule)?;
+        let Ok(next) = next_occurrence(&date, &rule) else {
+            break;
+        };
+        date = next;
         if cmp_utf16(&date, &today).is_gt() || until.is_some_and(|u| cmp_utf16(&date, u).is_gt()) {
             break;
         }
-        out.push((date.clone(), tagged_fire_times(&shifted(f, &date), zone)));
+        out.push((date.clone(), offsets.on(f, &date, zone)));
     }
-    Ok(out)
-}
-
-/// `shifted`: a task's fields as if it had moved on to the occurrence on `date` (no snooze).
-fn shifted(f: &Obj, date: &str) -> Obj {
-    let mut out = f.clone();
-    let first = f
-        .get("start")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    let shift =
-        ((parse_date(date) - parse_date(text_of(first.get("date")))) / DAY_MS + 0.5).floor();
-    let mut start = first;
-    start.insert("date".into(), date.into());
-    out.insert("start".into(), Value::Object(start));
-    if let Some(d) = f.get("deadline").filter(|d| truthy(Some(d))) {
-        let mut d = d.as_object().cloned().unwrap_or_default();
-        let moved = add_days(text_of(d.get("date")), shift);
-        d.insert("date".into(), moved.into());
-        out.insert("deadline".into(), Value::Object(d));
-    }
-    out.insert("snoozedUntil".into(), Value::Null);
     out
 }
 
@@ -546,23 +589,24 @@ pub fn reminds_every_occurrence(f: &Obj) -> bool {
 }
 
 /// `taggedOccurrences`: a task's reminders by occurrence (the current one, then a repeat's next
-/// ones as if each were done on its day, up to `until`; at least one, at most `max`).
-///
-/// # Errors
-/// When a date isn't one.
+/// ones as if each were done on its day, up to `until`; at least one, at most `max`). A date that
+/// can't be worked out ends it.
+#[must_use]
 pub fn tagged_occurrences(
     f: &Obj,
     now: f64,
     until: f64,
     max: f64,
     zone: &dyn Zone,
-) -> Result<Vec<(String, Vec<FireTime>)>> {
-    let mut out = vec![(start_date(f), tagged_fire_times(f, zone))];
+) -> Vec<(String, Vec<FireTime>)> {
+    let offsets = Offsets::of(f);
+    let mut out = vec![(start_date(f), offsets.now(f, zone))];
     let first = f.get("start").filter(|s| truthy(Some(s)));
     let rule = join_repeat(rule_of(f.get("repeat")), rule_of(f.get("repeatEnd")));
-    let (Some(first), Some(mut rule)) = (first, rule) else {
-        return Ok(out);
+    let (Some(first), Some(rule)) = (first, rule) else {
+        return out;
     };
+    let mut rule = dates_only(&rule);
     let today = zone.local_date(now);
     let limit = zone.local_date(until);
     let mut date = text_of(first.get("date")).to_owned();
@@ -574,17 +618,17 @@ pub fn tagged_occurrences(
         } else {
             today.clone()
         };
-        let Some((next, repeat)) = advance(&date, &rule, &on)? else {
+        let Ok(Some((next, repeat))) = advance(&date, &rule, &on) else {
             break;
         };
-        out.push((next.clone(), tagged_fire_times(&shifted(f, &next), zone)));
+        out.push((next.clone(), offsets.on(f, &next, zone)));
         if cmp_utf16(&next, &limit).is_gt() {
             break;
         }
         date = next;
         rule = repeat;
     }
-    Ok(out)
+    out
 }
 
 /// `remindersSeen`: the latest reminder seen of each task, as ms by task ID.
@@ -621,7 +665,7 @@ pub struct Scheduled {
 /// and this device's event reminders (`(id, at)`), the nearest `max` first.
 ///
 /// # Errors
-/// When a date isn't one.
+/// When `now` isn't a time.
 pub fn scheduled_reminders(
     records: &[HabitRecord<'_>],
     now: f64,
@@ -656,16 +700,18 @@ pub fn scheduled_reminders(
     }
     all.sort_by(|a, b| a.0.total_cmp(&b.0));
     let take = slice_end(all.len(), max);
-    all.into_iter()
+    // (Nothing fires at a time there's no date for.)
+    Ok(all
+        .into_iter()
         .take(take)
-        .map(|(at, space_id, item_id)| {
-            Ok(Scheduled {
+        .filter_map(|(at, space_id, item_id)| {
+            Some(Scheduled {
                 space_id,
                 item_id,
-                fire_at: iso_string(at).map_err(|_| ReminderError::InvalidDate)?,
+                fire_at: iso_string(at).ok()?,
             })
         })
-        .collect()
+        .collect())
 }
 
 /// `eventSchedule`'s order: the coming events (`(id, at)`), nearest first, ties by ID
@@ -713,8 +759,6 @@ pub fn concerns_reminders(payload: Option<&Map<String, Value>>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-
     use super::*;
 
     fn concerns(v: &Value) -> bool {
