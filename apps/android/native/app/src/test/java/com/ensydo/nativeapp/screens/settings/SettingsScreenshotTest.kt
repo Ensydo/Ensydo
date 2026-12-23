@@ -63,7 +63,7 @@ class SettingsScreenshotTest {
             EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     CompositionLocalProvider(LocalNoAccount provides noAccount) {
-                        SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, mapOf("general" to "Deutsch")) {}
+                        SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, mapOf("general" to "Deutsch")) { _, _ -> }
                     }
                 }
             }

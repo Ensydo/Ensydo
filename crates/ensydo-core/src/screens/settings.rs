@@ -228,9 +228,8 @@ pub struct SearchRow {
 
 /// `search.ts` `ROWS`, in its order, the ones a native app has a setting for: without those only a
 /// signed-in or local web app shows (its `when`; a native app deletes everything on the device
-/// signed in too), and those the native apps don't have yet (the Notes view, the task's detail
-/// actions, backup and export).
-pub const SEARCH_ROWS: [(&str, &str, &str); 19] = [
+/// signed in too), and those the native apps don't have yet (the task's detail actions, export).
+pub const SEARCH_ROWS: [(&str, &str, &str); 21] = [
     ("general", "settings_language", "locale"),
     ("general", "settings_time_format", "24h 12h am pm clock"),
     ("general", "settings_date_format", ""),
@@ -242,12 +241,14 @@ pub const SEARCH_ROWS: [(&str, &str, &str); 19] = [
     ("appearance", "settings_animations", "motion reduce"),
     ("appearance", "settings_counts", "sidebar numbers"),
     ("appearance", "settings_progress", "sidebar"),
+    ("appearance", "settings_notes_view", "sidebar"),
     ("appearance", "settings_swipe_right", "gesture swipe"),
     ("appearance", "settings_swipe_left", "gesture swipe"),
     ("notifications", "default_reminder", "alarm alert"),
     ("notifications", "nudge_setting", "late"),
     ("notifications", "settings_activity", "shared"),
     ("ai", "ai_meaning", "ai semantic model"),
+    ("data", "settings_backup", "restore copy"),
     ("data", "local_delete_group", "reset wipe"),
     ("about", "settings_get_apps", "android desktop download"),
 ];
