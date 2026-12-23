@@ -80,12 +80,46 @@ pub struct InvitationRow {
     pub opens_routines: bool,
 }
 
+/// A share request as `ShareRequests.svelte` draws it (feature `share.admin-invite`): the sheet
+/// "<name> wants to share a list with you" with their address and security code, or, once
+/// accepted, the banner "Joining <name>'s list…".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestRow {
+    /// The request ([`sharing::Event::AcceptRequest`], [`sharing::Event::DeclineRequest`]).
+    ///
+    /// [`sharing::Event::AcceptRequest`]: crate::features::sharing::Event::AcceptRequest
+    /// [`sharing::Event::DeclineRequest`]: crate::features::sharing::Event::DeclineRequest
+    pub request_id: String,
+    /// The list it's for: Accept sends it back (`spaceId`), so the list noted is the one shown.
+    pub space_id: String,
+    /// Who asks (their id): Accept sends it back (`from`), so the person trusted is the one shown.
+    pub from_id: String,
+    /// Who asks, by name (`nameOf`: their profile's, else their address).
+    pub name: String,
+    /// Their address: Accept sends it back (`email`), as shown.
+    pub email: Option<String>,
+    /// Their circle.
+    pub avatar: Avatar,
+    /// Their keys' security code: Accept sends it back (`expectedFingerprint`), so the key
+    /// trusted is the one shown.
+    pub fingerprint: String,
+    /// Their key isn't the one this user's devices remembered: warn, and Accept is the
+    /// destructive kind.
+    pub key_changed: bool,
+    /// Said yes: the list joins once their invitation comes ("Joining …").
+    pub accepted: bool,
+}
+
 /// The invitations screen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InvitationsScreen {
     /// In the server's order.
     pub invitations: Vec<InvitationRow>,
+    /// Share requests (a server without user discovery), in the server's order: those waiting
+    /// for an answer and those accepted whose invitation hasn't come yet.
+    pub requests: Vec<RequestRow>,
     /// Ask for a name before answering (`NamePrompt.svelte`): there are invitations and the
     /// user's profile has no name.
     pub ask_name: bool,
@@ -112,6 +146,8 @@ pub struct OwnProfile {
 pub(super) struct InvitesSlot {
     /// The last invitations the server gave.
     pub(super) data: Option<Vec<Invitation>>,
+    /// The share requests that came with them.
+    pub(super) requests: Vec<sharing::Request>,
     /// To be asked: shown for the first time, a sync reached the server, or one was answered.
     pub(super) stale: bool,
     /// An ask is on its way.
@@ -185,9 +221,28 @@ pub fn own_profile(
 pub fn build(
     view: &ViewData,
     invitations: &[Invitation],
+    requests: &[sharing::Request],
     own: Option<&OwnProfile>,
     email: Option<&str>,
 ) -> InvitationsScreen {
+    let requests = requests
+        .iter()
+        .map(|r| {
+            let (name, _, avatar) =
+                members::person_named(view, &r.from.id, r.from.email.as_deref());
+            RequestRow {
+                request_id: r.id.clone(),
+                space_id: r.space_id.clone(),
+                from_id: r.from.id.clone(),
+                name,
+                email: r.from.email.clone(),
+                avatar,
+                fingerprint: r.from.fingerprint.clone(),
+                key_changed: r.key_status == sharing::KeyState::Changed,
+                accepted: r.accepted,
+            }
+        })
+        .collect();
     let rows: Vec<InvitationRow> = invitations
         .iter()
         .map(|i| {
@@ -219,6 +274,7 @@ pub fn build(
     InvitationsScreen {
         ask_name: !rows.is_empty() && own.is_some_and(|p| p.name.trim().is_empty()),
         invitations: rows,
+        requests,
         name_guess: guess_name(email),
     }
 }
@@ -261,11 +317,13 @@ pub(crate) fn invitations(
                     sharing::Outcome::Received {
                         invitations,
                         got_keys,
+                        requests,
                         ..
                     },
                 ) => {
                     s.invites.asking = false;
                     s.invites.data = Some(invitations.clone());
+                    s.invites.requests.clone_from(requests);
                     changed = true;
                     // @feature:share.live
                     // New keys (a list's next version, a list inside a shared one joined, a
@@ -290,7 +348,36 @@ pub(crate) fn invitations(
                     s.invites.stale = true;
                     changed = true;
                 }
-                (sharing::Call::Accept { .. } | sharing::Call::Decline { .. }, _) => {
+                // @feature:share.admin-invite
+                (
+                    sharing::Call::AcceptRequest { request_id },
+                    sharing::Outcome::RequestAccepted,
+                ) => {
+                    // Accepted at once ("Joining …"), as the web's `acceptRequest` shows it.
+                    for r in &mut s.invites.requests {
+                        if r.id == *request_id {
+                            r.accepted = true;
+                        }
+                    }
+                    s.invites.stale = true;
+                    changed = true;
+                }
+                (
+                    sharing::Call::AcceptRequest { request_id }
+                    | sharing::Call::DeclineRequest { request_id },
+                    sharing::Outcome::RequestDeclined | sharing::Outcome::RequestGone,
+                ) => {
+                    s.invites.requests.retain(|r| r.id != *request_id);
+                    s.invites.stale = true;
+                    changed = true;
+                }
+                (
+                    sharing::Call::Accept { .. }
+                    | sharing::Call::Decline { .. }
+                    | sharing::Call::AcceptRequest { .. }
+                    | sharing::Call::DeclineRequest { .. },
+                    _,
+                ) => {
                     // Gone meanwhile, or another key now: what the server has now.
                     s.invites.stale = true;
                 }
@@ -356,6 +443,7 @@ mod tests {
             loaded: true,
             invites: InvitesSlot {
                 data: Some(vec![invite("s1", "l1"), invite("s2", "l2")]),
+                requests: Vec::new(),
                 stale: false,
                 asking: false,
                 generation: 0,
@@ -394,6 +482,7 @@ mod tests {
             loaded: true,
             invites: InvitesSlot {
                 data: None,
+                requests: Vec::new(),
                 stale: false,
                 asking: true,
                 generation: 0,
@@ -409,6 +498,7 @@ mod tests {
                 joined: u32::from(got_keys),
                 got_keys,
                 invitations: vec![],
+                requests: vec![],
             },
         }));
         invitations(&mut s, &mut fx, |_, _| panic!("not asked again"));
