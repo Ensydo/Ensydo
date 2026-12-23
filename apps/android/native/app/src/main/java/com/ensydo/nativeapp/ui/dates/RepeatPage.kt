@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +50,7 @@ import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -279,21 +277,21 @@ private fun Count(left: Int?, onSet: (Int) -> Unit) {
     }
     val label = stringResource(R.string.repeat_end_times_label)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
+        SheetField(
+            label = null,
             value = text,
-            onValueChange = { v -> text = v.filter(Char::isDigit).take(4) },
-            singleLine = true,
-            textStyle = Type.input.copy(textAlign = TextAlign.Center),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { commit() }),
-            modifier = Modifier
-                .width(88.dp)
-                .semantics { contentDescription = label }
-                .onFocusChanged {
-                    if (focused && !it.isFocused) commit()
-                    focused = it.isFocused
-                }
-                .testTag("repeat-left"),
+            onChange = { v -> text = v.filter(Char::isDigit).take(4) },
+            tag = "repeat-left",
+            keyboard = KeyboardType.Number,
+            ime = ImeAction.Done,
+            modifier = Modifier.width(88.dp).onFocusChanged {
+                if (focused && !it.hasFocus) commit()
+                focused = it.hasFocus
+            },
+            onDone = { commit() },
+            inset = 0.dp,
+            style = Type.input.copy(textAlign = TextAlign.Center),
+            description = label,
         )
         Spacer(Modifier.width(8.dp))
         Txt(stringResource(R.string.repeat_end_times), Type.row, c.foreground)
