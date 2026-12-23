@@ -512,41 +512,92 @@ pub async fn move_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
         .await
 }
 
-/// The copy a move made of the comment `kept` on the task `item`, among `records`: with the same
-/// author and time of creation, which was also written at the same moment (its HLC time, one per
-/// write, comes along with a move). Author and time alone also fit another comment of the same
-/// millisecond (an import's, an agent's), whose text the kept one would replace.
+/// The copy a move made of the comment `kept` on one of the tasks `items` (the likeliest first),
+/// among `records`: with the same author and time of creation, which was also written at the same
+/// moment (its HLC time, one per write, comes along with a move). Author and time alone also fit
+/// another comment of the same millisecond (an import's, an agent's), whose text the kept one
+/// would replace.
 ///
-/// Without one, a copy whose values were all stamped anew, later (by the move of an app from
-/// before iTyjV347, or by restoring a draft): the only one there is, or of several the one with
-/// the same text.
-fn comment_copy<'r>(kept: &Obj, item: &str, records: &'r [LocalRecord]) -> Option<&'r LocalRecord> {
+/// Without one on any of them, a copy whose values were all stamped anew, later (by the move of an
+/// app from before iTyjV347, or by restoring a draft): the only one there is on a task, or of
+/// several the one with the same text.
+fn comment_copy<'r>(
+    kept: &Obj,
+    items: &[&str],
+    records: &'r [LocalRecord],
+) -> Option<&'r LocalRecord> {
     let f = fields_of(kept);
     let written = time_of(kept, "createdAt");
-    let mut stamped: Vec<(&LocalRecord, bool)> = Vec::new();
-    for r in records {
-        let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "comment") else {
-            continue;
-        };
-        let rf = fields_of(p);
-        if str_field(rf, "item") != Some(item)
-            || rf.get("author") != f.get("author")
-            || rf.get("createdAt") != f.get("createdAt")
-        {
-            continue;
+    // Per task: the copy written at the same moment, or those stamped later.
+    let on = |item: &str| -> (Option<&'r LocalRecord>, Vec<(&'r LocalRecord, bool)>) {
+        let mut stamped = Vec::new();
+        for r in records {
+            let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "comment") else {
+                continue;
+            };
+            let rf = fields_of(p);
+            if str_field(rf, "item") != Some(item)
+                || rf.get("author") != f.get("author")
+                || rf.get("createdAt") != f.get("createdAt")
+            {
+                continue;
+            }
+            let there = time_of(p, "createdAt");
+            if there == written {
+                return (Some(r), stamped);
+            }
+            if there == time_of(p, "item") && cmp_utf16(&there, &written).is_gt() {
+                stamped.push((r, rf.get("body") == f.get("body")));
+            }
         }
-        let there = time_of(p, "createdAt");
-        if there == written {
-            return Some(r);
+        (None, stamped)
+    };
+    let mut later: Option<&LocalRecord> = None;
+    for item in items {
+        let (same, stamped) = on(item);
+        if same.is_some() {
+            return same;
         }
-        if there == time_of(p, "item") && cmp_utf16(&there, &written).is_gt() {
-            stamped.push((r, rf.get("body") == f.get("body")));
+        later = later.or_else(|| match stamped.as_slice() {
+            [(only, _)] => Some(*only),
+            several => several.iter().find(|(_, same)| *same).map(|(r, _)| *r),
+        });
+    }
+    later
+}
+
+/// The tasks a comment of `item` may be on after a move: the ones `item` was moved to (`copies`,
+/// by former ID), itself, and the other copies of what it was copied from. Two devices moving a
+/// task at once make two copies, and the comment may be on the one its change doesn't name: the
+/// other was made before the comment got there, or a device put it under that one.
+///
+/// Last, the IDs all of these had before: a task moved on while a sync was bringing the comment
+/// over leaves it under the ID in between, until [`rejoin_moved`] takes it along.
+fn copies_of<'r>(
+    item: &'r str,
+    by_id: &BTreeMap<&str, &'r LocalRecord>,
+    copies: &BTreeMap<String, Vec<&'r LocalRecord>>,
+) -> Vec<&'r str> {
+    let mut found: Vec<&LocalRecord> = copies.get(item).cloned().unwrap_or_default();
+    if let Some(here) = by_id.get(item).copied() {
+        found.push(here);
+        for id in former_ids(here) {
+            found.extend(copies.get(id).into_iter().flatten().copied());
         }
     }
-    match stamped.as_slice() {
-        [(only, _)] => Some(*only),
-        several => several.iter().find(|(_, same)| *same).map(|(r, _)| *r),
-    }
+    let before = found.iter().flat_map(|r| former_ids(r));
+    found.iter().map(|r| r.id.as_str()).chain(before).collect()
+}
+
+/// The IDs a task had before it was moved (`formerIds`).
+fn former_ids(r: &LocalRecord) -> impl Iterator<Item = &str> {
+    r.payload
+        .as_ref()
+        .and_then(|p| fields_of(p).get("formerIds"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
 }
 
 /// The task or parent a comment or subtask names.
@@ -620,6 +671,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     // The live task each former ID went to; of two (moved at once on two devices), the same one
     // on every device.
     let mut moved_to: BTreeMap<String, &LocalRecord> = BTreeMap::new();
+    // All of them, the one above first.
+    let mut copies: BTreeMap<String, Vec<&LocalRecord>> = BTreeMap::new();
     for r in &all {
         let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "item") else {
             continue;
@@ -628,13 +681,12 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             continue;
         };
         for id in former.iter().filter_map(Value::as_str) {
-            let better = moved_to
-                .get(id)
-                .is_none_or(|had| cmp_utf16(&r.id, &had.id).is_lt());
-            if better {
-                moved_to.insert(id.to_owned(), r);
-            }
+            copies.entry(id.to_owned()).or_default().push(r);
         }
+    }
+    for (id, to) in &mut copies {
+        to.sort_by(|a, b| cmp_utf16(&a.id, &b.id));
+        moved_to.extend(to.first().map(|first| (id.clone(), *first)));
     }
     let roles: BTreeMap<String, SpaceRole> = engine
         .spaces()
@@ -651,8 +703,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         let to: Option<&LocalRecord> = match type_of(p) {
             "item" => moved_to.get(&kept.id).copied(),
             "comment" => str_field(fields_of(p), "item")
-                .and_then(|i| moved_to.get(i))
-                .and_then(|item| comment_copy(p, &item.id, &all)),
+                .and_then(|item| comment_copy(p, &copies_of(item, &by_id, &copies), &all)),
             _ => None,
         };
         match to {
@@ -753,8 +804,9 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                 let mut c = Obj::new();
                 c.insert("item".into(), json!(to.id));
                 update_fields(engine, "comment", &r.id, c).await?;
-            } else {
-                move_comment(engine, r, &to.id, &to.space_id).await?;
+            } else if let Some(r) = engine.storage.get(&r.id).await? {
+                // Read again: a kept change may have been merged into it above.
+                move_comment(engine, &r, &to.id, &to.space_id).await?;
             }
         } else if to.space_id == r.space_id {
             let mut c = Obj::new();
@@ -912,7 +964,7 @@ mod tests {
             pending: None,
         };
         let find = |there: &[LocalRecord], body: &str, written: &str| {
-            comment_copy(&comment(body, written, "old", written), "copy", there)
+            comment_copy(&comment(body, written, "old", written), &["copy"], there)
                 .map(|r| r.id.clone())
         };
         let there = [

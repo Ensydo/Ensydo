@@ -260,6 +260,51 @@ describe('when a change brought over to a moved task counts as made', () => {
     for (const e of devices) expect((await fieldsOf(e, copy))?.body).toBe('top\nbase\none\ntwo');
   });
 
+  it("another device's edit of a comment stays when its task is moved on during the sync that brings the comment over", async () => {
+    const { server, devices, from, to, wait } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await settle(server, devices);
+    const note = await createComment(a, x, { body: 'note', author: userId });
+    await a.sync();
+    wait();
+    // B moves the task before it has the comment, so its next sync brings that over.
+    const copy = await moveTree(b, x, to);
+    wait();
+    // Between reading the records for that and writing the comment, the task is moved on.
+    const { storage } = b;
+    const all = storage.all.bind(storage);
+    let next: string | undefined;
+    storage.all = async () => {
+      const read = await all();
+      const here = (id: string) => read.some((r) => r.id === id);
+      if (!next && here(note) && here(copy)) {
+        next = 'moving';
+        next = await moveTree(b, copy, from);
+      }
+      return read;
+    };
+    // And A's edit gets to the server before B's purge of the comment.
+    let edited = false;
+    setTransport(
+      b,
+      server.transport({
+        beforePush: async () => {
+          if (edited) return;
+          edited = true;
+          await editComment(a, note, 'note, edited');
+          await a.sync();
+        },
+      }),
+    );
+    await b.sync();
+    storage.all = all;
+    expect(edited).toBe(true);
+    await settle(server, devices);
+    for (const e of devices)
+      expect(await commentsOn(e, next!)).toMatchObject([{ body: 'note, edited' }]);
+  });
+
   it('an edit made after bringing over a change of a device whose clock is ahead stays when the task is restored elsewhere', async () => {
     // With history held back as in the apps: pushing it at once would move the clock on.
     const { devices, from, to, wait, ahead } = await setup(4, 15 * 60_000);
