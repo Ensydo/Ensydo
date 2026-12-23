@@ -17,6 +17,7 @@
     <string name="share_make_owner_desc">Er oder sie kann dann Leute entfernen und „%1$s“ löschen. Du bleibst in der Liste und kannst weiter bearbeiten, aber niemanden mehr entfernen und die Liste nicht löschen.</string>
     <string name="share_area_make_owner_desc">Er oder sie kann dann Leute entfernen und „%1$s“ löschen. Du bleibst im Bereich und kannst weiter bearbeiten, aber niemanden mehr entfernen und den Bereich nicht löschen. Seine Listen, die dir gehören, gehen mit.</string>
     <string name="share_make_owner_confirm">Zum Besitzer machen</string>
+    <string name="share_make_owner_no_room">Das Konto dieser Person hat dafür nicht genug Platz. Es hat sich nichts geändert.</string>
     <string name="share_withdraw">Zurückziehen</string>
     <string name="share_details_label">Details zu %1$s</string>
     <string name="share_key_changed_short">Ihr Schlüssel hat sich seit dem letzten Teilen geändert.</string>

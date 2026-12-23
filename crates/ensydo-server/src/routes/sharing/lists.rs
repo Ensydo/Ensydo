@@ -12,6 +12,8 @@ use uuid::Uuid;
 use super::pending::pending_done;
 use crate::data_key::DataKey;
 use crate::error::ApiError;
+use crate::files::{Files, check_quota};
+use crate::sync::limits;
 
 /// sharing.ts `ShareError`
 pub(super) const fn refused(status: StatusCode, code: &'static str) -> ApiError {
@@ -774,18 +776,83 @@ pub(super) async fn remove_member(
     Ok(notify)
 }
 
-/// `makeOwner`: the owner hands a list to a person in it and becomes an editor. Returns the
-/// members to notify.
+/// Whether `owner`, who has just been given `space`, has room for it: what it brings (records,
+/// their bytes, deleted records' markers, files, one more list) counts for its owner, and with it
+/// there must be room for another record, or nothing new in it would sync. Full files only stop
+/// a list that brings some.
+async fn check_room(
+    tx: &impl GenericClient,
+    files: Option<&Files>,
+    space: Uuid,
+    owner: Uuid,
+) -> Result<(), ApiError> {
+    let row = tx
+        .query_one(
+            "select coalesce(sum(u.records), 0)::bigint as records,
+               coalesce(sum(u.bytes), 0)::bigint as bytes,
+               coalesce(sum(u.markers), 0)::bigint as markers,
+               (select count(*) from space_members lm join spaces s on s.id = lm.space_id
+                where lm.user_id = $1 and lm.role = 'owner' and s.kind = 'list'
+                  and s.deleted_at is null)::bigint as lists,
+               exists (select 1 from files where space_id = $2) as has_files
+             from space_members m join space_usage u on u.space_id = m.space_id
+             where m.user_id = $1 and m.role = 'owner'",
+            &[&owner, &space],
+        )
+        .await?;
+    let n = |name: &str| -> Result<u64, ApiError> {
+        Ok(u64::try_from(row.try_get::<_, i64>(name)?).unwrap_or(0))
+    };
+    let over = n("records")? >= limits::RECORDS
+        || n("bytes")? >= limits::RECORD_BYTES
+        || n("markers")? >= limits::MARKERS
+        || n("lists")? > limits::LISTS;
+    if over {
+        return Err(refused(StatusCode::PAYLOAD_TOO_LARGE, "no_room"));
+    }
+    if let Some(files) = files
+        && row.try_get::<_, bool>("has_files")?
+    {
+        check_quota(tx, files, owner, 0)
+            .await
+            .map_err(|e| match e {
+                ApiError::Refused { .. } => refused(StatusCode::PAYLOAD_TOO_LARGE, "no_room"),
+                e => e,
+            })?;
+    }
+    Ok(())
+}
+
+/// A handover: `space` goes from its owner `by` to the member `to`.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Handover {
+    pub space: Uuid,
+    pub by: Uuid,
+    pub to: Uuid,
+}
+
+/// `makeOwner`: the owner hands a list to a person in it and becomes an editor. Refused when that
+/// person's account has no room for it: it would stop syncing for everyone in it. Returns the
+/// members to notify. `only_check`: the same answer, but nothing changes; apps ask before they
+/// tell the members who the next owner is.
 pub(super) async fn make_owner(
     db: &mut deadpool_postgres::Object,
-    space: Uuid,
-    by: Uuid,
-    to: Uuid,
+    files: Option<&Files>,
+    Handover { space, by, to }: Handover,
+    only_check: bool,
 ) -> Result<Vec<Uuid>, ApiError> {
     if to == by {
         return Err(refused(StatusCode::BAD_REQUEST, "self"));
     }
     let tx = db.transaction().await?;
+    // One change to what the next owner owns at a time, so two lists can't both take the last
+    // room. Users before spaces, as pushes and uploads. Not `for update`: an invitation holds the
+    // space and then waits for its people's rows (foreign keys), which would be a deadlock.
+    tx.execute(
+        "select 1 from users where id = $1 for no key update",
+        &[&to],
+    )
+    .await?;
     tx.execute("select 1 from spaces where id = $1 for update", &[&space])
         .await?;
     let Some(mine) = tx
@@ -829,6 +896,11 @@ pub(super) async fn make_owner(
         .await?;
     if promoted == 0 {
         return Err(refused(StatusCode::CONFLICT, "not_member"));
+    }
+    check_room(&*tx, files, space, to).await?;
+    if only_check {
+        tx.rollback().await?;
+        return Ok(Vec::new());
     }
     let members = member_ids(&*tx, space).await?;
     tx.commit().await?;

@@ -380,7 +380,7 @@ describe('sharing with a group', () => {
   });
 
   it('leaving hands over only the lists picked, then leaves', async () => {
-    const { g, people } = await setUp(['ann', 'bob']);
+    const { world, g, people } = await setUp(['ann', 'bob']);
     const [ann, bob] = people as [(typeof people)[0], (typeof people)[0]];
     const group = await createGroup(ann.s, ann.groups, 'Family');
     await inviteToGroup(ann.s, ann.groups, await ann.lists(), await groupOf(ann, group), bob.info);
@@ -400,6 +400,14 @@ describe('sharing with a group', () => {
     expect((await ownedInGroup(bob.s, await groupOf(bob, group))).sort()).toEqual(
       [keep, give].sort(),
     );
+    // Its owner has no room for it: still in the group, nothing handed over.
+    world.full.add(give);
+    await expect(
+      leaveGroup(bob.s, bob.groups, await bob.lists(), await groupOf(bob, group), [give]),
+    ).rejects.toMatchObject({ status: 413 });
+    expect(g.handedOver).toEqual([]);
+    expect(g.groups.get(group)!.members.has(bob.id)).toBe(true);
+    world.full.clear();
     await leaveGroup(bob.s, bob.groups, await bob.lists(), await groupOf(bob, group), [give]);
     expect(g.handedOver).toEqual([give]);
     expect(g.groups.get(group)!.members.has(bob.id)).toBe(false);

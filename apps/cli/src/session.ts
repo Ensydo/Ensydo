@@ -252,6 +252,17 @@ export class Api {
       throw new ApiError(`DELETE /spaces/${spaceId}/members/${userId}: HTTP ${res.status}`);
   }
 
+  /** Whether the server would let `makeOwner` go through (413: they have no room for the list) */
+  async checkOwner(spaceId: string, userId: string): Promise<void> {
+    const res = await call(
+      this.client.api.spaces[':id'].owner.$get({ param: { id: spaceId }, query: { to: userId } }),
+    );
+    const status: number = res.status;
+    // 404, 405: a server from before the check.
+    if (!res.ok && status !== 404 && status !== 405)
+      throw new ApiError(`GET /spaces/${spaceId}/owner: HTTP ${status}`, status);
+  }
+
   async makeOwner(spaceId: string, userId: string): Promise<void> {
     const res = await call(
       this.client.api.spaces[':id'].owner.$post({
@@ -259,7 +270,8 @@ export class Api {
         json: { protocol: SYNC_PROTOCOL, to: userId },
       }),
     );
-    if (!res.ok) throw new ApiError(`POST /spaces/${spaceId}/owner: HTTP ${res.status}`);
+    if (!res.ok)
+      throw new ApiError(`POST /spaces/${spaceId}/owner: HTTP ${res.status}`, res.status);
   }
 
   /** (imoymxh4) The owner makes someone in a list (or invited) an editor or a viewer */

@@ -141,7 +141,9 @@
         ? m.share_confirm_email_first()
         : err instanceof api.LimitError
           ? m.share_too_many()
-          : m.settings_offline();
+          : err instanceof api.ApiError && err.status === 413
+            ? m.groups_leave_no_room({ name: ownerName })
+            : m.settings_offline();
   }
 
   /** Runs one action, busy meanwhile; a failure shows above the people. */
