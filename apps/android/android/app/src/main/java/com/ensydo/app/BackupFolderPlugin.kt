@@ -1,7 +1,6 @@
 package com.ensydo.app
 
 import android.app.Activity
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -31,7 +30,7 @@ import java.util.UUID
 @CapacitorPlugin(name = "BackupFolder")
 class BackupFolderPlugin : Plugin() {
 
-    private class Open(val doc: Uri, val out: OutputStream) {
+    private class Open(val owner: String, val doc: Uri, val out: OutputStream) {
         var bytes = 0L
         val started = System.currentTimeMillis()
         /** BackupService runs for it, with the notification */
@@ -43,7 +42,7 @@ class BackupFolderPlugin : Plugin() {
     private val open = HashMap<String, Open>()
     private val reading = HashMap<String, InputStream>()
 
-    private val prefs get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs get() = BackupFiles.prefs(context)
 
     /** The picked folder, if the app may still write there. */
     private fun tree(): Uri? {
@@ -103,6 +102,9 @@ class BackupFolderPlugin : Plugin() {
             call.resolve(describe(tree()))
             return
         }
+        // Still the folder in use? One picked anew (also after a move to a new phone, which takes the
+        // app's settings along but not the permission) may hold another phone's backups.
+        val same = tree() == uri
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         try {
             context.contentResolver.takePersistableUriPermission(uri, flags)
@@ -111,6 +113,7 @@ class BackupFolderPlugin : Plugin() {
             return
         }
         release(uri)
+        if (!same) BackupFiles.disown(context)
         prefs.edit().putString(KEY_TREE, uri.toString()).apply()
         call.resolve(describe(uri))
     }
@@ -119,6 +122,7 @@ class BackupFolderPlugin : Plugin() {
     @PluginMethod
     fun forget(call: PluginCall) {
         release(null)
+        BackupFiles.disown(context)
         prefs.edit().remove(KEY_TREE).apply()
         call.resolve()
     }
@@ -137,19 +141,22 @@ class BackupFolderPlugin : Plugin() {
         }
     }
 
-    /** Starts a new file in the folder: `{ handle, id }` (`id`: its document ID, for `close`). */
+    /**
+     * Starts a new file in the folder for `owner` (a user ID): `{ handle, id }` (`id`: its document
+     * ID, for `close`).
+     */
     @PluginMethod
     fun create(call: PluginCall) {
         val tree = tree() ?: return call.reject("No backup folder", "no_folder")
         val name = call.getString("name") ?: return call.reject("No name")
+        val owner = call.getString("owner") ?: return call.reject("No owner")
         try {
-            val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            val doc = DocumentsContract.createDocument(context.contentResolver, parent, MIME, name)
+            val doc = BackupFiles.create(context, tree, owner, name)
                 ?: return call.reject("Couldn't create the file", "no_file")
             val out = context.contentResolver.openOutputStream(doc, "w")
                 ?: return call.reject("Couldn't write the file", "no_file")
             val handle = UUID.randomUUID().toString()
-            val f = Open(doc, out)
+            val f = Open(owner, doc, out)
             synchronized(open) { open[handle] = f }
             f.service = BackupNotice.start(context)
             keepRenderer(true)
@@ -185,9 +192,9 @@ class BackupFolderPlugin : Plugin() {
     }
 
     /**
-     * Finishes a file, then deletes the folder's other backups (`ensydo-backup-*`) but the ones in
-     * `keep` (document IDs): earlier complete ones, so a run cut off half-way leaves nothing behind.
-     * Resolves with the file's size.
+     * Finishes a file, then deletes the folder's other backups that this installation wrote for
+     * the same owner (BackupFiles) but the ones in `keep` (document IDs): earlier complete ones, so
+     * a run cut off half-way leaves nothing behind.
      */
     @PluginMethod
     fun close(call: PluginCall) {
@@ -198,15 +205,14 @@ class BackupFolderPlugin : Plugin() {
             f.out.flush()
             f.out.close()
         } catch (e: Exception) {
-            delete(f.doc)
+            BackupFiles.delete(context, f.owner, f.doc)
             BackupNotice.finish(context, null, f.long)
             return call.reject(e.message ?: "Write failed", "write", e)
         }
         BackupNotice.finish(context, f.bytes, f.long)
-        val keep = call.getArray("keep", JSArray())!!.toList<String>().toMutableSet()
-        keep.add(DocumentsContract.getDocumentId(f.doc))
+        val keep = call.getArray("keep", JSArray())!!.toList<String>().toSet()
         val tree = tree()
-        if (tree != null) prune(tree, keep)
+        if (tree != null) BackupFiles.prune(context, tree, f.owner, DocumentsContract.getDocumentId(f.doc), keep)
         call.resolve()
     }
 
@@ -220,7 +226,7 @@ class BackupFolderPlugin : Plugin() {
                 f.out.close()
             } catch (_: Exception) {
             }
-            delete(f.doc)
+            BackupFiles.delete(context, f.owner, f.doc)
             BackupNotice.finish(context, null, f.long)
         }
         call.resolve()
@@ -242,7 +248,7 @@ class BackupFolderPlugin : Plugin() {
                 while (c.moveToNext()) {
                     val id = c.getString(0)
                     val name = c.getString(1) ?: continue
-                    if (!name.startsWith(PREFIX) || id in writing) continue
+                    if (!name.startsWith(BackupFiles.PREFIX) || id in writing) continue
                     if (latest == null || name > latest!!.second) latest = id to name
                 }
             }
@@ -304,38 +310,9 @@ class BackupFolderPlugin : Plugin() {
         }
     }
 
-    private fun delete(doc: Uri) {
-        try {
-            DocumentsContract.deleteDocument(context.contentResolver, doc)
-        } catch (_: Exception) {
-            // Left for the next run's prune.
-        }
-    }
-
-    private fun prune(tree: Uri, keep: Set<String>) {
-        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-        val cols = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-        val drop = mutableListOf<String>()
-        try {
-            context.contentResolver.query(children, cols, null, null, null)?.use { c ->
-                while (c.moveToNext()) {
-                    val id = c.getString(0)
-                    val name = c.getString(1) ?: continue
-                    if (name.startsWith(PREFIX) && id !in keep) drop.add(id)
-                }
-            }
-        } catch (_: Exception) {
-            return
-        }
-        for (id in drop) delete(DocumentsContract.buildDocumentUriUsingTree(tree, id))
-    }
-
     companion object {
-        private const val PREFS = "backup"
         private const val KEY_TREE = "tree"
-        private const val MIME = "application/zip"
         private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
-        const val PREFIX = "ensydo-backup-"
         /** The most a `read` hands over at once (the bridge carries it as one string) */
         private const val READ_MAX = 2 * 1024 * 1024
     }

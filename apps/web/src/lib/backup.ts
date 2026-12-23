@@ -290,7 +290,8 @@ interface FolderPlugin {
   folder(): Promise<{ uri?: string; name?: string }>;
   choose(): Promise<{ uri?: string; name?: string }>;
   forget(): Promise<void>;
-  create(o: { name: string }): Promise<{ handle: string; id: string }>;
+  /** `owner`: whose backup it is (a user ID); Android deletes only that owner's old ones */
+  create(o: { name: string; owner: string }): Promise<{ handle: string; id: string }>;
   write(o: { handle: string; data: string }): Promise<void>;
   progress(o: { handle: string; done: number; total: number }): Promise<void>;
   close(o: { handle: string; keep: string[] }): Promise<void>;
@@ -364,8 +365,10 @@ export function lastBackup(): LastBackup | null {
 let current: Promise<BackupResult> | null = null;
 
 /**
- * Writes a backup into the picked folder, then deletes all but this one and the one before. One
- * at a time: while one runs (the daily one, say), this waits for it instead.
+ * Writes a backup into the picked folder, then deletes old ones: on Android those this
+ * installation wrote for the same account but this one and the one before (BackupFiles.kt), on the
+ * desktop by its daily and weekly rule. One at a time: while one runs (the daily one, say), this
+ * waits for it instead.
  */
 export function backupToFolder(src: BackupSource): Promise<BackupResult> {
   current ??= writeToFolder(src).finally(() => {
@@ -378,7 +381,7 @@ export function backupToFolder(src: BackupSource): Promise<BackupResult> {
 async function writeToFolder(src: BackupSource): Promise<BackupResult> {
   if (!plugin) throw new Error('No backup folder here');
   Object.assign(backupProgress, { running: true, done: 0, total: 0 });
-  const { handle, id } = await plugin.create({ name: backupName() });
+  const { handle, id } = await plugin.create({ name: backupName(), owner: src.userId });
   let reported = 0;
   let total = 0;
   let written = 0;
