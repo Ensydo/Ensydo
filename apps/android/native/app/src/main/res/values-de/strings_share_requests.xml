@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Share requests (ShareRequests.svelte): words from apps/web/messages. -->
+<resources>
+    <string name="share_request_title">%1$s möchte eine Liste mit dir teilen</string>
+    <string name="share_request_joining">Du trittst der Liste von %1$s bei …</string>
+    <string name="share_request_joining_desc">Sie kommt an, sobald eines der Geräte von %1$s online ist.</string>
+    <!-- No web wording: the web accepts the request it showed, so it is never refused. -->
+    <string name="share_request_changed">Wer fragt oder dessen Schlüssel hat sich geändert, seit das angezeigt wurde: prüfe es noch einmal, bevor du annimmst.</string>
+</resources>
