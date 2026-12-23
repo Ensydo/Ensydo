@@ -368,8 +368,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             },
         )
     }
-    // Ctrl+K on a hardware keyboard (the web's): search with its commands, over the card too.
-    LaunchedEffect(vm) { vm.paletteKey.collect { ui.barCard = null; ui.searchLifted = true } }
+    // The hardware keyboard's shortcuts (ui/Keys.kt).
+    KeyShortcuts(vm, ui)
     // A task opened (or just added) goes first among the recent ones.
     // @feature:views.jump-to-recent
     LaunchedEffect(ui.card?.task?.id) { ui.card?.task?.id?.let { search.rememberTask(it) } }

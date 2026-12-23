@@ -1,0 +1,184 @@
+package com.ensydo.nativeapp.ui
+
+import android.content.Context
+import android.view.KeyCharacterMap
+import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.KeyboardShortcutInfo
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.R
+
+// The hardware keyboard's shortcuts (features keys.*), the web's (WindowShortcuts.svelte,
+// lib/task-keys.ts, the calendar's view.svelte.ts): one table of which key does what where
+// ([KeyMap.bindings]), and one of how the overview (?) and the system's list (Meta+/) show them
+// ([KeyMap.overview]). A new key is a line in each. What a key does is [KeyShortcuts]'s.
+//
+// Only keys nothing on screen took reach these (MainActivity.onKeyDown): a field being typed in
+// types its letters, and a dialog, sheet or menu (a window of its own) has its keys, as on the
+// web ("unless typing or a menu or dialog is open").
+//
+// Ctrl+\ (the web's sidebar) is not here: the app has no sidebar, on phones or tablets.
+
+/** What a key does. */
+enum class KeyAct {
+    // Anywhere (keys.global, keys.search-palette, keys.shortcuts-dialog)
+    Search, Palette, Settings, Undo, Close, Help,
+
+    // The open task (keys.complete-date-priority)
+    Move,
+}
+
+/** Where a key does it: what's on screen. Looked up in this order; the first that applies wins. */
+enum class KeyWhere {
+    /** The calendar is on screen and no task is open (it takes its letters first, as on the web). */
+    Calendar,
+
+    /** A task is open (its card). */
+    TaskOpen,
+
+    /** No task is open. */
+    NoTaskOpen,
+    Anywhere,
+}
+
+/** A key as pressed: a character typed ([Typed], Shift makes a letter capital, as the web's `key`), Ctrl (or Meta) with a key ([Ctrl]), or a key that types nothing ([Code]). */
+@Immutable
+sealed interface Chord {
+    data class Typed(val char: Char) : Chord
+    data class Ctrl(val keyCode: Int) : Chord
+    data class Code(val keyCode: Int) : Chord
+}
+
+/** [chord] does [act] [where]. */
+@Immutable
+data class KeyBinding(val chord: Chord, val act: KeyAct, val where: KeyWhere = KeyWhere.Anywhere)
+
+/** A row of the overview: its words and its keys as shown ("Ctrl", "K"). */
+@Immutable
+data class KeyRow(@StringRes val label: Int, val keys: List<String>)
+
+/** A group of the overview, under its heading. */
+@Immutable
+data class KeyGroup(@StringRes val title: Int, val rows: List<KeyRow>)
+
+object KeyMap {
+    private fun typed(c: Char, act: KeyAct, where: KeyWhere = KeyWhere.Anywhere) = KeyBinding(Chord.Typed(c), act, where)
+    private fun ctrl(code: Int, act: KeyAct) = KeyBinding(Chord.Ctrl(code), act)
+    private fun code(code: Int, act: KeyAct) = KeyBinding(Chord.Code(code), act)
+
+    /** Every key, one line each. */
+    val bindings: List<KeyBinding> = listOf(
+        // @feature:keys.search-palette
+        typed('/', KeyAct.Search),
+        ctrl(KeyEvent.KEYCODE_K, KeyAct.Palette),
+        // @feature:keys.global
+        ctrl(KeyEvent.KEYCODE_COMMA, KeyAct.Settings),
+        // @feature:tasks.undo
+        ctrl(KeyEvent.KEYCODE_Z, KeyAct.Undo),
+        code(KeyEvent.KEYCODE_ESCAPE, KeyAct.Close),
+        // @feature:keys.shortcuts-dialog
+        typed('?', KeyAct.Help),
+        // @feature:keys.complete-date-priority
+        typed('m', KeyAct.Move),
+    )
+
+    private const val CTRL = "Ctrl"
+
+    /** The overview's rows (the web's ShortcutsDialog, the keys this app has), in its groups and order. */
+    val overview: List<KeyGroup> = listOf(
+        KeyGroup(
+            R.string.shortcuts_general,
+            listOf(
+                KeyRow(R.string.shortcut_search, listOf("/")),
+                KeyRow(R.string.shortcut_search, listOf(CTRL, "K")),
+                KeyRow(R.string.shortcut_commands, listOf(CTRL, "K", ">")),
+                KeyRow(R.string.shortcut_settings, listOf(CTRL, ",")),
+                KeyRow(R.string.shortcut_undo, listOf(CTRL, "Z")),
+                KeyRow(R.string.shortcut_close, listOf("Esc")),
+                KeyRow(R.string.shortcut_help, listOf("?")),
+            ),
+        ),
+        KeyGroup(
+            R.string.shortcuts_tasks,
+            listOf(
+                KeyRow(R.string.shortcut_submit_title, listOf("Enter")),
+                KeyRow(R.string.shortcut_add_again, listOf("Shift", "Enter")),
+                KeyRow(R.string.shortcut_move, listOf("M")),
+            ),
+        ),
+    ).filter { it.rows.isNotEmpty() }
+
+    /**
+     * The key [e] is, or null: one held down (its repeats), Alt with anything but `#` and `@` (some
+     * layouts type them with AltGr), Ctrl or Meta with Shift or Alt.
+     */
+    fun chordOf(e: KeyEvent): Chord? {
+        if (e.action != KeyEvent.ACTION_DOWN || e.repeatCount != 0) return null
+        if (e.isCtrlPressed || e.isMetaPressed) {
+            return if (e.isAltPressed || e.isShiftPressed) null else Chord.Ctrl(e.keyCode)
+        }
+        when (e.keyCode) {
+            KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_FORWARD_DEL,
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            -> return if (e.isAltPressed || e.isShiftPressed) null else Chord.Code(e.keyCode)
+        }
+        // (A dead key, ´ before a letter, types nothing by itself.)
+        val c = e.getUnicodeChar(e.metaState)
+        if (c <= 0 || c and KeyCharacterMap.COMBINING_ACCENT != 0) return null
+        val ch = c.toChar()
+        if (ch.isWhitespace() || ch.isISOControl()) return null
+        if (e.isAltPressed && ch != '#' && ch != '@') return null
+        return Chord.Typed(ch)
+    }
+
+    /**
+     * What [chord] does with [taskOpen] and the calendar on screen ([calendar]): of its bindings,
+     * the first in [KeyWhere]'s order that applies there and [can] do now. Null: nothing (the key
+     * goes on to the system).
+     */
+    fun resolve(chord: Chord, taskOpen: Boolean, calendar: Boolean, can: (KeyAct) -> Boolean): KeyAct? =
+        KeyWhere.entries.firstNotNullOfOrNull { where ->
+            val applies = when (where) {
+                KeyWhere.Calendar -> calendar && !taskOpen
+                KeyWhere.TaskOpen -> taskOpen
+                KeyWhere.NoTaskOpen -> !taskOpen
+                KeyWhere.Anywhere -> true
+            }
+            if (!applies) null else bindings.firstOrNull { it.chord == chord && it.where == where && can(it.act) }?.act
+        }
+
+    /** The overview for the system's list of this app's shortcuts (Meta+/, MainActivity), in the web's words. */
+    fun systemGroups(context: Context): List<KeyboardShortcutGroup> = overview.map { g ->
+        KeyboardShortcutGroup(
+            context.getString(g.title),
+            g.rows.mapNotNull { r -> systemInfo(context.getString(r.label), r.keys) },
+        )
+    }
+
+    /** One row for the system: a key with Ctrl or none; not one the system can't show (Ctrl+K >, 0 1 2 3). */
+    private fun systemInfo(label: String, keys: List<String>): KeyboardShortcutInfo? {
+        val ctrl = keys.firstOrNull() == CTRL
+        val rest = if (ctrl) keys.drop(1) else keys
+        val shift = rest.firstOrNull() == "Shift"
+        val key = (if (shift) rest.drop(1) else rest).singleOrNull() ?: return null
+        val meta = (if (ctrl) KeyEvent.META_CTRL_ON else 0) or (if (shift) KeyEvent.META_SHIFT_ON else 0)
+        val named = NAMED[key]
+        return when {
+            named != null -> KeyboardShortcutInfo(label, named, meta)
+            key.length == 1 -> KeyboardShortcutInfo(label, key[0].lowercaseChar(), meta)
+            else -> null
+        }
+    }
+
+    /** Keys shown by name, as the system knows them. */
+    private val NAMED = mapOf(
+        "Esc" to KeyEvent.KEYCODE_ESCAPE,
+        "Enter" to KeyEvent.KEYCODE_ENTER,
+        "Tab" to KeyEvent.KEYCODE_TAB,
+        "," to KeyEvent.KEYCODE_COMMA,
+        "/" to KeyEvent.KEYCODE_SLASH,
+        "K" to KeyEvent.KEYCODE_K,
+        "Z" to KeyEvent.KEYCODE_Z,
+    )
+}
