@@ -6,10 +6,10 @@
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
 use ensydo_core::screens::list::{self, ListLook, ListScreen};
-use ensydo_core::screens::list_filter::{ListFilter, PageQuery, fold};
+use ensydo_core::screens::list_filter::{FilterPick, ListFilter, ListFilters, PageQuery, fold};
 use ensydo_core::screens::views::{self, ViewKind};
 use ensydo_core::screens::zone::Tz;
-use ensydo_core::screens::{Cx, ScreenKey, today, upcoming};
+use ensydo_core::screens::{Cx, ScreenKey, notes, smart_board, today, upcoming};
 use ensydo_kernel::view::{Record, ViewData, ViewOptions, project};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -320,4 +320,163 @@ fn what_was_added_rides_in_the_key() {
     );
     let back: ScreenKey = serde_json::from_value(json).unwrap();
     assert_eq!(back, key);
+}
+
+/// Tags and people chosen: one thing chosen per call.
+fn chosen(tag: Option<(&str, FilterPick)>, who: Option<(&str, FilterPick)>) -> ListLook {
+    ListLook {
+        filter: Some(ListFilter {
+            tags: tag.into_iter().map(|(t, p)| (t.to_owned(), p)).collect(),
+            assignees: who.into_iter().map(|(w, p)| (w.to_owned(), p)).collect(),
+            ..ListFilter::default()
+        }),
+        ..ListLook::default()
+    }
+}
+
+fn tagged(day: &str) -> ViewData {
+    let today = json!({ "date": day, "time": null });
+    let done = json!("2026-12-15T09:00:00.000Z");
+    view(vec![
+        record(
+            "list",
+            "l",
+            "l",
+            &json!({ "name": "L", "inbox": false, "order": "a0", "deletedAt": null }),
+        ),
+        item(
+            "a",
+            &json!({ "tags": ["work/meeting"], "assignee": "u2", "start": today }),
+        ),
+        item("b", &json!({ "tags": ["home"], "start": today })),
+        item("n", &json!({ "tags": ["home"], "start": today })),
+        item(
+            "d",
+            &json!({ "tags": ["done"], "assignee": "u3", "start": today, "completedAt": done }),
+        ),
+    ])
+}
+
+fn offered(f: &ListFilters) -> (Vec<(&str, u32)>, Vec<&str>) {
+    (
+        f.tags.iter().map(|t| (t.tag.as_str(), t.count)).collect(),
+        f.assignees.iter().map(|p| p.id.as_str()).collect(),
+    )
+}
+
+/// `TagFilterBar.svelte` in a view of tasks from every list: Tags and Assigned to, no Types; of
+/// the tasks before the filter, so a choice hides none of the others.
+#[test]
+fn the_views_offer_tags_and_people() {
+    let v = tagged("2026-12-15");
+    let people = |_: &str| None;
+    let tags = vec![("home", 2), ("work", 1), ("work/meeting", 1)];
+    let look = chosen(Some(("home", FilterPick::In)), None);
+    let t = today::build(&v, &cx(), &people, &look);
+    assert_eq!(offered(&t.filters), (tags.clone(), vec!["u2", "none"]));
+    assert!(t.filters.kinds.is_empty() && t.filters.active);
+    assert_eq!(t.filters.tags_chip.as_ref().map(|c| c.first), Some(0));
+    let rows = |t: &today::Today| -> Vec<String> {
+        t.groups
+            .iter()
+            .flat_map(|g| g.rows.iter().map(|r| r.id.clone()))
+            .collect()
+    };
+    assert_eq!(rows(&t), ["b", "n"]);
+    // Completed counts what there is, also while the filter hides it (`viewDone.length`).
+    assert_eq!((t.done.len(), t.done_count), (0, 1));
+    let out = chosen(None, Some(("u2", FilterPick::Out)));
+    assert_eq!(rows(&today::build(&v, &cx(), &people, &out)), ["b", "n"]);
+
+    let u = upcoming::build(&tagged("2026-12-17"), &cx(), &look);
+    assert_eq!(offered(&u.filters), (tags.clone(), vec!["u2", "none"]));
+    let any = views::build(&v, &cx(), &ViewKind::Anytime, &ListLook::default()).unwrap();
+    assert_eq!(offered(&any.filters), (tags, vec!["u2", "none"]));
+    assert!(!any.filters.active);
+    // Completed tasks shown: who they're assigned to too, not their tags.
+    let shown = ListLook {
+        show_done: Some(true),
+        ..ListLook::default()
+    };
+    let any = views::build(&v, &cx(), &ViewKind::Anytime, &shown).unwrap();
+    assert_eq!(offered(&any.filters).1, ["u2", "u3", "none"]);
+    assert!(!any.filters.tags.iter().any(|t| t.tag == "done"));
+}
+
+/// A tag's own page doesn't offer that tag, whatever its case; the ones beside and inside it it does.
+#[test]
+fn a_tags_page_doesnt_offer_itself() {
+    let v = tagged("2026-12-15");
+    let kind = ViewKind::Tag { tag: "Work".into() };
+    let s = views::build(&v, &cx(), &kind, &ListLook::default()).unwrap();
+    assert_eq!(offered(&s.filters).0, [("work/meeting", 1)]);
+}
+
+#[test]
+fn the_notes_view_offers_people_and_tags_and_is_narrowed_by_them() {
+    let v = view(vec![
+        record(
+            "list",
+            "l",
+            "l",
+            &json!({ "name": "L", "inbox": false, "order": "a0", "deletedAt": null }),
+        ),
+        item("n1", &json!({ "kind": "note", "tags": ["home"] })),
+        item("n2", &json!({ "kind": "note", "tags": ["work"] })),
+        item("t", &json!({ "tags": ["other"] })),
+    ]);
+    let shown = |look: &ListLook| -> (Vec<String>, Vec<String>) {
+        let s = notes::build(&v, &cx(), look);
+        let rows = s.groups.iter().flat_map(|g| &g.rows);
+        let mut ids: Vec<String> = rows.map(|r| r.row.id.clone()).collect();
+        ids.sort();
+        let tags = s.filters.tags.iter().map(|t| t.tag.clone()).collect();
+        (ids, tags)
+    };
+    let all = (
+        vec!["n1".to_owned(), "n2".to_owned()],
+        vec!["home".to_owned(), "work".to_owned()],
+    );
+    assert_eq!(shown(&ListLook::default()), all);
+    let home = ListLook {
+        filter: Some(ListFilter {
+            tags: [("home".to_owned(), FilterPick::In)].into(),
+            ..ListFilter::default()
+        }),
+        ..ListLook::default()
+    };
+    // What it offers is counted before the filter.
+    assert_eq!(shown(&home), (vec!["n1".to_owned()], all.1));
+    assert_eq!(shown(&look("n2")).0, ["n2"]);
+}
+
+#[test]
+fn a_tags_board_offers_the_other_tags_and_is_narrowed_by_them() {
+    let v = view(vec![
+        record(
+            "list",
+            "l",
+            "l",
+            &json!({ "name": "L", "inbox": false, "order": "a0", "deletedAt": null }),
+        ),
+        item("a", &json!({ "tags": ["work", "home"] })),
+        item("b", &json!({ "tags": ["work"] })),
+    ]);
+    let of = smart_board::SmartOf::View {
+        view: ViewKind::Tag { tag: "Work".into() },
+    };
+    let shown = |look: &ListLook| -> (usize, Vec<String>) {
+        let b = smart_board::build(&v, &cx(), &of, look).unwrap();
+        let tags = b.filters.tags.iter().map(|t| t.tag.clone()).collect();
+        (b.columns.iter().map(|c| c.rows.len()).sum(), tags)
+    };
+    assert_eq!(shown(&ListLook::default()), (2, vec!["home".to_owned()]));
+    let home = ListLook {
+        filter: Some(ListFilter {
+            tags: [("home".to_owned(), FilterPick::In)].into(),
+            ..ListFilter::default()
+        }),
+        ..ListLook::default()
+    };
+    assert_eq!(shown(&home), (1, vec!["home".to_owned()]));
 }

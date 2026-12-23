@@ -131,14 +131,14 @@ class TodayModelTest {
         val off = today("off")
         assertEquals(listOf("list:i"), off.groups.map { it.key })
         assertEquals(2, off.doneCount)
-        assertTrue(off.doneChip)
+        assertTrue(off.chips.doneChip)
         val section = today("section")
         assertEquals(listOf("list:i", "done"), section.groups.map { it.key })
         assertEquals(TodaySection.Done, section.groups.last().section)
         assertEquals(2, section.groups.last().rows.size)
         // Nothing completed and the chip off: no chip.
         val none = TodayModel.parse(JSONObject("""{"today":"2026-12-16","options":${options()},"pinned":[],"overdue":[],"groups":[],"evening":[],"done":[]}"""))
-        assertFalse(none.doneChip)
+        assertFalse(none.chips.doneChip)
     }
 
     /** Overdue at the bottom: after this evening, as the core's items have it. */

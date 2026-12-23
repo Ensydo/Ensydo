@@ -505,5 +505,21 @@
   ],
   "doneCount": 0,
   "offersDone": true,
-  "routines": []
+  "routines": [],
+  "filters": {
+    "kinds": [],
+    "kindsChip": null,
+    "assignees": [],
+    "assigneesChip": null,
+    "tags": [
+      {
+        "tag": "planning",
+        "color": "teal",
+        "count": 1,
+        "pick": null
+      }
+    ],
+    "tagsChip": null,
+    "active": false
+  }
 }

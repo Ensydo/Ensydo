@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.Composable
@@ -89,6 +90,14 @@ import kotlinx.coroutines.launch
 /** Rows under it are on a page that mixes lists (a smart view's board): [TaskRow]'s `tinted` (the web's `model.mixed`). */
 val LocalMixedLists = staticCompositionLocalOf { false }
 
+/** Which of a row's details show (the web's `shows`): its dates; its tags; its counts (the checklist, comments, files, notes). */
+@Immutable
+data class RowShows(val date: Boolean = true, val tags: Boolean = true, val counts: Boolean = true) {
+    companion object {
+        val All = RowShows()
+    }
+}
+
 /**
  * A task row (TaskRow.svelte at phone width): 8 dp sides and the density's top/bottom ([LocalRowDensity], 7 dp at Normal) inside the scroller's
  * 8 dp, a 19 dp box in a 30 dp line, 11 dp gap, the 16/22 title cut after [lines] lines and its
@@ -119,6 +128,8 @@ fun TaskRow(
     sub: Boolean = depth > 0,
     /** A page that mixes lists (Today, Upcoming, a view, an area): the bar of the list's colour at its start, where the list asks for it. */
     tinted: Boolean = LocalMixedLists.current,
+    /** Which of its details show (a board's Cards show). */
+    shows: RowShows = RowShows.All,
 ) {
     val takesPlus = plus || plusGroup != null && !task.done
     val c = LocalColors.current
@@ -302,7 +313,7 @@ fun TaskRow(
                     },
                 )
             }
-            RowBody(task, showList, lines, description, Modifier.weight(1f), descriptionLines)
+            RowBody(task, showList, lines, description, Modifier.weight(1f), descriptionLines, shows)
             // Once a task is selected, every row has a round box at its end that picks or lets go
             // of it, besides a tap on the row and the swipe (the web's `pickBox`, 1FFmtIB2).
             val selection = LocalRowSelection.current
@@ -355,11 +366,11 @@ private fun PickBox(picked: Boolean, modifier: Modifier = Modifier) {
 
 /** The title and the details, placed as `lib/details-place.ts` places them. */
 @Composable
-private fun RowBody(task: Task, showList: Boolean, lines: Int, description: String?, modifier: Modifier, descriptionLines: Int = 1) {
+private fun RowBody(task: Task, showList: Boolean, lines: Int, description: String?, modifier: Modifier, descriptionLines: Int = 1, shows: RowShows = RowShows.All) {
     val c = LocalColors.current
     val words = currentRowWords()
     val described = description != null
-    val items = remember(task, showList, words, c, described) { rowDetails(task, showList, words, c, described) }
+    val items = remember(task, showList, words, c, described, shows) { rowDetails(task, showList, words, c, described, shows) }
     val untitled = task.title.isBlank()
     val untitledWord = stringResource(R.string.untitled)
     // Its links as their text, a link to a task as its chip (the web's TitleText.svelte).
@@ -448,9 +459,9 @@ private sealed interface Detail {
  * What a row's details show, in the web's order (TaskRow.svelte `meta`), from the core's row:
  * which date, its tone and icons are the core's `when`; Kotlin only words and colours them.
  */
-private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: EnsydoColors, described: Boolean = false): List<Detail> {
+private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: EnsydoColors, described: Boolean, shows: RowShows): List<Detail> {
     val out = ArrayList<Detail>(5)
-    task.`when`?.let { w ->
+    task.`when`?.takeIf { shows.date }?.let { w ->
         val color = when (w.tone) {
             "late" -> c.lateText
             "today" -> c.todayText
@@ -467,10 +478,12 @@ private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: Ensydo
         }
         out += Detail.When(icons, if (w.deadline) LucidePaths.Hourglass else null, text, color, w.tone != "plain")
     }
-    task.progress?.takeIf { it.total > 0 }?.let { out += Detail.Progress(it.done, it.total) }
+    // (Without counts, its subtasks alone: a checklist's items are one.)
+    (if (shows.counts) task.progress else task.subtasks ?: task.progress)?.takeIf { it.total > 0 }?.let { out += Detail.Progress(it.done, it.total) }
     if (showList && (task.listName != null || task.listMark != null)) out += Detail.InList(task.listName, task.area, task.listMark)
     task.sectionName?.let { out += Detail.InSection(it) }
-    task.tags.firstOrNull()?.let { out += Detail.Tags(it, task.tags.size - 1, task.tagColor) }
+    task.tags.firstOrNull()?.takeIf { shows.tags }?.let { out += Detail.Tags(it, task.tags.size - 1, task.tagColor) }
+    if (!shows.counts) return out
     // (The notes' mark says it has a description: not while it shows.)
     val marks = Detail.Marks(task.comments, task.unread, task.attachments > 0, task.hasNotes && !described)
     if (marks.comments > 0 || marks.unread > 0 || marks.attachments || marks.notes) out += marks

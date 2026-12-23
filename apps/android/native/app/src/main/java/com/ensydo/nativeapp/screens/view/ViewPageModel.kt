@@ -4,7 +4,9 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.list.ChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListFilters
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.ListPart
@@ -46,6 +48,9 @@ data class ViewPageModel(
     val tagColor: TagColour? = null,
     /** The Notes view's: when a note moves from This week to Earlier (ms; a `tick` then); null for the others. */
     val nextChangeAt: Long? = null,
+    /** What the filter bar offers: people and tags (the core's `filters`). */
+    // @feature:tags.filter
+    val filters: ListFilters = ListFilters(),
 ) {
     /** A saved filter's page: its description goes under its title. */
     val filter: Boolean get() = kind == "filter"
@@ -55,8 +60,8 @@ data class ViewPageModel(
     /** No open task to show (a Completed section alone doesn't count). */
     val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() }
 
-    /** The Completed chip shows: offered, and there are completed tasks or it's on. */
-    val doneChip: Boolean get() = offersDone && (doneCount > 0 || options.doneMode != DoneMode.Off)
+    /** The filter bar above the tasks. */
+    val chips: ChipBar get() = ChipBar(filters, doneCount, options.doneMode, offersDone)
 
     companion object {
         fun parse(json: JSONObject): ViewPageModel {
@@ -70,9 +75,10 @@ data class ViewPageModel(
             val offersDone = json.optBoolean("offersDone")
             // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
             val linked = linkedTasks(json)
+            val filters = ListFilters.parse(json.optJSONObject("filters"))
             // @feature:tags.view
             val tagColor = TagColour.parse(json.optJSONObject("tagColor"))
-            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked).copy(id = id, description = description, linked = linked, tagColor = tagColor)
+            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked).copy(id = id, description = description, linked = linked, tagColor = tagColor, filters = filters)
             val parts = buildList {
                 val groups = json.optJSONArray("groups") ?: JSONArray()
                 for (i in 0 until groups.length()) {
@@ -87,7 +93,7 @@ data class ViewPageModel(
                     add(ListPart(DONE, PartHead.Completed, done, done.size))
                 }
             }
-            return ViewPageModel(kind, name, options, parts, json.optJSONArray("done")?.length() ?: 0, offersDone, id = id, description = description, linked = linked, tagColor = tagColor)
+            return ViewPageModel(kind, name, options, parts, json.optInt("doneCount", json.optJSONArray("done")?.length() ?: 0), offersDone, id = id, description = description, linked = linked, tagColor = tagColor, filters = filters)
         }
 
         /**

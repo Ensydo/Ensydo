@@ -16,6 +16,8 @@ use super::arrange::{
     Dir, GroupKey, Grouping, Sorting, ViewConfig, arrange, last_activity, plain_title, sort_tasks,
 };
 use super::list::{DoneMode, ListLook, ListOptions};
+use super::list_chips::Chips;
+use super::list_filter::{ListFilters, narrow, view_filters};
 use super::row::{TaskRow, list_name, task_row};
 use crate::ahead::{Ahead, labels_only};
 
@@ -30,6 +32,7 @@ pub const NOTES_CONFIG: ViewConfig = ViewConfig {
     lines: None,
     notes: None,
     cards: None,
+    card: None,
     overdue: None,
 };
 
@@ -81,12 +84,15 @@ pub struct NotesScreen {
     pub groups: Vec<NotesGroup>,
     /// When a note moves from This week to Earlier: send `tick` then.
     pub next_change_at: Option<i64>,
+    /// What the filter bar offers (Assigned to and Tags), of the notes before the filter.
+    #[serde(default)]
+    pub filters: ListFilters,
 }
 
 /// Whether task `t` (as it was or is now) can be on Notes: a change to tasks that aren't notes,
-/// before and after, leaves it as it was.
-pub(super) fn concerns(t: &Obj) -> bool {
-    is_note(t)
+/// before and after, leaves it as it was; filtered, a task inside a note can keep it.
+pub(super) fn concerns(look: &ListLook, t: &Obj) -> bool {
+    is_note(t) || look.filter.as_ref().is_some_and(|f| !f.is_empty())
 }
 
 /// The Notes view's model. `look.view` is this device's View options for it
@@ -104,6 +110,9 @@ pub fn build(view: &ViewData, cx: &Cx, look: &ListLook) -> NotesScreen {
         .filter(|t| is_note(t))
         .collect();
     notes.sort_by(|a, b| by_touched(a, b));
+    let chips = Chips::of_view(&notes, &[]);
+    let filters = view_filters(view, me, look.filter.as_ref(), &chips, None);
+    narrow(view, look.filter.as_ref(), &mut notes, &mut Vec::new());
     let config = look.view.unwrap_or(NOTES_CONFIG);
     let mut next_change_at = None;
     let groups: Vec<(GroupKey, Vec<&Obj>)> = if config.group == Grouping::Changed {
@@ -161,6 +170,7 @@ pub fn build(view: &ViewData, cx: &Cx, look: &ListLook) -> NotesScreen {
             })
             .collect(),
         next_change_at,
+        filters,
     }
 }
 

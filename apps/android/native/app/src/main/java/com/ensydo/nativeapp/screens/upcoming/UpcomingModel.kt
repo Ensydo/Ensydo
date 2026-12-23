@@ -4,7 +4,9 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.list.ChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListFilters
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.ListPart
@@ -85,11 +87,14 @@ data class UpcomingModel(
     val drops: Map<String, Any> = emptyMap(),
     /** View options as they apply (the core's `ListOptions`). */
     val options: ListOptions = DEFAULT_OPTIONS,
+    /** What the filter bar offers: people and tags (the core's `filters`). */
+    // @feature:tags.filter
+    val filters: ListFilters = ListFilters(),
 ) {
     val windowed: Boolean get() = count >= 0
 
-    /** The Completed chip shows: there are completed tasks, or it's on. */
-    val doneChip: Boolean get() = doneCount > 0 || options.doneMode != DoneMode.Off
+    /** The filter bar above the tasks. */
+    val chips: ChipBar get() = ChipBar(filters, doneCount, options.doneMode)
 
     /** What a drag shows: [parts] with the [slots] put in where the core says. */
     fun dragging(): UpcomingModel {
@@ -159,8 +164,9 @@ data class UpcomingModel(
             }
             val slots = slots(json, drops)
             return UpcomingModel(
-                today, parts, json.optJSONArray("done")?.length() ?: 0, slots = slots, drops = drops,
+                today, parts, json.optInt("doneCount", json.optJSONArray("done")?.length() ?: 0), slots = slots, drops = drops,
                 events = UpcomingEvents.parse(json.optJSONObject("events")), options = options,
+                filters = ListFilters.parse(json.optJSONObject("filters")),
             )
         }
 
@@ -220,6 +226,7 @@ data class UpcomingModel(
             return UpcomingModel(
                 today, parts, json.optInt("doneCount"), json.getInt("count"), events = UpcomingEvents.parse(json.optJSONObject("events")),
                 slots = slots(json, drops), drops = drops, options = options,
+                filters = ListFilters.parse(json.optJSONObject("filters")),
             )
         }
 

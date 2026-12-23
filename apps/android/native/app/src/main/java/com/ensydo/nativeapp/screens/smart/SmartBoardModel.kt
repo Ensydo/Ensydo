@@ -4,7 +4,10 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.screens.board.BoardColumn
 import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.list.ChipBar
+import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.screens.list.ListFilters
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.routines.ListRoutine
@@ -42,7 +45,13 @@ data class SmartBoardModel(
     val of: String? = null,
     /** A tag's board: the tag's colour (its heading's icon is in it); null for the others. */
     val tagColor: TagColour? = null,
+    /** What the filter bar offers: people and tags (the core's `filters`). */
+    // @feature:tags.filter
+    val filters: ListFilters = ListFilters(),
 ) {
+    /** The filter bar above the columns: Completed is on or off (a board has no Completed section). */
+    val chips: ChipBar get() = ChipBar(filters, doneCount, if (board.options.doneMode == DoneMode.Off) DoneMode.Off else DoneMode.Inline, offersDone)
+
     /** When the core wants a `tick` (ms): the day's end, or sooner when one of the events ends. */
     val nextTickAt: Long? get() = listOfNotNull(nextDayAt, dayEvents?.nextChangeAt, weekEvents?.nextChangeAt).minOrNull()
 
@@ -86,6 +95,7 @@ data class SmartBoardModel(
                 of = json.optJSONObject("of")?.toString(),
                 // @feature:tags.view
                 tagColor = TagColour.parse(json.optJSONObject("tagColor")),
+                filters = ListFilters.parse(json.optJSONObject("filters")),
             )
         }
     }

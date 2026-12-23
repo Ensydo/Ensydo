@@ -115,7 +115,7 @@ fun AreaBoard(
             if (page < first) {
                 RoutinesColumn(board.routines, addLabel, routineTaps, faces, Modifier.fillMaxWidth())
             } else {
-                ListColumn(board.columns[page - first], cards, lines, ui, onOpenList, onOpenTask, onCheck, Modifier.fillMaxWidth())
+                ListColumn(board.columns[page - first], cards, lines, board.options.view, ui, onOpenList, onOpenTask, onCheck, Modifier.fillMaxWidth())
             }
         }
     } else {
@@ -131,7 +131,7 @@ fun AreaBoard(
                 }
             }
             items(board.columns, key = { it.id }, contentType = { "column" }) { col ->
-                ListColumn(col, cards, lines, ui, onOpenList, onOpenTask, onCheck, Modifier.width(width))
+                ListColumn(col, cards, lines, board.options.view, ui, onOpenList, onOpenTask, onCheck, Modifier.width(width))
             }
         }
     }
@@ -160,6 +160,7 @@ private fun ListColumn(
     column: AreaColumn,
     cards: Boolean,
     lines: Int,
+    view: ViewConfig,
     ui: Chrome,
     onOpenList: (String) -> Unit,
     onOpenTask: (TaskRow) -> Unit,
@@ -210,7 +211,7 @@ private fun ListColumn(
                         }
                     }
                     items(part.cards, key = { it.id }, contentType = { "card" }) { card ->
-                        BoardCardView(card, cards, lines, ui, onOpenTask, onCheck)
+                        BoardCardView(card, cards, lines, view, ui, onOpenTask, onCheck)
                     }
                 }
                 // The cards past the core's cap stay in the list: this opens it.

@@ -173,6 +173,10 @@ pub struct TaskRow {
     pub reminds: bool,
     /// Subtasks and checklist lines done of all, when it has any.
     pub progress: Option<Progress>,
+    /// Its subtasks alone, while `progress` counts a checklist too: what a board that shows no
+    /// counts says ([`super::arrange::CardParts::counts`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtasks: Option<Progress>,
     /// Its tags.
     pub tags: Vec<String>,
     /// Who it's assigned to (a user id).
@@ -406,8 +410,9 @@ pub fn list_name(view: &ViewData, list_id: &str) -> String {
         .to_owned()
 }
 
-/// The progress of `t`: its subtasks (not in the trash) and checklist lines.
-fn progress(view: &ViewData, t: &Obj, id: &str) -> Option<Progress> {
+/// The progress of `t`: its subtasks (not in the trash) and checklist lines, and with a checklist
+/// its subtasks alone too.
+fn progress(view: &ViewData, t: &Obj, id: &str) -> (Option<Progress>, Option<Progress>) {
     let (mut done, mut total) = (0_u32, 0_u32);
     for sub in view.subtasks.get(id).into_iter().flatten() {
         if let Some(s) = view.tasks.get(sub) {
@@ -415,6 +420,7 @@ fn progress(view: &ViewData, t: &Obj, id: &str) -> Option<Progress> {
             done = done.saturating_add(u32::from(truthy(s.get("completedAt"))));
         }
     }
+    let subtasks = Progress { done, total };
     for line in t
         .get("checklist")
         .and_then(Value::as_array)
@@ -424,7 +430,10 @@ fn progress(view: &ViewData, t: &Obj, id: &str) -> Option<Progress> {
         total = total.saturating_add(1);
         done = done.saturating_add(u32::from(truthy(line.get("done"))));
     }
-    (total > 0).then_some(Progress { done, total })
+    (
+        (total > 0).then_some(Progress { done, total }),
+        (total > subtasks.total).then_some(subtasks),
+    )
 }
 
 /// The date a row shows (`TaskRow.svelte` `meta`): `on` is the day the page or group is about
@@ -513,6 +522,7 @@ pub fn task_row_on(
         .flatten()
         .filter_map(|v| v.as_str().map(str::to_owned))
         .collect();
+    let (progress, subtasks) = progress(view, t, &id);
     let overdue =
         !done && (start.as_ref().is_some_and(|s| s.days < 0) || missed_deadline(t, today));
     TaskRow {
@@ -537,7 +547,8 @@ pub fn task_row_on(
         someday: truthy(t.get("someday")),
         repeats: truthy(t.get("repeat")),
         reminds: non_empty(t.get("reminders")) || non_empty(t.get("deadlineReminders")),
-        progress: progress(view, t, &id),
+        progress,
+        subtasks,
         tag_color: tags
             .first()
             .map(|tag| auto_tag_color(&tag_key(tag)).to_owned()),

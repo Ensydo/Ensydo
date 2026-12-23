@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.today
 
+import com.ensydo.nativeapp.screens.list.ChipTaps
+import com.ensydo.nativeapp.screens.list.FilterBar
+import com.ensydo.nativeapp.screens.list.rememberChipTaps
 import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
@@ -34,7 +37,6 @@ import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.SECTION_GAP
 import com.ensydo.nativeapp.screens.list.sectionTone
-import com.ensydo.nativeapp.screens.list.DoneChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.headingText
@@ -204,12 +206,14 @@ fun TodayScreen(
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
+    // @feature:tags.filter
+    val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter)
     // @feature:keys.layout
     LayoutKeys(ui, vm::setLayout)
     // @feature:board.column-width
     val columnWidth by vm.columnWidth.collectAsState()
     Box(Modifier.fillMaxSize()) {
-        if (asBoard) TodayBoard(boardState, ui, onOpenTask, onCheck, vm::showDone, taps, pageFilter, onOpenEvent = { openEvent = it }, onDropColumn = onDropColumn, columnWidth = columnWidth) else TodayContent(
+        if (asBoard) TodayBoard(boardState, ui, onOpenTask, onCheck, vm::showDone, taps, pageFilter, chips = chips, onOpenEvent = { openEvent = it }, onDropColumn = onDropColumn, columnWidth = columnWidth) else TodayContent(
             state,
             ui,
             rememberLazyListState(),
@@ -224,7 +228,7 @@ fun TodayScreen(
             onOpenEvent = { openEvent = it },
             onWindow = vm::window,
             onView = { ui.headerMenu = HeaderMenu.View },
-            onCycleDone = vm::cycleDone,
+            chips = chips,
             onAllRoutines = onAllRoutines,
             noneDue = noneDue,
             onCloseHint = { hint?.close() },
@@ -277,8 +281,8 @@ fun TodayContent(
     onWindow: (Int, Int) -> Unit = { _, _ -> },
     /** The header's View button (View options); null: none. */
     onView: (() -> Unit)? = null,
-    /** The Completed chip's tap. */
-    onCycleDone: () -> Unit = {},
+    /** The filter chips' taps. */
+    chips: ChipTaps = ChipTaps(),
     /** Draws the routines as circles ([RoutineCircles]); null: rows under a heading that folds. */
     onAllRoutines: (() -> Unit)? = null,
     /** What the circles say when none is due today, and the hint's ×. */
@@ -361,9 +365,9 @@ fun TodayContent(
             model != null -> {
                 // @feature:onboarding.get-started
                 item(key = "start", contentType = "start") { GetStartedSlot(ui.start) }
-                // The Completed chip (the web's filter bar above the Schedule), while it has anything to say.
-                if (model.doneChip) {
-                    item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
+                // The filter chips (the web's filter bar above the Schedule), while it has anything to say.
+                if (model.chips.any) {
+                    item(key = "filter-bar", contentType = "filter-bar") { FilterBar(model.chips, chips) }
                 }
                 schedule(model.events, now, onOpenEvent, groups, scheduleFolded, onFoldSchedule)
                 today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup }, reschedule)
@@ -671,8 +675,8 @@ internal fun todayLayout(model: TodayModel, routinesFolded: Boolean, now: Long, 
     val heads = HashMap<String, Int>()
     val rowsAt = HashMap<String, Int>()
     val order = ArrayList<String>()
-    // The page's header, Get started's place, and the Completed chip under it.
-    var i = 2 + if (model.doneChip) 1 else 0
+    // The page's header, Get started's place, and the filter chips under it.
+    var i = 2 + if (model.chips.any) 1 else 0
     val ev = model.events
     if (ev.count > 0) {
         heads[SCHEDULE] = i

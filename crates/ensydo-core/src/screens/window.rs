@@ -438,7 +438,7 @@ pub fn items(screen: &Screen, from: usize, to: usize) -> Option<(usize, Vec<Item
 }
 
 /// Long screen `screen`'s JSON for the shell: its head with `count`, its `parts`, `doneCount`
-/// (its completed tasks), `from` and the `items` in `window`; `None` for any other screen.
+/// (its completed tasks; a view's before its filter), `from` and the `items` in `window`; `None` for any other screen.
 ///
 /// # Errors
 /// When it can't be written (it always can: plain values).
@@ -483,6 +483,9 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             options: v.options.clone(),
             offers_done: v.offers_done,
             tag_color: v.tag_color.clone(),
+            filters: v.filters.clone(),
+            done_count: v.done_count,
+            chips: super::list_chips::Chips::default(),
         })),
         Screen::Upcoming(u) => Screen::Upcoming(Box::new(Upcoming {
             today: u.today.clone(),
@@ -493,6 +496,9 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             done: Vec::new(),
             events: u.events.clone(),
             empty: u.empty.clone(),
+            filters: u.filters.clone(),
+            done_count: u.done_count,
+            chips: super::list_chips::Chips::default(),
         })),
         Screen::Area(a) => Screen::Area(Box::new(AreaScreen {
             lists: Vec::new(),
@@ -519,11 +525,14 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             events: t.events.clone(),
             empty: t.empty.clone(),
             reschedule: t.reschedule,
+            filters: t.filters.clone(),
+            done_count: t.done_count,
         })),
         Screen::Notes(n) => Screen::Notes(Box::new(NotesScreen {
             options: n.options.clone(),
             groups: Vec::new(),
             next_change_at: n.next_change_at,
+            filters: n.filters.clone(),
         })),
         _ => return None,
     };
@@ -531,9 +540,9 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
     let parts = parts(screen)?;
     let done = match screen {
         Screen::List(l) => l.done.len(),
-        Screen::View(v) => v.done.len(),
-        Screen::Upcoming(u) => u.done.len(),
-        Screen::Today(t) => t.done.len(),
+        Screen::View(v) => v.done_count as usize,
+        Screen::Upcoming(u) => u.done_count as usize,
+        Screen::Today(t) => t.done_count as usize,
         Screen::Area(a) => a.done.len(),
         _ => 0,
     };

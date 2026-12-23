@@ -2,6 +2,9 @@ package com.ensydo.nativeapp.screens.view
 
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.nativeapp.screens.list.FilterPick
+import com.ensydo.nativeapp.screens.list.ListFilter
+import com.ensydo.nativeapp.screens.list.ListLook
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -103,6 +106,38 @@ class ViewPageRealCoreTest {
             assertEquals("Focus", model.name)
             assertEquals("Only **now**", model.description)
             assertEquals(listOf("Send the invoice"), model.parts.flatMap { p -> p.rows.map { it.task.title } })
+        }
+    }
+
+    // @feature:tags.filter
+    @Test
+    fun aViewOffersItsTagsAndShowsTheChosenOnesTasks() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val records = linkedMapOf(
+            "l" to RealCore.record("l", JSONObject().put("name", "Home").put("order", "a0"), type = "list"),
+            "1" to task("1", "Send the invoice", "work"),
+            "2" to task("2", "Water the plants", "home"),
+        )
+        RealCore(records).use { core ->
+            core.start()
+            fun model(look: ListLook): ViewPageModel {
+                val key = Route.View(Route.ViewKind.Anytime).keyOf(look)
+                core.run(RealCore.screens("window").put("key", JSONObject(key)).put("from", 0).put("to", 60))
+                core.run(RealCore.screens("show").put("key", JSONObject(key)))
+                return ViewPageModel.parse(JSONObject(core.screen(key)))
+            }
+            fun titles(m: ViewPageModel) = m.parts.flatMap { p -> p.rows.map { it.task.title } }
+            val all = model(ListLook())
+            assertTrue(all.windowed)
+            assertEquals(setOf("home", "work"), all.filters.tags.map { it.tag }.toSet())
+            assertTrue(all.chips.any)
+            val work = model(ListLook(filter = ListFilter(tags = mapOf("work" to FilterPick.In))))
+            assertEquals(listOf("Send the invoice"), titles(work))
+            // The other tags stay offered, and the bar with them when nothing is left to show.
+            assertEquals(2, work.filters.tags.size)
+            val both = model(ListLook(filter = ListFilter(tags = mapOf("work" to FilterPick.In, "home" to FilterPick.In))))
+            assertTrue(both.empty)
+            assertTrue(both.chips.any && both.filters.active)
         }
     }
 }

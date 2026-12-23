@@ -56,8 +56,10 @@ import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.FolderTree
+import com.ensydo.nativeapp.ui.lucide.GalleryVertical
 import com.ensydo.nativeapp.ui.lucide.GripVertical
 import com.ensydo.nativeapp.ui.lucide.History
+import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Rows2
 import com.ensydo.nativeapp.ui.lucide.Rows3
@@ -69,8 +71,8 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * A list's View options as the web's phone card (ViewSheet's ViewCardOptions, ViewOptions
- * `inline`): Sort (with its direction once it isn't Manual), Group, then More: Title lines and
- * the Description switch; last, how the list stands against this device's defaults, with Reset
+ * `inline`): on a board Cards; Sort (with its direction once it isn't Manual), Group, then More: Title lines,
+ * the Description switch and what a board's tasks show; last, how the list stands against this device's defaults, with Reset
  * and Use for new lists. Everything shown is the core's [options]; a choice is the core's
  * applied view with that one part changed ([onView]). A smart view's ([smart]: Today, Upcoming,
  * Anytime, Someday) has no Use for new lists and no defaults line while the core names no change
@@ -122,6 +124,8 @@ internal fun ViewOptionsCard(
                     ) { onLayout(it) }
                 }
             }
+            // @feature:board.cards
+            if (board) IconSwitch(stringResource(R.string.board_cards), LucidePaths.GalleryVertical, o.view.cards == true, "view-cards") { onView(o.view.copy(cards = it)) }
             Field(stringResource(R.string.view_sort)) {
                 val sorts: @Composable (Modifier) -> Unit = { room ->
                     // @feature:views.sort-group
@@ -187,7 +191,7 @@ internal fun ViewOptionsCard(
                         label = { if (it == "0") all else it },
                     ) { onView(o.view.copy(lines = it.toInt())) }
                 }
-                if (!smart) DescriptionSwitch(o.notes) { onView(o.view.copy(notes = it)) }
+                if (!smart) IconSwitch(stringResource(R.string.view_description), LucidePaths.TextAlignStart, o.notes, "view-description") { onView(o.view.copy(notes = it)) }
                 // (A smart view's board has no Completed column: its completed tasks are in its columns, Sk7dTdLv.)
                 if (board && offersDone && !smart) {
                     // @feature:board.completed-column
@@ -204,6 +208,8 @@ internal fun ViewOptionsCard(
                     }
                 }
                 if (board) {
+                    // @feature:board.cards
+                    CardShows(o.view) { onView(o.view.toggled(it)) }
                     if (columnWidth != null && onColumnWidth != null) ColumnWidth(columnWidth, onColumnWidthDrag, onColumnWidth)
                 }
             }
@@ -358,11 +364,27 @@ private fun MoreToggle(open: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Rows show their description's start: a stock Material 3 switch. */
+/**
+ * What a board's tasks show below their title: a stock Material 3 filter chip each, on or off.
+ * (Not People: rows here don't show who a task is assigned to yet, 78NKy952; a choice made
+ * elsewhere is kept.)
+ */
+// @feature:board.cards
 @Composable
-private fun DescriptionSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+private fun CardShows(view: ViewConfig, onToggle: (String) -> Unit) {
+    Field(stringResource(R.string.card_shows)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip(stringResource(R.string.card_date), view.shows("date"), "view-card-date", { onToggle("date") }) { ChipIcon(LucidePaths.Calendar, view.shows("date")) }
+            Chip(stringResource(R.string.tags), view.shows("tags"), "view-card-tags", { onToggle("tags") }) { ChipIcon(LucidePaths.Tag, view.shows("tags")) }
+            Chip(stringResource(R.string.card_counts), view.shows("counts"), "view-card-counts", { onToggle("counts") }) { ChipIcon(LucidePaths.ListChecks, view.shows("counts")) }
+        }
+    }
+}
+
+/** A choice that's on or off ([icon], [label]): a stock Material 3 switch. */
+@Composable
+private fun IconSwitch(label: String, icon: List<String>, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
     val c = LocalColors.current
-    val label = stringResource(R.string.view_description)
     PressBox(
         onClick = { onChange(!on) },
         modifier = Modifier.fillMaxWidth().height(FIELD_HEIGHT),
@@ -370,9 +392,9 @@ private fun DescriptionSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(LucidePaths.TextAlignStart, c.mutedForeground, 16.dp)
+            Ico(icon, c.mutedForeground, 16.dp)
             Txt(label, Type.row, c.foreground, Modifier.weight(1f))
-            Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.semantics { contentDescription = label }.testTag("view-description"))
+            Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.semantics { contentDescription = label }.testTag(tag))
         }
     }
 }
@@ -447,6 +469,7 @@ private fun changeLabel(change: String): String? = when (change) {
     "description" -> stringResource(R.string.view_description)
     "boardDone" -> stringResource(R.string.board_done)
     "cards" -> stringResource(R.string.board_cards)
+    "cardShows" -> stringResource(R.string.card_shows)
     "columnWidth" -> stringResource(R.string.board_column_width)
     else -> null
 }

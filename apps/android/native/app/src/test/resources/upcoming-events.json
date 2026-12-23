@@ -284,5 +284,15 @@
       "drop": "none",
       "before": 0
     }
-  ]
+  ],
+  "filters": {
+    "kinds": [],
+    "kindsChip": null,
+    "assignees": [],
+    "assigneesChip": null,
+    "tags": [],
+    "tagsChip": null,
+    "active": false
+  },
+  "doneCount": 0
 }

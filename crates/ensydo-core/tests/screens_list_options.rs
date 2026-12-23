@@ -308,6 +308,28 @@ fn config(v: Value) -> ViewConfig {
 
 // @feature:views.options
 #[test]
+fn a_board_keeps_which_details_its_tasks_show() {
+    // One this version doesn't know is left out; something else reads as unset (all of them).
+    let c = config(
+        json!({ "group": "due", "sort": "title", "dir": "asc", "card": ["counts", "later", "date"] }),
+    );
+    assert_eq!(
+        serde_json::to_value(c).unwrap().get("card"),
+        Some(&json!(["date", "counts"]))
+    );
+    let odd = config(json!({ "group": "due", "sort": "title", "dir": "asc", "card": "date" }));
+    assert_eq!(odd.card, None);
+    assert_eq!(serde_json::to_value(odd).unwrap().get("card"), None);
+    let record = json!({ "group": "due", "sort": "title", "dir": "asc", "card": ["tags"] });
+    let of = ViewConfig::of_record(Some(&record)).unwrap();
+    assert_eq!(
+        serde_json::to_value(of).unwrap().get("card"),
+        Some(&json!(["tags"]))
+    );
+}
+
+// @feature:views.options
+#[test]
 fn a_record_view_gives_its_title_lines_description_and_cards() {
     let v = json!({ "group": "due", "sort": "title", "dir": "asc", "lines": 0, "notes": true, "cards": true });
     let c = ViewConfig::of_record(Some(&v)).unwrap();
@@ -424,6 +446,11 @@ fn what_changed_against_the_defaults_is_named_in_view_options_order() {
         view_changes(&with("cards", json!(true)), &d),
         [ViewChange::Cards]
     );
+    // Unset card details are all of them, in any order.
+    let parts = |v: Value| view_changes(&with("card", v), &d);
+    assert_eq!(parts(json!(["tags", "date", "counts", "people"])), []);
+    assert_eq!(parts(json!(["date", "tags"])), [ViewChange::CardShows]);
+    assert_eq!(parts(json!([])), [ViewChange::CardShows]);
     let all = config(json!({
         "group": "due", "sort": "title", "dir": "asc", "lines": 1, "notes": true,
         "done": "hidden", "cards": true

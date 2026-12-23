@@ -205,5 +205,15 @@
       "before": 0
     }
   ],
-  "reschedule": 0
+  "reschedule": 0,
+  "filters": {
+    "kinds": [],
+    "kindsChip": null,
+    "assignees": [],
+    "assigneesChip": null,
+    "tags": [],
+    "tagsChip": null,
+    "active": false
+  },
+  "doneCount": 0
 }
