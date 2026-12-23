@@ -6,6 +6,7 @@ struct TodayView: View {
   @State private var filtering = Launch.filter
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
+  @Environment(OpenRoutine.self) private var routine
 
   init(hub: ScreenHub) { _model = State(initialValue: Listing(today: hub)) }
 
@@ -30,6 +31,12 @@ struct TodayView: View {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
     .onChange(of: model.shown.model) { was, today in
+      if let name = Launch.routine, routine.routine == nil,
+        let one = today?.routines.first(where: { $0.name == name }),
+        was?.routines.contains(where: { $0.id == one.id }) != true
+      {
+        routine.open(one.id)
+      }
       // `Launch.card`, once its task is there.
       guard let title = Launch.card, card.task == nil,
         let task = today?.groups.flatMap(\.rows).first(where: { $0.title == title }),
@@ -48,9 +55,10 @@ struct TodayView: View {
   }
 
   @ViewBuilder private func content(_ today: Today) -> some View {
+    let routines = today.filters.chosen == nil ? today.routines : []
     if today.open == 0, today.filters.chosen != nil {
       EmptyPage(title: "No tasks match this filter.")
-    } else if today.open == 0 {
+    } else if today.open == 0, routines.isEmpty {
       EmptyPage(
         title: today.done.isEmpty ? "Nothing planned for today." : "All done for today.",
         text: "Tap + to add a task or note.")
@@ -60,6 +68,12 @@ struct TodayView: View {
       rows(today.pinned, today)
     }
     if !today.options.overdueLast { overdue(today) }
+    if !routines.isEmpty {
+      Heading(
+        String(localized: "Routines"), icon: .routines, iconColor: Tone.mutedForeground,
+        color: Tone.foreground)
+      ForEach(routines) { RoutineRowView(routine: $0, today: today.today) }
+    }
     ForEach(today.groups) { group in
       if let list = group.list {
         Heading(list: list.name, icon: list.icon, color: Tone.list(list.color, inbox: list.inbox))
