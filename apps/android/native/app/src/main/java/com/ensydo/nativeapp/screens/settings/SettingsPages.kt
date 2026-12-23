@@ -39,8 +39,8 @@ class SettingsPageArgs(
     /** Signed in: the reminder emails (Notifications), and turning them on or off. */
     val emails: ReminderEmails? = null,
     val onEmails: (Boolean) -> Unit = {},
-    /** Saves the user's name (Settings › Profile); null: no account to keep it in. */
-    val onProfileName: ((String) -> Unit)? = null,
+    /** Changes the user's profile (Settings › Profile); null: no account to keep it in. */
+    val onProfile: ((ProfileChange) -> Unit)? = null,
     /** The quick-add notification switched on or off. */
     val onQuickAdd: (Boolean) -> Unit = {},
     /** Settings › Templates (TemplateSettings.kt); null: none here (a preview). */
