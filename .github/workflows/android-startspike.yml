@@ -72,7 +72,7 @@ jobs:
       - name: The APKs
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          apps/android/android/gradlew -p apps/android/startspike --no-daemon -q \
+          apps/android/android/gradlew -p apps/android/startspike --no-daemon --init-script apps/android/maven-central-mirror.gradle -q \
             :app:assembleRelease :bench:assembleRelease -PensydoNative="$GITHUB_WORKSPACE/out/native"
           cp apps/android/startspike/app/build/outputs/apk/release/app-release.apk out/app.apk
           cp apps/android/startspike/bench/build/outputs/apk/release/bench-release.apk out/bench.apk
