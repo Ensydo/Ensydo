@@ -1029,3 +1029,97 @@ fn a_file_that_isnt_one_among_others_is_left_out_and_the_others_come_in() {
     assert_eq!(made(&notes), (4, 7));
     assert_eq!(w.tasks(&w.made("Groceries")[0]).len(), 3);
 }
+
+/// A Takeout's Tasks.json (the web's `google-tasks.test.ts`, shortened): My Tasks with a task,
+/// its subtasks (one done) and a dated task with a Gmail link, and an empty Shopping.
+fn google_tasks() -> String {
+    json!({
+      "kind": "tasks#taskLists",
+      "items": [
+        { "title": "My Tasks", "items": [
+          { "id": "b2", "title": "Book flights", "position": "00000000000000000001",
+            "status": "needsAction", "due": "2026-11-14T00:00:00.000Z",
+            "links": [{ "type": "email", "description": "Your trip",
+                        "link": "https://mail.google.com/mail/#all/18f0c" }] },
+          { "id": "a1", "title": "Renew passport", "notes": "Photos first",
+            "position": "00000000000000000000", "status": "needsAction" },
+          { "id": "a1-2", "title": "Fill in the form", "parent": "a1",
+            "position": "00000000000000000001", "status": "completed",
+            "completed": "2026-10-29T18:30:00.000Z" },
+          { "id": "a1-1", "title": "Get photos", "parent": "a1",
+            "position": "00000000000000000000", "status": "needsAction" },
+          { "id": "gone", "title": "Deleted one", "position": "2", "deleted": true }
+        ] },
+        { "title": "Shopping" }
+      ]
+    })
+    .to_string()
+}
+
+#[test]
+fn a_google_takeout_reads_its_first_tasks_export_and_imports_lists_subtasks_and_dates() {
+    let mut w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
+    // The zip's JSON entries, each named by the zip: an archive index first.
+    let files = vec![
+        file("takeout.zip", r#"{"title":"not tasks"}"#),
+        file("takeout.zip", "{broken"),
+        file("takeout.zip", &google_tasks()),
+    ];
+    let p = w.core.import_file(FileInput {
+        source: Source::Google,
+        files: files.clone(),
+        now: NOON,
+    });
+    assert_eq!(p.errors, []);
+    let names: Vec<_> = p.lists.iter().map(|l| (l.name.as_str(), l.tasks)).collect();
+    assert_eq!(names, [("My Tasks", 4), ("Shopping", 0)]);
+    // Nothing in it that's a Tasks export: one error, naming the zip.
+    let none = w.core.import_file(FileInput {
+        source: Source::Google,
+        files: vec![file("takeout.zip", "{}"), file("takeout.zip", "[]")],
+        now: NOON,
+    });
+    assert_eq!(
+        none.errors,
+        [FileProblem {
+            file: "takeout.zip".into(),
+            error: FileError::NotIt
+        }]
+    );
+
+    let notes = w.import(ImportEvent::File {
+        now: NOON,
+        source: Source::Google,
+        files,
+        choices: Vec::new(),
+        merge: Vec::new(),
+        personal_name: "Personal".into(),
+    });
+    assert_eq!(made(&notes), (2, 4));
+    let mine = w.list("My Tasks");
+    assert_eq!(
+        w.tasks(&mine),
+        [
+            ("Renew passport".to_owned(), false),
+            ("Get photos".to_owned(), false),
+            ("Book flights".to_owned(), false),
+            ("Fill in the form".to_owned(), true),
+        ]
+    );
+    assert!(w.tasks(&w.list("Shopping")).is_empty());
+    let (passport, f) = w.task("Renew passport");
+    assert_eq!(f["body"], "Photos first");
+    assert_eq!(w.task("Get photos").1["parent"], json!(passport));
+    let done = w.task("Fill in the form").1;
+    assert_eq!(done["parent"], json!(passport));
+    assert_eq!(done["completedAt"], "2026-10-29T18:30:00.000Z");
+    let flights = w.task("Book flights").1;
+    assert_eq!(
+        flights["start"],
+        json!({ "date": "2026-11-14", "time": null })
+    );
+    assert_eq!(
+        flights["body"],
+        "[Your trip](https://mail.google.com/mail/#all/18f0c)"
+    );
+}
