@@ -426,14 +426,10 @@ step() {
         adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
       fi ;;
     files) # what the pickers offer: a picture in the gallery, a file and a drawing under Downloads
-      local shared
-      shared=$(mktemp -d)
-      cp "$INSPECT/../app/screenshots/trash-light.png" "$shared/hall.png"
-      echo "Primer first, two coats." > "$shared/paint.txt"
-      echo '{"type":"excalidraw","version":2,"source":"","elements":[],"appState":{},"files":{}}' > "$shared/plan.excalidraw"
-      adb push "$shared/hall.png" /sdcard/Pictures/hall.png > /dev/null &&
-        adb push "$shared/paint.txt" /sdcard/Download/paint.txt > /dev/null &&
-        adb push "$shared/plan.excalidraw" /sdcard/Download/plan.excalidraw > /dev/null &&
+      realsend=$((${realsend:-0} + 1))
+      local pic=one.png
+      [ "$realsend" = 1 ] || pic=two.jpg
+      adb push "$INSPECT/realsend/$pic" "/sdcard/Pictures/$pic" > /dev/null &&
         device content call --uri content://media --method scan_volume --arg external_primary > /dev/null
       ;;
   esac
@@ -441,6 +437,11 @@ step() {
 
 finish() {
   local code=$?
+  # What the test server received, sealed as it stores it (opened on the reader's machine).
+  docker compose -p ensydo-native-smoke -f "$INSPECT/../smoke/compose.yaml" exec -T db psql -U ensydo -d ensydo -At -c \
+    "select row_to_json(m) from (select id, thread_id, screenshot_type, encode(body_enc,'base64') body, encode(error_enc,'base64') error, encode(screenshot_enc,'base64') shot from feedback_messages order by created_at) m" > "$OUT/received.jsonl" || true
+  docker compose -p ensydo-native-smoke -f "$INSPECT/../smoke/compose.yaml" exec -T db psql -U ensydo -d ensydo -At -c \
+    "select row_to_json(t) from (select * from feedback_threads) t" > "$OUT/threads.jsonl" || true
   [ -z "$recording" ] || record stop || true
   adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2> /dev/null || true
   if [ "$code" -ne 0 ]; then
@@ -459,6 +460,12 @@ finish() {
 }
 trap finish EXIT
 
+# This test may never reach production: not by name, and not by address.
+echo "0.0.0.0 app.ensydo.com" | sudo tee -a /etc/hosts > /dev/null
+for ip in $(dig +short A app.ensydo.com @1.1.1.1 | grep -E '^[0-9.]+$'); do sudo iptables -I OUTPUT -d "$ip" -j REJECT; done
+for ip in $(dig +short AAAA app.ensydo.com @1.1.1.1 | grep :); do sudo ip6tables -I OUTPUT -d "$ip" -j REJECT; done
+sudo iptables -S OUTPUT | grep -c REJECT
+! curl -s -m 8 -o /dev/null https://app.ensydo.com || { echo "production is reachable, stopping" >&2; exit 1; }
 # The data goes in while the emulator boots.
 new_account
 seed > "$OUT/seed.log" 2>&1 &

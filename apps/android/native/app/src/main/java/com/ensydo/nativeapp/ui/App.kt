@@ -1406,7 +1406,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 }
 
 /** The server an account is made on unless another is typed (the sign-in sheet's first address). */
-internal const val DEFAULT_SERVER = "https://app.ensydo.com"
+internal const val DEFAULT_SERVER = "http://10.0.2.2:8080"
 
 /** The website and its guide (the web's `site-links.ts`). */
 internal const val SITE = "https://ensydo.com/"

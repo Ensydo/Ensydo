@@ -11,6 +11,7 @@ services:
       ENSYDO_APP_URL: http://localhost:8080
       ENSYDO_FILES_DIR: /tmp/files
       ENSYDO_PASSWORD_SIGNUP: open
+      ENSYDO_FEEDBACK: 'on'
       ENSYDO_ANDROID_RELEASES: 'off'
       ENSYDO_TELEMETRY_DEFAULT: 'off'
       # The server answers 404 on unknown host names; the emulator reaches the host as 10.0.2.2.

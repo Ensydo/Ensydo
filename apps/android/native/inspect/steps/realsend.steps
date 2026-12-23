@@ -1,0 +1,76 @@
+# Test only: feedback with a blacked-out screenshot to the test server, online and then offline.
+files
+wait 2000
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+reach settings-section-yourfeedback
+tap settings-section-yourfeedback
+wait 1500
+tap help-feedback-write
+wait 1500
+shot form
+tap feedback-add-screenshot
+wait 4000
+tap "~Photo taken"
+wait 3000
+shot picked
+tap feedback-redact
+wait 3000
+shot editor
+swipe 30%,35% 70%,50% 700
+wait 800
+shot covered
+tap "Done"
+wait 4000
+shot form-covered
+tap feedback-text
+wait 800
+type "Real send one"
+wait 500
+back
+wait 1500
+shot ready
+tap feedback-send
+wait 2500
+shot sent
+wait 4000
+shot list-one
+files
+wait 2000
+tap help-feedback-write
+wait 1500
+tap feedback-add-screenshot
+wait 4000
+tap "~Photo taken"
+wait 3000
+tap feedback-redact
+wait 3000
+swipe 30%,48% 70%,54% 700
+wait 800
+shot covered-two
+tap "Done"
+wait 4000
+tap feedback-text
+wait 800
+type "Real send two"
+wait 500
+back
+wait 1500
+offline on
+wait 2000
+tap feedback-send
+wait 2500
+shot kept
+wait 4000
+shot waiting
+offline off
+wait 45000
+shot list-two
+app stop
+app start
+wait 15000
+shot restarted
