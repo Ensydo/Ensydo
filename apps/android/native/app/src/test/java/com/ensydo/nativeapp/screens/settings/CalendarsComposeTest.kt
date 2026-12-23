@@ -1,7 +1,9 @@
 package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -25,20 +27,33 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /** Settings › Calendars draws the core's screen and sends what a tap does: add, a setting, remove. */
 class CalendarsComposeTest : NotesComposeTest() {
-    /** The core: the calendars sample its test wrote, without a check. */
+    /** The core: the calendars sample its test wrote, without a check until a link is tried (every one is refused). */
     private class Fake : ScreenSource {
         val sent = CopyOnWriteArrayList<JSONObject>()
-        private val model = JSONObject(javaClass.getResource("/calendars-settings.json")!!.readText()).put("check", JSONObject.NULL).toString()
+        private val sample = javaClass.getResource("/calendars-settings.json")!!.readText()
+        private val changes = CopyOnWriteArrayList<() -> Unit>()
+
+        @Volatile
+        private var check: JSONObject? = null
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+            changes += onChange
             onChange()
-            return AutoCloseable {}
+            return AutoCloseable { changes.remove(onChange) }
         }
 
-        override fun read(key: String): String? = if (JSONObject(key).getString("screen") == "calendars") model else null
+        override fun read(key: String): String? =
+            if (JSONObject(key).getString("screen") == "calendars") JSONObject(sample).put("check", check ?: JSONObject.NULL).toString() else null
 
         override fun send(event: () -> JSONObject) {
-            sent.add(event())
+            val e = event()
+            sent.add(e)
+            when (e.optString("event")) {
+                "tryCalendar" -> check = JSONObject().put("id", e.opt("id") ?: JSONObject.NULL).put("checking", false).put("error", "invalid_url").put("done", false)
+                "forgetCalendarCheck" -> check = null
+                else -> return
+            }
+            changes.forEach { it() }
         }
     }
 
@@ -85,6 +100,8 @@ class CalendarsComposeTest : NotesComposeTest() {
         await { shown("calendar-row-notify") }
         assertEquals(1, rule.onAllNodes(hasTestTag("calendar-row-notify"), useUnmergedTree = true).fetchSemanticsNodes().size)
         rule.onNodeWithTag("calendar-row-notify", useUnmergedTree = true).assertTextEquals("30 minutes before")
+        // TalkBack reads the row as one: its name, how its fetching goes and when it notifies.
+        rule.onNodeWithTag("calendar-home").assert(hasText("Family") and hasText("Updated", substring = true) and hasText("30 minutes before"))
     }
 
     // @feature:calendars.manage
@@ -95,12 +112,17 @@ class CalendarsComposeTest : NotesComposeTest() {
         await { shown("calendar-link") }
         rule.onNodeWithTag("calendar-link", useUnmergedTree = true).performScrollTo().performClick()
         await { shown("calendar-link-input") }
-        rule.onNodeWithTag("calendar-link-input", useUnmergedTree = true).performTextReplacement("webcal://cal.example/other.ics")
+        rule.onNodeWithTag("calendar-link-input", useUnmergedTree = true).performTextReplacement("not a link")
+        rule.onNodeWithTag("calendar-link-save", useUnmergedTree = true).performScrollTo().performClick()
+        // The core refuses it: its error shows under the field.
+        await { shown("calendar-check-error") }
         rule.onNodeWithTag("calendar-link-cancel", useUnmergedTree = true).performScrollTo().performClick()
+        // The saved link again, and the tried one's error is gone, opened again too.
         await { shown("calendar-link") && !shown("calendar-link-input") }
-        // Nothing was tried, and a tried link's error is forgotten.
-        assertFalse(screens.sent.any { it.optString("event") == "tryCalendar" })
         await { screens.sent.any { it.optString("event") == "forgetCalendarCheck" } }
+        rule.onNodeWithTag("calendar-link", useUnmergedTree = true).performScrollTo().performClick()
+        await { shown("calendar-link-input") }
+        assertFalse(shown("calendar-check-error"))
     }
 
     // @feature:calendars.manage
