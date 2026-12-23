@@ -37,8 +37,10 @@ for abi in "${abis[@]}"; do targets+=(-t "$abi"); done
 # on Android a panic must become a Kotlin exception, not end the app (ensydo-core-uniffi's
 # panic_boundary.rs; its lib.rs refuses an Android build that aborts).
 export CARGO_PROFILE_RELEASE_PANIC=unwind
+# Our own code is built for speed: the workspace's `opt-level = "s"` is for the WASM's size too.
+fast=(--config 'profile.release.package.ensydo-core.opt-level=3' --config 'profile.release.package.ensydo-kernel.opt-level=3')
 # --platform: the app's minSdkVersion (apps/android/android/variables.gradle).
-cargo ndk --platform 24 "${targets[@]}" -o "$out/jniLibs" build --locked --release -p ensydo-core-uniffi
+cargo ndk --platform 24 "${targets[@]}" -o "$out/jniLibs" build --locked --release -p ensydo-core-uniffi "${fast[@]}"
 
 # The bindings come from the host's debug build: the release libraries are stripped, and with
 # their symbols go the metadata uniffi-bindgen reads. They're the same Kotlin for every target.
