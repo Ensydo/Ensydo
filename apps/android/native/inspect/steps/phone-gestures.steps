@@ -50,6 +50,7 @@ shot browse-pulled-closed
 # Browse's strip needs a list with sections.
 tap nav-browse
 wait 900
+shot browse-open
 swipe 50%,70% 50%,15%
 wait 800
 tap "~Website relaunch"
@@ -214,3 +215,40 @@ wait 700
 tap nav-slot-0
 wait 1200
 shot tag-to-inbox
+# Back from the edge is the system's, over the calendar's pages and a checklist line too.
+tap nav-browse
+wait 900
+tap browse-calendar
+wait 1500
+back-start right 45
+wait 400
+shot calendar-edge
+back-end cancel
+wait 800
+tap nav-slot-0
+wait 1000
+tap "~Call the dentist"
+wait 1200
+tap checklist-toggle
+wait 1000
+type "Ask the printer"
+key ENTER
+wait 700
+back
+wait 1000
+back-start right 45
+wait 400
+shot checklist-edge
+back-end cancel
+wait 800
+shot checklist-edge-cancelled
+back
+wait 1000
+# A held place let go on a choice opens that from now on.
+finger down nav-slot-1
+wait 900
+finger move +0%,-14% 700
+wait 300
+finger up
+wait 1500
+shot place-picked
