@@ -84,6 +84,18 @@ pub(super) fn touched(
 const KEPT_PAGES: usize = 6;
 
 impl Screens {
+    /// Whether the screens were started for an account (the shell's `Start` named the user).
+    pub(crate) fn started_for_account(&self) -> bool {
+        self.cx.as_ref().is_some_and(|c| c.me.is_some())
+    }
+
+    /// Whether this is the app in front for an account: the Invitations screen is shown (the
+    /// app's own window shows it while signed in; a background or reminder core starts the
+    /// screens but shows no such screen).
+    pub(crate) fn in_front_for_account(&self) -> bool {
+        self.started_for_account() && self.shown.contains_key(&ScreenKey::Invitations)
+    }
+
     /// The model of a shown screen.
     #[must_use]
     pub fn screen(&self, key: &ScreenKey) -> Option<&Screen> {

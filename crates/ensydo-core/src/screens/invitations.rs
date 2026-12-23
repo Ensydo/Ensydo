@@ -151,9 +151,9 @@ pub fn guess_name(email: Option<&str>) -> String {
 }
 
 /// The user's own profile: the record of the `profile` space they own among `spaces`. `None`
-/// until the spaces were read, and while that record isn't here (the web's `!!profile`): this
-/// device can't write it yet (sharing's `UpdateProfile` says `no_profile`), so nothing asks
-/// for a name and Settings' field waits.
+/// until the spaces were read, and while that record isn't here (the web's `!!profile`), so
+/// nothing asks for a name and Settings' field waits: the core makes it after a sync (sharing's
+/// `SyncProfile`), and the next pull stores its space.
 #[must_use]
 pub fn own_profile(
     view: &ViewData,

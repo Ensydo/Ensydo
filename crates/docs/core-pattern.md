@@ -1329,18 +1329,33 @@ with one `Effect::Sharing(SharingOp::Done { call, result })`.
 - **The user's own profile** is the record of the `profile` space they own among the stored
   spaces (Settings' `profile`; none, and no `askName`, until that record is here, as the web's
   `!!profile`). `UpdateProfile { changes }` (`name`, `initials`, `color`, `avatar`; trimmed as
-  the web saves them) writes it with the kernel's `update_profile` in that space; without the
-  space or its key on this device it fails with `no_profile` rather than mint a second key. The
-  web's `updateProfile` is the same kernel function. Making the profile space
-  (`POST /profile/space`) and sending its key to the people the user shares lists with (the
-  web's `Profiles.sync`) aren't in the core yet, so an account only ever used on Android has no
-  profile: no name prompt, and Settings' name stays off.
+  the web saves them) writes it with the kernel's `update_profile` in that space. The web's
+  `updateProfile` is the same kernel function. A picture put on (an image's `data:` URL up to
+  `MAX_AVATAR_LENGTH`) or taken off is kept in the settings' `ownAvatar` (ProfileSettings.svelte
+  `picked`, `show`), which Settings gives back as `ownAvatar` with the `profileColors`.
+- **Making the profile** (`SyncProfile`, native apps only, `features/sharing/profile.rs`): the
+  web's `Profiles.sync`. The core sends it itself after every sync that reached the server, in the
+  app in front for an account (its Invitations screen shown; a background or reminder core
+  never), and asks for a push at once (`PushSoon`) when it minted the key. The server hands
+  out the one profile space of the account (`POST /profile/space`, under a lock on the user's
+  row, so two devices get the same one). Its key is
+  minted (the kernel's `ensure_profile`, which also writes the empty profile) only once
+  everything was pulled and a pull has listed the space with nothing in it: no records pulled
+  (its cursor at 0) and none held here. A space the server just handed out that no pull has
+  listed yet may be another device's, made a moment ago: it's remembered and waits for the next
+  sync (`no_profile` until then). What this leaves is two devices minting for an empty space
+  between the same two pulls. Its key goes to everyone in a shared list whom the list's member
+  record names with their keys (`vouched`, `sealSpaceKey` with `kind: 'profile'`), worked out on
+  every run from what this device holds, and those in no shared list any more are taken out. A
+  list's people are asked of the server again only when its members tag changed (kept as they
+  were when it can't be read), and the profile's members only when whom it goes to changed.
+  `UpdateProfile` makes the space the same way when there's none yet (Settings, the name
+  prompt), under the same housekeeping lock; before that it fails with `no_profile`.
 - Ids in request paths go through `encode_uri_component`.
 - **Not in yet:** groups, share requests (a server without user
   discovery: `GET /shares` returns them and `get_shares` maps them, but `ReceiveShares` doesn't
   show them and nothing answers them, so there `Invite` finds only people already in a list
-  with the user), the profile exchange of `#sync` and
-  `receiveChangedShares`' skipping (`ReceiveShares` always asks).
+  with the user) and `receiveChangedShares`' skipping (`ReceiveShares` always asks).
 
 ### A big pull without stale screens
 
