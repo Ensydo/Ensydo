@@ -24,9 +24,12 @@
 </script>
 
 <DialogPortal {...portalProps}>
+  <!-- (The overlay takes the pointer. `pointer-events: none` on the body, bits-ui's default, had
+       Chrome restyle every element of the page as it opened and closed: kqIAHkga.) -->
   <Dialog.Overlay />
   <DialogPrimitive.Content
     bind:ref
+    preventBodyPointerEvents={false}
     data-slot="dialog-content"
     class={cn(
       'bg-popover text-popover-foreground ring-1 ring-outline grid max-w-[calc(100%_-_2rem)] gap-4 rounded-surface shadow-lg p-4 text-sm ring-1 sm:max-w-sm fixed top-1/2 left-1/2 z-(--z-overlay) w-full -translate-x-1/2 -translate-y-1/2 outline-none',

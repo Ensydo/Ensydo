@@ -23,9 +23,12 @@
 </script>
 
 <AlertDialogPortal {...portalProps}>
+  <!-- (The overlay takes the pointer. `pointer-events: none` on the body, bits-ui's default, had
+       Chrome restyle every element of the page as it opened and closed: kqIAHkga.) -->
   <AlertDialogOverlay class={overlayClass} />
   <AlertDialogPrimitive.Content
     bind:ref
+    preventBodyPointerEvents={false}
     data-slot="alert-dialog-content"
     data-size={size}
     class={cn(
