@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.notes
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.text.TextRange
+import com.ensydo.nativeapp.screens.list.ListNotes
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,6 +44,9 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
     }
 
     private fun settle(count: Int) = await { heard.size >= count }
+
+    private fun text(tag: String) =
+        rule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.EditableText].text.removePrefix(SENTINEL.toString())
 
     @Test
     fun typingEnterAndTickingAChecklistRowWritesTheWebsMarkdown() {
@@ -97,6 +102,30 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.onNodeWithTag("link-menu-open").performClick()
         rule.waitForIdle()
         assertEquals(listOf("task:task-1", "url:https://example.com/"), opened)
+    }
+
+    // @feature:tasks.task-links @feature:notes.list-description
+    @Test
+    fun aListsDescriptionOpensItsLinksInTheApp() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", System.getProperty("jna.library.path") != null)
+        val opened = mutableListOf<String>()
+        val linked = mapOf("Tr1pPl4n" to LinkedTask("Tr1pPl4n", "task-1", "Plan the route", false, "list-1"))
+        val md = "https://app.ensydo.com/t/Tr1pPl4n\n\n[the list](https://app.ensydo.com/l/Ab12Cd34)"
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalNoteLinks provides NoteLinkContext(openApp = { opened += "app:$it" })) {
+                    ListNotes("l1", md, 0L, {}, UniffiNotesCore("https://app.ensydo.com"), linked) { opened += "task:${it.id} in ${it.listId}" }
+                }
+            }
+        }
+        await { count("notes-row-1") > 0 }
+        for (row in 0..1) {
+            rule.onNodeWithTag("notes-row-$row").performTouchInput { click(Offset(16f, centerY)) }
+            rule.waitForIdle()
+            rule.onNodeWithTag("link-menu-open").performClick()
+            rule.waitForIdle()
+        }
+        assertEquals(listOf("task:task-1 in list-1", "app:https://app.ensydo.com/l/Ab12Cd34"), opened)
     }
 
     @Test

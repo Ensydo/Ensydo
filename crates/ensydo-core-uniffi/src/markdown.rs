@@ -130,8 +130,9 @@ pub fn markdown_edit(
 }
 
 /// A task title's links as the card's title field draws them: `[{"from","to","text","url",
-/// "task"?,"bare"}]`, UTF-16 offsets, with `task` the code of a link to one of `server`'s tasks
-/// and `bare` whether its chip shows the task's title (as a screen's `titleLinks`).
+/// "task"?,"bare","app"}]`, UTF-16 offsets, with `task` the code of a link to one of `server`'s tasks
+/// and `bare` whether its chip shows the task's title (as a screen's `titleLinks`), and `app`
+/// whether the app opens it itself (one of `server`'s tasks or lists).
 #[uniffi::export]
 #[must_use]
 pub fn title_links(title: &str, server: &str) -> String {
@@ -144,8 +145,12 @@ pub fn title_links(title: &str, server: &str) -> String {
             v.insert("from".into(), l.from.into());
             v.insert("to".into(), l.to.into());
             v.insert("text".into(), l.text.into());
-            v.insert("url".into(), l.url.into());
             v.insert("bare".into(), bare.into());
+            v.insert(
+                "app".into(),
+                markdown::is_app(Some(&l.url), &origins).into(),
+            );
+            v.insert("url".into(), l.url.into());
             if let Some(code) = task {
                 v.insert("task".into(), code.into());
             }

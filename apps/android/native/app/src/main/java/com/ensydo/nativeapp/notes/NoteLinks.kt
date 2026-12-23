@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -30,8 +31,9 @@ data class LinkedTask(val code: String, val id: String, val title: String, val d
 
 /**
  * What the editor needs to draw and open links: the chips' tasks, and what opening one does
- * ([openTask] with the task's id, [openUrl] with the address the core gave). [untitled] is the
- * web's word for a task with no title.
+ * ([openTask] with the task's id, [openApp] with the address of a list or a task not among
+ * [tasks], [openUrl] with any other address the core gave). [untitled] is the web's word for a
+ * task with no title.
  */
 @Immutable
 class NoteLinkContext(
@@ -39,27 +41,37 @@ class NoteLinkContext(
     val untitled: String = "Untitled",
     val openTask: (String) -> Unit = {},
     val openUrl: (String) -> Unit = {},
+    val openApp: (String) -> Unit = {},
 ) {
     /**
-     * A tap on [link]: a link to a task opens that task in the app when this device has it, and
-     * does nothing when it doesn't (the web opens it in the app too, and says it isn't shared);
-     * any other link opens its address, when the core says the app opens it.
+     * A tap on [link]: a link to a task this device has opens that task; the server's other links
+     * to a task or a list are the app's to open too, which says when it isn't shared (the web's
+     * `openInApp`); any other link opens its address, when the core says the app opens it.
      */
     fun open(link: NoteLink) {
         val url = link.url
+        val task = link.task?.let { tasks[it] }
         when {
-            link.task != null -> tasks[link.task]?.let { openTask(it.id) }
-            url != null -> openUrl(url)
+            task != null -> openTask(task.id)
+            url != null && link.app -> openApp(url)
+            url != null && link.task == null -> openUrl(url)
         }
     }
 
-    /** The same with another [openTask] (the card closes before it opens one). */
-    fun withOpenTask(open: (String) -> Unit) = NoteLinkContext(tasks, untitled, open, openUrl)
+    /** The same with another [openTask] and [openApp] (the card closes before it opens one). */
+    fun withOpen(task: (String) -> Unit, app: (String) -> Unit) = NoteLinkContext(tasks, untitled, task, openUrl, app)
+
+    /** The same for other [tasks], a tap on one of them opening it with [open] (a list's description). */
+    fun of(tasks: Map<String, LinkedTask>, open: (LinkedTask) -> Unit) =
+        NoteLinkContext(tasks, untitled, { id -> tasks.values.firstOrNull { it.id == id }?.let(open) }, openUrl, openApp)
 
     companion object {
         val None = NoteLinkContext()
     }
 }
+
+/** How links open outside the card (a list's description): the app's own, in it; the others in the browser. */
+val LocalNoteLinks = staticCompositionLocalOf { NoteLinkContext.None }
 
 /** How a chip looks (the web's `.task-link`, layout.css): open, done, or not on this device. */
 internal fun chipStyle(task: LinkedTask?, c: EnsydoColors): SpanStyle = when {

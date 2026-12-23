@@ -64,6 +64,7 @@ import com.ensydo.nativeapp.screens.onboarding.StartHost
 import com.ensydo.nativeapp.screens.onboarding.StartMenuRow
 import com.ensydo.nativeapp.screens.onboarding.StartScreen
 import com.ensydo.nativeapp.screens.arrange.ArrangeSheet
+import com.ensydo.nativeapp.notes.LocalNoteLinks
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.CardModel
@@ -279,6 +280,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         RowWrites(trash = vm::trash, startIn = vm::startIn, pickDate = { rowWhen = it }, menu = { openTask(it, more = true) })
     }
 
+    // What the links in a list's description do: the server's own open here, the others in the browser.
+    val browser = LocalContext.current
+    val untitledTask = stringResource(R.string.untitled)
+    val noteLinks = remember(vm, browser, untitledTask) {
+        NoteLinkContext(untitled = untitledTask, openUrl = { openInBrowser(browser, it) }, openApp = { vm.openLink(it) })
+    }
+
     // Search: the bar's card and the lifted field share one search (what's typed carries over).
     // @feature:onboarding.get-started
     ui.start = viewModel { GetStartedViewModel(appContext as android.app.Application, vm.screens, vm.localNow, vm.syncedOnce, StartHost(vm::startToast) { vm.nav.go(Route.Card(it)) }) }
@@ -439,6 +447,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
             CompositionLocalProvider(
                 LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch,
+                LocalNoteLinks provides noteLinks,
                 LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
                 LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, vm::closeSyncNotice) },
             ) {
@@ -708,6 +717,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         tasks = card?.linked.orEmpty().associateBy { it.code },
                         untitled = untitled,
                         openUrl = { openInBrowser(context, it) },
+                        openApp = { vm.openLink(it) },
                     )
                 }
                 TaskCardOverlay(
