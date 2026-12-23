@@ -1441,6 +1441,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).apply() }
             // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
             runCatching { SearchStore.forget(app) }
+            forgetFiles(app)
         }
         // Signing in or Get started waits for a deleted profile's files (signingIn).
         state = UiState(phase = Phase.SignedOut, signingIn = local)
@@ -3417,6 +3418,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** The store's file, in `noBackupFilesDir`. */
         const val DB = "ensydo.db"
+
+        /**
+         * At log-out, the account's plaintext copies left in the cache: the shared .ics files (a
+         * task's title and notes), however recent. Blocking, off the main thread.
+         */
+        internal fun forgetFiles(app: Application) {
+            runCatching { CardCalendar.sweep(CardCalendar.dirOf(app), Long.MAX_VALUE) }
+        }
 
         /** The screens' start: the time, the phone's zone, language and region, the account, the Inbox's name in its language. */
         fun screensStart(session: Session, at: Long, inboxName: String): JSONObject {
