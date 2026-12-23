@@ -114,6 +114,14 @@ sealed interface Route {
         override val tag = "route-drafts"
     }
 
+    /**
+     * Activity (the web's `activity`, Updates' third tab): what happened in the user's lists,
+     * filtered. Its core key carries the filters (screens/history `activityKey`).
+     */
+    data object Activity : Top {
+        override val tag = "route-activity"
+    }
+
     /** A page of History (the web's History tool's tabs), opened from Browse's rows. */
     sealed interface History : Top
 

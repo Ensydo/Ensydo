@@ -9,7 +9,7 @@ object RouteCode {
     private val PLAIN by lazy {
         listOf(
             Route.Inbox, Route.Today, Route.Upcoming, Route.Routines, Route.Calendar, Route.Reminders, Route.Updates,
-            Route.Archive, Route.Trash, Route.Completed, Route.Drafts, Route.Settings, Route.Licenses, Route.Calendars,
+            Route.Archive, Route.Trash, Route.Completed, Route.Drafts, Route.Activity, Route.Settings, Route.Licenses, Route.Calendars,
             Route.Groups,
         ).associateBy { it.tag }
     }
