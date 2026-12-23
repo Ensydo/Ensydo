@@ -405,7 +405,7 @@ async fn flush(
     if !takes(api, usage).await {
         return Ok(s);
     }
-    let status = api.post_anonymous("/usage", &report).await;
+    let status = api.post_anonymous(None, "/usage", &report).await;
     let done = status
         .is_some_and(|st| (200..300).contains(&st) || ((400..500).contains(&st) && st != 429));
     if !done {

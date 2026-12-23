@@ -11,8 +11,8 @@ use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 #[cfg(feature = "screens")]
 use crate::features::{
-    access, add, batch, calendar, checklist, comments, groups, history, lists, reminder, routine,
-    settings, updates, usage, when,
+    access, add, batch, calendar, checklist, comments, feedback, groups, history, lists, reminder,
+    routine, settings, updates, usage, when,
 };
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
@@ -69,6 +69,10 @@ pub enum Event {
     /// keeps its own, `usage-stats.ts`).
     #[cfg(feature = "screens")]
     Usage(usage::Event),
+    /// [`feedback`]: Send feedback (`screens` feature: the web sends its own,
+    /// `send-feedback.svelte.ts`).
+    #[cfg(feature = "screens")]
+    Feedback(feedback::Event),
     /// [`history`]: delete for good from the Trash, restore or let go of a draft (`screens`
     /// feature: only its shells do).
     #[cfg(feature = "screens")]
@@ -282,6 +286,8 @@ impl Core {
             Event::Usage(e) => {
                 usage::update(&self.usage, &self.screens, &mut self.sync, e, &mut fx);
             }
+            #[cfg(feature = "screens")]
+            Event::Feedback(e) => feedback::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::History(e) => history::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]

@@ -287,6 +287,8 @@ impl Api {
             body,
             #[cfg(feature = "screens")]
             anonymous: false,
+            #[cfg(feature = "screens")]
+            server: None,
         };
         match self.bridge.ask(Effect::Server(op), Expects::Response).await {
             Answer::Response { status, body } => {
@@ -298,16 +300,23 @@ impl Api {
     }
 
     /// Posts JSON without the session (`screens` feature): the anonymous usage statistics
-    /// ([`crate::features::usage`]), which the server ties to no one. The status, or `None` when
-    /// nothing came back.
+    /// ([`crate::features::usage`]), which the server ties to no one, and feedback from someone
+    /// not signed in where it goes ([`crate::features::feedback`]: `server`, another than the
+    /// session's). The status, or `None` when nothing came back.
     #[cfg(feature = "screens")]
-    pub async fn post_anonymous(&self, path: &str, body: &Value) -> Option<u16> {
+    pub async fn post_anonymous(
+        &self,
+        server: Option<&str>,
+        path: &str,
+        body: &Value,
+    ) -> Option<u16> {
         let op = ServerOp::Fetch {
             method: Method::Post,
             path: path.to_owned(),
             headers: vec![("content-type".to_owned(), "application/json".to_owned())],
             body: serde_json::to_vec(body).ok()?,
             anonymous: true,
+            server: server.map(str::to_owned),
         };
         match self.bridge.ask(Effect::Server(op), Expects::Response).await {
             Answer::Response { status, .. } => Some(status),

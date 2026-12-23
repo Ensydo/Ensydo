@@ -188,6 +188,12 @@ pub enum Call {
         /// It was sent (no: the same as the last one sent, so not again).
         sent: bool,
     },
+    /// [`crate::features::feedback::Event`] (`screens` feature): how sending feedback ended.
+    #[cfg(feature = "screens")]
+    Feedback {
+        /// Sent, later or refused.
+        outcome: crate::features::feedback::Outcome,
+    },
     /// [`crate::features::usage::Event`] (`screens` feature): the anonymous usage statistics.
     #[cfg(feature = "screens")]
     Usage {
