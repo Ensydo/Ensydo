@@ -23,7 +23,7 @@ The core keeps every record of the account decoded in memory (the kernel's view:
 
   Before each record's content was kept once in JavaScript and history left out of the view, 100,000 tasks took 929 MB (230 MB of objects, 348 MB in the kernel).
 
-- **The core since then** (`memory.rs` again, 2026-12-23, with tasks kept without the fields that are their defaults): 101 MB at 20,000 tasks and 489 MB at 100,000, about 5 KB per task. On another machine than the table above, so not a before and after. A task edited field by field no longer keeps its fields' times in the view (15 % less for 40,000 such tasks in WebAssembly: 211 → 179 MB).
+- **The core since then** (`memory.rs` again, 2026-12-23, with tasks kept without the fields that are their defaults): 101 MB at 20,000 tasks and 489 MB at 100,000, about 5 KB per task. On another machine than the table above, so not a before and after. In the web app a task edited field by field no longer keeps its fields' times in the view (15 % less for 40,000 such tasks: 211 → 179 MB); the native core keeps them, because Updates tells from them when a task was made or assigned.
 - A phone gives an app a few hundred MB before the system kills it in the background; 100,000 tasks don't fit there today, 20,000 do.
 
 The nightly `Perf` workflow (`.github/workflows/perf.yml`) measures this at 20,000 and 100,000 tasks against `crates/perf-baseline.json`, so it can't grow unnoticed.
