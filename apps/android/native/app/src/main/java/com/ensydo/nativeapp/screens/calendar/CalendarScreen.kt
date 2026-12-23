@@ -150,7 +150,7 @@ fun CalendarScreen(
     val planState = rememberPlanState()
     val shownRange by rememberUpdatedState(range)
     val plan = remember(planState) {
-        PlanUi(planState, vm::move) {
+        PlanUi(planState, vm::place) {
             if (shownRange == CalendarRange.Schedule || shownRange == CalendarRange.Month) {
                 placingIn = true
                 scope.launch { pager.scrollToPage(CENTRE) }
@@ -196,7 +196,7 @@ fun CalendarScreen(
         onCheck = vm::setDone,
         onRoutine = onRoutine,
         plan = plan,
-        planOf = { heldPlan(vm, planState.on || planState.sheet) },
+        planOf = { heldPlan(vm, planState.on || planState.sheet || planState.placing != null) },
     )
 }
 
@@ -311,7 +311,7 @@ fun CalendarContent(
                 val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val toSchedule = planOf()
                 PlanBars(plan, (toSchedule as? ScreenState.Ready)?.model?.count, Modifier.align(Alignment.BottomCenter).padding(bottom = nav + BAR_ROOM + 8.dp))
-                PlanSheet(plan, toSchedule, null)
+                PlanSheet(plan, toSchedule)
             }
         }
     }

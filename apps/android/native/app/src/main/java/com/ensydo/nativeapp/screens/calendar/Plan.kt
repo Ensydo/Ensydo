@@ -208,7 +208,7 @@ internal fun PlanBars(plan: PlanUi, count: Int?, modifier: Modifier = Modifier) 
 @Composable
 private fun BarAction(label: String, tag: String, onClick: () -> Unit) {
     val c = LocalColors.current
-    Box(Modifier.heightIn(min = 32.dp).tap(onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
+    Box(Modifier.heightIn(min = 32.dp).tap(role = Role.Button, onClick = onClick).testTag(tag), contentAlignment = Alignment.Center) {
         Txt(label, Type.bodyMedium, c.stateForeground)
     }
 }
@@ -218,7 +218,8 @@ private fun BarAction(label: String, tag: String, onClick: () -> Unit) {
  * task in the slot tapped, else lets it wait for an hour or a day.
  */
 @Composable
-internal fun PlanSheet(plan: PlanUi, model: ScreenState<CalendarPlanModel>?, today: String?) {
+internal fun PlanSheet(plan: PlanUi, model: ScreenState<CalendarPlanModel>?) {
+    val today = (model as? ScreenState.Ready)?.model?.today
     val c = LocalColors.current
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     EnsydoSheet(

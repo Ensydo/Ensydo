@@ -16,4 +16,7 @@
     <string name="calendar_free">frei</string>
     <string name="calendar_booked">%1$s verplant</string>
     <string name="calendar_free_until">Frei bis %1$s</string>
+    <string name="calendar_place_all_day">Hier ganztägig einplanen</string>
+    <string name="calendar_place_at">Um %1$s einplanen, %2$s</string>
+    <string name="calendar_plan_free">Frei von %1$s bis %2$s, %3$s</string>
 </resources>

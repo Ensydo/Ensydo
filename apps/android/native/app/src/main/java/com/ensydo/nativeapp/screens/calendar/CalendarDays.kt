@@ -6,7 +6,10 @@ import androidx.compose.foundation.clickable
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Ico
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -157,6 +160,16 @@ internal fun DaysGrid(
     val opensAt = remember(model.from) {
         if (model.days.any { it.today }) now().let { (it.hour * 60 + it.minute - 90).coerceAtLeast(0) } else 7 * 60
     }
+    // @feature:calendar.plan-mode
+    // TalkBack: the free stretches (drawn, not nodes) as the hours' actions: while a task waits,
+    // it goes to one's start; else To schedule opens for it.
+    val placing = plan?.state?.placing != null
+    val stretches = if (plan?.showing == true) model.days.flatMap { d -> d.plan?.gaps.orEmpty().map { d to it } } else emptyList()
+    val stretchLabels = stretches.map { (d, g) ->
+        val name = "${weekdayName(d.weekday)} ${d.day}"
+        if (placing) stringResource(R.string.calendar_place_at, clock(g.start), name)
+        else stringResource(R.string.calendar_plan_free, clock(g.start), clock(g.end), name)
+    }
     val scroll = rememberScrollState(with(density) { (HOUR * (opensAt / 60f) - 10.dp).roundToPx().coerceAtLeast(0) })
     val geo = remember { DaysGeo() }
     val lift = remember { Lift() }
@@ -251,6 +264,16 @@ internal fun DaysGrid(
                                         makingEnd[0] += by.y / HOUR.toPx() * 60
                                         // (Equal: no new frame for a move within the quarter hour.)
                                         making = making?.copy(end = shown(makingEnd[0].roundToInt()), moved = true)
+                                    }
+                                }
+                                .semantics {
+                                    if (stretches.isNotEmpty()) {
+                                        customActions = stretches.mapIndexed { k, (d, g) ->
+                                            CustomAccessibilityAction(stretchLabels[k]) {
+                                                if (plan?.placeAt(d.date, g.start) != true) plan?.openSlot(d.date, g.start)
+                                                true
+                                            }
+                                        }
                                     }
                                 }
                                 .testTag("calendar-hours")
@@ -411,7 +434,16 @@ private fun DayHead(day: DaysDay, routines: List<RingRoutine>, modifier: Modifie
     val plan = LocalPlan.current
     val placing = plan?.state?.placing != null
     Column(
-        modifier.then(if (plan != null && placing) Modifier.tap { plan.placeAt(day.date, null) } else Modifier).padding(vertical = 4.dp),
+        modifier.then(
+            if (plan != null && placing) {
+                val label = stringResource(R.string.calendar_place_all_day)
+                Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = label) {
+                    plan.placeAt(day.date, null)
+                }
+            } else {
+                Modifier
+            },
+        ).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Txt(weekdayName(day.weekday), Type.micro, if (day.today) c.today else c.mutedForeground)
