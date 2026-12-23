@@ -78,7 +78,9 @@ server's logs). Never from the browser extension.
 The native Android app asks the same after a crash (`features/report.rs`, `screens` only; Kotlin
 `feedback/CrashReport.kt`): the crash card at the next start offers Send report (or it's sent at
 once with Always send crash reports), once for each crash, never in local mode. Its uncaught
-exception handler notes the error's class, message and stack lines and the time
+exception handler notes the error's class, stack lines and time, and its message only for the
+runtime's own errors about our code (`MESSAGE_SAFE`: a null, an index, a cast; never one that wraps
+another), as a JVM message often holds content without quotes
 (`feedback/Crashes.kt`); a native crash or "not responding" from Android's exit records has only its
 place and time. The core builds the report (the web's `buildReport`: the message redacted, quoted and
 braced values taken out) and posts it to the session's server without the session. Android has no
@@ -112,7 +114,7 @@ Send feedback in the native Android app goes through the core too (`features/fee
 redaction for one) and no client errors (it keeps no log of them), to the server that takes
 feedback (the app's default server) whatever server or local mode it uses. Signed in there, the
 session goes along; otherwise `ServerOp::Fetch`'s `server` sends it to that server without the
-session. The reply key is in the store's meta (`feedbackKey`, cleared at a logout).
+session (Android's `Http.send` takes it as that request's base and never adds the token to it). The reply key is in the store's meta (`feedbackKey`, cleared at a logout).
 
 ## Funnel and the daily stats report
 
