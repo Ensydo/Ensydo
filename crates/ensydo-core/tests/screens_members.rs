@@ -765,6 +765,33 @@ fn hiding_the_members_screen_keeps_the_people_today_needs() {
 }
 
 #[test]
+fn a_routines_day_has_the_people_its_details_asked_for() {
+    let mut s = Shell::new();
+    let mut records = chore_records();
+    // (A routine to build: its day asks for nobody itself.)
+    let fields = records[1].payload.as_mut().unwrap();
+    fields["fields"]["kind"] = json!("build");
+    fields["fields"]["who"] = json!({ "mode": "each" });
+    s.records.extend(records);
+    let mut s = s.start();
+    s.members = (200, alice_owns());
+    let day = ScreenKey::RoutineDay {
+        id: "h1".into(),
+        date: "2026-11-01".into(),
+    };
+    s.event(Event::Screens(screens::Event::Show { key: day.clone() }));
+    assert_eq!(s.asked, 0);
+    s.event(Event::Screens(screens::Event::Show {
+        key: ScreenKey::Routine { id: "h1".into() },
+    }));
+    assert_eq!(s.asked, 1);
+    match s.core.screen(&day) {
+        Some(Screen::RoutineDay(d)) => assert!(!d.people.is_empty(), "nobody on its day"),
+        other => panic!("not the day: {other:?}"),
+    }
+}
+
+#[test]
 fn a_new_start_keeps_the_people_today_has() {
     let mut s = Shell::new();
     s.records.extend(chore_records());

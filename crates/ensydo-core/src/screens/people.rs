@@ -74,13 +74,13 @@ pub(super) fn changes_people<'a>(
 
 /// The lists [`people`] keeps the people of, for these shown screens.
 pub(super) fn wanted_people(
-    shown: &BTreeMap<ScreenKey, Screen>,
+    shown: &[&ScreenKey],
     cx: Option<&Cx>,
     view: &ViewData,
     spaces: &[ensydo_types::protocol::SpaceInfo],
 ) -> BTreeSet<String> {
     let mut out: BTreeSet<String> = shown
-        .keys()
+        .iter()
         .filter_map(|k| match k {
             ScreenKey::Members { list } => Some(list.clone()),
             _ => None,
@@ -88,7 +88,7 @@ pub(super) fn wanted_people(
         .collect();
     // Delete account: every shared list the user owns.
     if shown
-        .keys()
+        .iter()
         .any(|k| matches!(k, ScreenKey::DeleteAccount { .. }))
     {
         out.extend(delete_account::wanted(spaces));
@@ -99,10 +99,10 @@ pub(super) fn wanted_people(
     // The Routines page: every chore taking turns, whoever takes part (its card says whose
     // turn it is); a routine's details and day: its own, archived or not.
     let page = shown
-        .keys()
+        .iter()
         .any(|k| matches!(k, ScreenKey::Routines { .. }));
     let details: BTreeSet<&str> = shown
-        .keys()
+        .iter()
         .filter_map(|k| match k {
             ScreenKey::Routine { id }
             | ScreenKey::RoutineDay { id, .. }
@@ -112,7 +112,7 @@ pub(super) fn wanted_people(
         .collect();
     // A routine's Move sheet: its own list's people (who's invited to it); its Share sheet's
     // also those of every list the user shares.
-    for k in shown.keys() {
+    for k in shown {
         match k {
             ScreenKey::RoutineMove { id, .. } => out.extend(routine_move::wanted(view, id)),
             ScreenKey::RoutineShare { id, .. } => {
@@ -122,7 +122,7 @@ pub(super) fn wanted_people(
         }
     }
     let routine_open: BTreeSet<&str> = shown
-        .keys()
+        .iter()
         .filter_map(|k| match k {
             ScreenKey::Routine { id } => Some(id.as_str()),
             _ => None,
@@ -130,7 +130,7 @@ pub(super) fn wanted_people(
         .collect();
     // (Browse's Routines tile counts Today's.)
     let today = shown
-        .keys()
+        .iter()
         .any(|k| k.shows_today() || matches!(k, ScreenKey::Tiles));
     if me.is_some() && (page || today || !details.is_empty()) {
         let all = view.habits.iter().chain(&view.archived_habits);
@@ -170,7 +170,10 @@ pub(crate) fn people(
     mut ask: impl FnMut(String, &mut Effects<'_>),
 ) {
     let mut seen = 0;
-    let mut changed = false;
+    // The lists whose people are asked again or came, and of those the ones whose people are
+    // others now (or can't be had): only what reads them is worked out again.
+    let mut fetched: BTreeSet<String> = BTreeSet::new();
+    let mut moved: BTreeSet<String> = BTreeSet::new();
     // The lists whose people are needed: those of the shown members screens, and with Today
     // shown, the shared lists whose chores take turns (whose turn it is). Others are let go.
     let wanted = s.wanted_people();
@@ -196,10 +199,10 @@ pub(crate) fn people(
                 error: None,
             }) = &r.effect
             {
-                for slot in s.people.values_mut().filter(|p| p.failed) {
+                for (list, slot) in s.people.iter_mut().filter(|(_, p)| p.failed) {
                     slot.failed = false;
                     slot.stale = true;
-                    changed = true;
+                    moved.insert(list.clone());
                 }
                 continue;
             }
@@ -219,7 +222,7 @@ pub(crate) fn people(
                     && let Some(slot) = s.people.get_mut(list)
                 {
                     slot.stale = true;
-                    changed = true;
+                    fetched.insert(list.clone());
                 }
                 continue;
             }
@@ -231,9 +234,9 @@ pub(crate) fn people(
             }) = &r.effect
             {
                 if failure.code == "shared_lists" {
-                    for slot in s.people.values_mut() {
+                    for (list, slot) in &mut s.people {
                         slot.stale = true;
-                        changed = true;
+                        fetched.insert(list.clone());
                     }
                 }
                 continue;
@@ -246,7 +249,7 @@ pub(crate) fn people(
             {
                 if let Some(slot) = s.people.get_mut(list) {
                     slot.stale = true;
-                    changed = true;
+                    fetched.insert(list.clone());
                 }
                 continue;
             }
@@ -256,6 +259,7 @@ pub(crate) fn people(
             if let sharing::Call::Members { list } = call {
                 s.asking.remove(list);
                 if let Some(slot) = s.people.get_mut(list) {
+                    let before = (slot.data.clone(), slot.failed);
                     match result {
                         sharing::Outcome::Members {
                             members,
@@ -275,13 +279,16 @@ pub(crate) fn people(
                         }
                         _ => {}
                     }
-                    changed = true;
+                    fetched.insert(list.clone());
+                    if (&slot.data, slot.failed) != (&before.0, before.1) {
+                        moved.insert(list.clone());
+                    }
                 }
             } else if let Some(list) = changes_people(call, result)
                 && let Some(slot) = s.people.get_mut(list)
             {
                 slot.stale = true;
-                changed = true;
+                fetched.insert(list.to_owned());
             }
         }
         seen = requests.len();
@@ -299,12 +306,28 @@ pub(crate) fn people(
                 slot.stale = false;
             }
             s.asking.insert(list.clone());
-            changed = true;
+            fetched.insert(list.clone());
             ask(list, fx);
         }
     }
     let shown = std::mem::take(&mut s.unannounced);
-    if changed || !shown.is_empty() {
-        s.refresh_telling(fx, shown, None);
-    }
+    fetched.extend(moved.iter().cloned());
+    let keys: Vec<ScreenKey> = if fetched.is_empty() {
+        Vec::new()
+    } else {
+        s.shown
+            .keys()
+            .filter(|key| match key {
+                // These two say an ask is on its way.
+                ScreenKey::Members { list } => fetched.contains(list),
+                ScreenKey::DeleteAccount { .. } => true,
+                // These read more lists' people than they ask for: a day's any kind of
+                // routine, Share's every list the user is in.
+                ScreenKey::RoutineDay { .. } | ScreenKey::RoutineShare { .. } => !moved.is_empty(),
+                _ => !moved.is_empty() && !s.wanted_by(&[key]).is_disjoint(&moved),
+            })
+            .cloned()
+            .collect()
+    };
+    s.refresh_only(fx, shown, keys);
 }

@@ -144,7 +144,15 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             if key == ScreenKey::Invitations && s.invites.data.is_none() && !s.invites.asking {
                 s.invites.stale = true;
             }
+            // (What it picks from the lists is kept for the changes to come and the next time.)
+            if key.shows_today() {
+                s.pick_today();
+            }
+            if let Some(picker) = Picker::of(&key) {
+                s.pick_views(Some(picker));
+            }
             let screen = s.compute(&key);
+            s.held_in.remove(&key);
             let spaces = needs_spaces(&key);
             if s.shown.get(&key) != Some(&screen) {
                 s.shown.insert(key.clone(), screen);
@@ -165,6 +173,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
         Event::Hide { key } => {
             // The people it needed are let go by [`people`], unless Today still needs them.
             s.shown.remove(&key);
+            s.held_in.remove(&key);
             s.tallies.remove(&key);
             s.windows.remove(&key);
         }
@@ -208,11 +217,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
         Event::CardTask { id } => {
             if s.held != id {
                 // Closed (or another task): the one held leaves the views it no longer belongs in.
-                let left = s.held.is_some();
                 s.held = id;
-                if left {
-                    s.refresh(fx);
-                }
+                let held_in: Vec<ScreenKey> = std::mem::take(&mut s.held_in).into_iter().collect();
+                s.refresh_only(fx, BTreeSet::new(), held_in);
             }
         }
     }
@@ -376,6 +383,7 @@ pub fn resolve(
                     .unwrap_or_default();
                 if spaces != s.spaces || !s.spaces_read {
                     s.spaces = spaces;
+                    s.browse.get_mut().take();
                     s.spaces_read = true;
                     // Rows say their lists' areas, which follow who owns and shares them.
                     s.rows.get_mut().clear();

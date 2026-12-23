@@ -433,7 +433,8 @@ add's parser for nothing).
   `tests/screens_window.rs`, `tests/screens_list_patch.rs` and `tests/screens_view_patch.rs`
   (random changes, compared with a fresh layout, Upcoming's too);
   `tests/screens_title_links.rs`; `tests/screens_scale.rs` times a change at 2,000 and 20,000 tasks,
-  with and without links in titles, and holds each screen that crosses the bridge (Today,
+  with and without links in titles, checks that opening a card's people, closing the card, the bar
+  and Browse or Today shown again cost the same at both, and holds each screen that crosses the bridge (Today,
   Upcoming, Browse, Search, Anytime, Someday, Notes, the month) under a cap of bytes on an account
   dense where it looks, at both sizes (its numbers also feed the nightly performance guard,
   `.github/workflows/perf.yml`)
@@ -480,7 +481,8 @@ add's parser for nothing).
   keeps its rows (`fetch`: `loading`, `ready`, `refreshing`, `failed`); one ask is on its way per
   list at a time, also when the screen is hidden and shown again. A failed ask (offline, or no
   open engine) has no rows and isn't repeated until the screen is shown again or a sync reached the server. The screen is
-  told once per step, after the ask. The rows carry what the dialog decides (the role, "you",
+  told once per step, after the ask. Only the screens that read those people are worked out again
+  (`Screens::refresh_only`), as closing the card (`cardTask`) does only those it kept the task in. The rows carry what the dialog decides (the role, "you",
   an agent, the name or the address, the avatar's colour and letters, the security code,
   whether Remove, Withdraw or Make owner is offered); names, letters and colours are checked
   against `fixtures/people.fixture.json`, which `apps/web/src/lib/rust-people-fixtures.test.ts`

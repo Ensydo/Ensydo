@@ -835,6 +835,11 @@ pub struct Screens {
     shown: BTreeMap<ScreenKey, Screen>,
     /// The task the card shows ([`Event::CardTask`]): kept in the smart views ([`held`]).
     held: Option<String>,
+    /// The shown screens [`Screens::held`] was put back in: only these change when the card
+    /// closes.
+    held_in: BTreeSet<ScreenKey>,
+    /// Browse's model, with the start and the day it's of ([`Screens::browse`]).
+    browse: std::cell::RefCell<Option<(u32, String, std::rc::Rc<browse::Browse>)>>,
     /// The people of the lists whose [`ScreenKey::Members`] is shown, and with Today shown, of
     /// the lists whose chores take turns ([`Screens::wanted_people`]).
     people: BTreeMap<String, PeopleSlot>,
@@ -1100,7 +1105,7 @@ impl Screens {
                 u.events = calendars::upcoming(&self.calendars, v, cx);
                 Screen::Upcoming(Box::new(u))
             }
-            ScreenKey::Browse => Screen::Browse(Box::new(browse::build_with(v, cx, &self.spaces))),
+            ScreenKey::Browse => Screen::Browse(Box::new(self.browse(v, cx).as_ref().clone())),
             ScreenKey::ListProgress => Screen::ListProgress(Box::new(list_progress::build(v))),
             ScreenKey::Tiles => {
                 Screen::Tiles(Box::new(tiles::build(v, cx, &self.calendars, &people)))
@@ -1110,10 +1115,9 @@ impl Screens {
                 opens,
                 recent,
                 current,
-            } => Screen::Bar(Box::new(bar::build(
-                v,
-                cx,
-                &self.spaces,
+            } => Screen::Bar(Box::new(bar::from_browse(
+                &self.browse(v, cx),
+                Some(v),
                 slots,
                 opens,
                 &bar::Recent {
