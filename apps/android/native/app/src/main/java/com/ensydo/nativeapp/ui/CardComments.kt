@@ -396,6 +396,8 @@ private fun Composer(
                 .fillMaxWidth()
                 .background(c.muted, RoundedCornerShape(Radii.radiusLg))
                 .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                // @feature:attachments.add
+                .commentPaste(taskId, actions.files?.taking != null)
                 .testTag("comment-composer"),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

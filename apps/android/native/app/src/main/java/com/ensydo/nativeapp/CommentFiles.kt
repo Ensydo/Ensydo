@@ -64,6 +64,8 @@ data class CommentFilesState(
 class CommentFiles(
     /** A new transfer's name (the files hub's). */
     private val transferName: () -> String,
+    /** Files no comment will send any more (sent with it, taken off, or not taken): a pasted copy of one goes. */
+    private val gone: (List<PickedFile>) -> Unit = {},
     /** Sends an event to the core; false when there's no core to take it. */
     private val send: (() -> JSONObject) -> Boolean,
 ) {
@@ -78,14 +80,24 @@ class CommentFiles(
     }
 
     // @feature:comments.add
-    /** [files] were picked for [task]'s comment ([unreadable]: some couldn't be read, which it says). Not while it's sending. */
-    fun add(task: String, files: List<PickedFile>, unreadable: Boolean = false) = change(task) { s ->
-        if (s.sending) s else s.copy(files = s.files + files, problem = if (unreadable) "file_io" else null)
+    /** [files] were picked for [task]'s comment ([problem]: why some weren't taken, the core's code, which it says). Not while it's sending. */
+    fun add(task: String, files: List<PickedFile>, problem: String? = null) {
+        var refused = false
+        change(task) { s ->
+            refused = s.sending
+            if (s.sending) s else s.copy(files = s.files + files, problem = problem)
+        }
+        if (refused) gone(files)
     }
 
     /** Takes the picked file [uri] off [task]'s comment. Not while it's sending. */
-    fun remove(task: String, uri: String) = change(task) { s ->
-        if (s.sending) s else s.copy(files = s.files.filterNot { it.uri == uri }, problem = null)
+    fun remove(task: String, uri: String) {
+        var off = emptyList<PickedFile>()
+        change(task) { s ->
+            off = if (s.sending) emptyList() else s.files.filter { it.uri == uri }
+            if (s.sending) s else s.copy(files = s.files.filterNot { it.uri == uri }, problem = null)
+        }
+        if (off.isNotEmpty()) gone(off)
     }
 
     /** [task]'s comment has files to send with it. */
@@ -119,7 +131,9 @@ class CommentFiles(
                 if (note.call != "comment") return null
                 val task = state.value.entries.firstOrNull { it.value.transfer == note.transfer }?.key ?: return null
                 if (note.outcome == "commented") {
+                    val sent = state.value[task]?.files.orEmpty()
                     state.update { it - task }
+                    gone(sent)
                     return task
                 }
                 change(task) { CommentFilesState(it.files, problem = note.code ?: "failed") }
