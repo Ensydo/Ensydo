@@ -30,7 +30,7 @@ RUN for try in 1 2 3; do \
 # The phone: a Pixel 7 with 1.5 GB (the emulator's own memory grows while it plays).
 RUN echo no | avdmanager create avd -n gate -k "system-images;android-36;google_apis;x86_64" -d pixel_7 >/dev/null \
     && sed -i 's/^hw.ramSize *=.*/hw.ramSize = 1536M/' /root/.android/avd/gate.avd/config.ini
-RUN for api in 33 35; do for try in 1 2 3; do \
+RUN for api in 33 34 35; do for try in 1 2 3; do \
       sdkmanager "system-images;android-$api;google_apis;x86_64" > /tmp/sdk.log 2>&1 && break; tail -5 /tmp/sdk.log; sleep 30; \
     done; done; rm -f /tmp/sdk.log \
-    && for api in 33 35 36; do echo no | avdmanager create avd -n api$api -k "system-images;android-$api;google_apis;x86_64" -d pixel_7 >/dev/null || exit 1; done
+    && for api in 33 34 35 36; do echo no | avdmanager create avd -n api$api -k "system-images;android-$api;google_apis;x86_64" -d pixel_7 >/dev/null || exit 1; done

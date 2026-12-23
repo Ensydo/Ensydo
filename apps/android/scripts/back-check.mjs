@@ -16,7 +16,7 @@ const check = (what, ok, detail = '') => {
   lines.push(`${ok ? 'PASS' : 'FAIL'} ${what}${detail ? ` (${detail})` : ''}`);
   console.log(lines.at(-1));
 };
-const until = async (f, ms = 15000) => {
+const until = async (f, ms = DRY ? 15000 : 40000) => {
   const end = Date.now() + ms;
   let last;
   do {
@@ -48,9 +48,11 @@ if (!DRY) {
   start();
   const [device] = (await _android.devices()).filter((d) => d.serial() === process.env.ANDROID_SERIAL);
   page = await (await device.webView({ pkg: PKG }, { timeout: 90000 })).page();
+  page.on('console', (m) => m.type() === 'error' && console.log('console:', m.text().slice(0, 600)));
+  page.on('pageerror', (e) => console.log('pageerror:', String(e.stack ?? e).slice(0, 600)));
   version += `, WebView ${await page.evaluate(() => navigator.userAgent.match(/Chrome\/(\d+)/)?.[1])}`;
 }
-page.setDefaultTimeout(30000);
+page.setDefaultTimeout(DRY ? 30000 : 60000);
 console.log(`--- ${version}`);
 
 const screen = () => {
@@ -83,6 +85,18 @@ async function back(how) {
   sh(`input motionevent UP ${x} ${y}`);
 }
 
+const keyboard = () => !DRY && sh('dumpsys input_method').includes('mInputShown=true');
+/** Focus out of the text and the keyboard away, so the next Back is the page's, not the keyboard's. */
+async function noKeyboard() {
+  await page.evaluate(() => document.activeElement?.blur());
+  if (!(await until(async () => !keyboard(), 15000))) lines.push('note: the keyboard stayed'), console.log(lines.at(-1));
+  await sleep(500);
+}
+async function shot(name) {
+  if (DRY) return;
+  const jpg = await page.screenshot({ type: 'jpeg', quality: 35, scale: 'css' }).catch(() => null);
+  if (jpg) console.log(`SHOT ${name} ${jpg.toString('base64')}`);
+}
 const at = () => page.evaluate(() => location.pathname);
 const count = (l) => l.filter({ visible: true }).count();
 const settings = page.getByTestId('settings-title');
@@ -102,14 +116,15 @@ async function openPlaces() {
 async function view(name) {
   await openPlaces();
   await places.getByTestId('all-lists-box').getByRole('link', { name: new RegExp(`^${name}`) }).first().click();
-  await until(async () => (await today()) === name && !(await count(places)));
+  if (!(await until(async () => (await today()) === name && !(await count(places))))) throw new Error(`${name} did not open`);
 }
 
 /** Opens a layer, goes Back once, and expects only that layer gone and the app still in front. */
 async function layer(name, how, open, isOpen, path) {
   await open();
-  if (!(await until(isOpen))) return check(`${how}: ${name}`, false, 'did not open');
+  if (!(await until(isOpen))) { await shot(`${how}-${name}-not-open`); return check(`${how}: ${name}`, false, 'did not open'); }
   await sleep(800);
+  const typing = keyboard();
   const url = path ?? (await at());
   moved = null;
   await back(how);
@@ -119,29 +134,40 @@ async function layer(name, how, open, isOpen, path) {
   check(
     `${how}: Back closes ${name}`,
     !!gone && (DRY || front()) && (path === undefined || still === url),
-    `at ${still}${moved === null ? '' : `, ${(moved * 100).toFixed(1)}% of the screen changed while the finger was held`}`,
+    `at ${still}${typing ? ', the keyboard was up' : ''}${moved === null ? '' : `, ${(moved * 100).toFixed(1)}% of the screen changed while the finger was held`}`,
   );
+  if (!gone) await shot(`${how}-${name}-still-open`);
   if (moved !== null) check(`${how}: no preview while the finger is on ${name}`, moved < 0.02);
 }
 
 try {
+  if (process.env.OLD_WEBVIEW) {
+    const url = await until(async () => page.url().includes('webview-outdated') && page.url());
+    check('a WebView below 111 gets the page that says to update it', !!url, `${page.url()}: ${(await page.evaluate(() => document.body.innerText)).slice(0, 160).replace(/\s+/g, ' ')}`);
+    await shot('outdated');
+    console.log(`--- ${version}: ${lines.length - bad} passed, ${bad} failed`);
+    process.exit(bad ? 1 : 0);
+  }
   await page.getByTestId('start-go').click();
   await until(async () => (await today()) === 'Inbox');
-  await sleep(2500);
-  const skip = page.getByRole('button', { name: 'Skip' });
-  if (await skip.count()) await skip.first().click();
-  await sleep(800);
+  // The tour's offer comes when the app has settled: gone before anything else is tapped.
+  const skip = page.getByRole('button', { name: 'Skip' }).filter({ visible: true });
+  if (await until(() => skip.count(), DRY ? 4000 : 45000)) await skip.first().click();
+  if (!(await until(async () => !(await skip.count())))) throw new Error('the tour stayed');
+  const rowThere = async () => (await page.getByText('Buy stamps').filter({ visible: true }).count()) > 0 && !(await count(page.getByTestId('new-task-card')));
   await page.getByTestId('fab-add').click();
-  await until(() => page.evaluate(() => !!document.activeElement?.closest('input, textarea, [contenteditable]')));
+  if (!(await until(() => page.evaluate(() => !!document.activeElement?.closest('input, textarea, [contenteditable]'))))) throw new Error('no field to type in');
+  await sleep(DRY ? 300 : 2500);
   await page.keyboard.insertText('Buy stamps');
+  if (!(await until(() => page.evaluate(() => /Buy stamps/.test(document.activeElement?.value ?? document.activeElement?.textContent ?? ''))))) throw new Error('nothing typed');
   await page.keyboard.press('Enter');
-  await until(async () => (await page.getByText('Buy stamps').filter({ visible: true }).count()) > 0);
-  await sleep(1000);
-  await page.evaluate(() => document.activeElement?.blur());
-  for (let i = 0; i < 3 && (await page.getByTestId('new-task-card').filter({ visible: true }).count()); i++) {
+  await sleep(DRY ? 500 : 2500);
+  await noKeyboard();
+  for (let i = 0; i < 3 && (await count(page.getByTestId('new-task-card'))); i++) {
     await back('key');
-    await sleep(1200);
+    await sleep(2000);
   }
+  if (!(await until(rowThere))) throw new Error('the task was not added');
   await view('Today');
   await view('Inbox');
   for (const how of DRY ? ['key'] : ['key', 'gesture']) {
@@ -150,7 +176,7 @@ try {
       await page.getByText('Buy stamps').filter({ visible: true }).first().click();
       await until(async () => (await count(card)) > 0);
       await sleep(600);
-      await page.evaluate(() => document.activeElement?.blur());
+      await noKeyboard();
     }, async () => (await count(card)) > 0, inbox);
     await layer('Browse', how, openPlaces, async () => (await count(places)) > 0, inbox);
     const openSheet = async () => {
@@ -188,7 +214,8 @@ try {
     check('no crash', !crash.includes(PKG), crash.slice(0, 600));
   }
 } catch (e) {
-  check('the script ran to its end', false, String(e).slice(0, 700));
+  check('the script ran to its end', false, String(e).slice(0, 4000));
+  await shot('end');
   console.log(await page.evaluate(() => `${location.pathname}\n${document.body.innerText.slice(0, 1200)}`).catch(String));
 }
 if (process.env.SUMMARY) appendFileSync(process.env.SUMMARY.startsWith('/repo') ? process.env.SUMMARY : process.env.SUMMARY, `### Back, ${version}\n\n${lines.map((l) => `- ${l}`).join('\n')}\n\n`);
