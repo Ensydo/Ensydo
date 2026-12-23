@@ -156,7 +156,7 @@ class RoutinesScreenshotTest {
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 val r = EnsydoTokens.radius.sheet
                 Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp, bottom = 24.dp)) {
-                    RoutineLayers(sampleLayers, {}, {})
+                    RoutineLayers(sampleLayers, {}, {}, onFold = {})
                 }
             }
         }
