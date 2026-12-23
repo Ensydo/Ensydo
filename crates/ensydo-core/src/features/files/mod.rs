@@ -368,10 +368,11 @@ pub enum Event {
     /// One attachment of a backup being restored (the web's `restoreFrom`, `file`), which the
     /// shell unzipped into `"<transfer>.sealed"` after the account's `restoreBackup`: it goes to
     /// the list and task they became (`spaces`, `items`: that restore's maps) and only if
-    /// that task is in that list here (not a list left out). Then it's kept as this device's
-    /// sealed copy and, with `upload`, uploaded from it (a 409: the server has it). A file for
-    /// no restored task is discarded ([`Outcome::BackupFileRestored`] `kept` false); one that
-    /// can't go up fails with the upload's code, kept.
+    /// that task is in that list here (not a list left out) and has that file. Then it's kept
+    /// as this device's sealed copy (a copy kept here already stays, and this one is
+    /// discarded) and, with `upload`, uploaded from the kept copy (a 409: the server has it).
+    /// A file for no restored task is discarded ([`Outcome::BackupFileRestored`] `kept`
+    /// false); one that can't go up fails with the upload's code, kept.
     #[cfg(feature = "screens")]
     RestoreBackupFile {
         /// The time.
@@ -1414,9 +1415,14 @@ async fn restore_backup_file(
         .get(&file.item)
         .await
         .map_err(|e| failure_of(&e.into()));
-    // Only for what was restored (not a list left out, say).
+    // Only for what was restored (not a list left out, say), and only a file that task has.
     let restored = match here {
-        Ok(record) => record.is_some_and(|r| r.space_id == file.space),
+        Ok(record) => record.is_some_and(|r| {
+            r.space_id == file.space
+                && attachment_refs(std::slice::from_ref(&r))
+                    .iter()
+                    .any(|a| a.id == file.id)
+        }),
         Err(f) => {
             io.discard(&sealed).await;
             return Err(f);
@@ -1430,14 +1436,23 @@ async fn restore_backup_file(
             uploaded: false,
         });
     }
-    io.keep(&sealed, &file.id).await;
+    let kept = format!("{}.kept", file.id);
+    // A copy kept here already stays: the zip's may be damaged, and in a local profile the kept
+    // one is the only one.
+    match is_kept(&io, &kept).await {
+        Ok(false) => io.keep(&sealed, &file.id).await,
+        Ok(true) => io.discard(&sealed).await,
+        Err(f) => {
+            io.discard(&sealed).await;
+            return Err(f);
+        }
+    }
     if !upload {
         return Ok(Outcome::BackupFileRestored {
             kept: true,
             uploaded: false,
         });
     }
-    let kept = format!("{}.kept", file.id);
     let request = put_request(&file.space, &file.id, &file.item, Vec::new());
     let files = engine.files().map_err(|e| failure_of(&e))?;
     let went_out = Cell::new(false);
