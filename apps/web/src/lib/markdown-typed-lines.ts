@@ -302,6 +302,25 @@ export const PLACES: Record<string, (line: string) => JSONContent[]> = {
   'second paragraph in a list': (x) => [bullets([paragraph(above), paragraph(text(x))])],
   'in a list in a list': (x) => [bullets([paragraph(above), bullets([paragraph(text(x))])])],
   'in a numbered list in one': (x) => [numbers([paragraph(above), numbers([paragraph(text(x))])])],
+  'in a list with a list below': (x) => [
+    bullets([paragraph(text(x)), bullets([paragraph(below)])], [paragraph(above)]),
+  ],
+  'in a list with a numbered list below': (x) => [
+    bullets([paragraph(text(x)), numbers([paragraph(below)])]),
+  ],
+  'in a list with a checklist below': (x) => [
+    bullets([paragraph(text(x)), checks([paragraph(below)])]),
+  ],
+  'in a list with another line and a list below': (x) => [
+    bullets([paragraph(text(x), br, above), bullets([paragraph(below)])]),
+  ],
+  'in a list with a paragraph below': (x) => [bullets([paragraph(text(x)), paragraph(below)])],
+  'in a numbered list with a list below': (x) => [
+    numbers([paragraph(text(x)), bullets([paragraph(below)])]),
+  ],
+  'in a checklist with a list below': (x) => [
+    checks([paragraph(text(x)), bullets([paragraph(below)])]),
+  ],
   'after a list': (x) => [bullets([paragraph(above)]), paragraph(text(x))],
   'after a numbered list': (x) => [numbers([paragraph(above)]), paragraph(text(x))],
   'in a table': (x) => [

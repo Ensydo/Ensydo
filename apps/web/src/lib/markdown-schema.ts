@@ -176,7 +176,8 @@ function plainLines(markdown: string, item: boolean, first: boolean): string {
         return line.replace(/\S/, '\\$&');
       // (Alone in an item, a cell's edge makes a table with the line above.)
       if (item && start && /^\s*\|\s*$/.test(line)) return line.replace('|', '\\|');
-      // (Read as text: a number first in an item, and any but 1 below a paragraph's line.)
+      // (Read as text: a number first in an item, else the item's `markedText`, and any but 1 below
+      // a paragraph's line.)
       if ((item && start) || (!item && i && !/^\s*0*1[.)]/.test(line))) return line;
       return line.replace(MARKER, '$1\\');
     })
@@ -280,12 +281,22 @@ function numberedLines(markdown: string): string {
   if (!sign || !one) return markdown;
   return lines.map((line) => line.replace(/^(\d+)\\(?=[.)](?:\s|$))/, '$1')).join('\n');
 }
+/**
+ * With something below its text, a bulleted item's "24. May" or "A. Smith" is read as a list, and
+ * the number or letter was gone: it gets its backslash (6oMzaW6t).
+ */
+const markedText = (markdown: string): string =>
+  markdown.replace(/^- (.*)/, (first, line: string) =>
+    // (Without the spaces before it, which moved the item's text away from what's below.)
+    MARKER.test(line) ? `- ${line.trimStart().replace(MARKER, '$1\\')}` : first,
+  );
 const MarkdownListItem = ListItem.extend({
   parseMarkdown: readItem,
   renderMarkdown(node, helpers, context) {
     const own = this.parent!(node, helpers, context);
+    const alone = node.content?.length === 1;
     const out =
-      context.parentType === 'bulletList' && node.content?.length === 1 ? numberedLines(own) : own;
+      context.parentType !== 'bulletList' ? own : alone ? numberedLines(own) : markedText(own);
     const [first = '', ...rest] = out.split('\n');
     // An empty item's "- " with nothing after the space isn't one to the parser, "-" is; nor does
     // a numbered list start with "1. " there: it went on with the list above.
