@@ -83,7 +83,7 @@ private fun SubtaskRow(sub: TaskRow, onCheck: (TaskRow, Boolean) -> Unit, onOpen
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(0.dp)) {
         Box(
             Modifier
-                .size(width = 26.dp, height = 28.dp)
+                .size(width = 26.dp, height = 28.dp + lineGrowth(Type.body))
                 .tap(role = Role.Checkbox) { onCheck(sub, !sub.done) }
                 .testTag("subtask-check-${sub.id}")
                 .semantics { contentDescription = check },
@@ -103,7 +103,7 @@ private fun SubtaskRow(sub: TaskRow, onCheck: (TaskRow, Boolean) -> Unit, onOpen
                 maxLines = 12,
             )
             // A task of its own: it opens, unlike a checklist line.
-            Ico(LucidePaths.ChevronRight, c.subtleForeground, 16.dp, modifier = Modifier.padding(top = 2.dp))
+            Ico(LucidePaths.ChevronRight, c.subtleForeground, 16.dp, modifier = Modifier.padding(top = (2.dp + lineGrowth(Type.body) / 2).coerceAtLeast(0.dp)))
         }
     }
 }

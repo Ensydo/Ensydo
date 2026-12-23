@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lineOf
 import com.ensydo.nativeapp.ui.tokens.DarkColors
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.LightColors
@@ -493,7 +494,7 @@ internal fun NoteLine(
 @Composable
 private fun Marker(row: NoteRow, index: Int, ink: Color, onToggle: () -> Unit, enabled: Boolean = true) {
     val c = LocalColors.current
-    val line = Type.row.lineHeight.value.dp
+    val line = lineOf(Type.row)
     Box(Modifier.width(NotesLook.indent).height(line), contentAlignment = androidx.compose.ui.Alignment.Center) {
         when (val m = row.marker) {
             is NoteMarker.Check -> {
