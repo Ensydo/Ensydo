@@ -404,3 +404,34 @@ fn an_area_laid_out_as_a_board_adds_no_lists() {
     // Only its own tasks' completed subtasks (none) count.
     assert_eq!(l.done_subtasks, 0);
 }
+
+// The area record's own layout: laid out as a board, no list's part; set back to list, its lists
+// come back, and the Completed chip counts their completed subtasks again.
+// @feature:areas.board
+#[test]
+fn the_area_records_layout_switches_its_lists() {
+    let laid = |layout: &str| {
+        let f = json!({ "name": "home", "kind": "area", "order": "a", "deletedAt": null,
+                        "layout": layout });
+        rec("home", "home", "list", &f)
+    };
+    let mut rs: Vec<LocalRecord> = records().into_iter().filter(|r| r.id != "home").collect();
+    rs.push(laid("board"));
+    let k = key("home", json!({}));
+    let mut core = showing(&k, rs);
+    let l = shown(&core, &k);
+    assert!(l.area);
+    assert!(l.parts.iter().all(|p| !p.key.starts_with("list:")));
+    assert_eq!(l.done_subtasks, 0);
+    let out = changed(&mut core, laid("list"));
+    assert!(told(&out).contains(&k));
+    let l = shown(&core, &k);
+    let lists: Vec<&str> = l
+        .parts
+        .iter()
+        .map(|p| p.key.as_str())
+        .filter(|k| k.starts_with("list:"))
+        .collect();
+    assert_eq!(lists, ["list:chores", "list:garden"]);
+    assert_eq!(l.done_subtasks, 1);
+}
