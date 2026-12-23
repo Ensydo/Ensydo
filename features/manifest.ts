@@ -379,7 +379,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.title', title: 'Edit a task title, including links in the title', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'tasks.undo', title: 'Undo the last change from the Undo card, toast or Ctrl+Z', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'tasks.unnest', title: 'Turn a subtask into a normal task (menu or drag out)', web: 'done', android: 'done' },
-  { id: 'tasks.unsaved-drafts', title: 'Changes to a task deleted or moved away elsewhere are kept under Drafts', web: 'done', android: 'gap:mRBdsDZS' },
+  { id: 'tasks.unsaved-drafts', title: 'Changes to a task deleted or moved away elsewhere are kept under Drafts', web: 'done', android: 'done' },
   { id: 'tasks.voice-add', title: 'Speak a new task with the microphone button', web: 'done', android: 'done' },
   { id: 'tasks.wont-do', title: 'Close a task as Won\'t do without counting it as done; reopen it', web: 'done', android: 'done' },
   { id: 'updates.card-swipe-away', title: 'Swipe away the activity and crash cards', web: 'done', android: 'partial:Ij4MOvRG' },

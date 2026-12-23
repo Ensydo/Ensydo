@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.history
 
 import android.content.res.Configuration
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,10 +12,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -26,9 +32,12 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.routines.dayLabel
 import com.ensydo.nativeapp.ui.Button
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.Page
@@ -66,6 +75,7 @@ fun DraftsContent(
         c.mutedForeground,
         subtitle = stringResource(R.string.view_history_subtitle),
     )
+    RevealDraft(ui, model, listState)
     Page(head, ui, listState, Modifier.testTag(Route.Drafts.tag)) {
         if (model == null) return@Page
         if (model.drafts.isEmpty()) {
@@ -82,7 +92,7 @@ fun DraftsContent(
             )
         }
         items(model.drafts, key = { it.id }, contentType = { "draft" }) { d ->
-            DraftRow(d, onRestore = model.inbox?.let { inbox -> { onRestore(d.id, inbox) } }, onLetGo = { onLetGo(d.id) })
+            DraftRow(d, ui, onRestore = model.inbox?.let { inbox -> { onRestore(d.id, inbox) } }, onLetGo = { onLetGo(d.id) })
         }
     }
 }
@@ -124,16 +134,59 @@ private fun changeText(ch: DraftChange): String = when (ch.what) {
     else -> stringResource(R.string.drafts_other)
 }
 
+/**
+ * The draft a new draft's note shows ([Chrome.revealDraft], the web's `revealTask`): once the
+ * drafts are read the page scrolls to it if it's out of sight, and it lights up.
+ */
+// @feature:tasks.unsaved-drafts
 @Composable
-private fun DraftRow(d: DraftRowModel, onRestore: (() -> Unit)?, onLetGo: () -> Unit) {
+private fun RevealDraft(ui: Chrome, model: DraftsModel?, listState: LazyListState) {
+    val id = ui.revealDraft
+    val motion = LocalMotion.current
+    val now by rememberUpdatedState(model)
+    LaunchedEffect(id, model == null) {
+        if (id == null || model == null) return@LaunchedEffect
+        val i = now?.drafts?.indexOfFirst { it.id == id } ?: -1
+        if (i >= 0) {
+            // After the page's header and the note.
+            val at = i + 2
+            withFrameNanos { }
+            val info = listState.layoutInfo
+            val seen = info.visibleItemsInfo.any { it.index == at && it.offset >= info.viewportStartOffset && it.offset + it.size <= info.viewportEndOffset - info.afterContentPadding }
+            val to = -info.viewportSize.height / 5
+            if (!seen) if (motion.reduced) listState.scrollToItem(at, to) else listState.animateScrollToItem(at, to)
+            ui.flash = id to System.nanoTime()
+        }
+        ui.revealDraft = null
+    }
+}
+
+@Composable
+private fun DraftRow(d: DraftRowModel, ui: Chrome, onRestore: (() -> Unit)?, onLetGo: () -> Unit) {
     val c = LocalColors.current
+    val motion = LocalMotion.current
+    // Lit up when its note's Show brought it here, as a revealed task's row.
+    val flash = remember { Animatable(0f) }
+    val flashed by remember(ui, d.id) { derivedStateOf { ui.flash?.takeIf { it.first == d.id } } }
+    LaunchedEffect(flashed) {
+        if (flashed == null) {
+            flash.snapTo(0f)
+        } else {
+            flash.snapTo(1f)
+            flash.animateTo(0f, motion.tween(EnsydoTokens.duration.flash, easing = Ease.CssEaseOut))
+        }
+    }
     val untitled = stringResource(R.string.untitled)
     val title = if (d.comment) stringResource(R.string.drafts_comment_on, d.title.ifEmpty { untitled }) else d.title.ifEmpty { untitled }
     val where = stringResource(R.string.trash_in_list, listName(d.list)) + " · " + fateText(d.fate)
     val changed = stringResource(R.string.drafts_changed_at, dayLabel(d.day, d.days, d.thisYear) + ", " + d.time)
     val changes = d.changes.map { changeText(it) }.joinToString(" · ")
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("draft-${d.id}"),
+        Modifier
+            .fillMaxWidth()
+            .drawBehind { if (flash.value > 0f) drawRect(c.state.copy(alpha = (if (c.dark) 0.18f else 0.12f) * flash.value)) }
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag("draft-${d.id}"),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Txt(title, Type.rowTitle, c.foreground, Modifier.testTag("draft-title"), maxLines = 3)
