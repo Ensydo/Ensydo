@@ -53,6 +53,7 @@ pub mod event_text;
 pub mod feed;
 pub mod filter_editor;
 pub mod groups;
+pub mod guide;
 mod held;
 mod housekeeping;
 pub mod invitations;
@@ -547,6 +548,16 @@ pub enum ScreenKey {
         #[serde(default, flatten)]
         device: start::StartDevice,
     },
+    /// The guide for someone new ([`guide`]), where it stands ([`crate::features::guide`]). A
+    /// change of that is a new key: hide the old one.
+    Guide {
+        /// Where it stands; none: it isn't running here.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<crate::features::guide::State>,
+        /// The data is complete (Get started's `ready`).
+        #[serde(default)]
+        ready: bool,
+    },
     /// Settings › Templates: the user's list templates ([`templates`]).
     Templates,
     /// Delete account: the shared lists the user owns, each handed to a member or deleted
@@ -806,6 +817,8 @@ pub enum Screen {
     Settings(Box<settings::SettingsScreen>),
     /// [`ScreenKey::Start`].
     Start(Box<start::StartScreen>),
+    /// [`ScreenKey::Guide`].
+    Guide(Box<guide::GuideScreen>),
     /// [`ScreenKey::Templates`].
     Templates(Box<templates::Templates>),
     /// [`ScreenKey::SettingsSearch`].
@@ -1456,6 +1469,12 @@ impl Screens {
                 self.settings_fields(),
                 cx,
                 device,
+            ))),
+            ScreenKey::Guide { state, ready } => Screen::Guide(Box::new(guide::build(
+                v,
+                self.settings_fields(),
+                state.as_ref(),
+                *ready,
             ))),
             ScreenKey::Templates => Screen::Templates(Box::new(templates::build(v))),
             ScreenKey::SettingsSearch {

@@ -156,6 +156,24 @@ impl Started {
         self.done.get(id).and_then(Value::as_str)
     }
 
+    /// The guide ran, on whichever device (`done.guide`, [`crate::features::guide`]).
+    #[must_use]
+    pub fn guided(&self) -> bool {
+        self.done_at("guide").is_some_and(|at| !at.is_empty())
+    }
+
+    /// Step `id` was done, now or before.
+    #[must_use]
+    pub fn has_done(&self, id: &str) -> bool {
+        self.done_at(id).is_some()
+    }
+
+    /// When it was hidden (ISO), if it is.
+    #[must_use]
+    pub fn hidden_at(&self) -> Option<&str> {
+        self.hidden.as_deref()
+    }
+
     fn skipped(&self, id: &str) -> bool {
         ensydo_kernel::js::truthy(self.skipped.get(id))
     }
@@ -486,6 +504,32 @@ pub fn with_skipped(fields: Option<&Map<String, Value>>, id: &str, at: &str) -> 
 pub fn with_hidden(fields: Option<&Map<String, Value>>, hidden: bool, at: &str) -> Value {
     let mut s = Started::of(fields);
     s.hidden = hidden.then(|| at.to_owned());
+    s.to_value()
+}
+
+/// `started` with the guide over at `at`: Get started opens as the card. `again` (started again
+/// from Settings): hidden on purpose before, it stays hidden.
+#[must_use]
+pub fn with_guide_done(fields: Option<&Map<String, Value>>, at: &str, again: bool) -> Value {
+    let mut s = Started::of(fields);
+    s.done.insert("guide".to_owned(), json!(at));
+    if !again {
+        s.hidden = None;
+    }
+    s.to_value()
+}
+
+/// `started` with the guide not over; `hidden`: put back as it was (Undo of Skip).
+#[must_use]
+pub fn with_guide_undone(
+    fields: Option<&Map<String, Value>>,
+    hidden: Option<Option<String>>,
+) -> Value {
+    let mut s = Started::of(fields);
+    s.done.remove("guide");
+    if let Some(hidden) = hidden {
+        s.hidden = hidden;
+    }
     s.to_value()
 }
 
