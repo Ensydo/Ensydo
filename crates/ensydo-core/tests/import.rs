@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::import::Event as ImportEvent;
 use ensydo_core::features::import::file::{
-    ClashKind, FileClash, FileError, FileInput, ListChoice, Source,
+    ClashKind, FileClash, FileError, FileInput, FileProblem, InputFile, ListChoice, Source,
 };
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::features::when::{Edit as WhenEdit, Event as WhenEvent};
@@ -605,6 +605,14 @@ fn ticktick() -> String {
     .join("\n")
 }
 
+/// A picked file.
+fn file(name: &str, text: &str) -> InputFile {
+    InputFile {
+        name: name.into(),
+        text: text.into(),
+    }
+}
+
 /// Here: the list "work" with a task and the area "Home" (the user's own: no Personal made).
 fn here() -> Vec<LocalRecord> {
     vec![
@@ -634,7 +642,7 @@ impl World {
         self.import(ImportEvent::File {
             now: NOON,
             source: Source::Ticktick,
-            text: ticktick(),
+            files: vec![file("backup.csv", &ticktick())],
             choices,
             merge: merge.iter().map(|m| (*m).to_owned()).collect(),
             personal_name: "Personal".into(),
@@ -692,10 +700,10 @@ fn a_ticktick_backup_reads_as_its_lists_with_the_folders_and_lists_named_here() 
     let w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
     let p = w.core.import_file(FileInput {
         source: Source::Ticktick,
-        text: ticktick(),
+        files: vec![file("backup.csv", &ticktick())],
         now: NOON,
     });
-    assert_eq!(p.error, None);
+    assert_eq!(p.errors, []);
     assert_eq!(p.tasks, 7);
     let lists: Vec<_> = p
         .lists
@@ -740,19 +748,52 @@ fn a_ticktick_backup_reads_as_its_lists_with_the_folders_and_lists_named_here() 
     );
     // What isn't a backup, and one without a task.
     let bad = |text: &str| {
-        w.core
-            .import_file(FileInput {
-                source: Source::Ticktick,
-                text: text.into(),
-                now: NOON,
-            })
-            .error
+        let p = w.core.import_file(FileInput {
+            source: Source::Ticktick,
+            files: vec![file("x.csv", text)],
+            now: NOON,
+        });
+        assert!(p.lists.is_empty());
+        p.errors.into_iter().map(|e| e.error).collect::<Vec<_>>()
     };
-    assert_eq!(bad("a,b\n1,2"), Some(FileError::NotIt));
+    assert_eq!(bad("a,b\n1,2"), [FileError::NotIt]);
     assert_eq!(
         bad(r#""Folder Name","List Name","Title""#),
-        Some(FileError::NoTasks)
+        [FileError::NoTasks]
     );
+}
+
+#[test]
+fn several_files_are_each_read_on_their_own_and_their_lists_go_together() {
+    let w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
+    let p = w.core.import_file(FileInput {
+        source: Source::Ticktick,
+        files: vec![
+            file("notes.txt", "Title,Due\nMilk,today"),
+            file("backup.csv", &ticktick()),
+            file("empty.csv", r#""Folder Name","List Name","Title""#),
+            file("again.csv", &ticktick()),
+        ],
+        now: NOON,
+    });
+    assert_eq!(
+        p.errors,
+        [
+            FileProblem {
+                file: "notes.txt".into(),
+                error: FileError::NotIt
+            },
+            FileProblem {
+                file: "empty.csv".into(),
+                error: FileError::NoTasks
+            },
+        ]
+    );
+    assert_eq!(p.lists.len(), 8);
+    assert_eq!(p.tasks, 14);
+    // A clash names every list of the files it's about.
+    assert_eq!(p.clashes[1].key, "work");
+    assert_eq!(p.clashes[1].lists, [1, 5]);
 }
 
 #[test]
@@ -953,7 +994,7 @@ fn a_file_that_isnt_a_backup_ends_in_its_error_and_writes_nothing() {
     let notes = w.import(ImportEvent::File {
         now: NOON,
         source: Source::Ticktick,
-        text: "Title,Due\nMilk,today".into(),
+        files: vec![file("notes.csv", "Title,Due\nMilk,today")],
         choices: Vec::new(),
         merge: Vec::new(),
         personal_name: "Personal".into(),
@@ -969,4 +1010,22 @@ fn a_file_that_isnt_a_backup_ends_in_its_error_and_writes_nothing() {
     assert!(progress(&notes).is_empty());
     let after: Vec<String> = w.records.keys().cloned().collect();
     assert_eq!(before, after);
+}
+
+#[test]
+fn a_file_that_isnt_one_among_others_is_left_out_and_the_others_come_in() {
+    let mut w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
+    let notes = w.import(ImportEvent::File {
+        now: NOON,
+        source: Source::Ticktick,
+        files: vec![
+            file("notes.csv", "Title,Due\nMilk,today"),
+            file("backup.csv", &ticktick()),
+        ],
+        choices: Vec::new(),
+        merge: Vec::new(),
+        personal_name: "Personal".into(),
+    });
+    assert_eq!(made(&notes), (4, 7));
+    assert_eq!(w.tasks(&w.made("Groceries")[0]).len(), 3);
 }
