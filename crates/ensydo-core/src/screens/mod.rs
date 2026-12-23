@@ -62,6 +62,7 @@ pub mod members;
 pub mod notes;
 mod people;
 pub mod quick_add;
+pub mod quick_edit;
 pub mod readers;
 pub mod reminder_other;
 pub mod reminders;
@@ -511,6 +512,12 @@ pub enum ScreenKey {
         /// The selected tasks' ids.
         ids: Vec<String>,
     },
+    /// Quick edit of task `id`, dragged ([`quick_edit`]). Another task dragged is a new key:
+    /// hide the old one.
+    QuickEdit {
+        /// The dragged task.
+        id: String,
+    },
     /// The tag sheet of tasks `ids` (one: a card's; several: the selection's), with `query`
     /// typed ([`tag_picker`]). Typing is a new key: hide the old one.
     TagPicker {
@@ -721,6 +728,8 @@ pub enum Screen {
     Commands(Box<commands::Commands>),
     /// [`ScreenKey::Selection`].
     Selection(Box<selection::Selection>),
+    /// [`ScreenKey::QuickEdit`].
+    QuickEdit(Box<quick_edit::QuickEdit>),
     /// [`ScreenKey::TagPicker`].
     TagPicker(Box<tag_picker::TagPicker>),
     /// The list or task isn't there (deleted, or not synced yet).
@@ -1340,6 +1349,9 @@ impl Screens {
             ScreenKey::Selection { ids } => {
                 Screen::Selection(Box::new(selection::build(v, cx, ids)))
             }
+            ScreenKey::QuickEdit { id } => {
+                Screen::QuickEdit(Box::new(quick_edit::build(v, cx, id)))
+            }
             ScreenKey::TagPicker {
                 ids,
                 query,
@@ -1464,6 +1476,7 @@ impl Screens {
             }),
             ScreenKey::Commands { task } => any(&|t| commands::concerns(task.as_deref(), t)),
             ScreenKey::Selection { ids } => any(&|t| selection::concerns(ids, t)),
+            ScreenKey::QuickEdit { id } => any(&|t| quick_edit::concerns(id, t)),
             ScreenKey::TagPicker { ids, .. } => any(&|t| tag_picker::concerns(ids, t)),
             ScreenKey::Calendar { month } => {
                 any(&|t| calendar_page::concerns(t, cx, month.as_deref()))

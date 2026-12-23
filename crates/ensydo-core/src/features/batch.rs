@@ -52,6 +52,7 @@ use crate::screens::arrange::{
     Dir, GroupKey, Grouping, Sorting, group_key, plain_title, same_group,
 };
 use crate::screens::board::ColumnKey;
+use crate::screens::quick_edit::quick_date;
 use crate::screens::row::{DateFact, date_fact, fact_on, list_name};
 use crate::screens::smart_board::SmartOf;
 use crate::screens::today as today_screen;
@@ -244,6 +245,26 @@ pub enum Event {
         /// The other selected tasks dragged along with it.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         with: Vec<String>,
+    },
+    /// Quick edit (aflUdm3v): task `id`, dragged, let go on Quick edit's option `to` (the
+    /// web's `#quickDropped`, [`crate::screens::quick_edit`]): `today`, `tomorrow`, `week` (next
+    /// Monday) or `nodate` as a [`Event::DropDay`] there; `p0`…`p3` sets its priority (toast
+    /// `drop_priority` with its Undo); `s:` or `s:<id>` moves it into that section of its list,
+    /// `l:<id>` to that list, as a [`Event::Move`]; `done` completes it, as a [`Event::Complete`].
+    /// One that has it already stays as it is. Dragged with others selected (`picked` holds it
+    /// too), it's made to all of them as the bulk bar makes it (`#withOthers`): a day as a
+    /// [`Event::Date`] (each keeps its time), a priority as an [`Event::Priority`], a section of
+    /// the dragged one's list or a list as an [`Event::Move`], Complete as an [`Event::Complete`].
+    Quick {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// The option let go on.
+        to: String,
+        /// The tasks selected for a bulk action, when there are.
+        #[serde(default)]
+        picked: Vec<String>,
     },
     /// Pin: pins them at `now`, or unpins them all when every one is pinned already (`onpin`).
     Pin {
@@ -722,6 +743,7 @@ pub fn update(
         | Event::DropDay { now, .. }
         | Event::DropToday { now, .. }
         | Event::DropColumn { now, .. }
+        | Event::Quick { now, .. }
         | Event::Pin { now, .. }
         | Event::Priority { now, .. }
         | Event::Kind { now, .. }
@@ -736,6 +758,17 @@ pub fn update(
         | Event::Reschedule { now, .. }
         | Event::Undo { now, .. } => *now,
     };
+    // Quick edit's options are the drops and moves they make; a priority stays itself.
+    if let Event::Quick {
+        now,
+        id,
+        to,
+        picked,
+    } = &event
+        && let Some(as_event) = quick_event(screens, *now, id, to, picked)
+    {
+        event = as_event;
+    }
     let undid = match &event {
         Event::Undo { undo, .. } => Some(*undo),
         _ => None,
@@ -2124,16 +2157,7 @@ async fn run(
                 }
                 DropDay::None => None,
             };
-            let changes = day_changes(&task, date.as_deref());
-            if changes.is_empty() {
-                return Ok(None);
-            }
-            let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
-            let changes = when::written(&when::as_viewed(&task), changes, &reminder);
-            let back = Back::Fields(vec![(id.clone(), as_was(&task, changes.keys()))]);
-            let day = date.as_deref().and_then(|d| fact_on(d, None, at.today));
-            write(engine, vec![(id, changes)], wrote).await?;
-            Some((back, Toast::DroppedDay { day }))
+            dropped_on(engine, id, &task, date, at.today, wrote).await?
         }
         Event::DropToday { id, to, .. } => {
             let Some(task) = fields(engine, &id).await? else {
@@ -2332,6 +2356,30 @@ async fn run(
                     under: parent,
                 },
             ))
+        }
+        Event::Quick { id, to, .. } => {
+            let Some(task) = fields(engine, &id).await? else {
+                return Ok(None);
+            };
+            // A day, a note's too: Quick edit isn't Upcoming's groups (`#quickDropped`).
+            if let Some(date) = quick_date(&to, at.today) {
+                return dropped_on(engine, id, &task, date, at.today, wrote).await;
+            }
+            let Some(priority) = to.strip_prefix('p').and_then(|p| p.parse::<u64>().ok()) else {
+                return Ok(None);
+            };
+            if task.get("priority").and_then(Value::as_u64).unwrap_or(0) == priority.min(3) {
+                return Ok(None);
+            }
+            let back = Back::Fields(vec![(id.clone(), as_was(&task, ["priority"].iter()))]);
+            let level = priority.min(3);
+            write(
+                engine,
+                vec![(id, one("priority", Value::from(level)))],
+                wrote,
+            )
+            .await?;
+            Some((back, Toast::DroppedPriority { level }))
         }
         Event::Priority { ids, priority, .. } => {
             let mut tasks = Vec::new();
@@ -2779,6 +2827,107 @@ fn one(key: &str, value: Value) -> Obj {
     let mut c = Obj::new();
     c.insert(key.into(), value);
     c
+}
+
+/// The event Quick edit's option `to` makes of task `id` ([`Event::Quick`]); none for a priority
+/// (the engine sets it), its own list or an option it doesn't know (nothing happens).
+fn quick_event(
+    screens: &Screens,
+    now: i64,
+    id: &str,
+    to: &str,
+    picked: &[String],
+) -> Option<Event> {
+    let view = screens.view();
+    // A subtask goes alone (`#withOthers`).
+    let parented = view
+        .tasks
+        .get(id)
+        .and_then(|t| text(t, "parent"))
+        .is_some_and(|p| !p.is_empty());
+    let many = picked.len() > 1 && picked.iter().any(|p| p == id) && !parented;
+    let one = || {
+        if many {
+            picked.to_vec()
+        } else {
+            vec![id.to_owned()]
+        }
+    };
+    if to == "done" {
+        return Some(Event::Complete { now, ids: one() });
+    }
+    let own = || {
+        view.tasks
+            .get(id)
+            .and_then(|t| t.get("listId"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    if let Some(section) = to.strip_prefix("s:") {
+        return Some(Event::Move {
+            now,
+            ids: one(),
+            list_id: own()?,
+            section: (!section.is_empty()).then(|| section.to_owned()),
+            notebook: false,
+            members: None,
+        });
+    }
+    if let Some(list_id) = to.strip_prefix("l:") {
+        // Its own list: it's there already (left as a Quick, it does nothing).
+        if !many && own().as_deref() == Some(list_id) {
+            return None;
+        }
+        return Some(Event::Move {
+            now,
+            ids: one(),
+            list_id: list_id.to_owned(),
+            section: None,
+            notebook: false,
+            members: None,
+        });
+    }
+    let today = screens.cx_at(now).today.clone();
+    let date = quick_date(to, &today);
+    if many {
+        if let Some(date) = date {
+            return Some(Event::Date {
+                now,
+                ids: one(),
+                start: date.map(|date| serde_json::json!({ "date": date, "time": null })),
+            });
+        }
+        let priority = to.strip_prefix('p')?.parse::<u8>().ok()?;
+        return Some(Event::Priority {
+            now,
+            ids: one(),
+            priority,
+        });
+    }
+    // One task's day, or its priority: the engine sets it (a note takes a day here too).
+    None
+}
+
+/// Puts task `id` (its fields `task`) on `date` (`None`: no date), as a drop on a day does:
+/// the toast `dropped_day` with its Undo; nothing when it's there already.
+async fn dropped_on(
+    engine: &Engine,
+    id: String,
+    task: &Obj,
+    date: Option<String>,
+    today: &str,
+    wrote: &mut Vec<String>,
+) -> Result<Option<(Back, Toast)>, String> {
+    let changes = day_changes(task, date.as_deref());
+    if changes.is_empty() {
+        return Ok(None);
+    }
+    let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
+    let changes = when::written(&when::as_viewed(task), changes, &reminder);
+    let back = Back::Fields(vec![(id.clone(), as_was(task, changes.keys()))]);
+    let day = date.as_deref().and_then(|d| fact_on(d, None, today));
+    write(engine, vec![(id, changes)], wrote).await?;
+    Ok(Some((back, Toast::DroppedDay { day })))
 }
 
 /// Writes `updates` in one go (when there are any) and notes their ids in `wrote`.
