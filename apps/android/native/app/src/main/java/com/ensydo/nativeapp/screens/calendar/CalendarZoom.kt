@@ -18,8 +18,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -55,8 +53,16 @@ class CalendarZoom(start: Float = HOUR.value, private val settled: (Float) -> Un
         kept = ((dp * 10).roundToInt() / 10f).coerceIn(min.coerceAtMost(ZOOM_MAX), ZOOM_MAX)
     }
 
+    /** Two fingers are down: the zoom isn't [follow]ed meanwhile. */
+    internal var pinching = false
+
     /** A pinch or a step ended: the zoom is kept. */
     fun settle() = settled(kept)
+
+    /** The zoom kept changed (another calendar screen's pinch): shown here too, unless pinching. */
+    fun follow(dp: Float) {
+        if (!pinching) kept = dp
+    }
 }
 
 /** The zoom the calendar screen keeps; none in previews and tests (each grid has its own then). */
@@ -66,7 +72,7 @@ internal val LocalCalendarZoom = staticCompositionLocalOf<CalendarZoom?> { null 
 internal val LocalHour = compositionLocalOf { HOUR }
 
 /** The hour under the fingers and where it is in the scroller, kept until the next layout. */
-private class Anchor {
+internal class PinchAnchor {
     var y = 0f
     var hour = 0f
     var pending = false
@@ -77,25 +83,16 @@ private class Anchor {
 
 /**
  * The hours' scroller zoomed by two fingers, around the point between them (the hour there stays
- * under them, the web's `pinchZoom`), and by TalkBack's Zoom in and Zoom out around the middle.
- * One finger is left to the scroll, the taps and the drags; two are taken before them (the
- * initial pass), so a pinch neither scrolls nor drags nor swipes the page. Put it before
- * [scroll]'s `verticalScroll`: its layout puts the anchor's hour back under the fingers in the
- * same frame as the new height.
+ * under them, the web's `pinchZoom`). One finger is left to the scroll, the taps and the drags;
+ * two are taken before them (the initial pass), so a pinch neither scrolls nor drags nor swipes
+ * the page. Put it before [scroll]'s `verticalScroll`: its layout puts the anchor's hour back
+ * under the fingers in the same frame as the new height. TalkBack's way: [zoomActions], on nodes
+ * it can focus (the hour labels).
  */
 @Composable
-internal fun Modifier.pinchHours(zoom: CalendarZoom, scroll: ScrollState): Modifier {
-    val anchor = remember { Anchor() }
+internal fun Modifier.pinchHours(zoom: CalendarZoom, scroll: ScrollState, anchor: PinchAnchor): Modifier {
     val z by rememberUpdatedState(zoom)
-    val zoomIn = stringResource(R.string.calendar_zoom_in)
-    val zoomOut = stringResource(R.string.calendar_zoom_out)
     return this
-        .semantics {
-            customActions = listOf(
-                CustomAccessibilityAction(zoomIn) { step(z, scroll, anchor, ZOOM_STEP) },
-                CustomAccessibilityAction(zoomOut) { step(z, scroll, anchor, 1 / ZOOM_STEP) },
-            )
-        }
         .pointerInput(scroll) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -117,39 +114,66 @@ internal fun Modifier.pinchHours(zoom: CalendarZoom, scroll: ScrollState): Modif
                             h0 = z.hour.value
                             anchor.y = (a.y + b.y) / 2
                             anchor.hour = (anchor.y + scroll.value) / z.hour.toPx()
+                            z.pinching = true
                         } else if (d0 > 0f) {
+                            val before = z.hour
                             z.zoomTo(h0 * gap / d0)
-                            anchor.pending = true
+                            // Clamped, nothing is laid out again: no anchor left for a later layout.
+                            if (z.hour != before) anchor.pending = true
                         }
                         e.changes.forEach { it.consume() }
                     } else if (pair != null) {
                         pair = null
-                        z.settle()
+                        end(z)
                     }
                 } while (e.changes.any { it.pressed })
-                if (pair != null) z.settle()
+                if (pair != null) end(z)
             }
         }
         .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
-            anchor.hourPx = zoom.hour.toPx()
-            // After the scroller measured its taller or shorter hours, before it's placed.
+            val px = zoom.hour.toPx()
+            val zoomed = px != anchor.hourPx
+            anchor.hourPx = px
+            // After the scroller measured its taller or shorter hours, before it's placed; only
+            // when the hours did change since the last layout (an anchor left from a pinch that
+            // ended where it began, or at a limit, moves nothing later).
             if (anchor.pending) {
                 anchor.pending = false
-                val target = anchor.hour * anchor.hourPx - anchor.y
-                scroll.dispatchRawDelta(target - scroll.value)
+                if (zoomed) scroll.dispatchRawDelta(anchor.hour * px - anchor.y - scroll.value)
             }
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
         }
 }
 
+/** A pinch ended: the zoom is kept (its last anchor still goes with the layout it's waiting for). */
+private fun end(zoom: CalendarZoom) {
+    zoom.pinching = false
+    zoom.settle()
+}
+
+/** TalkBack's Zoom in and Zoom out, around the scroller's middle. */
+@Composable
+internal fun zoomActions(zoom: CalendarZoom, scroll: ScrollState, anchor: PinchAnchor): List<CustomAccessibilityAction> {
+    val z by rememberUpdatedState(zoom)
+    val zoomIn = stringResource(R.string.calendar_zoom_in)
+    val zoomOut = stringResource(R.string.calendar_zoom_out)
+    return remember(zoomIn, zoomOut, scroll, anchor) {
+        listOf(
+            CustomAccessibilityAction(zoomIn) { step(z, scroll, anchor, ZOOM_STEP) },
+            CustomAccessibilityAction(zoomOut) { step(z, scroll, anchor, 1 / ZOOM_STEP) },
+        )
+    }
+}
+
 /** TalkBack's zoom: by [factor] around the scroller's middle. */
-private fun step(zoom: CalendarZoom, scroll: ScrollState, anchor: Anchor, factor: Float): Boolean {
+private fun step(zoom: CalendarZoom, scroll: ScrollState, anchor: PinchAnchor, factor: Float): Boolean {
     val before = zoom.hour.value
     anchor.y = scroll.viewportSize / 2f
     anchor.hour = (anchor.y + scroll.value) / anchor.hourPx
     zoom.zoomTo(before * factor)
-    anchor.pending = true
+    val moved = zoom.hour.value != before
+    anchor.pending = moved
     zoom.settle()
-    return zoom.hour.value != before
+    return moved
 }

@@ -106,18 +106,17 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let plan_moved = s.shown.values().any(|v| {
                 matches!(v, Screen::CalendarDays(d) if d.plan_moves_at.is_some_and(|at| at <= now_ms))
             });
-            if new_day
-                || changed
-                || reminder_moved
-                || alarm_came
-                || card_moved
-                || note_aged
-                || plan_moved
-            {
+            if new_day || changed || reminder_moved || alarm_came || card_moved || note_aged {
                 s.refresh(fx);
-            } else if event_ended {
-                // Only the events moved: the tasks' parts stay as they are.
-                s.refresh_events(fx);
+            } else {
+                if event_ended {
+                    // Only the events moved: the tasks' parts stay as they are.
+                    s.refresh_events(fx);
+                }
+                if plan_moved {
+                    // Only the calendar's runs of days show the stretches.
+                    s.refresh_days(fx);
+                }
             }
         }
         Event::Show { key } => {
