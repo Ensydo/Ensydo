@@ -25,14 +25,17 @@ enum class KeyAct {
     // Anywhere (keys.global, keys.search-palette, keys.shortcuts-dialog)
     Search, Palette, Settings, Undo, Close, Help,
 
+    // Something new (keys.new-task, keys.new-note-habit-section)
+    NewTask, NewNote, NewInInbox, NewRoutine, NewSection,
+
     // A page of tasks (keys.layout)
     Filter, ListLayout, BoardLayout,
 
     // The calendar (keys.calendar): its views, Plan, a page earlier or later
     CalDay, CalWeek, CalMonth, CalDays, CalSchedule, CalPlan, CalEarlier, CalLater,
 
-    // The open task (keys.complete-date-priority)
-    Move,
+    // The open task (keys.complete-date-priority): its commands (the core's), Move to
+    Complete, WontDo, Today, Tomorrow, Duplicate, Priority0, Priority1, Priority2, Priority3, Move,
 }
 
 /** Where a key does it: what's on screen. Looked up in this order; the first that applies wins. */
@@ -85,6 +88,13 @@ object KeyMap {
         code(KeyEvent.KEYCODE_ESCAPE, KeyAct.Close),
         // @feature:keys.shortcuts-dialog
         typed('?', KeyAct.Help),
+        // @feature:keys.new-task
+        typed('t', KeyAct.NewTask),
+        // @feature:keys.new-note-habit-section
+        typed('n', KeyAct.NewNote),
+        typed('i', KeyAct.NewInInbox),
+        typed('h', KeyAct.NewRoutine),
+        typed('s', KeyAct.NewSection, KeyWhere.NoTaskOpen),
         // @feature:keys.layout
         typed('f', KeyAct.Filter),
         typed('l', KeyAct.ListLayout),
@@ -107,6 +117,15 @@ object KeyMap {
         code(KeyEvent.KEYCODE_DPAD_RIGHT, KeyAct.CalLater, KeyWhere.Calendar),
         code(KeyEvent.KEYCODE_DPAD_LEFT, KeyAct.CalEarlier, KeyWhere.Calendar),
         // @feature:keys.complete-date-priority
+        typed('c', KeyAct.Complete, KeyWhere.TaskOpen),
+        typed('C', KeyAct.WontDo, KeyWhere.TaskOpen),
+        typed('s', KeyAct.Today, KeyWhere.TaskOpen),
+        typed('S', KeyAct.Tomorrow, KeyWhere.TaskOpen),
+        typed('d', KeyAct.Duplicate, KeyWhere.TaskOpen),
+        typed('0', KeyAct.Priority0, KeyWhere.TaskOpen),
+        typed('1', KeyAct.Priority1, KeyWhere.TaskOpen),
+        typed('2', KeyAct.Priority2, KeyWhere.TaskOpen),
+        typed('3', KeyAct.Priority3, KeyWhere.TaskOpen),
         typed('m', KeyAct.Move),
     )
 
@@ -117,6 +136,12 @@ object KeyMap {
         KeyGroup(
             R.string.shortcuts_general,
             listOf(
+                KeyRow(R.string.shortcut_new_task, listOf("T")),
+                KeyRow(R.string.shortcut_new_below, listOf("T")),
+                KeyRow(R.string.shortcut_new_in_inbox, listOf("I")),
+                KeyRow(R.string.shortcut_new_note, listOf("N")),
+                KeyRow(R.string.shortcut_new_habit, listOf("H")),
+                KeyRow(R.string.shortcut_new_section, listOf("S")),
                 KeyRow(R.string.shortcut_filter, listOf("F")),
                 KeyRow(R.string.shortcut_list_view, listOf("L")),
                 KeyRow(R.string.shortcut_board_view, listOf("B")),
@@ -134,6 +159,10 @@ object KeyMap {
             listOf(
                 KeyRow(R.string.shortcut_submit_title, listOf("Enter")),
                 KeyRow(R.string.shortcut_add_again, listOf("Shift", "Enter")),
+                KeyRow(R.string.shortcut_complete, listOf("C")),
+                KeyRow(R.string.shortcut_today, listOf("S")),
+                KeyRow(R.string.shortcut_tomorrow, listOf("Shift", "S")),
+                KeyRow(R.string.shortcut_priority, listOf("0", "1", "2", "3")),
                 KeyRow(R.string.shortcut_move, listOf("M")),
             ),
         ),

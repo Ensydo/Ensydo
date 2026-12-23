@@ -4,7 +4,6 @@ import android.view.KeyEvent
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -68,8 +67,9 @@ class KeysTest {
         val settings = groups[0].items.first { it.label == "Open Settings" }
         assertEquals(KeyEvent.KEYCODE_COMMA, settings.keycode)
         assertEquals(KeyEvent.META_CTRL_ON, settings.modifiers)
-        // Every row the system can show is there (Ctrl+K > isn't one).
-        assertTrue(groups.sumOf { it.items.size } >= KeyMap.overview.sumOf { it.rows.size } - 1)
+        // Every row the system can show is there: one key, with Ctrl or Shift (not Ctrl+K >, 0 1 2 3).
+        val showable = KeyMap.overview.sumOf { g -> g.rows.count { r -> r.keys.filterNot { it == "Ctrl" || it == "Shift" }.size == 1 } }
+        assertEquals(showable, groups.sumOf { it.items.size })
     }
 
     // @feature:keys.layout
