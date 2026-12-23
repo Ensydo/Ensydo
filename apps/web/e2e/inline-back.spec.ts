@@ -175,3 +175,52 @@ test('phone: a task opened in place right after a view was picked in Tools: Back
   await expect(a).toHaveURL(new RegExp(`${list}$`));
   await ctx.close();
 });
+
+// @feature:views.url-links
+test('phone: a task tapped right after Back, before the router has landed it, gets its own entry (K81hM8VB)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+  const a = await ctx.newPage();
+  await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
+  await setUp(a, `e2e-back-tap-${Date.now()}`, async (seed) => {
+    const list = await seed.list('Errands');
+    await seed.tasks(list, ['Buy stamps', 'Post the letter']);
+  });
+  await a.setViewportSize({ width: 390, height: 844 });
+  const heading = a.getByRole('heading', { level: 1 });
+  const card = a.getByTestId('inline-detail');
+  await phoneView(a, 'Inbox');
+  await expect(heading).toHaveText('Inbox');
+  await phoneView(a, 'Errands');
+  await expect(heading).toHaveText('Errands');
+  const list = a.url();
+  await tasks(a).filter({ hasText: 'Buy stamps' }).getByTestId('task-title').tap();
+  await expect(card).toBeVisible();
+  await expect(a).toHaveURL(/\/t\//);
+  await a.waitForTimeout(600);
+
+  // The tap comes as the next task after the popstate (input handled between it and the router's
+  // update), which a tap sent from here can't hit.
+  await a.evaluate(() => {
+    const row = [...document.querySelectorAll<HTMLElement>('main [data-testid=task]')].find((r) =>
+      r.textContent?.includes('Post the letter'),
+    )!;
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => row.querySelector<HTMLElement>('[data-testid=task-title]')!.click();
+    addEventListener('popstate', () => port2.postMessage(null), { once: true });
+    history.back();
+  });
+  await expect(card.getByLabel('Title', { exact: true })).toHaveValue('Post the letter');
+  await expect(a).toHaveURL(/\/t\//);
+  await a.waitForTimeout(600);
+
+  // Back closes only that task; the list is still there under it.
+  await a.goBack();
+  await expect(card).toHaveCount(0);
+  await expect(a).toHaveURL(list);
+  await expect(heading).toHaveText('Errands');
+  await a.goBack();
+  await expect(heading).toHaveText('Inbox');
+  await ctx.close();
+});
