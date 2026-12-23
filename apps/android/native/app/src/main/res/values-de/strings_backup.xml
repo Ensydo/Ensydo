@@ -33,4 +33,12 @@
     <string name="backup_with_files_desc">Ohne sie ist die Sicherung kleiner, aber Aufgaben kommen beim Wiederherstellen ohne ihre Dateien zurück.</string>
     <string name="backup_missing">Anhänge, die nicht geladen werden konnten und fehlen: %1$d.</string>
     <string name="backup_restored_files_failed">Anhänge, die nicht hochgeladen werden konnten: %1$d. Stell die Sicherung noch einmal wieder her, sobald du online bist.</string>
+    <string name="backup_folder_desc">Die App legt einmal am Tag eine neue Sicherung in diesem Ordner ab und behält die letzten zwei. Wird der Ordner mit Drive, Nextcloud oder Syncthing synchronisiert, sind deine Sicherungen auch bei einem verlorenen Handy sicher.</string>
+    <string name="backup_folder_none">Noch kein Ordner gewählt.</string>
+    <string name="backup_folder_name">Ordner: %1$s</string>
+    <string name="backup_choose_folder">Ordner wählen</string>
+    <string name="backup_change_folder">Ordner ändern</string>
+    <string name="backup_stop">Nicht mehr sichern</string>
+    <string name="backup_now">Jetzt sichern</string>
+    <string name="backup_last">Letzte Sicherung: %1$s, %2$s</string>
 </resources>
