@@ -1,4 +1,4 @@
-import { openRecords, type OpenJob, type OpenResult } from '@ensydo/kernel';
+import { openRecordsPacked, type OpenJob } from '@ensydo/kernel';
 import type { OpenRequest, OpenResponse } from './open.worker';
 
 let worker: Worker | undefined;
@@ -33,8 +33,8 @@ function start(): Worker {
 }
 
 /** SyncEngineOptions.openRecords: in a Web Worker, or here if that doesn't work. */
-export async function openInWorker(jobs: OpenJob[]): Promise<OpenResult[]> {
-  if (broken || typeof Worker === 'undefined') return openRecords(jobs);
+export async function openInWorker(jobs: OpenJob[]): Promise<Uint8Array> {
+  if (broken || typeof Worker === 'undefined') return openRecordsPacked(jobs);
   worker ??= start();
   const id = nextId++;
   let res: OpenResponse;
@@ -44,7 +44,7 @@ export async function openInWorker(jobs: OpenJob[]): Promise<OpenResult[]> {
       worker!.postMessage({ id, jobs } satisfies OpenRequest);
     });
   } catch {
-    return openRecords(jobs);
+    return openRecordsPacked(jobs);
   }
   if (!res.ok) throw new Error(res.message);
   return res.results;

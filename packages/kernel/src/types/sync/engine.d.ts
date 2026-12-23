@@ -85,8 +85,11 @@ export interface SyncEngineOptions {
   /** Wall clock for HLC timestamps; injectable for tests. */
   clock?: () => number;
   onStatus?: (status: SyncStatus, error?: unknown) => void;
-  /** Opens records (open.ts), e.g. in a Web Worker; on this thread by default. */
-  openRecords?: (jobs: OpenJob[]) => Promise<OpenResult[]>;
+  /**
+   * Opens records (open.ts: `openRecords` or `openRecordsPacked`), e.g. in a Web Worker; on this
+   * thread by default. Called again before the last call's answer is there: two at a time.
+   */
+  openRecords?: (jobs: OpenJob[]) => Promise<OpenResult[] | Uint8Array>;
   /** Records a sync brought in (others' changes, never this device's own writes); see `onReceived` */
   onReceived?: (records: Received[]) => void;
   /**
