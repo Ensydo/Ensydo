@@ -19,7 +19,7 @@
 //! |---|---|
 //! | [`Event::RegisterIdentity`] | `registerIdentity` (`account.ts`) |
 //! | [`Event::Invite`] | `ShareDialog.svelte` `add`, `userFor` (with its contact fallback) and `invite`, with `inviteToList` |
-//! | [`Event::Contacts`] | `listContacts` (`sharing.ts`) |
+//! | [`Event::Contacts`] | `listContacts` (`sharing.ts`); with `screens`, `ShareDialog.svelte`'s `getInstanceInfo` (`discovery`, `shareInvites`) and `app.nameOf` for each |
 //! | [`Event::InviteByEmail`], [`Event::WithdrawInvite`] | `api.ts` `invitePending`, `withdrawPending` |
 //! | [`Event::Members`] | `api.ts` `getMembers` |
 //! | [`Event::SetRole`], [`Event::Remove`], [`Event::MakeOwner`], [`Event::Leave`] | `nesting.ts` `setRole`, `removeFromList`, `makeOwner`, `leaveList` |
@@ -442,6 +442,45 @@ pub struct ContactInfo {
     pub email: String,
     /// The generation of identity keys the key pinned for them is of.
     pub key_epoch: u32,
+    /// Their name as the share sheet's suggestions show it (`app.nameOf(userId, email)`): the
+    /// profile's name they share, else their address's name.
+    #[cfg(feature = "screens")]
+    pub name: String,
+}
+
+/// How the server invites someone who has no account yet (`InstanceInfo.shareInvites`, the
+/// web's `ShareInviteNew.svelte` `mode`).
+#[cfg(feature = "screens")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum InviteMode {
+    /// `email`: they get a link to sign up.
+    Email,
+    /// `admin`: an invite-only server; its admin is asked to invite them.
+    Admin,
+    /// `null`: open sign-up without email; the user passes the server's address on.
+    NoMail,
+    /// Not said (an older server, or it couldn't be asked): it can't hold an invitation.
+    Unknown,
+}
+
+/// What the share sheet reads of `/api/instance`'s answer (`None`: it couldn't be asked):
+/// whether the server finds people by email (`info.discovery ?? true`, `true` when the request
+/// fails) and how it invites someone without an account (`info.shareInvites`).
+#[cfg(feature = "screens")]
+#[must_use]
+pub fn invite_modes(info: Option<&Value>) -> (bool, InviteMode) {
+    let discovery = discovery_of(info);
+    let Some(info) = info else {
+        return (true, InviteMode::Unknown);
+    };
+    let mode = match info.get("shareInvites") {
+        Some(Value::Null) => InviteMode::NoMail,
+        Some(Value::String(m)) if m == "email" => InviteMode::Email,
+        Some(Value::String(m)) if m == "admin" => InviteMode::Admin,
+        _ => InviteMode::Unknown,
+    };
+    (discovery, mode)
 }
 
 /// A member of a list, or someone invited to it.
@@ -568,6 +607,13 @@ pub enum Outcome {
     NoAccount {
         /// The address.
         email: String,
+        /// The server finds people by email, as it said when asked for this address
+        /// ([`invite_modes`]).
+        #[cfg(feature = "screens")]
+        discovery: bool,
+        /// How the server invites them, as it said when asked for this address.
+        #[cfg(feature = "screens")]
+        invites: InviteMode,
     },
     /// The person's key is not the one remembered: send the event again with
     /// `trustedFingerprint` set to `fingerprint` once the user has compared it and agrees.
@@ -603,6 +649,13 @@ pub enum Outcome {
     Contacts {
         /// Those with an email, sorted by it.
         contacts: Vec<ContactInfo>,
+        /// The server finds people by email ([`invite_modes`]): off, the share sheet suggests
+        /// these contacts.
+        #[cfg(feature = "screens")]
+        discovery: bool,
+        /// How the server invites someone without an account ([`invite_modes`]).
+        #[cfg(feature = "screens")]
+        invites: InviteMode,
     },
     /// The role changed.
     RoleSet,
@@ -698,6 +751,10 @@ pub struct State {
     /// The shares as the invitations screen's last ask fetched them ([`ChangedShares`]).
     #[cfg(feature = "screens")]
     shares_seen: Rc<RefCell<Option<ChangedShares>>>,
+    /// The names of this user's contacts by id, as the profiles had them when the last
+    /// [`Event::Contacts`] was sent ([`State::set_names`]).
+    #[cfg(feature = "screens")]
+    names: Rc<RefCell<BTreeMap<String, String>>>,
 }
 
 /// The shares as an [`Event::ReceiveShares`] of the invitations screen (one with an `ask`) last
@@ -720,6 +777,13 @@ impl State {
     #[must_use]
     pub fn members(&self, list: &str) -> Option<Outcome> {
         self.members.borrow().get(list).cloned()
+    }
+
+    /// The profile names (by user id) [`Event::Contacts`] names the contacts with; an empty or
+    /// missing one is their address's name.
+    #[cfg(feature = "screens")]
+    pub(crate) fn set_names(&self, names: BTreeMap<String, String>) {
+        *self.names.borrow_mut() = names;
     }
 
     /// The members kept, for [`move_members`] in another feature's task.
@@ -804,6 +868,8 @@ pub(crate) struct Flows {
     gate: Rc<Lock>,
     #[cfg(feature = "screens")]
     shares_seen: Rc<RefCell<Option<ChangedShares>>>,
+    #[cfg(feature = "screens")]
+    names: Rc<RefCell<BTreeMap<String, String>>>,
 }
 
 impl State {
@@ -816,6 +882,8 @@ impl State {
             gate: Rc::clone(&self.housekeeping),
             #[cfg(feature = "screens")]
             shares_seen: Rc::clone(&self.shares_seen),
+            #[cfg(feature = "screens")]
+            names: Rc::clone(&self.names),
         }
     }
 }
@@ -860,6 +928,8 @@ impl Flows {
         let result = run(&s, &self.registered, &self.gate, &self.kept, event)
             .await
             .unwrap_or_else(Outcome::Failed);
+        #[cfg(feature = "screens")]
+        let result = self.named(result);
         self.after(&s, bridge, &call, &result);
         result
     }
@@ -991,6 +1061,18 @@ impl Flows {
         }
         self.kept.borrow_mut().remove(id);
         done
+    }
+
+    /// [`Outcome::Contacts`] with each contact's name.
+    #[cfg(feature = "screens")]
+    fn named(&self, mut result: Outcome) -> Outcome {
+        if let Outcome::Contacts { contacts, .. } = &mut result {
+            let names = self.names.borrow();
+            for c in contacts {
+                c.name = contact_name(names.get(&c.user_id).map(String::as_str), &c.email);
+            }
+        }
+        result
     }
 
     /// After a flow: its warnings told, the members it brought kept, those it changed dropped.
@@ -1413,15 +1495,48 @@ async fn find_user(
     }
 }
 
-/// Whether the server finds people by email: `api.getInstanceInfo()`'s `discovery`, which the web
-/// reads as `info.discovery ?? true` (and `true` when the request fails).
-async fn discovery_on(s: &CoreSharer) -> bool {
+/// What the server says about itself (`api.getInstanceInfo()`); `None` when it couldn't be asked.
+async fn instance(s: &CoreSharer) -> Option<Value> {
     match s.api.fetch(Method::Get, "/instance", None).await {
-        Ok((200..300, json)) => json
-            .get("discovery")
-            .and_then(Value::as_bool)
-            .unwrap_or(true),
-        _ => true,
+        Ok((200..300, json)) => Some(json),
+        _ => None,
+    }
+}
+
+/// Whether the server finds people by email: [`instance`]'s `discovery`, which the web reads as
+/// `info.discovery ?? true` (and `true` when the request fails).
+fn discovery_of(info: Option<&Value>) -> bool {
+    info.and_then(|i| i.get("discovery"))
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
+/// [`user_for`]'s answer: the user to invite, or nobody, with what the server said about itself
+/// when asked ([`instance`]; `None`: it couldn't be).
+pub(crate) enum Found {
+    /// The user the invitation is sealed for.
+    User(ensydo_kernel::sharing::UserInfo),
+    /// Nobody here has that address (as far as this user may know).
+    Nobody(Option<Value>),
+}
+
+/// [`Outcome::NoAccount`] for `email`, with how the server finds and invites people as its
+/// `instance` answer says ([`invite_modes`]), fresh for each address as the web's
+/// `ShareInviteNew` asks.
+#[must_use]
+#[cfg_attr(
+    not(feature = "screens"),
+    expect(unused_variables, reason = "the modes are read only with screens")
+)]
+pub fn no_account(email: &str, instance: Option<&Value>) -> Outcome {
+    #[cfg(feature = "screens")]
+    let (discovery, invites) = invite_modes(instance);
+    Outcome::NoAccount {
+        email: email.to_lowercase(),
+        #[cfg(feature = "screens")]
+        discovery,
+        #[cfg(feature = "screens")]
+        invites,
     }
 }
 
@@ -1437,13 +1552,13 @@ pub(crate) fn fingerprint_of(public_key: &str, kem_public_key: Option<&str>) -> 
 /// with discovery; without it, only people in a list with this user now, with their current key),
 /// else a contact of this user's whose key is of the current generation (an older one they no
 /// longer hold; yHxA385P), as the user the invitation is sealed for.
-pub(crate) async fn user_for(
-    s: &CoreSharer,
-    email: &str,
-) -> Result<Option<ensydo_kernel::sharing::UserInfo>, Failure> {
-    let found = find_user(s, email).await?;
-    if found.is_some() || discovery_on(s).await {
-        return Ok(found);
+pub(crate) async fn user_for(s: &CoreSharer, email: &str) -> Result<Found, Failure> {
+    if let Some(user) = find_user(s, email).await? {
+        return Ok(Found::User(user));
+    }
+    let info = instance(s).await;
+    if discovery_of(info.as_ref()) {
+        return Ok(Found::Nobody(info));
     }
     let wanted = email.to_lowercase();
     let contacts = list_contacts(&s.engine, Ord::cmp)
@@ -1458,12 +1573,24 @@ pub(crate) async fn user_for(
         .into_iter()
         .find(|c| c.email.as_deref() == Some(wanted.as_str()))
         .filter(|c| c.key_epoch >= f64::from(epoch))
-        .map(|c| ensydo_kernel::sharing::UserInfo {
-            id: c.user_id,
-            email: c.email,
-            public_key: c.public_key,
-            kem_public_key: c.kem_public_key,
+        .map_or(Found::Nobody(info), |c| {
+            Found::User(ensydo_kernel::sharing::UserInfo {
+                id: c.user_id,
+                email: c.email,
+                public_key: c.public_key,
+                kem_public_key: c.kem_public_key,
+            })
         }))
+}
+
+/// `app.nameOf(userId, email)`: the profile's name, else the address's name.
+#[cfg(feature = "screens")]
+#[must_use]
+pub fn contact_name(profile_name: Option<&str>, email: &str) -> String {
+    match profile_name {
+        Some(n) if !n.is_empty() => n.to_owned(),
+        _ => crate::screens::members::display_name(Some(email)).to_owned(),
+    }
 }
 
 /// `listContacts`: the contacts with an email.
@@ -1471,6 +1598,12 @@ async fn contacts(s: &CoreSharer) -> Result<Outcome, Failure> {
     let contacts = list_contacts(&s.engine, Ord::cmp)
         .await
         .map_err(|e| Failure::from_engine(&e))?;
+    // The share sheet asks the server how it finds and invites people when it opens.
+    #[cfg(feature = "screens")]
+    let (discovery, invites) = match s.api.fetch(Method::Get, "/instance", None).await {
+        Ok((200..300, json)) => invite_modes(Some(&json)),
+        _ => invite_modes(None),
+    };
     Ok(Outcome::Contacts {
         contacts: contacts
             .into_iter()
@@ -1484,9 +1617,16 @@ async fn contacts(s: &CoreSharer) -> Result<Outcome, Failure> {
                         reason = "a small whole number; the cast saturates"
                     )]
                     key_epoch: c.key_epoch as u32,
+                    // Named by [`Flows::run`], which has the profiles.
+                    #[cfg(feature = "screens")]
+                    name: String::new(),
                 })
             })
             .collect(),
+        #[cfg(feature = "screens")]
+        discovery,
+        #[cfg(feature = "screens")]
+        invites,
     })
 }
 
@@ -1502,10 +1642,9 @@ async fn invite(
         .sync()
         .await
         .map_err(|e| Failure::from_engine(&e))?;
-    let Some(user) = user_for(s, email).await? else {
-        return Ok(Outcome::NoAccount {
-            email: email.to_lowercase(),
-        });
+    let user = match user_for(s, email).await? {
+        Found::User(user) => user,
+        Found::Nobody(info) => return Ok(no_account(email, info.as_ref())),
     };
     invite_user(s, list, user, role, trusted_fingerprint).await
 }

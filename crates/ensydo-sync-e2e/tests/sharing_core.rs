@@ -584,12 +584,10 @@ fn an_address_without_an_account() {
     let (mut alice, _bob, list) = start(&server);
     // Nobody has it: no invitation went out.
     let out = invite(&server, &mut alice, &list, "nobody", None);
-    assert_eq!(
-        out,
-        Outcome::NoAccount {
-            email: email("nobody")
-        }
-    );
+    match out {
+        Outcome::NoAccount { email: e, .. } => assert_eq!(e, email("nobody")),
+        other => panic!("{other:?}"),
+    }
     // By email: a pending invitation, or the server says it can't mail.
     let now = alice.now();
     let out = alice.sharing(
@@ -695,12 +693,10 @@ fn without_discovery_a_contact_is_invited_and_a_stranger_is_not() {
         other => panic!("{other:?}"),
     }
     // A stranger isn't found; the server finds no one for her and she has no such contact.
-    assert_eq!(
-        invite(&server, &mut alice, &second, "carol", None),
-        Outcome::NoAccount {
-            email: email("carol")
-        }
-    );
+    match invite(&server, &mut alice, &second, "carol", None) {
+        Outcome::NoAccount { email: e, .. } => assert_eq!(e, email("carol")),
+        other => panic!("{other:?}"),
+    }
     // The contact is, by the address in any case.
     let now = alice.now();
     let out = alice.sharing(
