@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -32,8 +30,8 @@ fun WontDoSheet(visible: Boolean, title: String, repeat: String, onPick: (series
             Txt(stringResource(R.string.wontdo_repeat_desc, repeat), Type.body, c.mutedForeground, maxLines = Int.MAX_VALUE)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ onPick(true) }, Modifier.fillMaxWidth().testTag("wontdo-series")) { Text(stringResource(R.string.wontdo_repeat_series)) }
-                OutlinedButton({ onPick(false) }, Modifier.fillMaxWidth().testTag("wontdo-once"), colors = outlinedButtonColors()) { Text(stringResource(R.string.wontdo_repeat_once)) }
-                OutlinedButton(onDismiss, Modifier.fillMaxWidth().testTag("wontdo-cancel"), colors = outlinedButtonColors()) { Text(stringResource(R.string.action_cancel)) }
+                OutlinedButton({ onPick(false) }, Modifier.fillMaxWidth().testTag("wontdo-once")) { Text(stringResource(R.string.wontdo_repeat_once)) }
+                OutlinedButton(onDismiss, Modifier.fillMaxWidth().testTag("wontdo-cancel")) { Text(stringResource(R.string.action_cancel)) }
             }
         }
     }

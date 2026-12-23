@@ -37,6 +37,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.reminders.NotifyAsk
 import com.ensydo.nativeapp.reminders.rememberTurnOnNotifications
+import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -348,7 +349,7 @@ private enum class StartButtonKind { Primary, Outline, Ghost }
 @Composable
 private fun StartButton(text: String, tag: String, kind: StartButtonKind, onClick: () -> Unit) {
     val c = LocalColors.current
-    val shape = RoundedCornerShape(Radii.radiusControl)
+    val shape = RoundedCornerShape(EnsydoTokens.radius.item)
     val fill = when (kind) {
         StartButtonKind.Primary -> c.primary
         else -> Color.Transparent
