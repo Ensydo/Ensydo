@@ -1,0 +1,1381 @@
+//! The second generator: whole apps (the core with its screens, [`Phone`]) of two people with
+//! two devices each, on their own lists and shared ones, through the events the apps send. Tasks
+//! are added, edited, completed (repeating ones too), commented on, trashed, restored, deleted
+//! for good and moved between lists; lists are shared, left, handed over, made read-only and
+//! taken back, each with its key change; devices go offline, their clocks are off by up to an
+//! hour, the app is killed in the middle of something, requests fail, get lost or arrive twice,
+//! and the user edits while a sync runs. Then everyone syncs until nothing changes, and
+//! - all devices of a person, and a fresh sign-in, hold the same; so do the members of a list;
+//! - nothing a device showed as done is missing. What each action changed is read from the
+//!   device's store before and after it, so it's what the user saw, whatever the action was.
+//!
+//! What may be missing: a change that hadn't left the device when its user lost the right to
+//! write in the list, and one to a task somebody else deleted for good. A change to a task
+//! somebody else moved out of the user's reach may be kept on the device instead (`rescued`).
+//!
+//! A move cut off between its copies and the removal of the originals leaves the task in both
+//! lists (mpSMH99I): the app isn't killed during a move here.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use ensydo_core::Event;
+use ensydo_core::features::batch::Event as Batch;
+use ensydo_core::features::checklist::Event as Checklist;
+use ensydo_core::features::comments::Event as Comments;
+use ensydo_core::features::history::Event as History;
+use ensydo_core::features::lists::Event as Lists;
+use ensydo_core::features::sharing::{Event as Sharing, Outcome, Role, SharingOp};
+use ensydo_core::features::sync::Event as Sync;
+use ensydo_core::screens::{Event as Screens, Language, ScreenKey};
+use ensydo_kernel::merge::{Obj, time_of};
+use ensydo_kernel::sync::engine::RecordRef;
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+use super::Rng;
+use super::common::{Account, Clock, Fault, Phone, Server, replay_randomness, task};
+
+/// The fields of a task whose values are followed (last write wins).
+const FIELDS: [&str; 5] = ["title", "start", "completedAt", "deletedAt", "priority"];
+
+/// A value one action gave something.
+#[derive(Debug, Clone)]
+struct Edit {
+    value: Value,
+    /// Its time (HLC).
+    stamp: String,
+    /// What it was written over, as this device showed it.
+    seen: Option<Value>,
+    phone: usize,
+    space: String,
+    /// It left the device.
+    pushed: bool,
+    /// Its user could write there: it must not get lost.
+    sure: bool,
+}
+
+/// What the user did to one task, wherever it went.
+#[derive(Debug, Default)]
+struct Task {
+    fields: BTreeMap<&'static str, Vec<Edit>>,
+    /// Comments' `body` and `deletedAt` by their first text, and checklist lines (never edited
+    /// here).
+    comments: BTreeMap<String, Vec<Edit>>,
+    lines: BTreeMap<String, Vec<Edit>>,
+    moves: usize,
+    /// Who moved it out of which list (user, space).
+    left: Vec<(String, String)>,
+    /// One of several copies was deleted for good.
+    fewer: bool,
+    purged: bool,
+}
+
+/// A task as a device holds it.
+#[derive(Debug, Clone, PartialEq)]
+struct Item {
+    key: String,
+    space: String,
+    payload: Obj,
+}
+
+struct Device {
+    phone: Phone,
+    person: usize,
+    name: String,
+    master: Zeroizing<[u8; 32]>,
+}
+
+pub struct Run {
+    server: Server,
+    clock: Clock,
+    rng: Rng,
+    accounts: Vec<Account>,
+    devices: Vec<Device>,
+    tasks: BTreeMap<String, Task>,
+    /// Who could write where at the last look (user, space).
+    writers: BTreeSet<(String, String)>,
+    /// Who could write where once, and then no longer.
+    shut_out: BTreeSet<(String, String)>,
+    /// The task each comment is on, by their keys.
+    comment_on: BTreeMap<String, String>,
+    /// What [`Run::watch`] logged last, by device.
+    watched: BTreeMap<usize, String>,
+    tokens: u64,
+    step: usize,
+    pub log: Vec<String>,
+    /// How often each action ran, and how the sharing ones ended.
+    pub counts: BTreeMap<String, usize>,
+}
+
+/// Enough of a list's ID to tell it by in the log.
+fn short_id(id: &str) -> &str {
+    id.get(..6).unwrap_or(id)
+}
+
+fn fields(p: &Obj) -> Obj {
+    p.get("fields")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn is(p: &Obj, kind: &str) -> bool {
+    p.get("type").and_then(Value::as_str) == Some(kind)
+}
+
+/// The task a title belongs to (`T7 #12`: task `T7`); a completed copy of a repeating one is a
+/// task of its own, by its day.
+fn key_of(p: &Obj) -> Option<String> {
+    let f = fields(p);
+    let title = f.get("title")?.as_str()?;
+    let marker = title.split(' ').next()?;
+    let done = f.get("completedAt").is_some_and(|v| !v.is_null());
+    if marker.starts_with('R') && done && f.get("repeat").is_none_or(Value::is_null) {
+        return Some(format!(
+            "{marker}@{}",
+            f.get("start")?.get("date")?.as_str()?
+        ));
+    }
+    Some(marker.to_owned())
+}
+
+fn items(records: &BTreeMap<String, LocalRecord>) -> BTreeMap<String, Item> {
+    records
+        .iter()
+        .filter_map(|(id, r)| {
+            let p = r.payload.as_ref().filter(|p| is(p, "item"))?;
+            Some((
+                id.clone(),
+                Item {
+                    key: key_of(p)?,
+                    space: r.space_id.clone(),
+                    payload: p.clone(),
+                },
+            ))
+        })
+        .collect()
+}
+
+/// A comment's first text, without how often it was edited.
+fn comment_key(body: &str) -> String {
+    body.split(' ').next().unwrap_or_default().to_owned()
+}
+
+impl Device {
+    fn records(&self) -> BTreeMap<String, LocalRecord> {
+        self.phone
+            .store
+            .all()
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.id.clone(), r))
+            .collect()
+    }
+
+    /// Opens the core and puts the app on screen.
+    fn start(&mut self, server: &Server, email: &str) {
+        assert_eq!(self.phone.open(server), None, "{}: open", self.name);
+        let now = self.phone.now();
+        self.phone.run(
+            server,
+            Event::Screens(Screens::Start {
+                now,
+                zone: "Europe/Berlin".into(),
+                me: Some(self.phone.user_id.clone()),
+                inbox_name: "Inbox".into(),
+                language: Language {
+                    language: "en".into(),
+                    day_first: true,
+                },
+                week_starts_on: None,
+                server: None,
+                email: Some(email.to_owned()),
+            }),
+        );
+        self.phone.run(
+            server,
+            Event::Screens(Screens::Show {
+                key: ScreenKey::Invitations,
+            }),
+        );
+    }
+
+    /// The lists this device knows it may only view: the app offers no changes there.
+    fn watched(&self) -> BTreeSet<String> {
+        let spaces = self.phone.store.get_meta("spaces").unwrap();
+        let spaces: Vec<Value> = spaces.map_or(vec![], |s| serde_json::from_str(&s).unwrap());
+        spaces
+            .iter()
+            .filter(|s| s["role"] == json!("viewer"))
+            .filter_map(|s| Some(s["id"].as_str()?.to_owned()))
+            .collect()
+    }
+
+    /// Lists here that can be written in and aren't in the trash, with whether each is the
+    /// Inbox.
+    fn lists(&self) -> Vec<(String, bool)> {
+        let watched = self.watched();
+        self.records()
+            .into_values()
+            .filter(|r| !watched.contains(&r.space_id))
+            .filter_map(|r| {
+                let p = r.payload.filter(|p| is(p, "list"))?;
+                let f = fields(&p);
+                (f.get("deletedAt").is_none_or(Value::is_null))
+                    .then(|| (r.space_id, f.get("inbox") == Some(&json!(true))))
+            })
+            .collect()
+    }
+}
+
+fn sign_in(server: &Server, account: &Account, person: usize, name: &str, clock: &Clock) -> Device {
+    let (token, master) = server.log_in(account);
+    let mut phone = Phone::with_master_key(clock, name, Some(master.clone()));
+    phone.token = Some(token);
+    phone.user_id.clone_from(&account.user_id);
+    let mut d = Device {
+        phone,
+        person,
+        name: name.to_owned(),
+        master,
+    };
+    d.start(server, &account.email);
+    d
+}
+
+impl Run {
+    pub fn new(seed: u64) -> Option<Self> {
+        let server = Server::start_discoverable()?;
+        replay_randomness(seed);
+        let clock = Clock::new();
+        let mut rng = Rng(seed ^ 0x115_7500);
+        let mut accounts = Vec::new();
+        let mut devices = Vec::new();
+        let mut log = Vec::new();
+        for (person, name) in ["ana", "bob"].into_iter().enumerate() {
+            let account = server.sign_up(name);
+            for i in 0..2 {
+                // Half of the clocks are off, by up to an hour.
+                let off = if rng.chance(50) {
+                    0
+                } else {
+                    i64::try_from(rng.below(7_200_000)).unwrap() - 3_600_000
+                };
+                let name = format!("{name}-{i}");
+                log.push(format!("{name}'s clock is off by {} s", off / 1000));
+                let mut d = sign_in(&server, &account, person, &name, &clock.off_by(off));
+                let now = d.phone.now();
+                let out = d.phone.sharing(&server, &Sharing::RegisterIdentity { now });
+                assert_eq!(out, Outcome::Registered);
+                if i == 0 {
+                    d.phone
+                        .run(&server, Event::Lists(Lists::EnsureInbox { now }));
+                    for n in 0..2 {
+                        let now = d.phone.now();
+                        d.phone.run(
+                            &server,
+                            Event::Lists(Lists::Create {
+                                now,
+                                name: format!("{name} {n}"),
+                                icon: None,
+                                color: None,
+                                board: false,
+                                template: None,
+                                into: None,
+                                for_routine: false,
+                            }),
+                        );
+                    }
+                }
+                assert_eq!(d.phone.sync(&server), None);
+                devices.push(d);
+            }
+            accounts.push(account);
+        }
+        let mut run = Self {
+            server,
+            clock,
+            rng,
+            accounts,
+            devices,
+            tasks: BTreeMap::new(),
+            writers: BTreeSet::new(),
+            shut_out: BTreeSet::new(),
+            comment_on: BTreeMap::new(),
+            watched: BTreeMap::new(),
+            tokens: 0,
+            step: 0,
+            log,
+            counts: BTreeMap::new(),
+        };
+        run.writers = run.members();
+        Some(run)
+    }
+
+    fn token(&mut self) -> u64 {
+        self.tokens += 1;
+        self.tokens
+    }
+
+    fn say(&mut self, d: usize, what: &str) {
+        let name = &self.devices[d].name;
+        self.log.push(format!("{}: {name} {what}", self.step));
+    }
+
+    fn count(&mut self, what: &str) {
+        *self.counts.entry(what.to_owned()).or_default() += 1;
+    }
+
+    /// Who may write in which space, as the server has it.
+    fn members(&self) -> BTreeSet<(String, String)> {
+        self.server
+            .text(
+                "select coalesce(string_agg(user_id || ' ' || space_id, ','), '') \
+                 from space_members where role <> 'viewer'",
+            )
+            .split(',')
+            .filter_map(|s| s.split_once(' '))
+            .map(|(u, s)| (u.to_owned(), s.to_owned()))
+            .collect()
+    }
+
+    /// Whether the server lets `person` write in `space` (their own new list isn't there yet).
+    fn may_write(&self, person: usize, space: &str) -> bool {
+        let user = &self.accounts[person].user_id;
+        self.writers.contains(&(user.clone(), space.to_owned()))
+            || self
+                .server
+                .count(&format!("select count(*) from spaces where id = '{space}'"))
+                == 0
+    }
+
+    /// After a step: which changes left their device, and whose no longer can.
+    fn sweep(&mut self) {
+        let records: Vec<_> = self.devices.iter().map(Device::records).collect();
+        let now = self.members();
+        let before = std::mem::replace(&mut self.writers, now);
+        let users: Vec<String> = self.accounts.iter().map(|a| a.user_id.clone()).collect();
+        let people: Vec<usize> = self.devices.iter().map(|d| d.person).collect();
+        let lost: BTreeSet<_> = before.difference(&self.writers).cloned().collect();
+        self.shut_out.extend(lost.iter().cloned());
+        self.watch(&records);
+        for task in self.tasks.values_mut() {
+            for e in task
+                .fields
+                .values_mut()
+                .chain(task.comments.values_mut())
+                .chain(task.lines.values_mut())
+                .flatten()
+                .filter(|e| !e.pushed)
+            {
+                // Lost first: what this very step pushed was pushed before nobody else's step.
+                if lost.contains(&(users[people[e.phone]].clone(), e.space.clone())) {
+                    e.sure = false;
+                }
+                let held: Vec<&LocalRecord> = records[e.phone]
+                    .values()
+                    .filter(|r| r.payload.as_ref().is_some_and(|p| has_stamp(p, &e.stamp)))
+                    .collect();
+                if let Some(r) = held.first() {
+                    e.space.clone_from(&r.space_id);
+                    e.pushed = held.iter().all(|r| !r.dirty);
+                }
+            }
+        }
+    }
+
+    /// Follows one task (`ENSYDO_E2E_WATCH=T56`): logs how each device holds it when that
+    /// changed.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "what to follow comes from the environment"
+    )]
+    fn watch(&mut self, records: &[BTreeMap<String, LocalRecord>]) {
+        let Ok(key) = std::env::var("ENSYDO_E2E_WATCH") else {
+            return;
+        };
+        for (d, held) in records.iter().enumerate() {
+            let mut lines = Vec::new();
+            for (id, r) in held {
+                let p = r.payload.as_ref().filter(|p| is(p, "item"));
+                if p.and_then(key_of).as_ref() == Some(&key) {
+                    let (seq, dirty, space) = (r.seq, r.dirty, short_id(&r.space_id));
+                    lines.push(format!(
+                        "{id} in {space} seq {seq} dirty {dirty} {}",
+                        json!(p)
+                    ));
+                }
+            }
+            for name in ["rescued", "purges", "moveBases"] {
+                let queue = self.devices[d].phone.store.get_meta(name).unwrap();
+                let queue: Vec<Value> =
+                    queue.map_or(vec![], |q| serde_json::from_str(&q).unwrap_or_default());
+                let its = |v: &&Value| {
+                    let v = v.to_string();
+                    v.contains(&format!("\"{key} #"))
+                        || lines
+                            .iter()
+                            .any(|l| l.get(..36).is_some_and(|id| v.contains(id)))
+                };
+                let its: Vec<String> = queue.iter().filter(its).map(Value::to_string).collect();
+                lines.extend(its.into_iter().map(|v| format!("{name}: {v}")));
+            }
+            let now = lines.join("\n      ");
+            if self.watched.get(&d) != Some(&now) {
+                let name = &self.devices[d].name;
+                self.log.push(format!("  >> {key} on {name}:\n      {now}"));
+                self.watched.insert(d, now);
+            }
+        }
+    }
+
+    /// Notes what an action on device `d` changed there.
+    fn note(
+        &mut self,
+        d: usize,
+        before: &BTreeMap<String, LocalRecord>,
+        after: &BTreeMap<String, LocalRecord>,
+    ) {
+        let person = self.devices[d].person;
+        let (old, new) = (items(before), items(after));
+        let mut notes: Vec<(String, u8, String, Edit)> = Vec::new();
+        let mut sure: BTreeMap<String, bool> = BTreeMap::new();
+        for (id, r) in after {
+            if before.get(id).and_then(|b| b.payload.as_ref()) != r.payload.as_ref()
+                && !sure.contains_key(&r.space_id)
+            {
+                sure.insert(r.space_id.clone(), self.may_write(person, &r.space_id));
+            }
+        }
+        let edit = |value: Value, stamp: String, seen: Option<Value>, space: &str| Edit {
+            value,
+            stamp,
+            seen,
+            phone: d,
+            space: space.to_owned(),
+            pushed: false,
+            sure: sure.get(space).copied().unwrap_or(true),
+        };
+        for (id, item) in &new {
+            // What it was: itself, or what it was moved from.
+            let was = old.get(id).or_else(|| {
+                old.iter()
+                    .find(|(i, o)| o.key == item.key && !new.contains_key(*i))
+                    .map(|(_, o)| o)
+            });
+            if was == Some(item) {
+                continue;
+            }
+            if let Some(w) = was.filter(|w| w.space != item.space) {
+                let t = self.tasks.entry(item.key.clone()).or_default();
+                t.moves += 1;
+                t.left
+                    .push((self.accounts[person].user_id.clone(), w.space.clone()));
+            }
+            let (f, o) = (
+                fields(&item.payload),
+                was.map(|w| fields(&w.payload)).unwrap_or_default(),
+            );
+            for name in FIELDS {
+                let stamp = time_of(&item.payload, name);
+                let old_stamp = was.map(|w| time_of(&w.payload, name)).unwrap_or_default();
+                let value = f.get(name).cloned().unwrap_or(Value::Null);
+                let prev = o.get(name).cloned().unwrap_or(Value::Null);
+                if stamp.is_empty() || (stamp == old_stamp && value == prev) {
+                    continue;
+                }
+                notes.push((
+                    item.key.clone(),
+                    0,
+                    name.into(),
+                    edit(value, stamp, was.map(|_| prev), &item.space),
+                ));
+            }
+            let lines = |f: &Obj| -> BTreeMap<String, Value> {
+                f.get("checklist")
+                    .and_then(Value::as_object)
+                    .into_iter()
+                    .flatten()
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect()
+            };
+            let had = lines(&o);
+            for (k, line) in lines(&f) {
+                if !had.contains_key(&k) {
+                    let text = line["fields"]["text"].clone();
+                    let stamp = line["t"].as_str().unwrap_or_default().to_owned();
+                    notes.push((
+                        item.key.clone(),
+                        2,
+                        text.as_str().unwrap().into(),
+                        edit(text, stamp, None, &item.space),
+                    ));
+                }
+            }
+        }
+        for (id, r) in after {
+            let Some(p) = r.payload.as_ref().filter(|p| is(p, "comment")) else {
+                continue;
+            };
+            let f = fields(p);
+            let body = f["body"].clone();
+            let key = comment_key(body.as_str().unwrap());
+            // One still on the ID its task had before a move is known from before.
+            let on = f["item"].as_str().and_then(|i| new.get(i));
+            let Some(on) = on.map(|i| &i.key).or(self.comment_on.get(&key)).cloned() else {
+                continue;
+            };
+            self.comment_on.insert(key.clone(), on.clone());
+            let was = before
+                .get(id)
+                .or_else(|| {
+                    before.values().find(|b| {
+                        b.payload.as_ref().is_some_and(|p| {
+                            is(p, "comment")
+                                && !after.contains_key(&b.id)
+                                && comment_key(fields(p)["body"].as_str().unwrap()) == key
+                        })
+                    })
+                })
+                .and_then(|b| b.payload.as_ref());
+            for name in ["body", "deletedAt"] {
+                let value = f.get(name).cloned().unwrap_or(Value::Null);
+                let prev = was.map(|p| fields(p).get(name).cloned().unwrap_or(Value::Null));
+                if prev.clone().unwrap_or(Value::Null) != value {
+                    let e = edit(value, time_of(p, name), prev, &r.space_id);
+                    notes.push((on.clone(), 1, format!("{key} {name}"), e));
+                }
+            }
+        }
+        for (key, kind, name, e) in notes {
+            let t = self.tasks.entry(key).or_default();
+            match kind {
+                0 => {
+                    let name = FIELDS.iter().find(|f| **f == name).unwrap();
+                    t.fields.entry(name).or_default().push(e);
+                }
+                1 => t.comments.entry(name).or_default().push(e),
+                _ => t.lines.entry(name).or_default().push(e),
+            }
+        }
+        let still: BTreeSet<&String> = new.values().map(|i| &i.key).collect();
+        for gone in old.values().filter(|o| !still.contains(&o.key)) {
+            self.tasks.entry(gone.key.clone()).or_default().purged = true;
+        }
+        let count =
+            |of: &BTreeMap<String, Item>, key: &str| of.values().filter(|i| i.key == key).count();
+        for key in still {
+            if count(&new, key) < count(&old, key) {
+                self.tasks.entry(key.clone()).or_default().fewer = true;
+            }
+        }
+    }
+
+    /// Sends `event` as the app on device `d`, noting what it changed; the app may be killed
+    /// during it, and starts again then.
+    fn act(&mut self, d: usize, event: Event, what: &str, may_die: bool) {
+        self.say(d, what);
+        let before = self.devices[d].records();
+        if may_die && self.rng.chance(6) {
+            let n = self.rng.below(14);
+            self.devices[d].phone.kill_after = Some(n);
+        }
+        self.devices[d].phone.run(&self.server, event);
+        self.revive(d);
+        let after = self.devices[d].records();
+        self.note(d, &before, &after);
+    }
+
+    fn revive(&mut self, d: usize) {
+        let device = &mut self.devices[d];
+        device.phone.kill_after = None;
+        if device.phone.killed {
+            device.phone.reopen(device.master.clone());
+            let email = &self.accounts[device.person].email;
+            device.start(&self.server, email);
+            self.say(d, "  was killed there, and started again");
+            self.count("killed");
+        }
+    }
+
+    fn write(space: &str, id: &str, now: i64, fields: Value) -> Event {
+        let Value::Object(fields) = fields else {
+            panic!("fields must be an object")
+        };
+        Event::Sync(Sync::Write {
+            now,
+            record: RecordRef {
+                space_id: space.to_owned(),
+                id: id.to_owned(),
+                key_id: String::new(),
+            },
+            fields: fields as Obj,
+        })
+    }
+
+    pub fn step(&mut self, i: usize) {
+        self.step = i;
+        self.clock
+            .advance(1 + i64::try_from(self.rng.below(3000)).unwrap());
+        let d = self.rng.below(self.devices.len());
+        let now = self.devices[d].phone.now();
+        let held = self.devices[d].records();
+        let watched = self.devices[d].watched();
+        let all: Vec<(String, Item)> = items(&held)
+            .into_iter()
+            .filter(|(_, i)| !watched.contains(&i.space))
+            .collect();
+        let null = |i: &Item, f: &str| fields(&i.payload).get(f).is_none_or(Value::is_null);
+        let open: Vec<_> = all.iter().filter(|(_, i)| null(i, "deletedAt")).collect();
+        let trashed: Vec<_> = all.iter().filter(|(_, i)| !null(i, "deletedAt")).collect();
+        let picked = (!open.is_empty()).then(|| open[self.rng.below(open.len())].clone());
+        let roll = self.rng.below(100);
+        match roll {
+            0..11 => self.add(d, now, &open),
+            11..18 => {
+                let Some((id, item)) = picked else { return };
+                let title = self.new_title(&item);
+                let e = Self::write(&item.space, &id, now, json!({ "title": title }));
+                self.act(d, e, &format!("titles {} {title}", item.key), true);
+            }
+            18..22 => {
+                let Some((id, item)) = picked else { return };
+                if item.key.starts_with('R') {
+                    return;
+                }
+                let day = self.token();
+                let date = format!(
+                    "20{:02}-{:02}-{:02}",
+                    30 + day / 336,
+                    1 + day / 28 % 12,
+                    1 + day % 28
+                );
+                let e = Event::Batch(Batch::Date {
+                    now,
+                    ids: vec![id],
+                    start: Some(json!({ "date": date, "time": null })),
+                });
+                self.act(d, e, &format!("dates {} {date}", item.key), true);
+            }
+            22..30 => {
+                let Some((id, item)) = picked else { return };
+                if item.key.contains('@') {
+                    return; // the record of a day a repeating task was done
+                }
+                let ids = vec![id];
+                let e = if null(&item, "completedAt") {
+                    Batch::Complete { now, ids }
+                } else {
+                    Batch::Reopen { now, ids }
+                };
+                self.act(d, Event::Batch(e), &format!("ticks {}", item.key), true);
+            }
+            30..33 => {
+                let Some((id, item)) = picked else { return };
+                let priority = u8::try_from(self.rng.below(4)).unwrap();
+                let e = Event::Batch(Batch::Priority {
+                    now,
+                    ids: vec![id],
+                    priority,
+                });
+                self.act(
+                    d,
+                    e,
+                    &format!("priority of {} = {priority}", item.key),
+                    true,
+                );
+            }
+            33..40 => self.comment(d, now, &held, picked),
+            40..44 => {
+                let Some((id, item)) = picked else { return };
+                let text = format!("line{}", self.token());
+                let e = Event::Checklist(Checklist::Add {
+                    now,
+                    id,
+                    text: text.clone(),
+                    after: None,
+                });
+                self.act(d, e, &format!("checklist of {} + {text}", item.key), true);
+            }
+            44..47 => {
+                let Some((id, item)) = picked else { return };
+                let e = Event::Batch(Batch::Trash { now, ids: vec![id] });
+                self.act(d, e, &format!("trashes {}", item.key), true);
+            }
+            47..50 => {
+                if trashed.is_empty() {
+                    return;
+                }
+                let (id, item) = trashed[self.rng.below(trashed.len())].clone();
+                let ids = vec![id];
+                if self.rng.chance(25) {
+                    let e = Event::History(History::PurgeItems { now, ids });
+                    self.act(d, e, &format!("deletes {} for good", item.key), true);
+                } else {
+                    let e = Event::Batch(Batch::Restore { now, ids });
+                    self.act(d, e, &format!("restores {}", item.key), true);
+                }
+            }
+            50..57 => {
+                let Some((id, item)) = picked else { return };
+                let to: Vec<String> = self.devices[d]
+                    .lists()
+                    .into_iter()
+                    .map(|(l, _)| l)
+                    .filter(|l| *l != item.space)
+                    .collect();
+                if to.is_empty() {
+                    return;
+                }
+                let list_id = to[self.rng.below(to.len())].clone();
+                let what = format!("moves {} to {}", item.key, short_id(&list_id));
+                let e = Event::Batch(Batch::Move {
+                    now,
+                    ids: vec![id],
+                    list_id,
+                    section: None,
+                    notebook: false,
+                    members: None,
+                });
+                self.count("move");
+                self.act(d, e, &what, false);
+            }
+            57..68 => self.share(d, now),
+            68..72 => {
+                let offline = !self.devices[d].phone.offline;
+                self.devices[d].phone.offline = offline;
+                self.say(
+                    d,
+                    if offline {
+                        "goes offline"
+                    } else {
+                        "is back online"
+                    },
+                );
+            }
+            72..77 => {
+                let faults = [
+                    Fault::LoseAnswer,
+                    Fault::Unsent,
+                    Fault::Twice,
+                    Fault::Unavailable,
+                ];
+                let fault = faults[self.rng.below(faults.len())];
+                let paths = ["/sync/push", "/sync/pull", "/shares", "/spaces"];
+                let path = paths[self.rng.below(paths.len())];
+                self.devices[d].phone.faults.push((path.into(), fault));
+                self.say(d, &format!("will meet {fault:?} at {path}"));
+            }
+            77 => {
+                self.clock.advance(86_400_000);
+                self.log.push(format!("{i}: a day passes"));
+                for d in &mut self.devices {
+                    let now = d.phone.now();
+                    d.phone
+                        .run(&self.server, Event::Screens(Screens::Tick { now }));
+                }
+            }
+            _ => self.sync(d, picked),
+        }
+        self.sweep();
+    }
+
+    fn new_title(&mut self, item: &Item) -> String {
+        let n = self.token();
+        format!("{} #{n}", item.key.split('@').next().unwrap())
+    }
+
+    fn add(&mut self, d: usize, now: i64, open: &[&(String, Item)]) {
+        let lists = self.devices[d].lists();
+        let (list, _) = lists[self.rng.below(lists.len())].clone();
+        let n = self.token();
+        let repeats = self.rng.chance(25);
+        let key = format!("{}{n}", if repeats { 'R' } else { 'T' });
+        let mut f = json!({ "title": format!("{key} #0"), "order": "a0" });
+        if repeats {
+            f["start"] = json!({ "date": "2026-01-05", "time": null });
+            f["repeat"] = json!({ "freq": "daily", "interval": 1 });
+        }
+        let parents: Vec<_> = open.iter().filter(|(_, i)| i.space == list).collect();
+        if !parents.is_empty() && self.rng.chance(25) {
+            f["parent"] = json!(parents[self.rng.below(parents.len())].0);
+        }
+        let e = Self::write(&list, &task(n), now, f);
+        self.act(d, e, &format!("adds {key} to {}", short_id(&list)), true);
+    }
+
+    fn comment(
+        &mut self,
+        d: usize,
+        now: i64,
+        held: &BTreeMap<String, LocalRecord>,
+        picked: Option<(String, Item)>,
+    ) {
+        let Some((task_id, item)) = picked else {
+            return;
+        };
+        let me = self.devices[d].phone.user_id.clone();
+        let mine: Vec<(String, String)> = held
+            .values()
+            .filter_map(|r| {
+                let p = r.payload.as_ref().filter(|p| is(p, "comment"))?;
+                let f = fields(p);
+                (!self.devices[d].watched().contains(&r.space_id)
+                    && f["author"] == json!(me)
+                    && f.get("deletedAt").is_none_or(Value::is_null))
+                .then(|| (r.id.clone(), f["body"].as_str().unwrap().to_owned()))
+            })
+            .collect();
+        if !mine.is_empty() && self.rng.chance(50) {
+            let (id, body) = mine[self.rng.below(mine.len())].clone();
+            if self.rng.chance(25) {
+                let e = Event::Comments(Comments::Delete { now, id });
+                self.act(d, e, &format!("deletes comment {body}"), true);
+            } else {
+                let body = format!("{} #{}", comment_key(&body), self.token());
+                let e = Event::Comments(Comments::Edit {
+                    now,
+                    id,
+                    body: body.clone(),
+                });
+                self.act(d, e, &format!("edits comment to {body}"), true);
+            }
+            return;
+        }
+        let body = format!("c{} #0", self.token());
+        let e = Event::Comments(Comments::Add {
+            now,
+            task_id,
+            body: body.clone(),
+        });
+        self.act(d, e, &format!("comments {body} on {}", item.key), true);
+    }
+
+    /// Something about who is in a list.
+    fn share(&mut self, d: usize, now: i64) {
+        let other = 1 - self.devices[d].person;
+        let user = self.accounts[other].user_id.clone();
+        let lists: Vec<String> = self.devices[d]
+            .lists()
+            .into_iter()
+            .filter(|(_, inbox)| !inbox)
+            .map(|(l, _)| l)
+            .collect();
+        if lists.is_empty() {
+            return;
+        }
+        let list = lists[self.rng.below(lists.len())].clone();
+        let (what, event) = match self.rng.below(100) {
+            0..30 => (
+                "invite",
+                Sharing::Invite {
+                    now,
+                    list: list.clone(),
+                    email: self.accounts[other].email.clone(),
+                    role: Some(if self.rng.chance(20) {
+                        Role::Viewer
+                    } else {
+                        Role::Editor
+                    }),
+                    trusted_fingerprint: None,
+                },
+            ),
+            30..65 => {
+                let outcome = self.sharing(d, &Sharing::ReceiveShares { now, ask: None });
+                let Some(Outcome::Received { invitations, .. }) = outcome else {
+                    return;
+                };
+                let Some(first) = invitations.first() else {
+                    return;
+                };
+                let now = self.devices[d].phone.now();
+                let share_id = first.share_id.clone();
+                let accept = Sharing::Accept {
+                    now,
+                    share_id,
+                    verified: false,
+                    expected_fingerprint: None,
+                    space_id: None,
+                };
+                self.log
+                    .push(format!("  (to {})", short_id(&first.space_id)));
+                ("accept", accept)
+            }
+            65..75 => (
+                "role",
+                Sharing::SetRole {
+                    now,
+                    list: list.clone(),
+                    user,
+                    role: if self.rng.chance(40) {
+                        Role::Viewer
+                    } else {
+                        Role::Editor
+                    },
+                },
+            ),
+            75..83 => (
+                "remove",
+                Sharing::Remove {
+                    now,
+                    list: list.clone(),
+                    user,
+                },
+            ),
+            83..91 => (
+                "hand over",
+                Sharing::MakeOwner {
+                    now,
+                    list: list.clone(),
+                    user,
+                },
+            ),
+            _ => (
+                "leave",
+                Sharing::Leave {
+                    now,
+                    list: list.clone(),
+                },
+            ),
+        };
+        // Leaving takes the list's tasks off the device; that's no deletion.
+        let out = self.sharing(d, &event);
+        let short = match &out {
+            None => "cut off".to_owned(),
+            Some(Outcome::Failed(f)) => format!("failed: {}", f.code),
+            Some(o) => format!("{o:?}")
+                .split([' ', '{'])
+                .next()
+                .unwrap()
+                .to_owned(),
+        };
+        self.count(&format!("{what}: {short}"));
+        self.say(d, &format!("{what} {}: {short}", short_id(&list)));
+    }
+
+    /// A sharing action; its outcome, none when the app was killed during it.
+    fn sharing(&mut self, d: usize, event: &Sharing) -> Option<Outcome> {
+        if self.rng.chance(6) {
+            let n = self.rng.below(20);
+            self.devices[d].phone.kill_after = Some(n);
+        }
+        let phone = &mut self.devices[d].phone;
+        phone.sharing_ops.clear();
+        phone.run(&self.server, Event::Sharing(event.clone()));
+        let out = std::mem::take(&mut phone.sharing_ops)
+            .into_iter()
+            .find_map(|op| match op {
+                SharingOp::Done { result, .. } => Some(result),
+                SharingOp::Warn { .. } => None,
+            });
+        self.revive(d);
+        out
+    }
+
+    /// A sync, sometimes with an edit while it runs, sometimes cut off by the app's end.
+    fn sync(&mut self, d: usize, picked: Option<(String, Item)>) {
+        let now = self.devices[d].phone.now();
+        let mut edit = None;
+        if let Some((id, item)) = picked
+            && self.rng.chance(35)
+        {
+            let title = self.new_title(&item);
+            let at = self.rng.below(40);
+            let now = self.devices[d].phone.now();
+            let e = Self::write(&item.space, &id, now, json!({ "title": title }));
+            self.devices[d].phone.meanwhile = Some((at, e));
+            self.count("edit during a sync");
+            edit = Some((id, item, title));
+        }
+        if self.rng.chance(12) {
+            let n = self.rng.below(60);
+            self.devices[d].phone.kill_after = Some(n);
+        }
+        let done = self.devices[d].phone.done.len();
+        self.devices[d]
+            .phone
+            .run(&self.server, Event::Sync(Sync::Sync { now }));
+        self.revive(d);
+        let ended = format!("{:?}", &self.devices[d].phone.done[done..]);
+        let during = edit
+            .as_ref()
+            .map(|(_, i, t)| format!(", titling {} {t}", i.key));
+        self.say(d, &format!("syncs{}: {ended}", during.unwrap_or_default()));
+        self.count("sync");
+        // The edit made meanwhile: noted if the device shows it (the task may have gone first).
+        let Some((_, item, title)) = edit else {
+            return;
+        };
+        let shown = items(&self.devices[d].records())
+            .into_values()
+            .find(|i| fields(&i.payload)["title"] == json!(title));
+        if let Some(now) = shown {
+            let e = Edit {
+                value: json!(title),
+                stamp: time_of(&now.payload, "title"),
+                seen: Some(fields(&item.payload)["title"].clone()),
+                phone: d,
+                sure: self.may_write(self.devices[d].person, &now.space),
+                space: now.space,
+                pushed: false,
+            };
+            let task = self.tasks.entry(item.key).or_default();
+            task.fields.entry("title").or_default().push(e);
+        }
+    }
+
+    /// Everyone online, syncing until a whole round changes nothing.
+    pub fn settle(&mut self) {
+        for d in &mut self.devices {
+            d.phone.offline = false;
+            d.phone.faults.clear();
+        }
+        let mut last = Vec::new();
+        for round in 0..12 {
+            // The activity log's entries are held back a while (HISTORY_HOLD_MS).
+            self.clock.advance(3_600_000);
+            for d in &mut self.devices {
+                let now = d.phone.now();
+                d.phone
+                    .sharing(&self.server, &Sharing::ReceiveShares { now, ask: None });
+                let error = d.phone.sync(&self.server);
+                if let Some(e) = error {
+                    self.log.push(format!("{} settling: {e}", d.name));
+                }
+            }
+            self.sweep();
+            let held: Vec<_> = self
+                .devices
+                .iter()
+                .map(|d| {
+                    d.records()
+                        .into_iter()
+                        .map(|(id, r)| (id, r.seq, r.dirty, r.payload))
+                        .collect::<Vec<_>>()
+                })
+                .collect();
+            if held == last {
+                self.log.push(format!("settled after {round} rounds"));
+                for d in &mut self.devices {
+                    let Some(error) = d.phone.sync(&self.server) else {
+                        continue;
+                    };
+                    let held: Vec<_> = d.records().into_values().filter(|r| r.dirty).collect();
+                    let spaces = d.phone.store.get_meta("spaces").unwrap();
+                    panic!(
+                        "{} still can't sync: {error}\n{held:#?}\n{spaces:?}",
+                        d.name
+                    );
+                }
+                return;
+            }
+            last = held;
+        }
+        panic!("devices still changing after 12 rounds of syncs");
+    }
+
+    /// What has to hold once settled; each failure as a line.
+    pub fn check(&mut self) -> Vec<String> {
+        let mut problems = Vec::new();
+        for (person, account) in self.accounts.iter().enumerate() {
+            let name = format!("fresh-{person}");
+            let mut fresh = sign_in(&self.server, account, person, &name, &self.clock);
+            for _ in 0..3 {
+                let error = fresh.phone.sync(&self.server);
+                assert_eq!(error, None, "{name}: sync failed");
+            }
+            self.devices.push(fresh);
+        }
+        let held: Vec<_> = self.devices.iter().map(Device::records).collect();
+        // What someone wrote in a list before they heard they may only view it stays theirs, on
+        // that device.
+        let watched: Vec<_> = self.devices.iter().map(Device::watched).collect();
+        let mut stuck: BTreeSet<String> = held
+            .iter()
+            .zip(&watched)
+            .flat_map(|(records, w)| {
+                records
+                    .values()
+                    .filter(|r| r.dirty && w.contains(&r.space_id))
+            })
+            .map(|r| r.id.clone())
+            .collect();
+        // So does a task moved there: its original stays until the copy can be pushed.
+        for d in &self.devices {
+            let queue = d.phone.store.get_meta("purges").unwrap();
+            let queue: Vec<Value> = queue.map_or(vec![], |q| serde_json::from_str(&q).unwrap());
+            for p in queue {
+                let copies = p["copies"].as_array().cloned().unwrap_or_default();
+                if copies.iter().any(|c| stuck.contains(c.as_str().unwrap())) {
+                    stuck.insert(p["id"].as_str().unwrap().to_owned());
+                }
+            }
+        }
+        if !stuck.is_empty() {
+            self.log
+                .push(format!("written where one may only view: {stuck:?}"));
+        }
+        // The activity log is each device's to trim.
+        let shown = |i: usize, space: Option<&str>| -> BTreeMap<&String, &Obj> {
+            held[i]
+                .iter()
+                .filter(|(_, r)| space.is_none_or(|s| r.space_id == s))
+                .filter_map(|(id, r)| Some((id, r.payload.as_ref()?)))
+                .filter(|(id, p)| !is(p, "log") && !stuck.contains(*id))
+                .collect()
+        };
+        for (i, records) in held.iter().enumerate() {
+            for r in records.values() {
+                let short = &self.devices[i].name;
+                if r.dirty && !stuck.contains(&r.id) {
+                    let p = r.payload.as_ref().map(|p| json!(p).to_string());
+                    problems.push(format!("{short}: {} is still to push: {p:?}", r.id));
+                }
+                if r.payload.is_none() || r.pending.is_some() {
+                    problems.push(format!("{short}: {} can't be opened", r.id));
+                }
+            }
+            for j in 0..i {
+                let same = self.devices[i].person == self.devices[j].person;
+                let spaces = |k: usize| -> BTreeSet<&str> {
+                    held[k].values().map(|r| r.space_id.as_str()).collect()
+                };
+                let both = spaces(i);
+                let mut pairs = Vec::new();
+                if same {
+                    pairs.push(None);
+                } else {
+                    pairs.extend(both.intersection(&spaces(j)).map(|s| Some(*s)));
+                }
+                for space in pairs {
+                    let (a, b) = (shown(i, space), shown(j, space));
+                    let ids: BTreeSet<_> = a.keys().chain(b.keys()).copied().collect();
+                    for id in ids {
+                        if a.get(id) != b.get(id) {
+                            problems.push(format!(
+                                "{} and {} differ on {id}:\n    {:?}\n    {:?}",
+                                self.devices[i].name,
+                                self.devices[j].name,
+                                a.get(id).map(|p| json!(p).to_string()),
+                                b.get(id).map(|p| json!(p).to_string())
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        let everything: BTreeMap<String, LocalRecord> =
+            held.iter()
+                .flatten()
+                .fold(BTreeMap::new(), |mut all, (id, r)| {
+                    all.entry(id.clone()).or_insert_with(|| r.clone());
+                    all
+                });
+        let kept: String = self
+            .devices
+            .iter()
+            .filter_map(|d| d.phone.store.get_meta("rescued").unwrap())
+            .collect();
+        let live = items(&everything);
+        let comments: Vec<(&str, String, Obj)> = everything
+            .values()
+            .filter_map(|r| {
+                let f = fields(r.payload.as_ref().filter(|p| is(p, "comment"))?);
+                let on = live.get(f["item"].as_str()?)?.key.as_str();
+                Some((on, comment_key(f["body"].as_str()?), f))
+            })
+            .collect();
+        // One written before its writer knew the task had moved, where everyone in the task's new
+        // list may only view: it waits there, and is brought along once somebody may.
+        let left_behind: Vec<(Value, &str, String, Obj)> = everything
+            .values()
+            .filter_map(|r| {
+                let f = fields(r.payload.as_ref().filter(|p| is(p, "comment"))?);
+                let on = f["item"].clone();
+                if live.contains_key(on.as_str()?) {
+                    return None;
+                }
+                Some((on, r.space_id.as_str(), comment_key(f["body"].as_str()?), f))
+            })
+            .collect();
+        let members = self.members();
+        let in_both = |from: &str, to: &str| {
+            self.accounts.iter().any(|a| {
+                let may = |s: &str| members.contains(&(a.user_id.clone(), s.to_owned()));
+                may(from) && may(to)
+            })
+        };
+        // What a new sign-in of either person shows.
+        let served: BTreeSet<String> = held[self.accounts.len() * 2..]
+            .iter()
+            .flat_map(|records| items(records).into_values().map(|i| i.key))
+            .collect();
+        let mut counted = Vec::new();
+        for (key, t) in &self.tasks {
+            let before = problems.len();
+            if t.purged {
+                counted.push("purged");
+                continue;
+            }
+            let copies: Vec<&Item> = live.values().filter(|i| i.key == *key).collect();
+            let sure = t.fields.values().flatten().any(|e| e.sure);
+            if copies.is_empty() {
+                if sure && !kept.contains(&format!("\"{} #", key.split('@').next().unwrap())) {
+                    problems.push(format!("{key} is gone, and nobody deleted it for good"));
+                }
+                counted.push(if sure {
+                    "gone, kept as a draft"
+                } else {
+                    "gone with access"
+                });
+                continue;
+            }
+            let reached = t.fields.values().flatten().any(|e| e.sure && e.pushed);
+            if reached && !served.contains(key) {
+                problems.push(format!(
+                    "{key} was on the server, and is only on one device now"
+                ));
+            }
+            if copies.len() > 1 {
+                counted.push("in two lists");
+                // A day ticked on two devices, of which one had moved the task: each has its copy.
+                let base = key.split_once('@').and_then(|(b, _)| self.tasks.get(b));
+                // One moved out of a list its mover could no longer write in stays there too, and
+                // one moved into a list its mover may only view stays until that changes. A
+                // subtask can be moved by itself while another device takes it along after its
+                // parent: that copy's ID is worked out from the old one (UUID version 8).
+                let stays = t.left.iter().any(|l| self.shut_out.contains(l))
+                    || live
+                        .iter()
+                        .any(|(id, i)| i.key == *key && stuck.contains(id));
+                let along = live
+                    .iter()
+                    .any(|(id, i)| i.key == *key && id.as_bytes()[14] == b'8');
+                let moves = t.moves + usize::from(along);
+                if moves < 2 && !stays && base.is_none_or(|b| b.moves == 0) {
+                    problems.push(format!("{key} is there {} times", copies.len()));
+                }
+            }
+            // What was written to the copy that was deleted for good went with it.
+            if t.fewer {
+                counted.push("one of its copies deleted for good");
+                continue;
+            }
+            for (field, edits) in &t.fields {
+                let has = |v: &Value| {
+                    copies
+                        .iter()
+                        .any(|i| fields(&i.payload).get(*field).unwrap_or(&Value::Null) == v)
+                };
+                missing(&mut problems, key, field, edits, t.moves, &has, &kept);
+            }
+            for (name, edits) in &t.comments {
+                let (comment, field) = name.split_once(' ').unwrap();
+                let there = |c: &str, f: &Obj, v: &Value| {
+                    c == comment && f.get(field).unwrap_or(&Value::Null) == v
+                };
+                let has = |v: &Value| {
+                    comments
+                        .iter()
+                        .any(|(on, c, f)| on == key && there(c, f, v))
+                        || left_behind.iter().any(|(on, space, c, f)| {
+                            there(c, f, v)
+                                && copies.iter().any(|i| {
+                                    fields(&i.payload)
+                                        .get("formerIds")
+                                        .and_then(Value::as_array)
+                                        .is_some_and(|ids| ids.contains(on))
+                                        && !in_both(space, &i.space)
+                                })
+                        })
+                };
+                missing(&mut problems, key, name, edits, 1, &has, &kept);
+            }
+            for (name, edits) in &t.lines {
+                let has = |v: &Value| {
+                    copies.iter().any(|i| {
+                        fields(&i.payload)
+                            .get("checklist")
+                            .and_then(Value::as_object)
+                            .is_some_and(|c| c.values().any(|l| l["fields"]["text"] == *v))
+                    })
+                };
+                missing(&mut problems, key, name, edits, 1, &has, &kept);
+            }
+            if problems.len() > before {
+                for (id, r) in &everything {
+                    let p = r.payload.as_ref();
+                    let its = p.filter(|p| is(p, "item")).and_then(key_of);
+                    let on = p
+                        .filter(|p| is(p, "comment"))
+                        .map(|p| fields(p)["item"].clone());
+                    let on = on.map(|i| live.get(i.as_str().unwrap()).map(|i| i.key.clone()));
+                    if its.as_ref() == Some(key) || on.is_some_and(|k| k.is_none_or(|k| k == *key))
+                    {
+                        let space = short_id(&r.space_id);
+                        self.log
+                            .push(format!("{key} is {id} in {space}: {}", json!(p)));
+                    }
+                }
+                for e in &t.comments {
+                    self.log.push(format!("{key}: {e:?}"));
+                }
+                for e in &t.fields {
+                    self.log.push(format!("{key}: {e:?}"));
+                }
+            }
+        }
+        for c in counted {
+            self.count(c);
+        }
+        for d in &self.devices {
+            for w in &d.phone.warnings {
+                self.log.push(format!("{} warned: {w}", d.name));
+            }
+        }
+        problems
+    }
+}
+
+/// Whether `p` holds a value of the time `stamp`.
+fn has_stamp(p: &Obj, stamp: &str) -> bool {
+    Value::Object(p.clone()).to_string().contains(stamp)
+}
+
+/// A problem when what's there now of something given `edits` is none of what may be: the last
+/// one by its time for a task never moved; else one nobody replaced having seen it.
+fn missing(
+    problems: &mut Vec<String>,
+    key: &str,
+    name: &str,
+    edits: &[Edit],
+    moves: usize,
+    has: &dyn Fn(&Value) -> bool,
+    kept: &str,
+) {
+    let Some(last) = edits
+        .iter()
+        .filter(|e| e.sure)
+        .max_by(|a, b| a.stamp.cmp(&b.stamp))
+    else {
+        return;
+    };
+    let fine = if moves == 0 {
+        edits
+            .iter()
+            .filter(|e| e.stamp >= last.stamp)
+            .any(|e| has(&e.value))
+    } else {
+        edits.iter().any(|e| {
+            has(&e.value)
+                && !edits
+                    .iter()
+                    .any(|o| o.sure && o.stamp > e.stamp && o.seen.as_ref() == Some(&e.value))
+        })
+    };
+    // Kept as a draft when the task went where its writer can't follow.
+    if !fine && !kept.contains(&last.stamp) {
+        problems.push(format!("{key}: lost {name} = {} ({last:?})", last.value));
+    }
+}

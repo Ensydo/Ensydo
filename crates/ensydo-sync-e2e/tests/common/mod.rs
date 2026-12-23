@@ -77,6 +77,17 @@ fn admin_url() -> Option<String> {
     url
 }
 
+thread_local! {
+    /// Where [`OsRandom`] comes from instead, once a test asked for runs that replay.
+    static REPLAYED: RefCell<Option<u64>> = const { RefCell::new(None) };
+}
+
+/// From here on this thread's keys, ids and nonces come from `seed` (test data only): a seeded
+/// run replays, down to which of two ids is smaller.
+pub fn replay_randomness(seed: u64) {
+    REPLAYED.with(|r| *r.borrow_mut() = Some(seed));
+}
+
 /// The OS's randomness, for keys, seeds and the store's nonces.
 pub struct OsRandom;
 
@@ -86,7 +97,23 @@ impl Random for OsRandom {
         reason = "the test plays the shell, which hands the core its randomness"
     )]
     fn fill(&mut self, dest: &mut [u8]) {
-        getrandom::fill(dest).unwrap();
+        let replayed = REPLAYED.with(|r| {
+            let mut r = r.borrow_mut();
+            let Some(state) = r.as_mut() else {
+                return false;
+            };
+            for b in dest.iter_mut() {
+                // An LCG's top byte: spread enough for ids, never for real keys.
+                *state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1_442_695_040_888_963_407);
+                *b = (*state >> 56) as u8;
+            }
+            true
+        });
+        if !replayed {
+            getrandom::fill(dest).unwrap();
+        }
     }
 }
 
@@ -106,19 +133,33 @@ fn short_token() -> String {
 /// One simulated clock for every device of a test: each read moves it on a millisecond, so HLC
 /// stamps of different calls differ, as on real devices.
 #[derive(Clone, Default)]
-pub struct Clock(Rc<RefCell<i64>>);
+pub struct Clock {
+    time: Rc<RefCell<i64>>,
+    /// How far this device's clock is off (ms).
+    off: i64,
+}
 
 impl Clock {
     pub fn new() -> Self {
-        Self(Rc::new(RefCell::new(T0)))
+        Self {
+            time: Rc::new(RefCell::new(T0)),
+            off: 0,
+        }
+    }
+    /// The same clock on a device whose own is off by `ms`.
+    pub fn off_by(&self, ms: i64) -> Self {
+        Self {
+            time: self.time.clone(),
+            off: ms,
+        }
     }
     pub fn tick(&self) -> i64 {
-        let mut t = self.0.borrow_mut();
+        let mut t = self.time.borrow_mut();
         *t += 1;
-        *t
+        *t + self.off
     }
     pub fn advance(&self, ms: i64) {
-        *self.0.borrow_mut() += ms;
+        *self.time.borrow_mut() += ms;
     }
 }
 
@@ -698,8 +739,14 @@ pub fn remove_dir(dir: &std::path::Path) {
 pub enum Fault {
     /// The request reaches the server, but its answer is lost (the core hears `Failed`).
     LoseAnswer,
-    /// The server goes down just before the request.
+    /// The server goes down just before the request ([`Device`]s only).
     Crash,
+    /// The request never reaches the server.
+    Unsent,
+    /// The request reaches the server twice (a retry below the app); the second answer counts.
+    Twice,
+    /// The server answers 503 without doing anything.
+    Unavailable,
 }
 
 /// A device: a core, its store's file and its session.
@@ -869,8 +916,12 @@ impl Device {
             .iter()
             .position(|(p, _)| path.ends_with(p.as_str()))
             .map(|i| self.faults.remove(i).1);
-        if fault == Some(Fault::Crash) {
-            server.down();
+        match fault {
+            Some(Fault::Crash) => server.down(),
+            Some(Fault::Unsent | Fault::Unavailable | Fault::Twice) => {
+                panic!("{}: a fault only phones have", self.name)
+            }
+            Some(Fault::LoseAnswer) | None => {}
         }
         if !anonymous {
             headers.push(("authorization".into(), format!("Bearer {}", self.token)));
@@ -1028,6 +1079,15 @@ pub struct Phone {
     /// reads); `None`: as many as asked.
     pub short_reads: Option<usize>,
     pub rng: u64,
+    /// Faults for upcoming server requests, each for the first whose path contains the string.
+    pub faults: Vec<(String, Fault)>,
+    /// The app is killed once this many more requests of the core were answered.
+    pub kill_after: Option<usize>,
+    /// It was: the run ended there, and the phone needs [`Phone::reopen`].
+    pub killed: bool,
+    /// An event that comes in once this many requests of the next run were answered: the user
+    /// taps while a sync runs.
+    pub meanwhile: Option<(usize, Event)>,
 }
 
 impl Drop for Phone {
@@ -1085,6 +1145,10 @@ impl Phone {
             disk: BTreeMap::new(),
             short_reads: None,
             rng: 0x2545_f491_4f6c_dd1d,
+            faults: Vec::new(),
+            kill_after: None,
+            killed: false,
+            meanwhile: None,
         }
     }
 
@@ -1094,6 +1158,16 @@ impl Phone {
         self.core = fresh_core();
     }
 
+    /// The app started again after it was closed or killed: a new core with the master key over
+    /// the same store. Not opened yet.
+    pub fn reopen(&mut self, master_key: Key) {
+        self.store = open_store(&self.path, &self.key);
+        self.core = core_with(Some(master_key));
+        self.killed = false;
+        self.kill_after = None;
+        self.meanwhile = None;
+    }
+
     /// Sends `event`, answers what it asks until nothing is open; returns the one `Done`.
     pub fn run(&mut self, server: &Server, event: Event) -> (Vec<AccountOp>, usize) {
         let mut open: Vec<Request> = Vec::new();
@@ -1101,7 +1175,26 @@ impl Phone {
         let before = self.done.len();
         let first = self.core.update(event);
         self.take(first, &mut open, &mut account);
-        while !open.is_empty() {
+        let mut answered = 0;
+        loop {
+            let due = self
+                .meanwhile
+                .as_ref()
+                .is_some_and(|(at, _)| *at <= answered);
+            if (due || open.is_empty())
+                && let Some((_, event)) = self.meanwhile.take()
+            {
+                let more = self.core.update(event);
+                self.take(more, &mut open, &mut account);
+            }
+            if open.is_empty() {
+                break;
+            }
+            if self.kill_after.is_some_and(|n| n <= answered) {
+                self.killed = true;
+                break;
+            }
+            answered += 1;
             let r = open.remove(0);
             let id = r.id.expect("a request without an id");
             let answer = match r.effect {
@@ -1146,7 +1239,7 @@ impl Phone {
         }
     }
 
-    pub fn serve(&self, server: &Server, op: ServerOp) -> Answer {
+    pub fn serve(&mut self, server: &Server, op: ServerOp) -> Answer {
         let ServerOp::Fetch {
             method,
             path,
@@ -1171,7 +1264,34 @@ impl Phone {
         {
             headers.push(("authorization".into(), format!("Bearer {token}")));
         }
+        let fault = self
+            .faults
+            .iter()
+            .position(|(p, _)| path.contains(p.as_str()))
+            .map(|i| self.faults.remove(i).1);
+        let lost = || Answer::Failed {
+            message: "the connection dropped".into(),
+        };
+        match fault {
+            Some(Fault::Unsent) => return lost(),
+            Some(Fault::Unavailable) => {
+                return Answer::Response {
+                    status: 503,
+                    body: Vec::new(),
+                };
+            }
+            Some(Fault::Twice) => {
+                let _ = server.send(
+                    method.as_str(),
+                    &format!("/api{path}"),
+                    &headers,
+                    body.clone(),
+                );
+            }
+            Some(Fault::LoseAnswer | Fault::Crash) | None => {}
+        }
         match server.send(method.as_str(), &format!("/api{path}"), &headers, body) {
+            Ok(_) if fault == Some(Fault::LoseAnswer) => lost(),
             Ok((status, body)) => Answer::Response { status, body },
             Err(message) => Answer::Failed { message },
         }

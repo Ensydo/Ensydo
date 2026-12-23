@@ -46,8 +46,9 @@ Part of [crates/AGENTS.md](../AGENTS.md), the Rust workspace's index. What each 
   test can crash and start again; people signed up and devices logged in through the API with the
   kernel's login keys and key blob; each device a core with its own SQLite file, which can go
   offline, restart, or lose a push's answer), `tests/scenarios.rs` the scenarios and
-  `tests/convergence.rs` the seeded random convergence test (its header says how to run more
-  seeds and replay one; nightly.yml's `core-sync` runs many). Needs `TEST_DATABASE_URL`, as the
+  `tests/convergence.rs` the seeded random convergence test, with `convergence/lists.rs` for whole
+  apps on shared lists (its header says how to run more seeds and replay one; nightly.yml's
+  `core-sync` runs many). Needs `TEST_DATABASE_URL`, as the
   server's tests. Sharing and attachments aren't in the core yet: `tests/sharing.rs` drives the
   kernel's own flows for them (a `SyncEngine` over a SQLite store, with an HTTP transport that has
   file storage) against the same server: a list shared, joined and taken back, files up and down.

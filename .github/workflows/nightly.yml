@@ -168,7 +168,7 @@ jobs:
 
   core-sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     services:
       postgres:
         image: ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
@@ -197,10 +197,11 @@ jobs:
         with:
           workspaces: crates
 
-      - name: 150 seeds of 500 steps
-        timeout-minutes: 45
+      - name: 150 seeds of 500 steps, and 10 on shared lists
+        timeout-minutes: 60
         env:
           ENSYDO_E2E_SEEDS: '150'
+          ENSYDO_E2E_LIST_SEEDS: '10'
           ENSYDO_E2E_STEPS: '500'
         run: |
           ENSYDO_E2E_SEED_BASE=$(date +%s)
