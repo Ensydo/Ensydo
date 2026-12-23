@@ -140,6 +140,19 @@ class PlusDragComposeTest : NotesComposeTest() {
         rule.waitForIdle()
     }
 
+    /** The menu a hold left open doesn't stand over the drag that follows it. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun dragging_closes_the_menu_of_a_hold() {
+        page()
+        rule.runOnIdle { ui.holdMenu = true }
+        rule.waitForIdle()
+        drag(Offset(200f, bounds("task-a3").top + 2f))
+        assertEquals(false, ui.holdMenu)
+        drop()
+        assertTrue("${ui.card?.beside}", ui.card?.beside != null)
+    }
+
     // @feature:tasks.add-drag-plus
     @Test
     fun between_two_tasks_it_adds_a_task_there_or_a_note_on_the_right() {
