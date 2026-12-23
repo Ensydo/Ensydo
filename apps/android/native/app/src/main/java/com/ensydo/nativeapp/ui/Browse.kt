@@ -101,6 +101,8 @@ fun BrowseCard(
     progress: ListProgress? = null,
     /** What the Routines and Calendar tiles say (the new navigation's; else they're rows). */
     tiles: BrowseTiles? = null,
+    /** This device kept drafts (History's Drafts row). */
+    drafts: Boolean = false,
     /** The areas' ⋯ (an area's heading opens its menu); null: no menus. */
     areas: AreaMenus? = null,
     /** The user's favourite places, a row above the lists (the new navigation's); null: none. */
@@ -150,8 +152,8 @@ fun BrowseCard(
             .testTag("browse"),
     ) {
         // Remembered, so the rows' lambdas stay the same until what they use changes.
-        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress, tiles, favourites) {
-            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress, tiles, favourites)
+        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress, tiles, favourites, drafts) {
+            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress, tiles, favourites, drafts)
         }
         // The head: the sheet's grip, the account and the bell, search, the tools. It drags the
         // sheet; a gap sets each part apart.

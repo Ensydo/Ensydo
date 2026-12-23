@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- History's Drafts: words from apps/web/messages/en.json. -->
+<resources>
+    <string name="drafts_tab">Drafts</string>
+    <string name="drafts_note">Your changes to tasks that were deleted for good or moved away on another device meanwhile. They\'re only on this device, until you restore them or let them go.</string>
+    <string name="drafts_empty">No drafts.</string>
+    <string name="drafts_comment_on">Comment on %1$s</string>
+    <string name="drafts_deleted_by">%1$s deleted it for good</string>
+    <string name="drafts_deleted">Deleted for good on another device</string>
+    <string name="drafts_moved_to_by">%1$s moved it to %2$s, which you can\'t edit</string>
+    <string name="drafts_moved_to">Moved to %1$s, which you can\'t edit</string>
+    <string name="drafts_moved_by">%1$s moved it to a list you can\'t edit</string>
+    <string name="drafts_moved">Moved to a list you can\'t edit</string>
+    <string name="drafts_changed_at">Your changes from %1$s</string>
+    <string name="drafts_body_added">Description: + %1$s</string>
+    <string name="drafts_other">Other changes</string>
+    <string name="drafts_comment">Comment: %1$s</string>
+    <string name="restore">Restore</string>
+    <string name="drafts_let_go">Let go</string>
+    <plurals name="drafts_checklist">
+        <item quantity="one">%1$d checklist line</item>
+        <item quantity="other">%1$d checklist lines</item>
+    </plurals>
+    <plurals name="drafts_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <plurals name="drafts_comments">
+        <item quantity="one">%1$d comment</item>
+        <item quantity="other">%1$d comments</item>
+    </plurals>
+    <plurals name="drafts_subtasks">
+        <item quantity="one">%1$d subtask</item>
+        <item quantity="other">%1$d subtasks</item>
+    </plurals>
+</resources>

@@ -108,6 +108,12 @@ sealed interface Route {
         override val tag = "route-completed"
     }
 
+    /** History's Drafts: what this device kept of tasks gone elsewhere (the core's `drafts`). */
+    data object Drafts : History {
+        override val coreKey = """{"screen":"drafts"}"""
+        override val tag = "route-drafts"
+    }
+
     /** A page of History (the web's History tool's tabs), opened from Browse's rows. */
     sealed interface History : Top
 
