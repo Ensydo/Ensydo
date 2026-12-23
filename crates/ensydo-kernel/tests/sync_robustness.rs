@@ -12,10 +12,11 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::keys::moved_record_id;
 use ensydo_kernel::record_crypto::{RecordAddress, decrypt_json, encrypt_json};
 use ensydo_kernel::repo::comments::{CommentValues, create_comment};
 use ensydo_kernel::repo::drafts::{self, restore_draft};
-use ensydo_kernel::repo::items::{create_item, update_item};
+use ensydo_kernel::repo::items::{create_item, move_item, update_item};
 use ensydo_kernel::repo::lists::create_list;
 use ensydo_kernel::sync::engine::{Options, RecordRef, Rescued, SyncEngine, space_key_id};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
@@ -65,6 +66,10 @@ struct Mem {
     refuses: RefCell<Option<String>>,
     /// What the user writes while something is being kept.
     meanwhile: RefCell<Option<LocalRecord>>,
+    /// What the user writes as soon as the record of this ID is written.
+    typed: RefCell<Option<(String, LocalRecord)>>,
+    /// Fails to write this setting.
+    refuses_meta: RefCell<Option<String>>,
 }
 impl Mem {
     fn sel(&self, f: impl Fn(&LocalRecord) -> bool) -> Result<Vec<LocalRecord>, StorageError> {
@@ -126,7 +131,10 @@ impl StorageAdapter for Mem {
         }
         for (id, r) in next {
             if let Some(r) = r {
-                self.r.borrow_mut().insert(id, r);
+                self.r.borrow_mut().insert(id.clone(), r);
+                if let Some((_, typed)) = self.typed.borrow_mut().take_if(|(on, _)| *on == id) {
+                    self.r.borrow_mut().insert(typed.id.clone(), typed);
+                }
             }
         }
         Ok(())
@@ -183,6 +191,9 @@ impl StorageAdapter for Mem {
         f: &mut dyn FnMut(Option<String>) -> Option<String>,
     ) -> Result<(), StorageError> {
         let cur = self.m.borrow().get(k).cloned();
+        if self.refuses_meta.borrow().as_deref() == Some(k) {
+            return Err(StorageError("the disk is full".into()));
+        }
         if let Some(v) = f(cur) {
             self.m.borrow_mut().insert(k.into(), v);
             if k == "rescued"
@@ -1090,6 +1101,125 @@ fn a_draft_too_large_for_the_moved_task_stays_and_the_rest_follows() {
 }
 
 // ---- a sync ends ----
+
+#[test]
+fn a_restored_draft_leads_no_link_away_from_a_task_that_is_here() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    let before = uuid(0xb1);
+    edit(&a, &t, json!({"formerIds": [before]}));
+    sync(&a);
+    edit(&a, &t, json!({"body": long("c")}));
+    long_checklist(&srv, &a, &l, &t, &k);
+    sync(&a);
+    let now = "2025-12-23T10:00:00.000Z";
+    let copy = run(restore_draft(&a, &t, &l, now)).unwrap();
+    assert_eq!(value(&a, &copy, "formerIds"), Value::Null);
+    assert_eq!(value(&a, &t, "formerIds"), json!([before]));
+    // Nor away from where it went since.
+    edit(&a, &t, json!({"body": long("d"), "checklist": {}}));
+    long_checklist(&srv, &a, &l, &t, &k);
+    sync(&a);
+    let mut p = payload(&a, &t).unwrap();
+    p["fields"]["formerIds"] = json!([before, t]);
+    put(&srv, &l, &uuid(0xc1), &k, &p);
+    srv.borrow_mut().put(&l, &t, "", None);
+    sync(&a);
+    assert_eq!(shown(&a), [t.clone()]);
+    let copy = run(restore_draft(&a, &t, &l, now)).unwrap();
+    assert_eq!(value(&a, &copy, "formerIds"), Value::Null);
+    settle_first(&srv, &a);
+}
+
+/// Changes one field of a payload, now; the others keep their times.
+fn change(e: &Eng, p: &mut Obj, name: &str, to: &str) {
+    let (was, now) = (p["t"].clone(), e.now());
+    let mut ts = p.get("ts").cloned().unwrap_or_else(|| json!({}));
+    for n in p["fields"].as_object().unwrap().keys() {
+        if ts.get(n).is_none() {
+            ts[n] = was.clone();
+        }
+    }
+    ts[name] = json!(now);
+    p["fields"][name] = json!(to);
+    p.insert("ts".into(), ts);
+    p.insert("t".into(), json!(now));
+}
+
+/// A task with a comment, both on the server, which then goes on as the task `uuid(0xc1)` of
+/// another list, without the comment. Returns the comment's ID and that of its copy.
+fn moved_without_its_comment(srv: &Rc<RefCell<Srv>>, e: &Eng) -> (String, String) {
+    let (l, _, t) = one_task(srv, e);
+    let (l2, k2) = list(e, "L2");
+    let c = comment(e, &t, "first");
+    sync(e);
+    let there = json!({"title": "v1", "order": "a0", "formerIds": [t]});
+    put(srv, &l2, &uuid(0xc1), &k2, &record(e, "item", there));
+    srv.borrow_mut().put(&l, &t, "", None);
+    let copy = moved_record_id(&c, &uuid(0xc1)).unwrap();
+    (c, copy)
+}
+
+#[test]
+fn a_copy_that_could_not_be_written_comes_in_from_another_device() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let (l2, k2) = list(&a, "L2");
+    let sub = task(&a, &l, json!({"title": "sub", "parent": t, "order": "a0"}));
+    sync(&a);
+    // Its parent goes on in another list, without it.
+    let there = json!({"title": "v1", "order": "a0", "formerIds": [t]});
+    put(&srv, &l2, &uuid(0xc1), &k2, &record(&a, "item", there));
+    srv.borrow_mut().put(&l, &t, "", None);
+    let copy = moved_record_id(&sub, &uuid(0xc1)).unwrap();
+    *a.storage.refuses.borrow_mut() = Some(copy.clone());
+    sync(&a);
+    assert!(run(a.storage.get(&copy)).unwrap().is_none());
+    // Another device brings it over meanwhile.
+    let mut p = payload(&a, &sub).unwrap();
+    p["fields"]["parent"] = json!(uuid(0xc1));
+    put(&srv, &l2, &copy, &k2, &p);
+    srv.borrow_mut().put(&l, &sub, "", None);
+    *a.storage.refuses.borrow_mut() = None;
+    sync(&a);
+    assert_eq!(value(&a, &copy, "title"), "sub");
+    settle_first(&srv, &a);
+}
+
+#[test]
+fn what_is_typed_while_a_sync_brings_a_comment_over_is_there_after_it() {
+    let (srv, a) = setup();
+    let (c, copy) = moved_without_its_comment(&srv, &a);
+    let mut typed = local(&a, &c);
+    let mut p = typed.payload.take().unwrap();
+    change(&a, &mut p, "body", "first, and more");
+    typed.payload = Some(p);
+    typed.dirty = true;
+    typed.rev += 1;
+    *a.storage.typed.borrow_mut() = Some((copy.clone(), typed));
+    sync(&a);
+    assert_eq!(value(&a, &copy, "body"), "first, and more");
+    settle_first(&srv, &a);
+}
+
+#[test]
+fn a_change_to_a_task_moved_here_is_kept_though_the_sync_ends_while_keeping_it() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    let (l2, _) = list(&a, "L2");
+    sync(&a);
+    let mut p = payload(&a, &t).unwrap();
+    let copy = run(move_item(&a, &t, &l2, None)).unwrap();
+    // Another member changes it before the move is on the server.
+    change(&a, &mut p, "title", "v2");
+    put(&srv, &l, &t, &k, &p);
+    *a.storage.refuses_meta.borrow_mut() = Some("rescued".into());
+    assert!(run(a.sync()).is_err());
+    *a.storage.refuses_meta.borrow_mut() = None;
+    sync(&a);
+    assert_eq!(value(&a, &copy, "title"), "v2");
+    settle_first(&srv, &a);
+}
 
 #[test]
 fn a_file_that_cannot_be_copied_now_does_not_keep_a_sync_going() {
