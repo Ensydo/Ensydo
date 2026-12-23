@@ -329,7 +329,7 @@ impl Screens {
         if self.shown.keys().any(ScreenKey::shows_today) {
             self.pick_today();
         }
-        self.pick_views();
+        self.pick_views(None);
         let keys: Vec<ScreenKey> = self.shown.keys().cloned().collect();
         let mut changed: Vec<ScreenKey> = also
             .into_iter()
@@ -356,29 +356,10 @@ impl Screens {
                 }
                 continue;
             }
-            let mut next = self.compute(&key);
-            if let (Some(id), Some(cx)) = (&self.held, self.cx.as_ref().filter(|_| self.loaded)) {
-                let v = self.builder.view();
-                let rows =
-                    row::Rows::kept(v, &cx.today, cx.me.as_deref(), &self.spaces, &self.rows);
-                held::apply(
-                    self.shown.get(&key),
-                    &mut next,
-                    id,
-                    v,
-                    &rows,
-                    &cx.today,
-                    cx.me.as_deref(),
-                );
-            }
-            self.tally(&key);
+            let moved = self.work_out(&key);
             // (A patch that gave up may have left the model half done: told all the same.)
-            if patched == Some(list_patch::Patched::Spoiled) || self.shown.get(&key) != Some(&next)
-            {
-                self.shown.insert(key.clone(), next);
-                if !changed.contains(&key) {
-                    changed.push(key);
-                }
+            if (moved || patched == Some(list_patch::Patched::Spoiled)) && !changed.contains(&key) {
+                changed.push(key);
             }
         }
         #[cfg(feature = "markdown")]
@@ -393,6 +374,80 @@ impl Screens {
         if !changed.is_empty() {
             fx.tell(Effect::Screens { changed });
         }
+    }
+
+    /// Works out only the shown screens `keys` again, for a change that isn't the records' (the
+    /// card closed, a list's people came): the others would be as they are. Tells those that
+    /// changed, and `also` (shown keys) whether or not they did.
+    pub(super) fn refresh_only(
+        &mut self,
+        fx: &mut Effects<'_>,
+        also: BTreeSet<ScreenKey>,
+        keys: Vec<ScreenKey>,
+    ) {
+        let mut changed: BTreeSet<ScreenKey> = also;
+        changed.retain(|k| self.shown.contains_key(k));
+        for key in keys {
+            if self.shown.contains_key(&key) && self.work_out(&key) {
+                changed.insert(key);
+            }
+        }
+        if !changed.is_empty() {
+            fx.tell(Effect::Screens {
+                changed: changed.into_iter().collect(),
+            });
+        }
+    }
+
+    /// Works out shown screen `key` again, the task held kept in it ([`held`]); whether its model
+    /// changed.
+    fn work_out(&mut self, key: &ScreenKey) -> bool {
+        let mut next = self.compute(key);
+        let mut put = false;
+        if let (Some(id), Some(cx)) = (&self.held, self.cx.as_ref().filter(|_| self.loaded)) {
+            let v = self.builder.view();
+            let rows = row::Rows::kept(v, &cx.today, cx.me.as_deref(), &self.spaces, &self.rows);
+            put = held::apply(
+                self.shown.get(key),
+                &mut next,
+                id,
+                v,
+                &rows,
+                &cx.today,
+                cx.me.as_deref(),
+            );
+        }
+        if put {
+            self.held_in.insert(key.clone());
+        } else {
+            self.held_in.remove(key);
+        }
+        self.tally(key);
+        if self.shown.get(key) == Some(&next) {
+            return false;
+        }
+        self.shown.insert(key.clone(), next);
+        true
+    }
+
+    /// Browse's model, for Browse and the bar's places: kept until something it shows changes
+    /// ([`Screens::rebuild`], the spaces, another start or day), as working it out walks every
+    /// open task.
+    pub(super) fn browse(&self, v: &ViewData, cx: &Cx) -> std::rc::Rc<browse::Browse> {
+        let mut kept = self.browse.borrow_mut();
+        if let Some((generation, day, model)) = &*kept
+            && *generation == self.generation
+            && *day == cx.today
+        {
+            return std::rc::Rc::clone(model);
+        }
+        let model = std::rc::Rc::new(browse::build_with(v, cx, &self.spaces));
+        *kept = Some((
+            self.generation,
+            cx.today.clone(),
+            std::rc::Rc::clone(&model),
+        ));
+        model
     }
 
     /// Works out again only the events of shown Today, Upcoming (as lists or boards) and Browse's tiles (an event ended, nothing else
@@ -562,9 +617,10 @@ impl Screens {
         picks_in(&self.view_picks, current, picker, v, cx)
     }
 
-    /// Brings [`Screens::view_picks`] up to the view for the shown views and Upcoming, as
-    /// [`Screens::pick_today`]; forgets those of screens not shown.
-    pub(super) fn pick_views(&mut self) {
+    /// Brings [`Screens::view_picks`] up to the view for the shown views and Upcoming, and
+    /// `opening` (a screen about to be shown), as [`Screens::pick_today`]; forgets those of
+    /// screens not shown, but Upcoming's: a tab, opened again and again.
+    pub(super) fn pick_views(&mut self, opening: Option<Picker>) {
         let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
             return;
         };
@@ -573,8 +629,10 @@ impl Screens {
             self.view_picks.clear();
             self.view_picked = Some(stamp);
         }
-        let pickers: BTreeSet<Picker> = self.shown.keys().filter_map(Picker::of).collect();
-        self.view_picks.retain(|(p, _), _| pickers.contains(p));
+        let mut pickers: BTreeSet<Picker> = self.shown.keys().filter_map(Picker::of).collect();
+        pickers.extend(opening);
+        self.view_picks
+            .retain(|(p, _), _| *p == Picker::Upcoming || pickers.contains(p));
         let view = self.builder.view();
         for picker in pickers {
             for id in &view.lists {
@@ -587,12 +645,12 @@ impl Screens {
 
     /// The lists [`people`] keeps the people of.
     pub(super) fn wanted_people(&self) -> BTreeSet<String> {
-        wanted_people(
-            &self.shown,
-            self.cx.as_ref(),
-            self.builder.view(),
-            &self.spaces,
-        )
+        self.wanted_by(&self.shown.keys().collect::<Vec<_>>())
+    }
+
+    /// The lists whose people screens `keys` read.
+    pub(super) fn wanted_by(&self, keys: &[&ScreenKey]) -> BTreeSet<String> {
+        wanted_people(keys, self.cx.as_ref(), self.builder.view(), &self.spaces)
     }
 
     /// Keeps the calendars in step with the records and the clock (once every record was read);
@@ -626,6 +684,12 @@ impl Screens {
             self.builder.view(),
         );
         let touched = before.and_then(|b| touched(&delta, b, self.builder.view()));
+        // Browse stays while no task it counts changed.
+        if !matches!((&touched, self.cx.as_ref()), (Some(t), Some(cx))
+            if !t.tasks.iter().any(|t| browse::concerns(cx, t)))
+        {
+            self.browse.get_mut().take();
+        }
         // The rows of what changed are made again; all of them when more than tasks changed.
         match &touched {
             Some(t) => self.rows.get_mut().forget(

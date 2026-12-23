@@ -161,8 +161,6 @@ fn settings_is_worked_out_again_only_when_its_tags_can_change() {
 /// for every chore taking turns, Today only for the user's own.
 #[test]
 fn routines_screens_want_the_people_of_chores_taking_turns() {
-    use std::collections::BTreeMap;
-
     use ensydo_kernel::view::ViewData;
     use serde_json::json;
 
@@ -186,8 +184,7 @@ fn routines_screens_want_the_people_of_chores_taking_turns() {
         ..ViewData::default()
     };
     let wanted = |key: ScreenKey| {
-        let shown = BTreeMap::from([(key, super::Screen::Loading)]);
-        wanted_people(&shown, Some(&cx), &view, &[])
+        wanted_people(&[&key], Some(&cx), &view, &[])
             .into_iter()
             .collect::<Vec<_>>()
     };

@@ -388,6 +388,91 @@ fn a_change_costs_the_screens_the_same_at_2k_and_20k_tasks() {
     );
 }
 
+/// What opening and closing costs over the pages kept (µs), each the fastest of its rounds.
+struct Opening {
+    /// The card's people asked and answered ([`ScreenKey::Members`]).
+    members: f64,
+    /// The card closed ([`screens::Event::CardTask`]).
+    close: f64,
+    /// The bar with another page current.
+    bar: f64,
+    /// Browse and Today each shown again (Upcoming shows every dated task: it costs what it shows).
+    pages: Vec<(ScreenKey, f64)>,
+}
+
+fn opening(tasks: usize) -> Opening {
+    let ev = |e| Event::Screens(e);
+    let (mut core, _) = loaded_with(tasks, shown(), false, false, true);
+    let people = ScreenKey::Members {
+        list: "list0".into(),
+    };
+    let members = fastest(|_| {
+        core.update(ev(screens::Event::Show {
+            key: people.clone(),
+        }));
+        core.update(ev(screens::Event::Hide {
+            key: people.clone(),
+        }));
+    });
+    let close = fastest(|_| {
+        core.update(ev(screens::Event::CardTask {
+            id: Some("task0".into()),
+        }));
+        core.update(ev(screens::Event::CardTask { id: None }));
+    });
+    let bar = fastest(|i| {
+        let key = ScreenKey::Bar {
+            slots: Vec::new(),
+            opens: Vec::new(),
+            recent: Vec::new(),
+            current: Some(format!("list{i}")),
+        };
+        core.update(ev(screens::Event::Show { key: key.clone() }));
+        core.update(ev(screens::Event::Hide { key }));
+    });
+    let pages = [ScreenKey::Browse, ScreenKey::today()]
+        .into_iter()
+        .map(|key| {
+            let again = fastest(|_| {
+                core.update(ev(screens::Event::Hide { key: key.clone() }));
+                core.update(ev(screens::Event::Show { key: key.clone() }));
+            });
+            (key, again)
+        })
+        .collect();
+    Opening {
+        members,
+        close,
+        bar,
+        pages,
+    }
+}
+
+/// Opening and closing a card and going from page to page doesn't walk the account (cVCdAUvf):
+/// only the screens that read what changed are worked out again.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "a scale check: run in release")]
+fn opening_costs_the_same_at_2k_and_20k_tasks() {
+    let (small, large) = (opening(2_000), opening(20_000));
+    let mut all = vec![
+        ("the people".to_owned(), small.members, large.members),
+        ("closing the card".to_owned(), small.close, large.close),
+        ("the bar".to_owned(), small.bar, large.bar),
+    ];
+    for ((key, at2), (_, at20)) in small.pages.iter().zip(&large.pages) {
+        all.push((format!("{} again", name(key)), *at2, *at20));
+    }
+    for (what, at2, at20) in &all {
+        println!("{what}: {at2:.0} → {at20:.0} µs");
+    }
+    for (what, at2, at20) in all {
+        assert!(
+            at20 <= 2.0 * at2 + 300.0,
+            "{what}: {at2:.0} µs at 2,000 tasks, {at20:.0} µs at 20,000"
+        );
+    }
+}
+
 /// List 0 shown as in [`shown`].
 fn list0() -> ScreenKey {
     ScreenKey::List {

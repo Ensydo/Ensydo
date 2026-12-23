@@ -10,7 +10,7 @@
 /// was there and now isn't anywhere: after the row that was before it, if that's still there,
 /// else first; when its group went with it, the group comes back, with it alone, after the
 /// groups that were before it. `rows` reads a group's rows, `same` says two groups are the same
-/// (their key), `id_of` a row's task.
+/// (their key), `id_of` a row's task. Whether it was put back.
 pub(super) fn hold<G: Clone, R>(
     before: &[G],
     now: &mut Vec<G>,
@@ -19,29 +19,29 @@ pub(super) fn hold<G: Clone, R>(
     rows: impl Fn(&mut G) -> &mut Vec<R>,
     same: impl Fn(&G, &G) -> bool,
     id_of: impl Fn(&R) -> &str,
-) {
+) -> bool {
     let has = |g: &mut G| rows(g).iter().any(|r| id_of(r) == id);
     if now.iter_mut().any(&has) {
-        return;
+        return false;
     }
     let mut before = before.to_vec();
     let Some(was) = before.iter_mut().position(has) else {
-        return;
+        return false;
     };
     let (earlier, rest) = before.split_at_mut(was);
     let Some(group) = rest.first_mut() else {
-        return;
+        return false;
     };
     let then = rows(group);
     let Some(at) = then.iter().position(|r| id_of(r) == id) else {
-        return;
+        return false;
     };
     let prev = at
         .checked_sub(1)
         .and_then(|i| then.get(i))
         .map(|r| id_of(r).to_owned());
     let Some(row) = then.get(at).map(fresh) else {
-        return;
+        return false;
     };
     if let Some(g) = now.iter_mut().find(|g| same(g, group)) {
         let tasks = rows(g);
@@ -50,7 +50,7 @@ pub(super) fn hold<G: Clone, R>(
             .and_then(|p| tasks.iter().position(|r| id_of(r) == p))
             .map_or(0, |i| i + 1);
         tasks.insert(i, row);
-        return;
+        return true;
     }
     // Its group went with it: back where it was among the others.
     let i = now
@@ -62,6 +62,7 @@ pub(super) fn hold<G: Clone, R>(
     only.clear();
     only.push(row);
     now.insert(i, group);
+    true
 }
 
 use ensydo_kernel::js::truthy;
@@ -84,6 +85,7 @@ pub(super) const fn holds(key: &ScreenKey) -> bool {
 }
 
 /// Keeps task `id` in smart view `now` where `before` (the same screen's last model) had it.
+/// Whether it was put back: without it held, the screen would be another.
 pub(super) fn apply(
     before: Option<&Screen>,
     now: &mut Screen,
@@ -92,38 +94,36 @@ pub(super) fn apply(
     rows: &Rows<'_>,
     today: &str,
     me: Option<&str>,
-) {
-    let Some(t) = view.tasks.get(id) else { return };
+) -> bool {
+    let Some(t) = view.tasks.get(id) else {
+        return false;
+    };
     if truthy(t.get("completedAt")) || truthy(t.get("deletedAt")) {
-        return;
+        return false;
     }
     match (before, now) {
-        (Some(Screen::View(b)), Screen::View(n)) => {
-            hold(
-                &b.groups,
-                &mut n.groups,
-                id,
-                |_| rows.row(t),
-                |g| &mut g.rows,
-                |a, b| a.key == b.key,
-                |r| &r.id,
-            );
-        }
-        (Some(Screen::Notes(b)), Screen::Notes(n)) => {
-            hold(
-                &b.groups,
-                &mut n.groups,
-                id,
-                |_| super::notes::note_row(view, t, today, me),
-                |g| &mut g.rows,
-                |a, b| a.key == b.key,
-                |r| &r.row.id,
-            );
-        }
+        (Some(Screen::View(b)), Screen::View(n)) => hold(
+            &b.groups,
+            &mut n.groups,
+            id,
+            |_| rows.row(t),
+            |g| &mut g.rows,
+            |a, b| a.key == b.key,
+            |r| &r.id,
+        ),
+        (Some(Screen::Notes(b)), Screen::Notes(n)) => hold(
+            &b.groups,
+            &mut n.groups,
+            id,
+            |_| super::notes::note_row(view, t, today, me),
+            |g| &mut g.rows,
+            |a, b| a.key == b.key,
+            |r| &r.row.id,
+        ),
         (Some(Screen::SmartBoard(b)), Screen::SmartBoard(n)) => {
             // Back as a card in its column, as the board's rows are (Today's on its day).
             let on = (n.of == super::smart_board::SmartOf::Today).then_some(today);
-            hold(
+            let put = hold(
                 &b.columns,
                 &mut n.columns,
                 id,
@@ -139,15 +139,18 @@ pub(super) fn apply(
                 let cards = c.rows.iter().filter(|r| r.depth == 0).count();
                 c.count = u32::try_from(cards).unwrap_or(u32::MAX);
             }
+            put
         }
         (Some(Screen::Upcoming(b)), Screen::Upcoming(n)) => {
             // Pinned is a group of its own, as the web's.
             if b.pinned.iter().any(|r| r.id == id) {
                 let elsewhere = n.groups.iter().any(|g| g.rows.iter().any(|r| r.id == id))
                     || n.parts.iter().any(|g| g.rows.iter().any(|r| r.id == id));
-                if !elsewhere {
+                if elsewhere {
+                    false
+                } else {
                     let mut one = vec![std::mem::take(&mut n.pinned)];
-                    hold(
+                    let put = hold(
                         std::slice::from_ref(&b.pinned),
                         &mut one,
                         id,
@@ -157,9 +160,12 @@ pub(super) fn apply(
                         |r| &r.id,
                     );
                     n.pinned = one.pop().unwrap_or_default();
+                    put
                 }
-            } else if !n.pinned.iter().any(|r| r.id == id) {
-                hold(
+            } else if n.pinned.iter().any(|r| r.id == id) {
+                false
+            } else {
+                let dated = hold(
                     &b.groups,
                     &mut n.groups,
                     id,
@@ -169,7 +175,7 @@ pub(super) fn apply(
                     |r| &r.id,
                 );
                 // Grouped otherwise (View options), as a view's groups.
-                hold(
+                let grouped = hold(
                     &b.parts,
                     &mut n.parts,
                     id,
@@ -178,6 +184,7 @@ pub(super) fn apply(
                     |a, b| super::arrange::same_group(&a.key, &b.key),
                     |r| &r.id,
                 );
+                dated || grouped
             }
         }
         (Some(Screen::Today(b)), Screen::Today(n)) => {
@@ -192,11 +199,11 @@ pub(super) fn apply(
                     .any(|r| r.id == id)
             };
             if shown(n) {
-                return;
+                return false;
             }
             let fresh = |_: &super::row::TaskRow| rows.make(t, None, true);
             if b.groups.iter().any(|g| g.rows.iter().any(|r| r.id == id)) {
-                hold(
+                return hold(
                     &b.groups,
                     &mut n.groups,
                     id,
@@ -205,7 +212,6 @@ pub(super) fn apply(
                     |a, b| super::arrange::same_group(&a.key, &b.key),
                     |r| &r.id,
                 );
-                return;
             }
             let parts = [
                 (&b.pinned, &mut n.pinned),
@@ -215,7 +221,7 @@ pub(super) fn apply(
             for (was, part) in parts {
                 if was.iter().any(|r| r.id == id) {
                     let mut one = vec![std::mem::take(part)];
-                    hold(
+                    let put = hold(
                         std::slice::from_ref(was),
                         &mut one,
                         id,
@@ -225,11 +231,12 @@ pub(super) fn apply(
                         |r| &r.id,
                     );
                     *part = one.pop().unwrap_or_default();
-                    return;
+                    return put;
                 }
             }
+            false
         }
-        _ => {}
+        _ => false,
     }
 }
 

@@ -1,7 +1,8 @@
 //! A screen a change can't concern keeps its model without being worked out again (iwSTm6K1):
 //! after each of many changes to tasks (one at a time and several together: retitled, done and
 //! open again, moved, dated, put off, tagged, assigned, made a note or a subtask, trashed, new),
-//! every shown screen is what a core that read all the records afresh shows.
+//! every shown screen is what a core that read all the records afresh shows. So is one hidden and
+//! shown again, and a view that kept the changed task for its open card, once the card closed.
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -169,6 +170,12 @@ fn shown() -> Vec<ScreenKey> {
         },
         ScreenKey::upcoming(),
         ScreenKey::Browse,
+        ScreenKey::Bar {
+            slots: vec!["list1".into()],
+            opens: vec!["assigned".into(), "filter".into()],
+            recent: vec!["list2".into()],
+            current: None,
+        },
         ScreenKey::ListProgress,
         ScreenKey::Tiles,
         ScreenKey::Archive,
@@ -359,6 +366,18 @@ fn changes(seed: u64, steps: usize) {
                 ids.push(id);
             }
         }
+        // Half of them in the task's card.
+        let card = dice.roll(2) == 0;
+        if card {
+            core.update(Event::Screens(screens::Event::CardTask {
+                id: ids.first().cloned(),
+            }));
+        }
+        // Some screens are away meanwhile.
+        let away: Vec<ScreenKey> = shown().into_iter().filter(|_| dice.roll(8) == 0).collect();
+        for key in &away {
+            core.update(Event::Screens(screens::Event::Hide { key: key.clone() }));
+        }
         let (id, op) =
             asked(&core.update(Event::Screens(screens::Event::Changed { ids: ids.clone() })));
         assert_eq!(op, StorageOp::GetMany { ids: ids.clone() });
@@ -368,6 +387,12 @@ fn changes(seed: u64, steps: usize) {
             .map(|id| all.iter().find(|r| &r.id == id).cloned())
             .collect();
         core.resolve(id, Answer::Many { records: read }).unwrap();
+        for key in away {
+            core.update(Event::Screens(screens::Event::Show { key }));
+        }
+        if card {
+            core.update(Event::Screens(screens::Event::CardTask { id: None }));
+        }
 
         let fresh = loaded(all);
         for key in shown() {
