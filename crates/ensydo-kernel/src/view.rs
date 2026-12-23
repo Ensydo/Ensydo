@@ -689,8 +689,16 @@ impl ViewBuilder {
         true
     }
 
-    /// A record is new or changed.
-    pub fn add(&mut self, r: Record) {
+    /// A record is new or changed: whether the view can show it. Not when it's as the builder has
+    /// it (a pushed record comes back with only another `seq`), nor history (every change writes
+    /// some, and the view has no part of it).
+    pub fn add(&mut self, r: Record) -> bool {
+        let known = self.get(&r.id);
+        if known == Some(&r) {
+            return false;
+        }
+        let history = |r: &Record| r.kind() == Some("log");
+        let shows = !(history(&r) && known.is_none_or(history));
         if self.personal_guess.is_none() && r.kind().is_some_and(is_personal_only) {
             self.personal_guess = Some(r.space_id.clone());
         }
@@ -711,6 +719,7 @@ impl ViewBuilder {
                 part,
             },
         );
+        shows
     }
 
     /// The records with these IDs.
