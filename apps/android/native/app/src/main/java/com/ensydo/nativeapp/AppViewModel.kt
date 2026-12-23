@@ -810,6 +810,21 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         )
     }
 
+    // @feature:attachments.add
+    /** The cards' tiles' previews, made from the files as their tiles near the screen; in memory only. */
+    val previews by lazy {
+        AttachPreviews(
+            files,
+            resolve = { name -> openedFiles.file(name) },
+            discard = { name -> fileWork.launch { openedFiles.discard(name) } },
+            open = { item, id, transfer -> attachments.open(item, id, transfer, now()) },
+            readLocal = { source -> AttachPreviews.thumbOf(getApplication<Application>().contentResolver, source) },
+            scope = viewModelScope,
+            trying = FileTexts.Trying { getApplication<Application>().getSharedPreferences("attach-previews", android.content.Context.MODE_PRIVATE) },
+            metered = { connectivity?.isActiveNetworkMetered ?: true },
+        )
+    }
+
     /** Where the app is: the back stack. */
     val nav = Nav(RouteCode.stack(saved.get<Bundle>(NAV)?.getStringArrayList(NAV)))
 
@@ -2638,6 +2653,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // The account's opened files go with it: nothing of it stays on screen or on disk.
         viewer.reset()
         fileTexts.reset()
+        previews.reset()
         // The comment typed a moment ago reaches the core's store first (a log-out dropped it:
         // [forgetHere]); the ones typed go from the screen.
         draftQueue.flush()
