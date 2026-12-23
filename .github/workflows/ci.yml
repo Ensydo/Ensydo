@@ -22,9 +22,9 @@
 #   its group's commit as it is; `reuse`), only `warm`: the caches pull requests read from main,
 #   each only when main doesn't have it yet. Otherwise (the queue bypassed) the always-on part.
 # - next's pushes (the branch several agents push to, landed on main in batches): a fast run, not a gate.
-#   The always-on part, the Rust workspace, the native app's core and unit tests and one shard of
-#   core e2e specs (pr-gates.ts NEXT_SPECS). One run at a time: pushes that wait collapse into the
-#   newest. Its summary check is called `next`, never `gate`, so it can't stand in for main's.
+#   The always-on part, the Rust workspace, `kernel-tests`, the native app's core and unit tests
+#   and one shard of core e2e specs (pr-gates.ts NEXT_SPECS). One run at a time: pushes that wait
+#   collapse into the newest. Its summary check is called `next`, never `gate`, so it can't stand in for main's.
 # - A merge group whose files its pull request's run already passed (main didn't move since): none
 #   of it (`reuse`, packages/release src/same-tree.ts); `gate` passes on that run.
 # - Full (every night on main, or workflow_dispatch): all of it, motion's bug guards too, and the
