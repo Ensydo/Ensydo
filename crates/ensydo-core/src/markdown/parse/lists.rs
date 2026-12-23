@@ -350,8 +350,7 @@ fn is_roman_letter(c: char) -> bool {
     "ivxlcdmIVXLCDM".contains(c)
 }
 
-/// `^(\s*)(\d+|[a-z]{1,2}|[A-Z]{1,2}|roman)([.)])\s+(.*)$`: a word that is no numeral ("Dr. Who")
-/// starts no list.
+/// `^(\s*)(\d+|[ivxlcdmIVXLCDM]+|[a-zA-Z]{1,2})([.)])\s+(.*)$`
 fn ordered_line(line: &str) -> Option<OrderedLine<'_>> {
     let indent = indent_of(line);
     let from = line
@@ -364,8 +363,8 @@ fn ordered_line(line: &str) -> Option<OrderedLine<'_>> {
         rest.chars().take_while(char::is_ascii_digit).count()
     } else if first.is_ascii_alphabetic() {
         let run = rest.chars().take_while(char::is_ascii_alphabetic).count();
-        marker_type(rest.get(..run)?)?;
-        run
+        let roman = rest.chars().take(run).all(is_roman_letter);
+        if roman || run <= 2 { run } else { return None }
     } else {
         return None;
     };
@@ -476,44 +475,6 @@ struct OrderedItem<'a> {
     kind: Option<&'static str>,
     content_lines: Vec<&'a str>,
     raw: Vec<&'a str>,
-    place: Place,
-}
-
-/// An item's number, counted in the kind of its list's first item ("i" after "h" is the 9th letter).
-#[derive(Clone, Copy)]
-struct Place {
-    kind: Option<&'static str>,
-    number: u64,
-}
-
-/// `placeAfter`: the place of a marker after `items`, `None` where a letter or numeral isn't the
-/// next one of its list ("A. Smith" and "M. Jones" under each other are two): written back, it
-/// would become the next.
-fn place_after(
-    items: &[OrderedItem<'_>],
-    indent: usize,
-    marker: &str,
-    own: Place,
-) -> Option<Place> {
-    let Some(top) = items.first().map(|i| i.indent).filter(|top| indent <= *top) else {
-        return Some(own);
-    };
-    let before = items.iter().rfind(|i| i.indent <= top)?.place;
-    if own.kind.is_none() && before.kind.is_none() {
-        return Some(own);
-    }
-    let number = before.number.saturating_add(1);
-    let next = match before.kind {
-        Some("i") => to_roman(number, false) == marker,
-        Some("I") => to_roman(number, true) == marker,
-        Some("a") => from_alpha(marker) == number && marker.chars().all(|c| c.is_ascii_lowercase()),
-        Some(_) => from_alpha(marker) == number && marker.chars().all(|c| c.is_ascii_uppercase()),
-        None => number.to_string() == marker,
-    };
-    next.then_some(Place {
-        kind: before.kind,
-        number,
-    })
 }
 
 /// The block-level things that end the text of an item (`PARAGRAPH_INTERRUPTERS`).
@@ -637,10 +598,6 @@ fn collect_ordered<'a>(lines: &mut Lines<'a>) -> (Vec<OrderedItem<'a>>, usize) {
         } else {
             marker_type(found.marker)
         };
-        let Some(place) = place_after(&items, found.indent, found.marker, Place { kind, number })
-        else {
-            break;
-        };
         // The column the item's text starts at, or that of a bullet or a fence under it that is
         // further left.
         let mut column = line.chars().count() - found.text.chars().count();
@@ -698,7 +655,6 @@ fn collect_ordered<'a>(lines: &mut Lines<'a>) -> (Vec<OrderedItem<'a>>, usize) {
             kind,
             content_lines,
             raw,
-            place,
         });
         consumed = next;
         index = next;
@@ -736,7 +692,7 @@ fn build_items(items: &[OrderedItem<'_>], base: usize, level: usize, nest: Nest<
         }
         let more = blocks.join("\n");
         if !more.trim().is_empty() {
-            content.extend(block_nodes(more.trim(), nest.deeper(level + 1)));
+            content.extend(block_nodes(more.trim(), nest.deeper(1)));
         }
         let mut end = index + 1;
         while items.get(end).is_some_and(|n| n.indent > own) {

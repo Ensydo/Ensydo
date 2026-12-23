@@ -36,17 +36,6 @@ const TYPED_LINK = /(?<!!)\[([^[\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)$/;
 const TYPED_PICTURE = /!\[([^[\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))+)\)$/;
 
 export const MarkdownLink = SafeLink.extend({
-  parseMarkdown(token, helpers) {
-    // (The editor writes a typed address's "&" as "&amp;": read as it is, the link led elsewhere.)
-    const href = String(token.href ?? '')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&amp;', '&');
-    return helpers.applyMark('link', helpers.parseInline(token.tokens ?? []), {
-      href,
-      title: (token.title as string | null | undefined) || null,
-    });
-  },
   addInputRules() {
     return [
       ...(this.parent?.() ?? []),
@@ -150,39 +139,6 @@ export const PictureLink = Node.create({
   },
 });
 
-/** At a line's start: a list's marker (tiptap reads letters and numerals too, "z. B." and "24. May") */
-const MARKER = /^(\s*(?:\d+|[a-z]{1,2}|[A-Z]{1,2}|[ivxlcdm]+|[IVXLCDM]+))(?=[.)](?:\s|$))/;
-/** The line under a table's head ("--|:-:"), which makes the line above it one */
-const UNDER_HEAD = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
-
-/**
- * A paragraph's Markdown whose lines stay text: one that starts like a heading or a list, or is a
- * rule or an underline, gets a backslash there. Without it "Dr. Who" and "# x" came back as a list
- * and a heading, and the next edit saved them so (6oMzaW6t).
- */
-function plainLines(markdown: string, item: boolean, first: boolean): string {
-  return markdown
-    .split('\n')
-    .map((line, i) => {
-      const start = first && i === 0;
-      // (Four spaces before it make a line code: the first of them is written so it's text.)
-      if (!i && /^ *(?:\t| {4})[ \t]*\S/.test(line)) return `&#32;${line.slice(1)}`;
-      const sign = /^\s*(?:[-+](?=\s|$)|-+\s*$|#{1,6}(?=\s|$))/.test(line);
-      // (An underline, and in an item a "#tag", are something only below another line.)
-      if (
-        sign ||
-        (i && (/^\s*=+\s*$/.test(line) || UNDER_HEAD.test(line) || (item && /^\s*#/.test(line))))
-      )
-        return line.replace(/\S/, '\\$&');
-      // (Alone in an item, a cell's edge makes a table with the line above.)
-      if (item && start && /^\s*\|\s*$/.test(line)) return line.replace('|', '\\|');
-      // (Read as text: a number first in an item, and any but 1 below a paragraph's line.)
-      if ((item && start) || (!item && i && !/^\s*0*1[.)]/.test(line))) return line;
-      return line.replace(MARKER, '$1\\');
-    })
-    .join('\n');
-}
-
 /**
  * A line that's only a picture stays a paragraph: Tiptap's own takes the picture out of it (for
  * its Image, a block), which our inline one can't be (a document the editor then crashed on).
@@ -193,13 +149,6 @@ const PictureParagraph = Paragraph.extend({
     if (tokens.length === 1 && tokens[0]!.type === 'image')
       return helpers.createNode('paragraph', undefined, helpers.parseInline(tokens));
     return this.parent!(token, helpers);
-  },
-  renderMarkdown(node, helpers, context) {
-    const out = this.parent!(node, helpers, context);
-    const { parentType = '', index } = context;
-    // (A cell's text, which the table writes as its own child, starts no block.)
-    if (parentType === 'table') return out;
-    return plainLines(out, parentType === 'listItem' || parentType === 'taskItem', !index);
   },
 });
 
@@ -323,8 +272,7 @@ const MarkdownTaskItem = TaskItem.extend({
 const MarkdownHeading = Heading.extend({
   renderMarkdown(node, helpers, context) {
     const out = this.parent!(node, helpers, context);
-    // (Signs at its end would only close it.)
-    if (!out.includes('\n')) return out.replace(/(?<=\s)#(?=#*\s*$)/, '\\#');
+    if (!out.includes('\n')) return out;
     const level = (node.attrs?.level as number | undefined) ?? 1;
     const lines = out
       .replace(/^#+ /, '')
