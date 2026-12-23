@@ -2,7 +2,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { toKeep } from '../src/backups';
 import { getStarted, launch, openSettings, root, TASK } from './helpers';
 
 /**
@@ -36,10 +35,10 @@ async function addTask(page: Page, title: string) {
   await expect(page.locator('html[data-saving]')).toHaveCount(0);
 }
 
-test('backs up into its folder once a day, keeps 7 daily and 4 weekly, and a backup restores on the start screen', async () => {
+test('backs up into its folder once a day, leaves the backups it has not made, and a backup restores on the start screen', async () => {
   const folder = join(dir, 'backups');
   mkdirSync(folder);
-  // Two months of earlier backups (the rotation goes by their names) and a file of the user's.
+  // Two months of another computer's backups (a synced folder) and a file of the user's.
   const today = new Date();
   const earlier = Array.from({ length: 60 }, (_, i) =>
     backupName(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1 - i, 8, 15)),
@@ -62,17 +61,14 @@ test('backs up into its folder once a day, keeps 7 daily and 4 weekly, and a bac
   await expect(page.getByTestId('backup-done')).toBeVisible();
   await expect(page.getByTestId('backup-folder')).toContainText(folder);
 
-  // Today's backup, complete (no part file left), the rotation applied, the user's file kept.
+  // Today's backup, complete (no part file left), everything else kept.
   const first = newest(folder);
   expect(first.startsWith(backupName(today).slice(0, 'ensydo-backup-2026-11-02'.length))).toBe(
     true,
   );
   expect(readFileSync(join(folder, first)).subarray(0, 2).toString()).toBe('PK');
   expect(readFileSync(join(folder, first)).includes(Buffer.from('Water the ferns'))).toBe(false);
-  expect(readdirSync(folder).sort()).toEqual([...toKeep([...earlier, first]), 'notes.txt'].sort());
-  // 7 days (today and 6 before) and the 4 weeks' newest: 9 to 11 files, by the weekday.
-  expect(backups(folder).length).toBeGreaterThanOrEqual(9);
-  expect(backups(folder).length).toBeLessThanOrEqual(11);
+  expect(readdirSync(folder).sort()).toEqual([...earlier, first, 'notes.txt'].sort());
 
   // A day later the app makes the next one by itself (at start; when running, it checks hourly).
   await page.evaluate(() => {
@@ -87,8 +83,9 @@ test('backs up into its folder once a day, keeps 7 daily and 4 weekly, and a bac
   page = await app.firstWindow();
   await expect(page.locator(TASK).filter({ hasText: 'Water the ferns' })).toBeVisible();
   await expect.poll(() => newest(folder), { timeout: 20_000 }).not.toBe(first);
-  // Still one a day: today's earlier one went.
+  // Still one a day of its own: today's earlier one went, the other computer's stayed.
   await expect.poll(() => backups(folder).includes(first)).toBe(false);
+  expect(backups(folder)).toEqual(expect.arrayContaining(earlier));
   const backup = join(dir, 'backup.zip');
   writeFileSync(backup, readFileSync(join(folder, newest(folder))));
   await app.close();

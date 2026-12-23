@@ -6,12 +6,15 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from 'node:fs';
-import { mkdir, open, readdir, rename, rm, type FileHandle } from 'node:fs/promises';
+import { mkdir, open, readdir, rename, rm, stat, type FileHandle } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
+import { crc32 } from 'node:zlib';
 
 /**
  * Backups (docs/architecture.md, "The desktop app"). Two kinds:
@@ -20,7 +23,8 @@ import { basename, join } from 'node:path';
  *   Android app's format and code) written into a folder by this process, which plays the part
  *   of the Android app's BackupFolderPlugin. The folder is `~/Documents/Ensydo backups` unless the
  *   user picks another (the file chooser, a portal in the Flatpak); 7 daily and 4 weekly ones
- *   are kept.
+ *   are kept. Only files this app wrote for the same account are deleted (`Made`): others in the
+ *   folder, another computer's or another account's, stay.
  * - **Before an update that changes the local database format**: a copy of the data folder's
  *   IndexedDB and Local Storage, made at the first start of the new version before its window
  *   opens (so before the database is upgraded), into `before-update/` in the data folder, apart
@@ -210,16 +214,83 @@ function unescape(s: string): number[] {
 const PART = '.part';
 
 /**
+ * A backup this app wrote. The rotation deletes only these, and only while the file is still the
+ * one written (`size` and `tail`): a folder that syncs holds other devices' backups too, whose
+ * names look the same.
+ */
+interface Made {
+  /** Whose backup: the user ID (a local profile has one too) */
+  owner: string;
+  dir: string;
+  name: string;
+  /** Unset until it's complete: then it's still `<name>.part` */
+  size?: number;
+  /** CRC-32 of the last TAIL bytes: the zip's directory, with its entries' checksums */
+  tail?: number;
+}
+
+const TAIL = 4096;
+
+/** The checksum of a file's end, as `Made.tail` has it. */
+async function tailOf(path: string, size: number): Promise<number> {
+  const file = await open(path, 'r');
+  try {
+    const buf = Buffer.alloc(Math.min(size, TAIL));
+    const { bytesRead } = await file.read(buf, 0, buf.length, size - buf.length);
+    return crc32(buf.subarray(0, bytesRead));
+  } finally {
+    await file.close();
+  }
+}
+
+/** A backup being written, with how much of it there is and its last bytes so far */
+interface Writing {
+  file: FileHandle;
+  dir: string;
+  name: string;
+  owner: string;
+  size: number;
+  end: Buffer;
+}
+
+/**
  * The folder's backups being written and read, by handle (the web app's FolderPlugin calls,
  * through the preload script). Data goes as base64 like over the Android bridge, so backup.ts
  * stays the same for both.
  */
 export class BackupFolder {
-  private writing = new Map<string, { file: FileHandle; dir: string; name: string }>();
+  private writing = new Map<string, Writing>();
   private reading = new Map<string, FileHandle>();
 
-  /** Starts a new backup: written as `<name>.part`, renamed when it's complete. */
-  async create(dir: string, wanted: string): Promise<{ handle: string; id: string }> {
+  /** `list`: the file that remembers the backups made here (`Made`). */
+  constructor(readonly list: string) {}
+
+  /** The backups made here; none when the file doesn't read, so nothing is deleted. */
+  private made(): Made[] {
+    try {
+      const all = JSON.parse(readFileSync(this.list, 'utf8')) as unknown;
+      return Array.isArray(all) ? (all as Made[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Not saved (a full disk): the backup itself is fine, its file just stays in the folder. */
+  private remember(change: (all: Made[]) => Made[]) {
+    try {
+      writeFileSync(`${this.list}.tmp`, JSON.stringify(change(this.made())));
+      renameSync(`${this.list}.tmp`, this.list);
+    } catch (err) {
+      console.warn(`The list of backups wasn't saved: ${String(err)}`);
+    }
+  }
+
+  /** Starts a new backup of `owner`'s: written as `<name>.part`, renamed when it's complete. */
+  async create(
+    dir: string,
+    wanted: string,
+    owner: string,
+  ): Promise<{ handle: string; id: string }> {
     const parsed = parseName(wanted);
     if (!parsed || basename(wanted) !== wanted) throw new Error('Not a backup name');
     await mkdir(dir, { recursive: true });
@@ -230,30 +301,54 @@ export class BackupFolder {
       name = wanted.replace(/\.zip$/, `-${n}.zip`);
     const file = await open(join(dir, name + PART), 'wx');
     const handle = randomUUID();
-    this.writing.set(handle, { file, dir, name });
+    this.writing.set(handle, { file, dir, name, owner, size: 0, end: Buffer.alloc(0) });
+    // An older one of this name is gone, or the name would have been taken.
+    this.remember((all) => [
+      ...all.filter((m) => m.dir !== dir || m.name !== name),
+      { owner, dir, name },
+    ]);
     return { handle, id: name };
   }
 
   async write(handle: string, data: string) {
     const w = this.writing.get(handle);
     if (!w) throw new Error('Not open');
-    await w.file.write(Buffer.from(data, 'base64'));
+    const piece = Buffer.from(data, 'base64');
+    // writeFile: goes on until all of it is written (`write` may stop short on a full disk).
+    await w.file.writeFile(piece);
+    w.size += piece.length;
+    w.end = Buffer.concat([w.end, piece.subarray(-TAIL)]).subarray(-TAIL);
   }
 
-  /** Finishes a backup, then deletes the folder's backups the rotation doesn't keep. */
+  /** Finishes a backup, then deletes its owner's earlier ones the rotation doesn't keep. */
   async close(handle: string) {
     const w = this.writing.get(handle);
     if (!w) throw new Error('Not open');
     this.writing.delete(handle);
+    const part = join(w.dir, w.name + PART);
+    let name = w.name;
     try {
       await w.file.sync();
       await w.file.close();
-      await rename(join(w.dir, w.name + PART), join(w.dir, w.name));
+      if ((await stat(part)).size !== w.size) throw new Error('The backup is incomplete');
+      // A sync client can have brought another device's backup of this minute meanwhile.
+      for (let n = 2; existsSync(join(w.dir, name)); n++)
+        name = w.name.replace(/(-\d{4})(?:-\d+)?\.zip$/, `$1-${n}.zip`);
+      await rename(part, join(w.dir, name));
     } catch (err) {
-      await rm(join(w.dir, w.name + PART), { force: true });
+      await rm(part, { force: true });
+      this.forget(w);
       throw err;
     }
-    await this.prune(w.dir);
+    this.remember((all) => [
+      ...all.filter((m) => m.dir !== w.dir || (m.name !== w.name && m.name !== name)),
+      { owner: w.owner, dir: w.dir, name, size: w.size, tail: crc32(w.end) },
+    ]);
+    await this.prune(w.dir, w.owner);
+  }
+
+  private forget({ dir, name }: { dir: string; name: string }) {
+    this.remember((all) => all.filter((m) => m.dir !== dir || m.name !== name));
   }
 
   /** Gives up a backup being written and deletes it. */
@@ -263,17 +358,45 @@ export class BackupFolder {
     this.writing.delete(handle);
     await w.file.close().catch(() => undefined);
     await rm(join(w.dir, w.name + PART), { force: true });
+    this.forget(w);
   }
 
-  /** Deletes the backups the rotation drops, and parts left by a run that was cut off. */
-  async prune(dir: string) {
-    const names = await readdir(dir);
-    const keep = toKeep(names);
-    const busy = new Set([...this.writing.values()].map((w) => w.name + PART));
-    for (const name of names) {
-      const part = name.endsWith(PART) && parseName(name.slice(0, -PART.length));
-      if (part ? busy.has(name) : !parseName(name) || keep.has(name)) continue;
-      await rm(join(dir, name), { force: true });
+  /**
+   * Deletes the backups the rotation drops, and parts left by a run that was cut off: only what
+   * was written here for `owner`. A file that changed since isn't ours any more: it stays. One
+   * that can't be read or deleted now (a sync client holds it, the network is gone) is tried
+   * again after the next backup; the one just made is fine all the same.
+   */
+  private async prune(dir: string, owner: string) {
+    const busy = new Set([...this.writing.values()].map((w) => join(w.dir, w.name)));
+    const ours = new Map<string, Made>();
+    for (const m of this.made()) {
+      const path = join(dir, m.name);
+      if (m.owner !== owner || m.dir !== dir || busy.has(path) || !parseName(m.name)) continue;
+      try {
+        if (m.size === undefined) {
+          await rm(path + PART, { force: true });
+          this.forget(m);
+        } else if ((await stat(path)).size === m.size) ours.set(m.name, m);
+        else this.forget(m);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') this.forget(m);
+        else if (m.size !== undefined) ours.set(m.name, m);
+      }
+    }
+    const keep = toKeep([...ours.keys()]);
+    for (const m of ours.values()) {
+      if (keep.has(m.name)) continue;
+      const path = join(dir, m.name);
+      try {
+        // Read only now: the ones kept may be in the cloud only, and reading would fetch them.
+        if ((await tailOf(path, m.size!)) === m.tail) await rm(path, { force: true });
+        this.forget(m);
+      } catch (err) {
+        console.warn(
+          `An old backup wasn't deleted: ${String((err as NodeJS.ErrnoException).code)}`,
+        );
+      }
     }
   }
 

@@ -4,6 +4,9 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  rmdirSync,
+  rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -122,13 +125,24 @@ describe('the rotation', () => {
 describe('the folder', () => {
   const tmp = () => mkdtempSync(join(tmpdir(), 'ensydo-backups-'));
 
-  it('writes a backup as a part file, renames it when complete and prunes the rest', async () => {
+  /** The app's list of the backups it made (in its data folder) */
+  const list = () => join(mkdtempSync(join(tmpdir(), 'ensydo-profile-')), 'backups-made.json');
+
+  async function backUp(folder: BackupFolder, dir: string, wanted: string, owner = 'me') {
+    const { handle, id } = await folder.create(dir, wanted, owner);
+    await folder.write(handle, Buffer.from(`${owner}'s ${wanted}`).toString('base64'));
+    await folder.close(handle);
+    return id;
+  }
+
+  it('writes a backup as a part file, renames it when complete and prunes the ones it made', async () => {
     const dir = tmp();
-    for (const n of daily(30).slice(1)) writeFileSync(join(dir, n), 'old');
+    const made = list();
     writeFileSync(join(dir, 'notes.txt'), 'mine');
-    writeFileSync(join(dir, 'ensydo-backup-2026-10-01-0815.zip.part'), 'cut off');
-    const folder = new BackupFolder();
-    const { handle, id } = await folder.create(dir, daily(1)[0]!);
+    // Started again before each one, as after a restart: the list is kept.
+    for (const n of daily(30).slice(1).reverse()) await backUp(new BackupFolder(made), dir, n);
+    const folder = new BackupFolder(made);
+    const { handle, id } = await folder.create(dir, daily(1)[0]!, 'me');
     expect(id).toBe(daily(1)[0]);
     await folder.write(handle, Buffer.from('new backup').toString('base64'));
     expect(readdirSync(dir)).toContain(`${id}.part`);
@@ -141,12 +155,116 @@ describe('the folder', () => {
     expect(left).toHaveLength(10);
   });
 
+  it('leaves backups it has not made: another device, an earlier installation, a part of theirs', async () => {
+    const dir = tmp();
+    const theirs = daily(30).slice(2);
+    for (const n of theirs) writeFileSync(join(dir, n), 'theirs');
+    writeFileSync(join(dir, `${daily(2)[1]!}.part`), 'being written there');
+    const folder = new BackupFolder(list());
+    await backUp(folder, dir, daily(1)[0]!);
+    expect(readdirSync(dir)).toEqual(
+      expect.arrayContaining([...theirs, `${daily(2)[1]!}.part`, daily(1)[0]!]),
+    );
+    expect(readdirSync(dir)).toHaveLength(30);
+  });
+
+  it("leaves another account's backups, and tidies up its own when it comes back", async () => {
+    const dir = tmp();
+    const folder = new BackupFolder(list());
+    const days = daily(40).reverse();
+    for (const n of days.slice(0, 9)) await backUp(folder, dir, n, 'ada');
+    const adas = readdirSync(dir);
+    for (const n of days.slice(9, 39)) await backUp(folder, dir, n, 'ben');
+    expect(readdirSync(dir)).toEqual(expect.arrayContaining(adas));
+    await backUp(folder, dir, days[39]!, 'ada');
+    const bens = days.slice(9, 39);
+    const left = readdirSync(dir);
+    expect(left.filter((n) => bens.includes(n)).sort()).toEqual([...toKeep(bens)].sort());
+    expect(left.filter((n) => !bens.includes(n)).sort()).toEqual(
+      [...toKeep([...adas, days[39]!])].sort(),
+    );
+  });
+
+  it('leaves a file that another device has put in the place of its own', async () => {
+    const dir = tmp();
+    const folder = new BackupFolder(list());
+    const [second, first] = [name(new Date(2026, 10, 2, 9, 0)), name(new Date(2026, 10, 2, 8, 0))];
+    await backUp(folder, dir, first);
+    // The same length, so only the content tells them apart.
+    writeFileSync(join(dir, first), 'x'.repeat(readFileSync(join(dir, first)).length));
+    await backUp(folder, dir, second);
+    expect(readdirSync(dir).sort()).toEqual([first, second]);
+  });
+
+  it('deletes its own part file left by a run that was cut off', async () => {
+    const dir = tmp();
+    const made = list();
+    const { handle, id } = await new BackupFolder(made).create(dir, daily(2)[1]!, 'me');
+    expect(handle).toBeTruthy();
+    expect(readdirSync(dir)).toEqual([`${id}.part`]);
+    await backUp(new BackupFolder(made), dir, daily(1)[0]!);
+    expect(readdirSync(dir)).toEqual([daily(1)[0]]);
+  });
+
+  it("a backup is fine when an old one can't be deleted yet, which goes after the next one", async () => {
+    const dir = tmp();
+    const folder = new BackupFolder(list());
+    const [first, second, third] = [8, 9, 10].map((h) => name(new Date(2026, 10, 2, h, 0)));
+    await backUp(folder, dir, first!);
+    const old = readFileSync(join(dir, first!));
+    // What can't be read or deleted as a file: a folder of its name and size stands in for a lock.
+    rmSync(join(dir, first!));
+    mkdirSync(join(dir, first!));
+    const size = statSync(join(dir, first!)).size;
+    const made = JSON.parse(readFileSync(folder.list, 'utf8')) as { size: number }[];
+    writeFileSync(folder.list, JSON.stringify(made.map((m) => ({ ...m, size }))));
+    await backUp(folder, dir, second!);
+    expect(readdirSync(dir).sort()).toEqual([first, second]);
+    rmdirSync(join(dir, first!));
+    writeFileSync(join(dir, first!), old);
+    writeFileSync(
+      folder.list,
+      readFileSync(folder.list, 'utf8').replace(`"size":${size},`, `"size":${old.length},`),
+    );
+    await backUp(folder, dir, third!);
+    expect(readdirSync(dir)).toEqual([third]);
+  });
+
+  it("doesn't write over another device's backup that came while it was writing", async () => {
+    const dir = tmp();
+    const folder = new BackupFolder(list());
+    const { handle, id } = await folder.create(dir, daily(1)[0]!, 'me');
+    await folder.write(handle, Buffer.from('mine').toString('base64'));
+    writeFileSync(join(dir, id), 'theirs');
+    await folder.close(handle);
+    expect(readFileSync(join(dir, id), 'utf8')).toBe('theirs');
+    expect(readdirSync(dir).sort()).toEqual([id.replace('.zip', '-2.zip'), id].sort());
+    expect(readFileSync(join(dir, id.replace('.zip', '-2.zip')), 'utf8')).toBe('mine');
+    // And again, from a name that has a number already.
+    const next = await folder.create(dir, id, 'me');
+    expect(next.id).toBe(id.replace('.zip', '-3.zip'));
+    writeFileSync(join(dir, next.id), 'theirs too');
+    await folder.close(next.handle);
+    expect(readFileSync(join(dir, next.id), 'utf8')).toBe('theirs too');
+    expect(readdirSync(dir)).toContain(id.replace('.zip', '-4.zip'));
+  });
+
+  it('deletes nothing when its list is lost or torn', async () => {
+    const dir = tmp();
+    const made = list();
+    const morning = name(new Date(2026, 10, 2, 8, 0));
+    await backUp(new BackupFolder(made), dir, morning);
+    writeFileSync(made, '[{"owner":');
+    await backUp(new BackupFolder(made), dir, name(new Date(2026, 10, 2, 9, 0)));
+    expect(readdirSync(dir)).toContain(morning);
+  });
+
   it('never overwrites a backup of the same minute, and reads the newest complete one', async () => {
     const dir = tmp();
     const first = daily(1)[0]!;
     writeFileSync(join(dir, first), 'first');
-    const folder = new BackupFolder();
-    const { handle, id } = await folder.create(dir, first);
+    const folder = new BackupFolder(list());
+    const { handle, id } = await folder.create(dir, first, 'me');
     expect(id).toBe(first.replace('.zip', '-2.zip'));
     // While it's written, the newest complete one is the first.
     const reading = (await folder.openLatest(dir))!;
@@ -160,10 +278,10 @@ describe('the folder', () => {
 
   it("makes the folder, and refuses names that aren't backups", async () => {
     const dir = join(tmp(), 'Ensydo backups');
-    const folder = new BackupFolder();
-    await expect(folder.create(dir, '../evil.zip')).rejects.toThrow();
+    const folder = new BackupFolder(list());
+    await expect(folder.create(dir, '../evil.zip', 'me')).rejects.toThrow();
     expect(await folder.openLatest(dir)).toBeNull();
-    const { handle } = await folder.create(dir, daily(1)[0]!);
+    const { handle } = await folder.create(dir, daily(1)[0]!, 'me');
     await folder.close(handle);
     expect(readdirSync(dir)).toEqual([daily(1)[0]]);
   });
