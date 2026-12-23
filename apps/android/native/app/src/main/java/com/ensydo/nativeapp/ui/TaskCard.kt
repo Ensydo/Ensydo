@@ -812,7 +812,7 @@ fun TaskCardOverlay(
     }
     val menu = if (moreOpen || keyed.value != null) fullMenu else emptyList()
     // @feature:tasks.detail-actions
-    val quick = cardQuick(shown, fullMenu, task?.done == true, facts.priority.takeIf { canPriority }, { priorityOpen = true }, onAssignee, onTags)
+    val quick = cardQuick(shown, fullMenu, task?.done == true, facts.priority.takeIf { canPriority }, { priorityOpen = true }, onAssignee, onTags, { asked.comment += 1 }.takeIf { task != null && comments != null })
 
     CardKeyPick(keyed, menu, dates?.let { { p: WhenPage -> onWhen(p) } }, dates?.quick.orEmpty(), onQuickDay, onDrop = if (task == null) ({ close(leaving = true) }) else null) { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() }
 

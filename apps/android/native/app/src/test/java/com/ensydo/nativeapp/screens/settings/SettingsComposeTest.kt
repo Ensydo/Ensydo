@@ -375,10 +375,11 @@ class SettingsComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("detail-action-due").assertIsOn()
     }
 
-    /** What this app's card doesn't draw yet (subtask, comment, activity) isn't offered, nor counted. */
+    /** Subtask, Comment and Activity are offered and counted too, as on the web (hkuvXXNi). */
     // @feature:tasks.detail-actions
     @Test
-    fun onlyTheActionsThisCardDrawsAreOffered() {
+    fun subtaskCommentAndActivityAreOfferedAsOnTheWeb() {
+        val switched = mutableListOf<Pair<String, Boolean>>()
         rule.setContent {
             EnsydoTheme {
                 SettingsContent(
@@ -387,14 +388,21 @@ class SettingsComposeTest : NotesComposeTest() {
                     remember { Chrome() },
                     store::update,
                     page = "appearance",
+                    onDetailAction = { id, on -> switched += id to on },
                 )
             }
         }
         scrollTo("detail-actions-toggle")
-        rule.onNodeWithText("1 shown").assertExists()
+        rule.onNodeWithText("3 shown").assertExists()
         rule.onNodeWithTag("detail-actions-toggle").performClick()
         scrollTo("detail-action-pin")
-        rule.onNodeWithTag("detail-action-due").assertExists()
-        for (id in listOf("subtask", "comment", "activity")) rule.onNodeWithTag("detail-action-$id").assertDoesNotExist()
+        rule.onNodeWithTag("detail-action-due").assertIsOn()
+        rule.onNodeWithTag("detail-action-subtask").assertIsOn()
+        rule.onNodeWithTag("detail-action-comment").assertIsOn()
+        rule.onNodeWithTag("detail-action-activity").assertIsOff()
+        rule.onNodeWithTag("detail-action-activity").performClick()
+        rule.onNodeWithTag("detail-action-subtask").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("activity" to true, "subtask" to false), switched)
     }
 }
