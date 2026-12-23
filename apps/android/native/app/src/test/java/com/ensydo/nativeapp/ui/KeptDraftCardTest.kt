@@ -9,9 +9,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.hasTestTag
@@ -251,5 +255,20 @@ class KeptDraftCardTest : NotesComposeTest() {
         await { closed == 1 }
         await { store.value.value?.title == "Buy stamps" }
         assertEquals(emptyList<Pair<String, NewTaskDraft>>(), added)
+    }
+
+    // TalkBack reads the chip as a button that says what it does, not its text (the web's aria-label).
+    // @feature:tasks.draft-kept
+    @Test
+    fun itsChipIsAButtonThatSaysWhatItDoes() {
+        val store = memory()
+        store.keep(KeptDraft("Call"))
+        show(store)
+        await { count("draft-restored") > 0 }
+        rule.onNode(hasTestTag("draft-restored") and inSight)
+            .assert(hasClickAction())
+            .assert(hasContentDescription("Start empty: drop the task kept from last time"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(!hasText("Draft restored"))
     }
 }
