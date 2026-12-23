@@ -22,6 +22,7 @@ use ensydo_kernel::keys::{wrap_with_login_key, wrap_with_recovery_key};
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_types::keys::{KeyBlob, KeysResponse, RecoverySlot, UnlockSlot};
+use ensydo_types::protocol::{Accepted, PullResponse, PurgedRecord, PushRequest, PushResponse};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -53,6 +54,8 @@ struct Server {
     /// Changes are saved, but their answers get lost.
     lost: bool,
     paths: Vec<String>,
+    /// Records deleted for good on the server: a push of one is answered `purged`.
+    purged: Vec<String>,
 }
 
 struct World {
@@ -99,6 +102,7 @@ impl World {
                 race: false,
                 lost: false,
                 paths: Vec::new(),
+                purged: Vec::new(),
             },
             login_wrap: None,
             right_password: true,
@@ -152,6 +156,11 @@ impl World {
             let r = self.open.remove(0);
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
+                Effect::Server(ServerOp::Fetch { path, body, .. })
+                    if path.starts_with("/sync/") =>
+                {
+                    self.serve_sync(path, body)
+                }
                 Effect::Server(ServerOp::Fetch {
                     method, path, body, ..
                 }) => {
@@ -194,6 +203,73 @@ impl World {
             },
             rev: 3,
         });
+    }
+
+    /// Sync as the server answers it: a pull with this device's spaces and nothing new, a push
+    /// taken, but `purged` for what the server deleted for good.
+    fn serve_sync(&mut self, path: &str, body: &[u8]) -> Answer {
+        self.server.paths.push(path.to_owned());
+        let bytes = if path == "/sync/push" {
+            let request: PushRequest = ensydo_types::wire::decode_wire(body).unwrap();
+            let (gone, taken): (Vec<_>, Vec<_>) = request
+                .records
+                .iter()
+                .partition(|r| self.server.purged.contains(&r.id));
+            ensydo_types::wire::encode_wire(&PushResponse {
+                accepted: taken
+                    .iter()
+                    .map(|r| Accepted {
+                        space_id: r.space_id.clone(),
+                        id: r.id.clone(),
+                        seq: 1,
+                    })
+                    .collect(),
+                conflicts: vec![],
+                purged: gone
+                    .iter()
+                    .map(|r| PurgedRecord {
+                        space_id: r.space_id.clone(),
+                        id: r.id.clone(),
+                        seq: 2,
+                    })
+                    .collect(),
+                deleted_spaces: vec![],
+                refused: None,
+                full: None,
+                paused: None,
+            })
+        } else {
+            assert_eq!(path, "/sync/pull");
+            let mut spaces: Vec<Value> = Vec::new();
+            for r in self.records.values() {
+                if !spaces.iter().any(|s| s["id"] == r.space_id) {
+                    let kind = if r.space_id == USER {
+                        "personal"
+                    } else {
+                        "list"
+                    };
+                    spaces.push(
+                        json!({ "id": r.space_id, "kind": kind, "role": "owner", "members": 1 }),
+                    );
+                }
+            }
+            ensydo_types::wire::encode_wire(&PullResponse {
+                spaces: serde_json::from_value(Value::Array(spaces)).unwrap(),
+                records: vec![],
+                purged: vec![],
+                cursors: ensydo_types::js::Record(vec![]),
+                more: false,
+                epoch: Some("e1".into()),
+                restart: None,
+                shares: None,
+                identity: None,
+                trash: None,
+            })
+        };
+        Answer::Response {
+            status: 200,
+            body: bytes.unwrap(),
+        }
     }
 
     fn serve(&mut self, method: &str, path: &str, body: &Value) -> Answer {
@@ -631,10 +707,13 @@ fn the_new_key_stays_out_of_debug() {
 
 // Local mode's backups (backup.local-setup, backup.download, backup.restore)
 
+/// The local profile's user.
+const USER: &str = "0b9d6a8e-2f43-4c0c-9a51-6f1d2d3e4a5b";
+
 /// A local profile on its own device, its engine open.
 fn local_world() -> World {
     let mut w = World::fresh(Some(MASTER));
-    w.open_engine_as("0b9d6a8e-2f43-4c0c-9a51-6f1d2d3e4a5b");
+    w.open_engine_as(USER);
     w
 }
 
@@ -792,4 +871,72 @@ fn a_backup_of_other_keys_is_not_restored_into_this_profile() {
         w.account(json!({"event":"restoreBackup","now":NOW,"manifest":"m","records":"r","recoveryKey":key})),
         Outcome::Failed(Failure::code("other_keys"))
     );
+}
+
+/// fYlVvK8D: a task deleted for good (here and on the server) and then restored from a backup
+/// made before: the server answers `purged` for it and the engine keeps it in Drafts, so it's
+/// counted there, not as restored. Restoring again says the same.
+#[test]
+fn a_restored_task_the_server_deleted_for_good_is_counted_in_drafts() {
+    let mut w = local_world();
+    w.event(Event::Lists(
+        ensydo_core::features::lists::Event::EnsureInbox { now: NOW },
+    ));
+    w.settle();
+    let inbox = w
+        .records
+        .values()
+        .find(|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+        .unwrap()
+        .clone();
+    let task = "5f0c2b8e-7a41-4e2d-9c3b-1d8e6f4a2b90";
+    w.records.insert(
+        task.into(),
+        LocalRecord {
+            id: task.into(),
+            space_id: inbox.space_id.clone(),
+            key_id: inbox.key_id.clone(),
+            payload: json!({ "type": "item", "schema": 4, "t": "00000000100aadev1",
+                             "fields": { "kind": "task", "title": "Plan the party", "order": "a0" } })
+            .as_object()
+            .cloned(),
+            seq: 1,
+            dirty: false,
+            rev: 1,
+            synced: None,
+            pending: None,
+        },
+    );
+    let key = the_key(&w.account(json!({"event":"localRecoveryKey","now":NOW})));
+    assert_eq!(save(&mut w, &key), Outcome::RecoveryKeySaved);
+    let Outcome::BackupWritten { .. } = w.write_backup() else {
+        panic!("not written")
+    };
+    // Deleted for good: gone here, a tombstone on the server.
+    w.records.remove(task);
+    w.server.purged.push(task.into());
+    let restore = |w: &mut World| {
+        w.account(
+            json!({"event":"restoreBackup","now":NOW,"manifest":"m","records":"r",
+                         "recoveryKey":key,"sync":true}),
+        )
+    };
+    for _ in 0..2 {
+        let Outcome::Restored {
+            restored,
+            in_drafts,
+            ..
+        } = restore(&mut w)
+        else {
+            panic!("not restored")
+        };
+        assert_eq!((restored, in_drafts), (0, 1));
+        assert!(!w.records.contains_key(task), "not in its list");
+        let kept: Value = serde_json::from_str(&w.meta["rescued"]).unwrap();
+        assert!(
+            kept.as_array().unwrap().iter().any(|k| k["id"] == task),
+            "{kept}"
+        );
+        assert!(w.server.paths.iter().any(|p| p == "/sync/push"));
+    }
 }
