@@ -587,16 +587,15 @@ fun TaskCardOverlay(
         // Its notes and checklist come along (NewTaskDraft.svelte's `submit`).
         val draft = NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)
         onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty(), draft) ?: onSave(t)
-        kept?.added()
     }
 
-    /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. */
-    fun close(leaving: Boolean = false, then: (() -> Unit)? = null) {
+    /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. [add]: a new one's ✓ (else it's kept). */
+    fun close(leaving: Boolean = false, add: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
         geo.stop()
         // A new task confirmed from the +: its id is listened for before it's added, so the card
         // can close into its row once that's on screen.
-        val adding = if (task == null && awaitAdded != null && !leaving && title.isNotBlank() && geo.m < 0.5f && geo.ty < 1f) {
+        val adding = if (task == null && awaitAdded != null && add && title.isNotBlank() && geo.m < 0.5f && geo.ty < 1f) {
             scope.async(start = CoroutineStart.UNDISPATCHED) { awaitAdded() }
         } else {
             null
@@ -608,8 +607,8 @@ fun TaskCardOverlay(
         val row = if (leaving) null else task?.let { rowRect(it.id) }
         scope.launch {
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
-            if (task == null && !leaving) addNew()
-            if (task == null) kept?.closed(notesSettled[0])
+            if (task == null && add) addNew()
+            if (task == null) kept?.closed(notesSettled[0], added = add && title.isNotBlank())
             // Its row: there once the list has the task (a frame or two after the add) and between
             // the app bar and the + or the bar (not under one), else the card goes back into the +.
             val top = statusInsets.getTop(density) + 56f * px
@@ -689,7 +688,7 @@ fun TaskCardOverlay(
     // @feature:tasks.add-again
     // Shift+Enter (AddAgain.kt): added, and the next card follows; nothing typed: it closes.
     val again = remember { AddAgain() }
-    fun addAgain() = again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() }, { close() }) {
+    fun addAgain() = again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() }, { close(add = true) }) {
         notesSettled[0]?.invoke()
         notes.flush()?.let(saveNotes)
         Triple(title.trim(), keep?.kept?.toList().orEmpty(), NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)).takeIf { it.first.isNotEmpty() }?.also { kept?.added() }
@@ -779,11 +778,11 @@ fun TaskCardOverlay(
         }
         geo.stop()
         focus.clearFocus()
-        // A new task is added once its notes have caught up with the last keystroke ([addNew]).
+        // A new task is kept for the next one, once its notes have caught up with the last keystroke.
         if (task != null) commit()
         geo.phase = CardPhase.Closing
         scope.launch {
-            if (task == null) addNew()
+            if (task == null) kept?.closed(notesSettled[0])
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.enter, easing = Ease.Out)) { x, _ -> geo.veil = x } }
             val target = geo.screenH - geo.cardTop + 24f * px
             val ms = if (v > 0.01f) ((target - geo.ty) / v).toInt().coerceIn(100, 400) else 300
@@ -962,7 +961,7 @@ fun TaskCardOverlay(
                             if (!task.done) close { onCheckOff(task.id) } else close { onUncheck(task.id) }
                         }
                     },
-                    onSave = { close() },
+                    onSave = { close(add = true) },
                     onSaveAgain = { addAgain() },
                     dates = dates,
                     onWhen = onWhen,

@@ -44,9 +44,10 @@ import javax.crypto.KeyGenerator
 
 /**
  * A new task's card given up is kept for the next one (the web's kept-draft.spec.ts): given up
- * without being added (Back with no title, Esc, the card gone), what's written is kept, the next card starts with it and says so with its chip (a tap starts empty), ✓
- * adds it and nothing's kept after; written into the file as it's typed, so a new process (the app
- * killed with the card open) starts the next new task with it.
+ * without being added (Back, with a title or not, Esc, the card gone), what's written is kept, the
+ * next card starts with it and says so with its chip (a tap starts empty), ✓ adds it and nothing's
+ * kept after; written into the file as it's typed, so a new process (the app killed with the card
+ * open) starts the next new task with it.
  */
 @OptIn(ExperimentalTestApi::class)
 class KeptDraftCardTest : NotesComposeTest() {
@@ -103,7 +104,7 @@ class KeptDraftCardTest : NotesComposeTest() {
     private fun memory() = KeptDrafts(null, scope)
 
     // Back with no title (only a checklist line): nothing's added, it's kept; the next card starts
-    // with it and ✓ adds it, nothing kept after. (Back with a title adds the task on this app.)
+    // with it and ✓ adds it, nothing kept after.
     // @feature:tasks.draft-kept
     @Test
     fun givenUpWithoutATitleItsKeptAndTheNextCardStartsWithIt() {
@@ -236,5 +237,19 @@ class KeptDraftCardTest : NotesComposeTest() {
         rule.runOnIdle { back.onBackPressed() }
         await { closed == 1 }
         assertEquals("Ask about the deposit", store.value.value?.title)
+    }
+
+    // Back with a title keeps it too, as the web's phone sheet closed by Back, a tap beside it or a
+    // swipe down does: only ✓ adds it.
+    // @feature:tasks.draft-kept
+    @Test
+    fun backWithATitleKeepsItRatherThanAddingIt() {
+        val store = memory()
+        show(store)
+        rule.onNode(hasTestTag("new-task-input") and inSight).performTextInput("Buy stamps")
+        rule.runOnIdle { back.onBackPressed() }
+        await { closed == 1 }
+        await { store.value.value?.title == "Buy stamps" }
+        assertEquals(emptyList<Pair<String, NewTaskDraft>>(), added)
     }
 }
