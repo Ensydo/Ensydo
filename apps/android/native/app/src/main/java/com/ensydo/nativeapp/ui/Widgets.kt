@@ -153,9 +153,9 @@ fun Txt(
     )
 }
 
-/** A tap without a ripple (the web app has none; pressed states are fills). */
-fun Modifier.tap(enabled: Boolean = true, role: Role? = Role.Button, onClick: () -> Unit): Modifier =
-    this.clickable(interactionSource = null, indication = null, enabled = enabled, role = role, onClick = onClick)
+/** A tap without a ripple (the web app has none; pressed states are fills); TalkBack says [label] for what it does. */
+fun Modifier.tap(enabled: Boolean = true, role: Role? = Role.Button, label: String? = null, onClick: () -> Unit): Modifier =
+    this.clickable(interactionSource = null, indication = null, enabled = enabled, onClickLabel = label, role = role, onClick = onClick)
 
 /** A box that fills with [pressed] while a finger is on it. */
 @Composable

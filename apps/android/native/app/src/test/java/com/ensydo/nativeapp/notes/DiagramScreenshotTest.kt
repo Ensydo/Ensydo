@@ -70,6 +70,19 @@ class DiagramScreenshotTest {
         }
     }
 
+    private fun full(name: String, dark: Boolean) {
+        val drawn = runBlocking { renderer.render(source, DiagramTheme.of(com.ensydo.nativeapp.ui.EnsydoColors(dark)), 3f) } as DiagramResult.Drawn
+        captureRoboImage("screenshots/$name.png") { EnsydoTheme { DiagramViewerContent(drawn) {} } }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h640dp-xxhdpi")
+    fun fullSizeLight() = full("notes-diagram-full-light", dark = false)
+
+    @Test
+    @Config(qualifiers = "w412dp-h640dp-night-xxhdpi")
+    fun fullSizeDark() = full("notes-diagram-full-dark", dark = true)
+
     @Test
     @Config(qualifiers = "w412dp-h640dp-xxhdpi")
     fun light() = capture("notes-diagram-light", dark = false)

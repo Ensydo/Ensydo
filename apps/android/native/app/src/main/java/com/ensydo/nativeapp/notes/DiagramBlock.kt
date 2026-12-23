@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -155,21 +156,27 @@ internal fun DiagramBlock(
     }
 }
 
-/** The diagram's picture, never larger than its own size; the box of its last (or guessed) size while it draws. */
+/** The diagram's picture, never larger than its own size, a tap showing it full size; the box of its last (or guessed) size while it draws. */
 @Composable
 private fun Picture(shown: DiagramShown, source: String, drawer: DiagramDrawer, index: Int) {
     val c = LocalColors.current
     when (shown) {
-        is DiagramShown.Picture -> Image(
-            shown.drawn.image,
-            contentDescription = stringResource(R.string.diagram),
-            modifier = Modifier
-                .widthIn(max = shown.drawn.widthDp.dp)
-                .fillMaxWidth()
-                .aspectRatio(shown.drawn.widthDp / shown.drawn.heightDp)
-                .testTag("diagram-picture-$index"),
-            contentScale = ContentScale.Fit,
-        )
+        is DiagramShown.Picture -> {
+            var full by remember { mutableStateOf(false) }
+            Image(
+                shown.drawn.image,
+                contentDescription = stringResource(R.string.diagram),
+                modifier = Modifier
+                    .widthIn(max = shown.drawn.widthDp.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(shown.drawn.widthDp / shown.drawn.heightDp)
+                    .tap(label = stringResource(R.string.diagram_full_size)) { full = true }
+                    .testTag("diagram-picture-$index"),
+                contentScale = ContentScale.Fit,
+            )
+            // (Another window: its texts are no part of a selection in the note.)
+            if (full) DisableSelection { DiagramViewer(shown.drawn) { full = false } }
+        }
         is DiagramShown.Error -> BasicText(
             stringResource(R.string.diagram_error),
             Modifier.testTag("diagram-error-$index"),
