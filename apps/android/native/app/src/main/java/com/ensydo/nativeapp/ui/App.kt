@@ -83,6 +83,7 @@ import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.screens.bar.BarSlotsStore
 import com.ensydo.nativeapp.screens.bar.BarViewModel
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
+import com.ensydo.nativeapp.screens.search.SearchEventSheet
 import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.selection.SelectionViewModel
 import com.ensydo.nativeapp.screens.members.AssigneesModel
@@ -339,6 +340,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             onNewTask = { ui.newTask() },
             onSettings = { vm.nav.go(Route.Settings) },
             onReminders = { vm.nav.go(Route.Reminders) },
+            onOpenEvent = { key -> search.openEvent(key) },
             // The open card's task: moved to another list it's copied anew, so its card closes first.
             onTask = { cmd ->
                 ui.card?.task?.id?.let { id ->
@@ -897,6 +899,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (ui.searchLifted) {
             FloatSearch(search, searchPick, recents = trial, places = bar.recent, screens = vm.screens, task = ui.card?.task?.id, onClose = { ui.searchLifted = false })
         }
+        SearchEventSheet(search)
 
         // New list (from Browse) and Edit list (the list's ⋮).
         val editing = ui.listShown.takeIf { ui.sheet == SheetKind.EditList }

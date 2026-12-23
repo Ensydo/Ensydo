@@ -13,6 +13,7 @@
 
 use ensydo_core::screens::calendar_event::EventTime;
 use ensydo_core::screens::calendars::{CalendarOp, CalendarsScreen, TodayEvents, UpcomingEvents};
+use ensydo_core::screens::search_events::EventHit;
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, CachedCalendar, Core, Effect, Event, Request, StorageOp};
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -1421,4 +1422,94 @@ fn browses_tiles_say_whats_next_and_how_many_routines_are_done() {
     let t = tiles(&core);
     assert!(t.calendars && t.next.is_none());
     assert_eq!(t.next_change_at, Some(NOON + 12 * HOUR));
+}
+
+/// Search's model for `query`, shown on `core`: the events it found.
+fn found(core: &mut Core, query: &str) -> Vec<EventHit> {
+    let key = ScreenKey::Search {
+        query: query.into(),
+        opened: vec![],
+    };
+    core.update(ev(screens::Event::Show { key: key.clone() }));
+    match core.screen(&key) {
+        Some(Screen::Search(s)) => s.events.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+// @feature:search.events
+#[test]
+fn search_finds_events_by_title_place_and_notes_once_per_series() {
+    let body = ics(&[
+        "BEGIN:VEVENT\nUID:a\nSUMMARY:Lunch\nLOCATION:Café Zürich\nDTSTART:20261215T110000Z\nDTEND:20261215T120000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:b\nSUMMARY:Trip\nDESCRIPTION:Bring the lunch boxes\nDTSTART;VALUE=DATE:20261218\nDTEND;VALUE=DATE:20261220\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:c\nSUMMARY:Lunch called off\nSTATUS:CANCELLED\nDTSTART:20261216T110000Z\nDTEND:20261216T120000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:d\nSUMMARY:Team lunch\nRRULE:FREQ=WEEKLY;COUNT=10\nDTSTART:20261201T130000Z\nDTEND:20261201T140000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:e\nSUMMARY:Old lunch\nDTSTART:20261210T110000Z\nDTEND:20261210T120000Z\nEND:VEVENT",
+        "BEGIN:VEVENT\nUID:f\nSUMMARY:Older lunch\nDTSTART:20261205T110000Z\nDTEND:20261205T120000Z\nEND:VEVENT",
+    ]);
+    let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &body, NOON)]);
+    let hits = found(&mut core, "lunch");
+    // Still to come first, soonest first (Lunch is under way at noon); the weekly one once, at its
+    // next time (today's, not the first); then past ones, the latest first; cancelled ones never.
+    let titles: Vec<&str> = hits.iter().map(|h| h.title.as_str()).collect();
+    assert_eq!(
+        titles,
+        vec!["Lunch", "Team lunch", "Trip", "Old lunch", "Older lunch"]
+    );
+    let lunch = &hits[0];
+    assert_eq!(lunch.key, "home/a");
+    assert_eq!(lunch.color, "green");
+    assert_eq!(
+        (
+            lunch.date.as_str(),
+            lunch.days,
+            lunch.this_year,
+            lunch.start
+        ),
+        ("2026-12-15", 0, true, Some(12 * 60))
+    );
+    let team = &hits[1];
+    assert_eq!(
+        (team.date.as_str(), team.days, team.start),
+        ("2026-12-15", 0, Some(14 * 60))
+    );
+    assert!(team.key.starts_with("home/d/"), "{}", team.key);
+    let trip = &hits[2];
+    assert_eq!(
+        (trip.date.as_str(), trip.days, trip.start),
+        ("2026-12-18", 3, None)
+    );
+    assert_eq!(hits[3].days, -5);
+
+    // Every word, in any of its texts, with accents and umlauts as tasks are found.
+    let titles =
+        |hits: Vec<EventHit>| -> Vec<String> { hits.into_iter().map(|h| h.title).collect() };
+    assert_eq!(titles(found(&mut core, "cafe zurich")), vec!["Lunch"]);
+    assert_eq!(titles(found(&mut core, "zuerich lunch")), vec!["Lunch"]);
+    assert_eq!(titles(found(&mut core, "boxes")), vec!["Trip"]);
+    assert!(found(&mut core, "lunch dinner").is_empty());
+    // Nothing typed, or filters on: no events.
+    assert!(found(&mut core, "").is_empty());
+    assert!(found(&mut core, "lunch is:done").is_empty());
+}
+
+// @feature:search.events
+#[test]
+fn a_hidden_calendar_s_events_are_not_found() {
+    let (mut core, out) = loaded(
+        NOON,
+        vec![calendar("home", HOME_URL, json!({ "hidden": true }))],
+    );
+    let [(id, StorageOp::Calendars)] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.resolve(
+        id,
+        Answer::Calendars {
+            calendars: vec![kept("home", HOME_URL, &body(), NOON)],
+        },
+    )
+    .unwrap();
+    assert!(found(&mut core, "lunch").is_empty());
 }
