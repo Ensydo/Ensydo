@@ -28,7 +28,7 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.OutlineAction
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -89,7 +89,7 @@ fun PasskeysGroup(state: PasskeysState, on: PasskeysActions, modifier: Modifier 
                 // No rules between them: each row's own room sets them apart.
                 else -> rows.forEach { row -> PasskeyItem(row, enabled = !busy, on) }
             }
-            OutlineAction(
+            QuietAction(
                 stringResource(if (state.busy == PasskeyAction.Add) R.string.passkeys_adding else R.string.passkeys_add),
                 "passkeys-add",
                 enabled = !busy,
@@ -154,9 +154,9 @@ private fun PasskeyItem(row: PasskeyRow, enabled: Boolean, on: PasskeysActions) 
         )
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!row.unlocks) {
-                OutlineAction(stringResource(R.string.passkeys_enable_unlock), "passkey-enable-unlock", enabled = enabled) { on.enableUnlock(row) }
+                QuietAction(stringResource(R.string.passkeys_enable_unlock), "passkey-enable-unlock", enabled = enabled) { on.enableUnlock(row) }
             }
-            OutlineAction(stringResource(R.string.passkeys_remove), "passkey-remove", enabled = enabled, destructive = true) { on.askRemove(row) }
+            QuietAction(stringResource(R.string.passkeys_remove), "passkey-remove", enabled = enabled, destructive = true) { on.askRemove(row) }
         }
     }
 }
@@ -165,7 +165,7 @@ private fun PasskeyItem(row: PasskeyRow, enabled: Boolean, on: PasskeysActions) 
 // @feature:account.reauth
 @Composable
 internal fun ColumnScope.ReauthPasskeyButton(busy: Boolean, onClick: () -> Unit) {
-    OutlineAction(
+    QuietAction(
         stringResource(R.string.reauth_passkey),
         "reauth-passkey",
         enabled = !busy,
