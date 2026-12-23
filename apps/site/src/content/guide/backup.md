@@ -6,7 +6,7 @@ order: 9
 
 Your tasks live on your devices, and with sync on the server too. A **backup** is a copy you
 keep yourself, for a lost phone or a fresh start. An **export** is your data in a file other
-programs can read. Both are in **Settings › Your data**.
+programs can read. Both are in **Settings › Backup & export**.
 
 ## Backups
 
@@ -33,7 +33,7 @@ reminds you now and then.
 
 Exports aren't encrypted: they're for reading your data elsewhere, or keeping a plain copy.
 
-- **Everything:** **Export** in Settings › Your data saves all your data as one JSON file: lists
+- **Everything:** **Export** in Settings › Backup & export saves all your data as one JSON file: lists
   and areas, sections, tasks with subtasks, notes, dates, repeats, reminders, tags, checklists,
   comments, done and deleted tasks, and routines with their check-ins. Attachments are listed, but
   the files themselves aren't in it. The file is made on your device; nothing is sent anywhere.
@@ -49,7 +49,7 @@ backup.
   starting empty, pick the file and type its recovery key.
 - **Without an account:** **Restore from backup** on the start screen sets the backup's tasks up on
   this device.
-- **Into the account you use:** **Restore from backup** in Settings › Your data adds what's in the
+- **Into the account you use:** **Restore from backup** in Settings › Backup & export adds what's in the
   backup to your data. Nothing is replaced: where something changed since the backup, the newer
   change wins.
 

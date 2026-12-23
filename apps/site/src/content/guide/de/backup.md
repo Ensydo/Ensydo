@@ -7,7 +7,7 @@ order: 9
 Deine Aufgaben liegen auf deinen Geräten, und mit Sync auch auf dem Server. Eine **Sicherung** ist
 eine Kopie, die du selbst aufbewahrst, für ein verlorenes Handy oder einen Neustart. Ein **Export**
 sind deine Daten in einer Datei, die andere Programme lesen können. Beides findest du unter
-**Einstellungen › Deine Daten**.
+**Einstellungen › Sicherung & Export**.
 
 ## Sicherungen
 
@@ -37,7 +37,7 @@ den sie braucht. Bis du das tust, erinnert dich die App ab und zu.
 Exporte sind nicht verschlüsselt: Sie sind dazu da, deine Daten woanders zu lesen oder eine
 einfache Kopie aufzuheben.
 
-- **Alles:** **Export** unter Einstellungen › Deine Daten speichert alle deine Daten als eine
+- **Alles:** **Export** unter Einstellungen › Sicherung & Export speichert alle deine Daten als eine
   JSON-Datei: Listen und Bereiche, Abschnitte, Aufgaben mit Unteraufgaben, Notizen, Termine,
   Wiederholungen, Erinnerungen, Tags, Checklisten, Kommentare, erledigte und gelöschte Aufgaben und
   Routinen mit ihren Check-ins. Anhänge sind aufgelistet, aber die Dateien selbst sind nicht
@@ -56,8 +56,8 @@ einlesen: Zum Wiederherstellen nimm eine Sicherung.
   Wiederherstellungsschlüssel ein.
 - **Ohne Konto:** **Aus Sicherung wiederherstellen** auf dem Startbildschirm richtet die Aufgaben
   der Sicherung auf diesem Gerät ein.
-- **In das Konto, das du nutzt:** **Aus Sicherung wiederherstellen** unter Einstellungen › Deine
-  Daten fügt hinzu, was in der Sicherung steht. Nichts wird ersetzt: Wo sich seit der Sicherung
+- **In das Konto, das du nutzt:** **Aus Sicherung wiederherstellen** unter Einstellungen › Sicherung
+  & Export fügt hinzu, was in der Sicherung steht. Nichts wird ersetzt: Wo sich seit der Sicherung
   etwas geändert hat, gewinnt die neuere Änderung.
 
 Eine Sicherung öffnet sich nur mit dem Wiederherstellungsschlüssel, mit dem sie gemacht wurde. Hast
