@@ -279,6 +279,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let mut st = self.st();
             st.first_pull = epoch.is_none() && cursors.0.is_empty();
             st.trash_unsure.clear();
+            st.start_over.clear();
         }
         let mut spaces: Vec<String>;
         let mut started_over = false;
@@ -437,8 +438,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .set_meta(meta::IDENTITY, &identity.to_string())
             .await?;
         // The server returns a cursor for every space the user is in; spaces left drop out.
+        let mut cursors = page.cursors;
+        for id in &self.st().start_over {
+            if cursors.get(id).is_some() {
+                cursors.insert(id.clone(), 0);
+            }
+        }
         self.storage
-            .set_meta(meta::CURSORS, &serde_json::to_string(&page.cursors)?)
+            .set_meta(meta::CURSORS, &serde_json::to_string(&cursors)?)
             .await?;
         Ok(())
     }

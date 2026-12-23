@@ -815,13 +815,21 @@ pub async fn move_habit<St: StorageAdapter, T: Transport, Sh: Shell>(
             )
             .await?;
     }
-    // Dropped meanwhile: the habit stays where it is.
-    if let Some(l) = list_id {
-        list_there(engine, l).await?;
+    // Dropped meanwhile: the habit stays where it is, with no copy of it left.
+    if let Some(l) = list_id
+        && let Err(e) = list_there(engine, l).await
+    {
+        let mut made = vec![copy.clone()];
+        made.extend(habit_records_of(engine, &made, None).await?);
+        engine.purge(&made, &[], &[]).await?;
+        return Err(e);
     }
     let mut purged = vec![id.to_owned()];
     purged.extend(habit_records_of(engine, &[id.to_owned()], None).await?);
-    engine.purge(&purged, &[], &[]).await?;
+    // Only once the copy and its days are on the server.
+    let mut copies = vec![copy.clone()];
+    copies.extend(logs.into_keys());
+    engine.purge(&purged, &[], &copies).await?;
     Ok(copy)
 }
 
