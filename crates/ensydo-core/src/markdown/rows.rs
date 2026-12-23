@@ -9,7 +9,7 @@
 use serde::Serialize;
 
 use super::Node;
-use super::links::{LinkRun, Origins, classify, is_app};
+use super::links::{LinkRun, Origins, classify, comment_code, is_app};
 
 /// What a row's textblock is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -441,6 +441,11 @@ fn finish(
     };
     let (url, task, bare) = classify(&href, &text, origins);
     let app = is_app(url.as_deref(), origins);
+    let comment = task
+        .as_ref()
+        .and(url.as_deref())
+        .and_then(comment_code)
+        .map(str::to_owned);
     links.push(LinkRun {
         from,
         to,
@@ -449,6 +454,7 @@ fn finish(
         task,
         bare,
         app,
+        comment,
     });
 }
 
@@ -613,6 +619,25 @@ mod tests {
         let r = rows_for(&parse("[a  \nb](https://example.com)"), &origins);
         assert!(r[0].links.len() <= 2);
         assert!(r[0].links.iter().all(|l| l.href == "https://example.com"));
+    }
+
+    #[test]
+    fn a_link_to_a_tasks_comment_names_the_comment() {
+        let origins = Origins::of("https://app.ensydo.com");
+        let r = rows_for(
+            &parse("[a](https://app.ensydo.com/t/x1#c-Cc12) [b](https://example.com/t/y2#c-Dd34)"),
+            &origins,
+        );
+        let links = &r[0].links;
+        assert_eq!(
+            (links[0].task.as_deref(), links[0].comment.as_deref()),
+            (Some("x1"), Some("Cc12"))
+        );
+        // Not a task of this server: no comment either.
+        assert_eq!(
+            (links[1].task.as_deref(), links[1].comment.as_deref()),
+            (None, None)
+        );
     }
 
     #[test]
