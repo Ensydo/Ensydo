@@ -1,7 +1,7 @@
 //! Port of the sync loop of the TS core's `sync/engine.ts`: `sync`, `pull`, restarting after
 //! a server restore, and the file checks.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ensydo_types::js::Record;
@@ -21,6 +21,9 @@ use crate::sync::transport::{FileRef, Transport};
 struct IdOnly {
     id: String,
 }
+
+/// How often one sync starts over for a new sync epoch: a server restored once needs one.
+const MAX_RESTARTS: u32 = 3;
 
 /// Milliseconds as the `number` TS keeps them.
 #[expect(
@@ -183,9 +186,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             st.full_spaces.clear();
         }
         self.personal_rekeyed().await?;
+        let mut restarts = 0;
         loop {
             self.st().again = false;
-            self.pull().await?;
+            self.pull(&mut restarts).await?;
             // Key records moved to their keyed IDs: once more, so what waited for them is read
             // (a first pull stores them under the old IDs, where keyFor doesn't look).
             let lists_moved = self.rekey_lists().await?;
@@ -193,9 +197,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 self.st().again = true;
             }
             self.rejoin_moved().await?;
+            // (Left only where that failed: for the next sync, not another round of this one.)
+            let failed = self.st().moves_to_check.len();
             self.push().await?;
             // A push that found records purged: once more, so their changes go where they went.
-            if !self.st().moves_to_check.is_empty() {
+            if self.st().moves_to_check.len() > failed {
                 self.st().again = true;
             }
             if !self.st().again {
@@ -258,7 +264,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `pull`: pulls every page the server has, merging each in and dropping spaces that are gone.
-    async fn pull(&self) -> Result<()> {
+    /// `restarts`: how often this sync started over for a new epoch.
+    async fn pull(&self, restarts: &mut u32) -> Result<()> {
         let mut cursors: Record<u64> = match self.storage.get_meta(meta::CURSORS).await? {
             Some(saved) if !saved.is_empty() => serde_json::from_str(&saved)?,
             _ => Record::default(),
@@ -267,6 +274,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let mut epoch = self.storage.get_meta(meta::EPOCH).await?;
         let mut spaces: Vec<String>;
         let mut started_over = false;
+        // The highest cursor seen per space: a page that says there's more moves one on.
+        let mut reached: BTreeMap<String, u64> = cursors.0.iter().cloned().collect();
         loop {
             let page = self.transport().pull(&cursors.0, epoch.as_deref()).await?;
             if page.trash == Some(true) {
@@ -277,6 +286,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 started_over = true;
                 known = self.restart(&page.spaces, false).await?;
                 cursors = Record::default();
+                reached.clear();
                 continue;
             }
             if let Some(new_epoch) = page.epoch.as_ref().filter(|e| !e.is_empty())
@@ -287,8 +297,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 // in time.
                 let restarted = epoch.is_some();
                 if restarted {
+                    if *restarts >= MAX_RESTARTS {
+                        return Err(EngineError::Other("The server keeps starting over".into()));
+                    }
+                    *restarts += 1;
                     known = self.restart(&page.spaces, true).await?;
                     cursors = Record::default();
+                    reached.clear();
                 }
                 epoch = Some(new_epoch.clone());
                 self.storage.set_meta(meta::EPOCH, new_epoch).await?;
@@ -363,6 +378,19 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             known = cursors.0.iter().map(|(k, _)| k.clone()).collect();
             if !more {
                 break;
+            }
+            let mut moved_on = false;
+            for (space, cursor) in &cursors.0 {
+                let had = reached.entry(space.clone()).or_default();
+                if *cursor > *had {
+                    *had = *cursor;
+                    moved_on = true;
+                }
+            }
+            if !moved_on {
+                return Err(EngineError::Other(
+                    "The server says there is more, but sends nothing new".into(),
+                ));
             }
         }
         self.storage.set_meta(meta::PULLED, "1").await?;

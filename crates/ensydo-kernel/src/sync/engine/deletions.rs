@@ -14,8 +14,8 @@ use serde_json::Value;
 
 use super::push::{MAX_REFUSED, REFUSED_MS};
 use super::{
-    DELETION_LOG_MS, EngineError, MAX_RESCUED, MoveBase, QueuedPurge, RESCUED_TYPES, Rescued,
-    Result, SyncEngine, js_number, meta,
+    DELETION_LOG_MS, EngineError, MAX_PUSH_ROUNDS, MAX_RESCUED, MoveBase, QueuedPurge,
+    RESCUED_TYPES, Rescued, Result, SyncEngine, js_number, meta,
 };
 use crate::keys::record_ids;
 use crate::moved::{changed_since, rescued_ids};
@@ -581,8 +581,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// malformed (400), fewer at a time, down to the purge it refuses, which is set aside
     /// (`State::refused_purges`): one of them would stop every change on this device from syncing
     /// (z5Xz05bv). Past `MAX_REFUSED` of them it isn't about single purges: the refusal fails the
-    /// sync.
+    /// sync. A purge that comes back as a conflict `MAX_PUSH_ROUNDS` times waits for the next sync.
     pub(crate) async fn push_deletions(&self) -> Result<()> {
+        let mut conflicts: BTreeMap<String, usize> = BTreeMap::new();
         let mut at_most = MAX_PUSH_RECORDS;
         let mut split = false;
         let now = self.wall();
@@ -665,6 +666,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 let mut st = self.st();
                 for id in &unread {
                     st.held_purges.insert(id.clone());
+                }
+                for r in &res.conflicts {
+                    let rounds = conflicts.entry(r.id.clone()).or_default();
+                    *rounds += 1;
+                    if *rounds >= MAX_PUSH_ROUNDS {
+                        st.held_purges.insert(r.id.clone());
+                    }
                 }
             }
             // TS spreads `base_seq` into the stored purge (`{ ...p, base_seq }`), after `copies`
