@@ -4,8 +4,11 @@ import { aboutLibraries, npmLibraries, OUT } from './licenses.ts';
 
 interface File {
   libraries: { uniqueId: string; licenses: string[] }[];
-  licenses: Record<string, unknown>;
+  licenses: Record<string, { name: string; content: string }>;
 }
+
+/** Crates that ship no text of their license, which asks for none with a binary (MPL-2.0). */
+const NO_TEXT = ['uniffi', 'uniffi_core', 'uniffi_pipeline'];
 
 describe('the native app’s licenses beside its Java libraries', () => {
   const file = JSON.parse(readFileSync(OUT, 'utf8')) as File;
@@ -19,7 +22,13 @@ describe('the native app’s licenses beside its Java libraries', () => {
       expect(file.licenses[hash]).toEqual(license);
   });
 
-  it('has a license for every entry', () => {
-    for (const l of file.libraries) expect(file.licenses[l.licenses[0]!]).toBeDefined();
+  it('has a license’s text for every entry but the allowed MPL crates', () => {
+    for (const l of file.libraries) {
+      const license = file.licenses[l.licenses[0]!];
+      expect(license, l.uniqueId).toBeDefined();
+      const name = l.uniqueId.replace(/^\w+:(.+)@.*$/, '$1');
+      if (NO_TEXT.includes(name)) expect(license!.name, l.uniqueId).toBe('MPL-2.0');
+      else expect(license!.content, l.uniqueId).toBeTruthy();
+    }
   });
 });
