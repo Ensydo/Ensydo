@@ -3,4 +3,6 @@
 <resources>
     <string name="header_add">Add</string>
     <string name="add_hold_ask_soon">Ask answers questions about your tasks and turns what you write into tasks, with an AI model you pick. It comes with Settings › Assist.</string>
+    <string name="add_drag_cancel">Cancel</string>
+    <string name="add_below">Add a task below</string>
 </resources>

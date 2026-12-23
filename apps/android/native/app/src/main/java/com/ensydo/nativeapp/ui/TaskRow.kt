@@ -104,6 +104,8 @@ fun TaskRow(
     lines: Int = 2,
     description: String? = null,
     plus: Boolean = false,
+    /** Under its parent, indented by whoever lays it out. */
+    sub: Boolean = depth > 0,
 ) {
     val c = LocalColors.current
     val motion = LocalMotion.current
@@ -122,6 +124,7 @@ fun TaskRow(
     val swipes = LocalRowActions.current
     val drag = LocalRowDrag.current
     val upLabel = stringResource(R.string.section_move_up)
+    val belowLabel = stringResource(R.string.add_below)
     val downLabel = stringResource(R.string.section_move_down)
     val selecting = LocalRowSelection.current
     val urgency = priorityWord(task.priority)?.let { stringResource(R.string.group_priority) + ": " + it }
@@ -179,18 +182,22 @@ fun TaskRow(
     }
 
     // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
-    DisposableEffect(ui, task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowLines.remove(task.id); ui.plusBounds.remove(task.id) } }
+    DisposableEffect(ui, task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowLines.remove(task.id); ui.plusBounds.remove(task.id); ui.subBounds.remove(task.id) } }
     val shift = LocalRowShift.current
     // In a group (P8CiNqqg) the row is the whole width of its item, a subtask's too: what it draws
     // over itself takes the item's corners, and only its content is indented.
     val ground = LocalRowGround.current
     val under = ground?.tint?.fill ?: c.background
+    val air = with(LocalDensity.current) { GROUP_AIR.toPx() }
     val bounds = Modifier.onGloballyPositioned {
         val r = it.boundsInRoot().translate(-shift(), 0f)
         ui.rowBounds[task.id] = r
         ui.rowLines[task.id] = lines
         // @feature:tasks.add-drag-plus
-        if (plus) ui.plusBounds[task.id] = r else ui.plusBounds.remove(task.id)
+        // (In a group, the item's own height: the row is a little inside it.)
+        val item = if (ground != null) r.copy(top = r.top - air, bottom = r.bottom + air) else r
+        if (plus) ui.plusBounds[task.id] = item else ui.plusBounds.remove(task.id)
+        if (sub) ui.subBounds[task.id] = item else ui.subBounds.remove(task.id)
     }
     Box(
         modifier
@@ -216,6 +223,7 @@ fun TaskRow(
                     listOfNotNull(swipes?.right, swipes?.left).forEach { a -> add(CustomAccessibilityAction(a.label) { a.run(); true }) }
                     drag?.step(task.id, true)?.let { move -> add(CustomAccessibilityAction(upLabel) { move(); true }) }
                     drag?.step(task.id, false)?.let { move -> add(CustomAccessibilityAction(downLabel) { move(); true }) }
+                    if (plus) add(CustomAccessibilityAction(belowLabel) { ui.onPlusDrop(PlusDrop(PlusSpot.Next(Beside(task.id, before = false)))); true })
                     val pick = selecting.toggle
                     if (pick != null && none { it.label == pickLabel }) add(CustomAccessibilityAction(pickLabel) { pick(task.id); true })
                 }

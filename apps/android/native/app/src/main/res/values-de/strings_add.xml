@@ -2,4 +2,6 @@
 <resources>
     <string name="header_add">Hinzufügen</string>
     <string name="add_hold_ask_soon">„Fragen“ beantwortet Fragen zu deinen Aufgaben und macht aus dem, was du schreibst, Aufgaben, mit einem KI-Modell deiner Wahl. Kommt mit Einstellungen › Assistenz.</string>
+    <string name="add_drag_cancel">Abbrechen</string>
+    <string name="add_below">Aufgabe darunter hinzufügen</string>
 </resources>

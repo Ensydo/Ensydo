@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -31,6 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -133,9 +136,10 @@ object Bar {
     /** From the screen's sides; in the new navigation, as far as the pages' own margins. */
     fun edge(shape: BarShape): Dp = if (shape == BarShape.Five) 16.dp else 22.dp
 
-    fun height(shape: BarShape): Dp = if (shape == BarShape.Five) 62.dp else 66.dp
+    fun height(shape: BarShape): Dp = if (shape == BarShape.Five) 60.dp else 66.dp
 
-    fun plus(shape: BarShape): Dp = if (shape == BarShape.Five) 56.dp else 60.dp
+    /** The +: in the new navigation as tall as the bar. */
+    val plus = 60.dp
 
     /** A button's height and its capsule's, [inset] inside the pill. */
     fun button(shape: BarShape): Dp = height(shape) - inset * 2
@@ -149,7 +153,7 @@ object Bar {
     fun plusRise(shape: BarShape): Dp = height(shape) + plusLift
 
     /** The top of the bar with its +, above the pill's bottom. */
-    fun top(shape: BarShape): Dp = plusRise(shape) + plus(shape)
+    fun top(shape: BarShape): Dp = plusRise(shape) + plus
 
     @Composable
     fun bottom(): Dp = max(22.dp, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)
@@ -383,8 +387,13 @@ fun BarLayer(
                     translationY = barSink * 16.dp.toPx()
                 },
         ) {
+            // While + is dragged the bar gives way to its targets.
+            // @feature:tasks.add-drag-plus
+            val dragging by remember(ui) { derivedStateOf { ui.plus.at != null } }
+            val away = animateFloatAsState(if (dragging) 0f else 1f, motion.tween(EnsydoTokens.duration.fade, easing = LinearEasing), label = "barAway")
+            val gone = Modifier.graphicsLayer { alpha = away.value }
             // The surface: shadow, fill and edge drawn from the morphing shape every frame.
-            Canvas(Modifier.fillMaxSize()) {
+            Canvas(Modifier.fillMaxSize().then(gone)) {
                 // (Browse is a sheet of its own, below: the pill stays a pill under it.)
                 val m = if (sheet) 0f else cards.e
                 val r = morphRect(cards, w, edge, pillTop, pillBottom, px)
@@ -450,7 +459,8 @@ fun BarLayer(
                     .align(Alignment.BottomStart)
                     .padding(start = Bar.edge(barShape), end = Bar.edge(barShape), bottom = barBottom)
                     .fillMaxWidth()
-                    .height(Bar.height(barShape)),
+                    .height(Bar.height(barShape))
+                    .then(gone),
                 onPlace = onPlace,
                 onSearchAgain = onSearchAgain,
                 peek = peek,
@@ -459,6 +469,14 @@ fun BarLayer(
                 fixed = fixed,
             )
 
+            if (plus) PlusTargets(
+                ui = ui,
+                homeEnd = Bar.edge(barShape),
+                homeBottom = barBottom + Bar.plusRise(barShape),
+                size = Bar.plus,
+                inboxBottom = barBottom + (Bar.height(barShape) - Bar.plus) / 2,
+                inboxHeight = Bar.plus,
+            )
             if (plus) PlusButton(
                 ui = ui,
                 hidden = cardOpen,
@@ -488,12 +506,11 @@ fun BarLayer(
             }
         }
 
-        PlusDropLine(ui.plusDrop)
         if (hold > 0f || ui.holdMenu) {
             HoldMenu(
                 ui = ui,
                 g = hold,
-                plusCenter = Offset(w - edge - Bar.plus(barShape).value * px / 2f, pillBottom - (Bar.plusRise(barShape) + Bar.plus(barShape) / 2).value * px),
+                plusCenter = Offset(w - edge - Bar.plus.value * px / 2f, pillBottom - (Bar.plusRise(barShape) + Bar.plus / 2).value * px),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = Bar.edge(barShape), bottom = barBottom + Bar.top(barShape) + 12.dp),
@@ -965,7 +982,7 @@ private fun BarButton(
 }
 
 /**
- * The + (FAB): 60 dp (56 in the new navigation), the brand's solid blue with a 2 % white top, a 1 px rim, a near shadow and a
+ * The + (FAB): 60 dp, the brand's solid blue with a 2 % white top, a 1 px rim, a near shadow and a
  * far brand-tinted one (faded out while a card shows). Pressed: scale 1.06 and 3 dp up, tick().
  * Tap: a new task's card; hold 450 ms: the hold menu; then slide onto a row and let go picks it.
  */
@@ -990,9 +1007,13 @@ private fun PlusButton(
     val newTask = stringResource(R.string.new_task)
     val barShape = LocalBarShape.current
     val holdLabel = stringResource(R.string.header_add)
+    LaunchedEffect(ui, haptics) {
+        // A tick at each new place while it's dragged.
+        snapshotFlow { ui.plus.drop to ui.plus.over }.collect { (drop, over) -> if (drop != null || over != null) haptics.tick() }
+    }
     Box(
         modifier
-            .size(Bar.plus(barShape))
+            .size(Bar.plus)
             .onGloballyPositioned { coords[0] = it }
             .testTag("new-task")
             .semantics {
@@ -1023,51 +1044,58 @@ private fun PlusButton(
                     val deadline = SystemClock.uptimeMillis() + 450L
                     var held = false
                     var moved = false
-                    while (true) {
-                        val ev = if (!held && !moved) {
-                            withTimeoutOrNull(max(1L, deadline - SystemClock.uptimeMillis())) { awaitPointerEvent() }
-                        } else {
-                            awaitPointerEvent()
-                        }
-                        if (ev == null) {
-                            held = true
-                            pressed = false
-                            haptics.tick()
-                            ui.holdMenu = true
-                            continue
-                        }
-                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!ch.pressed) {
-                            // @feature:tasks.add-drag-plus
-                            if (ui.plusLetGo(moved)) {
-                                // (Added where it was dropped: PlusDrop.kt.)
-                            } else if (!held && !moved) {
-                                tap()
-                            } else if (held) {
-                                val key = ui.picks.lit
-                                ui.picks.lit = null
-                                if (key != null) {
-                                    ui.holdMenu = false
-                                    holdPick(key)
+                    try {
+                        while (true) {
+                            val ev = if (!held && !moved) {
+                                withTimeoutOrNull(max(1L, deadline - SystemClock.uptimeMillis())) { awaitPointerEvent() }
+                            } else {
+                                awaitPointerEvent()
+                            }
+                            if (ev == null) {
+                                held = true
+                                pressed = false
+                                haptics.tick()
+                                ui.holdMenu = true
+                                continue
+                            }
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (!ch.pressed) {
+                                // @feature:tasks.add-drag-plus
+                                val dragged = ui.plus.at != null
+                                // The system took the touch (its up comes consumed): nothing is added.
+                                if (dragged && ch.isConsumed) break
+                                if (ui.plusLetGo()) {
+                                    // (Added where it was dropped, or cancelled: PlusDrop.kt.)
+                                } else if (!held && (!moved || dragged)) {
+                                    tap()
+                                } else if (held) {
+                                    val key = ui.picks.lit
+                                    ui.picks.lit = null
+                                    if (key != null) {
+                                        ui.holdMenu = false
+                                        holdPick(key)
+                                    }
+                                }
+                                break
+                            }
+                            if (!held && (ch.position - down.position).getDistance() > slop) moved = true
+                            // Dragged into the list: where its task would go (PlusDrop.kt).
+                            if (moved && ui.plusDrops) ui.plusMoved(ch, coords[0], down.position, density)
+                            if (held) {
+                                ch.consume()
+                                val root = coords[0]?.localToRoot(ch.position) ?: ch.position
+                                val key = ui.picks.at(root)?.takeIf { it.startsWith("add:") }
+                                if (key != ui.picks.lit) {
+                                    ui.picks.lit = key
+                                    if (key != null) haptics.tick()
                                 }
                             }
-                            break
                         }
-                        if (!held && (ch.position - down.position).getDistance() > slop) moved = true
-                        // Dragged into the list: where its task would go (PlusDrop.kt).
-                        if (moved && ui.plusDrops) ui.plusMoved(ch, coords[0], down.position)
-                        if (held) {
-                            ch.consume()
-                            val root = coords[0]?.localToRoot(ch.position) ?: ch.position
-                            val key = ui.picks.at(root)?.takeIf { it.startsWith("add:") }
-                            if (key != ui.picks.lit) {
-                                ui.picks.lit = key
-                                if (key != null) haptics.tick()
-                            }
-                        }
+                    } finally {
+                        // (Also when + goes from the screen under the finger.)
+                        pressed = false
+                        ui.plusEnd()
                     }
-                    pressed = false
-                    ui.plusEnd()
                 }
             }
             .plusFollows(ui),
@@ -1078,7 +1106,7 @@ private fun PlusButton(
             drawCircle(Brush.verticalGradient(listOf(top, c.primary)), radius = r)
             drawCircle(c.ppLine, radius = r - 0.5f, style = Stroke(1f))
         }
-        Ico(LucidePaths.Plus, c.onPrimary, Bar.plus(barShape) / 2, stroke = 2.5f, modifier = Modifier.align(Alignment.Center))
+        Ico(LucidePaths.Plus, c.onPrimary, Bar.plus / 2, stroke = 2.5f, modifier = Modifier.align(Alignment.Center))
     }
 }
 
@@ -1092,7 +1120,7 @@ private fun HoldMenu(ui: Chrome, g: Float, plusCenter: Offset, modifier: Modifie
     val c = LocalColors.current
     val density = LocalDensity.current
     // The +'s radius, which the card grows from.
-    val plusR = Bar.plus(LocalBarShape.current) / 2
+    val plusR = Bar.plus / 2
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     var bounds by remember { mutableStateOf(Rect.Zero) }
     // @feature:tasks.add-hold-menu
