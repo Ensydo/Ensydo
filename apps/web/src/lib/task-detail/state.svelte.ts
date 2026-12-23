@@ -4,7 +4,7 @@ import { holdUnsaved } from '#lib/unsaved.js';
 import { afterFirstFrame } from '#lib/calm.js';
 import { guide } from '#lib/guide.svelte.js';
 import { tips } from '#lib/tips.svelte.js';
-import { advance, follows, setFollow, type HistoryEvent } from '@ensydo/kernel';
+import { follows, setFollow, type HistoryEvent } from '@ensydo/kernel';
 import { unreadComments } from '#lib/tasks.js';
 import { app } from '#lib/app.svelte.js';
 import { m } from '#lib/i18n.js';
@@ -13,6 +13,7 @@ import type TaskAttachments from '#lib/components/app/TaskAttachments.svelte';
 import { pickAttachments } from '#lib/attach-source.svelte.js';
 import { newDrawingFile } from '#lib/drawing/drawings.js';
 import { priority } from '#lib/priority.js';
+import { advanceOrNull } from '#lib/repeat-step.js';
 import { openTitle } from '#lib/task-title.js';
 import { cardBar } from '#lib/card-bar.svelte.js';
 import { detailActions } from '#lib/detail-actions.js';
@@ -41,7 +42,7 @@ export function detailState(p: DetailProps) {
       !p.task.completedAt &&
       !!p.task.start &&
       !!p.task.repeat &&
-      !!advance(p.task.start.date, p.task.repeat, ws?.nav.today ?? localDate()),
+      !!advanceOrNull(p.task.start.date, p.task.repeat, ws?.nav.today ?? localDate()),
   );
 
   /** Files picked, dropped or pasted: attached, or for a draft kept until it's added. */
