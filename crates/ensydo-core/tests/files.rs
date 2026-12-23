@@ -181,6 +181,8 @@ impl World {
                     | TransferOp::Discard { .. }
                     | TransferOp::Keep { .. },
                 ) => auto,
+                #[cfg(feature = "screens")]
+                Effect::Transfer(TransferOp::Store { .. } | TransferOp::Copy { .. }) => auto,
                 _ => false,
             }) else {
                 return;
@@ -243,6 +245,26 @@ impl World {
                 }
                 Answer::Done
             }
+            #[cfg(feature = "screens")]
+            TransferOp::Store { file, to } => match self.disk.remove(file) {
+                Some(data) => {
+                    self.disk.insert(to.clone(), data);
+                    Answer::Done
+                }
+                None => Answer::Failed {
+                    message: "no such file".into(),
+                },
+            },
+            #[cfg(feature = "screens")]
+            TransferOp::Copy { file, to } => match self.disk.get(file).cloned() {
+                Some(data) => {
+                    self.disk.insert(to.clone(), data);
+                    Answer::Done
+                }
+                None => Answer::Failed {
+                    message: "no such file".into(),
+                },
+            },
             other => panic!("not the disk's: {other:?}"),
         }
     }
@@ -2267,6 +2289,25 @@ mod comment_files {
         });
     }
 
+    // @feature:attachments.add
+    #[test]
+    fn a_local_profile_stores_a_comments_files_on_the_device() {
+        let mut w = world();
+        w.files_event(FilesEvent::Local { now: T0 });
+        w.files.clear();
+        send(&mut w);
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        assert!(
+            matches!(w.flow_outcome(), Outcome::Commented { .. }),
+            "{:?}",
+            w.files
+        );
+        assert!(w.uploads.is_empty());
+        let stored = w.disk.keys().filter(|k| k.ends_with(".local")).count();
+        assert_eq!(stored, 2, "{:?}", w.disk.keys());
+        assert!(w.temps().is_empty(), "{:?}", w.temps());
+    }
+
     /// The open upload's path.
     fn upload_path(w: &World) -> String {
         match &w.open[..] {
@@ -2553,6 +2594,87 @@ fn replace(w: &mut World, id: &str, data: &[u8]) {
     });
 }
 
+/// A local profile's engine ([`FilesEvent::Local`]) with a task stored.
+#[cfg(feature = "screens")]
+fn local_with_task() -> World {
+    let mut w = World::with_task();
+    w.files_event(FilesEvent::Local { now: T0 });
+    assert_eq!(w.files, [(Call::Local, Outcome::Local)]);
+    w.files.clear();
+    w
+}
+
+// @feature:attachments.add
+#[cfg(feature = "screens")]
+#[test]
+fn a_local_profile_keeps_its_files_sealed_on_the_device_and_opens_them_there() {
+    let mut w = local_with_task();
+    let data = bytes(3 * READ_MAX + 7);
+    w.attach(&data);
+    // No server is asked: the sealed file is stored as the only copy, `<id>.local`.
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert!(w.uploads.is_empty());
+    let id = attached(&w);
+    let stored = format!("{id}.local");
+    let key = w.entry(&id)["key"].as_str().unwrap().to_owned();
+    assert_eq!(decrypt_file(&w.disk[&stored], &key).unwrap(), data);
+    assert!(!w.disk.contains_key(&format!("{id}.kept")));
+    assert!(w.temps().is_empty(), "{:?}", w.temps());
+    assert_eq!(w.entry(&id)["size"], data.len());
+    // It opens from there, without a download, and stays.
+    w.files.clear();
+    w.seen.clear();
+    w.open_file(&id, "t2");
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    let (file, name, ..) = opened(&w);
+    assert_eq!((file.as_str(), name.as_str()), ("t2.plain", "gate.txt"));
+    assert!(w.disk[&file] == data);
+    assert!(w.disk.contains_key(&stored));
+    assert!(!w.seen.contains(&Seen::Download("t2.sealed".into())));
+    w.assert_bounded();
+    // No server to lose it: nothing to restore, nothing asked.
+    w.files.clear();
+    w.files_event(FilesEvent::RestoreFiles {
+        now: T0,
+        transfer: "r".into(),
+    });
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(restored(w.flow_outcome()), (0, 0));
+}
+
+// @feature:attachments.add
+#[cfg(feature = "screens")]
+#[test]
+fn a_profile_started_locally_or_from_a_backup_keeps_its_files_without_being_told() {
+    use ensydo_core::features::account::{Event as AccountEvent, Password};
+    let started = |event: AccountEvent| {
+        let mut w = World::with_task();
+        let requests = w.core.update(Event::Account(event));
+        w.take(requests);
+        w.settle();
+        w.files.clear();
+        w.attach(b"the code for the gate is 4711");
+        assert!(w.uploads.is_empty());
+        let id = attached(&w);
+        assert!(
+            w.disk.contains_key(&format!("{id}.local")),
+            "{:?}",
+            w.disk.keys()
+        );
+    };
+    started(AccountEvent::StartLocal {
+        now: T0,
+        user_id: USER.into(),
+    });
+    started(AccountEvent::OpenBackup {
+        now: T0,
+        user_id: USER.into(),
+        manifest: "m".into(),
+        records: "r".into(),
+        recovery_key: Password(Zeroizing::new("k".into())),
+    });
+}
+
 #[cfg(feature = "screens")]
 #[test]
 fn an_edited_picture_takes_the_old_ones_place_and_can_be_put_back() {
@@ -2632,6 +2754,29 @@ fn an_edited_picture_that_doesnt_go_up_leaves_the_old_one() {
 
 #[cfg(feature = "screens")]
 #[test]
+fn a_local_profiles_removed_file_goes_with_the_sweep_and_none_is_asked_of_a_server() {
+    let mut w = local_with_task();
+    w.attach(b"the code for the gate is 4711");
+    let id = attached(&w);
+    w.files.clear();
+    w.files_event(FilesEvent::Remove {
+        now: T0,
+        item: TASK.into(),
+        id: id.clone(),
+    });
+    assert_eq!(w.flow_outcome(), &Outcome::Removed);
+    // Removed, the file stays for its Undo.
+    assert!(w.disk.contains_key(&format!("{id}.local")));
+    w.files.clear();
+    w.now = T0 + 2 * 60 * 60 * 1000;
+    w.files_event(FilesEvent::Tidy { now: w.now });
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(w.flow_outcome(), &Outcome::Tidied { deleted: 1 });
+    assert!(!w.disk.contains_key(&format!("{id}.local")));
+}
+
+#[cfg(feature = "screens")]
+#[test]
 fn replace_and_put_back_json_shapes() {
     let event: Event = serde_json::from_value(json!({
         "feature": "files", "event": "replace", "now": 5, "item": "t", "id": "a",
@@ -2649,4 +2794,45 @@ fn replace_and_put_back_json_shapes() {
         serde_json::to_value(Outcome::Replaced { id: "b".into() }).unwrap(),
         json!({"outcome":"replaced","id":"b"})
     );
+}
+
+#[cfg(feature = "screens")]
+#[test]
+fn a_local_profile_refuses_a_file_that_turns_out_over_100_mib() {
+    let mut w = local_with_task();
+    // A provider that doesn't know the size says 0.
+    w.disk.insert(SRC.into(), vec![7; 100 * 1024 * 1024 + 1]);
+    w.files_event(FilesEvent::Attach {
+        now: T0,
+        item: TASK.into(),
+        transfer: T1.into(),
+        source: FileSource(SRC.into()),
+        size: 0,
+        name: FileName("big.bin".into()),
+        kind: String::new(),
+        added_at: None,
+    });
+    assert_eq!(failed(w.outcome()).code, "too_large");
+    assert!(w.temps().is_empty(), "{:?}", w.temps());
+    assert!(!w.disk.keys().any(|k| k.ends_with(".local")));
+}
+
+#[cfg(feature = "screens")]
+#[test]
+fn a_local_profile_refuses_a_file_over_100_mib_before_reading_it() {
+    let mut w = local_with_task();
+    w.files_event(FilesEvent::Attach {
+        now: T0,
+        item: TASK.into(),
+        transfer: T1.into(),
+        source: FileSource(SRC.into()),
+        size: 100 * 1024 * 1024 + 1,
+        name: FileName("big.bin".into()),
+        kind: String::new(),
+        added_at: None,
+    });
+    assert_eq!(failed(w.outcome()).code, "too_large");
+    // Nothing read or written (only the temporary's name made sure of).
+    assert_eq!(w.seen, [Seen::Discard("t1.sealed".into())]);
+    assert!(w.disk.is_empty());
 }
