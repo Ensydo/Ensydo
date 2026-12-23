@@ -19,7 +19,7 @@ use ensydo_core::features::routine::{
     Ask, CategoryAct, Event as RoutineEvent, Invitee, Outcome, Set, ShareAsk, ShareToast, Tap,
     ToastKind,
 };
-use ensydo_core::features::sharing::{Outcome as SharingOutcome, Role};
+use ensydo_core::features::sharing::{InviteMode, Outcome as SharingOutcome, Role};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::routine_editor::{
     self, Change as EditorChange, Draft, DraftAmount, DraftOften, Editor, EditorInput, Kind, Mode,
@@ -3933,6 +3933,8 @@ fn an_address_asked_about_is_invited_by_email_once_the_user_says_yes() {
         list_name: "Family".into(),
         email: "new@example.com".into(),
         name: "new@example.com".into(),
+        discovery: true,
+        invites: InviteMode::Email,
     });
     assert!(
         matches!(invite.outcome, SharingOutcome::InvitedByEmail { .. }),
@@ -3954,6 +3956,8 @@ fn an_address_asked_about_is_invited_by_email_once_the_user_says_yes() {
         list_name: "Family".into(),
         email: "other@example.com".into(),
         name: "other@example.com".into(),
+        discovery: true,
+        invites: InviteMode::Email,
     });
     assert_eq!(invite.outcome, SharingOutcome::NoMail);
     assert_eq!(toast, Some(ShareToast::Failed));
