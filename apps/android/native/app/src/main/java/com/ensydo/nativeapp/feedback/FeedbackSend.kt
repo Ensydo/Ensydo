@@ -23,7 +23,10 @@ enum class FeedbackSend {
     /** The server took it. */
     Sent,
 
-    /** Not now (offline, the server away): the text stays to send again. */
+    /** Not now (offline, the server away): the core keeps it, and it goes by itself. */
+    Kept,
+
+    /** Not even kept (the core couldn't): the text stays to send again. */
     Later,
 
     /** The server refused it for good (an address it doesn't take). */
@@ -31,9 +34,10 @@ enum class FeedbackSend {
     ;
 
     companion object {
-        /** The core's outcome (`sent`, `later`, `refused`). */
+        /** The core's outcome (`sent`, `kept`, `later`, `refused`). */
         fun of(outcome: String): FeedbackSend = when (outcome) {
             "sent" -> Sent
+            "kept" -> Kept
             "refused" -> Refused
             else -> Later
         }
@@ -79,13 +83,7 @@ fun feedbackEmailOk(email: String): Boolean =
 @Immutable
 data class FeedbackDraft(val text: String, val locale: String, val device: FeedbackDevice?, val email: String?) {
     /** The core's `feedback/send`: to [server], from an app signed in to [home] (empty, [local]: no account). */
-    fun event(now: Long, server: String, home: String, local: Boolean): JSONObject = JSONObject()
-        .put("feature", "feedback")
-        .put("event", "send")
-        .put("now", now)
-        .put("server", server)
-        .put("home", home)
-        .put("local", local)
+    fun event(now: Long, server: String, home: String, local: Boolean): JSONObject = feedbackEvent("send", now, server, home, local)
         .put("text", text)
         .put("locale", locale)
         .apply {
@@ -93,3 +91,12 @@ data class FeedbackDraft(val text: String, val locale: String, val device: Feedb
             email?.trim()?.takeIf { it.isNotEmpty() }?.let { put("email", it) }
         }
 }
+
+/** The core's `feedback` [event] at [now], for the server that takes feedback ([server]), from an app signed in to [home]. */
+fun feedbackEvent(event: String, now: Long, server: String, home: String, local: Boolean): JSONObject = JSONObject()
+    .put("feature", "feedback")
+    .put("event", event)
+    .put("now", now)
+    .put("server", server)
+    .put("home", home)
+    .put("local", local)

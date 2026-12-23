@@ -74,6 +74,8 @@ data class AccountView(
     val limit: SyncLimit? = null,
     /** A profile on this device only (`onboarding.local-mode`): no account, no sync, nothing to log out of. */
     val local: Boolean = false,
+    /** The team replied to the user's feedback, not seen yet: Settings says so. */
+    val reply: Boolean = false,
 ) {
     companion object {
         /** The sync engine's status (`idle`, `syncing`, `error`) and error (`offline`) as the card's four. */
@@ -255,7 +257,7 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
         GroupGap()
         // @feature:onboarding.get-started
         start()
-        MenuRow(LucidePaths.Settings, stringResource(R.string.settings_title), tag = "open-settings", onClick = actions.onSettings)
+        MenuRow(LucidePaths.Settings, stringResource(R.string.settings_title), tag = "open-settings", sub = if (view.reply) stringResource(R.string.feedback_new_reply) else null, subTag = "settings-reply", onClick = actions.onSettings)
         GroupGap()
         MenuRow(LucidePaths.CircleQuestionMark, stringResource(R.string.menu_help), tag = "menu-help", onClick = actions.onHelp)
         MenuRow(LucidePaths.Globe, stringResource(R.string.app_menu_site), tag = "app-menu-site", onClick = actions.onSite)

@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.feedback.FeedbackSend
+import com.ensydo.nativeapp.feedback.FeedbackThread
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -26,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FeedbackScreenshotTest {
-    private fun page(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun page(name: String, threads: List<FeedbackThread> = emptyList()) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 SettingsContent(
@@ -36,7 +37,10 @@ class FeedbackScreenshotTest {
                     {},
                     page = "yourfeedback",
                     version = "1.42.0",
-                    feedback = { FeedbackSection(FeedbackSend.Idle, null, local = true, home = "", onSend = {}, onReset = {}) },
+                    feedback = {
+                        FeedbackSection(FeedbackSend.Idle, null, local = true, home = "", onSend = {}, onReset = {})
+                        YourFeedback(threads, FeedbackThreadActions())
+                    },
                 )
             }
         }
@@ -58,6 +62,37 @@ class FeedbackScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun card() = page("settings-feedback")
+
+    // @feature:feedback.thread
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun threads() = page("settings-feedback-threads", feedbackSample)
+
+    // @feature:feedback.thread
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun threadsDark() = page("settings-feedback-threads-dark", feedbackSample)
+
+    private fun thread(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = LocalColors.current
+            Box(Modifier.fillMaxSize().background(c.background)) {
+                Column(Modifier.fillMaxWidth().padding(top = 80.dp).background(c.popover, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 16.dp)) {
+                    FeedbackThreadSheet(feedbackSample[0], FeedbackThreadActions())
+                }
+            }
+        }
+    }
+
+    // @feature:feedback.thread
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun openThread() = thread("feedback-thread")
+
+    // @feature:feedback.thread
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun openThreadDark() = thread("feedback-thread-dark")
 
     // @feature:feedback.send
     @Test

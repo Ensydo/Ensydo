@@ -1290,8 +1290,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // The theme is this device's, as Settings › Appearance keeps it: one store for both.
                 val appearance = remember(context) { AppearanceStore.of(context) }
                 val theme = appearance.state.collectAsState().value?.theme ?: ThemeChoice.SYSTEM
-                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme) {
-                    AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit).copy(local = session.local)
+                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, state.feedbackThreads.unread) {
+                    AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit).copy(local = session.local, reply = state.feedbackThreads.unread)
                 }
                 val actions = remember(vm, context) {
                     AccountActions(

@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.core
 
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.feedback.FeedbackThreads
 import com.ensydo.nativeapp.ui.account.Devices
 import com.ensydo.nativeapp.ui.account.InstanceInfo
 import java.io.IOException
@@ -55,9 +56,13 @@ sealed interface SyncNote {
     /** A `sync` call ended without an error. */
     data object Synced : SyncNote
 
-    /** Send feedback ended (`{"call":"feedback","outcome":…}`): `sent`, `later` (offline, the server away) or `refused`. */
+    /** Send feedback ended (`{"call":"feedback","outcome":…}`): `sent`, `kept` (offline, the server away: it goes later), `later` (it couldn't be kept) or `refused`. */
     @Immutable
     data class Feedback(val outcome: String) : SyncNote
+
+    /** The feedback sent from this device changed (`{"call":"feedbackThreads",…}`): all of it, or null when it couldn't be read. */
+    @Immutable
+    data class Threads(val threads: FeedbackThreads?) : SyncNote
 
     /** A crash's report built (`{"call":"report","report":…,"sent":…}`): the report, and whether it went (null: not sent). */
     @Immutable
@@ -875,11 +880,12 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
         val undid = op.optJSONObject("call")?.takeIf { it.has("undid") && !it.isNull("undid") }?.getLong("undid")
         val routine = call in ROUTINE_CALLS
         when {
-            // Send feedback's end: sent, later or refused (one that couldn't start: later).
+            // Send feedback's end: sent, kept, later or refused (one that couldn't start: later).
             // A crash's report: built, and sent or not.
             call == "report" -> op.getJSONObject("call").let { c ->
                 SyncNote.Report(c.optJSONObject("report"), if (c.isNull("sent")) null else c.optBoolean("sent"))
             }
+            call == "feedbackThreads" -> SyncNote.Threads(if (error != null) null else FeedbackThreads.parse(op.getJSONObject("call")))
             call == "feedback" -> SyncNote.Feedback(if (error != null) "later" else op.getJSONObject("call").optString("outcome", "later"))
             // A routine's write that failed: its screen says so (the web's `change_not_saved`).
             error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())

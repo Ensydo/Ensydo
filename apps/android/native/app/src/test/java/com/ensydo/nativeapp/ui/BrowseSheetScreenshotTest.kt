@@ -9,6 +9,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.feedback.FeedbackThreads
+import com.ensydo.nativeapp.screens.settings.feedbackSample
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
@@ -73,6 +75,11 @@ class BrowseSheetScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("browse-sheet-dark")
+
+    // @feature:feedback.thread
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun replyToFeedback() = capture("browse-reply", SAMPLE.copy(feedbackThreads = FeedbackThreads(feedbackSample)))
 
     // With something assigned to me, Assigned to me is a place under the smart views, with its late count.
     // @feature:views.assigned-to-me
