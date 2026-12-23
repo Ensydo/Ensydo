@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.core
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONArray
@@ -148,6 +149,8 @@ data class BrowseModel(
     val filters: List<BrowseFilter> = emptyList(),
     /** The templates a new list can be made from, in order. */
     val templates: List<BrowseTemplate> = emptyList(),
+    /** The user's own circle as their profile has it (the core's `me`): the account button's; null before the profile is here. */
+    val me: CardAssignee? = null,
 ) {
     /** A list by its id (the Inbox too), for the page that shows it. */
     fun place(id: String?): BrowsePlace? = when (id) {
@@ -186,7 +189,8 @@ data class BrowseModel(
             val templates = json.optJSONArray("templates")?.objects()?.map {
                 BrowseTemplate(it.getString("id"), it.optString("name"), it.text("icon"), it.text("color"))
             }.orEmpty()
-            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"), smart, filters, templates)
+            val me = json.optJSONObject("me")?.let { CardAssignee.of("me", "", true, it) }
+            return BrowseModel(json.optJSONObject("inbox")?.let(::place), areas, json.optBoolean("headings"), json.text("freshColor"), smart, filters, templates, me)
         }
 
         private fun place(p: JSONObject): BrowsePlace {

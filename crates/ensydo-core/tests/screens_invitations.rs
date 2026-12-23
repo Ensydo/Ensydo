@@ -729,6 +729,33 @@ fn settings_shows_the_profile_the_user_changed() {
     assert_eq!(s.settings_profile().unwrap().name, "");
 }
 
+/// The account button's circle (Browse's `me`): the profile's letters and colour, following a
+/// change at once; none before the profile is on this device.
+#[test]
+fn browse_shows_the_users_own_circle_as_the_profile_has_it() {
+    let browse_me = |s: &Shell| match s.core.screen(&ScreenKey::Browse) {
+        Some(Screen::Browse(b)) => b.me.clone(),
+        other => panic!("not browse: {other:?}"),
+    };
+    let mut s = Shell::started();
+    s.show(ScreenKey::Browse);
+    assert_eq!(browse_me(&s), None, "no profile yet");
+    let mut s = Shell::with(vec![my_profile_key(), my_profile(&json!({}))]);
+    s.spaces(&serde_json::from_str(MY_SPACE).unwrap());
+    s.show(ScreenKey::Browse);
+    assert!(browse_me(&s).is_some(), "the profile's circle");
+    s.sharing(SharingEvent::UpdateProfile {
+        now: T0,
+        changes: json!({ "initials": "al", "color": "teal" })
+            .as_object()
+            .unwrap()
+            .clone(),
+    });
+    let me = browse_me(&s).unwrap();
+    assert_eq!((me.letters.as_str(), me.color.as_str()), ("AL", "teal"));
+    assert_eq!(me.picture, None);
+}
+
 #[test]
 fn a_profile_change_takes_only_the_profiles_fields() {
     let mut s = Shell::started();
