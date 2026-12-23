@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.area
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.list.PrefsListStore
+import com.ensydo.nativeapp.screens.routines.RoutineLayerViewModel
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.ui.lucide.Inbox
@@ -24,6 +25,9 @@ fun RouteScope.areaRoutes() {
             onCheck = onCheck,
             // Gone while open: the Inbox shows, as after a list's Delete.
             below = below,
+            // @feature:areas.board
+            routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
+            local = state.session == null,
             onMissing = {
                 state.inboxId?.let { if (state.spaceId != it) vm.open(it) }
                 vm.nav.go(Route.Inbox)
