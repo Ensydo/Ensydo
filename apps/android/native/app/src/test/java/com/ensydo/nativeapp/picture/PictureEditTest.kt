@@ -40,6 +40,30 @@ class PictureEditTest {
         assertFalse(edit.canUndo)
     }
 
+    // @feature:feedback.screenshot-redact
+    @Test
+    fun blackedOutPartsComeBackAsStepsToUndoAndASlipLeavesNothing() {
+        val had = Area(10.0, 10.0, 50.0, 20.0)
+        val edit = PictureEdit(400, 300, listOf(had)).apply { canvas(424.0, 324.0, 1.0); draw(DrawTool.Black) }
+        assertFalse(edit.changed)
+        fun stroke(from: Pt, to: Pt) { edit.down(1, from); edit.move(1, to); edit.up(1) }
+        // Thinner than a finger could mean: nothing.
+        stroke(p(100, 100), p(200, 102))
+        assertFalse(edit.changed)
+        // Backwards and over the picture's edge: only what's on it.
+        stroke(p(112, 112), p(2, 62))
+        assertEquals(listOf(had, Area(0.0, 50.0, 100.0, 50.0)), edit.blackedOut)
+        // The app restarted: the same parts, still an edit.
+        val back = PictureEdit(400, 300, listOf(had), edit.blackedOut)
+        assertEquals(edit.blackedOut, back.blackedOut)
+        assertTrue(back.changed)
+        edit.undo()
+        edit.undo()
+        assertEquals(emptyList<Area>(), edit.blackedOut)
+        assertTrue(edit.changed)
+        assertFalse(edit.canUndo)
+    }
+
     @Test
     fun undoAndRedoStepThroughAndANewMarkEndsTheRedo() {
         edit.draw(DrawTool.Pen)

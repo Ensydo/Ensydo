@@ -51,6 +51,7 @@ import com.ensydo.nativeapp.core.CalendarWake
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.feedback.FeedbackDraft
 import com.ensydo.nativeapp.feedback.FeedbackSend
+import com.ensydo.nativeapp.feedback.FeedbackShots
 import com.ensydo.nativeapp.feedback.FeedbackThreads
 import com.ensydo.nativeapp.feedback.feedbackEvent
 import com.ensydo.nativeapp.feedback.Crashes
@@ -1070,6 +1071,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             launch(Dispatchers.IO) { attachSourcesNow.value = AttachSources.of(getApplication()) }
             // A photo of a device link's code the app never read (it holds the link's secret).
             launch(Dispatchers.IO) { com.ensydo.nativeapp.account.QrPhoto.sweep(getApplication(), began - com.ensydo.nativeapp.account.QrPhoto.KEEP_MS) }
+            // A screenshot added to feedback that was never sent.
+            launch(Dispatchers.IO) { FeedbackShots.sweep(getApplication(), began - FeedbackShots.KEEP_MS) }
             // Lucide's whole set, so the next icon the app doesn't bundle draws at once (one on the
             // first screen has asked for it itself).
             launch { Icons.lucide(getApplication()) }
@@ -1323,8 +1326,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (_feedback.value == FeedbackSend.Sending) return
         val s = state.session
         val local = s?.local != false
-        val event = draft.event(now(), DEFAULT_SERVER, if (local) "" else s!!.server, local)
-        _feedback.value = if (driver?.send { event } == true) FeedbackSend.Sending else FeedbackSend.Later
+        val at = now()
+        fun event() = draft.event(at, DEFAULT_SERVER, if (local) "" else s!!.server, local)
+        fun send(event: JSONObject) {
+            _feedback.value = if (driver?.send { event } == true) FeedbackSend.Sending else FeedbackSend.Later
+        }
+        if (draft.shot == null) return send(event())
+        // @feature:feedback.screenshot-redact
+        _feedback.value = FeedbackSend.Sending
+        viewModelScope.launch {
+            val event = withContext(Dispatchers.IO) { runCatching(::event).getOrNull() }
+            if (event == null) _feedback.value = FeedbackSend.Later else send(event)
+        }
     }
 
     /** One of the feedback's core events, with where it goes and from where; whether the core took it. */
@@ -1355,7 +1368,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Send feedback's form opened again or closed: a fresh one. */
     // @feature:feedback.send
     fun feedbackReset() {
-        if (_feedback.value != FeedbackSend.Sending) _feedback.value = FeedbackSend.Idle
+        if (_feedback.value == FeedbackSend.Sending) return
+        _feedback.value = FeedbackSend.Idle
+        // The form before is gone, and with it what its screenshot was for.
+        val at = now()
+        viewModelScope.launch(Dispatchers.IO) { FeedbackShots.sweep(getApplication(), at) }
     }
 
     /** "Send a report?" for the crash the card tells of (feedback/CrashReport.kt), or none. */
@@ -2668,6 +2685,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         viewer.reset()
         fileTexts.reset()
         previews.reset()
+        viewModelScope.launch(Dispatchers.IO) { FeedbackShots.sweep(getApplication()) }
         // The comment typed a moment ago reaches the core's store first (a log-out dropped it:
         // [forgetHere]); the ones typed go from the screen.
         draftQueue.flush()
@@ -2773,7 +2791,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     // @feature:onboarding.tips
                     is SyncNote.Tips -> Tips.answer(note.due, note.allowed)
                     // @feature:feedback.send
-                    is SyncNote.Feedback -> _feedback.value = FeedbackSend.of(note.outcome)
+                    is SyncNote.Feedback -> {
+                        val end = FeedbackSend.of(note.outcome)
+                        _feedback.value = end
+                        // The core has the screenshot by now: the form's copies go.
+                        if (end == FeedbackSend.Sent || end == FeedbackSend.Kept) viewModelScope.launch(Dispatchers.IO) { FeedbackShots.sweep(getApplication()) }
+                    }
                     // @feature:feedback.thread
                     is SyncNote.Threads -> note.threads?.let { state = state.copy(feedbackThreads = it) }
                     // A crash's report: built to ask about, or how its send ended.

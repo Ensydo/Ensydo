@@ -28,6 +28,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,10 +97,12 @@ private val COLOR_NAMES = listOf(
  * The picture editor (the web's ImageEditor.svelte), full screen and black like the viewer: Crop
  * (with a turn) and Draw, each with its options over the tabs. [edit] has the edits; [paint]
  * draws them. [onSave] once Save is tapped; [onLeave] when the edits are discarded or there are none.
+ * With a [hint] it only blacks parts out (Send feedback's screenshot): no tabs, the hint in their place.
  */
 // @feature:attachments.edit-picture
 @Composable
-fun PictureEditor(edit: PictureEdit, paint: PicturePaint, onLeave: () -> Unit, onSave: () -> Unit) {
+fun PictureEditor(edit: PictureEdit, paint: PicturePaint, onLeave: () -> Unit, hint: String? = null, onSave: () -> Unit) {
+    if (hint != null) LaunchedEffect(edit) { edit.draw(DrawTool.Black) }
     val dark = remember { EnsydoColors(true) }
     CompositionLocalProvider(LocalColors provides dark) {
         EnsydoMaterial(true) {
@@ -110,17 +113,19 @@ fun PictureEditor(edit: PictureEdit, paint: PicturePaint, onLeave: () -> Unit, o
                     Round(LucidePaths.Undo2, stringResource(R.string.action_undo), "picture-undo", 48.dp, Color.Transparent, enabled = edit.canUndo, onClick = edit::undo)
                     Round(LucidePaths.Redo2, stringResource(R.string.editor_redo), "picture-redo", 48.dp, Color.Transparent, enabled = edit.canRedo, onClick = edit::redo)
                     Spacer(Modifier.weight(1f))
-                    Pill(stringResource(R.string.action_save), true, "picture-save", Modifier.padding(end = 8.dp), onClick = onSave)
+                    Pill(stringResource(if (hint == null) R.string.action_save else R.string.action_done), true, "picture-save", Modifier.padding(end = 8.dp), onClick = onSave)
                 }
                 PictureCanvas(edit, paint, Modifier.weight(1f).fillMaxWidth())
-                Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                if (hint != null) {
+                    Txt(hint, Type.body, Color.White.copy(alpha = 0.7f), Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).testTag("picture-hint"), align = TextAlign.Center, maxLines = 4)
+                } else Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                     when {
                         edit.tab == PictureEdit.Tab.Crop -> CropOptions(edit)
                         edit.tab == PictureEdit.Tab.Draw && edit.palette -> Palette(edit)
                         edit.tab == PictureEdit.Tab.Draw -> DrawOptions(edit)
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                if (hint == null) Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     TabButton(LucidePaths.Crop, stringResource(R.string.editor_crop), edit.tab == PictureEdit.Tab.Crop, "picture-crop", edit::crop)
                     TabButton(LucidePaths.Pencil, stringResource(R.string.editor_draw), edit.tab == PictureEdit.Tab.Draw, "picture-draw") { edit.draw() }
                 }

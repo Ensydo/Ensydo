@@ -21,7 +21,7 @@ data class Pt(val x: Double, val y: Double) {
     fun length() = hypot(x, y)
 }
 
-enum class DrawTool { Pen, Arrow, Box, Blur }
+enum class DrawTool { Pen, Arrow, Box, Blur, /** Solid black, Send feedback's only. */ Black }
 
 /** A mark, in the original picture's pixels; [size] is its line's width there. Never changed once made. */
 @Immutable

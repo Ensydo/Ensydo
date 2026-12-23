@@ -41,4 +41,12 @@
     <string name="feedback_attached_error">Fehler</string>
     <string name="feedback_screenshot">Screenshot</string>
     <string name="feedback_answer">Antworten</string>
+    <string name="feedback_add_screenshot">Screenshot hinzufügen</string>
+    <string name="feedback_remove_screenshot">Screenshot entfernen</string>
+    <string name="feedback_screenshot_failed">Das Bild ließ sich nicht lesen.</string>
+    <string name="feedback_redact">Privates schwärzen</string>
+    <string name="feedback_redact_hint">Zieh über alles Private, um es zu schwärzen. Nur diese Fassung wird gesendet.</string>
+    <string name="feedback_redact_failed">Schwärzen hat nicht geklappt. Versuch es nochmal oder entferne den Screenshot.</string>
+    <string name="feedback_never_sent_shot">Der Screenshot geht so raus, wie du ihn siehst, ohne das Geschwärzte. Sonst wird nichts von deinen Aufgaben, Listen, Tags, Kommentaren, Dateien oder Schlüsseln gesendet.</string>
+    <string name="feedback_only_message_shot">Nur deine Nachricht und der Screenshot. Keine Geräteinfos.</string>
 </resources>

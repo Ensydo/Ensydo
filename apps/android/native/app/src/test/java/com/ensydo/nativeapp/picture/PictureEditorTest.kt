@@ -37,9 +37,9 @@ class PictureEditorTest : NotesComposeTest() {
     private var left = 0
     private var saved = 0
 
-    private fun show() = rule.setContent {
+    private fun show(hint: String? = null) = rule.setContent {
         EnsydoTheme(Appearance(animations = AnimationsChoice.Off)) {
-            PictureEditor(edit, PicturePaint(PictureSource(landscape, Affine.Same, 800, 500)), onLeave = { left++ }) { saved++ }
+            PictureEditor(edit, PicturePaint(PictureSource(landscape, Affine.Same, 800, 500)), onLeave = { left++ }, hint = hint) { saved++ }
         }
     }
 
@@ -75,6 +75,18 @@ class PictureEditorTest : NotesComposeTest() {
         assertEquals(2, edit.doc.marks.size)
         tap("picture-redo")
         assertEquals(3, edit.doc.marks.size)
+        tap("picture-save")
+        assertEquals(1, saved)
+    }
+
+    // @feature:feedback.screenshot-redact
+    @Test
+    fun blackingOutHasNoOtherTools() {
+        show("Drag over anything private to black it out. Only this copy is sent.")
+        assertEquals(listOf(0, 0, 0), listOf("picture-draw", "picture-crop", "picture-tool-pen").map(::count))
+        drag(Offset(.1f, .36f), Offset(.55f, .44f))
+        assertEquals(1, edit.blackedOut.size)
+        shot("picture-editor-black-out")
         tap("picture-save")
         assertEquals(1, saved)
     }

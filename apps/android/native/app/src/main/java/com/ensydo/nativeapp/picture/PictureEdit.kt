@@ -4,27 +4,37 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
 /**
  * The picture editor's state (the web's ImageEditor.svelte): the [doc] with its undo and redo, the
  * tool, and the fingers on the canvas: one draws or moves the crop, two pinch and pan. In the
- * canvas's pixels, [dp] of them a dp. The picture is [width]×[height].
+ * canvas's pixels, [dp] of them a dp. The picture is [width]×[height]. It may start with parts
+ * [blackedOut] before, and go on from the ones there were [now]; each is a step to undo.
  */
 @Stable
-class PictureEdit(val width: Int, val height: Int) {
-    private val start = PictureDoc(width, height)
+class PictureEdit(val width: Int, val height: Int, blackedOut: List<Area> = emptyList(), now: List<Area> = blackedOut) {
+    private val start = PictureDoc(width, height).let { it.copy(marks = blackedOut.map(::black)) }
 
     /** A blur's square, in picture px: from the whole picture's size, so zooming in on a number to cover it doesn't make the squares small enough to read it. */
     private val blurSquare = min(max(width, height) / 50.0, min(width, height) / 20.0)
 
-    var doc by mutableStateOf(start)
+    var doc by mutableStateOf(if (now == blackedOut) start else start.copy(marks = now.map(::black)))
         private set
-    private var past by mutableStateOf(emptyList<PictureDoc>())
+    private var past by mutableStateOf(doc.marks.indices.map { doc.copy(marks = doc.marks.take(it)) })
     private var future by mutableStateOf(emptyList<PictureDoc>())
     val canUndo get() = past.isNotEmpty()
     val canRedo get() = future.isNotEmpty()
+
+    /** The parts blacked out, in the picture's pixels. */
+    val blackedOut: List<Area>
+        get() = doc.marks.filter { it.tool == DrawTool.Black }.map {
+            val l = min(it.from.x, it.to.x).coerceIn(0.0, width.toDouble())
+            val t = min(it.from.y, it.to.y).coerceIn(0.0, height.toDouble())
+            Area(l, t, max(it.from.x, it.to.x).coerceIn(l, width.toDouble()) - l, max(it.from.y, it.to.y).coerceIn(t, height.toDouble()) - t)
+        }.filter { it.w > 0 && it.h > 0 }
 
     /** Whether saving would change the picture. */
     val changed get() = doc != start
@@ -264,7 +274,13 @@ class PictureEdit(val width: Int, val height: Int) {
         if (mark != null) {
             live = null
             // Zoomed in, a blur may well be smaller than one of its squares.
-            val tap = mark.tool == DrawTool.Blur && (mark.to - mark.from).length() * toScreen().scale < 8 * dp
+            val by = mark.to - mark.from
+            val tap = when (mark.tool) {
+                DrawTool.Blur -> by.length() * toScreen().scale < 8 * dp
+                // Off the picture, or so thin that nothing is covered: a slip.
+                DrawTool.Black -> min(abs(by.x), abs(by.y)) * toScreen().scale < 4 * dp
+                else -> false
+            }
             if (!mark.tiny && !tap) commit(doc.copy(marks = doc.marks + mark))
         } else if (d != null) {
             drag = null
@@ -299,5 +315,7 @@ class PictureEdit(val width: Int, val height: Int) {
         val SIZES = listOf(3, 6, 12)
 
         private const val MAX_ZOOM = 8.0
+
+        private fun black(a: Area) = Mark(DrawTool.Black, 0xFF000000.toInt(), 0.0, listOf(Pt(a.x, a.y), Pt(a.x + a.w, a.y + a.h)))
     }
 }

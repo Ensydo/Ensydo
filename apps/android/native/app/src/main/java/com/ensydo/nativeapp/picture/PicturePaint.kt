@@ -90,6 +90,7 @@ class PicturePaint(private val source: PictureSource) {
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    private val black = Paint().apply { color = Color.BLACK }
     private val fromFile = source.toPicture.toMatrix()
 
     /** The picture with [marks], and the one being drawn ([live], not kept); [m] takes the picture's pixels to the [canvas]'s. */
@@ -105,6 +106,11 @@ class PicturePaint(private val source: PictureSource) {
     }
 
     private fun mark(canvas: Canvas, mark: Mark, kept: Boolean, under: () -> List<Mark>) {
+        if (mark.tool == DrawTool.Black) {
+            // Still being drawn, what's under it shows through a little.
+            canvas.drawRect(rectOf(mark), black.apply { alpha = if (kept) 255 else 204 })
+            return
+        }
         if (mark.tool == DrawTool.Blur) {
             // (a kept blur of nothing is null, and known)
             val s = if (!kept) blur(mark, under()) else if (mark in blurs) blurs[mark] else blur(mark, under()).also { blurs[mark] = it }
@@ -148,7 +154,7 @@ class PicturePaint(private val source: PictureSource) {
                 moveTo(a)
                 lineTo((b.x - cos(ang) * head * 0.8).toFloat(), (b.y - sin(ang) * head * 0.8).toFloat())
             }
-            DrawTool.Blur -> Unit
+            DrawTool.Blur, DrawTool.Black -> Unit
         }
     }
 

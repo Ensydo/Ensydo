@@ -46,8 +46,8 @@ internal object AvatarPicture {
     private fun webp(): Bitmap.CompressFormat =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
 
-    /** The picture, turned as it was taken, read no bigger than it needs to be. */
-    private fun decode(resolver: ContentResolver, uri: Uri): Bitmap? {
+    /** The picture, turned as it was taken, read no bigger than it needs to be ([sample]: every how manyth pixel). */
+    internal fun decode(resolver: ContentResolver, uri: Uri, sample: (width: Int, height: Int) -> Int = ::sample): Bitmap? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE

@@ -33,6 +33,7 @@ class FeedbackSendTest {
         val bare = FeedbackDraft("Hi", "en", null, null).event(7, "https://app.ensydo.com", "https://app.ensydo.com", false)
         assertFalse(bare.has("device"))
         assertFalse(bare.has("email"))
+        assertFalse(bare.has("screenshot"))
         // No model: no `device` in the device info.
         assertFalse(device.copy(device = null).toJson().has("device"))
     }
