@@ -125,7 +125,7 @@ class BackupActions(
 )
 
 /** What the restore sheet sends: a file picked, Restore with the key, closed. */
-class RestoreActions(val onPick: (Uri) -> Unit, val onRun: (String) -> Unit, val onClose: () -> Unit)
+class RestoreActions(val onPick: (Uri) -> Unit, val onRun: (String) -> Unit, val onClose: () -> Unit, val onDrafts: () -> Unit = {})
 
 /** `ensydo-backup-2026-10-22-0815.zip`, in local time (the web's `backupName`). */
 internal fun backupName(now: java.time.LocalDateTime = java.time.LocalDateTime.now()): String =
@@ -330,6 +330,16 @@ internal fun ColumnScope.RestoreBody(restore: RestoreUi, actions: RestoreActions
             if (restore.filesFailed > 0) {
                 Txt(stringResource(R.string.backup_restored_files_failed, restore.filesFailed), Type.meta, c.destructive, Modifier.testTag("restore-files-failed"), maxLines = 3)
             }
+            // Deleted for good on the server: the engine kept them in Drafts, not in their lists (fYlVvK8D).
+            if (r.inDrafts > 0) Txt(stringResource(R.string.backup_restored_drafts, r.inDrafts), Type.meta, c.mutedForeground, Modifier.testTag("restore-drafts"), maxLines = 3)
+        }
+        if (r.inDrafts > 0) {
+            TextAction(
+                stringResource(R.string.backup_restored_drafts_show),
+                "restore-show-drafts",
+                Modifier.align(Alignment.CenterHorizontally),
+                onClick = actions.onDrafts,
+            )
         }
     }
     when {
