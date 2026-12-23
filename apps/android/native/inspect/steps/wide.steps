@@ -1,0 +1,107 @@
+# The main screens and sheets on a phone on its side, then on a tablet both ways.
+screen 915x411
+wait 3000
+shot side-inbox
+tap "row:Call the dentist"
+wait 1200
+shot side-card
+tap when-chip
+wait 1200
+shot side-when
+back
+wait 900
+back
+wait 900
+tap new-task
+wait 1200
+shot side-new-task
+back
+wait 600
+back
+wait 900
+tap nav-browse
+wait 1200
+shot side-browse
+tap browse-calendar
+wait 1500
+shot side-calendar
+tap nav-browse
+wait 1200
+tap account-open
+wait 1000
+shot side-account
+tap open-settings
+wait 1200
+shot side-settings
+app stop
+screen 1280x800
+app start
+wait 6000
+shot tablet-inbox
+tap "row:Call the dentist"
+wait 1200
+shot tablet-card
+tap when-chip
+wait 1200
+shot tablet-when
+back
+wait 900
+tap detail-more
+wait 1200
+shot tablet-card-menu
+back
+wait 900
+back
+wait 900
+tap new-task
+wait 1200
+shot tablet-new-task
+back
+wait 600
+back
+wait 900
+tap nav-browse
+wait 1200
+shot tablet-browse
+tap "~Website relaunch"
+wait 1200
+shot tablet-list
+tap more
+wait 900
+shot tablet-list-menu
+back
+wait 900
+tap nav-browse
+wait 1200
+tap browse-calendar
+wait 1500
+shot tablet-calendar
+tap nav-browse
+wait 1200
+tap browse-routines
+wait 1200
+shot tablet-routines
+tap nav-slot-1
+wait 1200
+shot tablet-today
+tap nav-search
+wait 1200
+shot tablet-search
+app stop
+screen 800x1280
+app start
+wait 6000
+shot upright-inbox
+tap "row:Call the dentist"
+wait 1200
+shot upright-card
+back
+wait 900
+tap nav-browse
+wait 1200
+shot upright-browse
+tap account-open
+wait 1000
+tap open-settings
+wait 1200
+shot upright-settings

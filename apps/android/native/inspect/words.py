@@ -57,6 +57,7 @@ VERBS = {
     "theme": [(THEME,)],
     "font": [(FONT,)],
     "language": [(LANGUAGE,)],
+    "screen": [(r"phone|[1-9][0-9]{2,3}x[1-9][0-9]{2,3}",)],
     "app": [(r"start|stop|home|compile",)],
     "other": [(CLI, ...)],
     "account": [(r"invited|new",)],

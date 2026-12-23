@@ -56,6 +56,21 @@ access_ready=
 set_theme() { device cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" > /dev/null; }
 set_font() { device settings put system font_scale "$1"; }
 set_language() { device cmd locale set-app-locales "$PKG" --locales "$1"; }
+# The screen's size in dp ("915x411": this phone on its side), or the phone's own again.
+set_screen() {
+  if [ "$1" = phone ]; then
+    device wm size reset
+  else
+    device wm size "$((${1%x*} * dpi / 160))x$((${1#*x} * dpi / 160))"
+  fi
+  measure
+}
+# What places in per cent count from.
+measure() {
+  local size
+  size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+  width=${size%x*} height=${size#*x}
+}
 open_app() { device am start -W -n "$PKG/.MainActivity" > /dev/null; }
 
 # Sets px and py to where $1 points (at.py), waiting up to $2 (15) s for it to be on the screen.
@@ -310,6 +325,7 @@ step() {
     theme) set_theme "$1" ;;
     font) set_font "$1" ;;
     language) set_language "$1" ;;
+    screen) set_screen "$1" ;;
     app)
       case $1 in
         start) open_app ;;
@@ -386,8 +402,7 @@ install_app "$APK"
 set_theme "$theme"
 set_font "$font"
 [ "$language" = en ] || set_language "$language"
-size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
-width=${size%x*} height=${size#*x}
+measure
 dpi=$(device wm density | tail -1 | grep -oE '[0-9]+')
 wait "$seeding" || { echo "the seed failed:" >&2; tail -20 "$OUT/seed.log" >&2; exit 1; }
 open_app
