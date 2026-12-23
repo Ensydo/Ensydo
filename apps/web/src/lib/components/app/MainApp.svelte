@@ -213,8 +213,9 @@
   // just shows (redesign.css, html[data-tool-switch])
   $effect.pre(() => {
     void nav.tool;
+    const starting = !shell.toolSwitchedAt;
     shell.toolSwitchedAt = performance.now();
-    return markToolSwitch(document.documentElement, TOOL_SWITCH_MS);
+    return markToolSwitch(document.documentElement, TOOL_SWITCH_MS, starting);
   });
   let sidebarOutBefore: { out: boolean; md: boolean } | null = null;
   $effect.pre(() => {

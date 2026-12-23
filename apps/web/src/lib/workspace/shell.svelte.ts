@@ -192,8 +192,9 @@ export class Shell {
    */
   toolSwitchedAt = 0;
   /**
-   * The tool just changed: as long as html[data-tool-switch] stays (MainApp), so a page that takes
-   * a while to draw (a big list, one loaded on first use) still comes without its panel's slide
+   * The tool just changed: html[data-tool-switch] stays as long (MainApp; at the app's start
+   * longer), so a page that takes a while to draw (a big list, one loaded on first use) still
+   * comes without its panel's slide
    */
   toolSwitching = () => performance.now() - this.toolSwitchedAt < TOOL_SWITCH_MS;
   /** Desktop, a list without the side panel: one column in the middle (not a board's columns) */
