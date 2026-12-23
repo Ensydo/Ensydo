@@ -49,8 +49,9 @@ pub(crate) struct Sent {
     /// The people of each shared list as last read, with the list's members tag then: read again
     /// only when the tag changed (or there's none), and kept when reading fails.
     lists: BTreeMap<String, (Option<String>, Vec<UserInfo>)>,
-    /// Whom the profile's key went to.
-    to: String,
+    /// Whom the profile's key went to; none until a run has checked the profile's members since
+    /// the app started (so someone left there with nobody to share with is still taken out).
+    to: Option<String>,
 }
 
 /// The engine's failure as the flow's.
@@ -220,7 +221,7 @@ pub(crate) async fn sync(s: &CoreSharer, sent: &RefCell<Sent>) -> Result<Outcome
     }
     sent.borrow_mut().lists = known;
     let to = named.keys().cloned().collect::<Vec<_>>().join(",");
-    if sent.borrow().to == to {
+    if sent.borrow().to.as_ref() == Some(&to) {
         return Ok(Outcome::ProfileSynced {
             space_id: space,
             made,
@@ -255,7 +256,7 @@ pub(crate) async fn sync(s: &CoreSharer, sent: &RefCell<Sent>) -> Result<Outcome
                 removed += 1;
             }
         }
-        sent.borrow_mut().to = to;
+        sent.borrow_mut().to = Some(to);
     }
     Ok(Outcome::ProfileSynced {
         space_id: space,

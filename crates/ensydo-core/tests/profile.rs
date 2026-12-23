@@ -572,6 +572,25 @@ fn nobody_is_taken_out_while_a_lists_people_are_unknown() {
     assert_eq!(s.removed, [("p-me".to_owned(), "u3".to_owned())]);
 }
 
+/// Someone left in the profile while the user shares no list with anyone any more (the last one
+/// left on another device): the first run after the app starts takes them out.
+#[test]
+fn someone_left_in_the_profile_with_no_shared_list_is_taken_out() {
+    let mut s = Shell::with(vec![], true);
+    s.spaces(&json!([profile_space(2)]));
+    s.members.insert(
+        "p-me".into(),
+        json!({ "members": [{ "id": ME }, { "id": "u3", "email": "carol@example.com" }],
+                "invited": [] }),
+    );
+    assert_eq!(s.sync_profile(), synced("p-me", true, 0, 1));
+    assert_eq!(s.removed, [("p-me".to_owned(), "u3".to_owned())]);
+    // Checked once: the next run doesn't ask again.
+    let asked = s.asked.clone();
+    assert_eq!(s.sync_profile(), synced("p-me", false, 0, 0));
+    assert_eq!(s.asked, asked);
+}
+
 /// Someone the server says is in a list, but whom the list's own records don't name with that
 /// key, gets nothing: the server's word isn't enough.
 #[test]
