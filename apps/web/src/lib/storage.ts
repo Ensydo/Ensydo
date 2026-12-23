@@ -10,6 +10,7 @@ import {
   startKey,
   withStart,
   type LocalRecord,
+  type ModifyFn,
   type SealedRow,
   type StorageAdapter,
 } from '@ensydo/kernel';
@@ -807,15 +808,12 @@ export class DexieStorage implements StorageAdapter {
    * slices ran) is done again from it there, as `modify` would have. So `fn` may be called
    * twice for a record; the last call counts. Atomic per part, not for all of them.
    */
-  async modifyInSteps(
-    ids: string[],
-    fn: (cur: LocalRecord | undefined, id: string) => LocalRecord | undefined,
-    pause: () => Promise<void>,
-  ) {
+  async modifyInSteps(ids: string[], fn: ModifyFn, pause: () => Promise<void>) {
     const s = await this.sealer();
     const step = (row: StoredRecord | undefined, id: string) => {
-      const r = fn(row && this.read(s, row), id);
-      return r ? s.c.sealRecord(s.k, r) : null;
+      const r = fn(row && this.read(s, row), id, true);
+      if (!r) return null;
+      return 'seal' in r ? r.seal(s.k) : s.c.sealRecord(s.k, r);
     };
     for (let at = 0; at < ids.length; at += MODIFY_PART) {
       if (at) await pause();

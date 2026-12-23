@@ -5,13 +5,15 @@
 use crate::sorted::CollectSorted as _;
 use std::borrow::Cow;
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::future::poll_fn;
 
 use ensydo_types::protocol::{MAX_PAYLOAD_BYTES, ServerRecord, SpaceKind};
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
+use super::ahead::Ahead;
 use super::keyring::MayWrite;
 use super::{
     EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, RESCUED_TYPES, Rescued, Result,
@@ -624,14 +626,29 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 },
             ));
         }
-        while !jobs.is_empty() {
-            let batch: Vec<(usize, OpenJob)> = jobs.drain(..jobs.len().min(OPEN_BATCH)).collect();
-            let used: Vec<(usize, Zeroizing<Vec<u8>>)> =
-                batch.iter().map(|(i, j)| (*i, j.key.clone())).collect();
-            let results = self
-                .shell
-                .open_records(batch.into_iter().map(|(_, j)| j).collect())
-                .await?;
+        let mut jobs = jobs.into_iter().peekable();
+        // Two at a time: a worker opens the next batch while this thread takes in the one before.
+        let mut under_way = VecDeque::new();
+        loop {
+            while under_way.len() < 2 && jobs.peek().is_some() {
+                let (used, batch): (Vec<_>, Vec<_>) = jobs
+                    .by_ref()
+                    .take(OPEN_BATCH)
+                    .map(|(i, j)| ((i, j.key.clone()), j))
+                    .unzip();
+                under_way.push_back((used, Ahead::new(self.shell.open_records(batch))));
+            }
+            let Some((used, mut first)) = under_way.pop_front() else {
+                break;
+            };
+            let results = poll_fn(|cx| {
+                let first = first.poll(cx);
+                for (_, next) in &mut under_way {
+                    next.start(cx);
+                }
+                first
+            })
+            .await?;
             if results.len() != used.len() {
                 self.shell.warn(&format!(
                     "openRecords gave {} results for {} records",

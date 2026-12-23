@@ -19,6 +19,7 @@
 //! - What the engine calls in the repo layer (`repo/moved.ts`'s `rejoinMoved`) is the kernel's
 //!   too: [`crate::moved::rejoin_moved`].
 
+mod ahead;
 mod backup;
 
 pub use backup::{
