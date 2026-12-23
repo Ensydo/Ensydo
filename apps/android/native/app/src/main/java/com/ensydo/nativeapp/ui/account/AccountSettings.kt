@@ -388,7 +388,7 @@ internal fun SettingRow(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Txt(title, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
-            Txt(desc, Type.meta, c.mutedForeground, maxLines = 2)
+            Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
             details()
         }
         if (action != null) QuietAction(action.first, "$tag-action", onClick = action.second)

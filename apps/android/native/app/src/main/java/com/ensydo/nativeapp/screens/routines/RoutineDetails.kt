@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedIconButton
+import com.ensydo.nativeapp.ui.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -209,11 +209,7 @@ private fun Lead(
         }
         if (model.less && today != null) {
             val less = stringResource(R.string.habit_remove_one)
-            OutlinedIconButton(
-                { onTap(today, Taps.less()) },
-                Modifier.semantics { contentDescription = less }.testTag("routine-less"),
-                enabled = model.lessOn,
-            ) { Ico(LucidePaths.Minus, c.foreground, 18.dp) }
+            OutlinedIconButton(LucidePaths.Minus, less, { onTap(today, Taps.less()) }, Modifier.testTag("routine-less"), enabled = model.lessOn)
         }
         if (!r.watching) {
             TodayRing(model, ink, c, Modifier.then(if (today == null) Modifier else Modifier.hold({ onTap(today, Taps.ring()) }, { onAdd(today) })))
