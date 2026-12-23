@@ -556,8 +556,8 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
-    /// A file read for Settings › Import (`features::import::file`): its lists, tasks and the
-    /// folders and lists whose names are here, or why it can't be imported.
+    /// Files read for Settings › Import (`features::import::file`): their lists, tasks and the
+    /// folders and lists whose names are here, and why each file that can't be imported can't.
     #[must_use]
     #[expect(
         clippy::needless_pass_by_value,
