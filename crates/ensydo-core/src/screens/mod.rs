@@ -1606,6 +1606,12 @@ impl Screens {
         };
         let v = self.builder.view();
         let any = |f: &dyn Fn(&Obj) -> bool| touched.tasks.iter().any(f);
+        // Filtered, a task shows for any task below it, however deep: more than what's touched knows.
+        if let ScreenKey::Upcoming { look } | ScreenKey::View { look, .. } = key
+            && look.filter.as_ref().is_some_and(|f| !f.is_empty())
+        {
+            return true;
+        }
         match key {
             ScreenKey::Board { id, .. } => {
                 any(&|t| t.get("listId").and_then(serde_json::Value::as_str) == Some(id.as_str()))
