@@ -174,14 +174,21 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = nu
             KeyAct.Help -> overview = true
             KeyAct.Move -> app.move()
             // T and N: below the open task (its top task's, for a subtask), where + could be
-            // dropped there; else as the + does. (The web's hovered row is the open task here.)
+            // dropped there; in a list (not a board) at its top, the end of its tasks without a
+            // section (the web's `openCardAtTop`); else as the + does. (The web's hovered row is
+            // the open task here.)
             KeyAct.NewTask, KeyAct.NewNote -> {
                 val note = act == KeyAct.NewNote
                 val below = open?.let { it.parent ?: it.id }
+                val list = ui.listShown
                 if (below != null && ui.plusDrops) {
                     ui.barCard = null
                     ui.cardTaskId = null
                     ui.card = cardAt(PlusSpot.Next(Beside(below, before = false)), note, ui.plusGroups)
+                } else if (open == null && list != null && !list.board) {
+                    ui.barCard = null
+                    ui.cardTaskId = null
+                    ui.card = CardRequest(null, CardOrigin.None, section = "", note = note)
                 } else {
                     app.newTask(note)
                 }
