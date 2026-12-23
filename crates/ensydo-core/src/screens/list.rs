@@ -543,6 +543,31 @@ pub struct ListScreen {
     /// list ⋮ of its own, and a routine can't be made in it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub area: bool,
+    /// Shared with others (more than one in it, the stored spaces): how much of what they do in
+    /// it this user is told (`view.notifyLevels`, `default` without a choice), for the list ⋯'s
+    /// Notifications (`ListMenuItems.svelte`'s `list-notify`); `None`: not shared, no Notifications.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notify: Option<String>,
+    /// Someone else's, shared with the user (its role isn't owner): its ⋯ has no Archive or
+    /// Delete (`ListMenuItems.svelte`'s `owner`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub member: bool,
+}
+
+/// How a shared list's activity is told ([`ListScreen::notify`]): `None` unless others are in
+/// list `id` (`spaces`), else its level (`default` without a choice).
+pub(super) fn notify_of(
+    view: &ViewData,
+    spaces: &[ensydo_types::protocol::SpaceInfo],
+    id: &str,
+) -> Option<String> {
+    super::routine_move::shared_in(spaces, id).then(|| {
+        view.notify_levels
+            .get(id)
+            .and_then(Value::as_str)
+            .unwrap_or("default")
+            .to_owned()
+    })
 }
 
 /// How many routines list `id` has.
@@ -893,6 +918,8 @@ pub(super) fn build_with(
         next_day_at: cx.tz.next_midnight(cx.now),
         move_targets: Vec::new(),
         area: false,
+        notify: None,
+        member: false,
     })
 }
 
