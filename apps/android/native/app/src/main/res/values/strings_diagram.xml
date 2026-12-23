@@ -6,4 +6,5 @@
     <string name="diagram_edit_label">Edit diagram</string>
     <string name="diagram_done">Done</string>
     <string name="diagram_error">Can’t draw this diagram</string>
+    <string name="diagram_full_size">Show the diagram full size</string>
 </resources>

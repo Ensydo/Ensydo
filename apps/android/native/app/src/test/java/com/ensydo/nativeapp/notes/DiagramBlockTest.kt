@@ -66,6 +66,21 @@ class DiagramBlockTest : NotesComposeTest() {
 
     // @feature:tasks.description-diagrams
     @Test
+    fun aTapShowsTheDiagramFullSizeAndCloseGoesBack() {
+        val drawer = DiagramDrawer(FakeDiagramRenderer(size = 200f to 100f))
+        show(drawer, model(row("graph TD\n A-->B")))
+        settle(drawer)
+        rule.onNodeWithTag("diagram-picture-0").performClick()
+        settle(drawer)
+        rule.onNodeWithTag("diagram-viewer-picture").assertIsDisplayed()
+        rule.onNodeWithTag("viewer-close").performClick()
+        settle(drawer)
+        assertEquals(0, count("diagram-viewer-picture"))
+        assertTrue(exists("diagram-picture-0"))
+    }
+
+    // @feature:tasks.description-diagrams
+    @Test
     fun aDiagramThatCannotBeDrawnShowsANoteAndItsCode() {
         val renderer = FakeDiagramRenderer(answer = { _, _ -> DiagramResult.Failed("Parse error") })
         val drawer = DiagramDrawer(renderer)
