@@ -70,7 +70,7 @@ shot card-keyboard
 app stop
 app start
 wait 6000
-tap "row:A title that goes on"
+tap "~A title that goes on"
 wait 1000
 shot card-long-title
 back
@@ -297,7 +297,7 @@ tap nav-slot-0
 wait 1200
 shot nav-inbox
 tap nav-slot-1
-wait 1200
+wait 4000
 shot nav-today
 tap nav-slot-2
 wait 1200
