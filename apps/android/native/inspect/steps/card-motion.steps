@@ -7,6 +7,8 @@ files
 wait 3000
 tap "row:Paint the hall"
 wait 1500
+tap "More"
+wait 1200
 tap "Attach a file"
 wait 1200
 tap "Choose photos or videos"
@@ -15,6 +17,8 @@ tap "~Photo taken"
 wait 1200
 tap "~Add"
 wait 4000
+tap "More"
+wait 1200
 tap "Attach a file"
 wait 1200
 tap "Files"
@@ -105,6 +109,8 @@ wait 1500
 type "Order the paint for the hall and the stairs and ask whether the green comes in a smaller tin too"
 wait 800
 shot new-typed
+tap "More"
+wait 1200
 tap "Attach a file"
 wait 1200
 shot new-attach
