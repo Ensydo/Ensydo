@@ -146,7 +146,7 @@ export function parseRepeat(s: string): Repeat | null {
   };
   const freq = freqs[(parts.FREQ ?? '').toUpperCase()];
   if (!freq) return null;
-  const interval = Math.min(999, Math.max(1, Number(parts.INTERVAL ?? 1) || 1));
+  const interval = Math.min(999, Math.max(1, Math.floor(Number(parts.INTERVAL ?? 1)) || 1));
   const days = (parts.BYDAY ?? '')
     .split(',')
     .map((d) => DAYS.indexOf(d.trim().slice(-2).toUpperCase()))

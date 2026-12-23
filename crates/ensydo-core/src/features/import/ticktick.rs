@@ -211,7 +211,7 @@ pub fn parse_repeat(s: &str) -> Option<Value> {
     } else {
         interval
     };
-    let interval = interval.clamp(1.0, 999.0);
+    let interval = interval.floor().clamp(1.0, 999.0);
     let days: Vec<usize> = part("BYDAY")
         .unwrap_or("")
         .split(',')
@@ -479,6 +479,7 @@ mod tests {
     //! The web's `ticktick.test.ts`, with the same backups.
 
     use super::*;
+    use ensydo_types::payload::Repeat;
 
     /// 2026-12-16 12:00 UTC.
     const NOW: f64 = 1_797_422_400_000.0;
@@ -537,6 +538,16 @@ mod tests {
             Some(json!({ "freq": "monthly", "interval": 1, "day": 31, "last": true }))
         );
         assert_eq!(parse_repeat("RRULE:FREQ=HOURLY"), None);
+    }
+
+    /// Another device refuses a task whose repeat isn't in whole steps.
+    #[test]
+    fn a_repeat_is_always_one_a_task_can_have() {
+        for (interval, whole) in [("1.5", 1), ("2.9", 2), ("0.5", 1), ("-3", 1), ("1e9", 999)] {
+            let rule = parse_repeat(&format!("FREQ=DAILY;INTERVAL={interval}")).unwrap();
+            let read: Repeat = serde_json::from_value(rule).unwrap();
+            assert_eq!(read.interval, whole, "{interval}");
+        }
     }
 
     #[test]
