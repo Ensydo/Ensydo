@@ -26,7 +26,7 @@ start() {
   if [ -z "$line" ]; then
     echo "the list never painted" >&2
     # Where every thread is: a start that hangs says nothing in the log.
-    adb root > /dev/null && adb wait-for-device
+    as_root || true
     device debuggerd -j "$pid" > "$OUT/hung-java.txt" 2>&1 || true
     device debuggerd -b "$pid" > "$OUT/hung-native.txt" 2>&1 || true
     return 1

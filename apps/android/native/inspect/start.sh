@@ -72,7 +72,7 @@ sleep 5
 . "$INSPECT/cold.sh"
 
 if [ "${START_RECORD:-}" = 1 ]; then
-  adb root > /dev/null && adb wait-for-device
+  as_root
   device pm art clear-app-profiles "$PKG" > /dev/null
   for i in $(seq 1 6); do
     leave
@@ -102,7 +102,7 @@ fi
 # What each of the app's busiest threads does during one start (threads, then stack-<name>-<thread>), and
 # what its main thread waits for (waits-<name>: the time off the processor, by stack).
 trace() {
-  adb root > /dev/null && adb wait-for-device
+  as_root
   local kind recorder pid tid thread report
   for kind in busy waits; do
     leave
