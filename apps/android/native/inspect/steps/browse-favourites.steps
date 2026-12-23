@@ -1,0 +1,61 @@
+# Browse's favourite places (views.browse-favourites), with the new navigation: a list and an area
+# held and added, a favourite opened, changed for another place and taken out.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+tap dev-bar-trial
+wait 800
+tap nav-browse
+wait 1200
+swipe 50%,70% 50%,15%
+wait 800
+shot none-yet
+record start favourites
+finger down "~Website relaunch"
+wait 900
+finger up
+wait 700
+shot list-held
+tap favourite-add
+wait 900
+finger down "~Studio Nordlicht"
+wait 900
+finger up
+wait 700
+tap favourite-add
+wait 900
+shot two
+finger down "~Website relaunch"
+wait 900
+finger up
+wait 700
+shot cell-held
+tap favourite-change
+wait 900
+shot picker
+back
+wait 900
+shot back-to-lists
+tap "~Website relaunch"
+wait 1500
+shot opened
+record stop

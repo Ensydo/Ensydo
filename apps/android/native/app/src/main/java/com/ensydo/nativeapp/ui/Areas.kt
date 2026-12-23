@@ -114,11 +114,11 @@ class AreaMenus(val actions: AreaActions) {
  * An area's heading in Browse, over its lists: its icon and name on the same two edges as the
  * views' ([BrowseEdge]), so its lists' icons start under its name. A tap opens the area's page
  * ([onOpen]), which the chevron says, filled while that page shows ([current]); then its ⋯
- * ([onMenu]; none: no menu).
+ * ([onMenu]; none: no menu). Holding it is for the favourites ([onHold]).
  */
 // @feature:areas.manage
 @Composable
-fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -> Unit = {}, icon: ListGlyph? = null, color: String? = null, legacy: Boolean = false, onMenu: (() -> Unit)?) {
+fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -> Unit = {}, icon: ListGlyph? = null, color: String? = null, legacy: Boolean = false, onHold: (() -> Unit)? = null, onMenu: (() -> Unit)?) {
     val c = LocalColors.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         PressBox(
@@ -127,6 +127,8 @@ fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -
             shape = RoundedCornerShape(EnsydoTokens.radius.item),
             fill = if (current) c.sidebarAccent else Color.Transparent,
             contentAlignment = Alignment.CenterStart,
+            onHold = onHold,
+            holdLabel = if (onHold != null) stringResource(R.string.favourite_hold) else null,
         ) {
             Row(Modifier.padding(start = BrowseEdge.START, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 // Its icon (3KkysFsI: areas showed none), as the web's: an area's on a square in its

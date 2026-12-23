@@ -536,14 +536,14 @@ fn the_bars_places_tell_shared_lists_apart() {
             ids: &[],
             current: None,
         };
-        serde_json::to_value(bar::build(&v, &cx(), spaces, &[], &[], &recent)).unwrap()
+        serde_json::to_value(bar::build(&v, &cx(), spaces, &[], &[], &recent, &[])).unwrap()
     };
     let browse = browse::build_with(&v, &cx(), &spaces);
     let recent = Recent {
         ids: &[],
         current: None,
     };
-    let want = bar::from_browse(&browse, Some(&v), &[], &[], &recent);
+    let want = bar::from_browse(&browse, Some(&v), &[], &[], &recent, &[]);
     assert_eq!(bar(&spaces), serde_json::to_value(want).unwrap());
     assert_ne!(bar(&spaces), bar(&[]));
 }

@@ -315,6 +315,9 @@ pub enum ScreenKey {
         /// recent ones.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         current: Option<String>,
+        /// The phone's favourite places in Browse as this device stores them, in their order.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        favourites: Vec<String>,
     },
     /// The Archive: archived lists, to take out of it.
     Archive,
@@ -1118,6 +1121,7 @@ impl Screens {
                 opens,
                 recent,
                 current,
+                favourites,
             } => Screen::Bar(Box::new(bar::from_browse(
                 &self.browse(v, cx),
                 Some(v),
@@ -1127,6 +1131,7 @@ impl Screens {
                     ids: recent,
                     current: current.as_deref(),
                 },
+                favourites,
             ))),
             ScreenKey::Archive => {
                 Screen::Archive(Box::new(bins::build(v, cx, bins::Which::Archive)))

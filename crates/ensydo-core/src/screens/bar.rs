@@ -165,6 +165,9 @@ pub struct Row {
     pub group: Group,
     /// 0, or 1 for a list under its area or heading.
     pub depth: u8,
+    /// It can be one of Browse's favourites (a heading: it has places that can be): not what the
+    /// phone always has one tap away ([`ALWAYS_NEAR`]).
+    pub favourite: bool,
 }
 
 /// The bar's model.
@@ -182,7 +185,25 @@ pub struct Bar {
     /// device that are still there (lists with the Inbox, smart views, saved filters), newest
     /// first, not the one shown, at most [`RECENT_LISTS`].
     pub recent: Vec<Choice>,
+    /// Browse's favourites that still open something here, in their order, at most
+    /// [`FAVOURITES`]; not what the phone always has near ([`ALWAYS_NEAR`]).
+    pub favourites: Vec<Choice>,
 }
+
+/// How many favourites Browse shows (`browse-row.svelte.ts` `CELL_COUNT`).
+pub const FAVOURITES: usize = 5;
+
+/// What the new phone navigation always has one tap away, in its bar, on Browse's tiles or in its
+/// search field: never a favourite, it would show twice (as `browse-row.svelte.ts` `rowOf` leaves
+/// out what the pill opens).
+const ALWAYS_NEAR: [&str; 6] = [
+    "inbox",
+    "today",
+    "upcoming",
+    SEARCH_SLOT,
+    "habits",
+    "calendar",
+];
 
 /// `nav.svelte.ts` `RECENT_LISTS`: how many recent places Search slid left offers.
 pub const RECENT_LISTS: usize = 3;
@@ -388,6 +409,7 @@ impl Places<'_> {
     fn layout(&self) -> Vec<Row> {
         let row = |choice: Option<Choice>, group, depth| {
             choice.map(|c| Row {
+                favourite: can_be_favourite(&c),
                 choice: Some(c),
                 heading: None,
                 group,
@@ -426,6 +448,7 @@ impl Places<'_> {
                     }),
                     group: Group::Lists,
                     depth: 0,
+                    favourite: !area.lists.is_empty(),
                 })
             } else {
                 None
@@ -441,7 +464,23 @@ impl Places<'_> {
         out
     }
 
-    fn bar(&self, slots: &[String], recent: &Recent<'_>) -> Bar {
+    /// The stored favourites that open something here, each once.
+    fn favourites(&self, stored: &[String]) -> Vec<Choice> {
+        let mut out: Vec<Choice> = Vec::new();
+        for c in stored
+            .iter()
+            .filter(|v| self.opens(v))
+            .filter_map(|v| self.choice(v))
+        {
+            if can_be_favourite(&c) && !out.iter().any(|o| same(o, &c)) {
+                out.push(c);
+            }
+        }
+        out.truncate(FAVOURITES);
+        out
+    }
+
+    fn bar(&self, slots: &[String], recent: &Recent<'_>, favourites: &[String]) -> Bar {
         let places: Vec<Choice> = places_of(slots, &|v| self.opens(v))
             .iter()
             .enumerate()
@@ -456,10 +495,16 @@ impl Places<'_> {
         Bar {
             peek,
             recent: self.recent(recent),
+            favourites: self.favourites(favourites),
             places,
             choices: self.layout(),
         }
     }
+}
+
+/// Whether [`Bar::favourites`] may have it ([`ALWAYS_NEAR`]).
+fn can_be_favourite(c: &Choice) -> bool {
+    c.kind != ChoiceKind::Inbox && !ALWAYS_NEAR.contains(&c.value.as_str())
 }
 
 /// Whether two choices open the same place (`slotTarget`: the Inbox as `inbox` or by its id).
@@ -470,7 +515,7 @@ fn same(a: &Choice, b: &Choice) -> bool {
 /// The bar's model from Browse's: the places the stored `slots` open and the picker's rows, for a
 /// shell that `opens` these optional kinds (`habits`, `calendar`, `updates`, `history`, `filter`,
 /// `assigned`, `notes`). `view` gives what Browse doesn't carry (a list's own name, an area's and
-/// a filter's icon); `recent` gives Search slid left its places.
+/// a filter's icon); `recent` gives Search slid left its places, `favourites` are Browse's as stored.
 #[must_use]
 pub fn from_browse(
     browse: &Browse,
@@ -478,13 +523,14 @@ pub fn from_browse(
     slots: &[String],
     opens: &[String],
     recent: &Recent<'_>,
+    favourites: &[String],
 ) -> Bar {
     Places {
         browse,
         view,
         opens,
     }
-    .bar(slots, recent)
+    .bar(slots, recent, favourites)
 }
 
 /// The bar's model; `spaces` as [`browse::build_with`] takes them.
@@ -496,9 +542,10 @@ pub fn build(
     slots: &[String],
     opens: &[String],
     recent: &Recent<'_>,
+    favourites: &[String],
 ) -> Bar {
     let browse = browse::build_with(view, cx, spaces);
-    from_browse(&browse, Some(view), slots, opens, recent)
+    from_browse(&browse, Some(view), slots, opens, recent, favourites)
 }
 
 #[cfg(test)]
@@ -622,6 +669,7 @@ mod tests {
             &[],
             &s(&["habits", "calendar", "filter", "assigned"]),
             &Recent::default(),
+            &[],
         );
         let rows: Vec<(String, Group, u8)> = bar
             .choices
@@ -679,6 +727,7 @@ mod tests {
             &[],
             &s(&["notes", "assigned"]),
             &Recent::default(),
+            &[],
         );
         let values: Vec<(&str, u8)> = bar
             .choices
@@ -705,7 +754,14 @@ mod tests {
     #[test]
     fn a_place_whose_list_is_gone_or_kind_isnt_opened_falls_back() {
         let slots = s(&["garden", "calendar", "filter:f1", "gone"]);
-        let bar = from_browse(&browse(), None, &slots, &s(&["habits"]), &Recent::default());
+        let bar = from_browse(
+            &browse(),
+            None,
+            &slots,
+            &s(&["habits"]),
+            &Recent::default(),
+            &[],
+        );
         // garden stays; calendar and the filter aren't opened here; the gone list neither.
         assert_eq!(values(&bar), vec!["garden", "today", "search", "habits"]);
         let garden = bar.places.first().cloned();
@@ -727,6 +783,7 @@ mod tests {
             &slots,
             &s(&["habits", "calendar", "filter"]),
             &Recent::default(),
+            &[],
         );
         assert_eq!(
             values(&bar),
@@ -737,7 +794,7 @@ mod tests {
 
     #[test]
     fn kinds_of_the_default_places() {
-        let bar = from_browse(&browse(), None, &[], &[], &Recent::default());
+        let bar = from_browse(&browse(), None, &[], &[], &Recent::default(), &[]);
         let kinds: Vec<ChoiceKind> = bar.places.iter().map(|c| c.kind).collect();
         assert_eq!(
             kinds,
@@ -768,6 +825,7 @@ mod tests {
                 opens: s(&["habits", "calendar"]),
                 recent: Vec::new(),
                 current: None,
+                favourites: Vec::new(),
             }
         );
         assert_eq!(serde_json::to_string(&key).unwrap(), json);
@@ -779,6 +837,7 @@ mod tests {
                 opens: Vec::new(),
                 recent: Vec::new(),
                 current: None,
+                favourites: Vec::new(),
             }
         );
     }
@@ -789,7 +848,7 @@ mod tests {
 
     #[test]
     fn a_place_slid_right_offers_the_inbox_and_smart_views_no_place_opens() {
-        let bar = from_browse(&browse(), None, &[], &[], &Recent::default());
+        let bar = from_browse(&browse(), None, &[], &[], &Recent::default(), &[]);
         assert_eq!(values(&bar), ["inbox", "today", "search", "habits"]);
         assert_eq!(peek(&bar), ["upcoming", "anytime", "someday"]);
         // The Inbox stored by its id is the Inbox too.
@@ -799,6 +858,7 @@ mod tests {
             &s(&["in", "anytime", "search", "garden"]),
             &[],
             &Recent::default(),
+            &[],
         );
         assert_eq!(peek(&bar), ["today", "upcoming", "someday"]);
     }
@@ -824,6 +884,7 @@ mod tests {
                 ids: &recent,
                 current: Some("today"),
             },
+            &[],
         );
         let got: Vec<(&str, ChoiceKind)> = bar
             .recent
@@ -849,6 +910,7 @@ mod tests {
                 ids: &s(&["in", "today"]),
                 current: Some("inbox"),
             },
+            &[],
         );
         let got: Vec<&str> = bar.recent.iter().map(|c| c.value.as_str()).collect();
         assert_eq!(got, ["today"]);
@@ -862,6 +924,7 @@ mod tests {
                 ids: &recent,
                 current: None,
             },
+            &[],
         );
         let got: Vec<&str> = bar.recent.iter().map(|c| c.value.as_str()).collect();
         assert_eq!(got, ["garden", "today", "in"]);
@@ -879,8 +942,58 @@ mod tests {
                 opens: Vec::new(),
                 recent: s(&["in", "today"]),
                 current: Some("in".into()),
+                favourites: Vec::new(),
             }
         );
         assert_eq!(serde_json::to_string(&key).unwrap(), json);
+    }
+
+    #[test]
+    fn the_favourites_keep_their_order_and_leave_out_what_is_gone_or_always_near() {
+        let stored = s(&[
+            "trip", "gone", "today", "in", "habits", "home", "trip", "garden",
+        ]);
+        let bar = from_browse(&browse(), None, &[], &[], &Recent::default(), &stored);
+        let got: Vec<&str> = bar.favourites.iter().map(|c| c.value.as_str()).collect();
+        assert_eq!(got, ["trip", "home", "garden"]);
+        // Five at most.
+        let mut b = browse();
+        if let Some(a) = b.areas.first_mut() {
+            a.lists = (0..7).map(|n| place(&format!("l{n}"), "A list")).collect();
+        }
+        let stored: Vec<String> = (0..7).map(|n| format!("l{n}")).collect();
+        let bar = from_browse(&b, None, &[], &[], &Recent::default(), &stored);
+        assert_eq!(bar.favourites.len(), FAVOURITES);
+    }
+
+    #[test]
+    fn the_picker_says_what_can_be_a_favourite() {
+        let bar = from_browse(
+            &browse(),
+            None,
+            &[],
+            &s(&["habits", "calendar", "filter"]),
+            &Recent::default(),
+            &[],
+        );
+        let can: Vec<&str> = bar
+            .choices
+            .iter()
+            .filter(|r| r.favourite)
+            .map(|r| r.choice.as_ref().map_or("heading", |c| c.value.as_str()))
+            .collect();
+        assert_eq!(
+            can,
+            [
+                "anytime",
+                "someday",
+                "filter:f1",
+                "home",
+                "garden",
+                "chores",
+                "heading",
+                "trip"
+            ]
+        );
     }
 }

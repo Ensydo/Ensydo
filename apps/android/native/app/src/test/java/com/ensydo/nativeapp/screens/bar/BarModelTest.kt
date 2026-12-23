@@ -63,6 +63,32 @@ class BarModelTest {
         assertEquals(places, BarModel.withSlot(places, 9, "garden"))
     }
 
+    // @feature:views.browse-favourites
+    @Test
+    fun aFavouriteIsAddedChangedSwappedAndTakenOut() {
+        val stored = listOf("a", "gone", "b")
+        assertEquals(listOf("a", "gone", "b", "c"), BarModel.withFavourite(stored, null, "c"))
+        assertEquals("once", stored, BarModel.withFavourite(stored, null, "b"))
+        assertEquals(listOf("c", "gone", "b"), BarModel.withFavourite(stored, "a", "c"))
+        assertEquals("the two swap", listOf("b", "gone", "a"), BarModel.withFavourite(stored, "a", "b"))
+        assertEquals(listOf("gone", "b"), BarModel.withFavourite(stored, "a", null))
+        assertEquals(stored, BarModel.withFavourite(stored, "a", "a"))
+    }
+
+    // @feature:views.browse-favourites
+    @Test
+    fun aFavouriteIsStoredAndTheBarReKeysWithIt() {
+        val store = BarSlotsStore.Memory(favourites = listOf("garden"))
+        val source = Fake()
+        val vm = BarViewModel(source, store)
+        runBlocking { withTimeout(5_000) { vm.state.first { it != null } } }
+        vm.favourite(null, "trip")
+        runBlocking { withTimeout(5_000) { while (store.favourites.size < 2 || !source.keys.last().contains("trip")) delay(5) } }
+        assertEquals(listOf("garden", "trip"), store.favourites)
+        assertTrue(source.keys.last().contains("\"favourites\":[\"garden\",\"trip\"]"))
+        assertEquals("the bar's places stay", emptyList<String>(), store.slots)
+    }
+
     // @feature:views.phone-bar
     @Test
     fun theKeyCarriesTheStoredPlacesAndWhatTheAppOpens() {
