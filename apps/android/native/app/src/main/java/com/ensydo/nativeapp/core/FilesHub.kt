@@ -150,6 +150,18 @@ class FilesHub {
         /** The uploads under way to [item], from [uploads]. */
         fun of(uploads: List<Upload>, item: String): List<Upload> = uploads.filter { it.item == item }
 
+        // @feature:attachments.upload-progress
+        /**
+         * How far the files on their way to [item] are together, 0 to 1 in hundredths, or null when
+         * none are (the web's `uploadProgress`): each one's share of its network bytes, averaged.
+         */
+        fun progress(uploads: List<Upload>, item: String): Float? {
+            val coming = of(uploads, item)
+            if (coming.isEmpty()) return null
+            val each = coming.sumOf { u -> if (u.total > 0) (u.sent.toDouble() / u.total).coerceIn(0.0, 1.0) else 0.0 }
+            return Math.round(each / coming.size * 100) / 100f
+        }
+
         /** The files kept for [item], from [kept]. */
         fun keptOf(kept: List<KeptFile>, item: String): List<KeptFile> = kept.filter { it.item == item }
     }
