@@ -45,8 +45,9 @@ object BackupRun {
 
     fun run(c: Context, stopped: () -> Boolean): Outcome {
         OffMain.check("BackupRun.run")
-        if (!BackupFolder.due(c)) return Outcome.Skipped
         val s = DeviceKeys(c).session() ?: return Outcome.Skipped
+        // Only into the folder this account or profile picked.
+        if (!BackupFolder.due(c, s.userId)) return Outcome.Skipped
         val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
         ReminderActions.live?.let { return if (it.backup(deadline)) Outcome.Written else Outcome.Skipped }
         val stop = { stopped() || ReminderActions.appWaiting.get() > 0 || ReminderActions.actionWaiting.get() > 0 }
@@ -102,7 +103,7 @@ object BackupRun {
             val entries = files?.backupFiles.orEmpty().map { it to File(kept, it.id + ".kept") }
             // Under the gate: a stop (the app or a reminder's button waiting, WorkManager's) ends it,
             // and the unfinished file is deleted.
-            val zip = BackupFolder.write(c, backupName(), written.skipped) {
+            val zip = BackupFolder.write(c, s.userId, backupName(), written.skipped) {
                 BackupZip.write(it, manifest, records, System.currentTimeMillis(), entries, stop)
             }
             return if (zip != null) Outcome.Written else if (stop()) Outcome.Skipped else Outcome.Failed

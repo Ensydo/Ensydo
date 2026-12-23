@@ -2428,6 +2428,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val manifest = File(dir, f.manifest)
         val records = File(dir, f.records)
         val local = state.session?.local == true
+        // The folder's backups are the account's that asked for this one.
+        val owner = state.session?.userId.orEmpty()
         viewModelScope.launch {
             // @feature:backup.include-attachments
             val attached = if (note is AccountNote.BackupWritten && f.files) {
@@ -2449,7 +2451,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 val zip = { out: java.io.OutputStream -> BackupZip.write(out, manifest, records, System.currentTimeMillis(), entries) }
                 withContext(Dispatchers.IO) {
                     // @feature:backup.auto-folder
-                    if (f.uri == null) return@withContext BackupFolder.write(app, backupName(), note.skipped, zip)
+                    if (f.uri == null) return@withContext BackupFolder.write(app, owner, backupName(), note.skipped, zip)
                     val uri = android.net.Uri.parse(f.uri)
                     // Zipped and checked here first: the picked file is written only with a complete backup.
                     var copying = false
@@ -2479,7 +2481,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     done = written?.bytes,
                     missing = missing,
                     skipped = (note as? AccountNote.BackupWritten)?.skipped ?: 0,
-                    last = if (f.uri == null) withContext(Dispatchers.IO) { BackupFolder.last(app) } else state.backup.last,
+                    last = if (f.uri == null) withContext(Dispatchers.IO) { BackupFolder.last(app, owner) } else state.backup.last,
                 ),
             )
             backupEnded?.complete(written != null)
@@ -2502,8 +2504,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:backup.auto-folder
     private fun folderRead() {
         val app = getApplication<Application>()
+        val owner = state.session?.userId.orEmpty()
         viewModelScope.launch {
-            val (folder, last) = withContext(Dispatchers.IO) { BackupFolder.folder(app) to BackupFolder.last(app) }
+            val (folder, last) = withContext(Dispatchers.IO) { BackupFolder.folder(app, owner) to BackupFolder.last(app, owner) }
             state = state.copy(backup = state.backup.copy(folder = folder, last = last, folderRead = true))
         }
     }
@@ -2512,9 +2515,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:backup.auto-folder
     fun backupFolderChosen(uri: android.net.Uri) {
         val app = getApplication<Application>()
+        val owner = state.session?.userId ?: return
         viewModelScope.launch {
             val before = state.backup.folder
-            val folder = withContext(Dispatchers.IO) { BackupFolder.chosen(app, uri) }
+            val folder = withContext(Dispatchers.IO) { BackupFolder.chosen(app, uri, owner) }
             if (folder == null) {
                 state = state.copy(backup = state.backup.copy(failed = true))
                 return@launch
@@ -2551,8 +2555,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:backup.auto-folder
     private suspend fun backupIfDue(): Boolean {
         val app = getApplication<Application>()
-        if (!withContext(Dispatchers.IO) { BackupFolder.due(app) }) return false
         if (withTimeoutOrNull(STATE_WAIT_MS) { states.first { it.phase == Phase.Ready } } == null) return false
+        // Only into the folder this account or profile picked.
+        val owner = state.session?.userId ?: return false
+        if (!withContext(Dispatchers.IO) { BackupFolder.due(app, owner) }) return false
         // A local profile's backups open with its recovery key: none until it's noted.
         if (state.session?.local == true && !localKeyKnown()) return false
         if (state.backup.running) return false
