@@ -45,6 +45,11 @@ import com.ensydo.nativeapp.core.CalendarWake
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.feedback.FeedbackDraft
 import com.ensydo.nativeapp.feedback.FeedbackSend
+import com.ensydo.nativeapp.feedback.Crashes
+import com.ensydo.nativeapp.feedback.ReportAsk
+import com.ensydo.nativeapp.feedback.ReportPlan
+import com.ensydo.nativeapp.feedback.ReportState
+import com.ensydo.nativeapp.feedback.reportEvent
 import com.ensydo.nativeapp.ui.DEFAULT_SERVER
 import com.ensydo.nativeapp.core.DriverListener
 import com.ensydo.nativeapp.core.FilesHub
@@ -1219,6 +1224,48 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:feedback.send
     fun feedbackReset() {
         if (_feedback.value != FeedbackSend.Sending) _feedback.value = FeedbackSend.Idle
+    }
+
+    /** "Send a report?" for the crash the card tells of (feedback/CrashReport.kt), or none. */
+    // @feature:feedback.crash-report
+    private val _report = MutableStateFlow<ReportAsk?>(null)
+    val report: StateFlow<ReportAsk?> = _report
+
+    /** The crash this start asked about (or sent): each crash once. */
+    private var reportOf: JSONObject? = null
+
+    /**
+     * The app crashed last time ([Crashes.crash]): with Always send crash reports its report goes
+     * now; with Ask to send a report the card offers it (the core builds it first, for "What's in
+     * it"). Never in local mode.
+     */
+    // @feature:feedback.crash-report
+    fun crashed(crash: JSONObject, askReports: Boolean, alwaysReports: Boolean) {
+        if (reportOf === crash) return
+        val local = state.session?.local != false
+        val plan = ReportPlan.of(local, askReports, alwaysReports)
+        if (plan == ReportPlan.None) return
+        reportOf = crash
+        val at = now()
+        driver?.send { reportEvent(crash, at, local, BuildConfig.VERSION_NAME, plan == ReportPlan.Send) }
+    }
+
+    /** The sheet's Send report. */
+    // @feature:feedback.crash-report
+    fun sendReport() {
+        val crash = reportOf ?: return
+        if (_report.value?.state != ReportState.Asking && _report.value?.state != ReportState.Failed) return
+        _report.update { it?.copy(state = ReportState.Sending) }
+        val at = now()
+        val sent = driver?.send { reportEvent(crash, at, state.session?.local != false, BuildConfig.VERSION_NAME, true) } == true
+        if (!sent) _report.update { it?.copy(state = ReportState.Failed) }
+    }
+
+    /** Not now, Don't ask again, or the card went: nothing (more) is asked about this crash. */
+    // @feature:feedback.crash-report
+    fun reportAnswered() {
+        _report.value = null
+        Crashes.answered()
     }
 
     /**
@@ -2545,6 +2592,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     is SyncNote.Tips -> Tips.answer(note.due, note.allowed)
                     // @feature:feedback.send
                     is SyncNote.Feedback -> _feedback.value = FeedbackSend.of(note.outcome)
+                    // A crash's report: built to ask about, or how its send ended.
+                    is SyncNote.Report -> when {
+                        note.sent == null -> note.report?.let { _report.value = ReportAsk(it) }
+                        else -> _report.update { it?.copy(state = if (note.sent) ReportState.Sent else ReportState.Failed) }
+                    }
                     // A new list, area or saved filter opens once it's written, as the web shows it
                     // after New list, New area or New filter: an area or a filter its page.
                     is SyncNote.ListsDone -> if (note.area) {
