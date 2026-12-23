@@ -71,7 +71,7 @@ export const ENGINE_WRITES = [
  * Pending entries today: the direct calls from before DR-2. Only goes down: lower it when a call
  * moves onto a core Event.
  */
-export const PENDING_PIN = 39;
+export const PENDING_PIN = 38;
 
 /** The kernel's functions that take the engine, from its declaration files. */
 export function engineFunctions(declarations: Iterable<string>): Set<string> {

@@ -27,6 +27,7 @@
 //! | [`Event::Accept`], [`Event::Decline`] | `SharingState.accept` and `decline` |
 //! | [`Event::Refresh`] | `SharingState.#sync`, the parts the kernel has |
 //! | [`Event::UpdateProfile`] | `ProfileSettings.svelte` `save`, `ask-name.svelte.ts` `saveName`, with `updateProfile` in the stored profile space |
+//! | `Event::AcceptRequest`, `Event::DeclineRequest` (feature `screens`) | `ShareRequests.svelte` `answer`, `SharingState.acceptRequest` and `declineRequest`, with `acceptShareRequest` and `declineShareRequest` |
 //! | `Event::InviteAgent` (feature `screens`) | `ShareDialog.svelte` `addAgent`, `agents.svelte.ts` `asUser`, with `trustContact` and `inviteToList` |
 //!
 //! **Which lists:** the flows that walk the lists inside a list (`inviteToList`, `setRole`,
@@ -57,10 +58,11 @@
 //! doesn't know yet (404) has just this user: [`Event::Members`] gives it empty, as the web's
 //! `load()` does.
 //!
-//! **Not in yet:** groups (`linkGroup` is there for the kernel, nothing sends groups), share
-//! requests (a server without user discovery: `GET /shares` brings them and
-//! [`Event::ReceiveShares`] leaves them out) and the profiles exchange of `#sync`
-//! (`profiles.sync`).
+//! **Not in yet:** groups (`linkGroup` is there for the kernel, nothing sends groups) and the
+//! profiles exchange of `#sync` (`profiles.sync`). Share requests (a server without user
+//! discovery) are native only (feature `screens`): the invitations screen's
+//! [`Event::ReceiveShares`] brings them, `Event::AcceptRequest` and `Event::DeclineRequest`
+//! answer them on the kernel's `share_requests.rs`.
 //!
 //! **After a sync** (feature `screens`): the native core runs `#sync` itself
 //! (`screens::housekeeping`: [`Event::Refresh`] after each sync, and the invitations screen's
@@ -301,6 +303,41 @@ pub enum Event {
         /// The agent's user id.
         agent: String,
     },
+    /// Says yes to a share request (`ShareRequests.svelte`'s Accept, `acceptShareRequest`): the
+    /// request as the server has it now must still be what the user saw: from the same person
+    /// (`from`, `email`) with keys of exactly `expected_fingerprint` (the security code shown),
+    /// else `key_changed`; for the same list, else `share_gone`; and its key may only be a
+    /// changed one when the user was warned (`key_changed`), else `key_changed`. Nothing is
+    /// trusted, noted or answered then. Else the kernel trusts that key (unless it's known
+    /// already), notes the list to join when that person's invitation sealed by it comes, and
+    /// tells the server.
+    #[cfg(feature = "screens")]
+    AcceptRequest {
+        /// The time.
+        now: i64,
+        /// The request.
+        request_id: String,
+        /// The fingerprint shown ([`Request::from`]'s).
+        expected_fingerprint: String,
+        /// Whom the request shown was from (their id).
+        from: String,
+        /// Their address as shown.
+        #[serde(default)]
+        email: Option<String>,
+        /// The list the request shown was for.
+        space_id: String,
+        /// The changed-key warning was shown.
+        #[serde(default)]
+        key_changed: bool,
+    },
+    /// Says no to a share request (`declineShareRequest`).
+    #[cfg(feature = "screens")]
+    DeclineRequest {
+        /// The time.
+        now: i64,
+        /// The request.
+        request_id: String,
+    },
 }
 
 /// The fields of a profile [`Event::UpdateProfile`] changes (`ProfileValues`), in the order it
@@ -326,7 +363,9 @@ impl Event {
             | Self::Refresh { now }
             | Self::UpdateProfile { now, .. } => *now,
             #[cfg(feature = "screens")]
-            Self::InviteAgent { now, .. } => *now,
+            Self::InviteAgent { now, .. }
+            | Self::AcceptRequest { now, .. }
+            | Self::DeclineRequest { now, .. } => *now,
         }
     }
 
@@ -367,6 +406,14 @@ impl Event {
             Self::InviteAgent { list, agent, .. } => Call::InviteAgent {
                 list: list.clone(),
                 agent: agent.clone(),
+            },
+            #[cfg(feature = "screens")]
+            Self::AcceptRequest { request_id, .. } => Call::AcceptRequest {
+                request_id: request_id.clone(),
+            },
+            #[cfg(feature = "screens")]
+            Self::DeclineRequest { request_id, .. } => Call::DeclineRequest {
+                request_id: request_id.clone(),
             },
         }
     }
@@ -462,6 +509,18 @@ pub enum Call {
         list: String,
         /// The agent.
         agent: String,
+    },
+    /// `Event::AcceptRequest`
+    #[cfg(feature = "screens")]
+    AcceptRequest {
+        /// The request.
+        request_id: String,
+    },
+    /// `Event::DeclineRequest`
+    #[cfg(feature = "screens")]
+    DeclineRequest {
+        /// The request.
+        request_id: String,
     },
 }
 
@@ -582,6 +641,26 @@ pub struct Invitation {
     pub viewer: bool,
 }
 
+/// A share request (a server without user discovery, `ShareRequests.svelte`): someone invited
+/// the user's confirmed address to a list and waits for the user's yes
+/// ([`Event::AcceptRequest`], [`Event::DeclineRequest`]).
+#[cfg(feature = "screens")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Request {
+    /// The request's id.
+    pub id: String,
+    /// The list.
+    pub space_id: String,
+    /// Who asks, with the keys the server gives for them and their fingerprint.
+    pub from: Sender,
+    /// Their key against what this user's devices knew (`checkKey`); only for one not
+    /// accepted yet (the web checks the one it asks about), else `known`.
+    pub key_status: KeyState,
+    /// Said yes: the invitation comes once one of the inviter's devices is online.
+    pub accepted: bool,
+}
+
 /// How a sharing flow ended.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -659,6 +738,11 @@ pub enum Outcome {
         got_keys: bool,
         /// Invitations waiting for an answer.
         invitations: Vec<Invitation>,
+        /// Share requests (feature `screens`, from an ask of the invitations screen): those
+        /// waiting for an answer, and those accepted whose invitation hasn't come yet.
+        #[cfg(feature = "screens")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        requests: Vec<Request>,
     },
     /// The list is joined; sync to bring it.
     Joined {
@@ -667,6 +751,16 @@ pub enum Outcome {
     },
     /// The invitation is declined.
     Declined,
+    /// [`Event::AcceptRequest`]: said yes; the list joins when the invitation comes.
+    #[cfg(feature = "screens")]
+    RequestAccepted,
+    /// [`Event::DeclineRequest`] went through.
+    #[cfg(feature = "screens")]
+    RequestDeclined,
+    /// [`Event::AcceptRequest`], [`Event::DeclineRequest`]: the request is gone (answered on
+    /// another device, withdrawn or expired).
+    #[cfg(feature = "screens")]
+    RequestGone,
     /// This user's profile changed.
     ProfileUpdated {
         /// Their profile space.
@@ -695,7 +789,8 @@ pub enum Outcome {
     /// `bad_share`, `bad_profile` ([`Event::UpdateProfile`]: a field it doesn't know, or not a
     /// text), `no_profile` ([`Event::UpdateProfile`]: this device holds no profile space with its
     /// key yet), `key_changed` ([`Event::Accept`]: the sender's key isn't the one compared, or
-    /// isn't the one shown), plus the server's (`email_unconfirmed`, `too_many_attempts`, …).
+    /// isn't the one shown; `Event::AcceptRequest`: the request's keys aren't the ones shown),
+    /// plus the server's (`email_unconfirmed`, `too_many_attempts`, …).
     Failed(Failure),
 }
 
@@ -1059,7 +1154,13 @@ impl Flows {
             }
             // The shares changed: the invitations screen's next ask goes to the server.
             #[cfg(feature = "screens")]
-            (Call::Accept { .. } | Call::Decline { .. }, _) => {
+            (
+                Call::Accept { .. }
+                | Call::Decline { .. }
+                | Call::AcceptRequest { .. }
+                | Call::DeclineRequest { .. },
+                _,
+            ) => {
                 self.shares_seen.borrow_mut().take();
             }
             _ => {}
@@ -1137,6 +1238,29 @@ async fn run(
         Event::Contacts { .. } => contacts(s).await,
         #[cfg(feature = "screens")]
         Event::InviteAgent { list, agent, .. } => invite_agent(s, &list, &agent).await,
+        #[cfg(feature = "screens")]
+        Event::AcceptRequest {
+            now,
+            request_id,
+            expected_fingerprint,
+            from,
+            email,
+            space_id,
+            key_changed,
+        } => {
+            let _held = gate.lock().await;
+            let shown = ShownRequest {
+                id: &request_id,
+                fingerprint: &expected_fingerprint,
+                from: &from,
+                email: email.as_deref(),
+                space_id: &space_id,
+                key_changed,
+            };
+            accept_request(s, now, &shown).await
+        }
+        #[cfg(feature = "screens")]
+        Event::DeclineRequest { request_id, .. } => decline_request(s, &request_id).await,
         Event::SetRole {
             list, user, role, ..
         } => {
@@ -1827,9 +1951,14 @@ async fn receive_changed(
                 joined: 0,
                 got_keys: false,
                 invitations: Vec::new(),
+                requests: Vec::new(),
             }));
     };
-    let outcome = received_outcome(received);
+    let requests = requests_of(s, &received.requests).await?;
+    let mut outcome = received_outcome(received);
+    if let Outcome::Received { requests: r, .. } = &mut outcome {
+        *r = requests;
+    }
     *kept.borrow_mut() = seen.map(|seen| ChangedShares {
         me: me.to_owned(),
         seen,
@@ -1866,7 +1995,140 @@ fn received_outcome(received: ensydo_kernel::account::ReceivedShares) -> Outcome
         joined: received.joined,
         got_keys: received.got_keys,
         invitations,
+        #[cfg(feature = "screens")]
+        requests: Vec::new(),
     }
+}
+
+/// The share requests as [`Request`]s: each sender's fingerprint, and for one not accepted yet
+/// their key against what this user's devices knew (`checkKey`, as `ShareRequests.svelte` asks
+/// it for the one it shows).
+#[cfg(feature = "screens")]
+async fn requests_of(
+    s: &CoreSharer,
+    requests: &[ensydo_kernel::share_requests::ShareRequest],
+) -> Result<Vec<Request>, Failure> {
+    let mut out = Vec::with_capacity(requests.len());
+    for r in requests {
+        let key_status = if r.accepted || r.from.public_key.is_empty() {
+            KeyState::Known
+        } else {
+            match check_key(&s.engine, &r.from).await {
+                Ok(check) => check.status.into(),
+                // Not checked: left out (no Accept that would trust a key unseen), and the
+                // others and the invitations still shown; asked again with the next ask.
+                Err(_) => continue,
+            }
+        };
+        out.push(Request {
+            id: r.id.clone(),
+            space_id: r.space_id.clone(),
+            from: Sender {
+                id: r.from.id.clone(),
+                email: r.from.email.clone(),
+                fingerprint: fingerprint_of(&r.from.public_key, r.from.kem_public_key.as_deref()),
+                public_key: r.from.public_key.clone(),
+                kem_public_key: r.from.kem_public_key.clone(),
+            },
+            key_status,
+            accepted: r.accepted,
+        });
+    }
+    Ok(out)
+}
+
+/// The share request `id` as the server has it now, not answered yet.
+#[cfg(feature = "screens")]
+async fn open_request(
+    s: &CoreSharer,
+    id: &str,
+) -> Result<Option<ensydo_kernel::share_requests::ShareRequest>, Failure> {
+    let shares = s
+        .api
+        .get_shares()
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    Ok(shares
+        .requests
+        .into_iter()
+        .find(|r| r.id == id && !r.accepted))
+}
+
+/// What the user saw of a share request they accept ([`Event::AcceptRequest`]).
+#[cfg(feature = "screens")]
+struct ShownRequest<'a> {
+    id: &'a str,
+    fingerprint: &'a str,
+    from: &'a str,
+    email: Option<&'a str>,
+    space_id: &'a str,
+    key_changed: bool,
+}
+
+/// [`Event::AcceptRequest`]'s flow: the request the server has now, as the user saw it: the same
+/// person (id and address) with the same keys (both, by their fingerprint), for the same list,
+/// and a changed key only when the warning was shown. The server can't swap any of them between
+/// the sheet and the yes (a stranger's key handed to a verified contact's id would replace that
+/// contact's key unwarned). Then the kernel's `acceptShareRequest`, which trusts them as the
+/// web's does.
+#[cfg(feature = "screens")]
+async fn accept_request(
+    s: &CoreSharer,
+    now: i64,
+    shown: &ShownRequest<'_>,
+) -> Result<Outcome, Failure> {
+    let Some(request) = open_request(s, shown.id).await? else {
+        return Ok(Outcome::RequestGone);
+    };
+    let fingerprint = fingerprint_of(
+        &request.from.public_key,
+        request.from.kem_public_key.as_deref(),
+    );
+    if fingerprint.is_empty()
+        || fingerprint != shown.fingerprint
+        || request.from.id != shown.from
+        || request.from.email.as_deref() != shown.email
+    {
+        return Err(Failure::code("key_changed"));
+    }
+    if request.space_id != shown.space_id {
+        return Err(Failure::code("share_gone"));
+    }
+    // A key the user wasn't warned about must not replace one remembered.
+    let check = check_key(&s.engine, &request.from)
+        .await
+        .map_err(|e| sharing_failure(&e.into()))?;
+    if check.status == KeyStatus::Changed && !shown.key_changed {
+        return Err(Failure::code("key_changed"));
+    }
+    #[expect(clippy::cast_precision_loss, reason = "times in ms are far below 2^52")]
+    let at = now as f64;
+    let accepted =
+        ensydo_kernel::share_requests::accept_share_request(&s.api, &s.engine, &request, at)
+            .await
+            .map_err(|e| Failure::from_engine(&e))?;
+    Ok(if accepted {
+        Outcome::RequestAccepted
+    } else {
+        Outcome::RequestGone
+    })
+}
+
+/// [`Event::DeclineRequest`]'s flow: the kernel's `declineShareRequest` for the request the server
+/// has now.
+#[cfg(feature = "screens")]
+async fn decline_request(s: &CoreSharer, id: &str) -> Result<Outcome, Failure> {
+    let Some(request) = open_request(s, id).await? else {
+        return Ok(Outcome::RequestGone);
+    };
+    let declined = ensydo_kernel::share_requests::decline_share_request(&s.api, &request)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    Ok(if declined {
+        Outcome::RequestDeclined
+    } else {
+        Outcome::RequestGone
+    })
 }
 
 /// What the user saw of an invitation they accept ([`Event::Accept`]): the share must still be

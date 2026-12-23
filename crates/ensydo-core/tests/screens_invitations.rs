@@ -18,7 +18,9 @@ use std::collections::BTreeMap;
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::sharing::{Call, Event as SharingEvent, Outcome, SharingOp};
 use ensydo_core::features::sync::Event as SyncEvent;
-use ensydo_core::screens::invitations::{InvitationsScreen, InviteKind, OwnProfile, guess_name};
+use ensydo_core::screens::invitations::{
+    InvitationsScreen, InviteKind, OwnProfile, RequestRow, guess_name,
+};
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{
     Answer, Core, Effect, Event, Input, Request, RequestId, Secrets, ServerOp, StorageOp,
@@ -110,6 +112,8 @@ struct Shell {
     asked: usize,
     /// The shares declined (`DELETE /shares/<id>`).
     declined: Vec<String>,
+    /// The share requests answered (`POST /shares/requests/<id>/<answer>`): `<id>/<answer>`.
+    answered: Vec<String>,
     /// How often `POST /profile/space` was asked.
     made_profile: usize,
     /// `GET /shares` is answered later: kept here, with what the server said then.
@@ -141,6 +145,7 @@ impl Shell {
             shares: json!({ "shares": [] }),
             asked: 0,
             declined: Vec::new(),
+            answered: Vec::new(),
             made_profile: 0,
             hold_shares: false,
             held: Vec::new(),
@@ -271,9 +276,58 @@ impl Shell {
     }
 
     fn serve(&mut self, op: &ServerOp) -> Answer {
-        let ServerOp::Fetch { path, method, .. } = op else {
+        use ensydo_types::protocol::{Accepted, PullResponse, PushRequest, PushResponse};
+        let ServerOp::Fetch {
+            path, method, body, ..
+        } = op
+        else {
             panic!("not a fetch: {op:?}")
         };
+        let wire = |bytes: Vec<u8>| Answer::Response {
+            status: 200,
+            body: bytes,
+        };
+        // A sync (an accepted share request's note goes up before the answer).
+        if path == "/sync/push" {
+            let request: PushRequest = ensydo_types::wire::decode_wire(body).unwrap();
+            let accepted = request
+                .records
+                .iter()
+                .map(|r| Accepted {
+                    space_id: r.space_id.clone(),
+                    id: r.id.clone(),
+                    seq: 2,
+                })
+                .collect();
+            let response = PushResponse {
+                accepted,
+                conflicts: vec![],
+                purged: vec![],
+                deleted_spaces: vec![],
+                refused: None,
+                full: None,
+                paused: None,
+            };
+            return wire(ensydo_types::wire::encode_wire(&response).unwrap());
+        }
+        if path == "/sync/pull" {
+            let response = PullResponse {
+                spaces: serde_json::from_value(
+                    json!([{ "id": ME, "kind": "personal", "role": "owner", "members": 1 }]),
+                )
+                .unwrap(),
+                records: vec![],
+                purged: vec![],
+                cursors: ensydo_types::js::Record(vec![]),
+                more: false,
+                epoch: Some("e1".into()),
+                restart: None,
+                shares: None,
+                identity: None,
+                trash: None,
+            };
+            return wire(ensydo_types::wire::encode_wire(&response).unwrap());
+        }
         let ok = |body: &Value| Answer::Response {
             status: 200,
             body: serde_json::to_vec(body).unwrap(),
@@ -282,6 +336,30 @@ impl Shell {
         if path.ends_with("/shares") && method == "get" {
             self.asked += 1;
             return ok(&self.shares);
+        }
+        if let Some(answer) = path.split("/shares/requests/").nth(1)
+            && method == "post"
+        {
+            // Answered: gone, or accepted (as the server lists it then).
+            let id = answer.split('/').next().unwrap();
+            let known = self.shares["requests"]
+                .as_array()
+                .is_some_and(|r| r.iter().any(|r| r["id"] == id));
+            if !known {
+                return Answer::Response {
+                    status: 404,
+                    body: b"{}".to_vec(),
+                };
+            }
+            self.answered.push(answer.to_owned());
+            let accepted = answer.ends_with("/accept");
+            if let Some(requests) = self.shares["requests"].as_array_mut() {
+                requests.retain(|r| accepted || r["id"] != id);
+                for r in requests.iter_mut().filter(|r| r["id"] == id) {
+                    r["accepted"] = json!(true);
+                }
+            }
+            return ok(&json!({}));
         }
         if let Some(id) = path.split("/shares/").nth(1)
             && method == "delete"
@@ -724,4 +802,250 @@ fn the_native_apps_invitations_sample_is_the_cores() {
         json,
         "the native app's sample invitations.json is out of date: UPDATE_FIXTURES=1 cargo test"
     );
+}
+
+/// What the native app's share request tests draw (apps/android/native/app/src/test/resources/
+/// share-requests.json, written anew with `UPDATE_FIXTURES=1`): Bob's request, not answered
+/// yet, and Carol's, accepted and waiting for her invitation.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_share_requests_sample_is_the_cores() {
+    let mut s = Shell::started();
+    let mut carol = share_request("r2", "l2", KEY);
+    carol["from"] = json!({ "id": "u3", "email": "carol.miller@example.com", "publicKey": KEY });
+    carol["accepted"] = json!(true);
+    s.shares = json!({ "shares": [], "requests": [share_request("r1", "l1", KEY), carol] });
+    s.show(ScreenKey::Invitations);
+    let screen = s.core.screen(&ScreenKey::Invitations).unwrap();
+    let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
+    let path = format!(
+        "{}/../../apps/android/native/app/src/test/resources/share-requests.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(&path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap_or_default(),
+        json,
+        "the native app's sample share-requests.json is out of date: UPDATE_FIXTURES=1 cargo test"
+    );
+}
+
+/// A share request (a server without user discovery) to list `space`, from Bob (`u2`) with `key`.
+fn share_request(id: &str, space: &str, key: &str) -> Value {
+    json!({
+        "id": id, "spaceId": space, "expiresAt": "2025-12-20T00:00:00.000Z",
+        "from": { "id": "u2", "email": "bob@example.com", "publicKey": key },
+    })
+}
+
+/// The `expected` records stored: the lists to join when their invitation comes.
+fn expected(s: &Shell) -> Vec<Value> {
+    s.records
+        .values()
+        .filter_map(|r| r.payload.clone().map(Value::Object))
+        .filter(|p| p["type"] == "expected")
+        .collect()
+}
+
+/// The Accept of share request `row` as the screen showed it.
+fn accept(row: &RequestRow) -> SharingEvent {
+    SharingEvent::AcceptRequest {
+        now: T0,
+        request_id: row.request_id.clone(),
+        expected_fingerprint: row.fingerprint.clone(),
+        from: row.from_id.clone(),
+        email: row.email.clone(),
+        space_id: row.space_id.clone(),
+        key_changed: row.key_changed,
+    }
+}
+
+/// Share requests (`ShareRequests.svelte`): shown with who asks and their security code; Accept
+/// is for the keys shown, trusts them as the web's `acceptShareRequest` does and notes the list
+/// to join (then "Joining …"); Decline and a request gone meanwhile take it off.
+// @feature:share.admin-invite
+#[test]
+fn share_requests_are_shown_and_answered_with_the_keys_shown() {
+    let mut s = Shell::started();
+    s.shares = json!({ "shares": [], "requests": [share_request("r1", "l1", KEY)] });
+    s.show(ScreenKey::Invitations);
+    let [row] = &s.screen().requests[..] else {
+        panic!("{:?}", s.screen())
+    };
+    let row = row.clone();
+    assert_eq!(row.request_id, "r1");
+    assert_eq!((row.from_id.as_str(), row.space_id.as_str()), ("u2", "l1"));
+    assert_eq!(row.name, "Bob Builder", "his profile's name");
+    assert_eq!(row.email.as_deref(), Some("bob@example.com"));
+    let code = ensydo_kernel::keys::fingerprint(KEY, None).unwrap();
+    assert_eq!(
+        row.fingerprint, code,
+        "the security code of the keys the server gave"
+    );
+    assert!(!row.key_changed, "a new key isn't a changed one");
+    assert!(!row.accepted);
+    // The server swapped the key after it was shown: refused, nothing taken or answered.
+    let swapped = "ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=";
+    s.shares = json!({ "shares": [], "requests": [share_request("r1", "l1", swapped)] });
+    let out = s.sharing(accept(&row));
+    assert_eq!(out, Outcome::Failed(Failure::code("key_changed")));
+    assert!(s.answered.is_empty());
+    assert!(expected(&s).is_empty());
+    // The keys shown: trusted (unverified), the list noted for that key, the server told.
+    s.shares = json!({ "shares": [], "requests": [share_request("r1", "l1", KEY)] });
+    let out = s.sharing(accept(&row));
+    assert_eq!(out, Outcome::RequestAccepted);
+    assert_eq!(s.answered, ["r1/accept"]);
+    let [note] = &expected(&s)[..] else {
+        panic!("{:?}", expected(&s))
+    };
+    assert_eq!(note["fields"]["list"], "l1");
+    assert_eq!(note["fields"]["from"], "u2");
+    assert_eq!(note["fields"]["publicKey"], KEY);
+    let contact = contact_of(&s, "u2").expect("Bob's key remembered");
+    assert_eq!(contact["fields"]["publicKey"], KEY);
+    assert_ne!(
+        contact["fields"]["verified"],
+        json!(true),
+        "not vouched for"
+    );
+    // "Joining Bob's list…" until the invitation comes.
+    let rows = s.screen().requests;
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].accepted);
+    // Answered on another device meanwhile: gone, nothing sent.
+    let gone = RequestRow {
+        request_id: "r9".into(),
+        ..row.clone()
+    };
+    assert_eq!(s.sharing(accept(&gone)), Outcome::RequestGone);
+    // A second request from Bob with another key: shown as changed.
+    s.shares["requests"]
+        .as_array_mut()
+        .unwrap()
+        .push(share_request("r2", "l2", swapped));
+    s.event(Event::Sharing(SharingEvent::DeclineRequest {
+        now: T0,
+        request_id: "r9".into(),
+    }));
+    let changed = s
+        .screen()
+        .requests
+        .into_iter()
+        .find(|r| r.request_id == "r2")
+        .unwrap();
+    assert!(changed.key_changed, "Bob's key isn't the one remembered");
+    // Declined: off the screen, and the inviter is told no.
+    let out = s.sharing(SharingEvent::DeclineRequest {
+        now: T0,
+        request_id: "r2".into(),
+    });
+    assert_eq!(out, Outcome::RequestDeclined);
+    assert_eq!(s.answered, ["r1/accept", "r2/decline"]);
+    let ids: Vec<_> = s
+        .screen()
+        .requests
+        .into_iter()
+        .map(|r| r.request_id)
+        .collect();
+    assert_eq!(ids, ["r1"]);
+}
+
+/// The contact record the user's devices keep for `user`, if any.
+fn contact_of(s: &Shell, user: &str) -> Option<Value> {
+    s.records
+        .values()
+        .filter_map(|r| r.payload.clone().map(Value::Object))
+        .find(|p| {
+            p["type"] == "contact"
+                && p["fields"]["userId"] == user
+                && p["fields"]["publicKey"].is_string()
+        })
+}
+
+/// Carol (`u3`), a contact whose key the user compared: verified, with [`KEY`], of the current
+/// identity generation (an older one gives way to the server's once, as `checkKey` does).
+fn carol_verified() -> LocalRecord {
+    let id = record_ids::contact(derive_id_key(&[0x5c; 32]).unwrap().as_slice(), "u3").unwrap();
+    let mut r = record(
+        &id,
+        ME,
+        &json!({ "type": "contact", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "userId": "u3", "email": "carol@example.com", "publicKey": KEY,
+                            "verified": true, "keyEpoch": 2 } }),
+    );
+    r.key_id = "master".into();
+    r
+}
+
+/// The request accepted is the one shown: the server can't hand a stranger's key, shown as a
+/// new one, to a contact the user verified (it would replace theirs unwarned), nor point the
+/// request at another list. Nothing is trusted, noted or answered then.
+// @feature:share.admin-invite
+#[test]
+fn a_share_request_swapped_after_it_was_shown_is_refused() {
+    let mut s = Shell::with(vec![carol_verified()]);
+    let attacker = "ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=";
+    let mut dave = share_request("r5", "l5", attacker);
+    dave["from"] = json!({ "id": "u4", "email": "dave@example.com", "publicKey": attacker });
+    s.shares = json!({ "shares": [], "requests": [dave.clone()] });
+    s.show(ScreenKey::Invitations);
+    let row = s.screen().requests[0].clone();
+    assert_eq!(row.from_id, "u4");
+    assert!(!row.key_changed, "a stranger's new key: no warning");
+    let untouched = |s: &Shell| {
+        assert!(s.answered.is_empty(), "nothing answered");
+        assert!(expected(s).is_empty(), "nothing noted");
+        let carol = contact_of(s, "u3").unwrap();
+        assert_eq!(carol["fields"]["publicKey"], KEY, "Carol's key kept");
+        assert_eq!(carol["fields"]["verified"], json!(true));
+        assert!(contact_of(s, "u4").is_none(), "nobody trusted");
+    };
+    // The same id and keys, now "from" Carol (her id, her address, or both).
+    for (id, email) in [
+        ("u3", "carol@example.com"),
+        ("u3", "dave@example.com"),
+        ("u4", "carol@example.com"),
+    ] {
+        let mut carol = dave.clone();
+        carol["from"]["id"] = json!(id);
+        carol["from"]["email"] = json!(email);
+        s.shares = json!({ "shares": [], "requests": [carol] });
+        let out = s.sharing(accept(&row));
+        assert_eq!(
+            out,
+            Outcome::Failed(Failure::code("key_changed")),
+            "{id} {email}"
+        );
+        untouched(&s);
+    }
+    // Shown as Carol's but without the warning her changed key needs.
+    let mut carol = dave.clone();
+    carol["from"] = json!({ "id": "u3", "email": "carol@example.com", "publicKey": attacker });
+    s.shares = json!({ "shares": [], "requests": [carol] });
+    let unwarned = RequestRow {
+        from_id: "u3".into(),
+        email: Some("carol@example.com".into()),
+        key_changed: false,
+        ..row.clone()
+    };
+    let out = s.sharing(accept(&unwarned));
+    assert_eq!(out, Outcome::Failed(Failure::code("key_changed")));
+    untouched(&s);
+    // Another list than the one shown.
+    let mut elsewhere = dave.clone();
+    elsewhere["spaceId"] = json!("l9");
+    s.shares = json!({ "shares": [], "requests": [elsewhere] });
+    let out = s.sharing(accept(&row));
+    assert_eq!(out, Outcome::Failed(Failure::code("share_gone")));
+    untouched(&s);
+    // As shown: accepted.
+    s.shares = json!({ "shares": [], "requests": [dave] });
+    assert_eq!(s.sharing(accept(&row)), Outcome::RequestAccepted);
+    assert_eq!(s.answered, ["r5/accept"]);
 }
