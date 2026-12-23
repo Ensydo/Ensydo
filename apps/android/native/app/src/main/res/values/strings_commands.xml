@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Search's commands (feature views.command-palette), as the web words them. -->
+<resources>
+    <string name="cmd_go_to">Go to %1$s</string>
+    <string name="cmd_group_commands">Commands</string>
+    <string name="shortcut_settings">Open Settings</string>
+</resources>

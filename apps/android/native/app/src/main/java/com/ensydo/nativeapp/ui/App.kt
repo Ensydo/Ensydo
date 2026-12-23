@@ -266,13 +266,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
 
     // A place of the bar tapped: what it opens (Today's again on Today: Upcoming).
-    fun openSlot(choice: BarChoice) {
+    fun openSlot(choice: BarChoice, cycle: Boolean = true) {
         when (val r = barRoute(choice)) {
             null -> {}
             Route.Inbox -> openPlace(Place.Inbox)
             Route.Today -> {
                 // (Upcoming has its own place in the trial.)
-                val again = !trial && stack.first() == Route.Today
+                val again = cycle && !trial && stack.first() == Route.Today
                 cycledToUpcoming = again
                 openPlace(if (again) Place.Upcoming else Place.Today)
             }
@@ -301,6 +301,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     LaunchedEffect(state.phase) { if (state.phase == com.ensydo.nativeapp.Phase.SignedOut) search.forget() }
     // (A lambda: a reference to the local function equals the first one, whatever it captured.)
     val openRecent by rememberUpdatedState<(BarChoice) -> Unit> { openSlot(it) }
+    val goTo by rememberUpdatedState<(BarChoice) -> Unit> { openSlot(it, cycle = false) }
     val searchPick = remember(vm) {
         SearchPick(
             onOpenTask = { t -> openTask(t) },
@@ -312,6 +313,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 vm.nav.go(Route.Tag(tag))
             },
             onOpenPlace = { place -> openRecent(place) },
+            onGo = { place -> goTo(place) },
+            onNewTask = { ui.newTask() },
+            onSettings = { vm.nav.go(Route.Settings) },
         )
     }
     // A task opened (or just added) goes first among the recent ones.

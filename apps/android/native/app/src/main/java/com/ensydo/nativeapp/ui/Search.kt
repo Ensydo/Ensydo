@@ -36,6 +36,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -74,6 +76,13 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.search.CommandAction
+import com.ensydo.nativeapp.screens.search.CoreTextMatch
+import com.ensydo.nativeapp.screens.search.LocalTextMatch
+import com.ensydo.nativeapp.screens.search.PaletteCommand
+import com.ensydo.nativeapp.screens.search.commandsOnly
+import com.ensydo.nativeapp.screens.search.foundCommands
+import com.ensydo.nativeapp.screens.search.paletteCommands
 import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.screens.search.FilterKind
 import com.ensydo.nativeapp.screens.search.FilterOption
@@ -105,6 +114,10 @@ class SearchPick(
     val onOpenList: (String) -> Unit,
     val onOpenTag: (String) -> Unit = {},
     val onOpenPlace: (BarChoice) -> Unit = {},
+    /** Search's commands (feature `views.command-palette`): a place gone to as it is (Today's isn't the bar's Upcoming), New task, Open Settings. */
+    val onGo: (BarChoice) -> Unit = onOpenPlace,
+    val onNewTask: () -> Unit = {},
+    val onSettings: () -> Unit = {},
 )
 
 /**
@@ -290,21 +303,24 @@ fun FloatSearch(
     val searches by search.recent.collectAsState()
     val tasks by search.tasks.collectAsState()
     val model = (state as? ScreenState.Ready)?.model
-    FloatSearchContent(
-        initial = search.query,
-        model = model,
-        chips = chips,
-        pick = pick,
-        onType = search::type,
-        onPick = search::pick,
-        onUnpick = search::unpick,
-        onRemember = search::remember,
-        onClose = onClose,
-        searches = searches.takeIf { recents },
-        onSearch = search::restore,
-        places = places,
-        lastOpen = tasks.lastOpen,
-    )
+    // Its commands matched by the core (feature views.command-palette).
+    CompositionLocalProvider(LocalTextMatch provides (LocalTextMatch.current ?: CoreTextMatch)) {
+        FloatSearchContent(
+            initial = search.query,
+            model = model,
+            chips = chips,
+            pick = pick,
+            onType = search::type,
+            onPick = search::pick,
+            onUnpick = search::unpick,
+            onRemember = search::remember,
+            onClose = onClose,
+            searches = searches.takeIf { recents },
+            onSearch = search::restore,
+            places = places,
+            lastOpen = tasks.lastOpen,
+        )
+    }
 }
 
 /**
@@ -394,7 +410,19 @@ fun FloatSearchContent(
             // Results once something is typed or filtered (with nothing, the bar's card shows the
             // recent ones), or what can follow a filter being typed.
             val typed = field.text.isNotBlank() || chips.isNotEmpty()
-            if (typed && model != null && (!model.recent || model.options.isNotEmpty())) {
+            // The commands what's typed asks for (none while filtering by a chip), matched off the main thread.
+            // @feature:views.command-palette
+            val match = LocalTextMatch.current
+            val commands = if (match != null) paletteCommands() else emptyList()
+            val only = match != null && chips.isEmpty() && commandsOnly(field.text)
+            // (Paired with the text they're for: the commands of an older text aren't shown.)
+            val matched by produceState("" to emptyList<PaletteCommand>(), commands, field.text, chips.isEmpty(), match) {
+                value = field.text to if (match != null && chips.isEmpty()) foundCommands(commands, field.text, match) else emptyList()
+            }
+            val ready = matched.first == field.text
+            val found = if (ready) matched.second else emptyList()
+            val shows = !only && model != null && (!model.recent || model.options.isNotEmpty())
+            if (typed && (shows || only && ready || found.isNotEmpty())) {
                 Box(
                     Modifier
                         .weight(1f, fill = false)
@@ -406,7 +434,17 @@ fun FloatSearchContent(
                         .testTag("search-results"),
                 ) {
                     SearchResultList(
-                        model = model,
+                        model = model.takeIf { shows },
+                        commands = found,
+                        onCommand = { cmd ->
+                            close {
+                                when (val a = cmd.action) {
+                                    is CommandAction.Place -> pick.onGo(a.place)
+                                    CommandAction.NewTask -> pick.onNewTask()
+                                    CommandAction.Settings -> pick.onSettings()
+                                }
+                            }
+                        },
                         // A result picked: the search is kept as a recent one.
                         onOpenTask = { t ->
                             onRemember()
@@ -487,14 +525,15 @@ fun FloatSearchContent(
                     onValueChange = {
                         val changed = it.text != field.text
                         field = it
-                        if (changed) onType(it.text)
+                        // (Commands only, after a ">": nothing for the core to search.)
+                        if (changed) onType(if (commandsOnly(it.text)) "" else it.text)
                     },
                     singleLine = true,
                     textStyle = Type.input.copy(color = c.foreground),
                     cursorBrush = SolidColor(c.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
-                        onRemember()
+                        if (!commandsOnly(field.text)) onRemember()
                         focusManager.clearFocus()
                     }),
                     modifier = Modifier.weight(1f).focusRequester(focus).testTag("search-input"),
@@ -528,18 +567,25 @@ fun FloatSearchContent(
     }
 }
 
-/** What a typed search found, in the web's order: tags, lists, tasks; or that nothing was. */
+/**
+ * What a typed search found, in the web's order: tags, lists, tasks, then the [commands] that
+ * match; or that nothing was. [model] is null when only commands are asked for (a leading `>`).
+ */
 @Composable
 fun SearchResultList(
-    model: SearchModel,
+    model: SearchModel?,
     onOpenTask: (TaskRow) -> Unit,
     onOpenList: (String) -> Unit,
     onTag: (String) -> Unit,
     onPick: (FilterOption) -> Unit,
+    commands: List<PaletteCommand> = emptyList(),
+    onCommand: (PaletteCommand) -> Unit = {},
 ) {
     val c = LocalColors.current
-    // A filter other than a tag being typed: only what can follow it.
-    if (model.none && model.options.isEmpty() || model.picking && model.options.isEmpty()) {
+    // (While a filter is typed, no commands: only what can follow it.)
+    val cmds = if (model?.picking == true) emptyList() else commands
+    val nothing = model == null || model.none && model.options.isEmpty() || model.picking && model.options.isEmpty()
+    if (nothing && cmds.isEmpty()) {
         Txt(
             stringResource(R.string.search_none),
             Type.body,
@@ -552,22 +598,58 @@ fun SearchResultList(
     val tagsLabel = stringResource(R.string.tags)
     val listsLabel = stringResource(R.string.nav_lists)
     val tasksLabel = stringResource(R.string.tool_tasks)
+    val commandsLabel = stringResource(R.string.cmd_group_commands)
     LazyColumn(Modifier.fillMaxWidth()) {
-        items(model.options, key = { "option:" + it.token }) { o -> OptionRow(o, onPick = { onPick(o) }) }
-        if (model.picking) return@LazyColumn
-        if (model.tags.isNotEmpty()) {
-            heading("tags", tagsLabel)
-            item(key = "tag-chips") { TagChips(model.tags, onTag) }
+        if (model != null) found(model, tagsLabel, listsLabel, tasksLabel, onOpenTask, onOpenList, onTag, onPick)
+        if (cmds.isNotEmpty()) {
+            heading("commands", commandsLabel)
+            items(cmds, key = { "command:" + it.id }) { cmd -> CommandRow(cmd, onRun = { onCommand(cmd) }) }
         }
-        if (model.lists.isNotEmpty()) {
-            heading("lists", listsLabel)
-            items(model.lists, key = { "list:" + it.id }) { l -> ListHitRow(l, onOpen = { onOpenList(l.id) }) }
+    }
+}
+
+/** The search's own results: what can follow a filter, then tags, lists, tasks. */
+private fun LazyListScope.found(
+    model: SearchModel,
+    tagsLabel: String,
+    listsLabel: String,
+    tasksLabel: String,
+    onOpenTask: (TaskRow) -> Unit,
+    onOpenList: (String) -> Unit,
+    onTag: (String) -> Unit,
+    onPick: (FilterOption) -> Unit,
+) {
+    items(model.options, key = { "option:" + it.token }) { o -> OptionRow(o, onPick = { onPick(o) }) }
+    if (model.picking) return
+    if (model.tags.isNotEmpty()) {
+        heading("tags", tagsLabel)
+        item(key = "tag-chips") { TagChips(model.tags, onTag) }
+    }
+    if (model.lists.isNotEmpty()) {
+        heading("lists", listsLabel)
+        items(model.lists, key = { "list:" + it.id }) { l -> ListHitRow(l, onOpen = { onOpenList(l.id) }) }
+    }
+    if (model.tasks.isNotEmpty()) {
+        heading("tasks", tasksLabel)
+        items(model.tasks, key = { "task:" + it.task.id }, contentType = { "task" }) { hit ->
+            HitRow(hit, onOpen = { onOpenTask(hit.task) })
         }
-        if (model.tasks.isNotEmpty()) {
-            heading("tasks", tasksLabel)
-            items(model.tasks, key = { "task:" + it.task.id }, contentType = { "task" }) { hit ->
-                HitRow(hit, onOpen = { onOpenTask(hit.task) })
-            }
+    }
+}
+
+/** A command: its icon and its words; a tap runs it. */
+@Composable
+private fun CommandRow(command: PaletteCommand, onRun: () -> Unit) {
+    PressBox(
+        onClick = onRun,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("search-command-${command.id}"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.row),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlyphMark(command.icon, LocalColors.current.mutedForeground)
+            Spacer(Modifier.width(12.dp))
+            Txt(command.label, Type.row, LocalColors.current.foreground, Modifier.weight(1f))
         }
     }
 }
