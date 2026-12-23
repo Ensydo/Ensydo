@@ -1772,3 +1772,101 @@ fn an_editor_sees_only_that_there_is_a_link() {
     assert!(shown.link.url.is_some());
     assert_eq!(links(&server, &list), 1);
 }
+
+/// share.groups (mRBdsDZS): `name` says yes to their invitation to Alice's group (the server's
+/// accept, as the invitations banner sends it).
+fn join_group(server: &Server, phone: &Phone) {
+    let invite = server.text(&format!(
+        "select id::text from group_invites where to_user = '{}'",
+        phone.user_id
+    ));
+    let (status, _) = server.json(
+        "POST",
+        &format!("/api/groups/invites/{invite}/accept"),
+        phone.token.as_deref(),
+        json!({}),
+    );
+    assert_eq!(status, 204);
+}
+
+/// share.groups (mRBdsDZS): Alice shares her list with her group from the share sheet; Bob, in
+/// the group, is invited, joins and reads it. Carol joins the group after that: Alice's next
+/// housekeeping invites her too (the web's `keepGroupsInStep`), and she reads it as well.
+#[test]
+fn a_list_shared_with_a_group_reaches_its_people_and_who_joins_later() {
+    use ensydo_core::features::groups::Event as GroupsEvent;
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+    let clock = alice.clock.clone();
+    let mut carol = sign_up(&server, &clock, "carol");
+    open(&server, &mut carol);
+
+    let now = alice.now();
+    let name = "Family".to_owned();
+    alice.run(
+        &server,
+        ensydo_core::Event::Groups(GroupsEvent::Create { now, name }),
+    );
+    let group = server.text(&format!(
+        "select id::text from groups where owner_id = '{}'",
+        alice.user_id
+    ));
+    for who in ["bob", "carol"] {
+        let now = alice.now();
+        alice.run(
+            &server,
+            ensydo_core::Event::Groups(GroupsEvent::Invite {
+                now,
+                group: group.clone(),
+                email: email(who),
+                trusted_fingerprint: None,
+            }),
+        );
+    }
+    join_group(&server, &bob);
+
+    let now = alice.now();
+    alice.run(
+        &server,
+        ensydo_core::Event::Groups(GroupsEvent::Share {
+            now,
+            group: group.clone(),
+            list: list.clone(),
+        }),
+    );
+    assert_eq!(
+        server.count(&format!(
+            "select count(*) from space_groups where space_id = '{list}' and group_id = '{group}'"
+        )),
+        1,
+        "the list is shared with the group"
+    );
+    let inv = invitation(&server, &mut bob);
+    assert_eq!(inv.space_id, list);
+    assert!(matches!(
+        accept(&server, &mut bob, &inv.share_id),
+        Outcome::Joined { .. }
+    ));
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(bob.title(&task(1)), Some(json!("Milk")));
+
+    // Carol joins later: Alice's housekeeping invites her.
+    join_group(&server, &carol);
+    let now = alice.now();
+    let out = alice.sharing(&server, &SharingEvent::Refresh { now });
+    assert!(
+        matches!(out, Outcome::Refreshed { invited: 1, .. }),
+        "{out:?}"
+    );
+    let inv = invitation(&server, &mut carol);
+    assert_eq!(inv.space_id, list);
+    assert!(matches!(
+        accept(&server, &mut carol, &inv.share_id),
+        Outcome::Joined { .. }
+    ));
+    assert_eq!(carol.sync(&server), None);
+    assert_eq!(carol.title(&task(1)), Some(json!("Milk")));
+    assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
+}

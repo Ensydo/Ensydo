@@ -1240,6 +1240,11 @@ on the kernel's `groups.rs`, which the web calls too. A flow on a group reads th
 server first. Each ends with one `Effect::Groups(GroupsOp::Done { call, result })`. The Groups
 screen (`ScreenKey::Groups`, `screens/groups.rs`) sends `Load` itself while it's shown: when shown,
 after each change and after each sync that reached the server, as the invitations do.
+`Share` and `Unshare` are the share sheet's groups (`share.groups`): `shareWithGroup` (sync, link,
+invite the group's people whose key is taken) and `DELETE /spaces/:id/groups/:group`; the sheet
+draws `ScreenKey::ShareGroups { list }` from the same answers. The sharing housekeeping
+(`Refresh`) ends with the groups' part of the web's `syncGroups`: `completePendingGroupInvites` and
+`keepGroupsInStep`, so someone who joins a group later is invited to what's shared with it.
 
 ### View link flows
 
