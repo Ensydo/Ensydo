@@ -39,17 +39,31 @@ pub(super) const MAX_CELLS: usize = 10_000;
 /// stays), so that an end tag looks at no more than this many open elements.
 pub(super) const MAX_DEPTH: usize = 64;
 
-/// The bytes the links' addresses may take, one with each text in it: with more the HTML is not
-/// read, and the paste is its text.
+/// The bytes the links' addresses may take, one with each text and line end in it: with more the
+/// HTML is not read, and the paste is its text.
 const MAX_LINK_BYTES: usize = 16 * 1024 * 1024;
 
-/// Whether the longest address, with every piece of the HTML, is more than [`MAX_LINK_BYTES`].
+/// HTML whose text has more line ends than this is not read: a line end that is kept is a node
+/// with all of its marks.
+const MAX_LINES: usize = 20_000;
+
+/// Whether it has more than [`MAX_LINES`] line ends, or the longest address, with every piece of
+/// the HTML and every line of its text, is more than [`MAX_LINK_BYTES`].
 pub(super) fn too_many_links(toks: &[Tok]) -> bool {
     let longest = toks.iter().filter_map(|t| match t {
         Tok::Start(_, attrs) => attr(attrs, "href").map(str::len),
         _ => None,
     });
-    longest.max().unwrap_or(0).saturating_mul(toks.len()) > MAX_LINK_BYTES
+    let lines = toks.iter().map(|t| match t {
+        Tok::Text(text) => text.matches(['\r', '\n']).count(),
+        _ => 0,
+    });
+    let lines = lines.fold(0, usize::saturating_add);
+    if lines > MAX_LINES {
+        return true;
+    }
+    let pieces = lines.saturating_mul(2).saturating_add(toks.len());
+    longest.max().unwrap_or(0).saturating_mul(pieces) > MAX_LINK_BYTES
 }
 
 /// The attributes read; any other is skipped as the tag is read.
@@ -176,7 +190,12 @@ pub(super) fn tokenize(html: &str) -> Vec<Tok> {
         if next == Some('!') || next == Some('?') {
             flush(&mut text, &mut out);
             let comment = at(i + 2) == Some('-') && at(i + 3) == Some('-');
-            i = if comment {
+            i = if comment && at(i + 4) == Some('>') {
+                // `<!-->` and `<!--->` are whole.
+                i + 5
+            } else if comment && at(i + 4) == Some('-') && at(i + 5) == Some('>') {
+                i + 6
+            } else if comment {
                 find(&s, i + 4, &['-', '-', '>']).map_or(s.len(), |k| k + 3)
             } else {
                 find(&s, i + 2, &['>']).map_or(s.len(), |k| k + 1)
@@ -517,6 +536,80 @@ pub(super) fn style_of(attrs: &[(String, String)], prop: &str) -> Option<String>
     })
 }
 
+/// The address of a pasted link or picture, for web and mail addresses only ([`safe_href`]): kept
+/// as it is written, as the web's editor does, but for what would end it in the note's Markdown
+/// (spaces, brackets without their other one, backslashes, …), which is percent-encoded.
+pub(super) fn address(raw: &str) -> Option<String> {
+    // (Line ends and tabs in an address are nothing, as in a browser.)
+    let url: String = raw
+        .trim()
+        .chars()
+        .filter(|c| !matches!(c, '\t' | '\r' | '\n'))
+        .collect();
+    safe_href(&url)?;
+    let paired = balanced(&url, '(', ')');
+    let mut out = String::with_capacity(url.len());
+    let mut in_path = true;
+    for c in url.chars() {
+        in_path &= !matches!(c, '?' | '#');
+        match c {
+            '\\' if in_path => out.push('/'),
+            '\\' | '<' | '>' | '"' | '`' => push_encoded(c, &mut out),
+            '(' | ')' if !paired => push_encoded(c, &mut out),
+            c if c.is_whitespace() || c.is_control() => push_encoded(c, &mut out),
+            c => out.push(c),
+        }
+    }
+    Some(out)
+}
+
+/// A character as its percent-encoded bytes.
+fn push_encoded(c: char, out: &mut String) {
+    let mut buf = [0_u8; 4];
+    for b in c.encode_utf8(&mut buf).bytes() {
+        out.push_str(&format!("%{b:02X}"));
+    }
+}
+
+/// Whether every bracket has its other one.
+fn balanced(text: &str, open: char, close: char) -> bool {
+    let mut depth = 0_usize;
+    for c in text.chars() {
+        if c == open {
+            depth += 1;
+        } else if c == close {
+            let Some(less) = depth.checked_sub(1) else {
+                return false;
+            };
+            depth = less;
+        }
+    }
+    depth == 0
+}
+
+/// A pasted picture's description or title on one line, without what would end it, or start
+/// something else, in the note's Markdown.
+pub(super) fn one_line(raw: &str) -> String {
+    let paired = balanced(raw, '[', ']');
+    let mut out = String::with_capacity(raw.len());
+    for c in raw.trim().chars() {
+        match c {
+            c if c.is_whitespace() || c.is_control() => {
+                if !out.ends_with(' ') {
+                    out.push(' ');
+                }
+            }
+            '`' => out.push('\''),
+            '"' => out.push('\u{201d}'),
+            '\\' | '<' | '>' => {}
+            '[' | ']' if !paired => {}
+            c => out.push(c),
+        }
+    }
+    out.truncate(out.trim_end().len());
+    out
+}
+
 /// The marks an element adds: its styles, then its own mark (the marks' tag rules).
 pub(super) fn element_marks(name: &str, attrs: &[(String, String)], marks: Vec<Mark>) -> Vec<Mark> {
     let marks = read_styles(attrs, marks);
@@ -528,8 +621,7 @@ pub(super) fn element_marks(name: &str, attrs: &[(String, String)], marks: Vec<M
         "s" | "del" | "strike" => Mark::new("strike"),
         "code" => Mark::new("code"),
         "a" => {
-            // (Kept as it is written, as the web's editor does.)
-            let Some(href) = attr(attrs, "href").filter(|h| safe_href(h.trim()).is_some()) else {
+            let Some(href) = attr(attrs, "href").and_then(address) else {
                 return marks;
             };
             let mut link = Mark::new("link");
