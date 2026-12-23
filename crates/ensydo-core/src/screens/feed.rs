@@ -570,7 +570,7 @@ impl<'a> Say<'a> {
     }
 
     /// Who did it: their name and circle.
-    fn person(&self, id: &str) -> FeedPerson {
+    pub(super) fn person(&self, id: &str) -> FeedPerson {
         let (name, avatar) = person_of(self.view, id);
         FeedPerson {
             id: id.to_owned(),
