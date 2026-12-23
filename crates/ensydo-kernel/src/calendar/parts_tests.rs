@@ -5,10 +5,9 @@ use super::Work;
 use super::ics::{self, Component, Value};
 use super::recur::{Recur, Start, fields, wall};
 use super::vtimezone::VTimezone;
-use std::cell::Cell;
 
 fn any_work() -> Work {
-    Work(Cell::new(u64::MAX))
+    Work::new(u64::MAX)
 }
 
 /// `YYYY-MM-DDTHH:MM:SS` as wall-clock seconds

@@ -42,14 +42,21 @@ impl VTimezone {
 
     /// `utcOffset(tt)` in seconds for a wall-clock time in year `year`. The onsets are kept from
     /// one call to the next; when a later year needs more, at least as many years are added as
-    /// there were
+    /// there were. Err when the work ends before the answer is known
     pub fn offset(&self, t: WallSecs, year: i64, work: &Work) -> Result<i64, ParseError> {
         let covered = self.changes.borrow().as_ref().map(|(y, _)| *y);
-        if covered.is_none_or(|y| y < year) && !(covered.is_some() && work.is_spent()) {
+        if covered.is_none_or(|y| y < year) {
+            if work.is_spent() {
+                return Err(ParseError);
+            }
             let until = covered.map_or(year + 5, |y| (y + (y - FIRST_YEAR).max(5)).max(year + 5));
             let mut changes = Vec::new();
             for c in &self.component.comps {
                 expand(c, until, &mut changes, work)?;
+            }
+            // Onsets may be missing
+            if work.is_spent() {
+                return Err(ParseError);
             }
             // Stable, as JS's sort: equal onsets keep their order
             changes.sort_by_key(|c| c.utc);
@@ -57,7 +64,7 @@ impl VTimezone {
         }
         let guard = self.changes.borrow();
         let changes = guard.as_ref().map(|(_, c)| c.as_slice()).unwrap_or(&[]);
-        Ok(lookup(changes, t, work))
+        lookup(changes, t, work)
     }
 }
 
@@ -154,9 +161,9 @@ fn expand(
 }
 
 /// The offset in force at wall-clock `t` (`utcOffset` after `_ensureCoverage`)
-fn lookup(changes: &[Change], t: WallSecs, work: &Work) -> i64 {
+fn lookup(changes: &[Change], t: WallSecs, work: &Work) -> Result<i64, ParseError> {
     let Some(last) = changes.len().checked_sub(1) else {
-        return 0;
+        return Ok(0);
     };
     // The onset as a wall-clock time: in the offset before it, or after it when it goes back
     let local = |c: &Change| c.utc + c.offset.min(c.prev);
@@ -171,7 +178,7 @@ fn lookup(changes: &[Change], t: WallSecs, work: &Work) -> i64 {
             // A zone changes a few times a year: this many onsets at once are looked at only as
             // long as the file's work lasts
             if work.is_spent() {
-                break;
+                return Err(ParseError);
             }
             work.spend(3);
         }
@@ -185,7 +192,7 @@ fn lookup(changes: &[Change], t: WallSecs, work: &Work) -> i64 {
         }
         if down {
             let Some(m) = n.checked_sub(1) else {
-                return 0;
+                return Ok(0);
             };
             n = m;
         } else {
@@ -195,8 +202,10 @@ fn lookup(changes: &[Change], t: WallSecs, work: &Work) -> i64 {
             }
         }
     }
-    let Some(i) = found else { return 0 };
-    let Some(mut zone) = get(i) else { return 0 };
+    let Some(i) = found else { return Ok(0) };
+    let Some(mut zone) = get(i) else {
+        return Ok(0);
+    };
     // Going back (an overlap): before the old wall-clock time of the onset, ical.js keeps the
     // previous observance only when this one is daylight and that one standard
     if zone.offset < zone.prev
@@ -208,7 +217,7 @@ fn lookup(changes: &[Change], t: WallSecs, work: &Work) -> i64 {
     {
         zone = prev;
     }
-    zone.offset
+    Ok(zone.offset)
 }
 
 /// `_findNearbyChange`: `binsearchInsert`'s index for `t` among the onsets (by UTC time)

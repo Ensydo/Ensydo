@@ -40,7 +40,7 @@ impl Zone {
     }
 
     /// The zone's offset at time value `t`, in ms (0 where the host has none).
-    fn offset_at(&self, t: f64) -> f64 {
+    pub(crate) fn offset_at(&self, t: f64) -> f64 {
         let o = self.0.offset_ms(t.clamp(-MAX_TIME, MAX_TIME));
         if o.is_finite() { o } else { 0.0 }
     }

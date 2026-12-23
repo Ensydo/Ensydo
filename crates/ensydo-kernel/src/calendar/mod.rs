@@ -7,6 +7,7 @@
 //! (`packages/kernel/test/rust-calendar-fixtures.test.ts`, what ical.js gives in Berlin and New York).
 
 mod details;
+mod host_zone;
 mod ics;
 mod recur;
 mod task_event;
@@ -26,6 +27,7 @@ use serde::ser::{Serialize, SerializeStruct, Serializer};
 use crate::dates::{civil_from_days, days_from_civil};
 use crate::quickadd::{JsDate, Zone};
 pub use details::{Attachment, EventAttendee, EventPerson, Geo, MAX_ATTENDEES};
+use host_zone::HostZone;
 use ics::{Component, ParseError, Property, Value, is_js_space};
 use recur::{Start, fields};
 use vtimezone::VTimezone;
@@ -35,10 +37,12 @@ const DAY_MS: f64 = 86_400_000.0;
 const MAX_ITERATIONS: usize = 100_000;
 /// Work the repeats and zones of one file may take together ([`Work`]): thousands of events that
 /// repeat for decades fit. Past it, events that come later in the file have the occurrences
-/// they list themselves only
+/// they list themselves only, and what takes a zone's offset that isn't known yet is left out
 const MAX_WORK: u64 = 800_000_000;
 /// What working out an occurrence costs ([`Work`])
 const OCCURRENCE_WORK: u64 = 400;
+/// What asking the host for a zone by its name costs ([`Work`])
+const NAME_WORK: u64 = 50_000;
 /// The seconds by which wall-clock times and instants differ at most, in any zone (the offsets
 /// of a feed's own go up to 99 hours)
 const ZONE_SLACK: i64 = 5 * 86_400;
@@ -92,15 +96,39 @@ fn js_number_json<S: Serializer>(n: f64, s: S) -> Result<S::Ok, S::Error> {
 /// What is left of the work a file's repeats and zones may take. Everything that's looked at
 /// counts, in units of about a nanosecond
 #[derive(Debug)]
-struct Work(Cell<u64>);
+struct Work {
+    left: Cell<u64>,
+    refused: Cell<bool>,
+}
 
 impl Work {
+    fn new(units: u64) -> Self {
+        Self {
+            left: Cell::new(units),
+            refused: Cell::new(false),
+        }
+    }
+
     fn spend(&self, units: u64) {
-        self.0.set(self.0.get().saturating_sub(units));
+        self.left.set(self.left.get().saturating_sub(units));
     }
 
     fn is_spent(&self) -> bool {
-        self.0.get() == 0
+        self.left.get() == 0
+    }
+
+    /// Notes that a zone's offset couldn't be had: the time being worked out is wrong
+    fn refuse(&self) {
+        self.refused.set(true);
+    }
+
+    /// `ms`, worked out just now: Err when an offset it needs was refused
+    fn checked(&self, ms: f64) -> Result<f64, ParseError> {
+        if self.refused.take() {
+            Err(ParseError)
+        } else {
+            Ok(ms)
+        }
     }
 }
 
@@ -137,35 +165,6 @@ pub struct CalendarEvent {
     pub attachments: Vec<Attachment>,
     /// Its own reminders, minutes from its start
     pub alarms: Vec<i64>,
-}
-
-impl CalendarEvent {
-    /// How long its texts are, in bytes: what a host that can't share them copies for each
-    /// occurrence
-    #[must_use]
-    pub fn text_len(&self) -> usize {
-        let texts = [&self.location, &self.description, &self.url, &self.join_url];
-        let texts = texts.into_iter().flatten().map(String::len);
-        self.title.len() + texts.sum::<usize>()
-    }
-
-    /// The event with its longest texts cut to a few words, and everything else as it is
-    #[must_use]
-    pub fn brief(&self) -> Self {
-        const CHARS: usize = 200;
-        const LINK: usize = 1_000;
-        let cut = |s: &str| s.chars().take(CHARS).collect::<String>();
-        // Half a link is none
-        let link = |s: &Option<String>| s.clone().filter(|s| s.len() <= LINK);
-        Self {
-            title: cut(&self.title),
-            location: self.location.as_deref().map(cut),
-            description: self.description.as_deref().map(cut),
-            url: link(&self.url),
-            join_url: link(&self.join_url),
-            ..self.clone()
-        }
-    }
 }
 
 /// `CalendarOccurrence`: when it is, and its event's fields ([`Deref`]), written as one object
@@ -243,11 +242,13 @@ struct Zones<'h> {
     host: &'h dyn ZoneHost,
     local: Zone,
     custom: BTreeMap<String, Rc<VTimezone>>,
+    /// The host's, by name in lower case (None: it has no such zone)
+    named: RefCell<BTreeMap<String, Option<Zone>>>,
     cache: RefCell<BTreeMap<String, Resolver>>,
     /// The last one looked up, by where its TZID is in memory: a list's values share theirs
     last: RefCell<Option<(*const str, Resolver)>>,
     /// What the file's repeats and zones may still take
-    work: Work,
+    work: Rc<Work>,
 }
 
 /// Common Windows zone names (Outlook) to IANA, from CLDR windowsZones
@@ -359,7 +360,7 @@ pub fn zoned_time_to_epoch(
 }
 
 impl<'h> Zones<'h> {
-    fn new(root: &Component, host: &'h dyn ZoneHost) -> Self {
+    fn new(root: &Component, host: &'h dyn ZoneHost, work: Rc<Work>) -> Self {
         let mut custom = BTreeMap::new();
         for vtz in root.comps_named("vtimezone") {
             if let Some(p) = vtz.prop("tzid")
@@ -370,79 +371,99 @@ impl<'h> Zones<'h> {
         }
         Self {
             host,
-            local: host.local(),
+            local: HostZone::counted(host.local(), &work),
             custom,
+            named: RefCell::new(BTreeMap::new()),
             cache: RefCell::new(BTreeMap::new()),
             last: RefCell::new(None),
-            work: Work(Cell::new(MAX_WORK)),
+            work,
         }
     }
 
-    /// The resolver for a TZID of the file (None: floating, the host's local zone)
-    fn get(&self, tzid: Option<&str>) -> Resolver {
+    /// The resolver for a TZID of the file (None: floating, the host's local zone); Err when
+    /// there's no work left to find out
+    fn get(&self, tzid: Option<&str>) -> Result<Resolver, ParseError> {
         let Some(tzid) = tzid.filter(|t| !t.is_empty()) else {
-            return Resolver::Local;
+            return Ok(Resolver::Local);
         };
         if let Some((last, r)) = &*self.last.borrow()
             && std::ptr::eq(*last, tzid)
         {
-            return r.clone();
+            return Ok(r.clone());
         }
         let known = self.cache.borrow().get(tzid).cloned();
-        let r = known.unwrap_or_else(|| {
-            let r = self.build(tzid);
+        let r = if let Some(r) = known {
+            r
+        } else {
+            let r = self.build(tzid)?;
             self.cache.borrow_mut().insert(tzid.to_owned(), r.clone());
             r
-        });
+        };
         *self.last.borrow_mut() = Some((tzid, r.clone()));
-        r
+        Ok(r)
     }
 
-    fn build(&self, tzid: &str) -> Resolver {
+    /// The host's zone `name`: one for all the ways a file writes it
+    fn named(&self, name: &str) -> Result<Option<Zone>, ParseError> {
+        let lower = name.to_ascii_lowercase();
+        if let Some(known) = self.named.borrow().get(&lower) {
+            return Ok(known.clone());
+        }
+        if self.work.is_spent() {
+            return Err(ParseError);
+        }
+        self.work.spend(NAME_WORK);
+        let zone = self.host.named(name);
+        let zone = zone.map(|z| HostZone::counted(z, &self.work));
+        self.named.borrow_mut().insert(lower, zone.clone());
+        Ok(zone)
+    }
+
+    fn build(&self, tzid: &str) -> Result<Resolver, ParseError> {
         if let Some(tz) = self.custom.get(tzid) {
-            return Resolver::Custom(Rc::clone(tz));
+            return Ok(Resolver::Custom(Rc::clone(tz)));
         }
         if ["utc", "gmt", "z"]
             .iter()
             .any(|n| tzid.eq_ignore_ascii_case(n))
         {
-            return Resolver::Utc;
+            return Ok(Resolver::Utc);
         }
-        if let Some(z) = self.host.named(tzid) {
-            return Resolver::Iana(z);
+        if let Some(z) = self.named(tzid)? {
+            return Ok(Resolver::Iana(z));
         }
         // "/mozilla.org/20050126_1/Europe/Berlin" and the like
         let parts: Vec<&str> = tzid.split('/').filter(|p| !p.is_empty()).collect();
         for n in [2, 1] {
             if parts.len() >= n
                 && let Some(tail) = parts.get(parts.len() - n..)
-                && let Some(z) = self.host.named(&tail.join("/"))
+                && let Some(z) = self.named(&tail.join("/"))?
             {
-                return Resolver::Iana(z);
+                return Ok(Resolver::Iana(z));
             }
         }
         let bare = tzid.strip_prefix('"').unwrap_or(tzid);
         let bare = bare.strip_suffix('"').unwrap_or(bare);
         if let Some((_, iana)) = WINDOWS_ZONES.iter().find(|(w, _)| *w == bare)
-            && let Some(z) = self.host.named(iana)
+            && let Some(z) = self.named(iana)?
         {
-            return Resolver::Iana(z);
+            return Ok(Resolver::Iana(z));
         }
-        Resolver::Local
+        Ok(Resolver::Local)
     }
 
     /// How much earlier (ms) a later wall-clock time can be, where the zone's clocks go back
-    fn set_back(&self, start: &Moment<'_>) -> f64 {
+    fn set_back(&self, start: &Moment<'_>) -> Result<f64, ParseError> {
         const HOUR: f64 = 3_600_000.0;
         if start.utc {
-            return 0.0;
+            return Ok(0.0);
         }
-        match self.get(start.tzid) {
+        Ok(match self.get(start.tzid)? {
             Resolver::Utc => 0.0,
             Resolver::Local | Resolver::Iana(_) => 4.0 * HOUR,
             // From one end of what can be written to the other
             Resolver::Custom(_) => 200.0 * HOUR,
-        }
+        })
     }
 
     /// A wall-clock time as an instant (ms), by `resolver`
@@ -453,9 +474,9 @@ impl<'h> Zones<'h> {
         (y, m, d, h, mi, s): (i64, i64, i64, i64, i64, i64),
     ) -> Result<f64, ParseError> {
         Ok(match resolver {
-            Resolver::Local => zone_ms(&self.local, y, m, d, h, mi, s),
+            Resolver::Local => self.work.checked(zone_ms(&self.local, y, m, d, h, mi, s))?,
             Resolver::Utc => utc_ms(y, m, d, h, mi, s),
-            Resolver::Iana(z) => zone_ms(z, y, m, d, h, mi, s),
+            Resolver::Iana(z) => self.work.checked(zone_ms(z, y, m, d, h, mi, s))?,
             Resolver::Custom(tz) => {
                 let wall = days_from_civil(y, m, d) * 86_400 + h * 3_600 + mi * 60 + s;
                 utc_ms(y, m, d, h, mi, s) - tz.offset(wall, y, &self.work)? as f64 * 1000.0
@@ -464,8 +485,8 @@ impl<'h> Zones<'h> {
     }
 
     /// `dateToLocalMs`: local midnight of a date
-    fn date_ms(&self, y: i64, m: i64, d: i64) -> f64 {
-        zone_ms(&self.local, y, m, d, 0, 0, 0)
+    fn date_ms(&self, y: i64, m: i64, d: i64) -> Result<f64, ParseError> {
+        self.work.checked(zone_ms(&self.local, y, m, d, 0, 0, 0))
     }
 }
 
@@ -568,12 +589,12 @@ fn first_moment(prop: &Property) -> Result<Option<Moment<'_>>, ParseError> {
 
 fn moment_ms(mo: &Moment<'_>, zones: &Zones<'_>) -> Result<f64, ParseError> {
     if mo.is_date {
-        return Ok(zones.date_ms(mo.y, mo.m, mo.d));
+        return zones.date_ms(mo.y, mo.m, mo.d);
     }
     if mo.utc {
         return zones.epoch(&Resolver::Utc, mo.wall());
     }
-    zones.epoch(&zones.get(mo.tzid), mo.wall())
+    zones.epoch(&zones.get(mo.tzid)?, mo.wall())
 }
 
 // ---- Events ----
@@ -699,12 +720,12 @@ impl RawEvent<'_> {
     }
 
     /// The end of its instance at `at`, as ms
-    fn end_ms(&self, span: f64, at: &Instance, zones: &Zones<'_>) -> f64 {
+    fn end_ms(&self, span: f64, at: &Instance, zones: &Zones<'_>) -> Result<f64, ParseError> {
         if self.start.is_date {
             let (y, m, d) = end_date(at, span);
             zones.date_ms(y, m, d)
         } else {
-            at.start_ms + span
+            Ok(at.start_ms + span)
         }
     }
 
@@ -914,13 +935,13 @@ fn expand(
     let resolver = if start.utc {
         Resolver::Utc
     } else {
-        zones.get(start.tzid)
+        zones.get(start.tzid)?
     };
     let to_instance = |w: (i64, i64, i64, i64, i64, i64)| -> Result<Instance, ParseError> {
         Ok(Instance {
             date: (w.0, w.1, w.2),
             start_ms: if all_day {
-                zones.date_ms(w.0, w.1, w.2)
+                zones.date_ms(w.0, w.1, w.2)?
             } else {
                 zones.epoch(&resolver, w)?
             },
@@ -952,7 +973,7 @@ fn expand(
             Some(u) if u.is_date => {
                 let next = days_from_civil(u.year, u.month, u.day) + 1;
                 let (y, m, d) = civil_from_days(next);
-                zones.date_ms(y, m, d) - 1.0
+                zones.date_ms(y, m, d)? - 1.0
             }
             Some(u) if u.utc => utc_ms(u.year, u.month, u.day, u.hour, u.minute, u.second),
             Some(u) => zones.epoch(
@@ -1083,10 +1104,22 @@ pub fn parse_calendar(
     max: i64,
     host: &dyn ZoneHost,
 ) -> Result<ParsedCalendar, CalendarParseError> {
+    parse_within(ics, from, to, max, host, &Rc::new(Work::new(MAX_WORK)))
+}
+
+/// [`parse_calendar`], with the work its repeats and zones may take
+fn parse_within(
+    ics: &str,
+    from: f64,
+    to: f64,
+    max: i64,
+    host: &dyn ZoneHost,
+    work: &Rc<Work>,
+) -> Result<ParsedCalendar, CalendarParseError> {
     let root = parse_text(ics)?
         .filter(|r| r.name == "vcalendar")
         .ok_or(CalendarParseError("Not an iCalendar file"))?;
-    let zones = Zones::new(&root, host);
+    let zones = Zones::new(&root, host, Rc::clone(work));
 
     let mut masters = Vec::new();
     let mut overrides: IndexMap<String, Vec<(RawEvent<'_>, Moment<'_>)>> = IndexMap::new();
@@ -1147,7 +1180,7 @@ pub fn parse_calendar(
                 let at = instance_of(&ev.start, &zones)?;
                 let origin = instance_of(rid, &zones)?;
                 let span = span_of(ev, &zones)?;
-                if !in_window(ev, span, &at, &zones, window) {
+                if !in_window(ev, span, &at, &zones, window)? {
                     return Ok(None);
                 }
                 let key = format!("{}/{}", ev.uid, iso_of(&origin, rid.is_date)?);
@@ -1186,9 +1219,9 @@ fn in_window(
     at: &Instance,
     zones: &Zones<'_>,
     Window { from, to }: Window,
-) -> bool {
+) -> Result<bool, ParseError> {
     let start = at.start_ms;
-    !(start >= to || (start < from && ev.end_ms(span, at, zones) <= from))
+    Ok(!(start >= to || (start < from && ev.end_ms(span, at, zones)? <= from)))
 }
 
 /// Keeps a master event's occurrences in the window, its overrides' originals (`replaced`) and
@@ -1220,23 +1253,27 @@ fn series(
         from: window.from - if all_day { span * DAY_MS } else { span },
         ..window
     };
-    let set_back = zones.set_back(&ev.start);
+    let set_back = zones.set_back(&ev.start)?;
     expand(ev, zones, early, &mut |at| {
         if left_out(MatchKey::date(at.date)) || (!all_day && left_out(MatchKey::ms(at.start_ms))) {
             return Ok(Next::Go);
         }
-        if !in_window(ev, span, at, zones, window) {
+        if !in_window(ev, span, at, zones, window)? {
             return Ok(Next::Go);
         }
         if has_series && kept.is_past(at.start_ms - set_back) {
             return Ok(Next::EndRule);
         }
-        let key = if has_series {
-            format!("{}/{}", ev.uid, iso_of(at, all_day)?)
-        } else {
-            ev.uid.clone()
-        };
-        kept.push(ev.found(span, at, key, zones)?, has_series);
+        // (One that comes after a full result is only counted: its key says when it is, so none
+        // that's kept needs to know it was taken)
+        if !(has_series && kept.is_past(at.start_ms)) {
+            let key = if has_series {
+                format!("{}/{}", ev.uid, iso_of(at, all_day)?)
+            } else {
+                ev.uid.clone()
+            };
+            kept.push(ev.found(span, at, key, zones)?, has_series);
+        }
         count += 1;
         Ok(if count < max { Next::Go } else { Next::End })
     })
