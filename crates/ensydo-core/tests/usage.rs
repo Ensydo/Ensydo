@@ -189,6 +189,17 @@ impl World {
                 self.meta.insert(key.clone(), value.clone());
                 Answer::Done
             }
+            StorageOp::SetMetaIf {
+                key,
+                expected,
+                value,
+            } => {
+                assert_eq!(self.meta.get(key), expected.as_ref());
+                self.meta.insert(key.clone(), value.clone());
+                Answer::Put {
+                    conflicts: Vec::new(),
+                }
+            }
             StorageOp::Clear => {
                 self.meta.clear();
                 Answer::Done
@@ -411,6 +422,55 @@ fn a_report_answered_after_a_sign_out_brings_nothing_back() {
     assert_eq!(w.meta.get(KEY), None, "the sign-out clears it");
     w.release();
     assert_eq!(w.meta.get(KEY), None);
+}
+
+/// A sync that began while a sign-out was on, at each of its steps, and whose page comes only
+/// after the store was cleared: nothing of the account is written again.
+#[test]
+fn a_sync_answered_after_a_sign_out_writes_nothing() {
+    let mut late = 0;
+    for steps in 0..60 {
+        let mut w = World::new(true);
+        w.signing_out = true;
+        w.event(Event::Account(AccountEvent::SignOut {
+            now: NOON,
+            force: false,
+        }));
+        for _ in 0..steps {
+            if w.open.is_empty() {
+                break;
+            }
+            let r = w.open.remove(0);
+            let answer = match &r.effect {
+                Effect::Storage(op) => w.store(op),
+                Effect::Server(op) => w.serve(op),
+                other => panic!("not a storage or server request: {other:?}"),
+            };
+            let more = w.core.resolve_at(r.id.unwrap(), NOON, answer).unwrap();
+            w.take(more);
+        }
+        w.hold = vec!["/sync/pull"];
+        w.event(Event::Sync(SyncEvent::Sync { now: NOON }));
+        w.settle();
+        if w.held.is_empty() || !w.meta.is_empty() {
+            continue;
+        }
+        late += 1;
+        for r in std::mem::take(&mut w.held) {
+            let page = json!({"spaces": [{"id": "u1", "kind": "personal", "role": "owner", "members": 1}], "records": [], "purged": [],
+                "cursors": {"u1": 5}, "more": false, "epoch": "e1"});
+            let answer = Answer::Response {
+                status: 200,
+                body: ensydo_types::wire::encode_wire(&page).unwrap(),
+            };
+            let more = w.core.resolve_at(r.id.unwrap(), NOON, answer).unwrap();
+            w.take(more);
+        }
+        w.hold.clear();
+        w.settle();
+        assert_eq!(w.meta, BTreeMap::new(), "after {steps} steps");
+    }
+    assert!(late > 0, "no sync was answered late");
 }
 
 #[test]
