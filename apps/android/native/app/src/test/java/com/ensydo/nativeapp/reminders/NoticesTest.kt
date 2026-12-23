@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import com.ensydo.nativeapp.ui.ActivityFixtures
 import com.ensydo.shared.Alarms
 import com.ensydo.shared.Vault
 import javax.crypto.KeyGenerator
@@ -206,5 +207,16 @@ class NoticesTest {
         assertEquals(0, nm.activeNotifications.size)
         assertNull(am.peekNextScheduledAlarm())
         assertEquals(emptyList<Alarm>(), offMain { AlarmBook.load(c) })
+    }
+
+    @Test
+    fun signedOutLeavesNoNewsAboutOthersAndTheAwayCountStartsOver() {
+        val live = ActivityFixtures.notice("a", "completed", "Shop")
+        val late = ActivityFixtures.notice("b", "completed", "Cook dinner").copy(live = false)
+        offMain { ActivityNotices.post(c, listOf(live, late)) }
+        assertEquals(2, nm.activeNotifications.size)
+        offMain { Notices.clear(c) }
+        assertEquals(0, nm.activeNotifications.size)
+        assertTrue(c.getSharedPreferences("ensydo-activity", Context.MODE_PRIVATE).all.isEmpty())
     }
 }

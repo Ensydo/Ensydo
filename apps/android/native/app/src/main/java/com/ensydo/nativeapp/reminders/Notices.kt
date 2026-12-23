@@ -52,6 +52,7 @@ object Notices {
         for (n in nm.activeNotifications) if (n.tag == TAG_ONE || n.tag == TAG_ROUTINES) nm.cancel(n.tag, n.id)
         AlarmBook.clear(c)
         PendingActions.clear(c)
+        ActivityNotices.clear(c)
     }
 
     fun channels(c: Context) = Alarms.channels(
