@@ -15,7 +15,7 @@ wait 600
 tap comment-attach
 wait 1000
 shot attach-menu
-tap attach-photos
+tap "Choose photos or videos"
 wait 4000
 shot photo-picker
 tap "~Photo taken"
@@ -26,7 +26,7 @@ wait 3000
 shot photo-ready
 tap comment-attach
 wait 1000
-tap attach-files
+tap "Files"
 wait 4000
 shot file-picker
 tap "paint.txt"
@@ -61,7 +61,7 @@ type "Not sent yet"
 wait 600
 tap comment-attach
 wait 1000
-tap attach-files
+tap "Files"
 wait 4000
 tap "paint.txt"
 wait 3000
