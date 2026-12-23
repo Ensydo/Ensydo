@@ -4,14 +4,21 @@
  * written again only when it changed (TvcCSzE8). ProseMirror keeps the node of what an edit didn't
  * touch, so the node is the key. The same text, byte for byte: markdown-writer.test.ts.
  */
-import type { JSONContent } from '@tiptap/core';
+import type { Editor, JSONContent } from '@tiptap/core';
 import type { MarkdownManager } from '@tiptap/markdown';
 import type { Node } from '@tiptap/pm/model';
+import { type Source, sourceOf, writeOver } from './markdown-source.js';
+import { withoutTrailingLine } from './trailing-line.js';
 
 const LISTS = new Set(['bulletList', 'orderedList', 'taskList']);
 
-/** A function that writes a document's Markdown, for one editor */
-export function markdownWriter(manager: MarkdownManager): (doc: Node) => string {
+/**
+ * A function that writes a document's Markdown, for one editor; with the text it was read from,
+ * what's still as it was read keeps that text (markdown-source.ts)
+ */
+export function markdownWriter(
+  manager: MarkdownManager,
+): (doc: Node, source?: Source | null) => string {
   const written = new WeakMap<Node, { place: string; markdown: string }>();
 
   /** `node` written, or as it was written before in the same `place` (all that it depends on) */
@@ -42,20 +49,44 @@ export function markdownWriter(manager: MarkdownManager): (doc: Node) => string 
       .join('\n');
   }
 
-  return (doc) => {
-    const markdown = doc.children
-      .map((block, i) => {
-        const before = doc.children[i - 1];
-        // (An empty line after an empty line is written as `&nbsp;`.)
-        const afterEmpty = before?.type.name === 'paragraph' && !before.childCount;
-        return once(block, `block ${afterEmpty}`, () =>
-          LISTS.has(block.type.name)
-            ? list(block)
-            : child(block, { type: 'doc' }, i, 0, afterEmpty ? before : undefined),
-        );
-      })
-      .join('\n\n');
+  /** The block `i` of a document */
+  function top(doc: Node, i: number): string {
+    const block = doc.child(i);
+    const before = i ? doc.child(i - 1) : undefined;
+    // (An empty line after an empty line is written as `&nbsp;`.)
+    const afterEmpty = before?.type.name === 'paragraph' && !before.childCount;
+    return once(block, `block ${afterEmpty}`, () =>
+      LISTS.has(block.type.name)
+        ? list(block)
+        : child(block, { type: 'doc' }, i, 0, afterEmpty ? before : undefined),
+    );
+  }
+
+  return (doc, source) => {
+    if (source) return writeOver(source, doc.children, (i) => top(doc, i));
+    const markdown = doc.children.map((_, i) => top(doc, i)).join('\n\n');
     // Nothing but empty lines is no text (`isEmptyOutput`).
     return markdown.replaceAll('&nbsp;', '').trim() ? markdown : '';
+  };
+}
+
+/**
+ * Has `editor.getMarkdown()` give the text the editor holds, with only what was edited written anew
+ * (BynIksBc), and on every key only what the key changed. The function returned tells it that it
+ * now holds `markdown`, just read.
+ */
+export function keepSource(editor: Editor): (markdown: string) => void {
+  const manager = editor.markdown!;
+  const write = markdownWriter(manager);
+  // The newest first; those before it for an undo past a text from another device.
+  let held: { markdown: string; doc: Node; source: Source | null }[] = [];
+  editor.getMarkdown = () => {
+    const doc = withoutTrailingLine(editor.state.doc);
+    return held.find((h) => h.doc.eq(doc))?.markdown ?? write(doc, held[0]?.source);
+  };
+  return (markdown) => {
+    const doc = withoutTrailingLine(editor.state.doc);
+    const now = { markdown, doc, source: sourceOf(manager, markdown, doc.children) };
+    held = [now, ...held.slice(0, 3)];
   };
 }

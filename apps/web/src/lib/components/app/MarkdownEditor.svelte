@@ -12,13 +12,13 @@
   import { m } from '#lib/i18n.js';
   import { afterMotion, calm } from '#lib/calm.js';
   import { redrawTaskLinks, TaskLinkMarks } from '#lib/task-link-marks.js';
-  import { TrailingLine, withoutTrailingLine as withoutKeptLine } from '#lib/trailing-line.js';
+  import { TrailingLine } from '#lib/trailing-line.js';
   import { LinkTitles } from '#lib/link-title-marks.js';
   import { linkTitlesOn } from '#lib/link-titles.js';
   import { SafeCodeBlock } from '#lib/safe-markdown.js';
   import { MarkdownPaste, markdownSchema, ownMarkdown } from '#lib/markdown-schema.js';
   import { DiagramCodeBlock } from '#lib/diagram-node-view.svelte.js';
-  import { markdownWriter } from '#lib/markdown-writer.js';
+  import { keepSource } from '#lib/markdown-writer.js';
   import { diagrams } from '#lib/diagrams.js';
   import { app } from '#lib/app.svelte.js';
   import { setStaticRenderer } from '#lib/markdown-editor.svelte.js';
@@ -195,6 +195,8 @@
   let focused = $state(false);
   /** The Markdown the editor holds, to tell outside changes from our own. */
   let current = '';
+  /** Tells the editor made that it now holds `markdown`, just read. */
+  let hold = (_markdown: string) => {};
   /** Content from outside is being put in: no change to report. */
   let applying = false;
   /** Being taken down: destroying a focused editor blurs it, mid-update. */
@@ -272,7 +274,6 @@
   $effect(() => {
     if (!element || readonly || waiting) return;
     const ed = untrack(() => makeEditor(element!));
-    current = ed.getMarkdown();
     editor = ed;
     return () => {
       destroying = true;
@@ -426,9 +427,12 @@
         onblur?.();
       },
     });
-    // On every key: only what the key changed is written again.
-    const write = markdownWriter(ed.markdown!);
-    ed.getMarkdown = () => write(withoutKeptLine(ed.state.doc));
+    const keep = keepSource(ed);
+    hold = (markdown) => {
+      current = markdown;
+      keep(markdown);
+    };
+    hold(untrack(() => value));
     return ed;
   }
 
@@ -450,10 +454,10 @@
       // once it did; SximaIG3. At the start, as in an editor just built.)
       const { state, view } = editor;
       view.dispatch(state.tr.setSelection(Selection.atStart(state.doc)));
+      hold(next);
     } finally {
       applying = false;
     }
-    current = editor.getMarkdown();
   });
 </script>
 

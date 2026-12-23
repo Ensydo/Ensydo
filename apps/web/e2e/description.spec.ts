@@ -234,3 +234,32 @@ test('a description only looked at stays as it was written: opened, clicked into
   await look();
   expect(await thereAfter('Groceries today')).toBe('To buy\n===\n\n* milk\n* bread');
 });
+
+// @feature:tasks.description
+test('an edited description keeps what the edit leaves alone as it was written (BynIksBc)', async ({
+  browser,
+}) => {
+  const a = await (await browser.newContext()).newPage();
+  let other!: SyncEngine;
+  let id = '';
+  const above = 'To buy\n===\n\n* milk & eggs\n* bread\n\n';
+  const below =
+    '\n\n1\\. not a list\n\n[![shop](https://e.com/a.png)](https://e.com)\n\n+ last\n\nThe end\n---\n';
+  await setUp(a, `e2e-desc-kept-${Date.now()}`, async (s) => {
+    other = s.engine;
+    await s.tasks(s.inbox, [{ title: 'Groceries', body: `${above}Before noon${below}` }]);
+    id = s.inbox.tasks.Groceries!;
+  });
+  await tasks(a).filter({ hasText: 'Groceries' }).getByTestId('task-title').click();
+  const text = a.getByTestId('task-detail').getByLabel('Description');
+  await text.getByText('Before noon').click();
+  await a.keyboard.press('End');
+  await a.keyboard.type(' today');
+  await expect
+    .poll(async () => {
+      await other.sync();
+      const r = await other.storage.get(id);
+      return r?.payload?.type === 'item' ? r.payload.fields.body : null;
+    })
+    .toBe(`${above}Before noon today${below}`);
+});
