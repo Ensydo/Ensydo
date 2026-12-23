@@ -22,7 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 @RunWith(RobolectricTestRunner::class)
 class DraftPicksTest {
     /** A core that keeps the picks as a list of the taps' kinds. */
-    private class Core : ScreenSource {
+    internal class Core : ScreenSource {
         val inputs = CopyOnWriteArrayList<JSONObject>()
 
         override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
@@ -117,6 +117,25 @@ class DraftPicksTest {
         until { core.inputs.size == 3 }
         until { picks.card != null && core.inputs.last().getJSONObject("title").getJSONObject("input").getBoolean("note") }
         assertEquals(true, picks.note)
+        job.cancel()
+    }
+
+    /** A kept draft's picks: the card starts again from them, after the taps before; "{}" starts empty. */
+    // @feature:tasks.draft-kept
+    @Test
+    fun restoreStartsAgainFromThePicksGiven() {
+        val core = Core()
+        val job = Job()
+        val picks = DraftPicks(core, "inbox", AddFrom { JSONObject().put("from", "other") }, CoroutineScope(job), now = { 1L })
+        picks.priority(1)
+        picks.restore("""{"taps":"wt"}""")
+        picks.tag("home", true)
+        assertEquals("wtt", JSONObject(runBlocking { withTimeout(5_000) { picks.settled() } }).getString("taps"))
+        // The restore asks for the card from its picks, the tap after it starts from there.
+        assertEquals(listOf("", "", "wt", "wt"), core.inputs.map { it.getJSONObject("picks").optString("taps") })
+        assertEquals(false, core.inputs[2].has("edit"))
+        picks.restore("{}")
+        assertEquals("", JSONObject(runBlocking { withTimeout(5_000) { picks.settled() } }).optString("taps"))
         job.cancel()
     }
 }
