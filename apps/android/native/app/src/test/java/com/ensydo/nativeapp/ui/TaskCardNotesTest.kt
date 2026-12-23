@@ -336,7 +336,7 @@ class TaskCardNotesTest : NotesComposeTest() {
                         val at = t.indexOf("friday")
                         if (at < 0 || "friday" in kept) emptyList() else listOf(QuickMark(at, at + 6, deadline = false))
                     },
-                    onSaveNew = { _, _, _ -> },
+                    onSaveNew = { _, _, _ -> true },
                     onRename = { _, _ -> },
                     body = "", notesCore = titleCore,
                     onDone = {}, onCheckOff = {}, onUncheck = {},

@@ -430,8 +430,8 @@ fun TaskCardOverlay(
     shut: Boolean = false,
     /** What else [quickMarks] goes by (a date picked by hand, a note): the title is read again when it changes. */
     marksBy: Any? = null,
-    /** Adds the new task with the words kept as text (lower-cased, as the core reads them). */
-    onSaveNew: (suspend (title: String, kept: List<String>, draft: NewTaskDraft) -> Unit)? = null,
+    /** Adds the new task with the words kept as text (lower-cased, as the core reads them); false when nothing was sent (not unlocked yet): what's written is kept. */
+    onSaveNew: (suspend (title: String, kept: List<String>, draft: NewTaskDraft) -> Boolean)? = null,
     /**
      * Shift+Enter in a new task's title (a hardware keyboard): adds it as [onSaveNew] does and the
      * caller opens the next card right below it. Null where tasks don't chain (Enter's close).
@@ -585,14 +585,15 @@ fun TaskCardOverlay(
     val unnamed = if (isNew) stringResource(if (req.note) R.string.unnamed_note else R.string.unnamed_task) else ""
     fun draftNow() = NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone, files = draftFiles, unnamed = unnamed)
 
-    /** Adds a new task, once its notes have caught up with what's typed in them; returns once it's sent, or false: there's nothing on it. */
+    /** Adds a new task, once its notes have caught up with what's typed in them; whether it was sent: not when there's nothing on it, or the app isn't unlocked yet. */
     suspend fun addNew(): Boolean {
         notesSettled[0]?.invoke()
         val t = title.trim()
         // Its notes, checklist and files come along (NewTaskDraft.svelte's `submit`).
         val draft = draftNow()
         if (t.isEmpty() && !draft.filled) return false
-        onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty(), draft) ?: onSave(t)
+        if (onSaveNew != null) return onSaveNew(t, keep?.kept?.toList().orEmpty(), draft)
+        onSave(t)
         return true
     }
 
@@ -695,10 +696,10 @@ fun TaskCardOverlay(
     // @feature:tasks.add-again
     // Shift+Enter (AddAgain.kt): added, and the next card follows; nothing typed: it closes.
     val again = remember { AddAgain() }
-    fun addAgain() = again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() }, { close(add = true) }) {
+    fun addAgain() = again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() }, { close(add = true) }, { kept?.added() }) {
         notesSettled[0]?.invoke()
         notes.flush()?.let(saveNotes)
-        Triple(title.trim(), keep?.kept?.toList().orEmpty(), draftNow()).takeIf { it.first.isNotEmpty() }?.also { kept?.added() }
+        Triple(title.trim(), keep?.kept?.toList().orEmpty(), draftNow()).takeIf { it.first.isNotEmpty() }
     }
 
     var moreOpen by remember { mutableStateOf(startMore) }

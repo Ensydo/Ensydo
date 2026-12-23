@@ -74,7 +74,7 @@ class QuickMarksTest {
                             onSave = { saved = it to emptyList() },
                             quickMarks = read,
                             marksBy = by,
-                            onSaveNew = { t, kept, _ -> saved = t to kept },
+                            onSaveNew = { t, kept, _ -> saved = t to kept; true },
                             onRename = { _, _ -> },
                             onDone = { open = false },
                             onCheckOff = {},

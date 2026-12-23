@@ -40,6 +40,7 @@ class NewTaskClosesIntoRowTest : NotesComposeTest() {
                     // The core's adds end in order, each with its new task's id.
                     if (late) ends.ended("a")
                     ends.ended("n1")
+                    true
                 },
                 awaitAdded = { ends.next() },
                 onRename = { _, _ -> },
