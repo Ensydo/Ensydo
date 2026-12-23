@@ -125,6 +125,8 @@ class SearchPick(
     val onSettings: () -> Unit = {},
     /** Go to Reminders (a page the bar has no place for). */
     val onReminders: () -> Unit = {},
+    /** Go to Updates (For you). */
+    val onUpdates: () -> Unit = {},
     /** One of the open task's commands (its card's): the app sends the core's event for that task. */
     val onTask: (CoreCommand) -> Unit = {},
     /** A found calendar event (its key): its details open. */
@@ -461,6 +463,7 @@ fun FloatSearchContent(
                                 when (val a = cmd.action) {
                                     is CommandAction.Place -> pick.onGo(a.place)
                                     CommandAction.Reminders -> pick.onReminders()
+                                    CommandAction.Updates -> pick.onUpdates()
                                     CommandAction.NewTask -> pick.onNewTask()
                                     CommandAction.Settings -> pick.onSettings()
                                     is CommandAction.Task -> pick.onTask(a.command)
