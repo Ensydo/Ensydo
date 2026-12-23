@@ -33,6 +33,14 @@ use crate::sync::transport::Transport;
 /// `KEY_BYTES`.
 const KEY_BYTES: usize = 32;
 
+/// The ID key a list's record holds: 32 bytes in base64. Anything else counts as none, on every
+/// device alike.
+fn list_key_of(list: &Obj) -> Option<ListKey> {
+    let text = list.get("fields")?.as_object()?.get("idKey")?.as_str()?;
+    let key = Zeroizing::new(from_base64(text).ok()?);
+    (key.len() == KEY_BYTES).then_some(key)
+}
+
 /// `mayWrite`'s closure: which spaces this device may write.
 pub struct MayWrite {
     personal_space: String,
@@ -200,36 +208,25 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// IDs are keyed with. With `create`, one is set where the list has none yet and this device
     /// may write it, made from this user's ID key and the list's ID, so their devices set the
     /// same one (members racing to set different ones end up with the newer, and rekey moves
-    /// what used the other). `None`: no list record here, or none set (and `create` couldn't).
+    /// what used the other). One that isn't a key ([`list_key_of`]) counts as none. `None`: no
+    /// list record here, or none set (and `create` couldn't).
     ///
     /// # Errors
     /// When storage fails, or `create` has to write and that fails.
     pub async fn list_id_key(&self, list_id: &str, create: bool) -> Result<Option<ListKey>> {
-        let read = async || -> Result<Option<String>> {
+        // `None`: no list record; `Some(None)`: a list without an ID key.
+        let read = async || -> Result<Option<Option<ListKey>>> {
             let r = self.storage.get(list_id).await?;
             Ok(r.filter(|r| r.space_id == list_id)
                 .and_then(|r| r.payload)
                 .filter(|p| type_of(p) == Some("list"))
-                .map(|p| {
-                    p.get("fields")
-                        .and_then(Value::as_object)
-                        .and_then(|f| f.get("idKey"))
-                        .and_then(Value::as_str)
-                        .unwrap_or("")
-                        .to_owned()
-                }))
+                .map(|p| list_key_of(&p)))
         };
-        let decode = |text: &str| -> Result<ListKey> {
-            Ok(Zeroizing::new(
-                from_base64(text).map_err(|e| EngineError::Other(e.to_string()))?,
-            ))
-        };
-        // `None`: no list record; `Some("")`: a list without an ID key.
         let Some(has) = read().await? else {
             return Ok(None);
         };
-        if !has.is_empty() {
-            return decode(&has).map(Some);
+        if has.is_some() {
+            return Ok(has);
         }
         if !create || !self.may_write().await?.can(list_id) {
             return Ok(None);
@@ -246,14 +243,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             key_id,
         };
         self.write(&target, |cur: Option<&Obj>| match cur {
-            Some(cur)
-                if type_of(cur) == Some("list")
-                    && cur
-                        .get("fields")
-                        .and_then(Value::as_object)
-                        .and_then(|f| f.get("idKey"))
-                        .is_none_or(|v| v.is_null() || v.as_str() == Some("")) =>
-            {
+            Some(cur) if type_of(cur) == Some("list") && list_key_of(cur).is_none() => {
                 Ok(set_fields(
                     cur,
                     &[("idKey".to_owned(), Some(Value::String(id_key.clone())))],
@@ -265,10 +255,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             None => Err(EngineError::Other("The list record is gone".into())),
         })
         .await?;
-        match read().await? {
-            Some(now) if !now.is_empty() => decode(&now).map(Some),
-            _ => Ok(None),
-        }
+        Ok(read().await?.flatten())
     }
 
     /// `spaceIdKey`: a space's key for derived record IDs: the user's ID key, or the list's
@@ -613,7 +600,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let legacy = todo
                 .iter()
                 .any(|r| r.space_id == id && is_old_derived_id(&r.id));
-            let key = self.list_id_key(id, legacy).await?;
+            let key = match self.list_id_key(id, legacy).await {
+                Ok(key) => key,
+                // About this list's record alone: its others stay where they are, and the rest
+                // of the sync goes on.
+                Err(err @ (EngineError::RecordTooLarge { .. } | EngineError::Merge(_))) => {
+                    self.shell
+                        .warn(&format!("list {id} could not get an ID key: {err}"));
+                    None
+                }
+                Err(err) => return Err(err),
+            };
             list_keys.0.insert(id.to_owned(), key);
         }
         let master_key = self.master_key()?;
@@ -933,7 +930,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// apart (`profileKeyRecordId`, [`Self::profile_key`]) and serve only to read a profile.
     ///
     /// # Errors
-    /// When storage fails, or a key record's key isn't base64.
+    /// When storage fails.
     pub async fn key_for(&self, key_id: &str) -> Result<Option<Key>> {
         if key_id == "master" {
             return Ok(self.st().master_key.clone());
@@ -983,10 +980,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let Some(text) = p_str(p, "key") else {
             return Ok(None);
         };
-        let bytes =
-            Zeroizing::new(from_base64(text).map_err(|e| EngineError::Other(e.to_string()))?);
-        // A key of another length (one a sender made up) would throw in every push: none
-        // instead, so only that list's records wait.
+        // One that isn't a key (a sender picks it) would fail every push: none instead, so only
+        // that list's records wait.
+        let Ok(bytes) = from_base64(text).map(Zeroizing::new) else {
+            return Ok(None);
+        };
         Ok(<[u8; KEY_BYTES]>::try_from(bytes.as_slice())
             .ok()
             .map(Zeroizing::new))
@@ -1000,7 +998,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// server lists as a profile, and nothing is written with it (tD53bfvE).
     ///
     /// # Errors
-    /// When storage fails, or a key record's key isn't base64.
+    /// When storage fails.
     pub async fn profile_key(&self, space_id: &str) -> Result<Option<Key>> {
         let key_id = space_key_id(space_id, 1);
         if let Some(cached) = self.st().profile_keys.get(&key_id) {
