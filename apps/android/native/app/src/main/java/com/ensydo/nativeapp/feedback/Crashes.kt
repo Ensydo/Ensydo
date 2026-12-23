@@ -4,7 +4,11 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import android.os.Process
+import android.os.SystemClock
 import java.io.File
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,15 +28,30 @@ object Crashes {
     private const val PREFS = "crashes"
     private const val SEEN = "seen"
     private const val MARK = "last-crash"
+    private const val DETAILS = "last-crash.json"
 
     private val shown = MutableStateFlow<Long?>(null)
 
     /** The crash the card tells of (its time), or none. */
     val card: StateFlow<Long?> = shown.asStateFlow()
 
+    private val noted = MutableStateFlow<JSONObject?>(null)
+
+    /**
+     * What [card]'s crash was, for "Send a report?" (the core's `report` feature builds the
+     * report from it): `place` (`app`, `native`, `anr`), `name`, `message`, `frames` (`at …`),
+     * `at`, `uptime`. Only the error, never what was on screen.
+     */
+    val crash: StateFlow<JSONObject?> = noted.asStateFlow()
+
     /** The card went (its time ran out, it was swiped away or closed). */
     fun dismiss() {
         shown.value = null
+    }
+
+    /** The crash's report was answered (sent, Not now, Don't ask again): not asked about again. */
+    fun answered() {
+        noted.value = null
     }
 
     /** Notes an uncaught exception's time before the system's handler ends the process. */
@@ -46,12 +65,27 @@ object Crashes {
     private class Noting(val file: File, val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
         override fun uncaughtException(t: Thread, e: Throwable) {
             try {
-                file.writeText(System.currentTimeMillis().toString())
+                val at = System.currentTimeMillis()
+                file.writeText(at.toString())
+                File(file.parentFile, DETAILS).writeText(details(e, at).toString())
             } catch (_: Throwable) {
                 // Noting it must never stand in the crash's way.
             }
             next?.uncaughtException(t, e)
         }
+    }
+
+    /** An uncaught exception as its report starts from: its class, message and code lines. */
+    internal fun details(e: Throwable, at: Long): JSONObject {
+        val frames = JSONArray()
+        e.stackTrace.take(30).forEach { frames.put("at $it") }
+        return JSONObject()
+            .put("place", "app")
+            .put("name", e.javaClass.name)
+            .put("message", e.message.orEmpty())
+            .put("frames", frames)
+            .put("at", at)
+            .put("uptime", SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
     }
 
     /**
@@ -63,21 +97,35 @@ object Crashes {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val seen = prefs.getLong(SEEN, 0L)
         val mark = File(app.filesDir, MARK)
-        val noted = runCatching { mark.readText().trim().toLong() }.getOrNull()
+        val marked = runCatching { mark.readText().trim().toLong() }.getOrNull()
+        val file = File(app.filesDir, DETAILS)
+        val details = runCatching { JSONObject(file.readText()) }.getOrNull()
         mark.delete()
-        val newest = listOfNotNull(noted, exited(app)).filter { it > seen }.maxOrNull() ?: return
+        file.delete()
+        val exit = exited(app)
+        val newest = listOfNotNull(marked, exit?.first).filter { it > seen }.maxOrNull() ?: return
         prefs.edit().putLong(SEEN, newest).apply()
-        if (now - newest in 0..FRESH_MS) shown.value = newest
+        if (now - newest !in 0..FRESH_MS) return
+        // The handler's own note for an exception (the system records the same crash a moment
+        // later); else what the system knows of it (where, when).
+        noted.value = details?.takeIf { newest == marked || exit?.second == "app" }
+            ?: JSONObject().put("place", exit?.second ?: "app").put("at", newest)
+        shown.value = newest
     }
 
-    /** The system's record of this app's last crash, native crash or not responding (Android 11+). */
-    private fun exited(context: Context): Long? {
+    /** The system's record of this app's last crash, native crash or not responding (Android 11+): its time and place. */
+    private fun exited(context: Context): Pair<Long, String>? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val am = context.getSystemService(ActivityManager::class.java) ?: return null
-        val reasons = setOf(ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE, ApplicationExitInfo.REASON_ANR)
+        val places = mapOf(
+            ApplicationExitInfo.REASON_CRASH to "app",
+            ApplicationExitInfo.REASON_CRASH_NATIVE to "native",
+            ApplicationExitInfo.REASON_ANR to "anr",
+        )
         return runCatching { am.getHistoricalProcessExitReasons(context.packageName, 0, 8) }
             .getOrNull()
-            ?.filter { it.reason in reasons }
-            ?.maxOfOrNull { it.timestamp }
+            ?.filter { it.reason in places }
+            ?.maxByOrNull { it.timestamp }
+            ?.let { it.timestamp to places.getValue(it.reason) }
     }
 }
