@@ -2508,8 +2508,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val app = getApplication<Application>()
         val owner = state.session?.userId.orEmpty()
         viewModelScope.launch {
-            val (folder, last) = withContext(Dispatchers.IO) { BackupFolder.folder(app, owner) to BackupFolder.last(app, owner) }
-            state = state.copy(backup = state.backup.copy(folder = folder, last = last, folderRead = true))
+            val (folder, last, lost) = withContext(Dispatchers.IO) { Triple(BackupFolder.folder(app, owner), BackupFolder.last(app, owner), BackupFolder.lost(app, owner)) }
+            state = state.copy(backup = state.backup.copy(folder = folder, last = last, lost = lost, folderRead = true))
         }
     }
 
@@ -2525,7 +2525,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 state = state.copy(backup = state.backup.copy(failed = true))
                 return@launch
             }
-            state = state.copy(backup = state.backup.copy(folder = folder, last = if (folder.uri == before?.uri) state.backup.last else null))
+            state = state.copy(backup = state.backup.copy(folder = folder, lost = null, last = if (folder.uri == before?.uri) state.backup.last else null))
             withContext(Dispatchers.IO) { BackupWork.schedule(app) }
             if (folder.uri != before?.uri) writeBackup(null)
         }
@@ -2542,7 +2542,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun backupFolderStop() {
         if (state.backup.running) return
         val app = getApplication<Application>()
-        state = state.copy(backup = state.backup.copy(folder = null, last = null))
+        state = state.copy(backup = state.backup.copy(folder = null, last = null, lost = null))
         viewModelScope.launch(Dispatchers.IO) {
             BackupFolder.forget(app)
             BackupWork.cancel(app)
