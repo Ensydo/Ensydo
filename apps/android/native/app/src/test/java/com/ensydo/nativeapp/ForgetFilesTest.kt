@@ -24,4 +24,25 @@ class ForgetFilesTest {
         AppViewModel.forgetFiles(app)
         assertEquals(0, dir.list()?.size ?: 0)
     }
+
+    // The push app's registration goes last: it may wait behind a wake sync, and what the account
+    // left here must be gone by then.
+    // @feature:account.logout
+    @Test
+    fun logOutClearsWhatsHereBeforeThePushRegistration() {
+        val dir = CardCalendar.dirOf(app).apply { mkdirs() }
+        File(dir, "Pay rent.ics").writeText("BEGIN:VCALENDAR Pay rent")
+        val prefs = app.getSharedPreferences("forget-test", 0)
+        prefs.edit().putString(com.ensydo.nativeapp.core.ColdStart.LAST_SPACE, "list:1").commit()
+        var left: Int? = null
+        var place: String? = "unset"
+        Thread {
+            AppViewModel.signedOutHere(app, prefs) {
+                left = dir.list()?.size ?: 0
+                place = prefs.getString(com.ensydo.nativeapp.core.ColdStart.LAST_SPACE, null)
+            }
+        }.apply { start() }.join()
+        assertEquals(0, left)
+        assertEquals(null, place)
+    }
 }

@@ -47,6 +47,9 @@ object Wake {
     private const val UP_ERROR = "upError"
     private const val UP_VAPID = "upVapid"
 
+    /** The distributor Automatic used last: kept here, as letting a registration go also forgets the connector's. */
+    private const val UP_AUTO = "upAuto"
+
     /** When the distributor was last asked for an endpoint, or refused it ([register]). */
     private const val UP_TRIED = "upTried"
 
@@ -144,8 +147,14 @@ object Wake {
         }
     }
 
-    /** Automatic: the only distributor installed, else the one saved. */
-    private fun auto(c: Context, all: List<String>) = all.singleOrNull() ?: runCatching { up.saved(c) }.getOrNull()?.takeIf { it in all }
+    /**
+     * Automatic: the only distributor installed, else the one saved, else the one Automatic used
+     * last while it's still installed (one installed alone, then a second: a log-out or a dropped
+     * endpoint lets the connector's saved one go, and Automatic would stop).
+     */
+    private fun auto(c: Context, all: List<String>) = all.singleOrNull()
+        ?: runCatching { up.saved(c) }.getOrNull()?.takeIf { it in all }
+        ?: prefs(c).getString(UP_AUTO, null)?.takeIf { it in all }
 
     /**
      * Lets the distributor's registration go, so the next one gets a new endpoint and the old one
@@ -171,6 +180,7 @@ object Wake {
         val saved = runCatching { up.saved(c) }.getOrNull()
         if (pkg != null) {
             try {
+                if (choice(c) == "auto" && p.getString(UP_AUTO, null) != pkg) p.edit().putString(UP_AUTO, pkg).commit()
                 if (saved != pkg) {
                     up.save(c, pkg)
                     p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).remove(UP_TRIED).commit()
