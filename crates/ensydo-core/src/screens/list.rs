@@ -385,7 +385,7 @@ pub fn description_line(body: &str) -> String {
 }
 
 /// Each of `rows` with its task's description in one line, where it has one.
-fn describe<'a>(rows: impl IntoIterator<Item = &'a mut ListRow>, view: &ViewData) {
+pub(super) fn describe<'a>(rows: impl IntoIterator<Item = &'a mut ListRow>, view: &ViewData) {
     for r in rows {
         r.description = view
             .tasks
@@ -442,6 +442,18 @@ pub enum PartHead {
     },
     /// The completed tasks, as a section ([`DoneMode::Section`]).
     Completed,
+    /// A list of the area shown (`SublistSections.svelte`): its heading opens it
+    /// ([`super::area::add_lists`]).
+    Sublist {
+        /// The list's id.
+        id: String,
+        /// Its name.
+        name: String,
+        /// Its icon.
+        icon: ListIcon,
+        /// Its colour as stored, `None` for none.
+        color: Option<String>,
+    },
 }
 
 /// A run of rows under one heading, as the page draws it.
@@ -527,10 +539,14 @@ pub struct ListScreen {
     /// empty: no Move to area.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub move_targets: Vec<super::browse::MoveTarget>,
+    /// It's an area: after its own tasks come its lists' ([`super::area::add_lists`]); it has no
+    /// list ⋮ of its own, and a routine can't be made in it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub area: bool,
 }
 
 /// How many routines list `id` has.
-fn routines_in(view: &ViewData, id: &str) -> usize {
+pub(super) fn routines_in(view: &ViewData, id: &str) -> usize {
     view.habits
         .iter()
         .filter(|h| h.get("listId").and_then(Value::as_str) == Some(id))
@@ -876,6 +892,7 @@ pub(super) fn build_with(
         today: cx.today.clone(),
         next_day_at: cx.tz.next_midnight(cx.now),
         move_targets: Vec::new(),
+        area: false,
     })
 }
 

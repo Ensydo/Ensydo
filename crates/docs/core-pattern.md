@@ -624,16 +624,20 @@ add's parser for nothing).
   routines are its first column (`routines`); `today` and `nextDayAt` as Today's. The shell
   keeps the layout (`list` or `board`) in the view's look and watches this key in place of the
   view's while it's a board; the day's events above the columns aren't here yet.
-- An area's page (`{"screen":"area","id":…}`, `screens/area.rs`) is the web's
-  `SublistSections`: a part per list of the area in the sidebar's order (as `sidebarAreas`
-  files them, with the stored roles; archived lists, the Inbox and lists the user only watches
-  (a viewer, as `listedList`) left out), each with its
-  icon, colour, count of open top-level tasks and those tasks in the list's order (pinned ones
-  keep their place), their open subtasks under them. No view options, nothing completed: the
-  completed subtasks under their tasks and the page's Done section aren't ported yet. An
-  archived area's page has no lists, and it's `Missing` for anything but an area. It's a long
-  screen (a part per list, keyed by its id), and a task changing keeps it unless it is or was in
-  one of its lists.
+- An area's page in the List layout is the area's list screen (`{"screen":"list","id":<area>}`,
+  with `area: true`; `area::add_lists`), as the web's area page is `ListView` with
+  `SublistSections` after it: the area's own tasks in the parts its view groups them into (they
+  drag as a list's do: a `drop` on the area), its routines (`routines`), then a part per list of
+  the area (`list:<id>`, head `{"kind":"sublist","id","name","icon","color"}`) in the sidebar's
+  order (as `sidebarAreas` files them, with the stored roles; archived lists, the Inbox and lists
+  the user only watches (a viewer, as `listedList`) left out), each with its open top-level tasks
+  in the list's order (pinned ones keep their place), their subtasks under them (completed ones
+  while the Completed chip shows them), then the Completed part. The filter and its chips take
+  the lists' tasks too (as the web's `filterable`); no `drop` takes a list's part. An area's list
+  screen is laid out anew on a change, never patched, and a task changing keeps it unless it is
+  or was in the area or one of its lists. The older `{"screen":"area","id":…}` (the lists only,
+  `screens/area.rs`) is no shell's page any more; an archived area's page has no lists, and it's
+  `Missing` for anything but an area.
 - Settings (`{"screen":"settings"}`, `screens/settings.rs`) is what the user's settings record
   says: every synced preference resolved as the web's `SyncedSettings` resolves it (the record's
   value, else its fallback) with `held`, the ones the record has, whatever their value (the
