@@ -82,13 +82,13 @@ fun SyncBanner(view: SyncNoticeView, modifier: Modifier = Modifier) {
  * A banner (the web's Banner.svelte, one design for every banner): the islands' material and
  * shadow without an edge line (no hairlines), its tone only in the icon's disc (a problem's warning
  * sign red; an [offer]'s [icon] in the accent), the title and its detail, then its button under the
- * words (as on phones), and a ×.
+ * words (as on phones), and a × ([onClose]; none without it: a banner that goes by itself).
  */
 @Composable
 fun Banner(
     title: String,
     detail: String?,
-    onClose: () -> Unit,
+    onClose: (() -> Unit)?,
     modifier: Modifier = Modifier,
     action: Pair<String, () -> Unit>? = null,
     offer: Boolean = false,
@@ -102,7 +102,7 @@ fun Banner(
             .fillMaxWidth()
             .drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, Radii.radiusSheet.toPx()) }
             .background(c.island, shape)
-            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 6.dp)
+            .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = if (onClose != null) 6.dp else 12.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -130,7 +130,7 @@ fun Banner(
                 ) { Text(action.first) }
             }
         }
-        IconButton(onClick = onClose, modifier = Modifier.testTag("banner-close").semantics { contentDescription = close }) {
+        if (onClose != null) IconButton(onClick = onClose, modifier = Modifier.testTag("banner-close").semantics { contentDescription = close }) {
             Ico(LucidePaths.X, c.mutedForeground, size = 16.dp)
         }
     }
