@@ -407,6 +407,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.openRoutineEditor = vm.routineEditor::open
         ui.openRoutines = { vm.nav.go(Route.Routines) }
         ui.newTask = { newTask() }
+        // @feature:capture.quick-add-notification
+        // The notification's Quick add and Speak: the new task card for the Inbox (Speak: listening).
+        val quickAsk by vm.quickAddAsk.collectAsState()
+        LaunchedEffect(quickAsk, ready) { quickAsk?.takeIf { ready }?.let { ask -> ui.barCard = null; ui.cardTaskId = null; ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), inbox = true, listen = ask.listen); vm.quickAddTaken(ask) } }
         // @feature:tasks.add-drag-plus
         ui.plusDropsOn(route)
         // (A spot of the page before isn't this one's.)

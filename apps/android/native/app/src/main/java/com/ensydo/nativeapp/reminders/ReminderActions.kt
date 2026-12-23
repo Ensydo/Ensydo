@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.capture.QuickAddNotice
+import com.ensydo.nativeapp.capture.TodayCount
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.CoreLibrary
@@ -204,6 +206,8 @@ object ReminderActions {
                     false
                 } else {
                     keep(c, d, deadline)
+                    // @feature:capture.quick-add-notification
+                    todayCount(d, deadline)?.let { runCatching { QuickAddNotice.counted(c, it) } }
                     if (!session.local) {
                         d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
                         notes.await(PUSH_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
@@ -393,6 +397,17 @@ object ReminderActions {
             Thread.sleep(POLL_MS)
         }
         Log.w(TAG, "the alarms weren't worked out in time")
+        return null
+    }
+
+    /** Today's count (the quick-add notification's line), from a core of its own; null when it isn't worked out in time. */
+    private fun todayCount(d: Driver, deadline: Long): TodayCount? {
+        d.send { AppViewModel.event("screens", "show").put("key", JSONObject(TodayCount.KEY)) }
+        val until = minOf(System.nanoTime() + STEP_MS * 1_000_000, deadline)
+        while (System.nanoTime() < until) {
+            d.screen(TodayCount.KEY)?.let { json -> TodayCount.parse(JSONObject(json))?.let { return it } }
+            Thread.sleep(POLL_MS)
+        }
         return null
     }
 

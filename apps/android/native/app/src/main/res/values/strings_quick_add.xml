@@ -6,4 +6,22 @@
     <string name="quick_add_failed">Couldn’t save it. Try again.</string>
     <string name="settings_quick_add_notification">New task in the notification shade</string>
     <string name="settings_quick_add_notification_desc">A silent notification that stays, to add a task without opening the app.</string>
+    <!-- The notification's title, its line (today's count, the core's), and its buttons (the Capacitor app's words). -->
+    <string name="quick_add_title">Ensydo · Today</string>
+    <string name="quick_add_today_none">Nothing due today</string>
+    <plurals name="quick_add_today_count">
+        <item quantity="one">%d task today</item>
+        <item quantity="other">%d tasks today</item>
+    </plurals>
+    <string name="quick_add_open">Quick add</string>
+    <string name="quick_add_speak">Speak</string>
+    <!-- From the third swipe on, the question in its place, then the Undo after Turn off. -->
+    <string name="quick_add_ask_title">Keep the “%1$s” notification?</string>
+    <string name="quick_add_ask_body">Show it again, hide it for 30 minutes or turn it off. You can change this any time in the app under Settings → Notifications.</string>
+    <string name="quick_add_show">Show again</string>
+    <string name="quick_add_snooze">Hide 30 min</string>
+    <string name="quick_add_turn_off">Turn off</string>
+    <string name="quick_add_off_title">“%1$s” turned off</string>
+    <string name="quick_add_off_body">Turn it on again in the app under Settings → Notifications.</string>
+    <string name="quick_add_undo">Undo</string>
 </resources>

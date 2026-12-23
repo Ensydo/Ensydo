@@ -182,6 +182,8 @@ data class CardRequest(
     val pinned: Boolean = false,
     /** A new task's card for the Inbox, whatever the screen (+ dropped on the Inbox target). */
     val inbox: Boolean = false,
+    /** A new task's card that starts listening (the quick-add notification's Speak). */
+    val listen: Boolean = false,
 )
 
 /** Right above ([before]) or below task [id] of the list on screen (the core's add `Place.beside`), or of [group] of the view on screen. */
@@ -663,6 +665,7 @@ fun TaskCardOverlay(
     // @feature:tasks.voice-add
     // A new task's mic, in place of ✓ while nothing's written (the device has a recognizer).
     val voice = if (task == null) rememberVoiceInput() else null
+    LaunchedEffect(voice) { if (req.listen) voice?.asked = true }
     var bodyBlank by remember { mutableStateOf(true) }
 
     // @feature:tasks.add-again

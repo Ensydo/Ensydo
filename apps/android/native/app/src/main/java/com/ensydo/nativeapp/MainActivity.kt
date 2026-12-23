@@ -23,6 +23,8 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.capture.QuickAddAsk
+import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.capture.SharedIn
 import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.reminders.NotifyExplain
@@ -78,6 +80,7 @@ class MainActivity : ComponentActivity() {
         // A link that opened the app; not again when the activity is only made anew (a rotation).
         if (savedInstanceState == null) openLink(intent, started = true)
         if (savedInstanceState == null) takeShare(intent)
+        if (savedInstanceState == null) takeQuickAdd(intent)
         // Settings › Language starts the activity again in the new language: the screens follow.
         ViewModelProvider(this)[AppViewModel::class.java].languageShown()
         setContent {
@@ -162,6 +165,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         openLink(intent)
         takeShare(intent)
+        takeQuickAdd(intent)
+    }
+
+    /** The quick-add notification's Quick add or Speak: the new task card, listening for Speak. Not again from Recents. */
+    // @feature:capture.quick-add-notification
+    private fun takeQuickAdd(intent: Intent?) {
+        if (intent?.action != QuickAddNotice.NEW_TASK || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        ViewModelProvider(this)[AppViewModel::class.java].quickAddAsk.value = QuickAddAsk(intent.getBooleanExtra(QuickAddNotice.EXTRA_LISTEN, false))
     }
 
     /** Text, a link or files shared from another app: an Inbox task of them (the core's), its card opened. */
