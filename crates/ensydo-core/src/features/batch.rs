@@ -28,8 +28,8 @@ use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::complete::{complete_item, undo_complete};
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{
-    Moved, RandomIds, descendant_ids, duplicate_item, move_tree, trash_tree, update_items,
-    with_subtasks_along,
+    Moved, RandomIds, descendant_ids, duplicate_item, item_changes, move_tree, trash_tree,
+    update_items, with_subtasks_along,
 };
 use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
@@ -37,7 +37,7 @@ use ensydo_kernel::repo::settings::{
 use ensydo_kernel::repo::trash::purge_items;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::tags::{MAX_TAGS, clean_tag_name, rename_colors, rename_tags, tag_key};
-use ensydo_kernel::tasks::{is_apart, reorder, when_obj, with_tag};
+use ensydo_kernel::tasks::{is_apart, overdue_task, reorder, when_obj, with_tag};
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -282,6 +282,17 @@ pub enum Event {
         /// The subtasks.
         ids: Vec<String>,
     },
+    /// Reschedule (Today's Overdue heading, `RescheduleButton.svelte`, the web's `reschedule`):
+    /// every task Today shows that is overdue (started on an earlier day, or past its deadline;
+    /// not a note) goes to day `to` in one write: a start or a deadline before today takes that
+    /// day and keeps its time, a date not overdue stays; a snooze ends, an evening on another
+    /// day ends. Toast `toast_rescheduled` with its Undo.
+    Reschedule {
+        /// The time (ms).
+        now: i64,
+        /// The day they go to.
+        to: RescheduleTo,
+    },
     /// Undo: puts back what the action numbered `undo` ([`Undoable::undo`]) did. One undone
     /// already, or dropped (more than [`KEPT`] since), does nothing.
     Undo {
@@ -369,6 +380,21 @@ pub enum DropDay {
     Later,
     /// Upcoming's No date: its dates go.
     None,
+}
+
+/// The day an [`Event::Reschedule`] moves the overdue tasks to (`"today"`, `"tomorrow"`,
+/// `"nextWeek"`, `{"on": date}`): the menu's Today, Tomorrow, Next week, or a day of its calendar.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RescheduleTo {
+    /// Today.
+    Today,
+    /// Tomorrow.
+    Tomorrow,
+    /// Next week: the next Monday after today (`nextMonday`; on a Monday, a week later).
+    NextWeek,
+    /// This date, `YYYY-MM-DD`.
+    On(String),
 }
 
 /// Where an [`Event::DropToday`] lets a task go on Today (`"evening"`, `{"list": id}`).
@@ -529,6 +555,13 @@ pub enum Toast {
         /// The parent's title, plain, when it's one.
         under: Option<String>,
     },
+    /// Overdue tasks rescheduled: `toast_rescheduled` (`day` said as `dueLabel`).
+    Rescheduled {
+        /// How many.
+        count: usize,
+        /// The day they went to.
+        day: Option<DateFact>,
+    },
 }
 
 /// One action's inverse.
@@ -676,6 +709,7 @@ pub fn update(
         | Event::ColorTag { now, .. }
         | Event::Assign { now, .. }
         | Event::Unnest { now, .. }
+        | Event::Reschedule { now, .. }
         | Event::Undo { now, .. } => *now,
     };
     let undid = match &event {
@@ -782,6 +816,10 @@ pub fn update(
         Event::Unnest { ids, .. } => unnest_plan(screens.view(), ids),
         _ => Unnest::default(),
     };
+    let overdue = match &event {
+        Event::Reschedule { .. } => today_screen::overdue_picks(screens.view(), &cx),
+        _ => Vec::new(),
+    };
     let (kept, bridge) = (sharing.kept_members(), host.bridge());
     let (undos, last) = (Rc::clone(&batches.undos), Rc::clone(&batches.last));
     host.run_task(now, fx, move |engine| async move {
@@ -815,6 +853,7 @@ pub fn update(
                     target,
                     shown,
                     unnest,
+                    overdue,
                 };
                 run(&engine, event, &at, &people, &mut wrote).await
             }
@@ -966,6 +1005,8 @@ struct At<'a> {
     shown: Option<Shown>,
     /// An Unnest's writes, worked out of the view ([`unnest_plan`]).
     unnest: Unnest,
+    /// A Reschedule's tasks: those Today shows overdue ([`today_screen::overdue_picks`]).
+    overdue: Vec<String>,
 }
 
 /// What a Make it a task writes: each subtask's changes and its fields as they were, and its
@@ -1156,6 +1197,30 @@ async fn dropped_out(
             under: Some(plain_title(title)),
         },
     )))
+}
+
+/// A [`Event::Reschedule`]'s changes to `task` (as stored) moving to `date`: its start and
+/// deadline before `today` take that day, keeping their time; its snooze ends; an evening on
+/// another day ends (`itemChanges`). None when it's no longer overdue, or a note.
+fn rescheduled(task: &Obj, date: &str, today: &str) -> Option<Obj> {
+    if !overdue_task(task, today) || text(task, "kind") == Some("note") {
+        return None;
+    }
+    let mut changes = Obj::new();
+    for key in ["start", "deadline"] {
+        if let Some(due) = task.get(key).and_then(Value::as_object)
+            && due
+                .get("date")
+                .and_then(Value::as_str)
+                .is_some_and(|d| d < today)
+        {
+            let mut due = due.clone();
+            due.insert("date".into(), Value::String(date.to_owned()));
+            changes.insert(key.into(), Value::Object(due));
+        }
+    }
+    changes.insert("snoozedUntil".into(), Value::Null);
+    Some(item_changes(task, &changes))
 }
 
 /// A part of a list's page a task can be dropped in: its top-level tasks in the order shown,
@@ -1894,6 +1959,33 @@ async fn run(
             }
             write(engine, updates, wrote).await?;
             back
+        }
+        Event::Reschedule { to, .. } => {
+            let date = match to {
+                RescheduleTo::Today => at.today.to_owned(),
+                RescheduleTo::Tomorrow => add_days(at.today, 1.0),
+                RescheduleTo::NextWeek => when::next_weekday(1, at.today),
+                RescheduleTo::On(date) => date,
+            };
+            let (mut updates, mut back) = (Vec::new(), Vec::new());
+            for id in &at.overdue {
+                let Some(task) = fields(engine, id).await? else {
+                    continue;
+                };
+                let Some(changes) = rescheduled(&task, &date, at.today) else {
+                    continue;
+                };
+                back.push((id.clone(), as_was(&task, changes.keys())));
+                updates.push((id.clone(), changes));
+            }
+            if updates.is_empty() {
+                None
+            } else {
+                let count = updates.len();
+                write(engine, updates, wrote).await?;
+                let day = fact_on(&date, None, at.today);
+                Some((Back::Fields(back), Toast::Rescheduled { count, day }))
+            }
         }
         Event::DropDay { id, day, .. } => {
             let Some(task) = fields(engine, &id).await? else {
