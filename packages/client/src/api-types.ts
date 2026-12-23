@@ -2451,6 +2451,8 @@ export type AppType = HonoBase<
                     agentOf?: string | null | undefined;
                     invitedBy?: string | undefined;
                     role?: 'viewer' | undefined;
+                    groups?: string[] | undefined;
+                    bundled?: boolean | undefined;
                   }[];
                   pending?:
                     | {

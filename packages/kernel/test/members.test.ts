@@ -13,7 +13,7 @@ import {
   profileKeyRecordId,
   sealForUser,
 } from '@ensydo/kernel';
-import { listOwner, namedIn, vouched } from '@ensydo/kernel';
+import { listOwner, namedIn, vouch, vouched } from '@ensydo/kernel';
 import { oldPersonalAreaIds } from '@ensydo/kernel';
 import {
   completePendingInvites,
@@ -571,6 +571,216 @@ describe("new key versions are taken only from the list's owner", () => {
       expect(await p.titles(list)).toEqual(['Eggs', 'Milk']);
     }
     expect(await listOwner(bob.engine, list)).toEqual({ user: cy.id, next: null });
+  });
+
+  /** Bob owns the list now and removes `gone`, which makes a new key, and adds a task under it. */
+  async function newKeyFrom(bob: Person, list: string, gone: Person) {
+    await bob.housekeeping();
+    await removeFromList(bob.s, await bob.lists(), { id: list }, gone.id);
+    await createItem(bob.engine, list, { title: 'Eggs', order: 'a1' });
+    await bob.engine.sync();
+  }
+
+  it.each(['the owner', 'an editor'])(
+    'an invitation from %s that is open during a handover: the invitee takes the new owner’s keys (noykaVGa)',
+    async (inviter) => {
+      const world = new World();
+      const [ann, bob, cy, dan] = [
+        await world.user('ann'),
+        await world.user('bob'),
+        await world.user('cy'),
+        await world.user('dan'),
+      ];
+      const list = await sharedList(world, ann, [bob, cy]);
+      await cy.housekeeping();
+      const by = inviter === 'the owner' ? ann : cy;
+      await trustContact(by.engine, dan.info, false);
+      await inviteToList(by.s, await by.lists(), { id: list, name: 'Groceries' }, dan.info);
+      await by.engine.sync();
+
+      await makeOwner(ann.s, await ann.lists(), { id: list }, bob.id);
+      expect(await dan.accept()).toBe(1);
+      await dan.engine.sync();
+      await newKeyFrom(bob, list, cy);
+      expect(await dan.housekeeping()).toMatchObject({ gotKeys: true });
+      expect(await dan.titles(list)).toEqual(['Eggs', 'Milk']);
+      expect(await listOwner(dan.engine, list)).toEqual({ user: bob.id, next: null });
+    },
+  );
+
+  it('an open invitation stays as it was sent, and a handover that fails leaves it working (noykaVGa)', async () => {
+    const world = new World();
+    const [ann, bob, dan, eve] = [
+      await world.user('ann'),
+      await world.user('bob'),
+      await world.user('dan'),
+      await world.user('eve'),
+    ];
+    const list = await sharedList(world, ann, [bob, eve]);
+    await trustContact(ann.engine, dan.info, false);
+    const target = { id: list, name: 'Groceries' };
+    await inviteToList(ann.s, await ann.lists(), target, dan.info, 'viewer');
+    const open = () => world.shares.filter((s) => s.to === dan.id && s.kind === 'invite');
+    open()[0]!.group = 'family';
+    const sealed = open()[0]!.sealed;
+
+    // The server refuses it after everyone was told.
+    const api = { ...ann.s.api, makeOwner: () => Promise.reject(new Error('503')) };
+    await expect(makeOwner({ ...ann.s, api }, await ann.lists(), target, bob.id)).rejects.toThrow();
+    expect(open()).toMatchObject([{ role: 'viewer', group: 'family' }]);
+    expect(open()[0]!.sealed).not.toBe(sealed);
+
+    // Ann owns it still: Dan takes her next key.
+    expect(await dan.accept()).toBe(1);
+    expect(await listOwner(dan.engine, list)).toEqual({ user: ann.id, next: bob.id });
+    await removeFromList(ann.s, await ann.lists(), { id: list }, eve.id);
+    await createItem(ann.engine, list, { title: 'Eggs', order: 'a1' });
+    await ann.engine.sync();
+    expect(await dan.housekeeping()).toMatchObject({ gotKeys: true });
+    expect(await dan.titles(list)).toEqual(['Eggs', 'Milk']);
+    expect(await listOwner(dan.engine, list)).toEqual({ user: ann.id, next: null });
+  });
+
+  it('invited by a member who has no key from the new owner yet: the invitee takes their keys (noykaVGa)', async () => {
+    const world = new World();
+    const [ann, bob, cy, dan, eve] = [
+      await world.user('ann'),
+      await world.user('bob'),
+      await world.user('cy'),
+      await world.user('dan'),
+      await world.user('eve'),
+    ];
+    const list = await sharedList(world, ann, [bob, cy, eve]);
+    await makeOwner(ann.s, await ann.lists(), { id: list }, bob.id);
+    await cy.housekeeping();
+    await trustContact(cy.engine, dan.info, false);
+    await inviteToList(cy.s, await cy.lists(), { id: list, name: 'Groceries' }, dan.info);
+    await cy.engine.sync();
+    expect(await dan.accept()).toBe(1);
+    await dan.engine.sync();
+    await newKeyFrom(bob, list, eve);
+    expect(await dan.housekeeping()).toMatchObject({ gotKeys: true });
+    expect(await dan.titles(list)).toEqual(['Eggs', 'Milk']);
+  });
+
+  it('invited together with a group: a handover leaves the invitation as it is (noykaVGa)', async () => {
+    const world = new World();
+    const [ann, bob, dan] = [
+      await world.user('ann'),
+      await world.user('bob'),
+      await world.user('dan'),
+    ];
+    const list = await sharedList(world, ann, [bob]);
+    await trustContact(ann.engine, dan.info, false);
+    await inviteToList(ann.s, await ann.lists(), { id: list, name: 'Groceries' }, dan.info);
+    const open = () => world.shares.filter((s) => s.to === dan.id && s.kind === 'invite');
+    Object.assign(open()[0]!, { group: 'family', bundled: true });
+    const before = { ...open()[0]! };
+    await makeOwner(ann.s, await ann.lists(), { id: list }, bob.id);
+    // Sent again alone it would no longer come with the group's.
+    expect(open()).toEqual([before]);
+  });
+
+  it.each(['fails', 'goes through'])(
+    'back in a list they left, invited during a handover that %s: the invitee takes the owner’s keys (noykaVGa)',
+    async (how) => {
+      const world = new World();
+      const [ann, bob, cy, dan, eve] = [
+        await world.user('ann'),
+        await world.user('bob'),
+        await world.user('cy'),
+        await world.user('dan'),
+        await world.user('eve'),
+      ];
+      // Dan knew Ann as the owner when he left; it's Bob's now.
+      const list = await sharedList(world, ann, [bob, cy, dan, eve]);
+      await dan.housekeeping();
+      await removeFromList(ann.s, await ann.lists(), { id: list }, dan.id);
+      await dan.housekeeping();
+      await makeOwner(ann.s, await ann.lists(), { id: list }, bob.id);
+      await bob.housekeeping();
+      await bob.housekeeping();
+      await trustContact(bob.engine, dan.info, false);
+      await inviteToList(bob.s, await bob.lists(), { id: list, name: 'Groceries' }, dan.info);
+      await bob.engine.sync();
+
+      const api =
+        how === 'fails'
+          ? { ...bob.s.api, makeOwner: () => Promise.reject(new Error('503')) }
+          : bob.s.api;
+      const handover = makeOwner({ ...bob.s, api }, await bob.lists(), { id: list }, cy.id);
+      if (how === 'fails') await expect(handover).rejects.toThrow();
+      else await handover;
+      expect(await dan.accept()).toBe(1);
+      expect(await listOwner(dan.engine, list)).toMatchObject({ user: ann.id, next: cy.id });
+
+      await newKeyFrom(how === 'fails' ? bob : cy, list, eve);
+      expect(await dan.housekeeping()).toMatchObject({ gotKeys: true });
+      expect(await dan.titles(list)).toEqual(['Eggs', 'Milk']);
+      const owner = how === 'fails' ? bob : cy;
+      expect(await listOwner(dan.engine, list)).toEqual({ user: owner.id, next: null });
+    },
+  );
+
+  it('back in a list during a handover: who handed it over gives no keys once taken out of it (noykaVGa)', async () => {
+    const world = new World();
+    const [ann, bob, cy, dan] = [
+      await world.user('ann'),
+      await world.user('bob'),
+      await world.user('cy'),
+      await world.user('dan'),
+    ];
+    const list = await sharedList(world, ann, [bob, cy, dan]);
+    await dan.housekeeping();
+    await removeFromList(ann.s, await ann.lists(), { id: list }, dan.id);
+    await dan.housekeeping();
+    await makeOwner(ann.s, await ann.lists(), { id: list }, bob.id);
+    await bob.housekeeping();
+    await bob.housekeeping();
+    await trustContact(bob.engine, dan.info, false);
+    await inviteToList(bob.s, await bob.lists(), { id: list, name: 'Groceries' }, dan.info);
+    await bob.engine.sync();
+    await makeOwner(bob.s, await bob.lists(), { id: list }, cy.id);
+    expect(await dan.accept()).toBe(1);
+    // The list says Bob is out (no key from Cy yet); the server lets one of his through anyway.
+    await cy.engine.sync();
+    await vouch(cy.engine, list, bob.info, true);
+    await cy.engine.sync();
+    await dan.engine.sync();
+    const message = { spaceId: list, version: 9, key: await toBase64(await generateKey()) };
+    const { secretKey } = await bob.engine.identity();
+    world.send(bob.id, dan.id, list, 'key', await sealForUser(message, dan.info, secretKey));
+    expect(await dan.housekeeping()).toMatchObject({ gotKeys: false });
+    expect(await listOwner(dan.engine, list)).toEqual({ user: ann.id, next: cy.id });
+  });
+
+  it('back in a list whose noted owner it was going to again, and that handover fails: the invitee takes the owner’s keys (noykaVGa)', async () => {
+    const world = new World();
+    const [ann, bob, dan, eve] = [
+      await world.user('ann'),
+      await world.user('bob'),
+      await world.user('dan'),
+      await world.user('eve'),
+    ];
+    const list = await sharedList(world, ann, [bob, dan, eve]);
+    await dan.housekeeping();
+    await removeFromList(ann.s, await ann.lists(), { id: list }, dan.id);
+    await dan.housekeeping();
+    await makeOwner(ann.s, await ann.lists(), { id: list }, bob.id);
+    await bob.housekeeping();
+    await bob.housekeeping();
+    await trustContact(bob.engine, dan.info, false);
+    await inviteToList(bob.s, await bob.lists(), { id: list, name: 'Groceries' }, dan.info);
+    await bob.engine.sync();
+    // Bob wants to give it back to Ann, whom Dan still takes for the owner.
+    const api = { ...bob.s.api, makeOwner: () => Promise.reject(new Error('503')) };
+    await expect(
+      makeOwner({ ...bob.s, api }, await bob.lists(), { id: list }, ann.id),
+    ).rejects.toThrow();
+    expect(await dan.accept()).toBe(1);
+    await newKeyFrom(bob, list, eve);
+    expect(await dan.housekeeping()).toMatchObject({ gotKeys: true });
+    expect(await dan.titles(list)).toEqual(['Eggs', 'Milk']);
   });
 
   it('a handover to an account without room for the list: refused, and nobody is told of it', async () => {
@@ -2252,6 +2462,35 @@ describe('the identity reset (M51bVT2d): every key changes once, shared lists ke
     const sent = world.shares.length;
     await ann.housekeeping();
     expect(world.shares.length).toBe(sent);
+  });
+
+  it('sends an invitation bundled with a group’s again without it, and goes on after a refused one (noykaVGa)', async () => {
+    const world = new World();
+    const people = [];
+    for (const name of ['ann', 'bob', 'dan', 'eve', 'fay'])
+      people.push(await world.user(name, { old: true }));
+    const [ann, bob, dan, eve, fay] = people as [Person, Person, Person, Person, Person];
+    const list = await sharedList(world, ann, [bob]);
+    for (const p of [dan, eve, fay]) {
+      await trustContact(ann.engine, p.info, false);
+      await inviteToList(ann.s, await ann.lists(), { id: list, name: 'Groceries' }, p.info);
+    }
+    const invite = (p: Person) => world.shares.find((s) => s.to === p.id && s.kind === 'invite')!;
+    // Neither is in the group: Dan's came with its invitation, Eve left it meanwhile.
+    world.groupMembers.set('family', new Set());
+    Object.assign(invite(dan), { group: 'family', bundled: true });
+    Object.assign(invite(eve), { group: 'family' });
+    world.reset();
+    await ann.restart();
+    for (const p of [dan, eve, fay]) await p.restart();
+    const old = invite(eve).sealed;
+    await ann.housekeeping();
+    expect(invite(eve).sealed).toBe(old);
+    for (const p of [dan, fay]) {
+      expect(await p.accept()).toBe(1);
+      await p.housekeeping();
+      expect(await p.titles(list)).toEqual(['Milk']);
+    }
   });
 
   it('a removal after it: the new key goes to the new keys only, and Cy without one gets nothing', async () => {

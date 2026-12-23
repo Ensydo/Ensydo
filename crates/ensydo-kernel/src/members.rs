@@ -27,6 +27,10 @@ pub struct ListOwner {
     pub next: Option<String>,
     /// The owner the user's devices knew before (unset: none).
     pub prior: Option<String>,
+    /// Who hands it to `next`, when that isn't `user` (the user was invited back during a
+    /// handover, to a list their devices kept another owner for): the owner still, should the
+    /// handover fail (unset: none).
+    pub giver: Option<String>,
     /// The newest version of the list's key that came from its owner (0: none noted).
     pub seen: u64,
 }
@@ -52,6 +56,7 @@ pub async fn list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
         user: text("user").unwrap_or_default(),
         next: text("next"),
         prior: text("prior").filter(|p| !p.is_empty()),
+        giver: text("giver").filter(|g| !g.is_empty()),
         seen: f.get("seen").and_then(Value::as_u64).unwrap_or(0),
     }))
 }
@@ -68,7 +73,7 @@ pub async fn set_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>(
     next: Option<&str>,
     prior: Option<Option<&str>>,
 ) -> Result<()> {
-    note_list_owner(engine, list_id, user, next, prior, 0).await
+    note_list_owner(engine, list_id, user, next, prior, None, 0).await
 }
 
 /// The newest version of a list's key this device holds (0: none).
@@ -88,7 +93,8 @@ pub(crate) async fn held_key_version<St: StorageAdapter, T: Transport, Sh: Shell
 
 /// [`set_list_owner`], also noting `seen`: a version of the list's key that came from its owner
 /// (`ListOwner::seen` never goes down). What an owner said with an older one no longer counts
-/// (`takeOwner`), on every device of the user, also one that misses a key in between.
+/// (`takeOwner`), on every device of the user, also one that misses a key in between. `giver` is
+/// the one noted from now on: `None` clears it.
 ///
 /// # Errors
 /// The engine's.
@@ -98,6 +104,7 @@ pub(crate) async fn note_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>
     user: &str,
     next: Option<&str>,
     prior: Option<Option<&str>>,
+    giver: Option<&str>,
     seen: u64,
 ) -> Result<()> {
     let cur = list_owner(engine, list_id).await?;
@@ -106,6 +113,7 @@ pub(crate) async fn note_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>
         && cur.user == user
         && cur.next.as_deref() == next
         && prior.is_none_or(|p| cur.prior.as_deref() == p)
+        && cur.giver.as_deref() == giver
         && !newer
     {
         return Ok(());
@@ -120,6 +128,9 @@ pub(crate) async fn note_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>
     ];
     if let Some(p) = prior {
         values.push(("prior".into(), Some(opt(p))));
+    }
+    if cur.is_some_and(|c| c.giver.as_deref() != giver) {
+        values.push(("giver".into(), Some(opt(giver))));
     }
     if newer {
         values.push(("seen".into(), Some(json!(seen))));
@@ -143,6 +154,9 @@ pub(crate) async fn note_list_owner<St: StorageAdapter, T: Transport, Sh: Shell>
             }
             if let Some(Some(p)) = prior.filter(|p| p.is_some_and(|p| !p.is_empty())) {
                 fields.insert("prior".into(), json!(p));
+            }
+            if let Some(g) = giver {
+                fields.insert("giver".into(), json!(g));
             }
             if newer {
                 fields.insert("seen".into(), json!(seen));

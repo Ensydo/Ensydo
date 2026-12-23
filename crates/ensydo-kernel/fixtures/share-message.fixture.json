@@ -776,6 +776,67 @@
     {
       "input": {
         "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "owner": {
+          "id": "o",
+          "publicKey": "pk"
+        },
+        "next": {
+          "publicKey": "nk",
+          "id": "n",
+          "extra": 1
+        }
+      },
+      "output": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "owner": {
+          "id": "o",
+          "publicKey": "pk"
+        },
+        "next": {
+          "id": "n",
+          "publicKey": "nk"
+        }
+      }
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "next": "x"
+      },
+      "error": "BadShareError: This share can't be used: Invalid type: Expected Object but received \"x\""
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "next": {
+          "id": "n"
+        }
+      },
+      "error": "BadShareError: This share can't be used: Invalid key: Expected \"publicKey\" but received undefined"
+    },
+    {
+      "input": {
+        "spaceId": "list",
+        "version": 1,
+        "key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "next": {
+          "id": "n",
+          "publicKey": "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+        }
+      },
+      "error": "BadShareError: This share can't be used: Invalid length: Expected <=64 but received 65"
+    },
+    {
+      "input": {
+        "spaceId": "list",
         "version": 0,
         "key": "bad"
       },
