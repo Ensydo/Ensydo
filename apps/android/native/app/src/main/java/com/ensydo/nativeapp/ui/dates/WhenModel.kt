@@ -54,6 +54,9 @@ data class WhenModel(
     /** The task's title, for "Make it a routine"; null without one, for several tasks and for a note. */
     val title: String? = null,
 ) {
+    /** Today, `YYYY-MM-DD` (the core's Today tile's day); null without one. */
+    val today: String? get() = quick.firstOrNull { it.kind == "today" }?.date
+
     /** Anything set that Clear takes away. */
     val any: Boolean get() = start != null || deadline != null || someday || repeats
 
