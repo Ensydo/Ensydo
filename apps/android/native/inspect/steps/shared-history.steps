@@ -1,0 +1,61 @@
+# The palette's way to Updates; a shared list joined there; a change made offline to a task its owner
+# moved away meanwhile, kept in Drafts and restored (mRBdsDZS); that list in the Archive and the Trash.
+account invited
+app stop
+app start
+wait 8000
+tap nav-search
+wait 1200
+type "updates"
+wait 1200
+shot palette
+tap "~Go to Updates"
+wait 2000
+shot updates
+tap "Accept"
+wait 6000
+shot accepted
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 1000
+shot browse
+tap "~Summer at the lake"
+wait 2000
+shot shared-list
+offline on
+wait 2000
+tap "row:Book the cabin"
+wait 1500
+tap card-title
+wait 800
+type " by Friday"
+wait 800
+tap new-task-save
+wait 1500
+shot renamed-offline
+guest edit "task:Book the cabin" --list Inbox
+wait 1000
+offline off
+wait 20000
+shot back-online
+app stop
+app start
+wait 5000
+tap nav-browse
+wait 1000
+swipe 50%,70% 50%,15%
+wait 900
+shot browse-drafts
+tap "~Drafts"
+wait 1500
+shot drafts
+theme dark
+wait 1500
+shot drafts-dark
+theme light
+wait 1500
+tap "Restore"
+wait 3000
+shot restored

@@ -79,6 +79,9 @@ together: a target with a space needs them. The list is checked before the emula
 | `seed <tasks> [lists]`                               | the account's other device adds that many tasks, in 40 lists                  |
 | `include <script> <word>`                            | another file's steps, with `{}` in them standing for the word                 |
 | `other <CLI command>`                                | the account's other device: `other add "Käse" --list Groceries` (see below)   |
+| `guest <CLI command>`                                | the person `account invited` made, on their own device: `guest edit …`        |
+| `offline on\|off`                                    | the phone without any network, and back                                       |
+| `files`                                              | a picture (`hall.png`) and a file (`paint.txt`) on the phone, for the pickers |
 | `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account       |
 
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one
@@ -86,7 +89,7 @@ together: a target with a space needs them. The list is checked before the emula
 place on the screen (`50%,80%`), or a way from where the finger was last (`+0%,-20%`). `[2]` after a
 target takes the second match, `@10%,50%` a place inside it. A tap waits up to 15 s for its target.
 
-`other` takes the CLI's `add`, `edit`, `done`, `reopen`, `cancel`, `rm`, `comment`, `list`, `area` and
+`other` and `guest` take the CLI's `add`, `edit`, `done`, `reopen`, `cancel`, `rm`, `comment`, `list`, `area` and
 `section` (`ensydo --help`); `"task:<title>"` stands for a task's ID: `other done "task:Call the dentist"`.
 
 Animations take their real time: `wait` for one to end before you `shot`.
