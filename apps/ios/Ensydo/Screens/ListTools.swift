@@ -35,7 +35,7 @@ struct ListTools: View {
     .foregroundStyle(Tone.foreground)
     // The icons end where the rows do, their tap areas past them.
     .padding(.trailing, -12)
-    .sheet(isPresented: $editing) { EditList(list: list) }
+    .sheet(isPresented: $editing) { EditList(list: list).says() }
     .alert(
       asking?.ask?.kind == "unshare" ? "Stop sharing “\(name)”?" : "Share “\(name)”?",
       isPresented: $confirming,

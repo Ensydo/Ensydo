@@ -36,8 +36,11 @@ struct ListPage: View {
       } else if let list {
         TagFilter(offers: list.filters, filter: $model.filter, open: $filtering)
         let empty = list.parts.allSatisfy { $0.rows.isEmpty || $0.head?.kind == "completed" }
-        if empty, list.filters.chosen != nil {
-          EmptyPage(title: "No tasks match this filter.")
+        if list.filters.chosen != nil {
+          // Finished ones that match are matches too.
+          if list.parts.allSatisfy(\.rows.isEmpty) {
+            EmptyPage(title: "No tasks match this filter.")
+          }
         } else if empty {
           EmptyPage(
             title: list.inbox ? "What’s up next?" : "No tasks or notes yet",
