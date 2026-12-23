@@ -2,6 +2,9 @@ package com.ensydo.nativeapp.ui
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -10,10 +13,13 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskCalendarModel
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.CardModel
+import com.ensydo.nativeapp.screens.history.TaskActivitySheet
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.BellOff
 import com.ensydo.nativeapp.ui.lucide.CalendarPlus
+import com.ensydo.nativeapp.ui.lucide.History
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,10 +33,13 @@ class CardActionCalls(
     val addToCalendar: suspend (Context, TaskCalendarModel) -> Unit = CardCalendar::add,
     /** Follows task `id` (`on`) or stops: the core's `comments` `follow`. */
     val follow: (id: String, on: Boolean) -> Unit = { _, _ -> },
+    /** The core's screens, for a task's own Activity; null: no Activity entry. */
+    val screens: ScreenSource? = null,
 ) {
     companion object {
         fun of(vm: AppViewModel) = CardActionCalls(
             calendar = vm.screens::taskCalendar,
+            screens = vm.screens,
             follow = { id, on ->
                 val at = System.currentTimeMillis()
                 vm.screens.send { JSONObject().put("feature", "comments").put("event", "follow").put("now", at).put("taskId", id).put("on", on) }
@@ -59,9 +68,14 @@ fun cardActionEntries(
 ): List<CardMenuEntry> {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // @feature:tasks.activity
+    // Its sheet goes with its entry (the card's ⋯ sheet has closed when it opens).
+    var activity by remember(task?.id) { mutableStateOf(false) }
+    if (task != null && calls.screens != null) TaskActivitySheet(calls.screens, task.id, activity) { activity = false }
     if (task == null || card == null) return emptyList()
     val addToCalendar = stringResource(R.string.task_add_to_calendar)
     val follow = stringResource(if (card?.following == true) R.string.unfollow_task else R.string.follow_task)
+    val history = stringResource(R.string.history_tab)
     return buildList {
         // @feature:tasks.add-to-calendar
         if (card.dates?.start != null) {
@@ -84,5 +98,6 @@ fun cardActionEntries(
             val on = card.following
             add(CardMenuEntry("follow", follow, if (on) LucidePaths.BellOff else LucidePaths.Bell) { calls.follow(task.id, !on) })
         }
+        if (calls.screens != null) add(CardMenuEntry("activity", history, LucidePaths.History) { activity = true })
     }
 }

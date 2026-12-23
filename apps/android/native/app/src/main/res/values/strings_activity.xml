@@ -15,4 +15,5 @@
     <string name="history_kind_moved">Moved</string>
     <string name="history_kind_deleted">Deleted</string>
     <string name="history_kind_comment">Comments</string>
+    <string name="history_task_empty">Nothing has happened to this task yet.</string>
 </resources>
