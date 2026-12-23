@@ -204,6 +204,7 @@ private val viewRows: BrowseRows = {
             { mono -> GlyphMark(ListGlyph.Lucide(head.icon), mono ?: c.mutedForeground) },
             offered?.late ?: 0,
             view?.kind == kind,
+            tag = "place:${kind.key}",
         ) { onOpenView(Route.View(kind)) }
     }
 }
