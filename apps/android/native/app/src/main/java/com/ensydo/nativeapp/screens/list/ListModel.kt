@@ -172,6 +172,9 @@ data class ListModel(
     val member: Boolean = false,
     /** A tour's first list (the core's `tour`): its banner ends the tour. */
     val tour: Boolean = false,
+    /** It has a live read-only link (the core's `link`, the last pull's word): the mark by its title. */
+    // @feature:share.view-link
+    val link: Boolean = false,
     /** A notebook on this device (the core's `notebook`, from the look): + makes a note at once, its notes show their first lines. */
     // @feature:notes.notebook
     val notebook: Boolean = false,
@@ -204,6 +207,7 @@ data class ListModel(
                 notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
                 member = json.optBoolean("member"),
                 tour = json.optBoolean("tour"),
+                link = json.optBoolean("link"),
                 notebook = json.optBoolean("notebook"),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
@@ -274,6 +278,7 @@ data class ListModel(
                 notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
                 member = json.optBoolean("member"),
                 tour = json.optBoolean("tour"),
+                link = json.optBoolean("link"),
                 notebook = json.optBoolean("notebook"),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),

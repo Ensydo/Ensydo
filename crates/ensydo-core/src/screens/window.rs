@@ -498,6 +498,7 @@ pub fn json(screen: &Screen, window: Window) -> Option<serde_json::Result<String
             notify: l.notify.clone(),
             member: l.member,
             tour: l.tour,
+            link: l.link,
             notebook: l.notebook,
         })),
         Screen::View(v) => Screen::View(Box::new(ViewScreen {

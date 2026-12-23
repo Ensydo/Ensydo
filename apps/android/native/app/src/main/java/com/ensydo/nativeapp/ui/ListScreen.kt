@@ -10,6 +10,7 @@ import com.ensydo.nativeapp.screens.share.JoiningBanners
 import com.ensydo.nativeapp.screens.share.LocalShareRequests
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
+import com.ensydo.nativeapp.ui.lucide.Link2
 import com.ensydo.nativeapp.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.role
@@ -112,6 +113,8 @@ data class PageHead(
     val emoji: String? = null,
     /** What a built-in view is, one line under its title (the web's PageHeader `view-subtitle`). */
     val subtitle: String? = null,
+    /** A list with a live read-only link: the link mark after its title, in this colour (the web's PageHeader `list-link-mark`); null: none. */
+    val linkMark: Color? = null,
 )
 
 /** A list's page head: its name, and its icon in its colour as Browse and the web draw them (ListIcon). */
@@ -577,7 +580,12 @@ private fun PageTitle(head: PageHead, modifier: Modifier = Modifier, nameModifie
             GlyphMark(head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon), head.color, 24.dp)
         }
         Spacer(Modifier.width(8.dp))
-        Txt(head.title, Type.title, LocalColors.current.foreground, nameModifier)
+        Txt(head.title, Type.title, LocalColors.current.foreground, nameModifier.weight(1f, fill = false))
+        // @feature:share.view-link
+        if (head.linkMark != null) {
+            Spacer(Modifier.width(4.dp))
+            Ico(LucidePaths.Link2, head.linkMark, 16.dp, modifier = Modifier.testTag("list-link-mark"), description = stringResource(R.string.sharelink_mark))
+        }
     }
 }
 

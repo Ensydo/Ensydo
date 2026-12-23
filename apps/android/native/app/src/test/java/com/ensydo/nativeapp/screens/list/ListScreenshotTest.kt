@@ -106,6 +106,17 @@ class ListScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun routinesDark() = capture("list-routines-dark", model = sampleList.copy(routines = sampleListRoutines, today = "2026-12-16"))
 
+    // A list with a live read-only link: the link mark after its title.
+    // @feature:share.view-link
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun linkLight() = capture("list-link-light", model = sampleList.copy(link = true))
+
+    // @feature:share.view-link
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun linkDark() = capture("list-link-dark", model = sampleList.copy(link = true))
+
     // @feature:sections.manage @feature:views.completed-toggle
     // The filter chips chosen: Types, Assigned to and Tags say what they keep.
     // @feature:tags.filter

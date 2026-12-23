@@ -580,6 +580,10 @@ pub struct ListScreen {
     /// (`ShowcaseBanner.svelte`, [`crate::features::lists::Event::EndTour`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tour: bool,
+    /// It has a live read-only link, as the last pull said (the stored spaces' `link`): the mark
+    /// by its title (`PageHeader.svelte`'s `list-link-mark`, `view-link.ts`'s `hasLink`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub link: bool,
     /// It's a notebook on this device ([`ListLook::notebook`]): only notes are made in it, a new
     /// one at once (`notebooks.ts`), and its notes' rows carry their first lines.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -949,6 +953,7 @@ pub(super) fn build_with(
         notify: None,
         member: false,
         tour: false,
+        link: false,
         notebook,
     })
 }

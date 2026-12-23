@@ -309,8 +309,7 @@ export const FEATURES: Feature[] = [
   { id: 'share.routines', title: 'Share routines with people', web: 'done', android: 'done' },
   { id: 'share.security-code', title: 'Compare security codes and get warned when a person\'s key changes', web: 'done', android: 'done' },
   { id: 'share.trust-new-key', title: 'Trust a changed key and invite anyway', web: 'done', android: 'done' },
-  // Android: no link mark by the list's title yet.
-  { id: 'share.view-link', title: 'Create a view-only link with expiry that opens without an account', web: 'done', android: 'partial:m6z6i52m' },
+  { id: 'share.view-link', title: 'Create a view-only link with expiry that opens without an account', web: 'done', android: 'done' },
   { id: 'share.withdraw', title: 'Withdraw a pending invitation', web: 'done', android: 'done' },
   { id: 'sync.first-sync', title: 'First sync on a new device explains it is fetching the tasks', web: 'done', android: 'done' },
   { id: 'sync.limits', title: 'Notices when storage, list or write limits stop syncing', web: 'done', android: 'done' },
