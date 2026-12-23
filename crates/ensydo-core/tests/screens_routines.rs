@@ -24,6 +24,7 @@ fn cx(today: &str, me: Option<&str>, week_start: i64) -> Cx {
         language: ensydo_core::screens::Language::default(),
         week_start,
         email: None,
+        people: std::sync::Arc::default(),
     }
 }
 

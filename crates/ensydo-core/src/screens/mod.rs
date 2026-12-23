@@ -122,6 +122,7 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+pub use self::cx::ListPeople;
 pub use self::cx::QuickSource;
 pub(crate) use self::housekeeping::housekeeping;
 pub(crate) use self::invitations::invitations;
@@ -896,6 +897,8 @@ pub struct Cx {
     pub week_start: i64,
     /// The account's email (`app.me.email`), `None` before sign-in.
     pub email: Option<String>,
+    /// Who's in each list whose people are known.
+    pub people: ListPeople,
 }
 
 /// The screens' state: the data, the context and the models of what's shown. Not in [`Model`]:
@@ -1388,7 +1391,7 @@ impl Screens {
                 list::build_with(&rows, v, cx, id, look).map_or(Screen::Missing, |mut l| {
                     l.move_targets = browse::move_targets(v, &self.spaces, id);
                     // An area's page: its lists after its own tasks.
-                    area::add_lists(&mut l, &rows, v, &self.spaces, look, cx.me.as_deref());
+                    area::add_lists(&mut l, &rows, v, &self.spaces, look, cx);
                     l.notify = list::notify_of(v, &self.spaces, id);
                     l.member = routine_move::role_in(&self.spaces, id)
                         != ensydo_types::protocol::SpaceRole::Owner;

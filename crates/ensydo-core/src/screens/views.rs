@@ -459,15 +459,9 @@ pub(super) fn build_from(
         (true, false) => DoneMode::Inline,
     };
     let chips = Chips::of_view(&shown, shown_done(done_mode, &done));
-    let filters = view_filters(
-        view,
-        cx.me.as_deref(),
-        look.filter.as_ref(),
-        &chips,
-        kind.tag(),
-    );
+    let filters = view_filters(view, cx, look.filter.as_ref(), &chips, kind.tag());
     let done_count = count_of(&done);
-    super::list_filter::narrow(view, look.filter.as_ref(), &mut shown, &mut done);
+    super::list_filter::narrow(view, cx, look.filter.as_ref(), &mut shown, &mut done);
     if done_mode == DoneMode::Inline {
         shown.extend(done.iter().copied());
     }

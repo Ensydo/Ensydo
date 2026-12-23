@@ -66,6 +66,7 @@ fn cx(today: &str, case: &Value) -> Cx {
         language: Language::default(),
         week_start: case["weekStartsOn"].as_i64().unwrap(),
         email: None,
+        people: std::sync::Arc::default(),
     }
 }
 

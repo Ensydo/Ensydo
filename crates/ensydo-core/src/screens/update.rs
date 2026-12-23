@@ -51,6 +51,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 language,
                 week_start: s.shell_week_start,
                 email,
+                people: ListPeople::default(),
             });
             s.generation = s.generation.wrapping_add(1);
             s.loaded = false;
@@ -486,6 +487,7 @@ pub fn resolve(
                     s.spaces = spaces;
                     s.spaces_good = true;
                 }
+                s.know_people();
             }
             // The shown screens still loading show what was kept.
             let mut changed = Vec::new();
@@ -603,6 +605,7 @@ pub fn resolve(
                 s.spaces = spaces;
                 s.browse.get_mut().take();
                 s.spaces_read = true;
+                s.know_people();
                 s.find_assigned();
                 // Rows say their lists' areas, which follow who owns and shares them.
                 s.rows.get_mut().clear();

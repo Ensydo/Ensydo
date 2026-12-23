@@ -73,6 +73,7 @@ fn search_opened(records: Vec<Record>, query: &str, opened: &[&str]) -> SearchRe
         language: ensydo_core::screens::Language::default(),
         week_start: 1,
         email: None,
+        people: std::sync::Arc::default(),
     };
     build(&view, &cx, query, &opened)
 }

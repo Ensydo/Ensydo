@@ -437,7 +437,7 @@ pub(super) fn add_lists(
     view: &ViewData,
     spaces: &[SpaceInfo],
     look: &ListLook,
-    me: Option<&str>,
+    cx: &Cx,
 ) {
     let Some(area) = view.all_lists.get(&l.id).filter(|_| is_area(view, &l.id)) else {
         return;
@@ -470,8 +470,8 @@ pub(super) fn add_lists(
         }
     }
     let filter = look.filter.clone().unwrap_or_default();
-    l.filters = filters_of(view, me, &filter, &filterable, routines_in(view, &l.id));
-    let keep = (!filter.is_empty()).then(|| filter.shown(view, &filterable));
+    l.filters = filters_of(view, cx, &filter, &filterable, routines_in(view, &l.id));
+    let keep = (!filter.is_empty()).then(|| filter.shown(view, cx, &filterable));
     let (parts, done_sub) = list_parts(rows, view, &members, shown, keep.as_ref());
     l.done_subtasks = l
         .done_subtasks

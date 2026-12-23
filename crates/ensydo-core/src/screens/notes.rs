@@ -111,8 +111,8 @@ pub fn build(view: &ViewData, cx: &Cx, look: &ListLook) -> NotesScreen {
         .collect();
     notes.sort_by(|a, b| by_touched(a, b));
     let chips = Chips::of_view(&notes, &[]);
-    let filters = view_filters(view, me, look.filter.as_ref(), &chips, None);
-    narrow(view, look.filter.as_ref(), &mut notes, &mut Vec::new());
+    let filters = view_filters(view, cx, look.filter.as_ref(), &chips, None);
+    narrow(view, cx, look.filter.as_ref(), &mut notes, &mut Vec::new());
     let config = look.view.unwrap_or(NOTES_CONFIG);
     let mut next_change_at = None;
     let groups: Vec<(GroupKey, Vec<&Obj>)> = if config.group == Grouping::Changed {

@@ -1262,3 +1262,77 @@ fn someone_who_just_joined_shows_before_the_next_pull() {
     s.show();
     assert_eq!(rows_gone(&s, &list), Value::Null);
 }
+
+// The filter's "Assigned to" doesn't offer someone who left, and their tasks are nobody's there
+// (`TagFilterBar`, `TaskFilter` over `assigneeOf`).
+// @feature:share.assign
+#[test]
+fn someone_who_left_is_not_in_the_filter_and_their_tasks_are_nobodys() {
+    use screens::list_filter::{FilterPick, ListFilter, ListFilters};
+    let mut s = Shell::new();
+    s.records.push(record(
+        "l1",
+        "l1",
+        &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Groceries", "order": "a" } }),
+    ));
+    s.records.push(task("t-bob", "u2"));
+    s.records.push(task("t-carol", "u3"));
+    s.members = (200, alice_owns());
+    pulled(&mut s, 4, "a");
+    let mut s = s.start();
+    let look = |who: Option<&str>| screens::list::ListLook {
+        filter: who.map(|w| ListFilter {
+            assignees: [(w.to_owned(), FilterPick::In)].into(),
+            ..ListFilter::default()
+        }),
+        ..screens::list::ListLook::default()
+    };
+    let list = |who| ScreenKey::List {
+        id: "l1".into(),
+        look: look(who),
+    };
+    let (all, nobodys, bobs) = (list(None), list(Some("none")), list(Some("u2")));
+    for key in [&all, &nobodys, &bobs] {
+        s.event(Event::Screens(screens::Event::Show { key: key.clone() }));
+    }
+    let model = |s: &Shell, key: &ScreenKey| -> (Vec<String>, Vec<String>) {
+        let json = s.core.screens().shell_json(key).unwrap().unwrap();
+        let v: Value = serde_json::from_str(&json).unwrap();
+        let filters: ListFilters = serde_json::from_value(v["filters"].clone()).unwrap();
+        let rows = ["t-bob", "t-carol"].map(str::to_owned);
+        (
+            filters.assignees.into_iter().map(|a| a.id).collect(),
+            rows.into_iter()
+                .filter(|id| json.contains(&format!("\"id\":\"{id}\"")))
+                .collect(),
+        )
+    };
+    assert_eq!(model(&s, &all).0, ["u3", "u2"]);
+    assert_eq!(model(&s, &nobodys).1, [""; 0]);
+    assert_eq!(model(&s, &bobs).1, ["t-bob"]);
+
+    let mut people = alice_owns();
+    people["members"].as_array_mut().unwrap().remove(1);
+    s.members = (200, people);
+    pulled(&mut s, 3, "b");
+    s.told.clear();
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    for key in [&all, &nobodys, &bobs] {
+        assert!(s.told.iter().flatten().any(|k| k == key), "{:?}", s.told);
+    }
+    assert_eq!(model(&s, &all).0, ["u3", "none"]);
+    assert_eq!(model(&s, &nobodys).1, ["t-bob"]);
+    // (Chosen before: still offered, to let go of.)
+    assert_eq!(model(&s, &bobs).0, ["u3", "u2", "none"]);
+    assert_eq!(model(&s, &bobs).1, [""; 0]);
+
+    // A change to one task patches the list's filter bar.
+    s.records.retain(|r| r.id != "t-carol");
+    s.records.push(task("t-carol", "u2"));
+    s.event(Event::Screens(screens::Event::Changed {
+        ids: vec!["t-carol".into()],
+    }));
+    assert_eq!(model(&s, &nobodys).1, ["t-bob", "t-carol"]);
+    assert_eq!(model(&s, &all).0, [""; 0]);
+}

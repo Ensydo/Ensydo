@@ -176,7 +176,7 @@ pub(super) fn build_from(
     let show_done = look.show_done.unwrap_or(false);
     let filters = view_filters(
         view,
-        cx.me.as_deref(),
+        cx,
         look.filter.as_ref(),
         &Chips::of_view(&shown, if show_done { &done } else { &[] }),
         match of {
@@ -185,7 +185,7 @@ pub(super) fn build_from(
         },
     );
     let done_count = count_of(&done);
-    super::list_filter::narrow(view, look.filter.as_ref(), &mut shown, &mut done);
+    super::list_filter::narrow(view, cx, look.filter.as_ref(), &mut shown, &mut done);
     done.sort_by(|a, b| newest_done(a, b));
     let stored = look.view.unwrap_or_else(|| default_config(of));
     let group = if SMART_BOARD_GROUPINGS.contains(&stored.group) {
