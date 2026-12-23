@@ -68,6 +68,8 @@ data class CardFacts(
     val wontDo: Boolean = false,
     /** Its Won't do asks first: just this one or the series (`wontDoAsks`). */
     val wontDoAsks: Boolean = false,
+    /** Skip this one is on its ⋯ menu: an open repeating task with a next occurrence (`skip`). */
+    val skip: Boolean = false,
 ) {
     val isEmpty: Boolean get() = whenChip == null && !pinned && priority == 0 && tags.isEmpty() && comments == 0 && assignee == null
 
@@ -96,6 +98,7 @@ data class CardFacts(
                 assignee = card.optJSONObject("assignee")?.let(CardAssignee::parse),
                 wontDo = card.optBoolean("wontDo"),
                 wontDoAsks = card.optBoolean("wontDoAsks"),
+                skip = card.optBoolean("skip"),
             )
         }
     }

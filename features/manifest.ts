@@ -359,7 +359,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.instant-edits', title: 'Edits show at once and survive a restart or offline', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.link-titles', title: 'Links typed or pasted get their page title (optional, off by default)', web: 'done', android: 'gap:hkuvXXNi' },
   { id: 'tasks.move', title: 'Move a task to another list or section (menu, drag or M)', web: 'done', android: 'done' },
-  { id: 'tasks.open-details', title: 'Open a task to see and edit its details (inline, side panel, floating card, or sheet on phones)', web: 'done', android: 'partial:hkuvXXNi', ios: 'partial:K5EMCfye' },
+  { id: 'tasks.open-details', title: 'Open a task to see and edit its details (inline, side panel, floating card, or sheet on phones)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' }, // Android: the card has every entry of the web's open-task ⋯, Skip this one last (Suggest steps is behind the Ask flag)
   { id: 'tasks.pin', title: 'Pin a task to the top of its list; drag into Pinned', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.priority', title: 'Set priority none, low, medium or high; the checkbox takes its colour', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.quick-add-keep-text', title: 'Keep a recognised word as plain text instead of a date, tag or priority', web: 'done', android: 'done' },

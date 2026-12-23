@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="skip_this_one">Skip this one</string>
+    <string name="toast_skipped_next">Skipped. Next: %1$s</string>
+</resources>

@@ -59,6 +59,7 @@ fun undoText(t: UndoToast): String? {
             !t.movedOn -> pluralStringResource(R.plurals.toast_batch_wontdo, t.count, t.count)
             else -> stringResource(R.string.toast_wontdo_next, t.next?.let { currentRowWords().due(it) } ?: stringResource(R.string.toast_soon))
         }
+        "skipped" -> stringResource(R.string.toast_skipped_next, t.next?.let { currentRowWords().due(it) } ?: stringResource(R.string.toast_soon))
         "trashed" -> if (one) stringResource(R.string.toast_task_trashed) else pluralStringResource(R.plurals.toast_batch_trashed, t.count, t.count)
         "moved" -> {
             val list = placeName(t)

@@ -25,7 +25,7 @@ use ensydo_kernel::evening::evening_cleared;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
-use ensydo_kernel::repo::complete::{complete_item, undo_complete};
+use ensydo_kernel::repo::complete::{complete_item, skip_changes, skip_item, undo_complete};
 use ensydo_kernel::repo::items::{
     Moved, RandomIds, descendant_ids, duplicate_item, item_changes, move_tree, trash_tree,
     update_items, with_subtasks_along,
@@ -100,6 +100,15 @@ pub enum Event {
         /// A repeating one: true = the whole series, else this occurrence.
         #[serde(default)]
         series: bool,
+    },
+    /// Skip this one (the open task's ⋯, the web's `skip`): each open repeating task moves on to
+    /// its next occurrence with no completed copy (the kernel's `skipItem`). One with no next
+    /// occurrence, a done one or a note stays as it is. Toast `toast_skipped_next` with its Undo.
+    Skip {
+        /// The time (ms).
+        now: i64,
+        /// The tasks.
+        ids: Vec<String>,
     },
     /// Delete: moves them to the trash, each with its subtasks.
     Trash {
@@ -512,6 +521,14 @@ pub enum Toast {
         /// Its next start.
         next: Option<DateFact>,
     },
+    /// Skipped: "Skipped. Next: {next}" (`toast_skipped_next`, `next` said as `dueLabel`, none:
+    /// `toast_soon`).
+    Skipped {
+        /// How many.
+        count: usize,
+        /// The next start, when one was skipped.
+        next: Option<DateFact>,
+    },
     /// One: `toast_task_trashed`; more: `toast_batch_trashed`.
     Trashed {
         /// How many picked (subtasks along not counted).
@@ -765,6 +782,7 @@ pub fn update(
         Event::Complete { now, .. }
         | Event::Reopen { now, .. }
         | Event::WontDo { now, .. }
+        | Event::Skip { now, .. }
         | Event::Trash { now, .. }
         | Event::Restore { now, .. }
         | Event::Date { now, .. }
@@ -814,7 +832,7 @@ pub fn update(
     };
     // A Done takes only the tasks no other Done is completing, and holds them till it's over.
     let held = match &mut event {
-        Event::Complete { ids, .. } | Event::WontDo { ids, .. } => {
+        Event::Complete { ids, .. } | Event::WontDo { ids, .. } | Event::Skip { ids, .. } => {
             let mut set = batches.completing.borrow_mut();
             ids.retain(|id| set.insert(id.clone()));
             Some(Completed(Rc::clone(&batches.completing), ids.clone()))
@@ -2105,6 +2123,58 @@ async fn run(
             (!fields_back.is_empty() || !back.is_empty())
                 .then_some((Back::Closed(fields_back, back), toast))
         }
+        Event::Skip { now, ids } => {
+            #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+            let now = now as f64;
+            let mut back = Vec::new();
+            for id in ids {
+                let done = async {
+                    let Some(before) = fields(engine, &id).await? else {
+                        return Ok(());
+                    };
+                    let task =
+                        before.get("kind").and_then(Value::as_str).unwrap_or("task") == "task";
+                    if !task || truthy(before.get("completedAt")) {
+                        return Ok(());
+                    }
+                    // What it changes, as its Undo puts back; none: no next occurrence.
+                    let Some(changes) =
+                        skip_changes(&before, now, at.tz).map_err(|e| e.to_string())?
+                    else {
+                        return Ok(());
+                    };
+                    if skip_item(engine, &id, now, at.tz)
+                        .await
+                        .map_err(|e| e.to_string())?
+                    {
+                        wrote.push(id.clone());
+                        back.push((
+                            id,
+                            as_was(
+                                &before,
+                                SKIP_BACK.iter().filter(|k| {
+                                    changes.contains_key(**k)
+                                        || (**k == "repeatEnd" && changes.contains_key("repeat"))
+                                }),
+                            ),
+                        ));
+                    }
+                    Ok(())
+                };
+                if let Err(e) = done.await {
+                    stopped(engine, back.len(), e)?;
+                    break;
+                }
+            }
+            let next = match back.as_slice() {
+                [(id, _)] => fields(engine, id)
+                    .await?
+                    .and_then(|f| date_fact(&f, "start", at.today)),
+                _ => None,
+            };
+            let count = back.len();
+            (count > 0).then_some((Back::Fields(back), Toast::Skipped { count, next }))
+        }
         Event::Trash { now, ids } => {
             #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
             let now = now as f64;
@@ -2947,6 +3017,12 @@ const COMPLETE_BACK: [&str; 6] = [
     "snoozedUntil",
     "checklist",
 ];
+
+/// What a Skip's Undo puts back, as the web's `skip` does: the dates and the rule, never
+/// `occurrence` (its merge would move the task on again, as `undo_complete` knows) nor the
+/// checklist (written whole, it would drop lines edited since). `repeatEnd` goes with `repeat`,
+/// or writing the rule alone would clear its end.
+const SKIP_BACK: [&str; 4] = ["start", "deadline", "repeat", "repeatEnd"];
 
 /// What a move to another list may change on a copy, as its Undo puts back.
 const MOVE_BACK: [&str; 4] = ["section", "kind", "assignee", "assignedBy"];

@@ -1031,6 +1031,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         ui.card = CardRequest(sub, CardOrigin.None)
                     },
                     onWontDo = { task, series -> vm.wontDo(task.id, series) },
+                    onSkip = { task -> vm.skip(task.id) },
                     onTags = { cardTags = true },
                     onAssignee = if (cardPeople?.takeIf { it.list == goesTo }?.canAssign == true) ({ cardAssign = true }) else null,
                 )

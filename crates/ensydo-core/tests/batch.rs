@@ -560,6 +560,105 @@ fn wont_do_on_a_repeating_one_gives_up_this_one_or_the_series() {
 }
 
 #[test]
+fn skip_moves_a_repeating_one_on_without_a_copy_and_undo_puts_it_back() {
+    let repeating = json!({ "start": { "date": "2026-12-16", "time": null },
+                            "repeat": { "freq": "daily", "interval": 1 } });
+    let mut done = repeating.clone();
+    done["completedAt"] = json!("2026-12-16T08:00:00.000Z");
+    let mut note = repeating.clone();
+    note["kind"] = json!("note");
+    let mut w = world(
+        &[
+            list("l1"),
+            item("r", "l1", &repeating),
+            item(
+                "once",
+                "l1",
+                &json!({ "start": { "date": "2026-12-16", "time": null } }),
+            ),
+            item("done", "l1", &done),
+            item("note", "l1", &note),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Skip {
+        now: NOON,
+        ids: vec!["r".into(), "once".into(), "done".into(), "note".into()],
+    });
+    // Only the open repeating task moves on, and nothing else is written: no copy.
+    assert_eq!(wrote(&notes), vec!["r".to_owned()]);
+    assert_eq!(w.fields("r")["start"]["date"], json!("2026-12-17"));
+    assert!(w.fields("r").get("completedAt").is_none_or(Value::is_null));
+    assert_eq!(w.fields("once")["start"]["date"], json!("2026-12-16"));
+    assert_eq!(w.fields("done")["start"]["date"], json!("2026-12-16"));
+    assert_eq!(w.fields("note")["start"]["date"], json!("2026-12-16"));
+    let u = undoable(&notes);
+    assert!(matches!(
+        u.toast,
+        Toast::Skipped {
+            count: 1,
+            next: Some(_)
+        }
+    ));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(w.fields("r")["start"]["date"], json!("2026-12-16"));
+    assert_eq!(w.fields("r")["repeat"]["freq"], json!("daily"));
+}
+
+#[test]
+fn undo_of_a_skip_keeps_the_repeats_end_and_its_occurrence() {
+    // The 31st: February has none, so the skip changes the rule too.
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "m",
+                "l1",
+                &json!({ "start": { "date": "2027-01-31", "time": null },
+                         "repeat": { "freq": "monthly", "interval": 1 },
+                         "repeatEnd": { "until": "2027-12-31" } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Skip {
+        now: NOON,
+        ids: vec!["m".into()],
+    });
+    assert_eq!(w.fields("m")["start"]["date"], json!("2027-02-28"));
+    let moved = w.fields("m").get("occurrence").cloned();
+    assert!(
+        moved.as_ref().is_some_and(|o| !o.is_null()),
+        "a skip counts the occurrence on"
+    );
+    done_well(&undo(&mut w, &undoable(&notes)));
+    assert_eq!(w.fields("m")["start"]["date"], json!("2027-01-31"));
+    assert_eq!(w.fields("m")["repeatEnd"]["until"], json!("2027-12-31"));
+    assert_eq!(w.fields("m").get("occurrence").cloned(), moved);
+}
+
+#[test]
+fn skip_with_nothing_to_skip_writes_nothing() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "once",
+                "l1",
+                &json!({ "start": { "date": "2026-12-16", "time": null } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let notes = w.batch(BatchEvent::Skip {
+        now: NOON,
+        ids: vec!["once".into()],
+    });
+    assert!(wrote(&notes).is_empty());
+    assert_eq!(w.fields("once")["start"]["date"], json!("2026-12-16"));
+}
+
+#[test]
 fn delete_trashes_each_with_its_subtasks() {
     let mut w = world(
         &[
