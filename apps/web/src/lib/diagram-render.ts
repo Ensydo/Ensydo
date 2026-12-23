@@ -85,6 +85,7 @@ function cleanCss(css: string): string {
   return css
     .replace(/@import[^;]*;?/gi, '')
     .replace(/url\(\s*(['"]?)(?!#)[^)]*\)/gi, 'none')
+    .replace(/(?:-webkit-)?image-set\((?:[^()]|\([^()]*\))*\)/gi, 'none')
     .replace(/expression\s*\(/gi, '');
 }
 
@@ -117,7 +118,10 @@ export async function sanitizeSvg(svg: string, id: string): Promise<string> {
     if (name === 'href' || name === 'xlink:href') {
       if (!data.attrValue.trim().startsWith('#')) data.keepAttr = false;
     } else if (name === 'style') {
-      data.attrValue = cleanCss(data.attrValue);
+      const { style } = document.createElement('span');
+      style.cssText = data.attrValue;
+      style.removeProperty('position');
+      data.attrValue = cleanCss(style.cssText);
     } else if (/url\(/i.test(data.attrValue)) {
       // marker-end="url(#…)", fill="url(#…)": only to the drawing's own parts.
       data.attrValue = cleanCss(data.attrValue);
@@ -136,14 +140,18 @@ export async function sanitizeSvg(svg: string, id: string): Promise<string> {
     const scope = `#${id}`;
     const kept: string[] = [];
     for (const rule of sheet.cssRules) {
-      if (!(rule instanceof CSSStyleRule)) continue;
+      if (!(rule instanceof CSSStyleRule) || rule.cssRules.length) continue;
       const selectors = rule.selectorText.split(',').map((s) => s.trim());
       if (
         !selectors.every(
-          (s) => s === scope || s.startsWith(`${scope} `) || s.startsWith(`${scope}.`),
+          (s) =>
+            s === scope ||
+            ((s.startsWith(`${scope} `) || s.startsWith(`${scope}.`)) &&
+              !/^[^\s>~+]+\s*[~+]/.test(s)),
         )
       )
         continue;
+      rule.style.removeProperty('position');
       kept.push(cleanCss(rule.cssText));
     }
     node.textContent = kept.join('\n');

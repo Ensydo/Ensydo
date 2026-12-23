@@ -14,8 +14,8 @@ export function notePreview(body: string, lines = 2): string[] {
       raw
         .replace(/^\s*(#{1,6}\s+|>\s*)+/, '')
         .replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, '')
-        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/(\*\*|__|\*|_|~~|`)(\S(?:.*?\S)?)\1/g, '$2'),
+        .replace(/!\[([^\]]{0,2000})\]\([^)]{0,2000}\)/g, '$1')
+        .replace(/(\*\*|__|\*|_|~~|`)(\S(?:.{0,2000}?\S)?)\1/g, '$2'),
     ).trim();
     if (line) out.push(line);
   }
