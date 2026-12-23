@@ -122,9 +122,16 @@ class AttachmentViewer(
     private val given = mutableListOf<String>()
 
     // @feature:attachments.viewer
-    /** Opens [attachment] of [item]: nothing when it's already opening. */
-    fun open(item: String, attachment: CardAttachment) {
+    /** The attachments opened without the bar's Remove (a comment's files: the web's list offers none). */
+    private val fixed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Whether attachment [id]'s viewer offers Remove. */
+    fun removable(id: String): Boolean = id !in fixed
+
+    /** Opens [attachment] of [item]: nothing when it's already opening. [removable]: its viewer offers Remove. */
+    fun open(item: String, attachment: CardAttachment, removable: Boolean = true) {
         if (pending.value.values.any { it.id == attachment.id }) return
+        if (removable) fixed.remove(attachment.id) else fixed.add(attachment.id)
         // The files handed on before: the other app has had its time with them.
         synchronized(given) { given.toList().also { given.clear() } }.forEach(discard)
         val transfer = transferName()

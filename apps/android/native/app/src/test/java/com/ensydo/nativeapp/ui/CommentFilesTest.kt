@@ -1,0 +1,351 @@
+package com.ensydo.nativeapp.ui
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.AttachActions
+import com.ensydo.nativeapp.AttachmentViewer
+import com.ensydo.nativeapp.CardAttachment
+import com.ensydo.nativeapp.CommentFiles
+import com.ensydo.nativeapp.CommentFilesState
+import com.ensydo.nativeapp.PickedFile
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.FilesHub
+import com.ensydo.nativeapp.core.FilesNote
+import com.ensydo.nativeapp.core.TakenFiles
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.awaitNotes
+import com.ensydo.nativeapp.screens.CardModel
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import java.io.File
+import java.nio.file.Files
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.Robolectric
+import org.robolectric.annotation.Config
+
+/**
+ * Files with a comment (comments.add, mRBdsDZS): picked into the composer (Photos or Files, not
+ * the task's own attachments), taken off, sent with the comment by the core's `files` `comment`
+ * event with the text kept until it's written, how far it is and why it failed; and a comment's
+ * files under its text, which open in the viewer.
+ */
+// @feature:comments.add
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class CommentFilesTest : NotesComposeTest() {
+    private val heard = mutableListOf<String>()
+    private val sent = mutableListOf<JSONObject>()
+
+    private val a = PickedFile("content://picked/a", "Tickets.pdf", 2_000, "application/pdf")
+    private val b = PickedFile("content://picked/b", "Map.png", 6_000, "image/png")
+
+    private fun hub(takes: Boolean = true) = CommentFiles({ "t1" }) { e -> if (takes) sent += e(); takes }
+
+    private fun done(outcome: String, code: String? = null, transfer: String = "t1") =
+        FilesNote.Done("comment", null, transfer, "c9".takeIf { outcome == "commented" }, outcome, code, null, null, null, null)
+
+    @Test
+    fun pickedFilesGoWithTheCommentAndStayUntilItsWritten() {
+        val files = hub()
+        files.add("task-1", listOf(a))
+        files.add("task-1", listOf(b))
+        files.remove("task-1", a.uri)
+        files.add("task-1", listOf(a))
+        assertEquals(listOf(b, a), files.pending.value["task-1"]?.files)
+        assertTrue(files.send("task-1", " Look ", 1_000))
+        // The core's event: the files in the order picked, the text as typed (the core trims it).
+        val e = sent.single()
+        assertEquals("files" to "comment", e.getString("feature") to e.getString("event"))
+        assertEquals("task-1" to "t1", e.getString("taskId") to e.getString("transfer"))
+        assertEquals(" Look " to 1_000L, e.getString("body") to e.getLong("now"))
+        val picked = e.getJSONArray("files")
+        assertEquals(listOf("Map.png", "Tickets.pdf"), List(picked.length()) { picked.getJSONObject(it).getString("name") })
+        assertEquals("content://picked/b", picked.getJSONObject(0).getString("source"))
+        assertEquals(6_000L to "image/png", picked.getJSONObject(0).getLong("size") to picked.getJSONObject(0).getString("kind"))
+        // Sending: nothing more goes or changes until it ends.
+        assertFalse(files.send("task-1", "again", 2_000))
+        files.add("task-1", listOf(a))
+        files.remove("task-1", b.uri)
+        assertEquals(listOf(b, a), files.pending.value["task-1"]?.files)
+        // How far the core is.
+        assertNull(files.note(FilesNote.Sent("t1", 3_020, 6_040)))
+        assertEquals(3_000L, files.pending.value["task-1"]!!.done)
+        // Written: the task's draft goes, and so do its files.
+        assertEquals("task-1", files.note(done("commented")))
+        assertNull(files.pending.value["task-1"])
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun theBarCountsTheBytesUpOverAllTheFiles() {
+        val files = hub()
+        files.add("task-1", listOf(b, a))
+        files.send("task-1", "", 1)
+        fun done() = files.pending.value["task-1"]!!.done
+        // Sealing isn't going up: the bar waits for the network, as an attachment's row does.
+        files.note(FilesNote.Sealed("t1", 6_000, 8_000))
+        assertEquals(0L, done())
+        // The first file's sealed bytes going up count at its size.
+        files.note(FilesNote.Sent("t1", 0, 6_040))
+        files.note(FilesNote.Sent("t1", 3_020, 6_040))
+        assertEquals(3_000L, done())
+        files.note(FilesNote.Sent("t1", 6_040, 6_040))
+        assertEquals(6_000L, done())
+        // The next file's count starts again, after the first.
+        files.note(FilesNote.Sent("t1", 1_010, 2_020))
+        assertEquals(7_000L, done())
+        // Another send's bytes aren't this one's.
+        files.note(FilesNote.Sent("t9", 2_020, 2_020))
+        assertEquals(7_000L, done())
+        files.note(FilesNote.Sent("t1", 2_020, 2_020))
+        assertEquals(1f, files.pending.value["task-1"]!!.fraction)
+    }
+
+    @Test
+    fun aFailedSendKeepsTheFilesAndSaysWhy() {
+        val files = hub()
+        files.add("task-1", listOf(a))
+        files.send("task-1", "", 1)
+        // Another flow's end isn't this one's.
+        assertNull(files.note(FilesNote.Done("attach", "task-1", "t1", null, "failed", "quota", null, null, null, null)))
+        assertNull(files.note(done("failed", "quota")))
+        val s = files.pending.value["task-1"]!!
+        assertEquals(listOf(a), s.files)
+        assertFalse(s.sending)
+        assertEquals("quota", s.problem)
+        assertEquals(R.string.attachment_too_big, attachFailedWord(s.problem))
+        assertNull(attachFailedWord("cancelled"))
+        // A new pick clears what it said.
+        files.add("task-1", listOf(b))
+        assertNull(files.pending.value["task-1"]!!.problem)
+        // No core: it says so, and nothing's under way.
+        val none = hub(takes = false)
+        none.add("task-2", listOf(a))
+        assertFalse(none.send("task-2", "", 1))
+        assertEquals(CommentFilesState(listOf(a), problem = "not_open"), none.pending.value["task-2"])
+        none.forget()
+        assertTrue(none.pending.value.isEmpty())
+    }
+
+    /** Two picked documents, as a picker's provider answers for them. */
+    class Picked : ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor? {
+            if (uri.lastPathSegment == "gone") return null
+            return MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf<Any>("${uri.lastPathSegment}.txt", 5L)) }
+        }
+        override fun getType(uri: Uri) = "text/plain"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+    }
+
+    @Test
+    fun filesPickedForACommentWaitInItsComposerAndAttachToNothing() {
+        Robolectric.buildContentProvider(Picked::class.java).create("picked.test")
+        val dir = File(Files.createTempDirectory("transfers").toFile(), "taken").apply { mkdirs() }
+        val got = mutableListOf<Triple<String, List<PickedFile>, Boolean>>()
+        val core = mutableListOf<JSONObject>()
+        val actions = AttachActions(
+            androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver,
+            FilesHub(),
+            CoroutineScope(Dispatchers.Unconfined),
+            TakenFiles(dir),
+            { f -> Uri.fromFile(f) },
+            io = Dispatchers.Unconfined,
+            forComment = { task, files, unreadable -> got += Triple(task, files, unreadable) },
+        ) { e -> core += e(); true }
+        assertTrue(runBlocking { actions.expect(CommentFiles.itemOf("task-1"), TakenFiles.Pending.Kind.Files, 1) } != null)
+        actions.picked(false, listOf(Uri.parse("content://picked.test/notes"), Uri.parse("content://picked.test/gone")), 2)
+        val (task, files, unreadable) = got.single()
+        assertEquals("task-1", task)
+        assertEquals(listOf(PickedFile("content://picked.test/notes", "notes.txt", 5, "text/plain")), files)
+        assertTrue(unreadable)
+        // Nothing attached to a task.
+        assertTrue(core.isEmpty())
+        // The pick is over: nothing waits for it any more.
+        assertNull(TakenFiles(dir).pending())
+    }
+
+    private val notes = """{"doc":{"type":"doc","content":[{"type":"paragraph"}]},"rows":[{"path":[0],"kind":"paragraph","level":0,"depth":0,"marker":{"type":"none"},"quote":0,"text":TEXT,"spans":[],"links":[]}]}"""
+    private val core = object : NotesCore {
+        override fun open(markdown: String) = notes.replace("TEXT", JSONObject.quote(markdown))
+        override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
+    }
+
+    /** The core's card: Ann's comment with two files, the user's with none. */
+    private val card = JSONObject(
+        """{"row":{"id":"t1","title":"Plan the trip","done":false},"body":"",
+           "comments":[
+             {"id":"c1","author":"u2","body":"The tickets","createdAt":"2026-12-16T10:00:00.000Z","editedAt":null,"attachments":2,
+              "files":[
+                {"id":"f1","name":"Tickets.pdf","type":"application/pdf","size":2000,"kind":"pdf","group":"page","label":"PDF","sizeWord":{"unit":"kb","n":"2"},"addedAt":"2026-12-16T10:00:00.000Z"},
+                {"id":"f2","name":"Map.png","type":"image/png","size":6000,"kind":"image","group":"media","label":"PNG","sizeWord":{"unit":"kb","n":"6"},"addedAt":"2026-12-16T10:00:00.001Z"}
+              ],
+              "code":"c1","own":false,"name":"Ann","avatar":{"picture":null,"color":"blue","letters":"A"},"unread":false,"ago":{"count":2,"unit":"hour"}},
+             {"id":"c2","author":"u1","body":"Thanks","createdAt":"2026-12-16T11:00:00.000Z","editedAt":null,"attachments":0,"files":[],
+              "code":"c2","own":true,"name":"","avatar":{"picture":null,"color":"green","letters":"ME"},"unread":false,"ago":null}
+           ]}""".trimIndent(),
+    )
+
+    private fun show(state: CommentFilesState, draft: String = "", taking: AttachTaking? = null) = rule.setContent {
+        val comments = CardModel.parse(card).comments
+        val actions = CommentActions(
+            onDraft = { heard += "draft:$it" },
+            onSend = { heard += "send:$it" },
+            onEdit = { _, _ -> },
+            onDelete = {},
+            onRead = {},
+            files = CommentFileActions(
+                taking = taking,
+                onUnpick = { heard += "unpick:$it" },
+                onOpen = { comment, file -> heard += "open:$comment:${file.id}" },
+            ),
+        )
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background).padding(16.dp)) {
+                CardCommentsSection("t1", comments, draft, actions, core, files = state, opening = setOf("f2"))
+            }
+        }
+    }
+
+    /** The composer's fields one can type in. */
+    private fun typable() = rule.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("comment-composer"))).fetchSemanticsNodes().size
+
+    @Test
+    fun theCoresCardGivesEachCommentsFiles() {
+        val (ann, mine) = CardModel.parse(card).comments.comments
+        assertEquals(listOf("f1", "f2"), ann.files.map(CardAttachment::id))
+        assertEquals(listOf("pdf", "PDF", "kb", "2"), ann.files.first().let { listOf(it.kind, it.label, it.sizeUnit, it.sizeN) })
+        assertTrue(mine.files.isEmpty())
+    }
+
+    @Test
+    fun aCommentsFilesShowUnderItAndOpen() {
+        show(CommentFilesState())
+        await { count("comment-composer") == 1 }
+        rule.onNodeWithTag("comment-attachments-c1").assertExists()
+        rule.onNodeWithTag("comment-attachments-c2").assertDoesNotExist()
+        rule.onNodeWithText("Tickets.pdf").performClick()
+        // The one opening has its spinner.
+        rule.onNodeWithTag("attachment-opening").assertExists()
+        // No ✕ on a comment's file.
+        rule.onNodeWithTag("attachment-remove").assertDoesNotExist()
+        assertEquals(listOf("open:c1:f1"), heard)
+    }
+
+    @Test
+    fun aCommentsFileOpensInTheViewerWithoutRemove() {
+        var n = 0
+        val transfers = File(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().cacheDir, "transfers")
+        val viewer = AttachmentViewer(
+            resolve = { File(transfers, it) },
+            discard = {},
+            transferName = { "t${++n}" },
+            send = { _, _, _ -> true },
+            cancel = {},
+            work = TestScope(),
+        )
+        val removed = mutableListOf<String>()
+        rule.setContent {
+            EnsydoTheme(Appearance(animations = AnimationsChoice.Off)) {
+                AttachmentViewerHost(viewer, onNoApp = {}, onRemove = { item, id -> removed += "$item:$id" })
+            }
+        }
+        val photo = CardAttachment("f1", "Holiday.jpg", "image", "media", "JPG", "mb", "2.4")
+        // A picture to show (the core's opened file).
+        fun opened(item: String) = File(transfers.apply { mkdirs() }, "t$n.plain").outputStream().use {
+            android.graphics.Bitmap.createBitmap(40, 30, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.let { viewer.ended(FilesNote.Done("open", item, "t$n", "f1", "opened", null, "t$n.plain", "Holiday.jpg", "image/png", 12)) }
+        // A comment's file (as its row opens it): no Remove, a comment's files stay with it.
+        viewer.open("c1", photo, removable = false)
+        opened("c1")
+        await { count("viewer-close") == 1 }
+        rule.onNodeWithTag("viewer-share").assertExists()
+        rule.onNodeWithTag("viewer-remove").assertDoesNotExist()
+        rule.onNodeWithTag("viewer-close").performClick()
+        await { count("viewer-close") == 0 }
+        // The same viewer for a task's attachment offers it.
+        viewer.open("task", photo)
+        opened("task")
+        await { count("viewer-close") == 1 }
+        rule.onNodeWithTag("viewer-remove").performClick()
+        assertEquals(listOf("task:f1"), removed)
+    }
+
+    @Test
+    fun pickedFilesWaitUnderTheFieldAndSendWithoutText() {
+        val taken = mutableListOf<String>()
+        show(CommentFilesState(listOf(a, b)), taking = AttachTaking({ taken += "photo" }, { taken += "photos" }, { taken += "files" }, { taken += "scan" }))
+        await { count("comment-composer") == 1 }
+        assertEquals(2, count("comment-file"))
+        assertEquals(1, typable())
+        rule.onNode(hasTestTag("comment-file") and hasAnyDescendant(hasText("Map.png"))).assertExists()
+        // Photos or files from the paperclip (no camera or scanner for a comment).
+        rule.onNodeWithTag("comment-attach").performClick()
+        rule.onNodeWithTag("attach-camera").assertDoesNotExist()
+        rule.onNodeWithTag("attach-scan").assertDoesNotExist()
+        rule.onNodeWithTag("attach-files").performClick()
+        assertEquals(listOf("files"), taken)
+        rule.onAllNodes(hasTestTag("comment-file-remove"))[0].performClick()
+        // Files alone are something to send.
+        rule.onNodeWithTag("comment-send").assertIsEnabled().performClick()
+        assertEquals(listOf("unpick:${a.uri}", "send:"), heard)
+    }
+
+    @Test
+    fun whileSendingItSaysHowFarAndNothingChanges() {
+        show(CommentFilesState(listOf(a, b), transfer = "t1", done = 2_000, total = 8_000), draft = "Look")
+        await { count("comment-composer") == 1 }
+        rule.onNodeWithTag("comment-upload-progress").assertExists()
+        rule.onNode(hasText("25%")).assertExists()
+        // The text goes with the files: nothing typed now could be lost.
+        assertEquals(0, typable())
+        rule.onNodeWithTag("comment-file-remove").assertDoesNotExist()
+        rule.onNodeWithTag("comment-attach").assertDoesNotExist()
+        rule.onNodeWithTag("comment-send").assertIsNotEnabled()
+    }
+
+    @Test
+    fun aFailedSendSaysWhy() {
+        show(CommentFilesState(listOf(a), problem = "unreachable"))
+        await { count("comment-composer") == 1 }
+        rule.onNodeWithTag("comment-error").assertExists()
+        rule.onNodeWithText("Attachments need a connection. Try again when you're online.").assertExists()
+    }
+
+    @Test
+    fun screenshot() {
+        show(CommentFilesState(listOf(a, b), transfer = "t1", done = 2_000, total = 8_000), draft = "Look")
+        await { count("comment-composer") == 1 }
+        captureScreenRoboImage("screenshots/task-card-comment-files-light.png")
+    }
+}
