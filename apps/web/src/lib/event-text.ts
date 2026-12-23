@@ -51,6 +51,10 @@ function decodeEntities(s: string): string {
   });
 }
 
+// (From the first space of a run only: from each, a long run without a break took seconds.)
+const BEFORE_BREAK = /(?<![ \t])[ \t]+\n/g;
+const AROUND_BREAK = /(?:(?<![ \t])[ \t]+)?\n[ \t]*/g;
+
 const BLOCK_END = /^\/(p|div|li|ul|ol|h[1-6]|tr|table|blockquote)$/i;
 
 /**
@@ -143,7 +147,7 @@ function htmlParts(html: string): DescPart[] {
       at++;
       continue;
     }
-    text(decodeEntities(html.slice(last, at)).replace(/[ \t]*\n[ \t]*/g, ' '));
+    text(decodeEntities(html.slice(last, at)).replace(AROUND_BREAK, ' '));
     last = at + m[0].length;
     at = last;
     const [, close, name = '', attrs = ''] = m;
@@ -164,7 +168,7 @@ function htmlParts(html: string): DescPart[] {
       out.push(l.href ? { text: label, href: l.href } : { text: label });
     }
   }
-  text(decodeEntities(html.slice(last)).replace(/[ \t]*\n[ \t]*/g, ' '));
+  text(decodeEntities(html.slice(last)).replace(AROUND_BREAK, ' '));
   if (link) out.push({ text: (link as { text: string }).text });
   return out;
 }
@@ -286,7 +290,7 @@ export function descriptionParts(
   // whole: the same as after each join (shortening twice changes nothing), in one pass.
   const tidy: DescPart[] = [];
   for (const p of parts) {
-    const text = p.href ? p.text : p.text.replace(/[ \t]+\n/g, '\n');
+    const text = p.href ? p.text : p.text.replace(BEFORE_BREAK, '\n');
     const prev = tidy.at(-1);
     if (prev && !prev.href && !p.href) prev.text += text;
     else tidy.push({ ...p, text });
