@@ -25,10 +25,8 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.lucide.BellRing
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
-import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 /**
@@ -84,16 +82,8 @@ private fun Check(ok: Boolean, okText: Int, offText: Int, tag: String, onFix: ()
 /** "Send a test reminder in a minute"; once asked, that it's coming. */
 @Composable
 private fun TestLater(sent: Boolean, onTestLater: () -> Unit) {
-    val c = LocalColors.current
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).tap(onClick = onTestLater).testTag("native-test").padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Ico(LucidePaths.BellRing, c.primaryText, 16.dp)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(stringResource(R.string.native_check_test), Type.rowMedium, c.primaryText, maxLines = 2)
-            if (sent) Txt(stringResource(R.string.native_check_test_sent), Type.meta, c.mutedForeground, Modifier.testTag("native-test-sent"), maxLines = 2)
-        }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        QuietAction(stringResource(R.string.native_check_test), "native-test", onClick = onTestLater)
+        if (sent) Txt(stringResource(R.string.native_check_test_sent), Type.meta, LocalColors.current.mutedForeground, Modifier.testTag("native-test-sent"), maxLines = 2)
     }
 }
