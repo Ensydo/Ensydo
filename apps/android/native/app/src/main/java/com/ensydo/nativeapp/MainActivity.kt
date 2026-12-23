@@ -20,6 +20,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -44,6 +46,7 @@ import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
 import com.ensydo.nativeapp.ui.isDark
@@ -52,6 +55,7 @@ import com.ensydo.nativeapp.ui.KeyRouter
 import com.ensydo.nativeapp.ui.LocalKeyRouter
 import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
+import com.ensydo.nativeapp.ui.keepClearOfSides
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -89,6 +93,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { Crashes.check(applicationContext) }
         // Settings › Language starts the activity again in the new language: the screens follow.
         ViewModelProvider(this)[AppViewModel::class.java].languageShown()
+        keepClearOfSides(findViewById(android.R.id.content))
         setContent {
             val vm = viewModel<AppViewModel>()
             // The synced settings, as the core publishes them: the page colours go into this
@@ -129,6 +134,9 @@ class MainActivity : ComponentActivity() {
                 LocalKeyRouter provides keys,
             ) {
                 EnsydoTheme(look) {
+                    // What shows beside the app on a phone on its side (keepClearOfSides).
+                    val page = LocalColors.current.background.toArgb()
+                    LaunchedEffect(page) { window.setBackgroundDrawable(page.toDrawable()) }
                     // The cold-start report: the open list is on screen as stored, and a frame has drawn it.
                     LaunchedEffect(Unit) {
                         if (reported) return@LaunchedEffect

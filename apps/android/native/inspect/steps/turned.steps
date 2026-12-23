@@ -1,0 +1,32 @@
+# The phone really on its side, with a camera hole and the three buttons at its sides.
+turn side
+wait 4000
+shot turned-inbox
+tap "row:Call the dentist"
+wait 1200
+shot turned-card
+back
+wait 900
+tap nav-browse
+wait 1200
+shot turned-browse
+tap browse-calendar
+wait 1500
+shot turned-calendar
+tap new-task
+wait 1500
+shot turned-new-task
+back
+wait 600
+back
+wait 900
+tap nav-browse
+wait 1200
+tap account-open
+wait 1000
+tap open-settings
+wait 1200
+shot turned-settings
+turn upright
+wait 3000
+shot upright
