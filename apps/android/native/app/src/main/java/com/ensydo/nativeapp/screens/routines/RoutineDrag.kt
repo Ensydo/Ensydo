@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LocalPinnableContainer
@@ -196,7 +197,9 @@ internal fun Modifier.lifts(drag: RoutineDrag?, r: Routine, skip: ((Offset) -> B
                     haptics.press()
                     long.consume()
                     while (true) {
-                        val e = awaitPointerEvent()
+                        // Before the row's own tap (Initial, parent first): a hold let go where it
+                        // lifted, with no move, isn't a tap that opens the routine.
+                        val e = awaitPointerEvent(PointerEventPass.Initial)
                         val ch = e.changes.firstOrNull { it.id == down.id } ?: break
                         ch.consume()
                         if (!ch.pressed) {

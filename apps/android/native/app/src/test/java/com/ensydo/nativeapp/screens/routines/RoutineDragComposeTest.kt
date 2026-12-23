@@ -168,6 +168,26 @@ class RoutineDragComposeTest : NotesComposeTest() {
 
     // @feature:habits.categories
     @Test
+    fun heldWithNoMoveAndLetGoItOpensNothing() {
+        show(model())
+        val snacks = routine("routine-name", "Snacks")
+        // A hold that lifts it, the finger quite still (no move at all), then let go where it is.
+        snacks.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(android.view.ViewConfiguration.getLongPressTimeout() + 100L)
+        rule.waitForIdle()
+        rule.onNodeWithTag("routine-lifted").assertExists()
+        snacks.performTouchInput {
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            up()
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("routine-lifted").assertDoesNotExist()
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(emptyList<Pair<String, String?>>(), filed)
+    }
+
+    // @feature:habits.categories
+    @Test
     fun withNoRoutineLeftWithoutACategoryNoCategoryShowsAboveTheFirstWhileOneIsHeld() {
         show(model(none = false))
         rule.onNodeWithTag("habit-drop-no-category").assertDoesNotExist()
