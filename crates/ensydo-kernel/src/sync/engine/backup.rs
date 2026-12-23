@@ -152,7 +152,7 @@ fn b64(text: &str) -> Result<Zeroizing<Vec<u8>>> {
 
 /// The `swap` of `renameRecord` and `moveRecord`: every string value that is a key of `map`
 /// becomes its value, in nested arrays and objects too.
-fn swap(x: &Value, map: &IndexMap<String, String>) -> Value {
+pub(super) fn swap(x: &Value, map: &IndexMap<String, String>) -> Value {
     match x {
         Value::String(s) => Value::String(map.get(s).cloned().unwrap_or_else(|| s.clone())),
         Value::Array(a) => Value::Array(a.iter().map(|v| swap(v, map)).collect()),

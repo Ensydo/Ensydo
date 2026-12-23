@@ -1305,6 +1305,14 @@ pub mod record_ids {
     pub fn personal_area(id_key: &[u8], personal_space: &str) -> Result<String, KeyError> {
         keyed_id(id_key, "ensydo personal area record", personal_space)
     }
+    /// The list a restored one comes back as when the server deleted it meanwhile
+    /// (`sync/engine/restored.rs`): the same on each of the user's devices.
+    ///
+    /// # Errors
+    /// As [`agent`].
+    pub fn restored_list(id_key: &[u8], list_id: &str) -> Result<String, KeyError> {
+        keyed_id(id_key, "ensydo restored list", list_id)
+    }
     /// `placementRecordId`.
     ///
     /// # Errors

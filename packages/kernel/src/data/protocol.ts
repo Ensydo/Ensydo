@@ -260,6 +260,12 @@ export const PushRecordSchema = v.object({
    * app) counts as not trashed: the mark goes and the record waits for a client's purge.
    */
   trashed: v.optional(v.boolean()),
+  /**
+   * It went into the trash after the version this one was merged on top of: the server starts its
+   * time there anew. Without it, one restored and trashed again between two syncs would keep the
+   * time it was first trashed.
+   */
+  trashed_anew: v.optional(v.boolean()),
 });
 
 export const PurgeSchema = v.object({
