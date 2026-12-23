@@ -740,6 +740,9 @@ fun TaskCardOverlay(
         )
         val pinned = facts.pinned
         add(CardMenuEntry("pin", stringResource(if (pinned) R.string.unpin_task else R.string.pin_task), if (pinned) LucidePaths.PinOff else LucidePaths.Pin) { onPin(task, !pinned) })
+        // @feature:tasks.move
+        // Move, after Pin as in the web's Task group: opens the place's Move to.
+        if (placeMenu != null) add(CardMenuEntry("move", stringResource(R.string.tile_move), LucidePaths.FolderInput) { asked.move++ })
         // With nobody assigned or no tags there's no chip to tap: ⋯ offers them instead.
         if ((facts.assignee == null || order != null) && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
         if ((facts.tags.isEmpty() || order != null || keyed.value != null) && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
@@ -750,7 +753,6 @@ fun TaskCardOverlay(
             add(CardMenuEntry("comment", stringResource(R.string.tile_comment), LucidePaths.MessageSquarePlus, enabled = comments != null) { asked.comment++ })
             add(CardMenuEntry("attach", stringResource(R.string.tile_attach), LucidePaths.Paperclip, sub = attachFrom, enabled = attachFrom.isNotEmpty()) {})
             add(CardMenuEntry("drawing", stringResource(R.string.tile_drawing), LucidePaths.Signature, enabled = false) {})
-            if (placeMenu != null) add(CardMenuEntry("move", stringResource(R.string.tile_move), LucidePaths.FolderInput) { asked.move++ })
         }
         if ((facts.priority == 0 || order != null) && onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
         if (onConvert != null && !task.done) {
@@ -775,7 +777,7 @@ fun TaskCardOverlay(
                 if (asks) wontDoAsking = true else onWontDo(task, false)
             })
         }
-        add(CardMenuEntry("delete", stringResource(R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
+        add(CardMenuEntry("delete", stringResource(if (task.kind == "note") R.string.delete_note else R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
     }
     val menu = if (moreOpen || keyed.value != null) fullMenu else emptyList()
     // @feature:tasks.detail-actions

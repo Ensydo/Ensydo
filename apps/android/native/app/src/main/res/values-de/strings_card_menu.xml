@@ -8,4 +8,5 @@
     <string name="pin_task">Anheften</string>
     <string name="unpin_task">Lösen</string>
     <string name="delete_task">Aufgabe löschen</string>
+    <string name="delete_note">Notiz löschen</string>
 </resources>

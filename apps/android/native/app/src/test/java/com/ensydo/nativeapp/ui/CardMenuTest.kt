@@ -9,10 +9,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
@@ -104,6 +108,18 @@ open class CardMenuTest {
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
         assertEquals(listOf("more-menu", "menu-done", "menu-pin", "menu-move", "menu-delete"), tags())
+    }
+
+    // A note's ⋯ says Delete note, as the web's.
+    // @feature:tasks.context-menu
+    @Test
+    fun aNotesDeleteSaysNote() {
+        task = task.copy(kind = "note")
+        show()
+        compose.onAllNodes(hasTestTag("detail-more") and inSight, useUnmergedTree = true)[0].performClick()
+        compose.waitForIdle()
+        val says = hasText("Delete note") or hasAnyDescendant(hasText("Delete note"))
+        compose.onAllNodes(hasTestTag("menu-delete") and says and inSight, useUnmergedTree = true)[0].assertExists()
     }
 
     // @feature:tasks.unnest
