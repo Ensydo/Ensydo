@@ -166,6 +166,17 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
         continue;
       }
       const before = await boxOf(page, root);
+      // PROBE: what the switch's tap lands on.
+      const spot =
+        name.startsWith('04') && 'x' in gesture
+          ? await page.evaluate(
+              ([x, y]) => {
+                const e = document.elementFromPoint(x!, y!);
+                return `${Math.round(x!)},${Math.round(y!)} on ${e?.closest('[data-float-card]') ? 'card' : 'page'}: ${e?.outerHTML.slice(0, 160)}`;
+              },
+              [gesture.x, gesture.y],
+            )
+          : '';
       const rec = await record(page, cdp, gesture);
       const after = await boxOf(page, root);
       for (const m of rec.missed) skipped.push(`${name} (its ${m})`);
@@ -198,6 +209,44 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
         if (floats !== (FLOATS.includes(id) || FLOATS.includes(`${id}/${name}`)))
           found.push(
             `${name}: the new task's card ${floats ? 'floats over the page' : 'is in place'}`,
+          );
+      }
+      if (after && name.startsWith('04')) {
+        const last = new Set((rec.layers.at(-1) ?? []).map((l) => l.backendNodeId));
+        const all = new Set(rec.layers.flat().map((l) => l.backendNodeId));
+        const gone = [...all].filter((n) => n && !last.has(n));
+        const real = await layersGone(cdp, rec.layers, root);
+        console.log(
+          `PROBE ${real.length ? 'GONE' : 'fine'} tap ${spot} trees ` +
+            JSON.stringify(
+              rec.layers.map((t, i) => [
+                rec.times[i],
+                t.length,
+                gone.filter((n) => t.some((l) => l.backendNodeId === n)).length,
+              ]),
+            ) +
+            ' later ' +
+            JSON.stringify(
+              rec.later.map((t, i) => [
+                rec.laterTimes[i],
+                t.length,
+                gone.filter((n) => t.some((l) => l.backendNodeId === n)).length,
+              ]),
+            ),
+        );
+        for (const p of rec.probe) console.log('PROBE   ' + p);
+        if (real.length)
+          found.push(
+            'PROBE ' +
+              JSON.stringify({
+                trees: rec.layers.map((t, i) => [rec.times[i], t.length]),
+                later: rec.later.map((t, i) => [
+                  rec.laterTimes[i],
+                  t.length,
+                  gone.filter((n) => t.some((l) => l.backendNodeId === n)).length,
+                ]),
+                probe: rec.probe,
+              }),
           );
       }
       if (after)
@@ -316,8 +365,12 @@ async function record(page: Page, cdp: CDPSession, gesture: Gesture) {
     frames.push({ t: (f.metadata.timestamp ?? 0) * 1000, data: f.data });
     void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
   };
-  const onLayers = (e: { layers?: { backendNodeId?: number; layerId: string }[] }) =>
+  const times: number[] = [];
+  const t0 = Date.now();
+  const onLayers = (e: { layers?: { backendNodeId?: number; layerId: string }[] }) => {
     layers.push(e.layers ?? []);
+    times.push(Date.now() - t0);
+  };
   cdp.on('Page.screencastFrame', onFrame);
   cdp.on('LayerTree.layerTreeDidChange', onLayers);
   await cdp.send('Page.startScreencast', {
@@ -334,6 +387,56 @@ async function record(page: Page, cdp: CDPSession, gesture: Gesture) {
       while (performance.now() < until);
     }, 80),
   );
+  // PROBE: every change of the page's and the cards' attributes, with its time.
+  await page.evaluate(() => {
+    const w = window as unknown as { probe: string[]; probeOn: boolean };
+    w.probe = [];
+    w.probeOn = true;
+    const t0 = performance.now();
+    let was = '';
+    requestAnimationFrame(function frame() {
+      const kept = (c: Element) =>
+        [...c.querySelectorAll('[data-kept-layer]')]
+          .map((e) => e.tagName[0] + getComputedStyle(e).willChange.length)
+          .join(',');
+      const now =
+        [...document.documentElement.attributes]
+          .filter((a) => /sheets|kb|keyboard|modality|calm|shown|away|scroll/.test(a.name))
+          .map((a) => a.name + '=' + a.value)
+          .join(' ') +
+        ' || ' +
+        [...document.querySelectorAll<HTMLElement>('[data-float-card]')]
+          .map((c) => {
+            const b = c.getBoundingClientRect();
+            const s = c.querySelector<HTMLElement>('[data-testid=inline-scroll]');
+            return (
+              [...c.attributes]
+                .filter((a) => a.name.startsWith('data-'))
+                .map((a) => a.name.slice(5) + (a.value ? '=' + a.value.slice(0, 6) : ''))
+                .join(' ') +
+              ` vis=${getComputedStyle(c).visibility} op=${getComputedStyle(c).opacity} wc=${getComputedStyle(c).willChange} y=${Math.round(b.y / 40)} h=${Math.round(b.height / 40)} kept=${kept(c)} scroll=${
+                s
+                  ? s.scrollHeight +
+                    '/' +
+                    s.clientHeight +
+                    ' ' +
+                    [...s.attributes]
+                      .filter((a) => a.name.startsWith('data-fade'))
+                      .map((a) => a.name)
+                      .join(' ') +
+                    ' mask=' +
+                    getComputedStyle(s).maskImage.length
+                  : ''
+              }`
+            );
+          })
+          .join(' ## ') +
+        ` ih=${innerHeight} vv=${Math.round(visualViewport!.height)} anims=${document.getAnimations().length}`;
+      if (now !== was) w.probe.push(Math.round(performance.now() - t0) + ': ' + now);
+      was = now;
+      if (w.probeOn) requestAnimationFrame(frame);
+    });
+  });
   // How far the closed drawer's right edge comes into the screen, on every frame.
   await page.evaluate(() => {
     const w = window as { drawerIn?: number; drawerWatch?: boolean };
@@ -352,11 +455,19 @@ async function record(page: Page, cdp: CDPSession, gesture: Gesture) {
     w.drawerWatch = false;
     return w.drawerIn ?? 0;
   });
+  // PROBE: does a tree that comes later have them again?
+  const cut = layers.length;
+  const probe = await page.evaluate(() => (window as unknown as { probe: string[] }).probe);
+  await page.waitForTimeout(3000);
+  const later = layers.slice(cut);
+  const laterTimes = times.slice(cut);
+  layers.length = cut;
+  await page.evaluate(() => ((window as unknown as { probeOn: boolean }).probeOn = false));
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await cdp.send('Page.stopScreencast');
   cdp.off('Page.screencastFrame', onFrame);
   cdp.off('LayerTree.layerTreeDidChange', onLayers);
-  return { frames, layers, drawer, missed };
+  return { frames, layers, drawer, missed, times, probe, later, laterTimes };
 }
 
 /**
