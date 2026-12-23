@@ -48,6 +48,8 @@ data class NoteLink(
     val picture: String? = null,
     /** A title's link: the words it shows (a task title's links are pieces, `RichTitle.svelte`). */
     val text: String? = null,
+    /** It points to one of the server's tasks or lists: the app opens it itself, not the browser. */
+    val app: Boolean = false,
 )
 
 /** Where a table cell's row sits (the core's `CellPlace`): [table] is the table's path, [align] the column's. */
@@ -210,7 +212,7 @@ data class NotesModel(
             return List(a.length()) { i ->
                 val o = a.getJSONObject(i)
                 val url = o.getString("url")
-                NoteLink(o.getInt("from"), o.getInt("to"), url, url, o.optString("task").ifEmpty { null }, o.optBoolean("bare"), text = o.getString("text"))
+                NoteLink(o.getInt("from"), o.getInt("to"), url, url, o.optString("task").ifEmpty { null }, o.optBoolean("bare"), text = o.getString("text"), app = o.optBoolean("app"))
             }
         }
 
@@ -285,6 +287,7 @@ data class NotesModel(
             if (o.isNull("url")) null else o.getString("url"),
             if (o.isNull("task")) null else o.getString("task"),
             o.optBoolean("bare"),
+            app = o.optBoolean("app"),
         )
 
         private fun parseSpan(o: JSONObject): NoteSpan {

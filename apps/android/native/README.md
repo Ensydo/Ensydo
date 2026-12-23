@@ -36,12 +36,12 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   address; `links`: `url`, `task`, `bare`); a tap on a link opens it in the browser, a tap on a link
   to a task closes the open card (so a changed title is kept) and opens that task: in the card
   when it is in the open list, else in the read-only stub card route; a link to a task this device
-  doesn't have does nothing (never the browser). A pasted one is a chip with the task's title (the core's
+  doesn't have does nothing (never the browser), and a link to another page of the server (a list, a
+  view) opens that page in the app (`app`). The links in a list's description do the same. A pasted one is a chip with the task's title (the core's
   task card lists the titles, `linked`; a task this device doesn't have shows its code), as the web
   draws them until the caret touches one, when its address shows to edit it. The chip colours are
-  derived colours in `ui/Theme.kt` (`chip`, `chipQuiet`), mixed from the web's `.task-link` rule. Not yet: the web's
-  menu on a tapped link (copy, edit, remove), a task's peek, links to lists, links in titles and
-  comments.
+  derived colours in `ui/Theme.kt` (`chip`, `chipQuiet`), mixed from the web's `.task-link` rule. Not yet: links in
+  comments, which show their Markdown as it is written.
 - **Routines** (`screens/routines/`, AfFlrjpk): the web's Routines page at phone width, its Table:
   the core's `routines` screen in its groups (categories with their headings), each routine a row
   of its icon, name, streak and its last days, as many as fit beside the names (5 to 14, as

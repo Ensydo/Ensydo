@@ -23,6 +23,9 @@ pub struct LinkRun {
     /// A task link whose text is just its address or the task's code (a pasted link): the chip
     /// shows the task's title in its place.
     pub bare: bool,
+    /// It points to one of this server's tasks or lists (the web's `appPath`): the app opens it
+    /// itself, not the browser.
+    pub app: bool,
 }
 
 /// The origins the app's own links have (the server's), as the URL standard writes them.
@@ -121,6 +124,14 @@ pub fn classify(
         .as_deref()
         .is_some_and(|code| strip(text) == strip(&url) || text.trim() == code);
     (Some(url), task, bare)
+}
+
+/// Whether an address [`classify`] gave is one of this server's own, to a task or a list
+/// (`appPath`), which the app opens itself.
+#[must_use]
+pub fn is_app(url: Option<&str>, origins: &Origins) -> bool {
+    url.and_then(split)
+        .is_some_and(|(origin, path)| origins.has(&origin) && app_path(path).is_some())
 }
 
 /// The codes of the tasks a Markdown's links point to, whatever server they name (the core can't
@@ -516,6 +527,25 @@ mod tests {
             replace_title_link("😀 https://x.org", 3, 16, "x", None),
             "😀 x"
         );
+    }
+
+    #[test]
+    fn a_link_the_app_opens_itself() {
+        let server = Origins::of("https://app.ensydo.com");
+        let app = |href: &str| is_app(classify(href, "x", &server).0.as_deref(), &server);
+        assert!(app("https://app.ensydo.com/l/Ab12Cd34"));
+        assert!(app("https://app.ensydo.com/l/Ab12Cd34/?a=b#c"));
+        assert!(app("https://app.ensydo.com/today/t/abc"));
+        // Another server, no code, another page of the site, no server known.
+        assert!(!app("https://evil.example/l/abc"));
+        assert!(!app("https://app.ensydo.com/l/"));
+        assert!(!app("https://app.ensydo.com/l/a-b"));
+        assert!(!app("https://app.ensydo.com/guide/"));
+        assert!(!is_app(
+            Some("https://app.ensydo.com/l/abc"),
+            &Origins::default()
+        ));
+        assert!(!is_app(None, &server));
     }
 
     #[test]

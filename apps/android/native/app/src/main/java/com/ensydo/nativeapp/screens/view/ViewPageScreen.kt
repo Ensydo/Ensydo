@@ -286,7 +286,7 @@ fun ViewPageContent(
             // @feature:notes.list-description
             if (model.filter) {
                 item(key = "description", contentType = "description") {
-                    ListNotes(model.id.orEmpty(), model.description, ui.describe, onDescribe, notesCore)
+                    ListNotes(model.id.orEmpty(), model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask)
                 }
             }
             view(model, empty, ui, onOpenTask, onCheck, groups)

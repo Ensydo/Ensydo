@@ -80,6 +80,8 @@ import com.ensydo.nativeapp.screens.routines.routineItems
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.LinkedTask
+import com.ensydo.nativeapp.notes.LocalNoteLinks
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesDraft
 import com.ensydo.nativeapp.notes.NotesEditor
@@ -573,7 +575,7 @@ fun ListContent(
                 if (model != null) {
                     // Always an item (an empty one without a description), so the rows' indices stay put.
                     item(key = "description", contentType = "description") {
-                        androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start); PageFilterAbove(pageFilter) { ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore) } }
+                        androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start); PageFilterAbove(pageFilter) { ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask) } }
                     }
                     item(key = "filters", contentType = "filters") {
                         FilterBar(model, onCycleDone, onReset, onFilter, filter)
@@ -672,7 +674,16 @@ private fun <T : Any> rememberLast(value: T?): T? {
  * core's echo of a write, or another device's change, doesn't reopen it over what's typed ([NotesDraft]).
  */
 @Composable
-internal fun ListNotes(id: String, description: String, describe: Long, onDescribe: (String) -> Unit, core: NotesCore) {
+internal fun ListNotes(
+    id: String,
+    description: String,
+    describe: Long,
+    onDescribe: (String) -> Unit,
+    core: NotesCore,
+    /** The tasks it links to: their chips' titles; one tapped opens with [onOpenTask]. */
+    linked: Map<String, LinkedTask> = emptyMap(),
+    onOpenTask: (TaskRow) -> Unit = {},
+) {
     // The nonce when the page came: only a later pick opens it.
     val first = remember(id) { describe }
     val opened = describe != first
@@ -680,6 +691,9 @@ internal fun ListNotes(id: String, description: String, describe: Long, onDescri
     notes.take(description)
     SaveNotes(notes, onDescribe)
     val shown = notes.shown ?: ""
+    val app = LocalNoteLinks.current
+    val open by rememberUpdatedState(onOpenTask)
+    val links = remember(app, linked) { app.of(linked) { open(TaskRow(it.id, it.title, it.done, it.listId)) } }
     if (shown.isBlank() && !opened && !notes.wrote) return
     key(id, describe) {
         remember { notes.reopen() }
@@ -689,6 +703,7 @@ internal fun ListNotes(id: String, description: String, describe: Long, onDescri
             onChange = notes::typed,
             onWriting = { notes.writing = it },
             core = core,
+            links = links,
             autofocus = opened,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("list-notes"),
         )
