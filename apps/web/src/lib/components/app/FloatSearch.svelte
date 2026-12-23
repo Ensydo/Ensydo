@@ -108,20 +108,6 @@
   } = $props();
   const { calendars, nav } = getWorkspace();
 
-  // The spacing tuned in /dev/float-search, on the same address (the lab's "Open the app itself").
-  $effect(() => {
-    try {
-      const vars = JSON.parse(localStorage.getItem('float-search-lab:vars') ?? 'null') as Record<
-        string,
-        string
-      > | null;
-      for (const [k, v] of Object.entries(vars ?? {}))
-        document.documentElement.style.setProperty(k, v);
-    } catch {
-      // The defaults.
-    }
-  });
-
   export function isOpen() {
     return open;
   }
@@ -137,20 +123,6 @@
   let rising = $state(false);
   /** Where the keyboard is about to start (px from the window's top), from last time */
   let guessTop = $state<number | null>(null);
-  /**
-   * Tried in the lab only (`float-search-lab:keyboard` = overlay; resizing worked better on a
-   * real phone): the keyboard overlays the page (the VirtualKeyboard API): the page isn't
-   * resized, so no blank band shows where the keyboard is about to be (
-   * "slide up with the keyboard instead of jumping there, the keyboard area with a white bg"), and
-   * this glides up on its own to where the keyboard will end. `kbHeight`: the keyboard's height
-   * (0 once gone), first as last time, then as the browser reports it.
-   */
-  let kbOverlay = $state(false);
-  let kbHeight = $state<number | null>(null);
-  /** The browser reported the keyboard since `lift` (kbHeight may be last time's until then) */
-  let kbReported = $state(false);
-  const KB_HEIGHT = 'ensydo:keyboard-height';
-  type VK = EventTarget & { overlaysContent: boolean; boundingRect: DOMRect };
   /**
    * A CSS easing as a runtime curve: the app's `--ease-sheet`, a keyboard's `cubic-bezier()` or the
    * Android IME's own `linear()` (its points are evenly spaced). Played as the string it is.
@@ -174,45 +146,6 @@
     return { css, y, slope: (x: number) => (y(x + 1e-3) - y(x - 1e-3)) / 2e-3 };
   }
 
-  function overlayKeyboard(): (() => void) | null {
-    const k = (navigator as Navigator & { virtualKeyboard?: VK }).virtualKeyboard;
-    kbOverlay = false;
-    kbHeight = null;
-    kbReported = false;
-    let mode: string | null = null;
-    try {
-      mode = localStorage.getItem('float-search-lab:keyboard');
-      const r = JSON.parse(localStorage.getItem(KB_HEIGHT) ?? 'null') as {
-        width: number;
-        height: number;
-      } | null;
-      if (r?.width === innerWidth) kbHeight = r.height;
-    } catch {
-      // Not remembered: it waits for the browser's word.
-    }
-    // (Only a top-level page can have the keyboard overlay it: in the lab's frame the page resizes.)
-    if (!k || mode !== 'overlay' || window.top !== window) return null;
-    kbOverlay = true;
-    const before = k.overlaysContent;
-    k.overlaysContent = true;
-    const update = () => {
-      const h = Math.round(k.boundingRect.height);
-      kbHeight = h;
-      kbReported = true;
-      if (h > 80)
-        try {
-          localStorage.setItem(KB_HEIGHT, JSON.stringify({ width: innerWidth, height: h }));
-        } catch {
-          // Not remembered.
-        }
-    };
-    k.addEventListener('geometrychange', update);
-    return () => {
-      k.removeEventListener('geometrychange', update);
-      k.overlaysContent = before;
-      kbOverlay = false;
-    };
-  }
   /**
    * The Android app: the keyboard slides over the page instead of shrinking it (ImeMotion.hold),
    * and this rides up with the `ime` event's timing. Shrunk, the page was cut off right at the
@@ -222,15 +155,6 @@
     return isNative ? holdOverlay() : null;
   }
 
-  /**
-   * Where the keyboard starts (px from the window's top), overlaying: the window's height without
-   * it (its tallest: Brave hides its bottom toolbar as the keyboard comes, which makes the window
-   * taller; the keyboard's top stays put) less the keyboard's height.
-   */
-  const overlayTop = $derived.by(() => {
-    if (!kbOverlay || !kbHeight || kbHeight < 80) return null;
-    return Math.max(innerHeight.current ?? 0, heightWithoutKeyboard()) - kbHeight;
-  });
   /** The keyboard has been up since `lift` (its going away re-attaches this) */
   let kbSeen = false;
   /** Gliding back onto the bar, the card opening under it */
@@ -389,9 +313,9 @@
     liftedAt = performance.now();
     flushSync();
     release?.();
-    release = nativeOverlay() ?? overlayKeyboard() ?? holdKeyboardResize();
+    release = nativeOverlay() ?? holdKeyboardResize();
     // (The app hears where the keyboard ends as it starts: no guess, ImeMotion.kt.)
-    guessTop = kbOverlay || isNative ? null : keyboardComing();
+    guessTop = isNative ? null : keyboardComing();
     if (document.activeElement !== input) input?.focus({ preventScroll: true });
   }
 
@@ -510,11 +434,7 @@
     imeMotion.current && imeMotion.current.at >= liftedAt ? imeMotion.current : null,
   );
   /** The keyboard is up (by the OS's or browser's word, not a guess) */
-  const kbUp = $derived(
-    ime
-      ? ime.top !== null
-      : (kbOverlay && kbReported && kbHeight !== null && kbHeight > 80) || resized,
-  );
+  const kbUp = $derived(ime ? ime.top !== null : resized);
   $effect(() => {
     if (!open || docking || !engaged || gone) return;
     if (kbUp) kbSeen = true;
@@ -537,8 +457,7 @@
     if (gone) return goneTop;
     if (joined || !engaged) return null;
     const h = innerHeight.current ?? 0;
-    // (Overlaying, and the browser resized the page after all: where it ends.)
-    return ime ? ime.top : resized ? h : kbOverlay ? overlayTop : guessTop;
+    return ime ? ime.top : resized ? h : guessTop;
   });
   const top = $derived(
     kbTop === null
