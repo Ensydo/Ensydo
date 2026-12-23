@@ -222,7 +222,9 @@ pub enum Event {
     /// neighbour's value (above, else below; never a past date) while that keeps it in its
     /// column (`adoptChanges`, toast `droppedDay` or `droppedPriority`); sorted by hand, a new
     /// place in any column takes an order key between its neighbours of its own list (others
-    /// can't be ordered against), without a toast.
+    /// can't be ordered against), without a toast. Dragged with others selected (`with`, the
+    /// web's `#groupDroppedMany`): each open one gets the column's field (no place; another
+    /// list's column moves them all there, as a Move), one Undo for all, the first one's toast.
     DropColumn {
         /// The time (ms).
         now: i64,
@@ -239,6 +241,9 @@ pub enum Event {
         /// shown whose column `from` holds it.
         #[serde(default)]
         of: Option<SmartOf>,
+        /// The other selected tasks dragged along with it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        with: Vec<String>,
     },
     /// Pin: pins them at `now`, or unpins them all when every one is pinned already (`onpin`).
     Pin {
@@ -798,6 +803,7 @@ pub fn update(
         to: to @ ColumnKey::Group {
             group: GroupKey::List { id: list_id },
         },
+        with,
         ..
     } = &event
         && from != to
@@ -808,10 +814,11 @@ pub fn update(
             .get(id)
             .and_then(|t| t.get("listId"))
             .and_then(Value::as_str);
-        if of.is_some_and(|of| of != list_id) {
+        // Several: all of them there (the web's `onmove`).
+        if !with.is_empty() || of.is_some_and(|of| of != list_id) {
             event = Event::Move {
                 now: *now,
-                ids: vec![id.clone()],
+                ids: std::iter::once(id).chain(with).cloned().collect(),
                 list_id: list_id.clone(),
                 section: None,
                 notebook: false,
@@ -2179,6 +2186,36 @@ async fn run(
             let day = day.then(|| fact_on(today, None, today)).flatten();
             write(engine, vec![(id, changes)], wrote).await?;
             Some((back, Toast::DroppedToday { evening: into, day }))
+        }
+        Event::DropColumn {
+            id, from, to, with, ..
+        } if !with.is_empty() => {
+            let (mut updates, mut back, mut said) = (Vec::new(), Vec::new(), None);
+            for id in std::iter::once(id).chain(with) {
+                let Some(task) = fields(engine, &id).await? else {
+                    continue;
+                };
+                if truthy(task.get("completedAt")) {
+                    continue;
+                }
+                let Some((changes, toast)) = column_changes(&task, &from, &to, at.today) else {
+                    continue;
+                };
+                let changes = if changes.contains_key("start") || changes.contains_key("deadline") {
+                    let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
+                    when::written(&when::as_viewed(&task), changes, &reminder)
+                } else {
+                    changes
+                };
+                said.get_or_insert(toast);
+                back.push((id.clone(), as_was(&task, changes.keys())));
+                updates.push((id, changes));
+            }
+            let Some(toast) = said else {
+                return Ok(None);
+            };
+            write(engine, updates, wrote).await?;
+            Some((Back::Fields(back), toast))
         }
         Event::DropColumn { id, from, to, .. } => {
             let Some(task) = fields(engine, &id).await? else {

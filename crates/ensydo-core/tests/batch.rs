@@ -2746,6 +2746,7 @@ fn drop_in_a_smart_boards_column_sets_the_columns_field() {
         to,
         place: None,
         of: None,
+        with: Vec::new(),
     };
     let day = |date: &str| g(json!({ "kind": "day", "date": date, "days": 1 }));
     // The shell sends the columns' keys as the board has them: onto tomorrow, keeping its time.
@@ -2924,6 +2925,7 @@ fn drop_in_its_own_column_of_a_smart_board_takes_its_place_or_its_neighbours_val
         to,
         place: Some(place),
         of: Some(of.clone()),
+        with: Vec::new(),
     };
     // By hand: between its neighbours, no toast.
     let notes = w.batch(drop("z", l("l1"), l("l1"), Place::Before("y".into())));
@@ -2957,6 +2959,7 @@ fn drop_in_its_own_column_of_a_smart_board_takes_its_place_or_its_neighbours_val
         to: l("l1"),
         place: Some(place),
         of: Some(of.clone()),
+        with: Vec::new(),
     };
     let u = undoable(&w.batch(drop("y", Place::Start)));
     assert_eq!(field(&w, "y", "priority"), json!(2));
@@ -2982,6 +2985,7 @@ fn drop_in_its_own_column_of_a_smart_board_takes_its_place_or_its_neighbours_val
         to: p(0),
         place: Some(Place::Before("y".into())),
         of: Some(of),
+        with: Vec::new(),
     }));
     assert_eq!(field(&w, "x", "priority"), json!(0));
     let (x, z) = (order_of(&w, "x"), order_of(&w, "z"));
@@ -2990,6 +2994,60 @@ fn drop_in_its_own_column_of_a_smart_board_takes_its_place_or_its_neighbours_val
         u.toast,
         Toast::DroppedColumn { level: Some(0), .. }
     ));
+}
+
+/// Several selected cards dragged into a column together (`#groupDroppedMany`): each open one
+/// gets its field, one Undo for all; into another list's column, all of them move there.
+// @feature:views.smart-board
+#[test]
+fn drop_of_several_in_a_smart_boards_column_sets_the_field_of_each() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            item("a", "l1", &json!({ "priority": 0 })),
+            item("b", "l1", &json!({ "priority": 1 })),
+            item(
+                "done",
+                "l1",
+                &json!({ "completedAt": "2026-12-15T09:00:00.000Z" }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let g = |group: Value| -> ColumnKey {
+        serde_json::from_value(json!({ "kind": "group", "group": group })).unwrap()
+    };
+    let sent: BatchEvent = serde_json::from_value(json!({
+        "event": "dropColumn", "now": NOON, "id": "a",
+        "from": { "kind": "group", "group": { "kind": "priority", "priority": 0 } },
+        "to": { "kind": "group", "group": { "kind": "priority", "priority": 3 } },
+        "with": ["b", "done"]
+    }))
+    .expect("dropColumn with others");
+    let u = undoable(&w.batch(sent));
+    assert_eq!(field(&w, "a", "priority"), json!(3));
+    assert_eq!(field(&w, "b", "priority"), json!(3));
+    assert_eq!(field(&w, "done", "priority"), json!(null));
+    assert!(matches!(
+        u.toast,
+        Toast::DroppedColumn { level: Some(3), .. }
+    ));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "a", "priority"), json!(0));
+    assert_eq!(field(&w, "b", "priority"), json!(1));
+    // Another list's column: all of them there.
+    let u = undoable(&w.batch(BatchEvent::DropColumn {
+        now: NOON,
+        id: "a".into(),
+        from: g(json!({ "kind": "list", "id": "l1" })),
+        to: g(json!({ "kind": "list", "id": "l2" })),
+        place: None,
+        of: None,
+        with: vec!["b".into()],
+    }));
+    assert!(matches!(u.toast, Toast::Moved { count: 2, .. }));
+    assert_eq!(in_list(&w, "l2").len(), 2);
 }
 
 /// Sorted by date, a card beside an overdue one would take today, out of Overdue: it stays as
@@ -3026,6 +3084,7 @@ fn drop_in_a_smart_boards_column_takes_no_value_that_moves_it_out() {
         to: overdue,
         place: Some(Place::Start),
         of: Some(of),
+        with: Vec::new(),
     });
     assert!(wrote(&notes).is_empty());
     assert_eq!(
