@@ -64,7 +64,11 @@ data class SettingsModel(
     val tags: List<TagSetting> = emptyList(),
     /** The actions a task's details can show as buttons, in the row's order (the core's `detailOptions`). */
     val detailOptions: List<String> = emptyList(),
-    /** The ones shown, in that order (the core's `detailShown`; its fallback before it has published). */
+    /**
+     * The ones shown, in that order: the core's `detailShown`. Until the core has published, its
+     * fallback for a record without `detailActions` (settings.rs `fallbacks`), which
+     * SettingsRealCoreTest checks against the core itself.
+     */
     val detailShown: List<String> = listOf("due", "checklist"),
     /** Plan mode's planning hours, Sunday first, null for a day off (the record's `planHours`). */
     val planHours: List<PlanDay?> = PlanHours.DEFAULT,
@@ -110,7 +114,7 @@ data class SettingsModel(
                 planHours = PlanHours.parse(p.optJSONArray("planHours")),
                 profileName = json.optJSONObject("profile")?.let { if (it.isNull("name")) null else it.getString("name") },
                 detailOptions = json.optJSONArray("detailOptions").let { a -> if (a == null) emptyList() else List(a.length()) { a.getString(it) } },
-                detailShown = json.optJSONArray("detailShown")?.let { a -> List(a.length()) { a.getString(it) } } ?: listOf("due", "checklist"),
+                detailShown = json.getJSONArray("detailShown").let { a -> List(a.length()) { a.getString(it) } },
             )
         }
     }
