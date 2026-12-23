@@ -307,7 +307,8 @@ fun Page(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            LocalInvitations.current?.let { InvitationBanner(it, Modifier.padding(bottom = 8.dp)) }
+            // (The header keeps 16 dp at the start and 4 at the end, for its buttons: 12 more, and it stands in the middle.)
+            LocalInvitations.current?.let { InvitationBanner(it, Modifier.padding(end = 12.dp, bottom = 8.dp)) }
         }
     }
     // @feature:tasks.add-drag-plus

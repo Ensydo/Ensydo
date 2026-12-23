@@ -41,7 +41,7 @@ class InvitationsScreenshotTest {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background)) {
                 Column(Modifier.padding(top = 24.dp)) {
-                    InvitationBannerContent(InvitationsState(sample.copy(invitations = sample.invitations.take(1))), none)
+                    InvitationBannerContent(InvitationsState(sample.copy(invitations = sample.invitations.take(1))), none, Modifier.padding(horizontal = 12.dp))
                     InvitationList(InvitationsState(sample), none, Modifier.padding(16.dp))
                     ProfileName("Alice", {}, Modifier.padding(top = 8.dp))
                 }
