@@ -48,9 +48,9 @@ nonisolated final class AccountTests: XCTestCase {
 
     // Both ways: the other device answers this task with one of its own.
     app.buttons["add"].firstMatch.tap()
-    XCTAssert(app.textFields["new task"].waitForExistence(timeout: 15), "no quick add")
-    app.textFields["new task"].enter("Added on the iPhone")
-    app.textFields["new task"].typeText("\n")
+    XCTAssert(app.textViews["new task"].waitForExistence(timeout: 15), "no quick add")
+    app.textViews["new task"].enter("Added on the iPhone")
+    app.textViews["new task"].typeText("\n")
     app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
     XCTAssert(
       app.buttons["check Added on the other device"].waitForExistence(timeout: 120),

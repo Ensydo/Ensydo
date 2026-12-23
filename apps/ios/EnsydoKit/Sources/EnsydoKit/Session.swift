@@ -5,12 +5,14 @@ import Observation
 /// Where a task is added from: it lands there (the core's `AddedFrom`).
 public enum AddedFrom: Hashable, Sendable {
   case today
+  case upcoming
   case list(String)
   case other
 
   var json: JSON {
     switch self {
     case .today: ["from": "today"]
+    case .upcoming: ["from": "upcoming"]
     case .list(let id): ["from": "list", "id": .string(id)]
     case .other: ["from": "other"]
     }
@@ -28,6 +30,9 @@ public struct Undoable: Hashable, Sendable {
   public let count: Int
   /// A repeating task that went on to its next date.
   public let movedOn: Bool
+  /// Where moved tasks went: a list's name, unless it's the Inbox.
+  public let list: String?
+  public let inbox: Bool
 
   init?(call: JSON) {
     guard let u = call["undo"]?.present, let undo = u["undo"]?.int, let toast = u["toast"],
@@ -38,6 +43,8 @@ public struct Undoable: Hashable, Sendable {
     self.kind = kind
     count = toast["count"]?.int.map(Int.init) ?? 1
     movedOn = toast["movedOn"]?.bool ?? false
+    list = toast["list"]?.string
+    inbox = toast["inbox"]?.bool ?? false
   }
 }
 
@@ -717,6 +724,27 @@ public final class Session {
   public func duplicate(_ ids: [String]) { batch("duplicate", ids) }
   public func prioritise(_ ids: [String], _ level: Int) {
     batch("priority", ids, ["priority": .int(Int64(level))])
+  }
+
+  /// To another list or section; the core takes the subtasks along.
+  public func move(_ ids: [String], to list: String, section: String? = nil) {
+    batch("move", ids, ["listId": .string(list), "section": JSON(section)])
+  }
+
+  /// A day the overdue tasks can go to.
+  public enum Reschedule: String, Sendable, CaseIterable { case today, tomorrow, nextWeek }
+  /// Everything overdue on Today, in one go with one Undo.
+  public func reschedule(to day: Reschedule) {
+    send("batch", "reschedule", ["to": .string(day.rawValue)])
+  }
+
+  /// A task under another one; dates and tags typed are read, as in quick add.
+  public func addSubtask(of parent: String, _ text: String) {
+    send("add", "subtask", ["parent": .string(parent), "text": .string(text)])
+  }
+
+  public func comment(on task: String, _ body: String) {
+    send("comments", "add", ["taskId": .string(task), "body": .string(body)])
   }
 
   private func batch(_ event: String, _ ids: [String], _ more: [String: JSON] = [:]) {

@@ -5,7 +5,8 @@ EnsydoKit/Sources/ensydo_core_uniffiFFI/
 # Build output
 EnsydoKit/.build/
 build/
-# Copied by scripts/build.sh
+# Written by scripts/build.sh
+Ensydo/glyphs.json
 Ensydo/lucide.json
 xcuserdata/
 *.xcuserstate

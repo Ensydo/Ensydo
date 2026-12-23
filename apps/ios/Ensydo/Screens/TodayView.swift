@@ -11,17 +11,16 @@ struct TodayView: View {
   var body: some View {
     List {
       if let today = model.shown.model {
-        Text(Words.date(today.today).formatted(.dateTime.weekday(.wide).day().month(.wide)))
-          .font(.subheadline)
-          .foregroundStyle(Tone.mutedForeground)
-          .pageRow()
+        PageTitle(
+          String(localized: "Today"),
+          about: Words.date(today.today).formatted(.dateTime.weekday(.wide).day().month(.wide)),
+          icon: .calendarCheck, color: Tone.orange)
         content(today)
       }
     }
     .page()
     .animation(.snappy, value: model.shown.model)
-    .overlay { if model.shown.model?.open == 0 { AllDone(any: model.shown.model?.done.isEmpty == false) } }
-    .navigationTitle("Today")
+    .titled(String(localized: "Today"), root: true)
     .addButton(from: .today)
     .onChange(of: model.shown.model) { was, today in
       // `Launch.card`, once its task is there.
@@ -42,42 +41,61 @@ struct TodayView: View {
   }
 
   @ViewBuilder private func content(_ today: Today) -> some View {
-    rows(today.pinned, heading: Heading(title: String(localized: "Pinned")), showList: true)
-    rows(
-      today.overdue, heading: Heading(title: String(localized: "Overdue"), color: Tone.destructive),
-      showList: true)
-    ForEach(today.groups) { group in
-      rows(
-        group.rows,
-        heading: Heading(
-          title: group.list?.name ?? "", icon: group.list?.icon, color: Tints.color(group.list?.color)))
+    if today.open == 0 {
+      EmptyPage(
+        title: today.done.isEmpty ? "Nothing planned for today." : "All done for today.",
+        text: "Tap + to add a task or note.")
     }
-    rows(today.evening, heading: Heading(title: String(localized: "This Evening")), showList: true)
-    rows(today.done, heading: Heading(title: String(localized: "Done today")), showList: true)
-  }
-
-  @ViewBuilder private func rows(_ tasks: [TaskRow], heading: Heading, showList: Bool = false)
-    -> some View
-  {
-    if !tasks.isEmpty {
-      heading.pageRow()
-      ForEach(tasks) { TaskRowView(task: $0, showList: showList).pageRow() }
+    if !today.pinned.isEmpty {
+      PinnedHeading()
+      rows(today.pinned, showList: true)
     }
-  }
-}
-
-private struct AllDone: View {
-  let any: Bool
-  var body: some View {
-    ContentUnavailableView {
-      Label {
-        Text(any ? "All done for today" : "Nothing for today")
-      } icon: {
-        Image(systemName: any ? "checkmark" : "sun.max").foregroundStyle(Tone.brand)
+    if !today.overdue.isEmpty {
+      Heading(title: String(localized: "Overdue"), color: Tone.destructive) {
+        Glyph(.overdue, 18).foregroundStyle(Tone.destructive)
+      } end: {
+        if today.reschedule > 0 { reschedule }
       }
-    } description: {
-      Text("Tasks with today’s date show up here.")
+      rows(today.overdue, showList: true)
     }
-    .allowsHitTesting(false)
+    ForEach(today.groups) { group in
+      if let list = group.list {
+        Heading(list: list.name, icon: list.icon, color: Tone.list(list.color, inbox: list.inbox))
+      }
+      rows(group.rows)
+    }
+    if !today.evening.isEmpty {
+      Heading(
+        String(localized: "This Evening"), icon: .moon, iconColor: Tone.mutedForeground,
+        color: Tone.foreground)
+      rows(today.evening, showList: true)
+    }
+    if !today.done.isEmpty {
+      Heading(String(localized: "Completed"))
+      rows(today.done, showList: true)
+    }
+  }
+
+  private func rows(_ tasks: [TaskRow], showList: Bool = false) -> some View {
+    ForEach(tasks) { TaskRowView(task: $0, showList: showList) }
+  }
+
+  /// Everything overdue to another day, in one go.
+  private var reschedule: some View {
+    Menu {
+      Button("Today") { session.reschedule(to: .today) }
+      Button("Tomorrow") { session.reschedule(to: .tomorrow) }
+      Button("Next week") { session.reschedule(to: .nextWeek) }
+    } label: {
+      HStack(spacing: 6) {
+        Glyph(.calendarClock, 16)
+        Text("Reschedule").type(Typography.xs)
+      }
+      .foregroundStyle(Tone.primaryText)
+      .frame(minHeight: 44)
+      .contentShape(.rect)
+      .padding(.vertical, -4)
+    }
+    .accessibilityIdentifier("reschedule")
   }
 }
