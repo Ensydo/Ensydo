@@ -105,7 +105,7 @@ fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = 
     // @feature:views.phone-bar-strips
     DisposableEffect(ui, board, names) {
         val mine = BarSections(board.columns.mapIndexed { i, col -> BarChoice(col.key, ChoiceKind.Section, names[i]) }) { key ->
-            board.columns.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { goNow(columnIndex(board, it)) }
+            now.columns.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { goNow(columnIndex(now, it)) }
         }
         ui?.barSections = mine
         onDispose { if (ui?.barSections === mine) ui?.barSections = null }

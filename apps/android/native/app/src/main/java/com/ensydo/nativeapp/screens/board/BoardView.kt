@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.board
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -81,6 +84,7 @@ import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.rememberHaptics
 import kotlinx.coroutines.flow.first
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
+import kotlin.math.abs
 
 /** A column's room: what the core's columns hold, and the Completed column after them. */
 private sealed interface Shown {
@@ -150,7 +154,7 @@ fun BoardColumns(
             // Only the tasks' columns (the web's `sectionInSight`): over the routines', the first of them.
             val nearest = info.visibleItemsInfo
                 .filter { shown.getOrNull(it.index) is Shown.Tasks }
-                .minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - middle) }
+                .minByOrNull { abs(it.offset + it.size / 2 - middle) }
             (nearest?.let { shown.getOrNull(it.index) } as? Shown.Tasks)?.column?.section
         }
     }
@@ -164,7 +168,7 @@ fun BoardColumns(
         drag.sort = board.options.sort
         drag.pad = pad
     }
-    val fling = rememberSnapFlingBehavior(state, SnapPosition.Center)
+    val fling = rememberColumnFling(state)
     // A drag's edge scroll leaves the board between columns: once it's dropped, it snaps to the nearest.
     var dragged by remember { mutableStateOf(false) }
     LaunchedEffect(drag.card == null) {
@@ -278,6 +282,50 @@ private const val SPEED = 18f
 
 /** How much larger a lifted card is drawn (the list's lifted row's). */
 private const val LIFT_SCALE = 1.03f
+
+/** How much of a column a slow pull goes to turn to the next one: the calendar's pages turn as early. */
+private const val TURN = 0.25f
+
+/**
+ * The board's fling: it snaps a column to the middle. A quick swipe goes on to the next one (stock);
+ * let go slowly, the column turns once it was pulled past a quarter ([TURN]), not only past half.
+ */
+@Composable
+private fun rememberColumnFling(state: LazyListState): FlingBehavior {
+    val quick = with(LocalDensity.current) { 400.dp.toPx() }
+    val provider = remember(state, quick) { ColumnSnap(state, quick) }
+    LaunchedEffect(provider) { snapshotFlow { state.isScrollInProgress }.collect { if (!it) provider.rested() } }
+    return rememberSnapFlingBehavior(provider)
+}
+
+/** Below [quick] (px/s) a fling is a slow let-go: Compose's own limit for a snap. */
+private class ColumnSnap(
+    private val state: LazyListState,
+    private val quick: Float,
+    private val stock: SnapLayoutInfoProvider = SnapLayoutInfoProvider(state, SnapPosition.Center),
+) : SnapLayoutInfoProvider by stock {
+    /** The column in the middle when the board last stood still, and how far from the middle it was. */
+    private var from: Pair<Int, Float>? = null
+
+    /** How far [item]'s middle is from the board's: what scrolls it there. */
+    private fun away(item: LazyListItemInfo): Float =
+        state.layoutInfo.let { item.offset + item.size / 2f - (it.viewportStartOffset + it.viewportEndOffset) / 2f }
+
+    fun rested() {
+        from = state.layoutInfo.visibleItemsInfo.minByOrNull { abs(away(it)) }?.let { it.index to away(it) }
+    }
+
+    override fun calculateSnapOffset(velocity: Float): Float {
+        val (index, was) = from ?: return stock.calculateSnapOffset(velocity)
+        val items = state.layoutInfo.visibleItemsInfo
+        val start = items.firstOrNull { it.index == index }
+        if (abs(velocity) >= quick || start == null) return stock.calculateSnapOffset(velocity)
+        val pulled = (was - away(start)) / start.size
+        if (abs(pulled) !in TURN..1f) return stock.calculateSnapOffset(velocity)
+        val next = items.firstOrNull { it.index == index + if (pulled > 0) 1 else -1 }
+        return next?.let(::away) ?: stock.calculateSnapOffset(velocity)
+    }
+}
 
 /** A phone's width (the web's `shell.phone`), not a tablet's. */
 @Composable

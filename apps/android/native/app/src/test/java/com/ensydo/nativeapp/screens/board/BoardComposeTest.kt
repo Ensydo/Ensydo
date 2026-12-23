@@ -153,6 +153,30 @@ class BoardComposeTest : NotesComposeTest() {
         assertEquals("the board stays where it was", before, rule.onNodeWithTag("column-$first").getBoundsInRoot())
     }
 
+    // A slow pull past a quarter of a column turns to the next, a shorter one goes back (B7IuJ8sg).
+    // @feature:board.phone-swipe-columns
+    @Test
+    fun aSlowPullTurnsToTheNextColumnPastAQuarter() {
+        page(threeColumns)
+        rule.waitForIdle()
+        fun pull(part: Float) {
+            rule.onNodeWithTag("board").performTouchInput {
+                down(Offset(width * 0.7f, height * 0.9f))
+                repeat(20) { moveBy(Offset(-width * part / 20, 0f), delayMillis = 40) }
+                repeat(10) { moveBy(Offset.Zero, delayMillis = 40) }
+                up()
+            }
+            rule.waitForIdle()
+        }
+        fun left() = rule.onNodeWithTag("board").getBoundsInRoot().left.value
+        fun middle() = rule.onNodeWithTag("board").getBoundsInRoot().let { (it.left + it.right).value / 2 }
+        pull(0.15f)
+        assertTrue(rule.onNodeWithTag("column-${threeColumns.columns[0].key}").getBoundsInRoot().left.value >= left())
+        pull(0.38f)
+        val second = rule.onNodeWithTag("column-${threeColumns.columns[1].key}").getBoundsInRoot()
+        assertEquals(middle(), (second.left + second.right).value / 2, 2f)
+    }
+
     // Browse slid left offers the board's columns, as a list's sections (B7IuJ8sg).
     // @feature:views.phone-bar-strips
     @Test
