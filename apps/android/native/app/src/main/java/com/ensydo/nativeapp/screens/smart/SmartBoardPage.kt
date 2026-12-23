@@ -1,7 +1,11 @@
 package com.ensydo.nativeapp.screens.smart
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -9,6 +13,9 @@ import androidx.compose.ui.platform.testTag
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.BoardColumns
+import com.ensydo.nativeapp.screens.board.BoardJumpMenu
+import com.ensydo.nativeapp.screens.board.isPhone
+import com.ensydo.nativeapp.screens.board.jumpSpot
 import com.ensydo.nativeapp.screens.list.DoneChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.PageFilter
@@ -48,50 +55,58 @@ fun SmartBoardPage(
     pageFilter: PageFilter? = null,
 ) {
     val insetPx = with(LocalDensity.current) { pageInset().roundToPx() }
-    Page(
-        head,
-        ui,
-        listState,
-        Modifier.testTag(tag),
-        flat = headerLook(),
-        onView = onView,
-        underHead = pageFilter.underHead(),
-    ) {
-        when (state) {
-            // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
-            ScreenState.Loading -> item(key = "loading", contentType = "loading") { PageLoading() }
-            ScreenState.Missing, ScreenState.Failed -> Unit
-            is ScreenState.Ready -> {
-                val model = state.model
-                val on = model.board.options.doneMode != DoneMode.Off
-                // The Completed chip, while it has anything to say: on or off (a board has no Completed section).
-                if (model.offersDone && (on || model.doneCount > 0)) {
-                    item(key = "filter-bar", contentType = "filter-bar") {
-                        DoneChipBar(model.doneCount, if (on) DoneMode.Inline else DoneMode.Off) { onShowDone(!on) }
+    // The row of columns, kept here for the jump menu (phones only, as the web's).
+    val boardState = rememberLazyListState()
+    Box(Modifier.fillMaxSize()) {
+        Page(
+            head,
+            ui,
+            listState,
+            Modifier.testTag(tag),
+            flat = headerLook(),
+            onView = onView,
+            underHead = pageFilter.underHead(),
+        ) {
+            when (state) {
+                // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
+                ScreenState.Loading -> item(key = "loading", contentType = "loading") { PageLoading() }
+                ScreenState.Missing, ScreenState.Failed -> Unit
+                is ScreenState.Ready -> {
+                    val model = state.model
+                    val on = model.board.options.doneMode != DoneMode.Off
+                    // The Completed chip, while it has anything to say: on or off (a board has no Completed section).
+                    if (model.offersDone && (on || model.doneCount > 0)) {
+                        item(key = "filter-bar", contentType = "filter-bar") {
+                            DoneChipBar(model.doneCount, if (on) DoneMode.Inline else DoneMode.Off) { onShowDone(!on) }
+                        }
                     }
-                }
-                if (model.board.columns.isEmpty() && model.board.routines.isEmpty()) {
-                    item(key = "empty", contentType = "empty") { empty(model) }
-                } else {
-                    // A board fills the page under its header: its columns scroll on their own.
-                    item(key = "board", contentType = "board") {
-                        BoardColumns(
-                            model.board,
-                            // (No Completed column: shown, completed tasks are in the columns.)
-                            showDone = false,
-                            ui = ui,
-                            onOpenTask = onOpenTask,
-                            onCheck = onCheck,
-                            routineTaps = routineTaps,
-                            modifier = Modifier.fillParentMaxHeight().layout { m, k ->
-                                val h = (k.maxHeight - insetPx).coerceAtLeast(0)
-                                val p = m.measure(k.copy(minHeight = h, maxHeight = h))
-                                layout(p.width, h) { p.place(0, 0) }
-                            },
-                        )
+                    if (model.board.columns.isEmpty() && model.board.routines.isEmpty()) {
+                        item(key = "empty", contentType = "empty") { empty(model) }
+                    } else {
+                        // A board fills the page under its header: its columns scroll on their own.
+                        item(key = "board", contentType = "board") {
+                            BoardColumns(
+                                model.board,
+                                // (No Completed column: shown, completed tasks are in the columns.)
+                                showDone = false,
+                                ui = ui,
+                                onOpenTask = onOpenTask,
+                                onCheck = onCheck,
+                                routineTaps = routineTaps,
+                                state = boardState,
+                                modifier = Modifier.fillParentMaxHeight().layout { m, k ->
+                                    val h = (k.maxHeight - insetPx).coerceAtLeast(0)
+                                    val p = m.measure(k.copy(minHeight = h, maxHeight = h))
+                                    layout(p.width, h) { p.place(0, 0) }
+                                },
+                            )
+                        }
                     }
                 }
             }
+        }
+        (state as? ScreenState.Ready)?.model?.board?.takeIf { isPhone() && it.columns.isNotEmpty() }?.let {
+            BoardJumpMenu(it, boardState, Modifier.align(Alignment.BottomEnd).then(jumpSpot()))
         }
     }
 }

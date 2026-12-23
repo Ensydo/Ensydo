@@ -87,6 +87,8 @@ import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.PageLoading
 import com.ensydo.nativeapp.screens.board.BoardColumns
+import com.ensydo.nativeapp.screens.board.BoardJumpMenu
+import com.ensydo.nativeapp.screens.board.jumpSpot
 import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
@@ -518,6 +520,8 @@ fun ListContent(
         if (model == null && ui.headerMenu == HeaderMenu.View) ui.headerMenu = null
     }
 
+    // A board's row of columns, kept here for its jump menu (BoardJumpMenu).
+    val boardState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalRowDrag provides rowDrag, LocalGroupLook provides groups?.look) {
             Page(
@@ -562,6 +566,7 @@ fun ListContent(
                                 columnWidth = width,
                                 // @feature:board.habits-column
                                 routineTaps = routineTaps,
+                                state = boardState,
                                 modifier = Modifier.fillParentMaxHeight().layout { m, k ->
                                     val h = (k.maxHeight - insetPx).coerceAtLeast(0)
                                     val p = m.measure(k.copy(minHeight = h, maxHeight = h))
@@ -582,22 +587,11 @@ fun ListContent(
 
         // The jump menu, 12 dp left of the bar's +, bottoms level (the web's): the list's sections, to the top, to the bottom.
         // @feature:views.jump-menu
-        // (Phones only, as the web's; a board's columns aren't in it yet.)
-        if (model != null && !model.board && isPhone()) {
-            JumpMenu(
-                model,
-                folded,
-                listState,
-                inset = linePx,
-                ui = ui,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(
-                        // (With the + beside the pill there's none to keep left of.)
-                        end = if (LocalBarShape.current == BarShape.Above) Bar.edge + Bar.plus + 12.dp else Bar.edge,
-                        bottom = Bar.bottom() + Bar.height + Bar.plusLift,
-                    ),
-            )
+        // (Phones only, as the web's; on a board, its columns: BoardJumpMenu.)
+        val boardShown = (board as? ScreenState.Ready)?.model?.takeIf { model?.board == true && it.columns.isNotEmpty() }
+        if (model != null && isPhone() && (!model.board || boardShown != null)) {
+            val at = Modifier.align(Alignment.BottomEnd).then(jumpSpot())
+            if (boardShown != null) BoardJumpMenu(boardShown, boardState, at) else JumpMenu(model, folded, listState, inset = linePx, ui = ui, modifier = at)
         }
 
         // View options: the web's phone card, from the header's View button.
