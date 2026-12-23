@@ -5007,6 +5007,57 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     for (const e of [a, b]) expect((await fieldsOf(e, x)).body).toBe('a long text');
   });
 
+  it('brings what a move left behind over also when the app was closed before it looked (7CcmDopG)', async () => {
+    const { server, engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    // B pushes a comment and a subtask right after A's move went out, before hearing of it, and is
+    // closed once its next pull stored that.
+    await createComment(b, x, { body: 'late', author: userId });
+    await createItem(b, from, { title: 'late kid', order: 'a0', parent: x });
+    let moved = false;
+    const net = server.transport({
+      beforePush: async () => {
+        if (moved) return;
+        moved = true;
+        await moveTree(a, x, to);
+        await a.sync();
+      },
+    });
+    let last = false;
+    (b as unknown as { transport: Transport }).transport = {
+      ...net,
+      pull: async (...args: Parameters<Transport['pull']>) => {
+        if (last) throw new Error('closed');
+        last = moved;
+        return { ...(await net.pull(...args)), more: moved };
+      },
+    };
+    await b.sync().catch(() => undefined);
+    // The original is gone there, and what it left behind still in the old list.
+    if (await b.storage.get(x)) await b.sync().catch(() => undefined);
+    expect(await b.storage.get(x)).toBeUndefined();
+    expect((await contents(b)).filter((r) => r[1] === from)).toHaveLength(2);
+
+    const again = await SyncEngine.create({
+      storage: b.storage,
+      transport: server.transport(),
+      userId,
+      masterKey: (b as unknown as { masterKey: Uint8Array }).masterKey,
+      historyHoldMs: 0,
+    });
+    await again.sync();
+    expect((await contents(again)).map((r) => [r[1], r[2]])).toEqual([
+      [to, 'late'],
+      [to, 'late kid'],
+      [to, 'x'],
+    ]);
+    // Looked at: not again with every start.
+    expect(JSON.parse((await b.storage.getMeta('movesToCheck'))!)).toEqual([]);
+  });
+
   it('one copy when several devices bring the same comment and subtask over at once', async () => {
     const { server, engines, from, to } = await devices(3);
     const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
