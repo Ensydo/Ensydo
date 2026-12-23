@@ -41,6 +41,15 @@ describe('app sign-in from the browser', () => {
     expect(parseHandoff(`https://ensydo.test/app-signin#c=${c}&s=${s}&t=extension`)).toBeNull();
   });
 
+  it("knows the native Android app's request, whose redirect is the app's scheme", () => {
+    expect(parseHandoff(`https://ensydo.test/app-signin#c=${c}&s=${s}&k=${k}&t=native`)).toEqual({
+      challenge: c,
+      state: s,
+      publicKey: k,
+      to: 'native',
+    });
+  });
+
   it('takes nothing else', () => {
     expect(parseHandoff(`https://ensydo.test/link#c=${c}&s=${s}&k=${k}`)).toBeNull();
     expect(parseHandoff(`https://ensydo.test/app-signin#c=${c}&s=${s}`)).toBeNull();

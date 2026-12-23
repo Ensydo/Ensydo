@@ -65,6 +65,24 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.ensydo.app" android:host="join" />
             </intent-filter>
+            <!-- "Continue with the browser" coming back (the core's handoff::login_redirect,
+                 account.app-handoff): the server's App Link redirect, verified as /join is, and
+                 the scheme's, which the server always sends this app (`t=native`) until it takes
+                 over com.ensydo.app: the Capacitor app claims the scheme too, so with both
+                 installed Android asks. Only the code, the login's state and the link's ID are in
+                 it; the code is useless without the secret the core keeps. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="app.ensydo.com" android:path="/api/auth/app-callback" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.ensydo.app" android:host="auth" />
+            </intent-filter>
             <!-- A forgotten password's reset (the core's reset_link): the reset email's App Link,
                  verified as /join is. Its token and address are in the fragment. -->
             <intent-filter android:autoVerify="true">

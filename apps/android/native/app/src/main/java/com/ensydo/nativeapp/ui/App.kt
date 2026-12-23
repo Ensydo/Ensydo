@@ -1323,6 +1323,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:account.forgot-password
         // A reset link the app was opened with opens its steps.
         LaunchedEffect(state.reset?.token) { if (state.reset != null) ui.sheet = SheetKind.SignIn }
+        // @feature:account.app-handoff
+        LaunchedEffect(state.signInError) { if (state.signInError == "handoff_expired") ui.sheet = SheetKind.SignIn }
         if (state.resetSignedIn) JoinSignedInDialog(onDone = vm::resetSignedInSeen, text = if (state.localProfile) R.string.reset_local else R.string.reset_signed_in, tag = "reset-signed-in")
         // @feature:account.unlock-other-device
         // A device link this phone was opened with: asked about once it's signed in.
@@ -1379,6 +1381,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         onForgot = vm::forgot,
                         passwordState = password,
                         onPasskey = vm::signInWithPasskey,
+                        onBrowser = vm::signInWithBrowser,
                     )
                 }
             }

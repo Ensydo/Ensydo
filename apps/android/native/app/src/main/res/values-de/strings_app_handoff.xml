@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- account.app-handoff: the sign-in's "Continue with the browser" (the web's login_browser, login_way_browser). -->
+<resources>
+    <string name="login_browser">Mit dem Browser weiter</string>
+    <string name="login_browser_hint">Im Browser dieses Handys angemeldet? Ein Tipp dort</string>
+    <string name="login_browser_no_key">Der Browser hat den Schlüssel zu deinen Daten nicht übergeben. Melde dich stattdessen mit deinem Passwort oder einem Passkey an.</string>
+    <string name="login_browser_expired">Diese Anmeldung ist abgelaufen. Versuch es noch einmal.</string>
+    <string name="login_browser_signed_in">Angemeldet als %1$s</string>
+</resources>

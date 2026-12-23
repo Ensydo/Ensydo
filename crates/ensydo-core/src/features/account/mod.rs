@@ -26,6 +26,8 @@ pub mod device_link;
 #[cfg(feature = "screens")]
 pub mod devices;
 #[cfg(feature = "screens")]
+pub mod handoff;
+#[cfg(feature = "screens")]
 pub mod instance;
 #[cfg(feature = "screens")]
 pub mod join_link;
@@ -756,6 +758,25 @@ pub enum Event {
         /// The time.
         now: i64,
     },
+    /// The sign-in's "Continue with the browser" (`startHandoff`): a fresh login secret and
+    /// device link key, kept here, and [`Outcome::HandoffAsked`] with the page for the system
+    /// browser on `server`. One asked before is dropped.
+    #[cfg(feature = "screens")]
+    StartHandoff {
+        /// The time.
+        now: i64,
+        /// The server to sign in to.
+        server: String,
+    },
+    /// The browser sent the app back (`finishLogin`, [`handoff::login_redirect`]): the session
+    /// and the master key it handed over, [`Outcome::HandedOver`].
+    #[cfg(feature = "screens")]
+    FinishHandoff {
+        /// The time.
+        now: i64,
+        /// The redirect's URL (its one-time code: never logged).
+        url: Sensitive,
+    },
 }
 
 impl Event {
@@ -809,7 +830,9 @@ impl Event {
             | Self::ApproveLink { now, .. }
             | Self::AskLink { now, .. }
             | Self::CheckLink { now }
-            | Self::DropLink { now } => *now,
+            | Self::DropLink { now }
+            | Self::StartHandoff { now, .. }
+            | Self::FinishHandoff { now, .. } => *now,
             #[cfg(feature = "screens")]
             Self::NewRecoveryKey { now, .. }
             | Self::SaveRecoveryKey { now, .. }
@@ -923,6 +946,10 @@ impl Event {
             Self::CheckLink { .. } => Call::CheckLink,
             #[cfg(feature = "screens")]
             Self::DropLink { .. } => Call::DropLink,
+            #[cfg(feature = "screens")]
+            Self::StartHandoff { .. } => Call::StartHandoff,
+            #[cfg(feature = "screens")]
+            Self::FinishHandoff { .. } => Call::FinishHandoff,
         }
     }
 }
@@ -1106,6 +1133,12 @@ pub enum Call {
     /// [`Event::DropLink`]
     #[cfg(feature = "screens")]
     DropLink,
+    /// [`Event::StartHandoff`]
+    #[cfg(feature = "screens")]
+    StartHandoff,
+    /// [`Event::FinishHandoff`]
+    #[cfg(feature = "screens")]
+    FinishHandoff,
 }
 
 /// Where a password reset goes next (the web's ResetPassword steps), for the shell to draw:
@@ -1464,6 +1497,23 @@ pub enum Outcome {
         /// The account's address.
         email: String,
     },
+    /// [`Event::StartHandoff`]: the browser's page that asks to sign this app in.
+    #[cfg(feature = "screens")]
+    HandoffAsked {
+        /// `<server>/app-signin#c=…&s=…&k=…`.
+        url: Sensitive,
+    },
+    /// [`Event::FinishHandoff`]: signed in and unlocked with the browser's session, as
+    /// [`Outcome::PasskeySignedIn`].
+    #[cfg(feature = "screens")]
+    HandedOver {
+        /// The user.
+        user_id: String,
+        /// The session's token.
+        token: Sensitive,
+        /// The account's address.
+        email: String,
+    },
     /// [`Event::Passkeys`]: the account's passkeys.
     #[cfg(feature = "screens")]
     Passkeys {
@@ -1562,6 +1612,9 @@ pub struct State {
     /// A new recovery key's slot until it's saved ([`Event::NewRecoveryKey`]).
     #[cfg(feature = "screens")]
     recovery: Rc<RefCell<Option<recovery::NewRecovery>>>,
+    /// A sign-in through the browser, until its redirect ([`Event::StartHandoff`]).
+    #[cfg(feature = "screens")]
+    handoff: Rc<RefCell<Option<handoff::Asked>>>,
 }
 
 impl std::fmt::Debug for State {
@@ -1573,6 +1626,8 @@ impl std::fmt::Debug for State {
         d.field("recover", &self.recover.borrow().is_some());
         #[cfg(feature = "screens")]
         d.field("recovery", &self.recovery.borrow().is_some());
+        #[cfg(feature = "screens")]
+        d.field("handoff", &self.handoff.borrow().is_some());
         d.finish()
     }
 }
@@ -1606,6 +1661,8 @@ struct Ctx {
     recover: Rc<RefCell<Option<recover::Waiting>>>,
     #[cfg(feature = "screens")]
     recovery: Rc<RefCell<Option<recovery::NewRecovery>>>,
+    #[cfg(feature = "screens")]
+    handoff: Rc<RefCell<Option<handoff::Asked>>>,
     /// The event's time (ms).
     #[cfg(feature = "screens")]
     now: f64,
@@ -1641,6 +1698,8 @@ pub fn update(state: &State, host: &mut Host, event: Event, fx: &mut Effects<'_>
         recover: Rc::clone(&state.recover),
         #[cfg(feature = "screens")]
         recovery: Rc::clone(&state.recovery),
+        #[cfg(feature = "screens")]
+        handoff: Rc::clone(&state.handoff),
         #[cfg(feature = "screens")]
         now: ms(event.now()),
         engine: host.engine_handle(),
@@ -1702,6 +1761,10 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
         Event::CheckLink { .. } => device_link::check(ctx).await,
         #[cfg(feature = "screens")]
         Event::DropLink { .. } => device_link::drop_link(ctx).await,
+        #[cfg(feature = "screens")]
+        Event::StartHandoff { server, .. } => handoff::ask(ctx, &server),
+        #[cfg(feature = "screens")]
+        Event::FinishHandoff { url, .. } => handoff::finish(ctx, url.expose()).await,
         Event::StartLocal { user_id, .. } => start_local(ctx, &user_id).await,
         Event::DeleteLocal { .. } => delete_local(ctx).await,
         Event::SignOut { force, .. } => sign_out(ctx, force).await,

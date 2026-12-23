@@ -878,7 +878,7 @@ pub(super) async fn app_done(uri: Uri) -> Html<String> {
 pub(super) async fn app_callback(State(state): State<AppRef>, uri: Uri) -> Response {
     let mut q = url::form_urlencoded::Serializer::new(String::new());
     let mut has_code = false;
-    for name in ["code", "state", "login_error"] {
+    for name in ["code", "link", "state", "login_error"] {
         if let Some(value) = query_param(&uri, name) {
             has_code |= name == "code";
             q.append_pair(name, &value);
@@ -951,7 +951,9 @@ async fn create_link(db: &impl GenericClient, user_id: Uuid) -> Result<String, A
 }
 
 /// Where an app's sign-in through the browser goes afterwards (`loginDone`): the Android app,
-/// the browser extension or the desktop app (its loopback port), with the app's state.
+/// the browser extension or the desktop app (its loopback port), with the app's state. The native
+/// Android app (`native`) always comes back by the scheme: until it takes over the Capacitor
+/// app's package, the App Link isn't verified for it (assetlinks.json names it for passkeys only).
 fn login_done(
     state: &AppRef,
     query: &str,
@@ -963,6 +965,7 @@ fn login_done(
     match (to, port) {
         (Some("extension"), _) => format!("{APP_DONE}?{q}"),
         (Some("desktop"), Some(port)) => format!("http://127.0.0.1:{port}/auth?{q}"),
+        (Some("native"), _) => format!("{APP_CALLBACK}?{q}"),
         _ if state.config.app_link_login => {
             let callback = state
                 .config
@@ -1010,7 +1013,7 @@ pub(super) async fn app_handoff(
     }
     let to = match body.to.as_deref() {
         None => None,
-        Some(to @ ("desktop" | "extension")) => Some(to),
+        Some(to @ ("desktop" | "extension" | "native")) => Some(to),
         Some(_) => return Err(ApiError::Invalid("to: Invalid type".into())),
     };
     let port = match body.port {

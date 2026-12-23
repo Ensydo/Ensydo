@@ -4,6 +4,7 @@ import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDraft
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.ui.AreaMove
+import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.Beside
 import com.ensydo.nativeapp.ui.GUIDE_CALL
 import com.ensydo.nativeapp.ui.GUIDE_DONE_AWAY
@@ -180,6 +181,7 @@ import uniffi.ensydo_core_uniffi.ScannedLink
 import uniffi.ensydo_core_uniffi.scanDeviceLink
 import uniffi.ensydo_core_uniffi.qrCode
 import uniffi.ensydo_core_uniffi.resetLink
+import uniffi.ensydo_core_uniffi.loginRedirect
 import java.io.File
 
 enum class Phase { Starting, SignedOut, Ready }
@@ -1604,6 +1606,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** Two-step's "Confirm it's you" with a passkey (`reauthPasskey`). */
         data object TwoStepPasskey : Flow
+
+        /** "Continue with the browser" on [server]: the page to open (`startHandoff`), then the redirect back (`finishHandoff`). */
+        data class StartHandoff(val server: String) : Flow
+
+        data class FinishHandoff(val server: String) : Flow
     }
 
     private var flow: Flow? = null
@@ -1656,6 +1663,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             is Flow.TwoStep -> twoStepSettings.done(f.action, note)
             is Flow.Passkey -> passkeySettings.done(f.action, note)
             is Flow.PasskeySignIn -> passkeySignedIn(f, note)
+            is Flow.StartHandoff -> handoffAsked(f, note)
+            is Flow.FinishHandoff -> handedOver(f, note)
             Flow.ResetPasskey -> resetPasskeyOpened(note)
             Flow.ForgetResetPasskey -> Unit
             // Ends as its password's would: `reauthed` runs the waiting change again; the user closing the passkey sheet says nothing.
@@ -1761,6 +1770,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
             if (saved.isFailure) {
                 Log.w(TAG, "the session couldn't be kept: ${saved.exceptionOrNull()?.let { it::class.simpleName }}")
+                // The server made a session this phone can't keep: it ends rather than stays (best effort).
+                val h = http
+                withContext(Dispatchers.IO) { runCatching { h?.json("POST", "/auth/logout") } }
                 closeDriver()
                 state = state.copy(signingIn = false, signInError = "device")
                 return@launch
@@ -3173,6 +3185,87 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         signedIn(Flow.SignIn(f.server, (note as? AccountNote.SignedIn)?.email.orEmpty()), note)
     }
 
+    /**
+     * The core waiting for the browser to send this app back (`startHandoff`), on that core and
+     * server: the login's secret and key stay in it, so only a redirect to that same core counts.
+     */
+    private var handoff: Pair<Driver, String>? = null
+
+    /**
+     * The sign-in sheet's "Continue with the browser" (the web's `startHandoff`): the system browser
+     * opens the server's /app-signin, which asks there, once signed in and unlocked, to sign this
+     * app in; it comes back by [openLink] with the redirect.
+     */
+    // @feature:account.app-handoff
+    fun signInWithBrowser(server: String) {
+        if (state.signingIn || server.isBlank()) return
+        twoStep = null
+        state = state.copy(signingIn = true, signInError = null, twoStep = false, forgotAdmin = false)
+        val at = now()
+        viewModelScope.launch {
+            closeDriver()
+            handoff = null
+            val s = server.trim().trimEnd('/')
+            val d = openCore(s, null) ?: return@launch
+            flow = Flow.StartHandoff(s)
+            d.send { event("account", "startHandoff").put("now", at).put("server", s) }
+        }
+    }
+
+    /** The page is ready: the browser opens on it; the sheet is free again until the browser sends the app back. */
+    private fun handoffAsked(f: Flow.StartHandoff, note: AccountNote) {
+        val d = driver
+        if (note !is AccountNote.HandoffAsked || d == null) {
+            closeDriver()
+            state = state.copy(signingIn = false, signInError = failure(note))
+            return
+        }
+        handoff = d to f.server
+        state = state.copy(signingIn = false)
+        openInBrowser(getApplication(), note.url)
+    }
+
+    /**
+     * The browser sent the app back ([openLink]): to the core that asked. None waits (Android ended
+     * the app meanwhile, another sign-in replaced it, or one is running): that sign-in expired.
+     */
+    // @feature:account.app-handoff
+    private fun finishHandoff(url: String) {
+        val waiting = handoff
+        if (waiting == null || driver !== waiting.first || flow != null) return handoffExpired()
+        val (d, server) = waiting
+        state = state.copy(signingIn = true, signInError = null)
+        flow = Flow.FinishHandoff(server)
+        val at = now()
+        d.send { event("account", "finishHandoff").put("now", at).put("url", url) }
+    }
+
+    /** A redirect with no sign-in waiting for it: signed out, the sheet says to try again; signed in, a toast. */
+    private fun handoffExpired() {
+        if (state.session != null) {
+            _undo.value = UndoToast(undo = 0, kind = "handoffExpired", count = 0, call = "account", note = true)
+        } else if (!state.signingIn) {
+            state = state.copy(signInError = "handoff_expired")
+        }
+    }
+
+    /**
+     * Signed in from the browser: kept as a passkey's is, and the account it signed in as is told
+     * (no address was typed here). A redirect for another sign-in leaves this one waiting.
+     */
+    private fun handedOver(f: Flow.FinishHandoff, note: AccountNote) {
+        if (note is AccountNote.Failed && note.code == "other_login") {
+            state = state.copy(signingIn = false)
+            return handoffExpired()
+        }
+        handoff = null
+        val email = (note as? AccountNote.SignedIn)?.email.orEmpty()
+        signedIn(Flow.SignIn(f.server, email), note)
+        if (note is AccountNote.SignedIn) {
+            _undo.value = UndoToast(undo = 0, kind = "signedInAs", count = 0, call = "account", name = email, note = true)
+        }
+    }
+
     /** Two-step's "Confirm it's you" with a passkey: it ends as the password's ([TwoStepFlows.done]). */
     // @feature:account.reauth
     fun twoStepReauthPasskey() {
@@ -3225,6 +3318,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     fun openLink(url: String, fresh: Boolean = false) {
         viewModelScope.launch {
+            // @feature:account.app-handoff
+            // The browser sending this app back from "Continue with the browser".
+            if (withContext(Dispatchers.Default) { rust { loginRedirect(url) } }) return@launch finishHandoff(url)
             // @feature:account.unlock-other-device
             // A device link: asked about once this phone is signed in and unlocked.
             val device = withContext(Dispatchers.Default) { rust { deviceLink(url) } }
