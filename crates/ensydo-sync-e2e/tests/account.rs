@@ -947,6 +947,7 @@ fn reset(
             recovery_key: recovery_key.map(Into::into),
             start_over,
             code: code.map(Into::into),
+            passkey: false,
         },
     )
 }
@@ -1010,6 +1011,7 @@ fn reset_password_keeps_the_data_with_the_recovery_key() {
         recovery_key: Some(recovery.as_str().into()),
         start_over: false,
         code: None,
+        passkey: false,
     };
     let shown = format!("{event:?}{}", serde_json::to_string(&event).unwrap());
     assert!(
@@ -1211,6 +1213,7 @@ fn a_short_new_password_is_refused() {
             recovery_key: Some(recovery.as_str().into()),
             start_over: false,
             code: None,
+            passkey: false,
         },
     );
     assert_eq!(reset_failed(&out), ("password_too_short", None));
