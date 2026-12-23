@@ -313,7 +313,8 @@ with_db!(sign_up_log_in_and_out, async |url: String| {
             "files",
             "agentOf",
             "admin",
-            "apiKey"
+            "apiKey",
+            "publicKey"
         ]
     );
     assert_eq!(me["email"], email);
@@ -322,6 +323,8 @@ with_db!(sign_up_log_in_and_out, async |url: String| {
     assert_eq!(me["admin"], true);
     assert_eq!(me["agentOf"], Value::Null);
     assert_eq!(me["apiKey"], Value::Null);
+    // No identity registered yet.
+    assert_eq!(me["publicKey"], Value::Null);
 
     // Logging in again with the same address: the "you have an account" mail, no code.
     let a = w

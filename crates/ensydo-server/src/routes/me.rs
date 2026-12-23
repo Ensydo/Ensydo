@@ -43,7 +43,8 @@ pub(super) async fn me(
     let db = state.pool.get().await?;
     let row = db
         .query_opt(
-            "select email_verified as verified, locale from users where id = $1",
+            "select u.email_verified as verified, u.locale, k.public_key
+             from users u left join user_keys k on k.user_id = u.id where u.id = $1",
             &[&user.id],
         )
         .await?;
@@ -53,6 +54,11 @@ pub(super) async fn me(
         .transpose()?
         .unwrap_or(false);
     let stored: Option<String> = row.as_ref().map(|r| r.try_get("locale")).transpose()?;
+    let public_key: Option<String> = row
+        .as_ref()
+        .map(|r| r.try_get("public_key"))
+        .transpose()?
+        .flatten();
     if let (Some(stored), Some(locale @ ("en" | "de"))) =
         (&stored, query.get("locale").map(String::as_str))
         && locale != stored
@@ -136,6 +142,9 @@ pub(super) async fn me(
         "apiKey".into(),
         json!(session.api_key_id.map(|id| id.to_string())),
     );
+    // The account's identity (`PUT /api/identity`), null before its first: a device that opened
+    // the master key some other way (a passkey's slot) checks it's this account's.
+    me.insert("publicKey".into(), json!(public_key));
     if let Some(info) = &info {
         me.insert("plan".into(), json!(info));
     }
