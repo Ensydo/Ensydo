@@ -57,6 +57,8 @@ class AttachActions(
     private val inComments: () -> Set<String> = { emptySet() },
     /** Signed out: comments' composers let go of what they hold. */
     private val forgetComments: () -> Unit = {},
+    /** The new tasks' cards' previews: dropped with a file taken off, carried to its upload when its task is added. */
+    private val previews: () -> StagedPreviews? = { null },
     /** Sends an event to the core; false when there's no core to take it (signed out, closing). */
     private val send: (() -> JSONObject) -> Boolean,
 ) {
@@ -119,9 +121,9 @@ class AttachActions(
                 val file = f.path?.let(taken::own)
                 if (file != null) {
                     taken.assign(file, task)
-                    attachTaken(task, file, now, i, fromCard = true)
+                    attachTaken(task, file, now, i, fromCard = true, staged = f.id)
                 } else {
-                    sendAttach(task, f.uri, f.name, f.size, f.type, now, i, pastedAfter(f.uri), fromCard = true)
+                    sendAttach(task, f.uri, f.name, f.size, f.type, now, i, pastedAfter(f.uri), fromCard = true, staged = f.id)
                 }
             }
         }
@@ -146,11 +148,14 @@ class AttachActions(
 
     /** The [staged] files of [key]'s card, whose task wasn't added, get a task of their own, in the account the card was opened in. */
     fun rehome(key: String, staged: List<DraftFile>, now: Long) {
+        // Their card is gone: so are its previews.
+        staged.forEach { previews()?.dropStaged(it.id) }
         val mine = staged.filter { it.path == null || homing.add(it.path) }
         if (mine.isNotEmpty()) homeless(DraftFiles.accountOf(key), mine, now)
     }
 
     private fun discardStaged(f: DraftFile) {
+        previews()?.dropStaged(f.id)
         val path = f.path ?: return discardPasted(listOf(f.uri.toString()))
         scope.launch(io) { taken.own(path)?.let(taken::discard) }
     }
@@ -392,7 +397,7 @@ class AttachActions(
      * A taken file: attached as a picked one, deleted only once it's attached. When it isn't (the
      * upload failed, there's no server or no core) it's kept, and its card offers to try again.
      */
-    private fun attachTaken(item: String, file: File, now: Long, i: Int = 0, fromCard: Boolean = false) {
+    private fun attachTaken(item: String, file: File, now: Long, i: Int = 0, fromCard: Boolean = false, staged: String? = null) {
         if (DraftFiles.isKey(item)) return stageTaken(item, file, now)
         CommentFiles.taskOf(item)?.let { task -> return takenForComment(task, file) }
         val edited = taken.replaces(file)
@@ -405,13 +410,14 @@ class AttachActions(
         val uri = runCatching { share(file) }.getOrNull()
         if (uri == null) {
             keep()
+            staged?.let { previews()?.dropStaged(it) }
             drawing?.let { drawings.ended(it, null) }
             files.unreadable(item)
             return
         }
         val size = file.length()
         // @feature:attachments.edit-picture
-        sendAttach(item, uri, file.name, size, edited?.type ?: mimeOf(file.name), now, i, fromCard = fromCard, edited = edited, after = { end ->
+        sendAttach(item, uri, file.name, size, edited?.type ?: mimeOf(file.name), now, i, fromCard = fromCard, edited = edited, staged = staged, after = { end ->
             if (end != null) scope.launch(io) { taken.discard(file) } else keep()
             drawing?.let { drawings.ended(it, end?.id) }
         })
@@ -446,8 +452,11 @@ class AttachActions(
     }
 
     /** Sends a file's attach (the [i]th picked at [now]); [after] runs once it has ended (with its end when it was attached, else null), or when no core took it. */
-    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((FilesNote.Done?) -> Unit)?, fromCard: Boolean = false, edited: TakenFiles.Replaces? = null) {
+    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((FilesNote.Done?) -> Unit)?, fromCard: Boolean = false, edited: TakenFiles.Replaces? = null, staged: String? = null) {
         val transfer = files.transferName()
+        // @feature:tasks.add-card-picks
+        // A new task's file ([staged] on its card): its card's preview is its upload's from the first frame.
+        if (staged != null) previews()?.carry(staged, transfer)
         if (edited?.type == DRAWING_TYPE) drawn.add(transfer)
         if (after != null) files.whenEnded(transfer, after)
         if (fromCard) fromCards.add(transfer)
@@ -461,7 +470,10 @@ class AttachActions(
                 .put("source", uri.toString()).put("size", size).put("name", name).put("kind", kind)
         }
         // No core took it: no end will come for its placeholder.
-        if (!sent) files.dropped(transfer)
+        if (!sent) {
+            files.dropped(transfer)
+            if (staged != null) previews()?.dropComing(transfer)
+        }
     }
 
     // @feature:attachments.edit-picture

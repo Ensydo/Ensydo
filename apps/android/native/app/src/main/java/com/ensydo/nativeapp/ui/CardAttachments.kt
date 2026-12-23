@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.AttachActions
 import com.ensydo.nativeapp.CardAttachment
+import com.ensydo.nativeapp.DraftFiles
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
@@ -61,7 +62,7 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 import java.text.NumberFormat
 
 /**
- * A task's files on its card (the web's TaskAttachments.svelte and AttachmentList.svelte): a
+ * A task's files on its card, and a new task's before it's added (the web's TaskAttachments.svelte and AttachmentList.svelte): a
  * heading, the core's attachments (pictures and videos as tiles with their previews, documents as
  * pages, the others as rows with their type badge, name and size: CardTiles.kt), and the files on
  * their way ([uploads]: a picture as its tile from its own bytes, the others a spinner, how far,
@@ -96,12 +97,13 @@ fun CardAttachments(
     val c = LocalColors.current
     // Each kind shown the way it's used (AttachmentList.svelte): pictures and videos as tiles,
     // documents as pages, the others as rows; pictures on their way as tiles from their own bytes.
-    // No previews (a new task's card): every file keeps its row, with its name and size.
+    // No previews: every file keeps its row, with its name and size. A new task's card has its
+    // files' own (AttachPreviews.staged), from their bytes on this device.
     val source = previews ?: LocalPreviews.current
     val tiles = if (source == null) emptyList() else attachments.filter(::isTile)
     val pages = if (source == null) emptyList() else attachments.filter(::isPage)
-    // Recordings play in place (CardAudio.kt).
-    val sounds = if (source == null || LocalAudio.current == null) emptyList() else attachments.filter(::isAudio)
+    // Recordings play in place (CardAudio.kt); a new task's keep their row: the player plays what the core opens, and they aren't attached yet.
+    val sounds = if (source == null || LocalAudio.current == null || DraftFiles.isKey(item)) emptyList() else attachments.filter(::isAudio)
     val rows = if (source == null) attachments else attachments.filter { !isTile(it) && !isPage(it) && it !in sounds }
     val comingPictures = if (source == null) emptyList() else uploads.filter { it.source != null }
     val comingFiles = if (source == null) uploads else uploads.filter { it.source == null }
