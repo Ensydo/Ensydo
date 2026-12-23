@@ -251,6 +251,13 @@ class CardGeo(private val scope: CoroutineScope) {
     var middle by mutableStateOf(TransformOrigin.Center)
     /** A finger is down on the card. */
     var finger = false
+    /** The keyboard's height, as laid out last. */
+    var ime = 0f
+    /**
+     * The keyboard's height as the drag began: a drag closes it, and the card's place, which stands on
+     * it, would fall away from under the finger. Held until the card settles, which lets it run out.
+     */
+    var heldIme by mutableFloatStateOf(0f)
     var motion = Motion()
 
     private var job: Job? = null
@@ -277,9 +284,11 @@ class CardGeo(private val scope: CoroutineScope) {
         job = scope.launch {
             val m0 = this@CardGeo.m
             val t0 = this@CardGeo.ty
+            val i0 = heldIme
             animate(0f, 1f, animationSpec = motion.tween(ms, easing = easing)) { t, _ ->
                 if (m != null) this@CardGeo.m = lerpF(m0, m, t)
                 if (ty != null) this@CardGeo.ty = lerpF(t0, ty, t)
+                if (m == 0f) heldIme = lerpF(i0, 0f, t)
             }
             then()
         }
@@ -346,6 +355,7 @@ class CardGeo(private val scope: CoroutineScope) {
             wentUp = false
             landing = predicted()
             phase = CardPhase.Drag
+            heldIme = max(heldIme, ime)
             onDragStart()
         }
         if (m1 > m) wentUp = true
@@ -396,7 +406,10 @@ class CardGeo(private val scope: CoroutineScope) {
         phase = CardPhase.Drag
         // ms(round(260 · (1 − 0.5p) · (flick ? 0.7 : 1))) at pace 1.5.
         val base = EnsydoTokens.duration.open.toFloat() * (1f - 0.5f * m) * (if (abs(v) > 1f * density) 0.7f else 1f)
-        run((base * 1.5f).roundToInt().coerceAtLeast(137), Ease.Sheet, m = 1f, ty = 0f) { phase = CardPhase.Full }
+        run((base * 1.5f).roundToInt().coerceAtLeast(137), Ease.Sheet, m = 1f, ty = 0f) {
+            phase = CardPhase.Full
+            heldIme = 0f
+        }
     }
 
     fun toCard() {
@@ -1062,7 +1075,8 @@ fun TaskCardOverlay(
             geo.screenH = h
             val imeB = ime.getBottom(this).toFloat()
             val st = statusInsets.getTop(this).toFloat()
-            val bottomLimit = cardBottomLimit(h, imeB, px)
+            geo.ime = imeB
+            val bottomLimit = cardBottomLimit(h, max(imeB, geo.heldIme), px)
             val minTop = st + 6f * px
             val cw = (w - 2 * edge).roundToInt()
             geo.innerW = cw
