@@ -917,10 +917,12 @@ pub struct Screens {
     /// tick and when a write is refused for it ([`Screens::watch_unknown`]).
     spaces_failed: bool,
     /// [`Self::spaces`] are a good copy: a read of them that worked, this run or kept from the
-    /// last ([`kept`]), for this user. With one, a list not among them is the user's own (made
-    /// since); without one, whether a routine in a list is only watched isn't known while the
-    /// read fails.
+    /// last ([`kept`]), for this user. With one, a list not among them is the user's own when it
+    /// was made on this device and never synced; without one, or for a list with a record from
+    /// the server, whether a routine in it is only watched isn't known while the read fails.
     spaces_good: bool,
+    /// Spaces that didn't parse asked for a sync this run: they're not asked for again.
+    spaces_sync_asked: bool,
     /// The first read of every record failed: the end of a sync, a write, a tick or a screen
     /// shown tries it again (a profile without an account never syncs).
     load_failed: bool,

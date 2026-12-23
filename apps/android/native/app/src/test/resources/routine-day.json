@@ -104,5 +104,14 @@
         }
       }
     }
-  ]
+  ],
+  "notKnown": {
+    "call": "checkin",
+    "id": "h",
+    "date": "2026-10-29",
+    "outcome": {
+      "outcome": "nothing"
+    },
+    "error": "whose list the routine is in isn't known yet"
+  }
 }

@@ -132,20 +132,36 @@ fn without_draft(screen: Screen) -> Screen {
     }
 }
 
-/// The kept models in `value`, when they were worked out in the context of `cx` (and `zone`);
-/// none otherwise, or when `value` doesn't read.
-pub(super) fn read(value: &str, cx: &Cx, zone: &str) -> Vec<(ScreenKey, Screen)> {
-    match serde_json::from_str::<Kept>(value) {
-        Ok(kept) if kept.context == Context::of(cx, zone) => kept.screens,
-        _ => Vec::new(),
-    }
+/// What a start takes from the kept value: the models, when they were worked out in the
+/// context of `cx` (and `zone`), and the spaces, when they're `cx`'s user's ([`Kept::spaces`]).
+pub(super) struct Taken {
+    /// The models; none for another context.
+    pub screens: Vec<(ScreenKey, Screen)>,
+    /// The last good spaces; none when they weren't kept or are another user's.
+    pub spaces: Option<Vec<SpaceInfo>>,
 }
 
-/// The spaces kept in `value` for `cx`'s user ([`Kept::spaces`]); none when they weren't kept,
-/// are another user's, or `value` doesn't read.
-pub(super) fn spaces(value: &str, cx: &Cx) -> Option<Vec<SpaceInfo>> {
-    serde_json::from_str::<KeptSpaces>(value)
-        .ok()
-        .filter(|k| k.context.me == cx.me)
-        .and_then(|k| k.spaces)
+/// What's kept in `value` for `cx` ([`Taken`]): read once; only when its models don't read (a
+/// shape from another build) are the spaces read alone. Nothing when `value` doesn't read.
+pub(super) fn read(value: &str, cx: &Cx, zone: &str) -> Taken {
+    match serde_json::from_str::<Kept>(value) {
+        Ok(kept) => {
+            let mine = kept.context.me == cx.me;
+            Taken {
+                spaces: kept.spaces.filter(|_| mine),
+                screens: if kept.context == Context::of(cx, zone) {
+                    kept.screens
+                } else {
+                    Vec::new()
+                },
+            }
+        }
+        Err(_) => Taken {
+            screens: Vec::new(),
+            spaces: serde_json::from_str::<KeptSpaces>(value)
+                .ok()
+                .filter(|k| k.context.me == cx.me)
+                .and_then(|k| k.spaces),
+        },
+    }
 }

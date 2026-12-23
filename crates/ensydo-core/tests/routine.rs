@@ -66,6 +66,8 @@ struct World {
     server: Option<Server>,
     /// Reading the stored spaces fails (the disk).
     spaces_failing: bool,
+    /// Who the engine opens and the screens start as ([`ME`] but for a user switch).
+    user: &'static str,
 }
 
 /// A record of `kind` in `space`.
@@ -139,6 +141,7 @@ impl World {
             whole_reads: 0,
             server: None,
             spaces_failing: false,
+            user: ME,
         };
         w.boot();
         w
@@ -149,14 +152,14 @@ impl World {
         let w = self;
         w.event(Event::Sync(SyncEvent::Open {
             now: NOW,
-            user_id: ME.into(),
+            user_id: w.user.into(),
             before_merge: false,
         }));
         w.settle();
         w.event(Event::Screens(ScreensEvent::Start {
             now: NOW,
             zone: "UTC".into(),
-            me: Some(ME.into()),
+            me: Some(w.user.into()),
             email: None,
             inbox_name: "Inbox".into(),
             language: Language::default(),
@@ -326,6 +329,28 @@ impl World {
         self.event_tap(id, date, tap);
         self.settle();
         self.outcomes()
+    }
+
+    /// Taps `id` on `date`; how each check-in the core finished ended, with its error.
+    fn tap_ends(
+        &mut self,
+        id: &str,
+        date: &str,
+        tap: Tap,
+    ) -> Vec<(Option<Outcome>, Option<String>)> {
+        self.notes.clear();
+        self.event_tap(id, date, tap);
+        self.settle();
+        std::mem::take(&mut self.notes)
+            .into_iter()
+            .filter_map(|n| match n {
+                SyncOp::Done {
+                    call: Call::Checkin { outcome, .. },
+                    error,
+                } => Some((outcome, error)),
+                _ => None,
+            })
+            .collect()
     }
 
     fn outcomes(&mut self) -> Vec<Outcome> {
@@ -677,7 +702,8 @@ fn the_event_as_json() {
 
 /// What the native app's tests parse (apps/android/native/app/src/test/resources/routine-day.json,
 /// written anew with `UPDATE_FIXTURES=1`): a day of an amount after 10 pages, a slip's day, and how
-/// check-ins end as the shell is told, so the app is tested on the core's JSON.
+/// check-ins end as the shell is told (one that can't be saved yet with its error), so the app is
+/// tested on the core's JSON.
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -711,10 +737,33 @@ fn the_native_apps_sample_is_the_cores_day() {
     calls.extend(ended(&mut w, "s", Tap::TableDay));
     calls.extend(ended(&mut w, "s", Tap::Ring));
     calls.extend(ended(&mut w, "s", Tap::Slip));
+    // A check-in while whose list the routine is in isn't known: as the shell gets it, the
+    // Done's error added to its call.
+    let mut u = own_and_watched();
+    cold_start_failing(&mut u);
+    u.notes.clear();
+    u.event_tap("h", TODAY, Tap::Ring);
+    u.settle();
+    let not_known = u
+        .notes
+        .iter()
+        .find_map(|n| match n {
+            SyncOp::Done {
+                call: c @ Call::Checkin { .. },
+                error,
+            } => {
+                let mut c = serde_json::to_value(c).unwrap();
+                c["error"] = json!(error);
+                Some(c)
+            }
+            _ => None,
+        })
+        .unwrap();
     let sample = json!({
         "pages": w.core.screen(&day("p")).unwrap(),
         "slip": w.core.screen(&day("s")).unwrap(),
         "calls": calls,
+        "notKnown": not_known,
     });
     let json = serde_json::to_string_pretty(&sample).unwrap() + "\n";
     let path = concat!(
@@ -4795,6 +4844,14 @@ fn writes_on_a_routine_in_a_list_are_refused_while_the_spaces_cant_be_read() {
     );
 }
 
+/// A check-in's end while whose list its routine is in isn't known: nothing written, and why.
+fn not_known() -> (Option<Outcome>, Option<String>) {
+    (
+        Some(Outcome::Nothing),
+        Some("whose list the routine is in isn't known yet".into()),
+    )
+}
+
 fn describe(id: &str) -> RoutineEvent {
     RoutineEvent::Describe {
         id: id.into(),
@@ -4807,8 +4864,15 @@ fn errors(calls: Vec<(Call, Option<String>)>) -> Vec<Option<String>> {
     calls.into_iter().map(|(_, e)| e).collect()
 }
 
-/// The user's own list Garden (`ours`) with routine `h`, a list made since the spaces were
-/// pulled (`fresh`) with `n`, and someone's list the user only watches (`theirs`) with `w`; the
+/// Record `r` as written on this device and never pushed: no `seq` from the server yet.
+fn made_here(mut r: LocalRecord) -> LocalRecord {
+    r.seq = 0;
+    r.dirty = true;
+    r
+}
+
+/// The user's own list Garden (`ours`) with routine `h`, a list made on this device since the
+/// spaces were pulled (`fresh`, never pushed) with `n`, and someone's list the user only watches (`theirs`) with `w`; the
 /// spaces pulled, the Routines page shown.
 fn own_and_watched() -> World {
     let list = |id: &str, order: &str| {
@@ -4822,8 +4886,8 @@ fn own_and_watched() -> World {
     let mut w = World::over(vec![
         list("ours", "a1"),
         stored("h", "ours", "habit", &plain()),
-        list("fresh", "a2"),
-        stored("n", "fresh", "habit", &plain()),
+        made_here(list("fresh", "a2")),
+        made_here(stored("n", "fresh", "habit", &plain())),
         list("theirs", "a3"),
         stored("w", "theirs", "habit", &plain()),
     ]);
@@ -4883,9 +4947,9 @@ fn a_routine_in_the_users_own_list_waits_from_a_cold_start_without_the_spaces_un
     let mut w = own_and_watched();
     // Nothing kept: whose the lists are isn't known.
     cold_start_failing(&mut w);
-    // A check-in changes nothing, as on one the user watches (not an error); other writes are
-    // refused.
-    assert_eq!(w.tap("h", TODAY, Tap::Ring), [Outcome::Nothing]);
+    // A check-in changes nothing, as on one the user watches, and says why (the shell says it
+    // can't be saved right now); other writes are refused.
+    assert_eq!(w.tap_ends("h", TODAY, Tap::Ring), [not_known()]);
     assert_eq!(w.logged("h", TODAY), None);
     let calls = errors(w.routine(describe("h")));
     assert!(
@@ -4908,7 +4972,7 @@ fn a_routine_in_the_users_own_list_waits_from_a_cold_start_without_the_spaces_un
 
     // Again from cold: a tick reads them again too.
     cold_start_failing(&mut w);
-    assert_eq!(w.tap("n", TODAY, Tap::Ring), [Outcome::Nothing]);
+    assert_eq!(w.tap_ends("n", TODAY, Tap::Ring), [not_known()]);
     w.spaces_failing = false;
     w.event(Event::Screens(ScreensEvent::Tick { now: NOW }));
     w.settle();
@@ -4941,6 +5005,153 @@ fn spaces_that_dont_parse_count_as_a_failed_read_and_ask_for_a_sync() {
             .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
         "{calls:?}"
     );
+    // Read again at each tick, and again on a refused write, while they still don't parse: the
+    // sync was asked for once this run, not at every read (its pull would fail each time too).
+    w.notes.clear();
+    for _ in 0..3 {
+        w.event(Event::Screens(ScreensEvent::Tick { now: NOW }));
+        w.settle();
+    }
+    w.event(Event::Routine(describe("w")));
+    w.settle();
+    assert!(
+        !w.notes.iter().any(|n| matches!(n, SyncOp::PushSoon)),
+        "{:?}",
+        w.notes
+    );
+}
+
+// @feature:habits.watch
+#[test]
+fn spaces_stored_empty_are_none_as_the_engine_reads_them() {
+    let mut w = own_and_watched();
+    // (As a store keeps an unset value.) Nothing kept: no good copy to fall back on.
+    w.meta.insert("spaces".into(), String::new());
+    w.cold_start();
+    w.notes.clear();
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Routines {
+            look: RoutinesLook::default(),
+        },
+    }));
+    w.settle();
+    // A good read of none: no sync asked for, and the lists are the user's own.
+    assert!(
+        !w.notes.iter().any(|n| matches!(n, SyncOp::PushSoon)),
+        "{:?}",
+        w.notes
+    );
+    assert_eq!(errors(w.routine(describe("h"))), [None]);
+    assert_eq!(w.tap("h", TODAY, Tap::Ring), [written()]);
+}
+
+// @feature:habits.watch
+#[test]
+fn a_list_shared_with_the_user_since_the_kept_spaces_isnt_taken_for_their_own() {
+    // The spaces kept with the user's own list alone; `theirs2` isn't among them yet.
+    let list = |id: &str, order: &str| {
+        stored(
+            id,
+            id,
+            "list",
+            &json!({ "name": id, "order": order, "forRoutine": true }),
+        )
+    };
+    let mut w = World::over(vec![
+        list("ours", "a1"),
+        stored("h", "ours", "habit", &plain()),
+        list("theirs2", "a2"),
+        stored("w2", "theirs2", "habit", &plain()),
+        made_here(list("made", "a3")),
+        made_here(stored("m", "made", "habit", &plain())),
+    ]);
+    w.pulled(&[("ours", "owner", 1)]);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Routines {
+            look: RoutinesLook::default(),
+        },
+    }));
+    w.settle();
+    w.event(Event::Screens(ScreensEvent::Keep));
+    w.settle();
+    // A pull since: `theirs2` was shared with the user, who may only view it (its records came
+    // from the server). Then the spaces can't be read, from cold.
+    w.meta.insert(
+        "spaces".into(),
+        json!([
+            { "id": "ours", "kind": "list", "role": "owner", "members": 1 },
+            { "id": "theirs2", "kind": "list", "role": "viewer", "members": 2 },
+        ])
+        .to_string(),
+    );
+    cold_start_failing(&mut w);
+    // Not among the kept spaces, with records from the server: whose it is isn't known.
+    let calls = errors(w.routine(describe("w2")));
+    assert!(
+        calls
+            .iter()
+            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+        "{calls:?}"
+    );
+    assert_eq!(w.tap_ends("w2", TODAY, Tap::Ring), [not_known()]);
+    assert_eq!(w.fields("w2").get("description"), None);
+    // The user's own, kept, and a list made on this device since (never pushed) are theirs.
+    assert_eq!(errors(w.routine(describe("h"))), [None]);
+    assert_eq!(errors(w.routine(describe("m"))), [None]);
+    // (The engine's own read of the spaces, for the check-in, works: only the screens' failed,
+    // and they don't read again while nothing is refused.)
+    w.spaces_failing = false;
+    assert_eq!(w.tap("m", TODAY, Tap::Ring), [written()]);
+}
+
+// @feature:habits.watch
+#[test]
+fn kept_spaces_are_taken_when_the_kept_models_dont_read() {
+    let mut w = own_and_watched();
+    w.event(Event::Screens(ScreensEvent::Keep));
+    w.settle();
+    // Models another build kept, in a shape this one can't read: the spaces kept with them still
+    // are.
+    let mut kept: Value = serde_json::from_str(&w.meta["keptScreens"]).unwrap();
+    kept["screens"] = json!("another shape");
+    w.meta.insert("keptScreens".into(), kept.to_string());
+    cold_start_failing(&mut w);
+    assert_eq!(errors(w.routine(describe("h"))), [None]);
+    let calls = errors(w.routine(describe("w")));
+    assert!(
+        calls
+            .iter()
+            .any(|e| e.as_deref().is_some_and(|e| e.contains("only watches"))),
+        "{calls:?}"
+    );
+}
+
+// @feature:habits.watch
+#[test]
+fn another_users_kept_spaces_arent_taken_for_a_good_copy() {
+    let mut w = own_and_watched();
+    // Kept as the user, with their own list `ours` among the spaces.
+    w.event(Event::Screens(ScreensEvent::Keep));
+    w.settle();
+    // Opened from cold as someone else, the spaces failing to read.
+    w.spaces_failing = true;
+    w.user = "bob";
+    w.cold_start();
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Routines {
+            look: RoutinesLook::default(),
+        },
+    }));
+    w.settle();
+    // The first user's copy says nothing of bob's: whose `ours` is isn't known.
+    let calls = errors(w.routine(describe("h")));
+    assert!(
+        calls
+            .iter()
+            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+        "{calls:?}"
+    );
+    assert_eq!(w.tap_ends("h", TODAY, Tap::Ring), [not_known()]);
 }
 
 // @feature:habits.description

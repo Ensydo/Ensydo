@@ -164,6 +164,10 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
         toast = RoutineToast.Checkin(CheckinEnd.Failed)
         rule.onNodeWithText("Your last change wasn't saved. Reload the app, then try again.").assertExists()
         rule.onNodeWithTag("routine-toast-undo").assertDoesNotExist()
+        // A check-in that can't be saved yet: to try again shortly, with no Undo.
+        toast = RoutineToast.Checkin(CheckinEnd.NotYet)
+        rule.onNodeWithText("Can't save this right now. Try again in a moment.").assertExists()
+        rule.onNodeWithTag("routine-toast-undo").assertDoesNotExist()
     }
 
     // @feature:share.routines

@@ -84,7 +84,7 @@ fun BoxScope.RoutineLayer(
         vm.checkins.collect { end ->
             when (end) {
                 is CheckinEnd.Ask -> ask = end.ask
-                is CheckinEnd.Toast, is CheckinEnd.Set, is CheckinEnd.CategoryDeleted, CheckinEnd.Failed, CheckinEnd.LeaveFailed -> toast = RoutineToast.Checkin(end)
+                is CheckinEnd.Toast, is CheckinEnd.Set, is CheckinEnd.CategoryDeleted, CheckinEnd.Failed, CheckinEnd.NotYet, CheckinEnd.LeaveFailed -> toast = RoutineToast.Checkin(end)
                 // Left: its details close (`list-actions.svelte.ts` `confirmLeave`).
                 is CheckinEnd.Left -> {
                     if (openNow == end.id) onOpen(null)
@@ -123,7 +123,7 @@ fun BoxScope.RoutineLayer(
                     is CheckinEnd.Toast -> vm.checkin(t.id, t.date, Taps.undo(t.undo))
                     is CheckinEnd.Set -> vm.set(t.id, t.undo)
                     is CheckinEnd.CategoryDeleted -> vm.category(t.undo)
-                    is CheckinEnd.Ask, is CheckinEnd.Moved, is CheckinEnd.CategoryAdded, is CheckinEnd.Left, CheckinEnd.Failed, CheckinEnd.LeaveFailed -> {}
+                    is CheckinEnd.Ask, is CheckinEnd.Moved, is CheckinEnd.CategoryAdded, is CheckinEnd.Left, CheckinEnd.Failed, CheckinEnd.NotYet, CheckinEnd.LeaveFailed -> {}
                 }
                 toast = null
             },
@@ -414,7 +414,7 @@ internal fun BoxScope.RoutineToastHost(
                     action = {
                         Row {
                             if (end is CheckinEnd.Toast && !end.slip) ToastButton({ onChange(end) }) { Text(stringResource(R.string.routine_card_change)) }
-                            if (end !is CheckinEnd.Failed && end !is CheckinEnd.LeaveFailed && end !is CheckinEnd.Moved && end !is CheckinEnd.CategoryAdded && end !is CheckinEnd.Left) {
+                            if (end !is CheckinEnd.Failed && end !is CheckinEnd.NotYet && end !is CheckinEnd.LeaveFailed && end !is CheckinEnd.Moved && end !is CheckinEnd.CategoryAdded && end !is CheckinEnd.Left) {
                                 ToastButton({ onUndo(end) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
                             }
                         }
@@ -448,6 +448,7 @@ private fun toastText(t: CheckinEnd): String = when (t) {
         stringResource(if (t.watched) R.string.routine_unwatched else R.string.share_left_name, name)
     }
     CheckinEnd.Failed -> stringResource(R.string.change_not_saved) + " " + stringResource(R.string.change_not_saved_retry)
+    CheckinEnd.NotYet -> stringResource(R.string.routine_not_saved_yet)
     CheckinEnd.LeaveFailed -> stringResource(R.string.settings_offline)
     is CheckinEnd.Ask, is CheckinEnd.CategoryAdded -> ""
 }

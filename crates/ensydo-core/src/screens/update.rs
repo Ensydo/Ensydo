@@ -468,11 +468,12 @@ pub fn resolve(
                 return Ok(());
             }
             if let (Answer::Meta { value: Some(value) }, Some(cx)) = (answer, s.cx.as_ref()) {
-                s.kept = kept::read(&value, cx, &s.zone).into_iter().collect();
+                let taken = kept::read(&value, cx, &s.zone);
+                s.kept = taken.screens.into_iter().collect();
                 // The last run's spaces, unless this run read them already: a good copy while
                 // their read fails (a cold start).
                 if !s.spaces_good
-                    && let Some(spaces) = kept::spaces(&value, cx)
+                    && let Some(spaces) = taken.spaces
                 {
                     s.spaces = spaces;
                     s.spaces_good = true;
@@ -556,16 +557,20 @@ pub fn resolve(
             }
             // A read that failed is read too, with the spaces known so far (a good copy, this
             // run's or the last's, or none): what waits for them (the Routines page) doesn't
-            // wait for good. Without a good copy, whose lists the routines are in isn't known:
-            // writes on them are refused ([`Screens::watch_unknown`]) until a later read (after
-            // the next sync, a screen shown again, a tick or a refused write) works. Spaces that
-            // don't parse count as a failed read, and a sync is asked for: its pull writes them
-            // again.
+            // wait for good. Without a good copy, or for a list missing from it that came from
+            // the server, whose lists the routines are in isn't known: writes on them are
+            // refused ([`Screens::watch_unknown`]) until a later read (after the next sync, a
+            // screen shown again, a tick or a refused write) works. None stored, or "", is none
+            // (the engine's `meta_list`). Spaces that don't parse count as a failed read, and a
+            // sync is asked for, once a run (they're read again at every tick: a sync each time
+            // would fail each time while they stay as they are).
             let read = match answer {
                 Answer::Meta { value: None } => Some(Vec::new()),
+                Answer::Meta { value: Some(v) } if v.is_empty() => Some(Vec::new()),
                 Answer::Meta { value: Some(v) } => {
                     let read = serde_json::from_str(&v).ok();
-                    if read.is_none() {
+                    if read.is_none() && !s.spaces_sync_asked {
+                        s.spaces_sync_asked = true;
                         fx.tell(Effect::Sync(SyncOp::PushSoon));
                     }
                     read
