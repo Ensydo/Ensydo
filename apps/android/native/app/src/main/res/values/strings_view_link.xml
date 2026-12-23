@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sharelink_anyone">Anyone with the link</string>
+    <string name="sharelink_off">Off. Only the people above can open it.</string>
+    <string name="sharelink_create">Create link</string>
+    <string name="sharelink_access">Access</string>
+    <string name="sharelink_view_only">View only</string>
+    <string name="sharelink_expires">Expires</string>
+    <string name="sharelink_shows_as">Shows as</string>
+    <string name="sharelink_expires_1">In 1 day</string>
+    <string name="sharelink_expires_7">In 7 days</string>
+    <string name="sharelink_expires_30">In 30 days</string>
+    <string name="sharelink_expires_never">Never</string>
+    <string name="sharelink_needs_connection">Needs a connection. You can turn it off any time.</string>
+    <string name="sharelink_on_until">View only · expires %1$s</string>
+    <string name="sharelink_on_never">View only · never expires</string>
+    <string name="sharelink_field">Link to the list</string>
+    <string name="sharelink_copy">Copy</string>
+    <string name="sharelink_copied">Link copied</string>
+    <string name="sharelink_not_opened">Not opened yet</string>
+    <string name="sharelink_today">today</string>
+    <string name="sharelink_yesterday">yesterday</string>
+    <string name="sharelink_at">%1$s at %2$s</string>
+    <string name="sharelink_change">Change…</string>
+    <string name="sharelink_change_label">Change when the link expires</string>
+    <string name="sharelink_turn_off">Turn off link</string>
+    <string name="sharelink_off_title">Turn off the link?</string>
+    <string name="sharelink_off_desc">It stops working right away. People who opened it keep what they already saw.</string>
+    <string name="sharelink_off_rekey">Ensydo makes a new key for “%1$s”, so the old link can\'t read anything new.</string>
+    <string name="sharelink_off_members">%1$s get the new key on their next sync.</string>
+    <string name="sharelink_off_confirm">Turn off</string>
+    <string name="sharelink_owner_only">Only the owner can copy, change or turn it off.</string>
+    <plurals name="sharelink_opened">
+        <item quantity="one">Opened %1$d time, last %2$s</item>
+        <item quantity="other">Opened %1$d times, last %2$s</item>
+    </plurals>
+</resources>

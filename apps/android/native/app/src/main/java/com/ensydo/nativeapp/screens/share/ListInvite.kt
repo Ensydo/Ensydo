@@ -349,6 +349,7 @@ fun ColumnScope.ListShareSheet(
             // What's typed stays while a person's details show.
             saved.SaveableStateProvider("invite") { ListInvite(invite, server, onDone, area = area, showSent = false) }
             SharePeopleContent(state, onDetails = people::details, onAsk = people::ask, onRemove = people::remove, onWithdraw = people::withdraw)
+            if (!area) ShareLink(screens, listId, name, state.people)
         }
     }
     state.ask?.let { a -> PeopleAskDialog(a, state.people, name, area, onYes = people::confirm, onNo = { people.ask(null) }) }
