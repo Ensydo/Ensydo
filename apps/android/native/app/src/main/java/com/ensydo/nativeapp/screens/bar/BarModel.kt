@@ -51,10 +51,10 @@ data class BarModel(
 ) {
     companion object {
         /**
-         * The optional kinds this app opens. Later steps add `updates`, `history`, `filter`,
+         * The optional kinds this app opens. Later steps add `updates`, `history`,
          * `assigned` and `notes` as the app gets their screens.
          */
-        val OPENS = listOf("habits", "calendar")
+        val OPENS = listOf("habits", "calendar", "filter")
 
         /**
          * What the bar shows until the core's first model (the core's `DEFAULTS`: Inbox · Today ·
