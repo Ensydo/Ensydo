@@ -13,6 +13,7 @@ private struct AddButton: ViewModifier {
   let from: AddedFrom
   let added: (String) -> Void
   @State private var adding = false
+  @Environment(Session.self) private var session
 
   func body(content: Content) -> some View {
     content
@@ -33,7 +34,7 @@ private struct AddButton: ViewModifier {
         .padding(.bottom, 12)
       }
       .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
-      .sheet(isPresented: $adding) { AddSheet(from: from, onAdd: added) }
+      .sheet(isPresented: $adding) { AddSheet(from: from, session: session, onAdd: added) }
       .onAppear { if Launch.add != nil, from == .today { adding = true } }
   }
 
@@ -45,32 +46,97 @@ private struct AddButton: ViewModifier {
   }
 }
 
-/// Quick add: type a task, dates and tags in it are read as you go. Stays open for the next one.
-/// Shaped like the card the task gets.
+/// A new task: type it, dates and tags in it are read as you go. Stays open for the next one.
+/// Shaped like the card the task gets, with the same tools.
 struct AddSheet: View {
   let from: AddedFrom
   let onAdd: (String) -> Void
   @Environment(Session.self) private var session
+  @Environment(OpenCard.self) private var open
   @Environment(\.dismiss) private var dismiss
+  @State private var new: NewTask
   @State private var text = Launch.add ?? ""
-  /// What was read, and out of what.
-  @State private var read: (text: String, what: QuickAdd)?
+  @State private var draft = NewTask.Draft()
+  @State private var newLine = ""
   @State private var added = 0
   @State private var failed = false
-  @State private var height: CGFloat = 170
-  @FocusState private var typing: Bool
+  /// Closed: what comes back is kept for the next time.
+  @State private var gone = false
+  @State private var dating: WhenPage?
+  @State private var tagging = false
+  @State private var content: CGFloat = 110
+  @State private var foot: CGFloat = 60
+  @FocusState private var focus: Field?
 
-  private var blank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  private enum Field: Hashable { case title, notes, newLine }
+
+  init(from: AddedFrom, session: Session, onAdd: @escaping (String) -> Void) {
+    self.from = from
+    self.onAdd = onAdd
+    _new = State(initialValue: NewTask(from: from, session))
+  }
+
+  private var blank: Bool { text.allSatisfy(\.isWhitespace) }
+  private var ready: Bool { !blank || written.filled }
+  private var fit: CGFloat { min(content + foot, 600) }
+
+  /// With the line still in "Add item".
+  private var written: NewTask.Draft {
+    var all = draft
+    if !newLine.allSatisfy(\.isWhitespace) { all.lines.append(.init(newLine)) }
+    return all
+  }
 
   var body: some View {
+    ScrollView {
+      card.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { content = $0 }
+    }
+    .scrollBounceBehavior(.basedOnSize)
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+      VStack(alignment: .leading, spacing: 0) {
+        facts
+        band
+      }
+      .background(Tone.card)
+      .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { foot = $0 }
+    }
+    .animation(.snappy, value: new.card)
+    .presentationDetents([.height(fit)])
+    .presentationDragIndicator(.visible)
+    .presentationBackground(Tone.card)
+    .sensoryFeedback(.success, trigger: added)
+    .onAppear {
+      if let kept = open.unadded, blank {
+        open.unadded = nil
+        text = kept.title
+        draft = kept.rest
+        new.restore(kept.rest.picks)
+      }
+      new.retitle(text)
+      focus = .title
+    }
+    .onDisappear(perform: keep)
+    .onChange(of: text) {
+      if !blank { failed = false }
+      new.retitle(text)
+    }
+    .sheet(item: $dating, onDismiss: { focus = .title }) { page in
+      if let card = new.card { WhenSheet(card: card, first: page) { new.pick(.when($0)) } }
+    }
+    .sheet(isPresented: $tagging, onDismiss: { focus = .title }) {
+      TagSheet(draft: new.card?.row.tags ?? [], hub: session.hub) { new.pick(.tag($0, add: $1)) }
+    }
+  }
+
+  private var card: some View {
     VStack(alignment: .leading, spacing: 0) {
       HStack(alignment: .firstTextBaseline, spacing: 10) {
-        TaskBox(done: false, priority: read?.what.priority ?? 0)
+        TaskBox(done: false, priority: new.card?.row.priority ?? 0)
           .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
           .accessibilityHidden(true)
         TextField("New task", text: $text, prompt: .quiet("New task"), axis: .vertical)
           .type(Typography.cardTitle)
-          .focused($typing)
+          .focused($focus, equals: .title)
           .submitLabel(.done)
           .lineLimit(4)
           // Before the marks, or their text goes by this name too.
@@ -85,47 +151,119 @@ struct AddSheet: View {
       }
       .padding(.horizontal, 12)
       .frame(minHeight: 48)
-      Group {
-        if failed {
-          Text("That wasn’t added. Try again.").type(Typography.body)
-            .foregroundStyle(Tone.destructive)
-        } else if let read, !blank, says(read.what) {
-          chips(read.what)
-        } else {
-          Text("Try “tomorrow 9:00 #tag !high”").type(Typography.body)
-            .foregroundStyle(Tone.mutedForeground)
-        }
-      }
-      .frame(minHeight: 32)
-      .padding(.horizontal, 12)
-      .padding(.top, 4)
-      .padding(.bottom, 10)
-      CardBand(ready: !blank, label: "Add", id: "add it", done: add) {
-        if let place { PlaceLabel(name: place.name, icon: place.icon) }
-      } tools: {
-      }
+      TextField("Add a note", text: $draft.notes, prompt: .quiet("Add a note"), axis: .vertical)
+        .type(Typography.body)
+        .focused($focus, equals: .notes)
+        .accessibilityIdentifier("new notes")
+        .padding(.horizontal, 14)
+        .padding(.top, 2)
+      if draft.checklist { checklist.padding(.horizontal, 12).padding(.top, 16) }
     }
     .padding(.top, 20)
-    .fixedSize(horizontal: false, vertical: true)
-    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-    .frame(maxHeight: .infinity, alignment: .top)
-    .presentationDetents([.height(height)])
-    .presentationDragIndicator(.visible)
-    .presentationBackground(Tone.card)
-    .sensoryFeedback(.success, trigger: added)
-    .onAppear { typing = true }
-    .onChange(of: text) { if !blank { failed = false } }
-    .task(id: text) {
-      let typed = text
-      let next = blank ? nil : await session.preview(typed)
-      if !Task.isCancelled { withAnimation(.snappy) { read = next.map { (typed, $0) } } }
+    .padding(.bottom, 12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private var checklist: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      ForEach($draft.lines) { $line in
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+          Button {
+            line.done.toggle()
+          } label: {
+            TaskBox(done: line.done, priority: 0)
+              .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+              .padding(10).contentShape(.rect).padding(-10)
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel(line.done ? "Reopen \(line.text)" : "Complete \(line.text)")
+          TextField("Item", text: $line.text)
+            .type(Typography.body)
+            .foregroundStyle(line.done ? Tone.mutedForeground : Tone.foreground)
+            .submitLabel(.done)
+        }
+      }
+      HStack(spacing: 12) {
+        Glyph(.add, 16).foregroundStyle(Tone.primaryText).frame(width: 19)
+        TextField("Add item", text: $newLine, prompt: .quiet("Add item"))
+          .type(Typography.body)
+          .focused($focus, equals: .newLine)
+          .submitLabel(.next)
+          .onSubmit {
+            guard !newLine.allSatisfy(\.isWhitespace) else { return }
+            draft.lines.append(.init(newLine))
+            newLine = ""
+            // Stays for the next one.
+            focus = .newLine
+          }
+          .accessibilityIdentifier("new item")
+      }
     }
   }
+
+  /// What it will have, from its title and by hand.
+  @ViewBuilder private var facts: some View {
+    if failed {
+      Text("That wasn’t added. Try again.").type(Typography.body)
+        .foregroundStyle(Tone.destructive)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 10)
+    }
+    if let card = new.card, card.when.chip != nil || card.row.priority > 0 || !card.row.tags.isEmpty {
+      Flow(spacing: 6) {
+        FactChips(card: card, plan: plan, prioritise: { new.pick(.priority($0)) }) {
+          tagging = true
+        }
+      }
+      .buttonStyle(.plain)
+      .padding(.horizontal, 12)
+      .padding(.bottom, 10)
+    }
+  }
+
+  private var band: some View {
+    CardBand(ready: ready, label: "Add", id: "add it", done: add) {
+      if let place { PlaceLabel(name: place.name, icon: place.icon) }
+    } tools: {
+      if let card = new.card {
+        if card.when.chip == nil {
+          Button { plan(.main) } label: { BandIcon(icon: .calendar) }
+            .accessibilityLabel("When")
+            .accessibilityIdentifier("when")
+        }
+        Button {
+          draft.checklist.toggle()
+          // Its field is there from the next frame on.
+          Task { focus = draft.checklist ? .newLine : .notes }
+        } label: {
+          BandIcon(
+            icon: .checklist, color: draft.checklist ? Tone.primaryText : Tone.mutedForeground)
+        }
+        .accessibilityLabel(draft.checklist ? "Back to notes" : "Make a checklist")
+        .accessibilityIdentifier("new checklist")
+        Menu {
+          Button("Tags", systemImage: "tag") { tagging = true }
+          Menu("Priority", systemImage: "flag") {
+            Priorities(on: card.row.priority) { new.pick(.priority($0)) }
+          }
+          Button("Deadline", systemImage: "hourglass") { plan(.deadline) }
+          Button("Someday", systemImage: "sofa") { new.pick(.when(.someday)) }
+        } label: {
+          BandIcon(icon: .more)
+        }
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("more")
+      }
+    }
+    .buttonStyle(.plain)
+  }
+
+  private func plan(_ page: WhenPage) { dating = page }
 
   /// The list it lands in: one named in the text, the page's, else the Inbox.
   private var place: Browse.Place? {
     let browse = session.browse.shown.model
-    if let named = read?.what.listId, !blank { return browse?.place(named) }
+    if let goes = new.goes { return browse?.place(goes) }
     if case .list(let id) = from { return browse?.place(id) }
     return browse?.inbox
   }
@@ -133,7 +271,7 @@ struct AddSheet: View {
   /// The words read as a date, marked behind the field: the same text, only its marks seen.
   private var marks: some View {
     var shown = AttributedString(text)
-    if let read, read.text == text {
+    if let read = new.read, read.text == text {
       for span in read.what.spans {
         let units = text.utf16
         guard span.start < span.end, span.end <= units.count,
@@ -148,43 +286,45 @@ struct AddSheet: View {
       .allowsHitTesting(false)
   }
 
-  private func says(_ read: QuickAdd) -> Bool {
-    read.start != nil || read.deadline != nil || read.priority > 0 || !read.tags.isEmpty
-  }
-
-  private func chips(_ read: QuickAdd) -> some View {
-    Flow(spacing: 6) {
-      if let start = read.start {
-        let now = Calendar.current.isDateInToday(Words.date(start.date))
-        CardChip.date(
-          read.evening ? .moon : .calendar, Words.due(start, evening: read.evening),
-          tone: now ? .now : nil)
-      }
-      if let deadline = read.deadline { CardChip.date(.deadline, Words.due(deadline), tone: nil) }
-      if read.priority > 0 { CardChip.priority(read.priority) }
-      if !read.tags.isEmpty {
-        CardChip(
-          icon: .tag, text: read.tags.joined(separator: ", "), iconColor: Tone.mutedForeground)
-      }
-    }
-  }
-
   private func add() {
-    guard !blank else { return dismiss() }
+    guard ready else { return dismiss() }
     let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    var rest = written
+    rest.unnamed = String(localized: "Unnamed task")
     text = ""
-    typing = true
+    draft = .init()
+    newLine = ""
+    focus = .title
     Task {
-      if let id = await session.add(title, from: from) {
+      rest.picks = await new.take()
+      if let id = await session.add(title, from: from, draft: rest) {
         onAdd(id)
         added += 1
         return
       }
-      // Said here, over the page; what was typed comes back, in front of anything new.
+      // The page says it then; it's there when a new task is begun again.
+      if gone { return open.unadded = (title, rest) }
+      // Said here, over the page; what was written comes back, in front of anything new.
       session.problem = nil
       text = blank ? title : "\(title) \(text)"
+      draft.notes = [rest.notes, draft.notes].filter { !$0.isEmpty }.joined(separator: "\n")
+      draft.lines = rest.lines + draft.lines
+      draft.checklist = rest.checklist || draft.checklist
+      new.restore(rest.picks)
       await Task.yield()
       failed = true
+    }
+  }
+
+  /// Closed with something written: it's there the next time.
+  private func keep() {
+    gone = true
+    guard ready else { return }
+    let title = text
+    var rest = written
+    Task {
+      rest.picks = await new.take()
+      open.unadded = (title, rest)
     }
   }
 }

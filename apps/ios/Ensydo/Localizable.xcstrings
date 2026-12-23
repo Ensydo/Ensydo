@@ -3921,16 +3921,6 @@
         }
       }
     },
-    "Try “tomorrow 9:00 #tag !high”": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Versuch „morgen 9:00 #tag !hoch“"
-          }
-        }
-      }
-    },
     "Type a date": {
       "localizations": {
         "de": {
@@ -3947,6 +3937,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rückgängig"
+          }
+        }
+      }
+    },
+    "Unnamed task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbenannte Aufgabe"
           }
         }
       }

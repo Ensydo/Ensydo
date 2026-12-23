@@ -15,6 +15,8 @@ final class OpenCard {
   private(set) var opened: [String] = []
   /// Comments begun and not sent, by task.
   @ObservationIgnored var drafts: [String: String] = [:]
+  /// A new task written and not added.
+  @ObservationIgnored var unadded: (title: String, rest: NewTask.Draft)?
   func open(_ task: TaskRow) { self.task = ID(id: task.id) }
 }
 
@@ -227,34 +229,9 @@ struct TaskCardView: View {
   /// What the task has; what it hasn't is offered on the band.
   private func chips(_ card: TaskCard, toComments: @escaping () -> Void) -> some View {
     Flow(spacing: 6) {
-      if !card.row.isNote {
-        if let chip = card.when.chip, let start = Words.start(chip) {
-          let icon: Icon = chip.someday ? .someday : chip.repeat ? .repeats : .calendar
-          Button { plan(.main) } label: { CardChip.date(icon, start, tone: card.when.tone) }
-            .accessibilityIdentifier("when")
-        }
-        if let chip = card.when.chip, let deadline = Words.deadline(chip) {
-          Button { plan(.deadline) } label: {
-            CardChip.date(.deadline, deadline, tone: chip.start == nil ? card.when.tone : nil)
-          }
-        }
-        if card.row.priority > 0 {
-          Menu { priorities(card) } label: { CardChip.priority(card.row.priority) }
-        }
-      }
-      if card.row.pinned {
-        Button { session.pin([card.id]) } label: {
-          CardChip(icon: .pin, text: String(localized: "Pinned"), iconColor: Tone.pin, filled: 0.25)
-        }
-        .accessibilityLabel("Unpin")
-      }
-      if !card.row.tags.isEmpty {
-        Button { tag() } label: {
-          CardChip(
-            icon: .tag, text: card.row.tags.joined(separator: ", "), iconColor: Tone.mutedForeground)
-        }
-        .accessibilityIdentifier("tags")
-      }
+      FactChips(
+        card: card, plan: plan, prioritise: { session.prioritise([card.id], $0) },
+        unpin: { session.pin([card.id]) }, tag: tag)
       if !card.comments.isEmpty {
         let unread = card.comments.contains(where: \.unread)
         Button(action: toComments) {
@@ -289,18 +266,6 @@ struct TaskCardView: View {
     save(focus)
     focus = nil
     dating = page
-  }
-
-  private func priorities(_ card: TaskCard) -> some View {
-    ForEach([3, 2, 1, 0], id: \.self) { level in
-      Button {
-        session.prioritise([card.id], level)
-      } label: {
-        Label(
-          Words.priority(level),
-          systemImage: level == card.row.priority ? "checkmark" : level == 0 ? "flag.slash" : "flag")
-      }
-    }
   }
 
   // MARK: Notes and checklist
@@ -551,7 +516,9 @@ struct TaskCardView: View {
     Menu("Move", systemImage: "folder") { places(card) }
     Button("Tags", systemImage: "tag") { tag() }
     if !card.row.isNote {
-      Menu("Priority", systemImage: "flag") { priorities(card) }
+      Menu("Priority", systemImage: "flag") {
+        Priorities(on: card.row.priority) { session.prioritise([card.id], $0) }
+      }
       Button("Deadline", systemImage: "hourglass") { plan(.deadline) }
       Button("Someday", systemImage: "sofa") { session.when(card.id, .someday) }
       if card.subtasks.isEmpty {

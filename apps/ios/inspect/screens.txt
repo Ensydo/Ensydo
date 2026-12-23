@@ -13,6 +13,7 @@ when|-card 'Call the dentist' -when main
 when-deadline|-card 'Call the dentist' -when deadline
 when-repeat|-card 'Call the dentist' -when repeats
 when-reminders|-card 'Call the dentist' -when reminders
+new-task-empty|-add ' '
 new-task|-add 'Buy milk tomorrow 18:00 !high'
 search|-tab search
 search-results|-tab search -search web

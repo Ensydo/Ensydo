@@ -66,6 +66,7 @@ public final class Driver: @unchecked Sendable {
 
   /// What quick add reads out of a title being typed. Not on the main thread either.
   func quickAdd(_ input: JSON) -> String? { try? core.quickAdd(input: input.text) }
+  func draftCard(_ input: JSON) -> String? { try? core.draftCard(input: input.text) }
   func whenText(_ input: JSON) -> String? { try? core.whenText(input: input.text) }
 
   /// Stops: what the server or a computation still answers is dropped. A write under way is

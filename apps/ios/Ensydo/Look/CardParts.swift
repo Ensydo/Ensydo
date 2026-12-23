@@ -40,6 +40,68 @@ struct CardChip: View {
   }
 }
 
+/// What a task has, for a card's chips; what it hasn't is offered on the band.
+struct FactChips: View {
+  let card: TaskCard
+  let plan: (WhenPage) -> Void
+  let prioritise: (Int) -> Void
+  var unpin: () -> Void = {}
+  let tag: () -> Void
+
+  var body: some View {
+    if !card.row.isNote {
+      if let chip = card.when.chip, let start = Words.start(chip) {
+        let icon: Icon = chip.someday ? .someday : chip.repeat ? .repeats : .calendar
+        Button { plan(.main) } label: { CardChip.date(icon, start, tone: card.when.tone) }
+          .accessibilityIdentifier("when")
+      }
+      if let chip = card.when.chip, let deadline = Words.deadline(chip) {
+        Button { plan(.deadline) } label: {
+          CardChip.date(.deadline, deadline, tone: chip.start == nil ? card.when.tone : nil)
+        }
+      }
+      if card.row.priority > 0 {
+        Menu {
+          Priorities(on: card.row.priority, pick: prioritise)
+        } label: {
+          CardChip.priority(card.row.priority)
+        }
+      }
+    }
+    if card.row.pinned {
+      Button(action: unpin) {
+        CardChip(icon: .pin, text: String(localized: "Pinned"), iconColor: Tone.pin, filled: 0.25)
+      }
+      .accessibilityLabel("Unpin")
+    }
+    if !card.row.tags.isEmpty {
+      Button(action: tag) {
+        CardChip(
+          icon: .tag, text: card.row.tags.joined(separator: ", "), iconColor: Tone.mutedForeground)
+      }
+      .accessibilityIdentifier("tags")
+    }
+  }
+}
+
+/// A priority menu's items.
+struct Priorities: View {
+  let on: Int
+  let pick: (Int) -> Void
+
+  var body: some View {
+    ForEach([3, 2, 1, 0], id: \.self) { level in
+      Button {
+        pick(level)
+      } label: {
+        Label(
+          Words.priority(level),
+          systemImage: level == on ? "checkmark" : level == 0 ? "flag.slash" : "flag")
+      }
+    }
+  }
+}
+
 /// The strip at a card's bottom: where the task is, what else can be done, and the round check.
 struct CardBand<Place: View, Tools: View>: View {
   var ready = true

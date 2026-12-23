@@ -953,24 +953,49 @@ public final class Session {
 
   /// Adds what's typed; dates, tags, a priority and a list in it are read by the core.
   @discardableResult
-  public func add(_ text: String, from: AddedFrom, note: Bool = false) async -> String? {
-    let end = await run(addEvent(text, from: from, note: note), call: "add")
+  public func add(
+    _ text: String, from: AddedFrom, note: Bool = false, draft: NewTask.Draft? = nil
+  ) async -> String? {
+    let end = await run(addEvent(text, from: from, note: note, draft: draft), call: "add")
     guard case .done(let call, nil) = end else { return nil }
     return call["id"]?.string
   }
 
-  private func addEvent(_ text: String, from: AddedFrom, note: Bool) -> JSON {
+  private func addEvent(
+    _ text: String, from: AddedFrom, note: Bool, draft: NewTask.Draft? = nil
+  ) -> JSON {
     [
       "feature": "add", "event": "add",
       "input": ["text": .string(text), "ignored": [], "now": now, "note": .bool(note)],
-      "from": from.json, "notebooks": [],
+      "from": from.json, "notebooks": [], "draft": draft?.json ?? .null,
     ]
   }
 
-  /// What `add` would read out of `text`.
-  public func preview(_ text: String) async -> QuickAdd? {
+  /// A new task's card as the core makes it of `picks` and `text`, after `edit`.
+  func draftCard(_ text: String, from: AddedFrom, picks: JSON, edit: JSON?) async -> DraftCard? {
     guard let driver else { return nil }
-    let input: JSON = ["text": .string(text), "ignored": [], "now": now, "note": false]
+    let list: JSON = if case .list(let id) = from { .string(id) } else { .null }
+    let input: JSON = [
+      "picks": picks,
+      "title": [
+        "input": ["text": .string(text), "ignored": [], "now": now, "note": false],
+        "from": from.json,
+      ],
+      "list": list, "now": now, "edit": edit ?? .null,
+    ]
+    return await Task.detached(priority: .userInitiated) {
+      driver.draftCard(input).flatMap {
+        try? JSONDecoder().decode(DraftCard.self, from: Data($0.utf8))
+      }
+    }.value
+  }
+
+  /// What `add` would read out of `text`; `picked`: a date was, so its date words stay words.
+  public func preview(_ text: String, picked: Bool = false) async -> QuickAdd? {
+    guard let driver else { return nil }
+    let input: JSON = [
+      "text": .string(text), "ignored": [], "now": now, "note": false, "picked": .bool(picked),
+    ]
     return await Task.detached(priority: .userInitiated) {
       driver.quickAdd(input).flatMap {
         try? JSONDecoder().decode(QuickAdd.self, from: Data($0.utf8))
