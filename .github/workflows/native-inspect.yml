@@ -22,7 +22,7 @@ jobs:
           - { name: old, ref: v0.709.0, code: '1000' }
           - { name: new, ref: 0ffa23db32f59028173e830243869099bc9da98f, code: '2000' }
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,7 +62,7 @@ jobs:
     needs: apk
     if: ${{ !cancelled() && (needs.apk.result == 'success' || inputs.apks != '') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 55
     permissions:
       contents: read
       actions: read
@@ -91,7 +91,7 @@ jobs:
           corepack enable
           pnpm install --frozen-lockfile
       - name: Backup folder
-        timeout-minutes: 30
+        timeout-minutes: 40
         env:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080

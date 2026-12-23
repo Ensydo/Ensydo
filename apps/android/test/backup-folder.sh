@@ -15,7 +15,7 @@ adb reverse tcp:8080 tcp:8080
 adb logcat -c
 export EMAIL=$email PASSWORD=$password APKS OUT
 code=0
-pnpm -C "$(dirname "$0")/.." exec tsx test/backup-folder.ts || code=$?
-adb logcat -d > "$OUT/logcat.txt" || true
-adb emu kill > /dev/null 2>&1 || true
+timeout 2100 pnpm -C "$(dirname "$0")/.." exec tsx test/backup-folder.ts || code=$?
+timeout 60 adb logcat -d > "$OUT/logcat.txt" || true
+timeout 30 adb emu kill > /dev/null 2>&1 || true
 exit "$code"
