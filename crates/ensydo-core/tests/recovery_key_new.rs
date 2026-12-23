@@ -50,6 +50,8 @@ struct Server {
     fresh: bool,
     /// Another device changed the blob before the save.
     race: bool,
+    /// Changes are saved, but their answers get lost.
+    lost: bool,
     paths: Vec<String>,
 }
 
@@ -95,6 +97,7 @@ impl World {
                 keys: None,
                 fresh: false,
                 race: false,
+                lost: false,
                 paths: Vec::new(),
             },
             login_wrap: None,
@@ -218,10 +221,18 @@ impl World {
                     (409, json!({"error": "conflict"}))
                 } else {
                     let mut k: KeysResponse = serde_json::from_value(body.clone()).unwrap();
-                    assert_eq!(k.rev, self.server.keys.as_ref().unwrap().rev);
-                    k.rev += 1;
-                    self.server.keys = Some(k.clone());
-                    (200, json!({"rev": k.rev}))
+                    if k.rev == self.server.keys.as_ref().unwrap().rev {
+                        k.rev += 1;
+                        self.server.keys = Some(k.clone());
+                        if self.server.lost {
+                            return Answer::Failed {
+                                message: "lost".into(),
+                            };
+                        }
+                        (200, json!({"rev": k.rev}))
+                    } else {
+                        (409, json!({"error": "conflict"}))
+                    }
                 }
             }
             other => panic!("not served: {other:?}"),
@@ -493,6 +504,21 @@ fn a_blob_changed_meanwhile_keeps_the_old_key() {
     assert_eq!(
         save(&mut w, &key),
         Outcome::Failed(Failure::code("no_new_key"))
+    );
+}
+
+#[test]
+fn a_save_whose_answer_got_lost_is_saved_on_the_next_try() {
+    let mut w = World::new();
+    let key = the_key(&new_key(&mut w));
+    w.server.lost = true;
+    assert!(matches!(save(&mut w, &key), Outcome::Failed(_)));
+    w.server.lost = false;
+    // The server has the new key by now, so the old one opens nothing.
+    assert_eq!(save(&mut w, &key), Outcome::RecoveryKeySaved);
+    assert_eq!(
+        check(&mut w, &key),
+        Outcome::RecoveryKeyChecked { right: true }
     );
 }
 
