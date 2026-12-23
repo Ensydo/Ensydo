@@ -267,7 +267,7 @@ pub enum Event {
         share_id: String,
     },
     /// The housekeeping after a sync: owners, new keys, rekeys, invitations by email that can go
-    /// out now, key versions.
+    /// out now, lists shared with a group kept in step with its people (`screens`), key versions.
     Refresh {
         /// The time.
         now: i64,
@@ -683,7 +683,8 @@ pub enum Outcome {
         /// Read-only links sealed again (the list's key or people changed), or turned off
         /// (feature `screens`; else 0).
         links: u32,
-        /// Invitations that went out (by email, and sent again after an identity reset).
+        /// Invitations that went out (by email, sent again after an identity reset, and to people
+        /// of a group a list is shared with).
         invited: u32,
         /// Lists where this user said which key version they hold.
         confirmed: u32,
@@ -731,6 +732,9 @@ pub struct State {
     /// The shares as the invitations screen's last ask fetched them ([`ChangedShares`]).
     #[cfg(feature = "screens")]
     shares_seen: Rc<RefCell<Option<ChangedShares>>>,
+    /// The shares when the housekeeping's groups step last ran ([`crate::features::groups::Seen`]).
+    #[cfg(feature = "screens")]
+    groups_seen: Rc<RefCell<Option<crate::features::groups::Seen>>>,
 }
 
 /// The shares as an [`Event::ReceiveShares`] of the invitations screen (one with an `ask`) last
@@ -837,6 +841,8 @@ pub(crate) struct Flows {
     gate: Rc<Lock>,
     #[cfg(feature = "screens")]
     shares_seen: Rc<RefCell<Option<ChangedShares>>>,
+    #[cfg(feature = "screens")]
+    groups_seen: Rc<RefCell<Option<crate::features::groups::Seen>>>,
 }
 
 impl State {
@@ -849,6 +855,8 @@ impl State {
             gate: Rc::clone(&self.housekeeping),
             #[cfg(feature = "screens")]
             shares_seen: Rc::clone(&self.shares_seen),
+            #[cfg(feature = "screens")]
+            groups_seen: Rc::clone(&self.groups_seen),
         }
     }
 }
@@ -885,6 +893,15 @@ impl Flows {
         if let Event::ReceiveShares { now, ask: Some(_) } = event {
             let _held = self.gate.lock().await;
             let result = receive_changed(&s, &self.shares_seen, now)
+                .await
+                .unwrap_or_else(Outcome::Failed);
+            self.after(&s, bridge, &call, &result);
+            return result;
+        }
+        #[cfg(feature = "screens")]
+        if let Event::Refresh { now } = event {
+            let _held = self.gate.lock().await;
+            let result = refresh(&s, &self.registered, now, Some(&self.groups_seen))
                 .await
                 .unwrap_or_else(Outcome::Failed);
             self.after(&s, bridge, &call, &result);
@@ -1200,7 +1217,14 @@ async fn run(
         }
         Event::Refresh { now } => {
             let _held = gate.lock().await;
-            refresh(s, registered, now).await
+            refresh(
+                s,
+                registered,
+                now,
+                #[cfg(feature = "screens")]
+                None,
+            )
+            .await
         }
         Event::UpdateProfile { changes, .. } => update_own_profile(s, &changes).await,
     }
@@ -1920,7 +1944,14 @@ async fn accept(
 
 /// `SharingState.#sync`'s steps the kernel has, in its order. The first that fails ends it (as
 /// it does in the web): the rest run with the next one.
-async fn refresh(s: &CoreSharer, registered: &Cell<bool>, now: i64) -> Result<Outcome, Failure> {
+async fn refresh(
+    s: &CoreSharer,
+    registered: &Cell<bool>,
+    now: i64,
+    #[cfg(feature = "screens")] groups_seen: Option<
+        &RefCell<Option<crate::features::groups::Seen>>,
+    >,
+) -> Result<Outcome, Failure> {
     if !registered.get() {
         register(s).await?;
         registered.set(true);
@@ -1939,8 +1970,18 @@ async fn refresh(s: &CoreSharer, registered: &Cell<bool>, now: i64) -> Result<Ou
         .map_err(|e| Failure::from_engine(&e))?;
     #[cfg(not(feature = "screens"))]
     let links = 0;
-    let invited = complete_pending_invites(s, at).await.map_err(fail)?
+    #[cfg_attr(
+        not(feature = "screens"),
+        expect(unused_mut, reason = "the groups are the screens feature's")
+    )]
+    let mut invited = complete_pending_invites(s, at).await.map_err(fail)?
         + resend_invites(s).await.map_err(fail)?;
+    // Groups (the web's `syncGroups`, whose failure ends nothing): lists shared with a group
+    // follow its people, when the shares changed since it last ran.
+    #[cfg(feature = "screens")]
+    if let Some(seen) = groups_seen {
+        invited += crate::features::groups::keep_in_step_when_changed(s, seen, now).await;
+    }
     let confirmed = confirm_key_versions(s).await.map_err(fail)?;
     let reencrypted = reencrypt_lists(s).await.map_err(fail)?;
     Ok(Outcome::Refreshed {
