@@ -50,17 +50,19 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Immutable
 class Preview(
     val image: ImageBitmap? = null,
-    /** A video's length (ms). */
+    /** A video's or recording's length (ms). */
     val duration: Long? = null,
     /** A PDF's pages. */
     val pages: Int? = null,
     /** A text's first lines. */
     val lines: List<String>? = null,
+    /** A recording's waveform: [AudioWave.BARS] bars from 0 to 1. */
+    val peaks: List<Float>? = null,
 ) {
     // Content: never in a log.
     override fun toString() = "Preview"
 
-    internal val bytes: Int get() = (image?.let { it.width * it.height * 4 } ?: 0) + (lines?.sumOf { it.length * 2 } ?: 0) + 64
+    internal val bytes: Int get() = (image?.let { it.width * it.height * 4 } ?: 0) + (lines?.sumOf { it.length * 2 } ?: 0) + (peaks?.size?.times(16) ?: 0) + 64
 }
 
 /** Where a card's tiles get their previews ([AttachPreviews]; a test's own). */
@@ -259,10 +261,11 @@ class AttachPreviews(
             "image" to 40_000_000L,
             "video" to 60_000_000L,
             "pdf" to 40_000_000L,
+            "audio" to 25_000_000L,
             "text" to 2_000_000L,
         )
 
-        /** Whether a preview is made for [a] (the web's `previewable`; drawings and audio aren't shown from one here yet). */
+        /** Whether a preview is made for [a] (the web's `previewable`; drawings aren't shown from one here yet). */
         fun previewable(a: CardAttachment): Boolean {
             val limit = LIMIT[a.kind] ?: return false
             return (a.size ?: 0L) <= limit
@@ -277,6 +280,7 @@ class AttachPreviews(
         fun makePreview(kind: String, file: File): Preview? = when (kind) {
             "image" -> thumbOf(file.path)?.let { Preview(ready(it)) }
             "video" -> videoPreview(file)
+            "audio" -> AudioWave.of(file)
             "pdf" -> pdfPreview(file)
             "text" -> FileTexts.startOf(file).takeIf { it.isNotEmpty() }?.let { t -> Preview(lines = t.lineSequence().take(TEXT_LINES).map { it.take(TEXT_CHARS) }.toList()) }
             else -> null

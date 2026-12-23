@@ -115,8 +115,7 @@ internal fun MediaGrid(
  * its place nears the screen ([nearScreen]) and swapped in when it's there.
  */
 @Composable
-private fun rememberPreview(item: String, a: CardAttachment, near: Boolean): Preview? {
-    val source = LocalPreviews.current
+internal fun rememberPreview(item: String, a: CardAttachment, near: Boolean, source: PreviewSource? = LocalPreviews.current): Preview? {
     val p by produceState(source?.known(a.id), source, a.id, near) {
         if (value == null && near && source != null) value = source.preview(item, a)
     }
@@ -125,7 +124,7 @@ private fun rememberPreview(item: String, a: CardAttachment, near: Boolean): Pre
 
 /** Calls [onNear] once this comes within [NEAR] of the window (the web's IntersectionObserver). */
 @Composable
-private fun Modifier.nearScreen(asked: Boolean, onNear: () -> Unit): Modifier {
+internal fun Modifier.nearScreen(asked: Boolean, onNear: () -> Unit): Modifier {
     if (asked) return this
     val window = LocalWindowInfo.current.containerSize
     val margin = with(LocalDensity.current) { NEAR.toPx() }
@@ -214,7 +213,7 @@ private fun ComingTile(u: Upload) {
 
 /** A tile's ✕ (the web's `removeButton`: a small round button on the tile's corner, always there on touch). */
 @Composable
-private fun RemoveDot(modifier: Modifier, onRemove: () -> Unit) {
+internal fun RemoveDot(modifier: Modifier, onRemove: () -> Unit) {
     val c = LocalColors.current
     val remove = stringResource(R.string.attachment_remove)
     Box(
