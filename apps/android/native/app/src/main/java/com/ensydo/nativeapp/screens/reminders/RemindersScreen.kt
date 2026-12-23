@@ -402,8 +402,8 @@ private fun MissedRow(m: MissedReminder, actions: ReminderActions) {
         noteText(r.note)
     }
     val newLabel = stringResource(R.string.history_new)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("reminder-missed")
+    MissedSwipe(m, actions) { swiped, opener -> Row(
+        Modifier.fillMaxWidth().then(swiped).heightIn(min = 48.dp).testTag("reminder-missed")
             .semantics { if (fresh) stateDescription = newLabel },
         verticalAlignment = Alignment.Top,
     ) {
@@ -411,7 +411,7 @@ private fun MissedRow(m: MissedReminder, actions: ReminderActions) {
         PressBox(
             onClick = { open(r, actions) },
             shape = RoundedCornerShape(EnsydoTokens.radius.item),
-            modifier = Modifier.weight(1f).testTag("reminder-open-" + r.id),
+            modifier = Modifier.weight(1f).then(opener).testTag("reminder-open-" + r.id),
             contentAlignment = Alignment.CenterStart,
         ) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
@@ -423,7 +423,7 @@ private fun MissedRow(m: MissedReminder, actions: ReminderActions) {
             }
         }
         MissedMenu(m, actions)
-    }
+    } }
 }
 
 /** A missed one's ⋯: Seen (while it's new), Snooze (a task's), Open. */
