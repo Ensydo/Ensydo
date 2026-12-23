@@ -1,4 +1,4 @@
-//! The Notes view (`apps/web` `model.svelte.ts` with `current === 'notes'`; `packages/core`
+//! The Notes view (`apps/web` `model.svelte.ts` with `current === 'notes'`; `packages/kernel`
 //! `tasks.ts` `noteTasks`; `arrange.ts` `arrangeNotes`, `defaultConfig('notes')`,
 //! `groupings('notes')`, `sortings('notes')`; `notes.ts` `notePreview`): every open note of every
 //! list that isn't archived, pinned ones first, then This week and Earlier by their last activity
