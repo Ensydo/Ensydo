@@ -988,6 +988,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 onRemove = { a -> vm.attachments.unstage(key, a.id) },
                                 modifier = m,
                                 errors = rememberAttachErrors(vm.files.ended, key),
+                                item = key,
+                                previews = remember(key) { vm.previews.staged { id -> vm.draftFiles.file(key, id) } },
                             )
                         }
                     },

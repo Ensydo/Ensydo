@@ -7,6 +7,7 @@ import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -149,11 +150,14 @@ class FileTexts(
         internal const val SETTLE_MS = 1_000L
 
         /** The start of a text file (`textFileText`); "" for one that turns out binary. */
-        internal fun startOf(file: File): String {
+        internal fun startOf(file: File): String = file.inputStream().use { startOf(it) }
+
+        /** The same from [input] (a staged file's own bytes), which the caller closes. */
+        internal fun startOf(input: InputStream): String {
             val bytes = ByteArray(ENOUGH * 2)
             var n = 0
-            file.inputStream().use { s ->
-                while (n < bytes.size) n += s.read(bytes, n, bytes.size - n).also { if (it < 0) return@use }
+            input.let { s ->
+                while (n < bytes.size) n += s.read(bytes, n, bytes.size - n).also { if (it < 0) return@let }
             }
             val text = String(bytes, 0, n.coerceAtLeast(0), Charsets.UTF_8).removePrefix("\uFEFF")
             // A character cut in half at the end of the slice goes.

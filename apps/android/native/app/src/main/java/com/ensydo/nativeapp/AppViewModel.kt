@@ -737,6 +737,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             inComments = commentFiles::own,
             forgetComments = commentFiles::forget,
             drafts = draftFiles,
+            previews = { previews },
             // As files shared into the app: an Inbox task named after them; its card doesn't open over what's being written.
             homeless = { account, staged, at ->
                 viewModelScope.launch {
@@ -837,6 +838,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             discard = { name -> fileWork.launch { openedFiles.discard(name) } },
             open = { item, id, transfer -> attachments.open(item, id, transfer, now()) },
             readLocal = { source -> AttachPreviews.thumbOf(getApplication<Application>().contentResolver, source) },
+            // @feature:tasks.add-card-picks
+            makeLocal = { kind, source -> AttachPreviews.localPreview(getApplication<Application>().contentResolver, kind, source) },
             scope = viewModelScope,
             trying = FileTexts.Trying { getApplication<Application>().getSharedPreferences("attach-previews", android.content.Context.MODE_PRIVATE) },
             metered = { connectivity?.isActiveNetworkMetered ?: true },
