@@ -5,8 +5,11 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.AttachActions
 import com.ensydo.nativeapp.AttachmentViewer
 import com.ensydo.nativeapp.CardAttachment
+import com.ensydo.nativeapp.CommentFiles
+import com.ensydo.nativeapp.DraftFiles
 import com.ensydo.nativeapp.Hand
 import com.ensydo.nativeapp.Notice
+import com.ensydo.nativeapp.PickedFile
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.Viewing
 import com.ensydo.nativeapp.core.FilesHub
@@ -46,6 +49,8 @@ class SaveDrawingTest {
     private lateinit var actions: AttachActions
     private lateinit var viewer: AttachmentViewer
     private lateinit var opened: File
+    private lateinit var cards: DraftFiles
+    private lateinit var comments: CommentFiles
     /** Whether a core is there to take a removal. */
     private var core = true
     private val takenDir get() = File(dir.root, "taken")
@@ -56,13 +61,19 @@ class SaveDrawingTest {
     @Before
     fun start() {
         files = FilesHub()
+        cards = DraftFiles()
+        comments = CommentFiles(files::transferName, gone = { actions.discardTaken(it) }) { e -> sent += e(); true }
         actions = AttachActions(
             androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver,
             files,
             scope,
             TakenFiles(takenDir),
             { f -> Uri.fromFile(f) },
+            drafts = cards,
             io = Dispatchers.Unconfined,
+            forComment = comments::add,
+            inComments = comments::own,
+            forgetComments = comments::forget,
         ) { e -> (e().also { sent += it }.optString("event") != "remove") || core }
         val transfers = File(dir.root, "transfers").apply { mkdirs() }
         opened = File(transfers, "t1.plain").apply { writeText(drawing(0)) }
@@ -349,6 +360,19 @@ class SaveDrawingTest {
     }
 
     @Test
+    fun signedOutWhileDrawingForACommentItsComposerHoldsNothing() {
+        val p = new(CommentFiles.itemOf("task"))
+        p.draw(1)
+        // The composers are emptied before what the closed editor kept arrives.
+        comments.forget()
+        viewer.reset()
+        assertTrue(comments.has("task"))
+        actions.forget()
+        assertFalse(comments.has("task"))
+        assertTrue(nothingOnThePhone())
+    }
+
+    @Test
     fun whenThePageDoesntGiveItItStaysOpenOnceAndSaysSo() {
         val p = open()
         p.draw(1)
@@ -444,5 +468,142 @@ class SaveDrawingTest {
         assertEquals("a_b.excalidraw", AttachActions.drawingName("a/b.excalidraw"))
         assertEquals("a_b_c.excalidraw", AttachActions.drawingName("a\u0000b\nc.excalidraw"))
         assertTrue(AttachActions.drawingName("ü".repeat(300)).toByteArray().size < 255)
+    }
+
+    private fun new(item: String = "task"): Page {
+        viewer.newDrawing(item, "Drawing.excalidraw")
+        return Page(viewer.shown.value as Viewing.Drawing)
+    }
+
+    @Test
+    fun aNewDrawingStartsEmptyAndIsAttachedOnceItCloses() {
+        val p = new()
+        assertTrue(p.heard.single().isNull("json"))
+        p.draw(1)
+        assertTrue(sent.isEmpty())
+        p.now = drawing(2)
+        close(p)
+        val e = sent.single()
+        assertEquals(listOf("attach", "task", "Drawing.excalidraw", AttachActions.DRAWING_TYPE), listOf("event", "item", "name", "kind").map(e::getString))
+        assertEquals(drawing(2), source(e).readText())
+    }
+
+    @Test
+    fun aNewDrawingWithNothingDrawnLeavesNothing() {
+        close(new())
+        assertTrue(sent.isEmpty())
+        assertTrue(nothingOnThePhone())
+    }
+
+    @Test
+    fun aNewDrawingIsOfferedOnItsCardWhenTheAppLocksOrEnds() {
+        new().draw(1)
+        viewer.reset()
+        until { files.kept.value.isNotEmpty() }
+        assertEquals("task", files.kept.value.single().item)
+
+        start()
+        actions.sweep(1000)
+        val kept = files.kept.value.single()
+        assertEquals("task" to drawing(1), kept.item to File(kept.path).readText())
+        actions.retry(kept.path, 2000)
+        assertEquals("attach", sent.single().getString("event"))
+    }
+
+    // @feature:tasks.add-card-picks
+    @Test
+    fun aNewTasksDrawingWaitsOnItsCard() {
+        val key = cards.open("me")
+        val p = new(key)
+        p.draw(1)
+        close(p)
+        assertTrue(sent.isEmpty())
+        val staged = cards.close(key, DraftFiles.Closed.ThrownAway)
+        assertEquals(listOf("Drawing.excalidraw" to AttachActions.DRAWING_TYPE), staged.map { it.name to it.type })
+        actions.attachStaged("t9", staged, 2000)
+        assertEquals(listOf("attach", "t9"), listOf("event", "item").map(sent.single()::getString))
+    }
+
+    // @feature:tasks.add-card-picks
+    @Test
+    fun aNewTasksDrawingLockedMeanwhileStaysOnItsCard() {
+        val key = cards.open("me")
+        new(key).draw(1)
+        viewer.reset()
+        until { cards.ids(key).isNotEmpty() }
+        assertTrue(files.kept.value.isEmpty())
+    }
+
+    // @feature:comments.add
+    @Test
+    fun aCommentsNewDrawingGoesWithItAndIsGoneFromThePhoneOnceWritten() {
+        val p = new(CommentFiles.itemOf("task"))
+        p.draw(1)
+        close(p)
+        assertTrue(sent.isEmpty())
+        assertEquals(listOf("Drawing.excalidraw"), comments.pending.value.getValue("task").files.map { it.name })
+        // Waiting there, it isn't one left from an earlier run.
+        actions.sweep(1000)
+        assertTrue(files.kept.value.isEmpty())
+
+        assertTrue(comments.send("task", "", 2000))
+        val e = sent.single()
+        val file = e.getJSONArray("files").getJSONObject(0)
+        assertEquals(drawing(1), source(file).readText())
+        assertFalse(nothingOnThePhone())
+        comments.note(FilesNote.Done("comment", "task", e.getString("transfer"), "c1", "commented", null, null, null, null, null))
+        assertTrue(nothingOnThePhone())
+    }
+
+    // @feature:comments.add
+    @Test
+    fun aDrawingForACommentJustBeingSentIsOfferedOnItsTask() {
+        comments.add("task", listOf(PickedFile("content://a/1", "a.txt", 1, "text/plain")))
+        val p = new(CommentFiles.itemOf("task"))
+        p.draw(1)
+        assertTrue(comments.send("task", "", 2000))
+        close(p)
+        val kept = files.kept.value.single()
+        assertEquals("task" to "Drawing.excalidraw", kept.item to kept.name)
+        assertEquals(drawing(1), File(kept.path).readText())
+    }
+
+    // @feature:comments.add
+    @Test
+    fun aDrawingTakenOffAnUnsentCommentIsDeleted() {
+        val p = new(CommentFiles.itemOf("task"))
+        p.draw(1)
+        close(p)
+        comments.remove("task", comments.pending.value.getValue("task").files.single().uri)
+        assertTrue(comments.pending.value.isEmpty())
+        assertTrue(nothingOnThePhone())
+    }
+
+    // @feature:comments.add
+    @Test
+    fun anUnsentCommentsDrawingIsInItAgainAfterTheAppEnded() {
+        val p = new(CommentFiles.itemOf("task"))
+        p.draw(1)
+        close(p)
+        start()
+        actions.sweep(1000)
+        val file = comments.pending.value.getValue("task").files.single()
+        assertEquals("Drawing.excalidraw", file.name)
+        assertEquals(drawing(1), File(file.path!!).readText())
+        assertTrue(files.kept.value.isEmpty())
+    }
+
+    @Test
+    fun nothingOpensOverAShownFile() {
+        val p = open()
+        viewer.newDrawing("task", "Drawing.excalidraw")
+        assertEquals(p.v, viewer.shown.value)
+    }
+
+    @Test
+    fun aNewOneIsNamedPastThoseThere() {
+        assertEquals("Drawing.excalidraw", AttachActions.freeDrawingName(emptyList(), "Drawing"))
+        assertEquals("Drawing 2.excalidraw", AttachActions.freeDrawingName(listOf("drawing.excalidraw", "photo.jpg"), "Drawing"))
+        assertEquals("Drawing 3.excalidraw", AttachActions.freeDrawingName(listOf("Drawing.excalidraw", "Drawing 2.excalidraw"), "Drawing"))
     }
 }

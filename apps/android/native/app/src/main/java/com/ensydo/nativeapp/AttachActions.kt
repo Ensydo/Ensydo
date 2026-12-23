@@ -53,6 +53,10 @@ class AttachActions(
     private val forComment: (task: String, files: List<PickedFile>, problem: String?) -> Unit = { _, _, _ -> },
     /** A pasted or dropped file's copy to attach; null: there's nothing to paste into (tests). */
     private val copies: PastedCopies? = null,
+    /** The app's own files waiting in comments' composers, by path. */
+    private val inComments: () -> Set<String> = { emptySet() },
+    /** Signed out: comments' composers let go of what they hold. */
+    private val forgetComments: () -> Unit = {},
     /** Sends an event to the core; false when there's no core to take it (signed out, closing). */
     private val send: (() -> JSONObject) -> Boolean,
 ) {
@@ -313,6 +317,8 @@ class AttachActions(
                 when {
                     // Opened from its card before this ran, and being drawn on.
                     drawings.has(file) -> Unit
+                    // Waiting in a comment's composer already.
+                    file.path in inComments() -> Unit
                     // @feature:comments.add
                     CommentFiles.taskOf(item) != null -> attachTaken(item, file, now)
                     !DraftFiles.isKey(item) -> files.keep(KeptFile(file.path, item, file.name))
@@ -337,6 +343,7 @@ class AttachActions(
             leave.release(leave.held())
             // What a drawing closed by this kept meanwhile.
             files.kept.value.forEach { files.unkeep(it.path) }
+            forgetComments()
         }
     }
 
@@ -420,6 +427,10 @@ class AttachActions(
         // Not shareable: it never could be sent, so it doesn't come back at every start.
         val uri = runCatching { share(file) }.getOrNull() ?: return forComment(task, emptyList(), "file_io").also { taken.discard(file) }
         forComment(task, listOf(PickedFile(uri.toString(), file.name, file.length(), mimeOf(file.name), file.path)), null)
+        if (file.path in inComments()) return
+        // Not taken, the comment is just being sent: offered on the task's card.
+        taken.assign(file, task)
+        files.keep(KeptFile(file.path, task, file.name))
     }
 
     /** A comment's [picked] files have gone (sent with it, or taken off): the photos and scans taken for them are deleted. */
@@ -578,6 +589,12 @@ class AttachActions(
             var bare = bare(name).removeSuffix(DRAWING_END)
             while (bare.toByteArray().size > NAME_MAX) bare = bare.dropLast(1)
             return bare.ifEmpty { "Drawing" } + DRAWING_END
+        }
+
+        /** A new drawing's name (the web's `drawingName`): [base], then "[base] 2", … past those [taken]. */
+        fun freeDrawingName(taken: List<String>, base: String): String {
+            val names = taken.mapTo(HashSet()) { it.lowercase() }
+            return generateSequence(1) { it + 1 }.map { i -> (if (i == 1) base else "$base $i") + DRAWING_END }.first { it.lowercase() !in names }
         }
 
         /** A taken file's type: a photo is a JPEG, a scan a PDF, an edited screenshot a PNG. */

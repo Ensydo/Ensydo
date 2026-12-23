@@ -46,12 +46,13 @@ class AttachLaunchers(private val activity: ComponentActivity, private val actio
     }
 
     // @feature:attachments.camera-scan
-    /** What the card of [item] (a task) starts. */
-    fun taking(item: String) = AttachTaking(
+    /** What the card of [item] (a task) starts; [draw]: a new drawing, in the app itself. */
+    fun taking(item: String, draw: (() -> Unit)? = null) = AttachTaking(
         takePhoto = { photo(item) },
         choosePhotos = { start(item, Kind.Photos) { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } },
         chooseFiles = { start(item, Kind.Files) { files.launch(arrayOf("*/*")) } },
         scan = { start(item, Kind.Scan) { scan() } },
+        draw = draw,
     )
 
     /** Keeps a copy of the kept [file] in Downloads (Android 10 on), else where the user picks. */

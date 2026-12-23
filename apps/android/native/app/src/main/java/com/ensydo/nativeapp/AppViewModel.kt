@@ -519,6 +519,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun savePicture(e: Edited) = attachments.attachEdited(e.of, e.doc, now(), e.done)
 
     // @feature:attachments.drawing
+    /**
+     * Opens the editor on a new drawing for [item] (a task, a new task's card or a comment, as the
+     * attach launchers take it), attached there once it closes. It's called [base], or "[base] 2", …
+     * past the [names] there.
+     */
+    fun newDrawing(item: String, base: String, names: List<String>) {
+        val coming = FilesHub.of(files.uploads.value, item).map { it.name }
+        val kept = files.kept.value.mapNotNull { k -> k.name.takeIf { k.item == item } }
+        viewer.newDrawing(item, AttachActions.freeDrawingName(names + coming + kept, base))
+    }
+
+    // @feature:attachments.drawing
     /** The drawing's editor closes: what was drawn takes its place, with the toast's Undo. */
     fun leaveDrawing(v: Viewing.Drawing) = viewer.leaveDrawing(v, now())
 
@@ -718,6 +730,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             ready = { withTimeoutOrNull(START_WAIT) { unlockedNow.first { it != null } } },
             forComment = commentFiles::add,
             copies = PastedCopies(app.contentResolver, { File(app.cacheDir, "pasted") }, { f -> FileProvider.getUriForFile(app, "${app.packageName}.files", f) }),
+            inComments = commentFiles::own,
+            forgetComments = commentFiles::forget,
             drafts = draftFiles,
             // As files shared into the app: an Inbox task named after them; its card doesn't open over what's being written.
             homeless = { account, staged, at ->

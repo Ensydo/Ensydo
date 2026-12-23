@@ -11,8 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** A drawing open in the editor: attachment [id] of [item], called [name], and the file its changes are kept in. */
-class DrawingDraft(val item: String, val id: String, val name: String) {
+/** A drawing open in the editor: attachment [id] of [item] (null: a new one, attached once it closes), called [name], and the file its changes are kept in. */
+class DrawingDraft(val item: String, val id: String?, val name: String) {
     /** The changes so far on disk; null while there are none. Only [DrawingDrafts]' own. */
     internal var file: File? = null
 
@@ -39,7 +39,7 @@ interface DrawingDrafts {
     fun save(d: DrawingDraft, now: Long)
 
     /** The editor went without closing (the app was locked): what was kept is offered on the task's card. */
-    fun leave(d: DrawingDraft)
+    fun leave(d: DrawingDraft, now: Long)
 
     /** The attachment is being removed: what was kept goes with it, and comes back with it. */
     fun remove(d: DrawingDraft)
@@ -93,7 +93,7 @@ class DrawingFiles(
     fun has(file: File): Boolean = file.path in open || all.containsKey(file) || removed.containsValue(file) || returning.containsValue(file)
 
     override suspend fun read(d: DrawingDraft, opened: File): String? = withContext(io) {
-        val file = d.file ?: sending[key(d.item, d.id)]?.also { d.from = it }?.file ?: kept(d)?.also { hold(d, it) } ?: opened
+        val file = d.file ?: d.id?.let { sending[key(d.item, it)] }?.also { d.from = it }?.file ?: kept(d)?.also { hold(d, it) } ?: opened
         drawingText(file)
     }
 
@@ -115,7 +115,7 @@ class DrawingFiles(
 
     override suspend fun keep(d: DrawingDraft, json: String): Boolean = withContext(io) {
         if (d.over) return@withContext false
-        val file = d.file ?: taken.create(AttachActions.drawingName(d.name), d.item, TakenFiles.Replaces(d.id, AttachActions.DRAWING_TYPE)) ?: return@withContext false
+        val file = d.file ?: taken.create(AttachActions.drawingName(d.name), d.item, d.id?.let { TakenFiles.Replaces(it, AttachActions.DRAWING_TYPE) }) ?: return@withContext false
         val done = taken.rewrite(file, json)
         if (d.file == null) if (done) hold(d, file) else taken.discard(file)
         done
@@ -124,23 +124,26 @@ class DrawingFiles(
     override fun save(d: DrawingDraft, now: Long) = end(d) { file ->
         newer(d)
         val before = d.from
-        if (before == null) return@end attach(d.item, file, now)
+        val id = d.id
+        if (before == null || id == null) return@end attach(d.item, file, now)
         // In the place of the version still on its way, once that's there. Opened again until then: this one.
-        val next = Sending(file, d.id)
+        val next = Sending(file, id)
         all[file] = next
         before.next = next
-        sending[key(d.item, d.id)] = next
+        sending[key(d.item, id)] = next
         follow(before, file) { attach(d.item, file, now) }
     }
 
-    override fun leave(d: DrawingDraft) = end(d) { file ->
+    override fun leave(d: DrawingDraft, now: Long) = end(d) { file ->
         newer(d)
         if (!file.isFile) return@end
+        // A new task's card and a comment's composer hold their files themselves.
+        if (DraftFiles.isKey(d.item) || CommentFiles.taskOf(d.item) != null) return@end attach(d.item, file, now)
         files.keep(KeptFile(file.path, d.item, file.name))
         d.from?.let { follow(it, file) {} }
     }
 
-    override fun remove(d: DrawingDraft) = end(d) { removed.put(key(d.item, d.id), it)?.let(taken::discard) }
+    override fun remove(d: DrawingDraft) = end(d) { file -> d.id?.let { removed.put(key(d.item, it), file) }?.let(taken::discard) }
 
     private fun end(d: DrawingDraft, then: (File) -> Unit) {
         scope.launch(io) {

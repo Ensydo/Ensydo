@@ -34,6 +34,8 @@ class DrawingSession(
     private val scope: CoroutineScope,
     private val read: suspend () -> String?,
     private val keep: suspend (String) -> Unit,
+    /** A new drawing: it starts empty, nothing is [read]. */
+    val fresh: Boolean = false,
 ) {
     enum class State { Loading, Open, Failed }
 
@@ -159,9 +161,9 @@ class DrawingSession(
         val m = parsed(text) ?: return
         when (m.opt("t")) {
             "ready" -> if (now.value == State.Loading) {
-                val json = latest.get() ?: read() ?: return fail()
+                val json = latest.get() ?: if (fresh) null else read() ?: return fail()
                 say(
-                    JSONObject().put("t", "open").put("json", json).put("theme", theme())
+                    JSONObject().put("t", "open").put("json", json ?: JSONObject.NULL).put("theme", theme())
                         .put("lang", lang).put("readOnly", readOnly),
                 )
             }

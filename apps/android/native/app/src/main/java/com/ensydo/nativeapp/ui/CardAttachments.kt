@@ -53,6 +53,7 @@ import com.ensydo.nativeapp.ui.lucide.FolderOpen
 import com.ensydo.nativeapp.ui.lucide.Images
 import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.ScanText
+import com.ensydo.nativeapp.ui.lucide.Signature
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
@@ -290,12 +291,14 @@ class AttachTaking(
     val choosePhotos: () -> Unit,
     val chooseFiles: () -> Unit,
     val scan: () -> Unit,
+    /** Draws a new one in the app's editor; null: not offered. */
+    val draw: (() -> Unit)? = null,
 )
 
 /**
  * The card band's attach button (the web's AttachSourceSheet, its entries in its order): Take a
  * photo with the camera app, choose photos or videos with the system's Photo Picker, any files
- * with the Storage Access Framework, and Scan a document with Google's scanner ([taking]). The
+ * with the Storage Access Framework, Scan a document with Google's scanner and Drawing ([taking]). The
  * camera and the scanner show only where this phone has them ([sources], the app's, worked out
  * once at its start).
  */
@@ -356,6 +359,13 @@ fun CardAttachButton(
                 AttachEntry(R.string.attach_scan, LucidePaths.ScanText, "attach-scan") {
                     open = false
                     taking.scan()
+                }
+            }
+            // @feature:attachments.drawing
+            taking.draw?.let { draw ->
+                AttachEntry(R.string.attach_drawing, LucidePaths.Signature, "attach-drawing") {
+                    open = false
+                    draw()
                 }
             }
         }

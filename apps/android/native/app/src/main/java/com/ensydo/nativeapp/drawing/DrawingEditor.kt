@@ -61,8 +61,8 @@ internal fun DrawingEditor(v: Viewing.Drawing, actions: ViewerActions, onLeave: 
     val lang = LocalConfiguration.current.locales[0].language
     LaunchedEffect(session) { session.closes.collect { onLeave() } }
     // With something drawn, the editor stays until it's closed, which saves it.
-    LaunchedEffect(state) { if (state == DrawingSession.State.Failed && !changed) onCannotShow() }
-    DrawingFrame(v.name, state, changed, session.readOnly, onLeave, actions) {
+    LaunchedEffect(state) { if (state == DrawingSession.State.Failed && !changed && !session.fresh) onCannotShow() }
+    DrawingFrame(v.name, state, changed, session.readOnly, onLeave, actions.takeUnless { session.fresh }) {
         key(generation) {
             val context = LocalContext.current
             val page = remember { v.page(context, lang, dark) }
@@ -84,7 +84,8 @@ internal fun DrawingFrame(
     changed: Boolean,
     readOnly: Boolean,
     onLeave: () -> Unit,
-    actions: ViewerActions,
+    /** Null: a new drawing, with nothing to share or remove until it's saved. */
+    actions: ViewerActions?,
     content: @Composable () -> Unit,
 ) {
     val c = LocalColors.current
@@ -108,6 +109,7 @@ internal fun DrawingFrame(
                 }
             },
             actions = {
+                if (actions == null) return@TopAppBar
                 val share = stringResource(R.string.attachment_share)
                 val download = stringResource(R.string.attachment_download)
                 IconButton(onClick = actions.onShare, modifier = Modifier.testTag("viewer-share").semantics { contentDescription = share }) {

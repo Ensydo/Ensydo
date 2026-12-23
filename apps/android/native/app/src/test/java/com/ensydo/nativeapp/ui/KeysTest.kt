@@ -67,6 +67,10 @@ class KeysTest {
         val settings = groups[0].items.first { it.label == "Open Settings" }
         assertEquals(KeyEvent.KEYCODE_COMMA, settings.keycode)
         assertEquals(KeyEvent.META_CTRL_ON, settings.modifiers)
+        // A new drawing's too (Dm6amjU1).
+        val draw = groups.flatMap { it.items }.first { it.label == "Drawing" }
+        assertEquals('u', draw.baseCharacter)
+        assertEquals(KeyEvent.META_SHIFT_ON, draw.modifiers)
         // Every row the system can show is there: one key, with Ctrl or Shift (not Ctrl+K >, 0 1 2 3).
         val showable = KeyMap.overview.sumOf { g -> g.rows.count { r -> r.keys.filterNot { it == "Ctrl" || it == "Shift" }.size == 1 } }
         assertEquals(showable, groups.sumOf { it.items.size })

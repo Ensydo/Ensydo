@@ -26,11 +26,11 @@ import org.robolectric.RobolectricTestRunner
 class DrawingSessionTest {
     private fun file(n: Int) = """{"type":"excalidraw","elements":[{"id":"e$n"}]}"""
 
-    private inner class Talk(test: TestScope, readOnly: Boolean = false, read: String? = file(0)) {
+    private inner class Talk(test: TestScope, readOnly: Boolean = false, read: String? = file(0), fresh: Boolean = false) {
         val scope = CoroutineScope(StandardTestDispatcher(test.testScheduler))
         val kept = mutableListOf<String>()
         val heard = mutableListOf<JSONObject>()
-        val session = DrawingSession(readOnly, scope, { read }, { kept += it })
+        val session = DrawingSession(readOnly, scope, { read }, { kept += it }, fresh)
         var port = newPort()
 
         fun newPort() = DrawingSession.Port { heard += JSONObject(it) }
@@ -61,6 +61,16 @@ class DrawingSessionTest {
         t.say("opened")
         runCurrent()
         assertEquals(State.Open, t.session.state.value)
+    }
+
+    @Test
+    fun aNewDrawingStartsEmptyAndIsNoFailure() = runTest {
+        val t = Talk(this, read = null, fresh = true)
+        t.open()
+        runCurrent()
+        assertTrue(t.heard.single().isNull("json"))
+        assertEquals(State.Open, t.session.state.value)
+        t.scope.cancel()
     }
 
     @Test

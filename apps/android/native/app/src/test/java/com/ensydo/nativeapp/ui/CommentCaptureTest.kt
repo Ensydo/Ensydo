@@ -47,6 +47,7 @@ class CommentCaptureTest {
         share,
         io = Dispatchers.Unconfined,
         forComment = forComment,
+        inComments = { got.flatMapTo(HashSet()) { (_, files) -> files.mapNotNull { it.path } } },
     ) { e -> core += e(); true }
 
     private val item = CommentFiles.itemOf("task-1")

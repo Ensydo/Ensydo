@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A file picked to go with a comment: what the picker gave ([uri], which the core reads), its name, size and type; [path]: the app's own photo or scan (TakenFiles), deleted once it's gone. */
+/** A file picked to go with a comment: what the picker gave ([uri], which the core reads), its name, size and type; [path]: the app's own photo, scan or drawing (TakenFiles), deleted once it's gone. */
 @Immutable
 data class PickedFile(val uri: String, val name: String, val size: Long, val kind: String, val path: String? = null) {
     // A file's name is content: never in a log.
@@ -64,7 +64,7 @@ data class CommentFilesState(
 class CommentFiles(
     /** A new transfer's name (the files hub's). */
     private val transferName: () -> String,
-    /** Files no comment will send any more (sent with it, taken off, or not taken): a pasted copy, or a photo or scan taken for it, goes. */
+    /** Files no comment will send any more (sent with it, taken off, or not taken): a pasted copy, or a photo, scan or drawing made for it, goes. */
     private val gone: (List<PickedFile>) -> Unit = {},
     /** Sends an event to the core; false when there's no core to take it. */
     private val send: (() -> JSONObject) -> Boolean,
@@ -90,7 +90,8 @@ class CommentFiles(
             refused = if (s.sending) new else emptyList()
             if (s.sending) s else s.copy(files = s.files + new, problem = problem)
         }
-        if (refused.isNotEmpty()) gone(refused)
+        // (The app's own are offered on the task's card instead.)
+        refused.filter { it.path == null }.takeIf { it.isNotEmpty() }?.let(gone)
     }
 
     /** Takes the picked file [uri] off [task]'s comment. Not while it's sending. */
@@ -102,6 +103,10 @@ class CommentFiles(
         }
         if (off.isNotEmpty()) gone(off)
     }
+
+    // @feature:attachments.drawing
+    /** The files the app made itself that wait here, by path. */
+    fun own(): Set<String> = state.value.values.flatMapTo(HashSet()) { s -> s.files.mapNotNull { it.path } }
 
     /** [task]'s comment has files to send with it. */
     fun has(task: String): Boolean = state.value[task]?.files?.isNotEmpty() == true
