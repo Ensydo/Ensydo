@@ -34,6 +34,7 @@
 
 mod cells;
 mod html;
+mod html_blocks;
 mod inline;
 mod keys;
 mod link_edit;
@@ -175,7 +176,8 @@ pub enum Edit {
     /// With `html` that is one table alone (cells copied here or on the web, a spreadsheet's:
     /// html.rs), the table's cells are pasted instead, as `prosemirror-tables`' `handlePaste` puts
     /// them: over a range of cells, from a caret in a cell on (the table growing), elsewhere the
-    /// table itself; other HTML is not read (into a code block neither).
+    /// table itself. Other HTML comes in as the blocks it is (html_blocks.rs), but not into a code
+    /// block or over a range of cells, nor when it is only styled lines whose text is Markdown.
     Paste {
         /// The clipboard's plain text.
         text: String,
@@ -374,6 +376,20 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         } if !ed.in_code() || ed.cells_in.is_some() => html::read_table(html),
         _ => None,
     };
+    // Its other HTML (html_blocks.rs), unless its text says more: Markdown copied as styled lines.
+    let pasted_blocks = match edit {
+        Edit::Paste {
+            text,
+            html: Some(html),
+        } if pasted_table.is_none()
+            && !ed.in_code()
+            && ed.cells_in.is_none()
+            && !(paste::looks_like_markdown(text) && html_blocks::text_only(html)) =>
+        {
+            html_blocks::read_blocks(html).filter(|blocks| ed.takes_pasted(blocks))
+        }
+        _ => None,
+    };
     match edit {
         // On a range of cells (cells.rs)
         Edit::Replace { text, .. } if ed.cells_in.is_some() => ed.type_over_cells(text),
@@ -390,7 +406,10 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         Edit::Backspace | Edit::Cut if ed.node_in.is_some() => ed.delete_node(),
         Edit::Paste { text, .. } if ed.node_in.is_some() => {
             ed.delete_node();
-            ed.paste_html(text, pasted_table);
+            match pasted_blocks {
+                Some(blocks) => ed.paste_read(blocks),
+                None => ed.paste_html(text, pasted_table),
+            }
         }
         Edit::ShiftEnter if ed.node_in.is_some() => {
             ed.delete_node();
@@ -409,7 +428,10 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         Edit::Tab => ed.tab(),
         Edit::ShiftTab => ed.shift_tab(),
         Edit::ToggleCheck => ed.toggle_check(),
-        Edit::Paste { text, .. } => ed.paste_html(text, pasted_table),
+        Edit::Paste { text, .. } => match pasted_blocks {
+            Some(blocks) => ed.paste_read(blocks),
+            None => ed.paste_html(text, pasted_table),
+        },
         Edit::SetLink {
             from,
             to,
