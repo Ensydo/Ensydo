@@ -375,6 +375,25 @@ class SettingsComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("detail-action-due").assertIsOn()
     }
 
+    /** Titles for links (Settings › Privacy): this phone's switch, on by default; switching it goes to this phone's setting, not the synced ones. */
+    // @feature:tasks.link-titles
+    @Test
+    fun titlesForLinksIsOnAndTheSwitchTurnsItOff() {
+        val switched = mutableListOf<Boolean>()
+        rule.setContent {
+            EnsydoTheme {
+                SettingsContent(Appearance(), SettingsModel(), remember { Chrome() }, store::update, onSync = { k, v -> sent += k to v }, page = "privacy", linkTitles = true, onLinkTitles = { switched += it })
+            }
+        }
+        scrollTo("settings-link-titles")
+        rule.onNodeWithTag("settings-link-titles").assertIsOn()
+        rule.onNodeWithText("the phone itself opens the page", substring = true).assertExists()
+        rule.onNodeWithTag("settings-link-titles").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(false), switched)
+        assertEquals(emptyList<Pair<String, Any>>(), sent)
+    }
+
     /** What this app's card doesn't draw yet (subtask, comment, activity) isn't offered, nor counted. */
     // @feature:tasks.detail-actions
     @Test

@@ -28,6 +28,10 @@ pages without a title stay as they are. Titles are read by `@ensydo/kernel/page-
 else `og:title`/`twitter:title`).
 
 - **Android** reads the page itself (`CapacitorHttp`, no CORS): the server never sees the link.
+- **Native Android** (`apps/android/native`, `LinkTitles.kt`) reads the page itself too, on by
+  default, with a per-device switch in Settings › Privacy (`LinkTitlesStore`, SharedPreferences
+  `privacy`; not the synced `linkTitles`, which means the server reads it). The core names the
+  links (`links_to_title`) and puts the titles in (`add` `linkTitles`).
 - **Web** (and the extension) only through the server, and only when the user switched on
   **Titles for links** (Settings › Privacy, synced setting `linkTitles`, off by default, under the
   calendars' "Not end-to-end encrypted" warning). `POST /api/link-title { url }` →

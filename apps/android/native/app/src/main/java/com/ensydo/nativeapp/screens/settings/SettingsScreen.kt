@@ -58,6 +58,7 @@ import com.ensydo.nativeapp.ui.AnimationsChoice
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.AppearanceStore
 import com.ensydo.nativeapp.ui.Choice
+import com.ensydo.nativeapp.LinkTitlesStore
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DensityChoice
 import com.ensydo.nativeapp.ui.DevState
@@ -125,8 +126,11 @@ fun SettingsScreen(
     onEmails: (Boolean) -> Unit = {},
     onProfileName: ((String) -> Unit)? = null,
     safetyCode: (@Composable () -> Unit)? = null,
+    /** Titles for links on this phone (Privacy). */
+    links: LinkTitlesStore = LinkTitlesStore.of(LocalContext.current),
 ) {
     val developer = dev?.state?.collectAsState()?.value
+    val linkTitles by links.state.collectAsState()
     val look by store.state.collectAsState()
     val settings by synced.state.collectAsState()
     val spoken = language?.state?.collectAsState()?.value
@@ -163,6 +167,8 @@ fun SettingsScreen(
         onQuickAdd = device::quickAdd,
         onWake = device::chooseWake,
         onDetailAction = synced::detailAction,
+        linkTitles = linkTitles,
+        onLinkTitles = { links.set(it) },
         page = page,
         onBack = onBack,
         version = BuildConfig.VERSION_NAME,
@@ -245,13 +251,16 @@ fun SettingsContent(
     safetyCode: (@Composable () -> Unit)? = null,
     /** Appearance's buttons in task details: one switched on or off. */
     onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
+    /** Privacy's Titles for links on this phone (null until read), and switching it. */
+    linkTitles: Boolean? = null,
+    onLinkTitles: (Boolean) -> Unit = {},
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
     SettingsFrame { Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, onDetailAction)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, onDetailAction, linkTitles, onLinkTitles)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }

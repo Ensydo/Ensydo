@@ -51,6 +51,9 @@ class SettingsPageArgs(
     val onWake: (String) -> Unit = {},
     /** Settings › Appearance: a detail action switched on or off. */
     val onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
+    /** Settings › Privacy: Titles for links on this phone (null until read), and switching it. */
+    val linkTitles: Boolean? = null,
+    val onLinkTitles: (Boolean) -> Unit = {},
 )
 
 /** A Settings page's rows, added to the page's list. */
