@@ -42,4 +42,12 @@
     <string name="feedback_attached_error">Error</string>
     <string name="feedback_screenshot">Screenshot</string>
     <string name="feedback_answer">Answer</string>
+    <string name="feedback_add_screenshot">Add screenshot</string>
+    <string name="feedback_remove_screenshot">Remove screenshot</string>
+    <string name="feedback_screenshot_failed">Couldn’t read the picture.</string>
+    <string name="feedback_redact">Black out private parts</string>
+    <string name="feedback_redact_hint">Drag over anything private to black it out. Only this copy is sent.</string>
+    <string name="feedback_redact_failed">Couldn’t black it out. Try again, or remove the screenshot.</string>
+    <string name="feedback_never_sent_shot">The screenshot goes as you see it, without what you black out. Nothing else is sent of your tasks, lists, tags, comments, files or keys.</string>
+    <string name="feedback_only_message_shot">Only your message and the screenshot. No device info.</string>
 </resources>

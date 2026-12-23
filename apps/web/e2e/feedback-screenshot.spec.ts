@@ -124,6 +124,7 @@ const colours = (
   }, rect);
 
 // @feature:feedback.screenshot-redact
+// @feature:feedback.screenshot-take
 test('the words of lists and tasks are greyed out in it, unless they’re shown', async ({
   page,
 }) => {

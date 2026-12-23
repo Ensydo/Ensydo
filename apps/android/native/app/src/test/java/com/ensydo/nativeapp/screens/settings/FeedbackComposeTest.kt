@@ -1,9 +1,21 @@
 package com.ensydo.nativeapp.screens.settings
 
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -13,8 +25,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.feedback.FeedbackDraft
 import com.ensydo.nativeapp.feedback.FeedbackMessage
 import com.ensydo.nativeapp.feedback.FeedbackSend
@@ -22,6 +38,9 @@ import com.ensydo.nativeapp.feedback.FeedbackThread
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalColors
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -206,6 +225,80 @@ class FeedbackComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(FeedbackSend.Idle, state)
         assertEquals(0, rule.onAllNodes(hasText("Hi there")).fetchSemanticsNodes().size)
+    }
+
+    // @feature:feedback.screenshot-redact
+    @Test
+    fun aScreenshotIsAddedBlackedOutSentAndRemoved() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val file = File(app.filesDir, "picked.png")
+        val phone = Bitmap.createBitmap(412, 915, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7FB8E6.toInt()) }
+        file.outputStream().use { phone.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        var picked: Uri? = Uri.fromFile(File(app.filesDir, "nothing"))
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                    dispatchResult(requestCode, picked)
+                }
+            }
+        }
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                    Column(Modifier.background(LocalColors.current.popover)) { FeedbackForm(state, null, true, "", { sent += it }, { closed++ }) }
+                }
+            }
+        }
+        // Not a picture: it says so, and there's none.
+        tap("feedback-add-screenshot")
+        await { count("feedback-screenshot-failed") == 1 }
+        // Changed their mind: nothing happens.
+        picked = null
+        tap("feedback-add-screenshot")
+        rule.waitForIdle()
+        assertEquals(0, count("feedback-screenshot"))
+        picked = Uri.fromFile(file)
+        tap("feedback-add-screenshot")
+        await { count("feedback-screenshot") == 1 }
+        assertEquals(0, count("feedback-screenshot-failed"))
+        tap("feedback-redact")
+        await { count("picture-canvas") == 1 }
+        rule.onNodeWithTag("picture-hint").assertTextContains("Only this copy is sent.", substring = true)
+        rule.onNodeWithTag("picture-canvas").performTouchInput {
+            down(center)
+            for (i in 1..8) moveTo(center + Offset(20f * i, 20f * i))
+            up()
+        }
+        // It can't be made: the editor stays with the part, and says so.
+        val source = File(app.cacheDir, "feedback").listFiles { f -> f.extension == "png" }!!.single()
+        val away = File(app.filesDir, "away")
+        source.renameTo(away)
+        rule.onNodeWithTag("picture-save").performClick()
+        await { rule.onAllNodes(hasText("Couldn’t black it out.", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, count("picture-canvas"))
+        away.renameTo(source)
+        rule.onNodeWithTag("picture-save").performClick()
+        await { count("picture-canvas") == 0 }
+        tap("feedback-device")
+        tap("feedback-see-sent")
+        rule.onNodeWithText("Only your message and the screenshot. No device info.").assertExists()
+        rule.onNodeWithText("The screenshot goes as you see it", substring = true).assertExists()
+        assertEquals(0, rule.onAllNodes(hasText("Never sent", substring = true)).fetchSemanticsNodes().size)
+        rule.onRoot().captureRoboImage("screenshots/feedback-sheet-screenshot.png")
+        rule.onNodeWithTag("feedback-text").performTextInput("Hi")
+        tap("feedback-send")
+        rule.waitForIdle()
+        val shot = sent.single().shot!!
+        assertEquals(1, shot.boxes.size)
+        val goes = BitmapFactory.decodeFile(shot.sent)
+        assertEquals(0xFF000000.toInt(), goes.getPixel(shot.boxes[0].x.toInt() + 2, shot.boxes[0].y.toInt() + 2))
+        assertEquals(0xFF7FB8E6.toInt(), goes.getPixel(5, 5))
+        tap("feedback-screenshot-remove")
+        await { !File(shot.sent).exists() }
+        assertEquals(1, count("feedback-add-screenshot"))
+        tap("feedback-send")
+        rule.waitForIdle()
+        assertNull(sent.last().shot)
     }
 
     // @feature:feedback.thread
