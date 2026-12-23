@@ -129,6 +129,11 @@ fun RouteScope.settingsRoutes() {
             },
             // @feature:settings.profile
             profileHint = signedIn?.email?.substringBefore('@'),
+            // @feature:import.text
+            // @feature:import.todoist
+            imports = {
+                ImportSettings(viewModel { ImportViewModel(vm.screens, vm.imports) })
+            },
             // @feature:account.safety-code
             safetyCode = signedIn?.let { { SafetyCodeSection(state.accountSettings.safetyCode, vm::safetyCodeOpened) } },
             // @feature:backup.export-json
