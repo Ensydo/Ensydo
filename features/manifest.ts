@@ -151,7 +151,8 @@ export const FEATURES: Feature[] = [
   { id: 'feedback.thread', title: 'See my earlier feedback and the team\'s replies and fix status', web: 'done', android: 'gap:VGdZPQAR' },
   { id: 'groups.manage', title: 'Create, rename, end and leave groups; invite and remove members', web: 'done', android: 'gap:mRBdsDZS' },
   { id: 'habits.archive-delete', title: 'Archive, restore or delete a routine', web: 'done', android: 'done' },
-  { id: 'habits.categories', title: 'Group routines in own categories; drag between them; delete a category', web: 'done', android: 'done' },
+  // Android files a routine into a category from its ⋯ menu; dragging it onto a category heading is still to build.
+  { id: 'habits.categories', title: 'Group routines in own categories; drag between them; delete a category', web: 'done', android: 'partial:VxPdxWHB' },
   { id: 'habits.check-in', title: 'Tap to check in, hold to add an amount, undo', web: 'done', android: 'done' },
   { id: 'habits.chores', title: 'Chores: due and overdue, whose turn, who did it', web: 'done', android: 'done' },
   { id: 'habits.create', title: 'Create a routine with name, icon, colour, goal and reminders', web: 'done', android: 'done' },
@@ -165,6 +166,7 @@ export const FEATURES: Feature[] = [
   { id: 'habits.past-days', title: 'Change a past day\'s check-in', web: 'done', android: 'done' },
   { id: 'habits.reminders', title: 'Routine reminders at chosen times on due days', web: 'done', android: 'done' },
   { id: 'habits.share', title: 'Share a routine with people or put it in a list, with Together or Each of us', web: 'done', android: 'done' },
+  // Android has the filters, All routines and Layers' show and hide; still missing: the tablet side panel, area headings with folding in Layers, and the ? legend.
   { id: 'habits.sidebar', title: 'Routines sidebar filters by kind, today and category; show and hide rows', web: 'done', android: 'partial:VxPdxWHB' },
   { id: 'habits.skip', title: 'Skip a day without breaking the streak', web: 'done', android: 'done' },
   { id: 'habits.slips', title: 'Avoid routines: log a slip and undo it', web: 'done', android: 'done' },
