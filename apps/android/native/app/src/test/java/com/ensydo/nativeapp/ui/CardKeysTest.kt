@@ -142,6 +142,20 @@ class CardKeysTest {
 
     // @feature:keys.title-fields
     @Test
+    fun altEnterKeepsTheMarkAtTheCursor() {
+        // "Call Anna tomorrow at 5": two marks.
+        val marks = listOf(QuickMark(10, 18, false), QuickMark(19, 23, false))
+        assertEquals(marks[0], markAtCursor(marks, 12))
+        assertEquals(marks[0], markAtCursor(marks, 18))
+        assertEquals(marks[1], markAtCursor(marks, 23))
+        // Between or after them: the last one before the cursor; before them all, the first.
+        assertEquals(marks[1], markAtCursor(marks, 30))
+        assertEquals(marks[0], markAtCursor(marks, 2))
+        assertNull(markAtCursor(emptyList(), 3))
+    }
+
+    // @feature:keys.title-fields
+    @Test
     fun ctrlEnterInTheDescriptionFinishes() {
         var finished = 0
         compose.setContent {

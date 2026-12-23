@@ -57,6 +57,14 @@ internal fun enterKey(
     return true
 }
 
+/**
+ * The mark Alt+Enter keeps as text with the cursor at [at] (the web's `unmarkAtCursor`): the one
+ * it's in, else the last one before it, else the first.
+ */
+// @feature:keys.title-fields
+internal fun markAtCursor(marks: List<QuickMark>, at: Int): QuickMark? =
+    marks.firstOrNull { it.start <= at && at <= it.end } ?: marks.lastOrNull { it.end <= at } ?: marks.firstOrNull()
+
 /** A title field's keys ([enterKey]). */
 internal fun Modifier.enterKeys(
     isNew: Boolean,
