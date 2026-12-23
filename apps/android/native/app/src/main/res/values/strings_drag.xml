@@ -3,4 +3,6 @@
 <resources>
     <string name="drop_evening">Moved to This Evening</string>
     <string name="drop_not_evening">Out of This Evening</string>
+    <!-- A row held and moved where dragging is off (the web's drag_disabled): why. -->
+    <string name="drag_disabled">Dragging is disabled here: %1$s</string>
 </resources>

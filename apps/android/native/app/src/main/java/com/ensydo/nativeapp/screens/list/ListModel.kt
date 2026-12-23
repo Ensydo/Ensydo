@@ -8,6 +8,8 @@ import com.ensydo.nativeapp.screens.board.COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.linkedTasks
 import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.titleLinks
+import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -24,6 +26,9 @@ sealed interface PartHead {
 
     /** A group of another grouping: the core's `GroupKey` (`kind` and its fields). */
     data class Group(val kind: String, val date: String?, val days: Long, val priority: Int, val tag: String?, val listName: String?, val listId: String? = null) : PartHead
+
+    /** A list of the area shown (the web's `SublistSections`): its mark, its name; its heading opens it. No drop takes its rows. */
+    data class Sublist(val id: String, val name: String, val icon: ListGlyph?, val color: String?) : PartHead
 }
 
 /**
@@ -145,6 +150,10 @@ data class ListModel(
     val nextDayAt: Long? = null,
     /** What its Move to area offers, as the core picked them (`moveTargets`); empty: no Move to area. */
     val moveTargets: List<MoveTarget> = emptyList(),
+    /** It's an area (the core's `area`): its lists' parts follow its own tasks; no list ⋮, no new routine in it. */
+    val area: Boolean = false,
+    /** Its icon as the core gives it (an area's page shows it in its header). */
+    val icon: ListGlyph? = null,
 ) {
     /** Read by windows ([count] and each part's `at` are the core's item indices). */
     val windowed: Boolean get() = count >= 0
@@ -171,6 +180,8 @@ data class ListModel(
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),
                 nextDayAt = if (json.isNull("nextDayAt")) null else json.getLong("nextDayAt"),
+                area = json.optBoolean("area"),
+                icon = json.optJSONObject("icon")?.let(::listGlyph),
             )
         }
 
@@ -234,6 +245,8 @@ data class ListModel(
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),
                 nextDayAt = if (json.isNull("nextDayAt")) null else json.getLong("nextDayAt"),
+                area = json.optBoolean("area"),
+                icon = json.optJSONObject("icon")?.let(::listGlyph),
             )
         }
 
@@ -243,6 +256,10 @@ data class ListModel(
             "section" -> PartHead.Section(h.getString("id"), h.optString("name"), h.optBoolean("first"), h.optBoolean("last"), h.optBoolean("plus"))
             "completed" -> PartHead.Completed
             "group" -> groupHead(h.getJSONObject("key"))
+            "sublist" -> PartHead.Sublist(
+                h.getString("id"), h.optString("name"), h.optJSONObject("icon")?.let(::listGlyph),
+                h.optString("color").takeIf { !h.isNull("color") && it.isNotEmpty() },
+            )
             else -> null
         }
 

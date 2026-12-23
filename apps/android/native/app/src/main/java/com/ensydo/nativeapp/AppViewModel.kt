@@ -542,6 +542,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A held row of list [name] moved on its area's page, where it can't be dragged: the note says why. */
+    // @feature:areas.page
+    fun dragOff(name: String) {
+        _undo.value = UndoToast(undo = 0, kind = "dragDisabled", count = 0, call = "drag", name = name, note = true)
+    }
+
     /** The routine editor's sheet and its draft, kept over a rotation. */
     val routineEditor = RoutineEditorHost(screens)
 

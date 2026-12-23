@@ -3,4 +3,5 @@
 <resources>
     <string name="drop_evening">Auf heute Abend verschoben</string>
     <string name="drop_not_evening">Nicht mehr heute Abend</string>
+    <string name="drag_disabled">Ziehen geht hier nicht: %1$s</string>
 </resources>

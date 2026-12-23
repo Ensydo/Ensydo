@@ -39,8 +39,7 @@ class AreaBoardComposeTest : NotesComposeTest() {
             val k = JSONObject(key)
             val board = k.optJSONObject("look")?.optString("layout") == "board"
             return when (k.optString("screen")) {
-                "area" -> if (board) areaWhole.replaceFirst("\"lists\":[", "\"layout\":\"board\",\"options\":$areaOptions,\"lists\":[")
-                else areaWhole.replaceFirst("\"lists\":[", "\"options\":$areaOptions,\"lists\":[")
+                "list" -> areaList(board, id = "work", name = "Work")
                 "areaBoard" -> areaBoardJson
                 else -> null
             }
@@ -55,7 +54,8 @@ class AreaBoardComposeTest : NotesComposeTest() {
 
     private fun app() = rule.setContent {
         EnsydoTheme {
-            AreaScreen(androidx.compose.runtime.remember { AreaViewModel(core, "work") }, ui, onOpenList = { opened += it }, onOpenTask = {}, onCheck = { _, _ -> }, onMissing = {})
+            val (list, board) = androidx.compose.runtime.remember { areaModels(core, "work") }
+            AreaScreen(list, board, ui, androidx.compose.foundation.lazy.rememberLazyListState(), onOpenList = { opened += it }, onOpenTask = {}, onCheck = { _, _ -> }, onMissing = {})
         }
     }
 

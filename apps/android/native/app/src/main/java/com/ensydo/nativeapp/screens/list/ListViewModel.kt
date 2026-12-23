@@ -46,6 +46,8 @@ class ListViewModel(
     io: CoroutineDispatcher = Dispatchers.IO,
     /** The new tasks' ids, as their adds end (the app's `AddEnds.added`): kept shown while filtering ([keepAdded]). */
     tasksAdded: Flow<String> = emptyFlow(),
+    /** Reads the list's board while it's laid out as one; false: another reads it (an area's: [com.ensydo.nativeapp.screens.area.AreaViewModel]). */
+    private val boards: Boolean = true,
 ) : ViewModel() {
     /** One at a time, so the last write is the one that stays. */
     private val io = io.limitedParallelism(1)
@@ -138,7 +140,7 @@ class ListViewModel(
                     // Whether this key's own model says it's a board (null until it has one).
                     val isBoard = MutableStateFlow<Boolean?>(null)
                     coroutineScope {
-                        launch { boardOf(look, isBoard) }
+                        if (boards) launch { boardOf(look, isBoard) }
                         changes.collectLatest { published = read(look, published, isBoard) || published }
                     }
                 } finally {

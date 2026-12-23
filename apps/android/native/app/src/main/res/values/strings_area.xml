@@ -2,4 +2,6 @@
 <resources>
     <string name="area_lists_empty">No lists yet</string>
     <string name="area_board_show_more">Show %1$d more</string>
+    <!-- Why a row of an area's list can't be dragged on the area's page (drag_reason_sublist). -->
+    <string name="drag_reason_sublist">these tasks belong to \"%1$s\"</string>
 </resources>

@@ -162,6 +162,8 @@ class RowDrag(
     val rest: () -> Float? = { null },
     /** Whether a drop still waits for its new order: the row is kept until then, scrolled off or not. */
     val waits: () -> Boolean = { false },
+    /** A row that can't be dragged ([can] false) was held and moved: says why, where there's a why. */
+    val tried: (String) -> Unit = {},
 )
 
 /** Unpins; the item may have gone meanwhile (moved to another section, deleted), which unpins it itself. */
@@ -443,7 +445,11 @@ fun SwipeRow(
                                 }
                                 continue
                             }
-                            if ((change.position - down.position).getDistance() > slop) dragged = true
+                            if (!dragged && (change.position - down.position).getDistance() > slop) {
+                                dragged = true
+                                // Held and moved where it can't be dragged: why (the web's `triedTouchDrag`).
+                                drag.value?.tried?.invoke(task.id)
+                            }
                             if (!change.pressed) {
                                 if (!dragged && !cancelled) hold.value?.invoke(task.id)
                                 break
