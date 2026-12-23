@@ -38,7 +38,6 @@ const STATE_ONLY = new Set([
   'data-islands-scrolled',
   'data-islands-fade',
   'data-modality',
-  'data-scroll-edge',
   'data-typing-card',
   'data-stepping',
   'data-writing',
