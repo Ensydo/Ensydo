@@ -37,6 +37,8 @@
     <string name="calendar_event_answer_organizer">organizer</string>
     <string name="calendar_event_make_task">Make a task</string>
     <string name="calendar_event_task_made">Task added to the Inbox</string>
+    <!-- The toast's button that opens the new task (the web's undo_show). -->
+    <string name="calendar_event_task_show">Show</string>
     <string name="calendar_event_add_to_calendar">Add to calendar</string>
     <!-- What the calendar shows (the web's CalendarLayers, phone sheet) -->
     <string name="calendar_layers">Show in calendar</string>

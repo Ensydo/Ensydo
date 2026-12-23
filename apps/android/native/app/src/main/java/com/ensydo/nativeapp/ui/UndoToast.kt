@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Snackbar
@@ -152,16 +153,25 @@ fun undoText(t: UndoToast): String? {
 /**
  * The toast of the last bulk action, with its Undo, for the web's undo time ([UNDO_MS]): stock
  * Material 3 (`SnackbarHost`, styled by [EnsydoMaterial]), [bottom] above the box's bottom. A new
- * toast takes the place of the one before; [onGone] when it times out.
+ * toast takes the place of the one before; [onGone] when it times out. A task an event made has
+ * Show too, which opens it ([onShow], the web's `to`).
  */
 // @feature:tasks.undo
 @Composable
-fun BoxScope.UndoHost(toast: UndoToast?, bottom: Dp, onUndo: (UndoToast) -> Unit, onGone: (UndoToast) -> Unit) {
+fun BoxScope.UndoHost(
+    toast: UndoToast?,
+    bottom: Dp,
+    onUndo: (UndoToast) -> Unit,
+    onGone: (UndoToast) -> Unit,
+    onShow: (UndoToast) -> Unit = {},
+) {
     val host = remember { SnackbarHostState() }
     val text = toast?.let { undoText(it) }
     val action = stringResource(R.string.action_undo)
     val undo by rememberUpdatedState(onUndo)
     val gone by rememberUpdatedState(onGone)
+    val show by rememberUpdatedState(onShow)
+    val showLabel = stringResource(R.string.calendar_event_task_show)
     LaunchedEffect(toast) {
         val t = toast ?: return@LaunchedEffect
         if (text == null) return@LaunchedEffect gone(t)
@@ -179,9 +189,24 @@ fun BoxScope.UndoHost(toast: UndoToast?, bottom: Dp, onUndo: (UndoToast) -> Unit
             .padding(start = 16.dp, end = 16.dp, bottom = bottom)
             .testTag("undo-toast"),
     ) { data ->
+        // @feature:calendar.events
+        val made = toast?.takeIf { it.kind == "taskMade" && it.task.isNotEmpty() }
         Snackbar(
             action = data.visuals.actionLabel?.let { label ->
-                { ToastButton(data::performAction, Modifier.testTag("undo-toast-undo")) { Text(label) } }
+                {
+                    Row {
+                        if (made != null) {
+                            ToastButton(
+                                {
+                                    show(made)
+                                    data.dismiss()
+                                },
+                                Modifier.testTag("undo-toast-show"),
+                            ) { Text(showLabel) }
+                        }
+                        ToastButton(data::performAction, Modifier.testTag("undo-toast-undo")) { Text(label) }
+                    }
+                }
             },
         ) { Text(data.visuals.message) }
     }

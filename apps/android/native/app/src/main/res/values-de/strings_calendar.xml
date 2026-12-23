@@ -36,6 +36,7 @@
     <string name="calendar_event_answer_organizer">organisiert</string>
     <string name="calendar_event_make_task">Aufgabe daraus machen</string>
     <string name="calendar_event_task_made">Aufgabe im Eingang angelegt</string>
+    <string name="calendar_event_task_show">Zeigen</string>
     <string name="calendar_event_add_to_calendar">Zum Kalender hinzufügen</string>
     <!-- What the calendar shows (the web's CalendarLayers, phone sheet) -->
     <string name="calendar_layers">Im Kalender zeigen</string>
