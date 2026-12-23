@@ -2,13 +2,15 @@
  * A randomized simulation of one user's devices working on the same lists and syncing through a
  * server (FakeServer), to find what hand-written cases miss: orders of edits, syncs, moves and
  * purges nobody thought of. Each run plays a seeded sequence of operations (tasks created, titles
- * and descriptions edited, checklist lines and comments added, tasks completed, nested, moved,
- * trashed, restored and deleted for good, syncs started while others run, devices going offline,
- * clocks off by minutes), then lets every device sync until nothing changes and checks:
+ * and descriptions edited, checklist lines and comments added, comments edited and deleted, tasks
+ * completed, nested, moved, trashed, restored and deleted for good, syncs started while others run,
+ * devices going offline, clocks off by minutes), then lets every device sync until nothing changes
+ * and checks:
  * - every device ends up with the same records, nothing dirty or pending;
  * - nothing the user did is lost: a task that wasn't deleted for good is still there (where it
  *   was moved to), with every line added to its description, every checklist line and every
- *   comment, and a title somebody gave it (for a task never moved, the last one by HLC time);
+ *   comment, and a title somebody gave it (for a task never moved, the last one by HLC time); a
+ *   comment doesn't go back to a text somebody replaced, and a deleted one stays deleted;
  * - walks down every task's subtasks end, whatever loops concurrent nesting made;
  * - every list's records are under the newest version of its key, after rotations and
  *   re-encryption (YVQr8X52) mid-run, with devices offline or syncing at the time.
@@ -28,7 +30,9 @@ import {
   createComment,
   createItem,
   createList,
+  deleteComment,
   descendantIds,
+  editComment,
   moveTree,
   purgeItems,
   trashTree,
@@ -53,13 +57,31 @@ const SEEDS = [
   1, 2, 3, 4, 5, 6, 7, 8,
   // Two comments of one time: a move mixed them up, and one text replaced the other (3YMPFhue).
   404121131, 942504266, 2046879192,
+  // A description line lost once (PRGjCC2M), when IDs still came from the host: kept as a seed.
+  1544614340,
+  // A comment's deletion undone: its task was moved on two devices, the comment on the copy the
+  // deletion didn't name (BN754RI5).
+  400203,
+  // An edited comment's old text back: its task was moved on during the sync that brought the
+  // comment over, which looked for it on live tasks only (BN754RI5).
+  404643,
 ];
+/**
+ * Seeds found before the simulation edited and deleted comments: played without, since with it
+ * they'd play something else and no longer show what they were kept for.
+ */
+const WITHOUT_COMMENT_EDITS = new Set([
+  404121131, 942504266, 2046879192, 1544614340, 705524310, 2048878878, 1707654212,
+]);
 /** Seeds every CI run plays with clocks off by up to 5 minutes: ones the nightly found red */
 const SKEWED_SEEDS = [
   // A subtask followed its moved parent on two devices; the later copy undid an edit (iTyjV347).
   705524310,
   // Two comments of one time, as in SEEDS.
   2048878878,
+  // Two devices brought a description over with a time each; the next line, written on the one
+  // whose clock was behind, was lost (PRGjCC2M).
+  1707654212,
 ];
 const STEPS = 160;
 const DEVICES = 3;
@@ -95,6 +117,15 @@ interface Device {
   syncing: Promise<void> | null;
 }
 
+/** What the user did to one comment, wherever it went */
+interface Comment {
+  /** Every text it was given, the first one first */
+  texts: string[];
+  /** The ones somebody saw and wrote another over */
+  replaced: Set<string>;
+  deleted: boolean;
+}
+
 /** What the user did to one task, wherever it went (keyed by the ID it was created with) */
 interface Task {
   origin: string;
@@ -102,7 +133,7 @@ interface Task {
   titles: { token: string; t: string }[];
   lines: string[];
   entries: string[];
-  comments: string[];
+  comments: Comment[];
   moved: boolean;
   purged: boolean;
 }
@@ -134,6 +165,7 @@ class Simulation {
   constructor(
     readonly seed: number,
     readonly skewMinutes: number,
+    readonly commentEdits = !WITHOUT_COMMENT_EDITS.has(seed),
   ) {
     this.rand = random(seed);
   }
@@ -295,9 +327,10 @@ class Simulation {
     } else if (roll < 48) {
       const x = pickOpen();
       if (!x) return;
+      if (this.commentEdits && (await this.changeComment(d, x))) return;
       const token = this.token('comment');
       await createComment(d.engine, x.record.id, { body: token, author: FAKE_USER_ID });
-      x.task.comments.push(token);
+      x.task.comments.push({ texts: [token], replaced: new Set(), deleted: false });
       this.log(d, `comment ${at(x)} + ${token}`);
     } else if (roll < 53) {
       const x = pickOpen();
@@ -381,6 +414,34 @@ class Simulation {
       await d.syncing;
       this.log(d, 'sync done');
     }
+  }
+
+  /** Edits or deletes one of the task's comments, half of the time where it has one here */
+  private async changeComment(
+    d: Device,
+    x: { task: Task; record: { id: string } },
+  ): Promise<boolean> {
+    const here = (await d.storage.all()).flatMap((r) => {
+      const f = r.payload?.type === 'comment' ? (r.payload as CommentPayload).fields : null;
+      const comment = x.task.comments.find((c) => f && c.texts.includes(f.body));
+      return f?.item === x.record.id && !f.deletedAt && comment
+        ? [{ id: r.id, body: f.body, comment }]
+        : [];
+    });
+    const c = this.rand.chance(0.5) ? this.rand.pick(here) : undefined;
+    if (!c) return false;
+    if (this.rand.chance(0.25)) {
+      await deleteComment(d.engine, c.id, new Date(this.now).toISOString());
+      c.comment.deleted = true;
+      this.log(d, `delete comment ${at(x)} ${c.body}`);
+      return true;
+    }
+    const token = this.token('comment');
+    await editComment(d.engine, c.id, token);
+    c.comment.texts.push(token);
+    c.comment.replaced.add(c.body);
+    this.log(d, `edit comment ${at(x)} ${c.body} = ${token}`);
+    return true;
   }
 
   /** Every device online, syncing until a whole round changes nothing; how many rounds it took */
@@ -473,10 +534,18 @@ async function check(sim: Simulation): Promise<string[]> {
     for (const e of t.entries)
       if (!entries.has(e)) problems.push(`${name}: lost the checklist line ${e}`);
     for (const c of t.comments) {
-      const found = comments.find((x) => x.body === c);
-      if (!found) problems.push(`${name}: lost the comment ${c}`);
-      else if (sim.alias.get(found.item) !== t.origin)
-        problems.push(`${name}: its comment ${c} is on ${found.item.slice(0, 6)}`);
+      const what = `comment ${c.texts[0]}`;
+      const found = comments.filter((x) => c.texts.includes(x.body));
+      const on = found.filter((x) => sim.alias.get(x.item) === t.origin);
+      if (!found.length) problems.push(`${name}: lost the ${what}`);
+      else if (!on.length)
+        problems.push(`${name}: its ${what} is on ${found[0]!.item.slice(0, 6)}`);
+      else if (c.deleted && !on.some((x) => x.deletedAt))
+        problems.push(`${name}: its ${what} was deleted, and is back`);
+      else if (!c.deleted && on.every((x) => c.replaced.has(x.body)))
+        problems.push(`${name}: its ${what} says "${on[0]!.body}" again, which was replaced`);
+      else if (!c.deleted && on.some((x) => x.deletedAt))
+        problems.push(`${name}: its ${what} is deleted, and nobody did that`);
     }
   }
 
