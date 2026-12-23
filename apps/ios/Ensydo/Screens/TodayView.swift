@@ -2,11 +2,12 @@ import EnsydoKit
 import SwiftUI
 
 struct TodayView: View {
-  @State private var model: ScreenModel<Today>
+  @State private var model: ViewModel<Today>
+  @State private var filtering = Launch.filter
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
 
-  init(hub: ScreenHub) { _model = State(initialValue: ScreenModel(.today, hub)) }
+  init(hub: ScreenHub) { _model = State(initialValue: ViewModel(today: hub)) }
 
   var body: some View {
     List {
@@ -15,13 +16,17 @@ struct TodayView: View {
           String(localized: "Today"),
           about: Words.date(today.today).formatted(.dateTime.weekday(.wide).day().month(.wide)),
           icon: .calendarCheck, color: Tone.orange)
+        TagFilter(offers: today.filters, filter: $model.filter, open: $filtering)
         content(today)
       }
     }
     .page()
     .animation(.snappy, value: model.shown.model)
     .titled(String(localized: "Today"), root: true)
-    .addButton(from: .today)
+    .addButton(from: .today) { model.filter.keep($0) }
+    .sheet(isPresented: $filtering) {
+      TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
+    }
     .onChange(of: model.shown.model) { was, today in
       // `Launch.card`, once its task is there.
       guard let title = Launch.card, card.task == nil,
@@ -30,7 +35,7 @@ struct TodayView: View {
       else { return }
       card.open(task)
     }
-    .task { await model.run() }
+    .task(id: model.filter) { await model.run() }
     .task(id: model.shown.model?.nextDayAt) {
       // The day turns while the app is open.
       guard let at = model.shown.model?.nextDayAt else { return }
@@ -41,7 +46,9 @@ struct TodayView: View {
   }
 
   @ViewBuilder private func content(_ today: Today) -> some View {
-    if today.open == 0 {
+    if today.open == 0, today.filters.chosen != nil {
+      EmptyPage(title: "No tasks match this filter.")
+    } else if today.open == 0 {
       EmptyPage(
         title: today.done.isEmpty ? "Nothing planned for today." : "All done for today.",
         text: "Tap + to add a task or note.")

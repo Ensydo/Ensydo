@@ -3,11 +3,15 @@ import SwiftUI
 
 extension View {
   /// The round plus at the bottom of a page: a task added with it lands on that page.
-  func addButton(from: AddedFrom) -> some View { modifier(AddButton(from: from)) }
+  /// `added` hears of each, by its id.
+  func addButton(from: AddedFrom, added: @escaping (String) -> Void) -> some View {
+    modifier(AddButton(from: from, added: added))
+  }
 }
 
 private struct AddButton: ViewModifier {
   let from: AddedFrom
+  let added: (String) -> Void
   @State private var adding = false
 
   func body(content: Content) -> some View {
@@ -29,7 +33,7 @@ private struct AddButton: ViewModifier {
         .padding(.bottom, 12)
       }
       .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
-      .sheet(isPresented: $adding) { AddSheet(from: from) }
+      .sheet(isPresented: $adding) { AddSheet(from: from, onAdd: added) }
       .onAppear { if Launch.add != nil, from == .today { adding = true } }
   }
 
@@ -45,6 +49,7 @@ private struct AddButton: ViewModifier {
 /// Shaped like the card the task gets.
 struct AddSheet: View {
   let from: AddedFrom
+  let onAdd: (String) -> Void
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var text = Launch.add ?? ""
@@ -170,7 +175,8 @@ struct AddSheet: View {
     text = ""
     typing = true
     Task {
-      if await session.add(title, from: from) != nil {
+      if let id = await session.add(title, from: from) {
+        onAdd(id)
         added += 1
         return
       }

@@ -65,6 +65,9 @@ enum Launch {
   /// `-tab lists -settings account`: the account sheet, or a page of its settings (`SettingsPage`).
   static let settings = UserDefaults.standard.string(forKey: "settings")
 
+  /// `-filter YES`: Today with its tag filter open.
+  static let filter = UserDefaults.standard.bool(forKey: "filter")
+
   @MainActor static func session() -> Session {
     if demo || fresh {
       return told { notices in

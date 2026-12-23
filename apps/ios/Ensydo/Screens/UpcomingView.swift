@@ -3,9 +3,10 @@ import SwiftUI
 
 /// The week day by day, then what's further away.
 struct UpcomingView: View {
-  @State private var model: ScreenModel<Upcoming>
+  @State private var model: ViewModel<Upcoming>
+  @State private var filtering = false
 
-  init(hub: ScreenHub) { _model = State(initialValue: ScreenModel(.upcoming, hub)) }
+  init(hub: ScreenHub) { _model = State(initialValue: ViewModel(upcoming: hub)) }
 
   var body: some View {
     List {
@@ -13,7 +14,10 @@ struct UpcomingView: View {
         String(localized: "Upcoming"), about: String(localized: "What’s coming up, day by day"),
         icon: .calendarRange, color: Tone.red)
       if let up = model.shown.model {
-        if up.pinned.isEmpty, up.groups.isEmpty {
+        TagFilter(offers: up.filters, filter: $model.filter, open: $filtering)
+        if up.pinned.isEmpty, up.groups.isEmpty, up.filters.chosen != nil {
+          EmptyPage(title: "No tasks match this filter.")
+        } else if up.pinned.isEmpty, up.groups.isEmpty {
           EmptyPage(title: "Nothing coming up", text: "Tasks with a date show up here.")
         }
         if !up.pinned.isEmpty {
@@ -33,8 +37,11 @@ struct UpcomingView: View {
     .page()
     .animation(.snappy, value: model.shown.model)
     .titled(String(localized: "Upcoming"), root: true)
-    .addButton(from: .upcoming)
-    .task { await model.run() }
+    .addButton(from: .upcoming) { model.filter.keep($0) }
+    .sheet(isPresented: $filtering) {
+      TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
+    }
+    .task(id: model.filter) { await model.run() }
   }
 
   private func rows(_ tasks: [TaskRow]) -> some View {

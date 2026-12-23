@@ -16,6 +16,7 @@ struct ListPage: View {
 
   private let hub: ScreenHub
   @State private var copy: Browse.Place?
+  @State private var filtering = false
 
   private var name: String { model.shown.model?.name ?? place.name }
 
@@ -33,7 +34,11 @@ struct ListPage: View {
       if case .missing = model.shown {
         EmptyPage(title: "This list is gone", text: "It was deleted, here or on another device.")
       } else if let list {
-        if list.parts.allSatisfy({ $0.rows.isEmpty || $0.head?.kind == "completed" }) {
+        TagFilter(offers: list.filters, filter: $model.filter, open: $filtering)
+        let empty = list.parts.allSatisfy { $0.rows.isEmpty || $0.head?.kind == "completed" }
+        if empty, list.filters.chosen != nil {
+          EmptyPage(title: "No tasks match this filter.")
+        } else if empty {
           EmptyPage(
             title: list.inbox ? "What’s up next?" : "No tasks or notes yet",
             text: "Tap + to add a task or note.")
@@ -55,7 +60,10 @@ struct ListPage: View {
     .page()
     .animation(.snappy, value: model.shown.model)
     .titled(name, root: root)
-    .addButton(from: .list(place.id))
+    .addButton(from: .list(place.id)) { model.filter.keep($0) }
+    .sheet(isPresented: $filtering) {
+      TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
+    }
     .navigationDestination(item: $copy) { ListPage(place: $0, hub: hub) }
     .task(id: model.look) { await model.run() }
   }

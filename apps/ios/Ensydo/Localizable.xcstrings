@@ -1341,6 +1341,16 @@
         }
       }
     },
+    "Choose again to leave them out": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nochmal wählen, um sie auszuschließen"
+          }
+        }
+      }
+    },
     "Clear": {
       "localizations": {
         "de": {
@@ -2581,6 +2591,16 @@
         }
       }
     },
+    "No tasks match this filter.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Aufgaben passen zu diesem Filter."
+          }
+        }
+      }
+    },
     "No tasks or notes yet": {
       "localizations": {
         "de": {
@@ -2597,6 +2617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine"
+          }
+        }
+      }
+    },
+    "Not %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht %@"
           }
         }
       }

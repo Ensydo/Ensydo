@@ -104,6 +104,47 @@ struct SessionTests {
     #expect(!ended.wontDo)
   }
 
+  // @feature:tags.filter
+  @Test func aPageShowsOnlyTheTagsChosen() async throws {
+    let s = try await started()
+    await s.add("Call the plumber today #home", from: .other)
+    await s.add("Send the invoice today #work", from: .other)
+    let page = ViewModel(today: s.hub)
+    let rows = { page.shown.model?.groups.flatMap(\.rows).map(\.title) ?? [] }
+    var running = Task { await page.run() }
+    await until { rows().count == 2 }
+    #expect(page.shown.model?.filters.tags.map(\.tag) == ["home", "work"])
+    #expect(page.shown.model?.filters.chosen == nil)
+
+    // As the page does: a new choice is a new run.
+    func filter(_ edit: (inout ListFilter) -> Void) {
+      running.cancel()
+      edit(&page.filter)
+      running = Task { await page.run() }
+    }
+    filter { $0.tap("home") }
+    await until { rows() == ["Call the plumber"] }
+    #expect(rows() == ["Call the plumber"])
+    #expect(page.shown.model?.filters.chosen?.tag.pick == .only)
+
+    // Added while it's filtered, it stays in sight; a change on the page still arrives.
+    let id = try #require(await s.add("Buy milk today", from: .other))
+    filter { $0.keep(id) }
+    await until { rows().count == 2 }
+    #expect(rows().contains("Buy milk"))
+    await s.add("Fix the tap today #home", from: .other)
+    await until { rows().count == 3 }
+    #expect(rows().contains("Fix the tap"))
+
+    filter { $0.tap("home") }
+    await until { rows().sorted() == ["Buy milk", "Send the invoice"] }
+    #expect(rows().sorted() == ["Buy milk", "Send the invoice"])
+    filter { $0.tap("home") }
+    await until { rows().count == 4 }
+    #expect(page.filter == ListFilter())
+    running.cancel()
+  }
+
   @Test func theSettingsAndTheTagsChange() async throws {
     let s = try await started()
     await s.add("Call the plumber #home", from: .other)
