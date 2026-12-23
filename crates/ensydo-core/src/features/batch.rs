@@ -47,7 +47,7 @@ use crate::feature::Effects;
 use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
 use crate::features::{sharing, when};
-use crate::screens::arrange::{Grouping, Sorting, plain_title};
+use crate::screens::arrange::{GroupKey, Grouping, Sorting, plain_title};
 use crate::screens::board::ColumnKey;
 use crate::screens::row::{DateFact, date_fact, fact_on, list_name};
 use crate::screens::today as today_screen;
@@ -202,6 +202,27 @@ pub enum Event {
         id: String,
         /// Where it was let go.
         to: TodayDrop,
+    },
+    /// Drop in a column: task `id`, dragged on a smart view's board (Today, Upcoming, a tag's, a
+    /// saved filter's, …; [`crate::screens::smart_board`]), let go in column `to` out of column
+    /// `from` (the board's [`ColumnKey`]s), the web's `groupChanges` (`#groupDropped`). This
+    /// Evening: it's this evening's, on today when it's on another day. Out of This Evening it's
+    /// no longer the evening's; out of Overdue, other than onto a day, it's today's. A day's
+    /// column puts it on that day keeping its time, Later a week from today (unless it's later
+    /// already), No date takes its dates off (a note takes no date); a priority's sets it; a
+    /// tag's swaps its first tag for that one, No tag takes its first off; another list's moves
+    /// it there as a Move is (the web's `toList`, and nothing else). Pinned and Overdue take no
+    /// drop, nor does its own column. Toast `droppedColumn` with its Undo; nothing when nothing
+    /// changes.
+    DropColumn {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
+        /// The column it came out of.
+        from: ColumnKey,
+        /// The column it was let go in.
+        to: ColumnKey,
     },
     /// Pin: pins them at `now`, or unpins them all when every one is pinned already (`onpin`).
     Pin {
@@ -430,6 +451,24 @@ pub enum Toast {
         /// The new date, when it changed.
         day: Option<DateFact>,
     },
+    /// A drop in a board's column ([`Event::DropColumn`]): what changed, each said and joined by
+    /// " · " in this order: `drop_evening` (`evening` true), `drop_not_evening` (false);
+    /// `drop_day` (`day` said as `dueLabel`), or `drop_no_date` (`noDate`); `drop_priority`;
+    /// `drop_tag`; `drop_untag`.
+    DroppedColumn {
+        /// Into This Evening (true) or out of it (false).
+        evening: Option<bool>,
+        /// The new date, when it changed to one.
+        day: Option<DateFact>,
+        /// Its dates were taken off.
+        no_date: bool,
+        /// The new priority.
+        level: Option<u64>,
+        /// The tag it got, as spelled.
+        tag: Option<String>,
+        /// The tag taken off, as spelled.
+        untag: Option<String>,
+    },
     /// A drop that took its neighbour's priority: `drop_priority`.
     DroppedPriority {
         /// The new priority.
@@ -625,6 +664,7 @@ pub fn update(
         | Event::Drop { now, .. }
         | Event::DropDay { now, .. }
         | Event::DropToday { now, .. }
+        | Event::DropColumn { now, .. }
         | Event::Pin { now, .. }
         | Event::Priority { now, .. }
         | Event::Kind { now, .. }
@@ -678,6 +718,35 @@ pub fn update(
         id,
         to: TodayDrop::List(list_id),
     } = &event
+    {
+        let view = screens.view();
+        let of = view
+            .tasks
+            .get(id)
+            .and_then(|t| t.get("listId"))
+            .and_then(Value::as_str);
+        if of.is_some_and(|of| of != list_id) {
+            event = Event::Move {
+                now: *now,
+                ids: vec![id.clone()],
+                list_id: list_id.clone(),
+                section: None,
+                notebook: false,
+                members: None,
+            };
+        }
+    }
+    // A drop on another list's column of a smart view's board is a Move there (the web's
+    // `toList`).
+    if let Event::DropColumn {
+        now,
+        id,
+        from,
+        to: to @ ColumnKey::Group {
+            group: GroupKey::List { id: list_id },
+        },
+    } = &event
+        && from != to
     {
         let view = screens.view();
         let of = view
@@ -1233,6 +1302,138 @@ fn adopt(task: &Obj, n: &Obj, sort: Sorting, today: &str) -> Option<(Obj, Toast)
     }
 }
 
+/// `groupChanges` for a card of a smart view's board let go in column `to` out of `from`: the
+/// fields that change and the toast that says it; none when nothing changes. Another list's
+/// column is a Move, made before ([`update`]); its own list's changes only what leaving This
+/// Evening or Overdue does.
+fn column_changes(
+    task: &Obj,
+    from: &ColumnKey,
+    to: &ColumnKey,
+    today: &str,
+) -> Option<(Obj, Toast)> {
+    let group = |k: &ColumnKey| match k {
+        ColumnKey::Group { group } => Some(group.clone()),
+        _ => None,
+    };
+    let (from_group, to_group) = (group(from), group(to));
+    if from == to || matches!(to_group, Some(GroupKey::Pinned | GroupKey::Overdue)) {
+        return None;
+    }
+    let note = text(task, "kind") == Some("note");
+    let mut changes = Obj::new();
+    let mut evening = None;
+    let mut day = None;
+    let mut no_date = false;
+    let mut on_day = |changes: &mut Obj, date: Option<&str>| {
+        changes.extend(day_changes(task, date));
+        match date {
+            Some(d) => day = fact_on(d, None, today),
+            None => no_date = true,
+        }
+    };
+    if *to == ColumnKey::Evening {
+        if note {
+            return None;
+        }
+        changes.insert("evening".into(), Value::Bool(true));
+        evening = Some(true);
+        let on = task
+            .get("start")
+            .and_then(|s| s.get("date"))
+            .and_then(Value::as_str);
+        if on != Some(today) {
+            on_day(&mut changes, Some(today));
+        }
+    } else {
+        if *from == ColumnKey::Evening {
+            changes.insert("evening".into(), Value::Bool(false));
+            evening = Some(false);
+        }
+        let to_day = matches!(
+            to_group,
+            Some(GroupKey::Day { .. } | GroupKey::Later | GroupKey::NoDate)
+        );
+        // Out of Overdue (other than onto a day): it's today's now, or it would go straight back.
+        if from_group == Some(GroupKey::Overdue) && !to_day && !note {
+            on_day(&mut changes, Some(today));
+        }
+        match &to_group {
+            Some(GroupKey::Day { date, .. }) if !note => on_day(&mut changes, Some(date)),
+            Some(GroupKey::Later) if !note => {
+                let on = when_obj(task, today)
+                    .and_then(|d| d.get("date").and_then(Value::as_str).map(str::to_owned));
+                if !on.is_some_and(|d| d > add_days(today, 6.0)) {
+                    on_day(&mut changes, Some(&add_days(today, 7.0)));
+                }
+            }
+            Some(GroupKey::NoDate) if !note => on_day(&mut changes, None),
+            _ => {}
+        }
+    }
+    let mut priority = None;
+    let mut tag = None;
+    let mut untag = None;
+    match &to_group {
+        Some(GroupKey::Priority { priority: p }) => {
+            let p = u64::try_from((*p).clamp(0, 3)).unwrap_or(0);
+            changes.insert("priority".into(), Value::from(p));
+            priority = Some(p);
+        }
+        Some(GroupKey::Tag { tag: want }) => {
+            let tags = tags_of(task);
+            let key = tag_key(want);
+            let spelled = tags
+                .iter()
+                .find(|t| tag_key(t) == key)
+                .cloned()
+                .unwrap_or_else(|| want.clone());
+            let mut next = vec![spelled.clone()];
+            next.extend(tags.iter().skip(1).filter(|t| tag_key(t) != key).cloned());
+            changes.insert("tags".into(), Value::from(next));
+            tag = Some(spelled);
+        }
+        Some(GroupKey::NoTag) => {
+            let tags = tags_of(task);
+            if let Some(first) = tags.first() {
+                changes.insert(
+                    "tags".into(),
+                    Value::from(tags.get(1..).unwrap_or_default().to_vec()),
+                );
+                untag = Some(first.clone());
+            }
+        }
+        _ => {}
+    }
+    // Only what differs from the task as it is.
+    changes.retain(|k, v| task.get(k).unwrap_or(&Value::Null) != v);
+    if changes.is_empty() {
+        return None;
+    }
+    let toast = Toast::DroppedColumn {
+        evening: evening.filter(|_| changes.contains_key("evening")),
+        day: day.filter(|_| changes.contains_key("start") || changes.contains_key("deadline")),
+        no_date: no_date && (changes.contains_key("start") || changes.contains_key("deadline")),
+        level: priority.filter(|_| changes.contains_key("priority")),
+        tag: tag.filter(|_| changes.contains_key("tags")),
+        untag: untag.filter(|_| changes.contains_key("tags")),
+    };
+    Some((changes, toast))
+}
+
+/// Task `t`'s tags, as it has them.
+fn tags_of(t: &Obj) -> Vec<String> {
+    t.get("tags")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// `dayChanges`: what puts `t` on `date` (none: no date), keeping its time. One with only a
 /// deadline: that's its date; a deadline before the new start moves along.
 fn day_changes(t: &Obj, date: Option<&str>) -> Obj {
@@ -1781,6 +1982,23 @@ async fn run(
             let day = day.then(|| fact_on(today, None, today)).flatten();
             write(engine, vec![(id, changes)], wrote).await?;
             Some((back, Toast::DroppedToday { evening: into, day }))
+        }
+        Event::DropColumn { id, from, to, .. } => {
+            let Some(task) = fields(engine, &id).await? else {
+                return Ok(None);
+            };
+            let Some((changes, toast)) = column_changes(&task, &from, &to, at.today) else {
+                return Ok(None);
+            };
+            let changes = if changes.contains_key("start") || changes.contains_key("deadline") {
+                let reminder = default_reminder(engine).await.map_err(|e| e.to_string())?;
+                when::written(&when::as_viewed(&task), changes, &reminder)
+            } else {
+                changes
+            };
+            let back = Back::Fields(vec![(id.clone(), as_was(&task, changes.keys()))]);
+            write(engine, vec![(id, changes)], wrote).await?;
+            Some((back, toast))
         }
         Event::Pin { now, ids } => {
             let mut tasks = Vec::new();
