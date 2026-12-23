@@ -38,6 +38,15 @@ wait 1200
 shot deadline
 tap page-back
 wait 1000
+reach tile-time
+tap tile-time
+wait 1200
+shot time
+tap timed
+wait 900
+shot time-timed
+tap page-back
+wait 1000
 reach tile-repeat
 tap tile-repeat
 wait 1200
@@ -97,16 +106,22 @@ shot list-menu
 swipe 50%,75% 50%,25%
 wait 900
 shot list-menu-end
-back
-wait 900
+app stop
+app start
+wait 6000
+tap nav-browse
+wait 1000
+reach "~Website relaunch"
+tap "~Website relaunch"
+wait 1300
 reach "~Write the launch"
 tap "~Write the launch"
 wait 1500
 shot card-full
-swipe 50%,70% 50%,25%
+swipe 50%,52% 50%,20%
 wait 900
 shot card-full-scrolled
-swipe 50%,70% 50%,25%
+swipe 50%,52% 50%,20%
 wait 900
 shot card-full-end
 back

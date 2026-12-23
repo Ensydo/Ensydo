@@ -29,6 +29,7 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.QuietAction
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -120,10 +121,12 @@ fun PasskeysGroup(state: PasskeysState, on: PasskeysActions, modifier: Modifier 
     }
     state.removing?.let { RemoveDialog(it, on) }
     EnsydoSheet(visible = state.reauth, onDismiss = on.closeReauth) {
-        ReauthBody(
-            TwoStepState(busy = busy, error = state.error),
-            TwoStepActions(reauth = on.reauthPassword, close = on.closeReauth, passkey = { checking -> ReauthPasskeyButton(checking, on.reauthPasskey) }),
-        )
+        SheetForm {
+            ReauthBody(
+                TwoStepState(busy = busy, error = state.error),
+                TwoStepActions(reauth = on.reauthPassword, close = on.closeReauth, passkey = { checking -> ReauthPasskeyButton(checking, on.reauthPasskey) }),
+            )
+        }
     }
 }
 

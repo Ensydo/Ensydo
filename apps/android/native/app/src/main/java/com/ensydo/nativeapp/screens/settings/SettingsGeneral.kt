@@ -1,11 +1,7 @@
 package com.ensydo.nativeapp.screens.settings
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -16,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -28,6 +23,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.regionWeekStart
+import com.ensydo.nativeapp.ui.ActionRow
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
@@ -36,7 +32,6 @@ import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import java.util.Locale
 
 /** Settings › Language & region. */
@@ -152,12 +147,7 @@ internal fun LazyListScope.export(onExport: () -> Unit) {
             modifier = Modifier.padding(bottom = 24.dp).testTag("settings-export"),
             note = stringResource(R.string.export_desc),
         ) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Txt(stringResource(R.string.export_row), Type.row, c.foreground, Modifier.weight(1f), maxLines = 2)
+            ActionRow(label = { Txt(stringResource(R.string.export_row), Type.row, c.foreground, maxLines = Int.MAX_VALUE) }) {
                 // @feature:backup.export-json
                 QuietAction(stringResource(R.string.export_go), "settings-export-button", onClick = onExport)
             }
@@ -184,12 +174,7 @@ internal fun LazyListScope.data(onDelete: () -> Unit) {
             note = stringResource(R.string.local_delete_group_desc),
         ) {
             // The web's outline button (DataPage.svelte) at the row's end, as Help's Reset tips.
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Txt(stringResource(R.string.local_delete_row), Type.row, c.foreground, Modifier.weight(1f), maxLines = 2)
+            ActionRow(label = { Txt(stringResource(R.string.local_delete_row), Type.row, c.foreground, maxLines = Int.MAX_VALUE) }) {
                 // @feature:settings.local-delete
                 QuietAction(stringResource(R.string.local_delete_go), "settings-local-delete-button", destructive = true) { asking = true }
             }

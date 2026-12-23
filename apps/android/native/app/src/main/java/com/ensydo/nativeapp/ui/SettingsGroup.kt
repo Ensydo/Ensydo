@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -105,7 +106,40 @@ internal fun QuietAction(text: String, tag: String, enabled: Boolean = true, mod
             destructive -> c.destructive
             else -> c.foreground
         }
-        Txt(text, Type.rowMedium, color, Modifier.padding(horizontal = 12.dp))
+        Txt(text, Type.rowMedium, color, Modifier.padding(horizontal = 12.dp, vertical = 2.dp), maxLines = 2, align = TextAlign.Center)
+    }
+}
+
+/**
+ * A row with its [action] at the end, the [label] wrapping beside it. Where that would break the
+ * label within a word (large text, a long button), the action goes under it.
+ */
+@Composable
+internal fun ActionRow(vertical: Dp = 6.dp, label: @Composable () -> Unit, action: @Composable () -> Unit) {
+    Layout(
+        contents = listOf(label, action),
+        Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = vertical),
+    ) { (labels, actions), constraints ->
+        val text = labels.first()
+        val button = actions.first()
+        val width = constraints.maxWidth
+        val between = 12.dp.roundToPx()
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val left = width - between - button.maxIntrinsicWidth(Constraints.Infinity)
+        val beside = left >= text.minIntrinsicWidth(Constraints.Infinity)
+        val b = button.measure(loose)
+        val t = text.measure(if (beside) loose.copy(maxWidth = width - between - b.width) else loose)
+        val under = 6.dp.roundToPx()
+        val height = maxOf(if (beside) maxOf(t.height, b.height) else t.height + under + b.height, constraints.minHeight)
+        layout(width, height) {
+            if (beside) {
+                t.placeRelative(0, (height - t.height) / 2)
+                b.placeRelative(width - b.width, (height - b.height) / 2)
+            } else {
+                t.placeRelative(0, 0)
+                b.placeRelative(width - b.width, t.height + under)
+            }
+        }
     }
 }
 

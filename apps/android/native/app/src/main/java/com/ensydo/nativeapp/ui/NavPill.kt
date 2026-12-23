@@ -466,6 +466,8 @@ fun BarLayer(
                             .padding(
                                 start = Bar.cardMargin + Bar.cardPad,
                                 end = Bar.cardMargin + Bar.cardPad,
+                                // (A tall card ends under the status bar.)
+                                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 8.dp,
                                 bottom = barBottom + Bar.height(barShape),
                             )
                             .fillMaxWidth()

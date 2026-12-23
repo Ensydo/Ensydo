@@ -1,0 +1,54 @@
+# The main paths with TalkBack's own gestures (46nos1xj): add a task, check it off, open one, edit
+# its title, go back. What TalkBack can do at each stop is in `actions`.
+actions inbox
+talkback on
+talkback find 87%,84%
+talkback activate
+wait 2500
+shot add-open
+type "Water the plants"
+wait 1500
+shot add-typed
+talkback next
+wait 1500
+shot add-next-1
+talkback next
+wait 1500
+shot add-next-2
+talkback next
+wait 1500
+shot add-next-3
+talkback next
+wait 1500
+shot add-next-4
+talkback next
+wait 1500
+shot add-next-5
+talkback off
+shot add-tree
+actions add
+app stop
+app start
+wait 6000
+shot inbox-tree
+talkback on
+talkback find 50%,30%
+shot row-found
+talkback activate
+wait 2500
+shot row-open
+talkback next
+wait 1500
+shot card-next-1
+talkback next
+wait 1500
+shot card-next-2
+talkback next
+wait 1500
+shot card-next-3
+talkback next
+wait 1500
+shot card-next-4
+talkback off
+shot card-tree
+actions card
