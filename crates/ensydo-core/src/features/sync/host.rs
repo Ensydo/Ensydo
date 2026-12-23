@@ -159,6 +159,10 @@ pub struct Bridge {
     /// How many changes the server refused by themselves as of the last sync (`onRefused`), for
     /// [`SyncOp::LeftOut`].
     pub refused: Cell<usize>,
+    /// Tasks and comments a sync brought in, as they were before and after, for the screens'
+    /// notices ([`crate::screens::notices`]); none from a device's first sync (catch-up).
+    #[cfg(feature = "screens")]
+    pub arrived: RefCell<Vec<Received>>,
 }
 
 impl fmt::Debug for Bridge {
@@ -748,6 +752,20 @@ impl Shell for HostShell {
             .collect();
         if !ids.is_empty() {
             self.bridge.tell(Effect::Sync(SyncOp::Received { ids }));
+        }
+        #[cfg(feature = "screens")]
+        if self.bridge.first_sync.get().is_none() {
+            self.bridge.arrived.borrow_mut().extend(
+                records
+                    .iter()
+                    .filter(|r| {
+                        matches!(
+                            r.after.get("type").and_then(serde_json::Value::as_str),
+                            Some("item" | "comment")
+                        )
+                    })
+                    .cloned(),
+            );
         }
     }
     fn on_paused(&self, space_ids: &[String]) {
