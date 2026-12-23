@@ -44,6 +44,10 @@ interface ListStore {
 
     /** Each new [defaultColumnWidth] once saved: every open list re-keys with it. */
     val defaultColumnWidths: Flow<Int> get() = emptyFlow()
+
+    /** The lists this device shows as notebooks (their look's [ListLook.notebook]): what's added or moved into one is a note. */
+    // @feature:notes.notebook
+    fun notebooks(): List<String> = emptyList()
 }
 
 /** List [listId]'s look as its page starts with it: this device's defaults for lists travel in every list's look (the core measures against them). */
@@ -99,6 +103,10 @@ class PrefsListStore(context: Context) : ListStore {
     }
 
     override val defaultColumnWidths: Flow<Int> get() = DEFAULT_COLUMN_WIDTHS
+
+    override fun notebooks(): List<String> = prefs.all.mapNotNull { (k, v) ->
+        k.removePrefix(LOOK).takeIf { k.startsWith(LOOK) && v is String && runCatching { JSONObject(v).optBoolean("notebook") }.getOrDefault(false) }
+    }
 
     private companion object {
         const val LOOK = "look:"

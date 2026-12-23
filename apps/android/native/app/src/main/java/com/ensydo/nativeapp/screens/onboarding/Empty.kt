@@ -56,14 +56,20 @@ internal fun emptySplit(text: String): Pair<String, String> {
 
 /**
  * A list without tasks (the web's EmptyList at phone width): the Inbox asks what's up next, any
- * other list says it has nothing yet, and a line says where the + is.
+ * other list says it has nothing yet (a notebook: no notes), and a line says where the + is.
  */
 // @feature:onboarding.empty-states
 @Composable
-fun ListEmpty(inbox: Boolean) {
-    EmptyWords(stringResource(if (inbox) R.string.empty_list_inbox else R.string.empty_list), "empty-list") {
+fun ListEmpty(inbox: Boolean, notebook: Boolean = false) {
+    // A notebook (notes.notebook): no notes yet, + adds one.
+    val words = when {
+        inbox -> R.string.empty_list_inbox
+        notebook -> R.string.empty_notes
+        else -> R.string.empty_list
+    }
+    EmptyWords(stringResource(words), "empty-list") {
         Txt(
-            stringResource(R.string.empty_plus_any),
+            stringResource(if (notebook) R.string.empty_plus_note else R.string.empty_plus_any),
             Type.body,
             LocalColors.current.mutedForeground,
             Modifier.testTag("empty-plus"),

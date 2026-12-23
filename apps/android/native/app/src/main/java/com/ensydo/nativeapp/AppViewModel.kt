@@ -690,6 +690,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private val prefs by lazy { app.getSharedPreferences("ensydo", 0) }
     // Each list's look on this device (read and written on Dispatchers.IO): a Duplicate's copy gets the original's.
     private val listStore by lazy { com.ensydo.nativeapp.screens.list.PrefsListStore(app) }
+
+    /** The lists this device shows as notebooks (notes.notebook): what's added or moved there is a note. Not on the main thread. */
+    fun notebooks(): List<String> = listStore.notebooks()
     private var driver: Driver? = null
 
     /** [unlockedAs] as a flow, for a write that waits for the unlock (a capture's result after a new start). Before `init`, which may read it. */
@@ -3058,7 +3061,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val at = now()
         val sent = d.send {
             val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray(ignored)).put("now", at).put("note", note)
-            JSONObject().put("feature", "add").put("event", "add").put("input", input).put("from", from.json()).put("notebooks", JSONArray())
+            JSONObject().put("feature", "add").put("event", "add").put("input", input).put("from", from.json()).put("notebooks", JSONArray(listStore.notebooks()))
                 .apply { if (draft != null) put("draft", draft.json()) }
         }
         // (Counted once it's on its way: its end comes after, on this thread.)
@@ -3087,7 +3090,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (unlockedAs == null) return
         val at = now()
         driver?.send {
-            event("batch", "move").put("now", at).put("ids", JSONArray().put(id)).put("listId", listId).put("notebook", false)
+            event("batch", "move").put("now", at).put("ids", JSONArray().put(id)).put("listId", listId).put("notebook", listId in listStore.notebooks())
                 .apply { if (section != null) put("section", section) }
         }
     }

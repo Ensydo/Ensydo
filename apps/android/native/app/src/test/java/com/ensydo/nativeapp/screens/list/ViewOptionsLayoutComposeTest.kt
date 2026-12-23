@@ -4,11 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -39,5 +41,21 @@ class ViewOptionsLayoutComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { ViewOptionsCard(sampleFiltersList.options, {}, {}, {}) } }
         rule.onAllNodesWithTag("view-layout").fetchSemanticsNodes().let { assertEquals(0, it.size) }
         rule.onNodeWithTag("view-card-options").assertExists()
+    }
+
+    // @feature:notes.notebook
+    @Test
+    fun aListBecomesANotebook() {
+        rule.setContent {
+            EnsydoTheme {
+                var book by remember { mutableStateOf(false) }
+                ViewOptionsCard(sampleFiltersList.options, {}, {}, {}, notebook = book, onLayout = { asked += it; book = it == "notebook" })
+            }
+        }
+        rule.onAllNodes(hasText("Notebook") and inSight)[0].performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasText("List") and inSight)[0].performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("notebook", "list"), asked)
     }
 }

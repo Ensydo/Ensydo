@@ -101,6 +101,9 @@ data class ListLook(
     /** A board's column width chosen for this list (dp, View options' Column width); unset: the device's. */
     val columnWidth: Int? = null,
     val defaultColumnWidth: Int? = null,
+    /** View options' Notebook (the web's `ListLook.notebook`, 1Gbh2nbZ): a notebook on this device; unset: not one. */
+    // @feature:notes.notebook
+    val notebook: Boolean? = null,
 ) {
     /** How completed tasks show under this look (off when unset). */
     val doneMode: DoneMode
@@ -112,7 +115,7 @@ data class ListLook(
 
     val isEmpty: Boolean get() =
         view == null && showDone == null && doneSection == null && defaultView == null && layout == null &&
-            columnWidth == null && defaultColumnWidth == null && (filter == null || filter.isEmpty)
+            columnWidth == null && defaultColumnWidth == null && notebook == null && (filter == null || filter.isEmpty)
 
     /** The Completed chip's setting: written as the web does. Off leaves `doneSection` as it is. */
     fun withDoneMode(mode: DoneMode): ListLook = when (mode) {
@@ -147,6 +150,7 @@ data class ListLook(
         layout?.let { o.put("layout", it) }
         columnWidth?.let { o.put("columnWidth", it) }
         defaultColumnWidth?.let { o.put("defaultColumnWidth", it) }
+        notebook?.let { o.put("notebook", it) }
         if (!keep) filter?.takeIf { !it.isEmpty }?.let { o.put("filter", it.toJson()) }
     }
 
@@ -159,6 +163,7 @@ data class ListLook(
             layout = o.optString("layout").takeIf { it == "list" || it == "board" },
             columnWidth = o.optInt("columnWidth", 0).takeIf { it > 0 },
             defaultColumnWidth = o.optInt("defaultColumnWidth", 0).takeIf { it > 0 },
+            notebook = if (o.has("notebook")) o.optBoolean("notebook") else null,
         )
     }
 }
@@ -179,4 +184,19 @@ private fun key(screen: String, id: String, look: ListLook): String {
     val o = JSONObject().put("screen", screen).put("id", id)
     if (!look.isEmpty) o.put("look", look.toJson())
     return o.toString()
+}
+
+/** A notebook's View options (`notebooks.ts` `NOTEBOOK_VIEW`): no grouping, the last changed first. */
+// @feature:notes.notebook
+val NOTEBOOK_VIEW = ViewConfig("none", "changed", "asc")
+
+/**
+ * The look a layout's choice in View options sets (`notebooks.ts` `presetLook`): a notebook is a
+ * list sorted by last change; leaving it gives the list its own View options back.
+ */
+// @feature:notes.notebook
+fun ListLook.withPreset(preset: String): ListLook = when (preset) {
+    "notebook" -> copy(layout = "list", notebook = true, view = NOTEBOOK_VIEW)
+    // (Not a notebook is unset, so the key stays the one before.)
+    else -> copy(layout = preset, notebook = null, view = if (notebook == true) null else view)
 }

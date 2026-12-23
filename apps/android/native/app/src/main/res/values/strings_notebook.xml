@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notebooks (the web's messages of the same name). -->
+<resources>
+    <string name="layout_notebook">Notebook</string>
+    <string name="empty_notes">No notes yet</string>
+    <string name="empty_plus_note">Tap + to add a note.</string>
+</resources>

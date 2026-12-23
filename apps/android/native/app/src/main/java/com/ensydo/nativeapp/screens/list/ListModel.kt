@@ -162,6 +162,9 @@ data class ListModel(
     val notify: String? = null,
     /** Someone else's, shared with the user (the core's `member`): no Archive or Delete. */
     val member: Boolean = false,
+    /** A notebook on this device (the core's `notebook`, from the look): + makes a note at once, its notes show their first lines. */
+    // @feature:notes.notebook
+    val notebook: Boolean = false,
 ) {
     /** Read by windows ([count] and each part's `at` are the core's item indices). */
     val windowed: Boolean get() = count >= 0
@@ -187,6 +190,7 @@ data class ListModel(
                 moveTargets = moveTargetsOf(json),
                 notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
                 member = json.optBoolean("member"),
+                notebook = json.optBoolean("notebook"),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),
@@ -255,6 +259,7 @@ data class ListModel(
                 moveTargets = moveTargetsOf(json),
                 notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
                 member = json.optBoolean("member"),
+                notebook = json.optBoolean("notebook"),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),

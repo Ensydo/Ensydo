@@ -178,14 +178,15 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = nu
             // section (the web's `openCardAtTop`); else as the + does. (The web's hovered row is
             // the open task here.)
             KeyAct.NewTask, KeyAct.NewNote -> {
-                val note = act == KeyAct.NewNote
-                val below = open?.let { it.parent ?: it.id }
                 val list = ui.listShown
+                // A notebook makes notes alone; at its top, at once, as its + (notes.notebook).
+                val note = act == KeyAct.NewNote || list?.notebook == true
+                val below = open?.let { it.parent ?: it.id }
                 if (below != null && ui.plusDrops) {
                     ui.barCard = null
                     ui.cardTaskId = null
                     ui.card = cardAt(PlusSpot.Next(Beside(below, before = false)), note, ui.plusGroups)
-                } else if (open == null && list != null && !list.board) {
+                } else if (open == null && list != null && !list.board && !list.notebook) {
                     ui.barCard = null
                     ui.cardTaskId = null
                     ui.card = CardRequest(null, CardOrigin.None, section = "", note = note)
