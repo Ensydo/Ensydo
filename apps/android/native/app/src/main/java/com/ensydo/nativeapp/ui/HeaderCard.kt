@@ -37,8 +37,9 @@ import com.ensydo.nativeapp.R
  * web's in-place menu on phones): under the header's buttons, 12 dp from the side, [width] wide
  * (never wider than the screen less 12 dp each side), on the popover colour with the floating
  * shadow; 200 ms in on the menu curve, 140 ms out. A tap beside it or Back closes it
- * ([onDismiss]); what it holds scrolls when it's taller than the screen. Already [open] when
- * first drawn, it's there without the pop.
+ * ([onDismiss]); what it holds scrolls when it's taller than the screen, or than the room above
+ * the bar's + for a card in a page, which the bar and the + lie over ([aboveBar]). Already [open]
+ * when first drawn, it's there without the pop.
  */
 @Composable
 fun HeaderCard(
@@ -46,6 +47,7 @@ fun HeaderCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     width: Dp = 252.dp,
+    aboveBar: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalColors.current
@@ -67,13 +69,14 @@ fun HeaderCard(
     if (!shown) return
     PeekBack(peek, enabled = open, onBack = onDismiss)
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val bottom = if (aboveBar) Bar.bottom() + Bar.top(LocalBarShape.current) + 8.dp else 12.dp
     val closeLabel = stringResource(R.string.close_menu)
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().tap(role = null, onClick = onDismiss).semantics { contentDescription = closeLabel })
         Column(
             modifier
                 .align(Alignment.TopEnd)
-                .padding(top = status + 52.dp, start = 12.dp, end = 12.dp, bottom = 12.dp)
+                .padding(top = status + 52.dp, start = 12.dp, end = 12.dp, bottom = bottom)
                 .widthIn(max = width)
                 .fillMaxWidth()
                 .peekBack(peek) { TransformOrigin(1f, 0f) }

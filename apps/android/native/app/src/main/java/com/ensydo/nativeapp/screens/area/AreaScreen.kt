@@ -201,7 +201,7 @@ fun AreaBoardPage(
             }
         }
         if (view != null) {
-            HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH) {
+            HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH, aboveBar = true) {
                 val last = options ?: return@HeaderCard
                 ViewOptionsCard(
                     last, view.onView, view.onReset, view.onUseForNew, board = true, onLayout = view.onLayout,
