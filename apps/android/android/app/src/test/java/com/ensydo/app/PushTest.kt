@@ -9,6 +9,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +25,7 @@ class PushTest : AppTest() {
     /** The connector keeps its database in a singleton, which outlives Robolectric's app. */
     @Before
     fun forgetDistributor() {
+        Push.upRegister = { _, _ -> asked++ }
         try {
             UnifiedPush.removeDistributor(c)
         } catch (_: Exception) {
@@ -32,6 +34,11 @@ class PushTest : AppTest() {
     }
 
     /** A UnifiedPush distributor app on the phone (its REGISTER receiver). */
+    @After
+    fun realConnector() {
+        Push.upRegister = { c, vapid -> UnifiedPush.register(c, messageForDistributor = "Ensydo", vapid = vapid) }
+    }
+
     private fun installDistributor(pkg: String) {
         val info = ResolveInfo().apply {
             activityInfo = ActivityInfo().apply {
@@ -112,6 +119,59 @@ class PushTest : AppTest() {
         assertFalse(s.has("endpoint"))
         assertEquals("ACTION_REQUIRED", s.getString("error"))
     }
+
+    /**
+     * A distributor that keeps refusing (ACTION_REQUIRED, or the user took Ensydo out of it) isn't
+     * asked again by the run its refusal starts: before, each refusal started a run (or, in front,
+     * the web's `wake` listener), whose syncWake registered again, refused again, without end.
+     */
+    @Test
+    fun aRefusedRegistrationIsNotAskedAgainByTheRunItStarts() {
+        installDistributor("io.heckel.ntfy")
+        state()
+        assertEquals(1, registrations())
+        Push.upFailed(c, "ACTION_REQUIRED")
+        // The background run the refusal started syncs and calls syncWake: no new registration.
+        state()
+        state()
+        assertEquals(1, registrations())
+        assertEquals("ACTION_REQUIRED", Push.state(c).getString("error"))
+        // An hour on, a run tries once more (a refusal can pass: the distributor's network).
+        Push.clock = { System.currentTimeMillis() + 61 * 60_000L }
+        try {
+            state()
+            assertEquals(2, registrations())
+            state()
+            assertEquals(2, registrations())
+        } finally {
+            Push.clock = System::currentTimeMillis
+        }
+    }
+
+    @Test
+    fun ensydoTakenOutOfTheDistributorStaysOutUntilTheUserPicksAgain() {
+        installDistributor("io.heckel.ntfy")
+        state()
+        Push.upEndpoint(c, "https://ntfy.sh/upABC", "BPkey", "authsecret")
+        Push.upFailed(c, "UNREGISTERED")
+        Push.clock = { System.currentTimeMillis() + 48 * 3_600_000L }
+        try {
+            state()
+            assertEquals(1, registrations())
+            assertEquals("UNREGISTERED", Push.state(c).getString("error"))
+        } finally {
+            Push.clock = System::currentTimeMillis
+        }
+        // The user's pick in Settings asks again.
+        Push.choose(c, "io.heckel.ntfy")
+        assertEquals(2, registrations())
+        assertFalse(Push.state(c).has("error"))
+    }
+
+    /** Registrations asked of a distributor so far. */
+    private var asked = 0
+
+    private fun registrations() = asked
 
     @Test
     fun aWakeStartsABackgroundRunAndIsRecorded() {

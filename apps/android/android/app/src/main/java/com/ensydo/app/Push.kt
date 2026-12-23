@@ -39,6 +39,20 @@ object Push {
     private const val FCM_TOKEN = "fcmToken"
     private const val LAST_WAKE = "lastWake"
 
+    /** When the distributor was last asked for an endpoint ([register]). */
+    private const val UP_TRIED = "upTried"
+
+    /** A refused registration is asked again by itself at most this often (not UNREGISTERED). */
+    private const val UP_RETRY_MS = 3_600_000L
+
+    /** The time (a test moves it). */
+    @Volatile
+    internal var clock: () -> Long = System::currentTimeMillis
+
+    /** Asks the saved distributor for an endpoint (a test counts). */
+    @Volatile
+    internal var upRegister: (Context, String?) -> Unit = { c, vapid -> UnifiedPush.register(c, messageForDistributor = "Ensydo", vapid = vapid) }
+
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** UnifiedPush distributors installed (not this app, which embeds none). */
@@ -106,11 +120,16 @@ object Push {
                     UnifiedPush.saveDistributor(c, pkg)
                     p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).apply()
                 }
+                // After a refusal, not again by itself (each refusal starts a run whose syncWake
+                // comes here: it would ask without end): Ensydo taken out of the distributor waits
+                // for the user's pick ([choose]), another refusal an hour.
+                val error = p.getString(UP_ERROR, null)
+                val waits = error != null && (error == "UNREGISTERED" || clock() - p.getLong(UP_TRIED, 0L) < UP_RETRY_MS)
                 // Again only when there's no endpoint yet or the server's key changed (another
                 // server): the distributor keeps the registration.
-                if (p.getString(UP_ENDPOINT, null) == null || p.getString(UP_VAPID, null) != s.vapidKey) {
-                    p.edit().putString(UP_VAPID, s.vapidKey).apply()
-                    UnifiedPush.register(c, messageForDistributor = "Ensydo", vapid = s.vapidKey)
+                if (!waits && (p.getString(UP_ENDPOINT, null) == null || p.getString(UP_VAPID, null) != s.vapidKey)) {
+                    p.edit().putString(UP_VAPID, s.vapidKey).putLong(UP_TRIED, clock()).apply()
+                    upRegister(c, s.vapidKey)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "UnifiedPush register", e)
@@ -170,7 +189,8 @@ object Push {
 
     /** Settings: "auto", "fcm", "off" or a distributor's package. */
     fun choose(c: Context, choice: String) {
-        prefs(c).edit().putString(CHOICE, choice).apply()
+        // The user's pick asks the distributor again, even after it refused.
+        prefs(c).edit().putString(CHOICE, choice).remove(UP_ERROR).apply()
         register(c)
     }
 
