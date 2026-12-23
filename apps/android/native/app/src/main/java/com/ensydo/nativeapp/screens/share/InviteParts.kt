@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.share
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -118,12 +119,13 @@ fun SomeoneNew(
 
 /**
  * About one invitation (stock M3 dialog): a key that changed, with its security code, to trust
- * and invite; or an address with no account, to email an invitation. [onYes] sends it.
+ * and invite; or an address with no account, to email an invitation ([newDesc]: what happens
+ * then). [onYes] sends it.
  */
 // @feature:share.trust-new-key @feature:share.invite-by-email
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun InviteAskDialog(ask: InviteAsk, onYes: () -> Unit, onNo: () -> Unit, tag: String) {
+fun InviteAskDialog(ask: InviteAsk, onYes: () -> Unit, onNo: () -> Unit, tag: String, @StringRes newDesc: Int = R.string.share_new_email_desc) {
     val c = LocalColors.current
     // The theme's dialog: the popover, its corners and text colours (ui/Material.kt).
     AlertDialog(
@@ -142,7 +144,7 @@ fun InviteAskDialog(ask: InviteAsk, onYes: () -> Unit, onNo: () -> Unit, tag: St
                     }
                     is InviteAsk.NoAccount -> {
                         Text(stringResource(R.string.share_new_none, ask.email))
-                        Txt(stringResource(R.string.share_new_email_desc), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                        Txt(stringResource(newDesc), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                     }
                 }
             }

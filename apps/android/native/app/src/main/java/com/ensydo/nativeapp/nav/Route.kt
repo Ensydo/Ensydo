@@ -148,6 +148,18 @@ sealed interface Route {
         override val tag = "route-calendars"
     }
 
+    /** Settings › Groups: the user's groups (opened over Settings; back closes it). */
+    data object Groups : Route {
+        override val coreKey = """{"screen":"groups"}"""
+        override val tag = "route-groups"
+    }
+
+    /** A group's page, opened from Settings › Groups: the same core screen, its group [id]. */
+    data class Group(val id: String) : Route {
+        override val coreKey get() = Groups.coreKey
+        override val tag get() = "route-group"
+    }
+
     /** A list (a space); opened from Browse, search or an area's page it goes on top, so back returns to that view. */
     data class List(val id: String) : Top {
         override val coreKey get() = """{"screen":"list","id":"$id"}"""

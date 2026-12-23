@@ -49,6 +49,8 @@ class LinkPlaceTest {
         assertEquals(listOf(Route.Settings, Route.SettingsPage("account")), place("""{"view":"settings","section":"account"}""").routes())
         // Calendars is a page of its own, as from Settings' row.
         assertEquals(listOf(Route.Settings, Route.Calendars), place("""{"view":"settings","section":"calendars"}""").routes())
+        // So are Groups.
+        assertEquals(listOf(Route.Settings, Route.Groups), place("""{"view":"settings","section":"groups"}""").routes())
         // A view the phone has no page for, and a link that isn't one of ours.
         assertEquals(emptyList<Route>(), place("""{"view":"assigned"}""").routes())
         // @feature:notes.view

@@ -287,6 +287,9 @@ interface DriverListener {
     /** An access flow ended (`{"effect":"access","op":"done",…}`: API keys, agents), as the core's JSON. */
     fun onAccess(done: String) = Unit
 
+    /** A groups event ended (`{"effect":"groups","op":"done",…}`), as the core's JSON. */
+    fun onGroups(done: String) = Unit
+
     /**
      * When the core wants a `tick` for the external calendars (`{"effect":"calendar","op":"wakeAt","at":…}`):
      * the next one due, in ms; null: none is.
@@ -517,6 +520,7 @@ class Driver(
                     // A sharing flow's end (an invitation the routine's Share asked about, sent again).
                     id == null && kind == "sharing" -> if (JSONObject(effect).optString("op") == "done") listener.onSharing(effect)
                     id == null && kind == "access" -> listener.onAccess(effect)
+                    id == null && kind == "groups" -> listener.onGroups(effect)
                     id == null && kind == "files" -> runCatching { FilesNote.parse(JSONObject(effect)) }.getOrNull()?.let(listener::onFiles)
                     id == null && kind == "calendar" -> JSONObject(effect).takeIf { it.optString("op") == "wakeAt" }?.let { op ->
                         listener.onCalendarWake(if (op.isNull("at")) null else op.getLong("at"))

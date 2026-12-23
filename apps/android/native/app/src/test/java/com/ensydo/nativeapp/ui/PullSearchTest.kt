@@ -241,6 +241,6 @@ class PullSearchTest : NotesComposeTest() {
     @Test
     fun theViewsPeekButSettingsDoesnt() {
         assertEquals(listOf(true, true, true), listOf(Route.Inbox, Route.Today, Route.List("a")).map(::peeksPull))
-        assertEquals(listOf(false, false, false, false), listOf(Route.Settings, Route.SettingsPage("appearance"), Route.Licenses, Route.Calendars).map(::peeksPull))
+        assertEquals(List(6) { false }, listOf(Route.Settings, Route.SettingsPage("appearance"), Route.Licenses, Route.Calendars, Route.Groups, Route.Group("g1")).map(::peeksPull))
     }
 }

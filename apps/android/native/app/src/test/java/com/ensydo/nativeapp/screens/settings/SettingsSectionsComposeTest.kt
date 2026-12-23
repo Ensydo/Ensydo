@@ -1,8 +1,12 @@
 package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import com.ensydo.nativeapp.ui.LocalPullSearch
 import com.ensydo.nativeapp.notes.PhoneTouch
+import com.ensydo.nativeapp.notes.inSight
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,7 +41,7 @@ internal fun sectionsSample(): SettingsModel {
         "app" to listOf("appearance", "notifications", "general", "ai"),
         "connections" to listOf("calendars", "agents"),
         "data" to listOf("templates", "tags", "data", "import"),
-        "account" to listOf("privacy"),
+        "account" to listOf("groups", "privacy"),
         "help" to listOf("yourfeedback", "help", "about"),
     )
     return SettingsModel(
@@ -122,6 +126,25 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
 
     private fun scrollTo(tag: String) {
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+    }
+
+    // @feature:groups.manage
+    @Test
+    fun groupsAreListedWithAnAccountOnly() {
+        var local by mutableStateOf(false)
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalNoAccount provides local) {
+                    SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) { opened += it }
+                }
+            }
+        }
+        scrollTo("settings-section-groups")
+        rule.onAllNodes(hasTestTag("settings-section-groups") and inSight)[0].performClick()
+        assertEquals(listOf("groups"), opened)
+        local = true
+        rule.waitForIdle()
+        assertEquals(0, count("settings-section-groups"))
     }
 
     // @feature:settings.sections-nav

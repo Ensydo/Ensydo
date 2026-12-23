@@ -151,7 +151,7 @@ export const FEATURES: Feature[] = [
   { id: 'feedback.screenshot-redact', title: 'Take a screenshot with text greyed and black out private parts', web: 'done', android: 'gap:VGdZPQAR' },
   { id: 'feedback.send', title: 'Send feedback with optional screenshot, device info and email', web: 'done', android: 'gap:VGdZPQAR' },
   { id: 'feedback.thread', title: 'See my earlier feedback and the team\'s replies and fix status', web: 'done', android: 'gap:VGdZPQAR' },
-  { id: 'groups.manage', title: 'Create, rename, end and leave groups; invite and remove members', web: 'done', android: 'gap:mRBdsDZS' },
+  { id: 'groups.manage', title: 'Create, rename, end and leave groups; invite and remove members', web: 'done', android: 'done' },
   { id: 'habits.archive-delete', title: 'Archive, restore or delete a routine', web: 'done', android: 'done' },
   // Android files a routine into a category from its ⋯ menu; dragging it onto a category heading is still to build.
   { id: 'habits.categories', title: 'Group routines in own categories; drag between them; delete a category', web: 'done', android: 'partial:VxPdxWHB' },

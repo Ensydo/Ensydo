@@ -55,6 +55,8 @@ data class LinkPlace(
             section.isNullOrEmpty() -> listOf(Route.Settings)
             // Calendars is a page of its own, as Settings' row opens it (SettingsRoutes).
             section == "calendars" -> listOf(Route.Settings, Route.Calendars)
+            // @feature:groups.manage
+            section == "groups" -> listOf(Route.Settings, Route.Groups)
             else -> listOf(Route.Settings, Route.SettingsPage(section))
         }
         else -> emptyList()

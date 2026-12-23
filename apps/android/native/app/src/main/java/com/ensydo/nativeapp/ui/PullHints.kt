@@ -107,7 +107,7 @@ internal fun PullHintsKept(hints: PullHints, store: PullHintStore) = LaunchedEff
 }
 
 /** Whether [route]'s page peeks: every view, but not Settings (a dialog on the web). */
-internal fun peeksPull(route: Route) = route.coreKey != Route.Settings.coreKey && route != Route.Licenses && route != Route.Calendars
+internal fun peeksPull(route: Route) = route.coreKey != Route.Settings.coreKey && route != Route.Licenses && route.coreKey != Route.Calendars.coreKey && route.coreKey != Route.Groups.coreKey
 
 /** Nothing is open over the page, and nothing else plays on it: a peek may show. */
 internal val Chrome.calmForPeek
