@@ -276,7 +276,53 @@ struct AtMost: Layout {
   nonisolated func placeSubviews(
     in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
   ) {
-    subviews.first?.place(at: bounds.origin, proposal: .init(bounds.size))
+    // What was offered, not what it took: its own width, rounded, would cut its last letters.
+    subviews.first?.place(at: bounds.origin, proposal: fit(proposal))
+  }
+}
+
+/// Side by side, each at its own width. Only on a line that's too short do those with a layout
+/// priority below 0 get narrower, the widest first; an `HStack` shares the width out evenly and
+/// cuts a name that would have fitted.
+struct Line: Layout {
+  let spacing: CGFloat
+
+  /// Each one's size, and whether it had to get narrower than it is.
+  nonisolated private func sizes(_ width: CGFloat?, _ subviews: Subviews) -> [(size: CGSize, cut: Bool)] {
+    var all = subviews.map { (size: $0.sizeThatFits(.unspecified), cut: false) }
+    let gaps = spacing * CGFloat(max(0, all.count - 1))
+    var over = all.reduce(gaps) { $0 + $1.size.width } - (width ?? .infinity)
+    let names = subviews.indices.filter { subviews[$0].priority < 0 }
+    while over > 0.5, let i = names.max(by: { all[$0].size.width < all[$1].size.width }) {
+      // A little at a time, so long names end up about equally long.
+      let widest = all[i].size.width
+      let take = min(over, widest, 4)
+      if take <= 0 { break }
+      all[i] = (CGSize(width: widest - take, height: all[i].size.height), true)
+      over -= take
+    }
+    return all
+  }
+
+  nonisolated func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ())
+    -> CGSize
+  {
+    let all = sizes(proposal.width, subviews)
+    return CGSize(
+      width: all.reduce(spacing * CGFloat(max(0, all.count - 1))) { $0 + $1.size.width },
+      height: all.map(\.size.height).max() ?? 0)
+  }
+
+  nonisolated func placeSubviews(
+    in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+  ) {
+    var x = bounds.minX
+    for (view, one) in zip(subviews, sizes(bounds.width, subviews)) {
+      view.place(
+        at: CGPoint(x: x, y: bounds.midY), anchor: .leading,
+        proposal: one.cut ? .init(one.size) : .unspecified)
+      x += one.size.width + spacing
+    }
   }
 }
 

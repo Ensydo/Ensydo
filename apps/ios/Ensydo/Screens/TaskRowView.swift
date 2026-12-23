@@ -219,7 +219,7 @@ struct TaskDetails: View {
 
   var body: some View {
     let count = count
-    HStack(spacing: 10) {
+    Line(spacing: 10) {
       if let when { whenView(when) }
       if let p = progress {
         HStack(spacing: 2) {
