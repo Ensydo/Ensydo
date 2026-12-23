@@ -6,4 +6,7 @@
     <string name="settings_detail_actions_desc">Shown as icons next to ⋯ at the bottom of a task\'s details. The rest stay in ⋯. On all your devices.</string>
     <string name="settings_detail_actions_choose">Choose buttons</string>
     <string name="settings_detail_actions_shown">%1$d shown</string>
+    <!-- The Choose buttons row, for TalkBack: its list open or closed. -->
+    <string name="detail_actions_expanded">expanded</string>
+    <string name="detail_actions_collapsed">collapsed</string>
 </resources>
