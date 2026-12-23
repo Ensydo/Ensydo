@@ -42,6 +42,7 @@ internal fun Choice(
     tag: String,
     label: @Composable (String) -> String,
     icon: @Composable ((String) -> Pair<List<String>, Color>)? = null,
+    enabled: Boolean = true,
     onPick: (String) -> Unit,
 ) {
     val c = LocalColors.current
@@ -50,6 +51,7 @@ internal fun Choice(
             SegmentedButton(
                 selected = o == on,
                 onClick = { if (o != on) onPick(o) },
+                enabled = enabled,
                 shape = CircleShape,
                 modifier = Modifier.testTag("$tag-$o"),
                 icon = {
@@ -137,5 +139,12 @@ internal fun segmentColors(): SegmentedButtonColors {
         inactiveContainerColor = Color.Transparent,
         inactiveContentColor = c.mutedForeground,
         inactiveBorderColor = Color.Transparent,
+        // Disabled (while an import runs): the same parts, no outlines.
+        disabledActiveContainerColor = c.segmentOn,
+        disabledActiveContentColor = c.mutedForeground,
+        disabledActiveBorderColor = Color.Transparent,
+        disabledInactiveContainerColor = Color.Transparent,
+        disabledInactiveContentColor = c.mutedForeground,
+        disabledInactiveBorderColor = Color.Transparent,
     )
 }

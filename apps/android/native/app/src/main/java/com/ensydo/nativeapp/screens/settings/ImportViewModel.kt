@@ -48,6 +48,9 @@ class ImportViewModel(
     private val _found = MutableStateFlow<TodoistFound?>(null)
     val found: StateFlow<TodoistFound?> = _found.asStateFlow()
 
+    /** A file's import (TickTick, Google Tasks, .ics). */
+    val files = FileImporter(screens, run, viewModelScope)
+
     /** The account read, as the core's `todoist` event takes it; dropped once imported. */
     private var account: JSONObject? = null
 
