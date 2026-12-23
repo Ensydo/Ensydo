@@ -160,6 +160,7 @@ fun UpcomingScreen(
                 empty = { EmptyState(stringResource(R.string.empty_all)) },
                 onView = { ui.headerMenu = HeaderMenu.View },
                 pageFilter = pageFilter,
+                onOpenEvent = { openEvent = it },
             )
         } else UpcomingContent(
             state, ui, listState, onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },

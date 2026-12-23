@@ -201,7 +201,7 @@ fun TodayScreen(
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     Box(Modifier.fillMaxSize()) {
-        if (asBoard) TodayBoard(boardState, ui, onOpenTask, onCheck, vm::showDone, taps, pageFilter) else TodayContent(
+        if (asBoard) TodayBoard(boardState, ui, onOpenTask, onCheck, vm::showDone, taps, pageFilter, onOpenEvent = { openEvent = it }) else TodayContent(
             state,
             ui,
             rememberLazyListState(),

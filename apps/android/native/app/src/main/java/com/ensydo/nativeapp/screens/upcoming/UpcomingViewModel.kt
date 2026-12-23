@@ -75,7 +75,7 @@ class UpcomingViewModel(
     init {
         viewModelScope.tickAtDayEnd(screens, combine(state, board, showsBoard) { s, b, asBoard ->
             // As a board, the board's day (Sk7dTdLv); else the list's.
-            if (asBoard) (b as? ScreenState.Ready)?.model?.nextDayAt else (s as? ScreenState.Ready)?.model?.events?.nextChangeAt
+            if (asBoard) (b as? ScreenState.Ready)?.model?.nextTickAt else (s as? ScreenState.Ready)?.model?.events?.nextChangeAt
         })
     }
 
