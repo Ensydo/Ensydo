@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.smart
 
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.onNodeWithTag
@@ -10,7 +11,11 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.ListDrop
+import com.ensydo.nativeapp.ui.LocalListDrop
 import com.ensydo.nativeapp.ui.LocalRowSelection
+import com.ensydo.nativeapp.ui.PickRegistry
+import com.ensydo.nativeapp.ui.QuickDrop
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.RowSelection
 import org.json.JSONObject
@@ -35,11 +40,18 @@ class SmartBoardDragComposeTest : NotesComposeTest() {
     private val dropped = mutableListOf<ColumnDrop>()
 
     private val held = mutableListOf<String>()
+    private val picks = PickRegistry()
+    private val quicks = mutableListOf<Pair<String, String>>()
+    private val moves = mutableListOf<Pair<String, String>>()
+    private val listDrop = ListDrop(picks).apply {
+        onQuick = { t, o -> quicks += t to o }
+        onMove = { t, l -> moves += t to l }
+    }
 
     private fun show(picked: Set<String> = emptySet()) {
         rule.setContent {
             EnsydoTheme {
-                CompositionLocalProvider(LocalRowSelection provides RowSelection(picked, null) { held.add(it) }) {
+                CompositionLocalProvider(LocalRowSelection provides RowSelection(picked, null) { held.add(it) }, LocalListDrop provides listDrop) {
                     SmartBoardPage(
                         ScreenState.Ready(model), PageHead("Today", emptyList(), Color.Gray), "today", Chrome(), rememberLazyListState(), {}, { _, _ -> }, {},
                         empty = {},
@@ -142,5 +154,71 @@ class SmartBoardDragComposeTest : NotesComposeTest() {
         // One column to the left: Overdue, which takes none.
         drag("plan", -332f)
         assertEquals(emptyList<ColumnDrop>(), dropped)
+    }
+
+    /** Lifts card [id] and moves it to [root] (a point in the root, px), without letting go. */
+    private fun liftTo(id: String, root: Offset): Offset {
+        val board = rule.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
+        val card = rule.onNodeWithTag("card-$id").fetchSemanticsNode().boundsInRoot
+        val start = Offset(card.center.x - board.left, card.top + 20f - board.top)
+        rule.onNodeWithTag("board").performTouchInput {
+            down(start)
+            advanceEventTime(1_000)
+            moveTo(start + Offset(4f, 0f))
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("lifted-$id").assertExists()
+        val at = root - board.topLeft
+        rule.onNodeWithTag("board").performTouchInput { moveTo(at) }
+        rule.waitForIdle()
+        return at
+    }
+
+    /** Let go on Quick edit's option, the card's option is set and no column takes it (tasks.quick-edit). */
+    // @feature:tasks.quick-edit
+    @Test
+    fun aCardLetGoOnQuickEditSetsTheOptionAndDropsInNoColumn() {
+        show()
+        // Quick edit where the card's next column is: over it the column takes nothing.
+        val card = rule.onNodeWithTag("card-passport").fetchSemanticsNode().boundsInRoot
+        val over = Offset(card.center.x + 332f * rule.density.density, card.top + 20f)
+        listDrop.quick.bounds = Rect(over.x - 100f, over.y - 50f, over.x + 100f, over.y + 50f)
+        val at = liftTo("passport", over)
+        assertEquals(QuickDrop.State.Hover, listDrop.quick.state)
+        // Held, it opens (QuickEdit's job, not drawn here): its options' places.
+        rule.runOnIdle {
+            listDrop.quick.open()
+            listDrop.quick.options["p3"] = listDrop.quick.bounds
+        }
+        rule.onNodeWithTag("board").performTouchInput {
+            moveTo(at + Offset(2f, 0f))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("passport" to "p3"), quicks)
+        assertTrue("no column took it: $dropped", dropped.isEmpty())
+    }
+
+    /** Let go on a list in Browse (opened from the bar's button), the card moves there (tasks.move). */
+    // @feature:tasks.move
+    @Test
+    fun aCardLetGoOnAListInBrowseMovesThere() {
+        show()
+        val board = rule.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
+        val card = rule.onNodeWithTag("card-passport").fetchSemanticsNode().boundsInRoot
+        // The Browse button under the next column, and the list Home in Browse where it opens.
+        val slot = Offset(card.center.x + 332f * rule.density.density, card.top + 20f)
+        listDrop.browseSlot = Rect(slot.x - 50f, slot.y - 50f, slot.x + 50f, slot.y + 50f)
+        picks.rects["list:home"] = Rect(board.left, slot.y - 50f, board.right, slot.y + 50f)
+        val at = liftTo("passport", slot)
+        assertEquals(true, listDrop.onSlot)
+        rule.runOnIdle { listDrop.open() }
+        rule.onNodeWithTag("board").performTouchInput {
+            moveTo(at + Offset(2f, 0f))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("passport" to "home"), moves)
+        assertTrue("no column took it: $dropped", dropped.isEmpty())
     }
 }

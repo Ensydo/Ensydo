@@ -2922,6 +2922,17 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("batch", "dropDay").put("now", at).put("id", id).put("day", "today") }
     }
 
+    /**
+     * Task [id] let go on Quick edit's [option] (`today`, `p3`, `s:<id>`, `l:<id>`, `done`, …): the
+     * core's batch `quick`, made to all the [picked] ones when it's one of them.
+     */
+    // @feature:tasks.quick-edit
+    fun quickDrop(id: String, option: String, picked: List<String> = emptyList()) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "quick").put("now", at).put("id", id).put("to", option).put("picked", JSONArray(picked)) }
+    }
+
     /** Task [id] let go on a group of Upcoming: the core's batch `dropDay` on [day] (`{"on": date}`, `later`, `none`). */
     fun dropDay(id: String, day: Any) {
         if (unlockedAs == null) return

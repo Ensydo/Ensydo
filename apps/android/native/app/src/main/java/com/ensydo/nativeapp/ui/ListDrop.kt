@@ -21,6 +21,9 @@ class ListDrop(private val picks: PickRegistry) {
     /** The bar's Browse button, in the root. */
     var browseSlot: Rect = Rect.Zero
 
+    /** The bulk bar's top in the root while tasks are selected: Quick edit sits above it. */
+    var bulkTop by mutableStateOf<Float?>(null)
+
     /** The finger is on the Browse button: App opens Browse after [DWELL_MS]. */
     var onSlot by mutableStateOf(false)
         private set
@@ -41,23 +44,36 @@ class ListDrop(private val picks: PickRegistry) {
     /** Let go on Today: the core puts it on today. */
     var onToday: (task: String) -> Unit = {}
 
+    /** Quick edit above the bar (tasks.quick-edit): let go on one of its options, the core sets it. */
+    val quick = QuickDrop()
+    var onQuick: (task: String, option: String) -> Unit = { _, _ -> }
+
     private var task: String? = null
     private var from: String? = null
+
+    /** The drag may go onto Browse's lists (a subtask dragged out of its parent may not). */
+    private var browse = true
 
     /** The Browse row lit as the target, null for none. */
     val lit: String? get() = picks.lit?.takeIf { task != null }
 
-    fun start(task: String) {
+    fun start(task: String, browse: Boolean = true) {
         this.task = task
+        this.browse = browse
+        quick.start(task)
         from = current()
         onSlot = false
         browsing = false
     }
 
-    /** The finger moved to [p] (root): true while it's off the list (on Browse's button, or Browse is open). */
+    /** The finger moved to [p] (root): true while it's off the list (on Quick edit, on Browse's button, or Browse is open). */
     fun move(p: Offset): Boolean {
         if (task == null) return false
-        onSlot = browseSlot.contains(p)
+        if (!browsing && quick.move(p, browseSlot)) {
+            onSlot = false
+            return true
+        }
+        onSlot = browse && browseSlot.contains(p)
         if (browsing) {
             picks.slide(p) { at ->
                 val key = picks.at(at)?.takeIf { targetOf(it) != null }
@@ -84,9 +100,14 @@ class ListDrop(private val picks: PickRegistry) {
         picks.lit = null
     }
 
-    /** The drag ended ([dropped] = let go, not cancelled): true when a list in Browse took it. */
+    /**
+     * The drag ended ([dropped] = let go, not cancelled): true when a list in Browse took it. Let go
+     * on Quick edit, the list takes no drop and the row glides back: its option, if one, is set.
+     */
     fun end(dropped: Boolean): Boolean {
         val t = task
+        val option = quick.end(dropped)
+        if (t != null && option != null) onQuick(t, option)
         val to = picks.lit?.let(::targetOf)
         val wasBrowsing = browsing
         task = null
