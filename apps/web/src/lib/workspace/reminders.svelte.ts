@@ -5,7 +5,7 @@ import {
   type TimelineEntry,
 } from '@ensydo/kernel';
 import { weekStartsOn } from '#lib/format.svelte.js';
-import { sameReminderTimes } from '#lib/reminder-records.js';
+import { sameReminderTimes, withReminders } from '#lib/reminder-records.js';
 import type { Workspace } from './workspace.svelte.js';
 
 /** How far back the Reminders tool looks for missed ones, and how far ahead it shows */
@@ -49,10 +49,12 @@ export class Reminders {
     return sameReminderTimes(this.#timed, now) ? this.#timed : (this.#timed = now);
   });
 
+  readonly #reminding = $derived(withReminders(this.#records));
+
   readonly #timeline = $derived(
     this.#data.loaded
       ? reminderTimeline(
-          this.#records,
+          this.#reminding,
           this.now - MISSED_DAYS * DAY,
           this.now + COMING_DAYS * DAY,
           this.now,
