@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use super::super::{Mark, Node};
 use super::tree::{node_at, paragraph};
-use super::{Ed, inline, is_textblock};
+use super::{Ed, inline, is_textblock, marks};
 
 /// An arrow key's direction (`prosemirror-tables`' `shiftArrow` and `arrow`: an axis and a `dir`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -501,30 +501,23 @@ impl Ed {
                 p
             })
             .collect();
-        // `isMarkActive` over the ranges.
-        let (mut size, mut matched, mut excluded) = (0, 0, 0);
-        for p in &paths {
-            if let Some(cell) = self.node(p) {
-                marked_sizes(cell, kind, &mut size, &mut matched, &mut excluded);
-            }
-        }
-        if size == 0 {
-            return;
-        }
-        let active = (if matched > 0 { matched + excluded } else { 0 }) >= size;
-        let mark = Mark::new(kind);
+        let active = all_marked(paths.iter().filter_map(|p| self.node(p)), kind);
         for p in &paths {
             if let Some(cell) = self.node_mut(p) {
-                remark(cell, &|marks: &[Mark]| {
-                    if active {
-                        inline::remove_kind(marks, kind)
-                    } else {
-                        inline::add_mark(marks, &mark)
-                    }
-                });
+                remark(cell, &|marks: &[Mark]| marks::toggled(marks, kind, active));
             }
         }
     }
+}
+
+/// `isMarkActive` over nodes: all their text has the mark (text in code counting as having it when
+/// some other does); false without text.
+pub(super) fn all_marked<'a>(nodes: impl IntoIterator<Item = &'a Node>, kind: &str) -> bool {
+    let (mut size, mut matched, mut excluded) = (0, 0, 0);
+    for node in nodes {
+        marked_sizes(node, kind, &mut size, &mut matched, &mut excluded);
+    }
+    size > 0 && matched > 0 && matched + excluded >= size
 }
 
 /// `isMarkActive`'s sums over a node's text: all of it, that with the mark, that with a mark
@@ -536,24 +529,21 @@ fn marked_sizes(
     matched: &mut usize,
     excluded: &mut usize,
 ) {
-    for child in &node.content {
-        if child.kind == "codeBlock" {
-            continue;
+    if is_inline(node) {
+        if node.text.is_none() && node.marks.is_empty() {
+            return;
         }
-        if is_inline(child) {
-            if child.text.is_none() && child.marks.is_empty() {
-                continue;
+        let n = inline::node_len(node);
+        *size += n;
+        for m in &node.marks {
+            if m.kind == kind {
+                *matched += n;
+            } else if m.kind == "code" {
+                *excluded += n;
             }
-            let n = inline::node_len(child);
-            *size += n;
-            for m in &child.marks {
-                if m.kind == kind {
-                    *matched += n;
-                } else if m.kind == "code" {
-                    *excluded += n;
-                }
-            }
-        } else {
+        }
+    } else if node.kind != "codeBlock" {
+        for child in &node.content {
             marked_sizes(child, kind, size, matched, excluded);
         }
     }
