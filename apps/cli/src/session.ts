@@ -98,6 +98,8 @@ export interface CliEnv {
   code?(): Promise<string>;
   /** `ensydo mcp`: its changes and comments are marked as coming through an AI app (Via) */
   via?: Via;
+  /** How long a command waits for another one's lock (tests; LOCK_WAIT_MS otherwise) */
+  lockWaitMs?: number;
 }
 
 /** What `ensydo login` saves; the token is a normal session, listed under Devices in the app. */
@@ -316,7 +318,7 @@ async function lock(env: CliEnv): Promise<() => void> {
     const gone = stale(dir);
     if (gone != null) takeOver(dir, gone);
     else {
-      if (Date.now() - start > LOCK_WAIT_MS)
+      if (Date.now() - start >= (env.lockWaitMs ?? LOCK_WAIT_MS))
         throw new CliError(`Another ensydo command holds ${dir}`);
       await new Promise((r) => setTimeout(r, 100));
     }

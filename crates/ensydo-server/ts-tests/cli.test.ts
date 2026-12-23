@@ -79,8 +79,8 @@ function cli(email: string, password = 'correct horse battery') {
   const missing = { when: (_url: string) => false };
   /** Every request's method and path, in order */
   const calls: string[] = [];
-  /** What ENSYDO_API_KEY or stdin would give for `login --key -` */
-  const given: { apiKey: string } = { apiKey: '' };
+  /** What ENSYDO_API_KEY or stdin would give for `login --key -`; how long to wait for a lock */
+  const given: { apiKey: string; lockWaitMs?: number } = { apiKey: '' };
   /** `via: 'mcp'`: as ensydo mcp runs it, for an AI app */
   const runAs =
     (via?: 'mcp') =>
@@ -101,6 +101,7 @@ function cli(email: string, password = 'correct horse battery') {
         err: (l) => err.push(l),
         password: async () => password,
         apiKey: async () => given.apiKey,
+        lockWaitMs: given.lockWaitMs,
       });
       return { code, out: out.join('\n'), err: err.join('\n') };
     };
@@ -317,18 +318,23 @@ describe('cli for scripts and agents', () => {
   it('takes over stale locks, also old-style and unwritten ones', async () => {
     const a = cli(`l-${randomUUID()}@example.com`);
     await a.ensydo('signup', app.url, a.email);
+    // No waiting: a lock not found stale at the first look is an error, however slow the machine is.
+    a.given.lockWaitMs = 0;
     const dir = join(a.home, 'lock');
     const hour = new Date(Date.now() - 3_600_000);
     const holds = async (files: Record<string, string>, mtime?: Date) => {
       mkdirSync(dir);
       for (const [f, v] of Object.entries(files)) writeFileSync(join(dir, f), v);
       if (mtime) utimesSync(dir, mtime, mtime);
-      const started = Date.now();
       const r = await a.ensydo('ls');
       expect(r.err).toBe('');
-      expect(Date.now() - started).toBeLessThan(5_000);
       expect(existsSync(dir)).toBe(false);
     };
+    // Held by a live process (this test's), so not taken over.
+    mkdirSync(dir);
+    writeFileSync(join(dir, 'pid'), String(process.pid));
+    expect((await a.ensydo('ls')).err).toMatch(/Another ensydo command holds/);
+    rmSync(dir, { recursive: true });
     // A live PID (this test's), but another process start: a PID reused after a restart.
     const boot = readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
     await holds({ owner: JSON.stringify({ pid: process.pid, start: 1, boot }), pid: '1' });
