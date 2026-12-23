@@ -14,12 +14,12 @@
 //! block tag (`div`, `li`, …) ending a paragraph. Whitespace collapses as the `DOMParser`'s does,
 //! and is kept as it is in the web's own copy (`data-pm-slice`: `preserveWhitespace`).
 //!
-//! Left out of what the web reads: a table with anything but whitespace and markup without text
-//! around it (text before it, a second table: the web pastes those blocks, here the text is pasted
-//! as text), a table in a cell (the HTML is not read), images, lists, headings, quotes and code
-//! blocks in cells (their text comes in as paragraphs), relative and `tel:` links (their text
-//! only), the styles of a `<style>` sheet (prosemirror-view puts them on the elements they
-//! select: an Excel cell bold by its class is plain here) and `white-space: pre`.
+//! A table with more than whitespace around it (text, a second table) and any other HTML is
+//! html_blocks.rs's, which shares the tokenizer. Left out here of what the web reads: a table in a
+//! cell (then it is html_blocks.rs's as well), images, lists, headings, quotes and code blocks in
+//! cells (their text comes in as paragraphs), relative and `tel:` links (their text only), the
+//! styles of a `<style>` sheet (prosemirror-view puts them on the elements they select: an Excel
+//! cell bold by its class is plain here) and `white-space: pre`.
 
 use super::super::{Mark, Node};
 use super::rules::safe_href;
@@ -28,7 +28,7 @@ use super::{Ed, inline, is_textblock};
 use serde_json::Value;
 
 /// HTML longer than this (in bytes) is not read: the paste is its text.
-const MAX_HTML: usize = 256 * 1024;
+pub(super) const MAX_HTML: usize = 256 * 1024;
 
 /// A table with more cells than this, counted as the rectangle it is pasted as (its rows times
 /// its widest row), is not read: the paste is its text. A paste into a cell that would grow its
@@ -37,10 +37,39 @@ pub(super) const MAX_CELLS: usize = 10_000;
 
 /// Elements open in a cell deeper than this are read as if they were not there (their text
 /// stays), so that an end tag looks at no more than this many open elements.
-const MAX_DEPTH: usize = 64;
+pub(super) const MAX_DEPTH: usize = 64;
+
+/// The bytes the links' addresses may take, one with each text in it: with more the HTML is not
+/// read, and the paste is its text.
+const MAX_LINK_BYTES: usize = 16 * 1024 * 1024;
+
+/// Whether the longest address, with every piece of the HTML, is more than [`MAX_LINK_BYTES`].
+pub(super) fn too_many_links(toks: &[Tok]) -> bool {
+    let longest = toks.iter().filter_map(|t| match t {
+        Tok::Start(_, attrs) => attr(attrs, "href").map(str::len),
+        _ => None,
+    });
+    longest.max().unwrap_or(0).saturating_mul(toks.len()) > MAX_LINK_BYTES
+}
 
 /// The attributes read; any other is skipped as the tag is read.
-const READ_ATTRS: [&str; 5] = ["align", "data-align", "href", "style", "data-pm-slice"];
+const READ_ATTRS: [&str; 14] = [
+    "align",
+    "data-align",
+    "href",
+    "style",
+    "data-pm-slice",
+    // (Of blocks: html_blocks.rs.)
+    "src",
+    "alt",
+    "title",
+    "class",
+    "start",
+    "data-type",
+    "data-checked",
+    "data-picture",
+    "data-src",
+];
 
 /// Elements whose content ProseMirror's `DOMParser` ignores (`ignoreTags`), or the browser keeps
 /// as raw text.
@@ -50,13 +79,13 @@ const IGNORED: [&str; 10] = [
 ];
 
 /// Elements with no content and no end tag.
-const VOID: [&str; 14] = [
+pub(super) const VOID: [&str; 14] = [
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
     "track", "wbr",
 ];
 
 /// The `DOMParser`'s `blockTags`: a paragraph ends at them.
-const BLOCK: [&str; 30] = [
+pub(super) const BLOCK: [&str; 30] = [
     "address",
     "article",
     "aside",
@@ -90,7 +119,7 @@ const BLOCK: [&str; 30] = [
 ];
 
 /// prosemirror-view's `inlineParents`: a `br` last in them is a line break, not an end of block.
-const INLINE_PARENTS: [&str; 23] = [
+pub(super) const INLINE_PARENTS: [&str; 23] = [
     "a", "abbr", "acronym", "b", "cite", "code", "del", "em", "i", "ins", "kbd", "label", "output",
     "q", "ruby", "s", "samp", "span", "strong", "sub", "sup", "time", "u",
 ];
@@ -116,7 +145,7 @@ const AROUND: [&str; 13] = [
 
 /// One piece of HTML.
 #[derive(Debug, PartialEq)]
-enum Tok {
+pub(super) enum Tok {
     /// Text, its character references decoded.
     Text(String),
     /// A start tag: its name (lowercase) and attributes (names lowercase, values decoded).
@@ -128,7 +157,7 @@ enum Tok {
 }
 
 /// The HTML in pieces. Never fails: what isn't markup is text, as a browser reads it.
-fn tokenize(html: &str) -> Vec<Tok> {
+pub(super) fn tokenize(html: &str) -> Vec<Tok> {
     let s: Vec<char> = html.chars().collect();
     let at = |i: usize| s.get(i).copied();
     let mut out = Vec::new();
@@ -426,13 +455,13 @@ fn decode(s: &[char]) -> String {
 }
 
 /// The `DOMParser`'s whitespace (`[ \t\r\n\u000c]`).
-fn is_ws(c: char) -> bool {
+pub(super) fn is_ws(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\r' | '\n' | '\u{c}')
 }
 
 /// The marks an element's `style` adds or clears (the `DOMParser`'s `readStyles` with the marks'
 /// style rules: `font-weight`, `font-style`, `text-decoration`).
-fn read_styles(attrs: &[(String, String)], marks: Vec<Mark>) -> Vec<Mark> {
+pub(super) fn read_styles(attrs: &[(String, String)], marks: Vec<Mark>) -> Vec<Mark> {
     let Some(style) = attr(attrs, "style") else {
         return marks;
     };
@@ -473,7 +502,7 @@ fn bold_weight(value: &str) -> bool {
 }
 
 /// An attribute's value.
-fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
+pub(super) fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
     attrs
         .iter()
         .find(|(n, _)| n == name)
@@ -481,7 +510,7 @@ fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
 }
 
 /// A style's value for a property, lowercase.
-fn style_of(attrs: &[(String, String)], prop: &str) -> Option<String> {
+pub(super) fn style_of(attrs: &[(String, String)], prop: &str) -> Option<String> {
     attr(attrs, "style")?.split(';').find_map(|decl| {
         let (p, v) = decl.split_once(':')?;
         (p.trim().eq_ignore_ascii_case(prop)).then(|| v.trim().to_ascii_lowercase())
@@ -489,7 +518,7 @@ fn style_of(attrs: &[(String, String)], prop: &str) -> Option<String> {
 }
 
 /// The marks an element adds: its styles, then its own mark (the marks' tag rules).
-fn element_marks(name: &str, attrs: &[(String, String)], marks: Vec<Mark>) -> Vec<Mark> {
+pub(super) fn element_marks(name: &str, attrs: &[(String, String)], marks: Vec<Mark>) -> Vec<Mark> {
     let marks = read_styles(attrs, marks);
     let mark = match name {
         "strong" => Mark::new("bold"),
@@ -499,7 +528,8 @@ fn element_marks(name: &str, attrs: &[(String, String)], marks: Vec<Mark>) -> Ve
         "s" | "del" | "strike" => Mark::new("strike"),
         "code" => Mark::new("code"),
         "a" => {
-            let Some(href) = attr(attrs, "href").and_then(|h| safe_href(h.trim())) else {
+            // (Kept as it is written, as the web's editor does.)
+            let Some(href) = attr(attrs, "href").filter(|h| safe_href(h.trim()).is_some()) else {
                 return marks;
             };
             let mut link = Mark::new("link");
@@ -763,6 +793,9 @@ pub(super) fn read_table(html: &str) -> Option<Node> {
         return None;
     }
     let toks = tokenize(html);
+    if too_many_links(&toks) {
+        return None;
+    }
     let mut r = Reader {
         keep_ws: toks.iter().any(
             |t| matches!(t, Tok::Start(_, attrs) if attrs.iter().any(|(n, _)| n == "data-pm-slice")),

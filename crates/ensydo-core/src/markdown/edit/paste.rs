@@ -537,6 +537,36 @@ fn split_first_leaf(node: Node) -> Option<(Vec<Shell>, Node)> {
     Some((shells, leaf))
 }
 
+/// Whether a node is one the parser counts the depth of (or holds blocks, as a table does).
+fn nests(node: &Node) -> bool {
+    matches!(
+        node.kind.as_str(),
+        "bulletList" | "orderedList" | "taskList" | "blockquote" | "table"
+    )
+}
+
+/// How many of them are in each other in a node, itself too.
+fn nested(node: &Node) -> usize {
+    usize::from(nests(node)) + node.content.iter().map(nested).max().unwrap_or(0)
+}
+
+/// Whether a text is down the first children of a node.
+fn has_leaf(node: &Node) -> bool {
+    is_textblock(&node.kind) || node.kind != "table" && node.content.first().is_some_and(has_leaf)
+}
+
+/// The path of the rule or table the node at a path is or ends with: nothing after it joins its
+/// text.
+fn closed_end(doc: &Node, mut path: Vec<usize>) -> Option<Vec<usize>> {
+    loop {
+        let node = node_at(doc, &path)?;
+        if matches!(node.kind.as_str(), "table" | "horizontalRule") {
+            return Some(path);
+        }
+        path.push(node.content.len().checked_sub(1)?);
+    }
+}
+
 /// The path of the last textblock down the last children of the node at a path.
 fn last_leaf(doc: &Node, mut path: Vec<usize>) -> Option<Vec<usize>> {
     loop {
@@ -576,6 +606,33 @@ impl Ed {
             table.attrs.remove(PASTED);
             super::html::fill_rows(table, caret.map(|p| (p, depth)));
         }
+    }
+
+    /// Whether blocks read from HTML can go where the caret is: a table in a cell can't, nor what
+    /// would nest deeper than the note's Markdown is read back.
+    pub(super) fn takes_pasted(&self, blocks: &[Node]) -> bool {
+        if self.cell_depth().is_some() && blocks.iter().any(|b| contains(b, "table")) {
+            return false;
+        }
+        let around = (1..self.path.len())
+            .filter_map(|k| node_at(&self.doc, self.path.get(..k)?))
+            .filter(|n| nests(n))
+            .count();
+        let deepest = blocks.iter().map(nested).max().unwrap_or(0);
+        around + deepest <= parse::MAX_DEPTH
+    }
+
+    /// Blocks read from a paste's HTML.
+    pub(super) fn paste_read(&mut self, blocks: Vec<Node>) {
+        self.stored = None;
+        let mut blocks = blocks;
+        // (Joined to a text, an item's first block needs no paragraph before it.)
+        if let Some(first) = blocks.first_mut()
+            && (self.offset == 0 || !has_leaf(first))
+        {
+            super::html_blocks::fill_all(first);
+        }
+        self.paste_blocks(blocks);
     }
 
     /// Pasted text.
@@ -629,7 +686,7 @@ impl Ed {
         let Some((parent_path, index)) = self.split_path().map(|(p, i)| (p.to_vec(), i)) else {
             return;
         };
-        let has_table = blocks.first().is_some_and(|b| contains(b, "table"));
+        let has_table = blocks.first().is_some_and(|b| b.kind == "table");
         let in_item_head = self.parent_kind().ends_with("Item") && index == 0;
         let single_list = blocks.len() == 1
             && blocks.first().is_some_and(|b| {
@@ -660,26 +717,28 @@ impl Ed {
                 (Fit::Replace, d, i) => {
                     let container = t_path.get(..d).unwrap_or_default().to_vec();
                     let count = blocks.len();
-                    let closed_end = blocks
-                        .last()
-                        .is_some_and(|b| matches!(b.kind.as_str(), "table" | "horizontalRule"));
                     if let Some(parent) = self.node_mut(&container) {
                         parent.content.splice(i..=i, blocks);
                     }
                     let mut p = container;
                     p.push(i + count - 1);
-                    let after = if closed_end {
-                        textblock_after(&self.doc, &p)
-                    } else {
-                        None
-                    };
-                    let start = after.is_some();
-                    if let Some(path) = after.or_else(|| last_leaf(&self.doc, p)) {
-                        self.offset = if start {
-                            0
+                    if let Some(closed) = closed_end(&self.doc, p.clone()) {
+                        let next = textblock_after(&self.doc, &closed);
+                        if let Some((&i, parent)) = closed.split_last()
+                            && !parent.is_empty()
+                            && next.is_none()
+                            && last_leaf(&self.doc, closed.clone()).is_none()
+                        {
+                            // (The new line is in the quote or item the rule ends.)
+                            self.insert_after(parent, i, vec![paragraph()]);
+                            self.path = [parent, &[i + 1]].concat();
+                            self.offset = 0;
                         } else {
-                            node_at(&self.doc, &path).map_or(0, |n| inline::len(&n.content))
-                        };
+                            self.caret_after_closed(&closed);
+                        }
+                    } else if let Some(path) = last_leaf(&self.doc, p) {
+                        self.offset =
+                            node_at(&self.doc, &path).map_or(0, |n| inline::len(&n.content));
                         self.path = path;
                     }
                     return;
@@ -697,16 +756,51 @@ impl Ed {
                 .node(parent_path.get(..parent_path.len() - 1).unwrap_or_default())
                 .zip(blocks.first())
                 .is_some_and(|(l, b)| l.kind == b.kind);
+        // (A rule, or a list whose first item is empty, has no text to join.)
+        let joins = blocks.first().is_some_and(has_leaf);
+        let keeps_head = in_item_head && blocks.first().is_some_and(|b| b.kind != "paragraph");
         let merge_first = !has_table
+            && joins
             && (force_merge || !left.is_empty() || (in_item_head && !(single_list && sole_item)));
+        // A quote that starts with a list or a table goes, what is in it stays (an open slice's
+        // first node fits as it is).
+        while !merge_first
+            && blocks.first().is_some_and(|b| {
+                b.kind == "blockquote"
+                    && if left.is_empty() && !in_item_head {
+                        b.content.first().is_some_and(|c| c.kind.ends_with("List"))
+                    } else {
+                        !has_leaf(b)
+                    }
+            })
+        {
+            let inner = blocks.remove(0).content;
+            blocks.splice(0..0, inner);
+        }
+        // (Nothing joined: the first block is whole.)
+        if !merge_first && let Some(first) = blocks.first_mut() {
+            super::html_blocks::fill_all(first);
+        }
+        // The nodes the caret is in and its textblock, for the text after it.
+        let around: Vec<Shell> = (0..t_path.len())
+            .filter_map(|d| self.node(t_path.get(..d)?))
+            .map(|n| (copy_with(n, Vec::new()), Vec::new()))
+            .collect();
+        let shell = self
+            .node(&t_path)
+            .map_or_else(paragraph, |n| copy_with(n, Vec::new()));
         let mut last: Option<(Vec<usize>, usize)> = None;
         let mut joined = left.clone();
+        // Where the pasted text ends, when what followed the caret is behind it again.
+        let mut pasted_end = None;
         if merge_first {
             let first = blocks.remove(0);
             let Some((shells, leaf)) = split_first_leaf(first) else {
                 return;
             };
+            let was_empty = left.is_empty() && right.is_empty();
             joined = inline::join(left, leaf.content);
+            let mut tails = self.take_tails();
             let mut dp = t_path.len();
             let mut pending: Vec<Node> = Vec::new();
             for (shell, rem) in shells.into_iter().rev() {
@@ -716,15 +810,25 @@ impl Ed {
                     && self
                         .node(&anc_path)
                         .is_some_and(|a| fits_as(&a.kind, &shell.kind));
-                let mut ins = std::mem::take(&mut pending);
-                ins.extend(rem);
                 if matches {
+                    // (An empty checkbox takes the pasted one's state.)
+                    if was_empty
+                        && shell.kind == "taskItem"
+                        && let Some(item) = self.node_mut(&anc_path)
+                    {
+                        item.attrs.clone_from(&shell.attrs);
+                    }
+                    let mut ins = std::mem::take(&mut pending);
+                    ins.extend(rem);
                     if !ins.is_empty() {
                         last = self.insert_after(&anc_path, slot, ins);
                     }
                     dp -= 1;
-                } else if !ins.is_empty() {
-                    pending = vec![copy_with(&shell, ins)];
+                } else if shell.kind == "blockquote" || tree::is_item(&shell.kind) {
+                    // (Blocks fit where the text is; the quote or item went with its first one.)
+                    pending.extend(rem);
+                } else if !rem.is_empty() {
+                    pending.push(copy_with(&shell, rem));
                 }
             }
             let mut ins = pending;
@@ -735,7 +839,26 @@ impl Ed {
                 last = self.insert_after(&anc_path, slot, ins);
             }
             self.set_content(joined.clone());
-        } else if has_table || !left.is_empty() {
+            let end = match &last {
+                Some((path, i)) => [path.as_slice(), &[*i]].concat(),
+                None => t_path.clone(),
+            };
+            if let Some(closed) = closed_end(&self.doc, end.clone()) {
+                // The text after the caret is a textblock behind it, in what it was in.
+                if !right.is_empty() {
+                    tails.push((shell, right));
+                }
+                self.put_tails(&closed, tails);
+                self.caret_after_closed(&closed);
+                return;
+            }
+            let end = last_leaf(&self.doc, end.clone()).unwrap_or(end);
+            self.put_tails(&end, tails);
+            pasted_end = last.is_some().then_some(end);
+        } else if (has_table && (right.is_empty() || in_item_head))
+            || !left.is_empty()
+            || (keeps_head && !right.is_empty() && !joins)
+        {
             self.set_content(left);
             last = self.insert_after(&parent_path, index, blocks);
         } else if single_list && sole_item {
@@ -757,11 +880,24 @@ impl Ed {
             }
             last = Some((parent_path.clone(), index + count.saturating_sub(1)));
         }
-        let target = last.and_then(|(path, i)| {
-            let mut p = path;
-            p.push(i);
-            last_leaf(&self.doc, p)
+        let end = last.map(|(mut path, i)| {
+            path.push(i);
+            path
         });
+        // After a rule or a table: the text after the caret in a textblock of its own, else the
+        // next text.
+        if let Some(top) = end.as_ref()
+            && let Some(closed) = closed_end(&self.doc, top.clone())
+        {
+            if !right.is_empty() {
+                let mut tails = around;
+                tails.push((shell, right));
+                self.put_tails(&closed, tails);
+            }
+            self.caret_after_closed(&closed);
+            return;
+        }
+        let target = pasted_end.or_else(|| end.and_then(|p| last_leaf(&self.doc, p)));
         match target {
             Some(path) if !merge_first || path != t_path => {
                 let existing = node_at(&self.doc, &path)
@@ -1002,13 +1138,88 @@ impl Ed {
                 self.offset = 0;
             }
             None => {
-                if let Some(path) = node_at(&self.doc, &block_path)
-                    .and_then(|_| last_leaf(&self.doc, block_path.clone()))
-                {
+                if let Some(path) = last_leaf(&self.doc, block_path) {
                     let end = node_at(&self.doc, &path).map_or(0, |n| inline::len(&n.content));
                     self.path = path;
                     self.offset = end;
+                } else {
+                    self.caret_on_new_line();
                 }
+            }
+        }
+    }
+
+    /// The caret in a new paragraph at the document's end, after a rule (the web selects the rule
+    /// there), with the empty one the web's `TrailingNode` puts after it.
+    fn caret_on_new_line(&mut self) {
+        self.path = vec![self.doc.content.len()];
+        self.offset = 0;
+        self.doc.content.extend([paragraph(), paragraph()]);
+    }
+
+    /// The caret after a pasted rule or table: in the next text, else in the table's last cell or
+    /// on a new line.
+    fn caret_after_closed(&mut self, closed: &[usize]) {
+        if let Some(next) = textblock_after(&self.doc, closed) {
+            self.path = next;
+            self.offset = 0;
+        } else if let Some(cell) = last_leaf(&self.doc, closed.to_vec()) {
+            self.offset = node_at(&self.doc, &cell).map_or(0, |n| inline::len(&n.content));
+            self.path = cell;
+        } else {
+            self.caret_on_new_line();
+        }
+    }
+
+    /// What follows the caret's textblock in each node around it, taken out: the outermost node
+    /// first, each with its own shell.
+    fn take_tails(&mut self) -> Vec<Shell> {
+        let path = self.path.clone();
+        (0..path.len())
+            .filter_map(|d| {
+                let node = self.node_mut(path.get(..d)?)?;
+                let from = (path.get(d)? + 1).min(node.content.len());
+                let tail = node.content.split_off(from);
+                Some((copy_with(node, Vec::new()), tail))
+            })
+            .collect()
+    }
+
+    /// Puts back what followed the caret (`Fitter.mustMoveInline`, `findCloseLevel`): behind the
+    /// node at `path`, in the nodes around it as far as they are of its kinds at its depths, else
+    /// in nodes of their own after it.
+    fn put_tails(&mut self, path: &[usize], mut tails: Vec<Shell>) {
+        while tails.last().is_some_and(|(_, tail)| tail.is_empty()) {
+            tails.pop();
+        }
+        let fits = tails
+            .iter()
+            .enumerate()
+            .take(path.len())
+            .take_while(|(d, (shell, _))| {
+                path.get(..*d)
+                    .and_then(|p| node_at(&self.doc, p))
+                    .is_some_and(|n| fits_as(&n.kind, &shell.kind))
+            })
+            .count();
+        // Those too deep for where the caret is now, each in the one around it.
+        let mut rest: Vec<Node> = Vec::new();
+        for (shell, tail) in tails.split_off(fits).into_iter().rev() {
+            let mut content = std::mem::take(&mut rest);
+            content.extend(tail);
+            if !content.is_empty() {
+                let mut node = copy_with(&shell, content);
+                super::html_blocks::fill_all(&mut node);
+                rest = vec![node];
+            }
+        }
+        for (d, (_, tail)) in tails.into_iter().enumerate().rev() {
+            let mut nodes = std::mem::take(&mut rest);
+            nodes.extend(tail);
+            if let Some((parent, at)) = path.get(..d).zip(path.get(d))
+                && !nodes.is_empty()
+            {
+                self.insert_after(parent, *at, nodes);
             }
         }
     }

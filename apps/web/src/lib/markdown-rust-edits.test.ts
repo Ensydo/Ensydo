@@ -618,6 +618,97 @@ const Q = '![q](https://x.com/q.png)';
 /** A table of three rows, for the cell ranges */
 const T3 = '| a | b |\n| --- | --- |\n| 1 | **2** |\n| x y | z |';
 
+/** HTML pasted at many places */
+const RICH = [
+  '<meta charset="utf-8"><b>one</b> two',
+  '<p>one <em>two</em></p>',
+  '<h2>Title</h2>\n<p>Some <strong>bold</strong> and <a href="https://x.com/a">a link</a>.</p>',
+  '<ul><li>a</li><li>b<ul><li>c</li></ul></li></ul>',
+  '<p>one</p><p>two</p>',
+  '<ol start="3"><li><p>a</p></li><li><p>b</p></li></ol><p>after</p>',
+  '<blockquote><p>q</p></blockquote>',
+  '<pre><code class="language-js">let a;\nlet b;\n</code></pre>',
+  '<p>a</p><hr><p>b</p>',
+  '<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>t</p></li><li data-type="taskItem" data-checked="false"><p>u</p></li></ul>',
+];
+const RICH_MORE = [
+  '<blockquote><blockquote><p>deep</p></blockquote><p>q</p></blockquote>',
+  '<ul><li></li><li>b</li></ul>',
+  '<ol><li>a<ol><li>b</li></ol></li></ol>',
+  '<ul>loose<li>b</li></ul>',
+  '<ul><li><p>a</p><p>b</p></li></ul>',
+  '<table><tr><td><ul><li>x</li></ul></td><td><h2>h</h2></td></tr></table><p>t</p>',
+  '<p>a</p><table><tbody><tr><td>1</td><td>2</td></tr></tbody></table>',
+  '<p>a</p><pre>x</pre>',
+  '<h1>a</h1><h2>b</h2>',
+  '<div>a<p>b</p>c</div>',
+  '<div><div>a</div><div>b</div></div>',
+  '<i>a<p>b</p></i>',
+  '<span style="font-weight:bold">a</span><span style="font-style:italic;text-decoration:line-through">b</span>',
+  '<b>a <code>b</code> c</b>',
+  '<p>a</p>\n\n<p>  </p>\n<p>b</p>',
+  '<br><br>a',
+  'a<br>',
+  '<p><br></p><p>x</p>',
+  '<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><label><input type="checkbox" checked><span></span></label><div><p>t</p><ul><li>n</li></ul></div></li></ul>',
+  '<ul><li><input type="checkbox" checked> gh</li></ul>',
+  '<ul><li>a</li></ul><ul><li>b</li></ul>',
+  '<ul><li>a</li></ul><ol><li>b</li></ol>',
+  '<figure><img src="https://x.com/i.png"><figcaption>cap</figcaption></figure>',
+  '<td>a</td><td>b</td>',
+  '<p>o</p><table><tr><td>a<table><tr><td>in</td></tr></table></td><td>b</td></tr></table>',
+];
+/** Items that start with another block than a paragraph (into an empty item the core keeps the item) */
+const RICH_ITEMS = [
+  '<ul><li><h3>head</h3><p>text</p></li><li><p>z</p></li></ul>',
+  '<ul><li><blockquote><p>q</p></blockquote></li><li>z</li></ul>',
+  '<ul><li><pre>code</pre></li></ul>',
+];
+/** Pastes that end in a rule or a table further in, and what else a reader of blocks has to mend */
+const RICH_ENDS = [
+  '<blockquote><p>q</p><hr></blockquote>',
+  '<ul><li>a</li><li>b<hr></li></ul>',
+  '<blockquote><ul><li>w</li></ul><hr><hr></blockquote>',
+  '<blockquote><table><tr><td>1</td></tr></table><hr></blockquote>',
+  '<blockquote><ul><li>w</li></ul></blockquote>',
+  '<ul><li>x<table><tr><td>1</td></tr></table></li></ul>',
+  '<ol><li>x</li></ol><hr>',
+  '<p>a</p><ul><li><hr></li><li>text</li></ul><p>rest</p>',
+  '<p>a</p><ul><li><blockquote><p>q</p></blockquote></li><li>B</li></ul>',
+  '<p>a</p><ul><li><ul><li>n</li></ul></li><li>B</li></ul>',
+  '<pre>line1<br>line2</pre>',
+  '<pre><code class="language-a`b">x</code></pre>',
+  '<pre><code class="language-c++">x</code></pre>',
+  '<ol start="5abc"><li>a</li></ol>',
+  '<p>a</p><hr>',
+];
+/** And at a few */
+const RICH_ONCE = [
+  '<div>one</div><div>two <i>three</i></div><div><br></div><div>four</div>',
+  'text <p>then a paragraph</p> and text',
+  '<span>a</span><br><span>b</span>',
+  '<article><header><h1>T</h1></header><section>  <p> spaced   out </p>\n <p>b</p></section></article>',
+  '<ul><li>a</li><ul><li>nested</li></ul><li>b</li></ul>',
+  '<li>a</li><li>b</li>',
+  '<ul><li><p>a</p></li><li><h3>head</h3></li></ul>',
+  '<p>see <img src="https://x.com/p.png" alt="p"> here</p>',
+  '<img src="https://x.com/p.png" alt="p" title="t">',
+  '<p>before</p><table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr></table><p>after</p>',
+  '<b style="font-weight:normal;" id="docs-internal-guid-1"><p dir="ltr" style="line-height:1.38;"><span style="font-weight:700;white-space:pre-wrap;">Bold</span><span style="font-weight:400;white-space:pre-wrap;"> plain  two</span></p><ul><li dir="ltr" style="font-weight:400;white-space:pre;"><p role="presentation"><span style="font-style:italic;">it</span></p></li></ul></b>',
+  '<dl><dt>term</dt><dd>what it is</dd></dl>',
+  '<p>a<br>b<br></p>',
+  '<p>one<p>two<ul><li>x<li>y</ul>',
+  '<h1>only</h1>',
+  '<p><code>x</code> and <s>y</s> <a href="javascript:alert(1)">z</a></p>',
+  '<a href="https://x.com"><h2>in a link</h2></a>',
+  '<blockquote>bare<ul><li>x</li></ul></blockquote><p>z</p>',
+  '<pre>a\n  b</pre><p>c</p>',
+  '<p data-pm-slice="1 1 []">own <strong>copy</strong></p>',
+  '<ul data-pm-slice="3 3 []"><li><p>own a</p></li><li><p>own b</p></li></ul>',
+  '<p data-pm-slice="1 1 [&quot;bulletList&quot;,null,&quot;listItem&quot;,null]">of an item</p>',
+  '<h2 data-pm-slice="1 1 []">own heading</h2>',
+  '<button>Press</button><label><input type="checkbox"> a box</label>',
+];
 /** A table copied from Google Sheets, and its text */
 const SHEETS =
   '<meta charset="utf-8"><google-sheets-html-origin><style type="text/css"><!--td {border: 1px solid #cccccc;}br {mso-data-placement:same-cell;}--></style><table xmlns="http://www.w3.org/1999/xhtml" cellspacing="0" cellpadding="0" dir="ltr" border="1" style="table-layout:fixed;font-size:10pt;font-family:Arial;width:0px;border-collapse:collapse;border:none" data-sheets-root="1"><colgroup><col width="100"/><col width="100"/></colgroup><tbody><tr style="height:21px;"><td style="overflow:hidden;padding:2px 3px 2px 3px;vertical-align:bottom;">Name</td><td style="overflow:hidden;padding:2px 3px 2px 3px;vertical-align:bottom;">Q &amp; A</td></tr><tr style="height:21px;"><td style="overflow:hidden;padding:2px 3px 2px 3px;vertical-align:bottom;">milk<br>eggs</td><td style="overflow:hidden;padding:2px 3px 2px 3px;vertical-align:bottom;text-align:right;" data-sheets-value="{&quot;1&quot;:3,&quot;3&quot;:2}">2</td></tr></tbody></table>';
@@ -1237,6 +1328,55 @@ const scenarios: [string, Plan[]][] = [
   [T3.replace('a ', 'a‸ '), [shift('right'), pasteHtml('h\ti\n1\t2', HEADED)]],
   // HTML in a code block: the text as before
   ['```\nab‸\n```', [pasteHtml('a\tb', SCRIPTED)]],
+  // Other HTML: what a browser, a document or the web's own editor copies
+  ...['‸', 'ab‸cd', '- a‸', '- ‸', '> a‸', '# a‸', '- [ ] a‸', '**a‸b**'].flatMap((md) =>
+    RICH.map((html): [string, Plan[]] => [md, [pasteHtml('plain', html)]]),
+  ),
+  ...['‸', 'x‸y', '- a‸b\n- c', '- ‸x'].flatMap((md) =>
+    [...RICH_ONCE, ...RICH_MORE].map((html): [string, Plan[]] => [md, [pasteHtml('plain', html)]]),
+  ),
+  ...['x‸y', '- a‸b\n- c'].flatMap((md) =>
+    RICH_ITEMS.map((html): [string, Plan[]] => [md, [pasteHtml('plain', html)]]),
+  ),
+  ...['x‸y', '- a‸', '- a‸b\n- c', '‸x', 'x\n\n‸\n\ny'].flatMap((md) =>
+    ['<hr>', '<p>a</p><hr>', '<hr><p>a</p>'].map((html): [string, Plan[]] => [
+      md,
+      [pasteHtml('plain', html)],
+    ]),
+  ),
+  ...['‸', 'x‸y', '- a‸b\n- c', '> a‸b', 'p\n\n‸x\n\nq'].map((md): [string, Plan[]] => [
+    md,
+    [pasteHtml('plain', '<blockquote><ul><li>w</li><li>v</li></ul><p>z</p></blockquote><p>k</p>')],
+  ]),
+  // (At a note's end the web selects a rule that ends the paste, the core puts the caret below.)
+  ...RICH_ENDS.filter((html) => !/<hr>(<\/\w+>)*$/.test(html)).map((html): [string, Plan[]] => [
+    '‸',
+    [pasteHtml('plain', html)],
+  ]),
+  ...[
+    'x‸y',
+    '# a‸b',
+    '- a‸b\n- c',
+    '- ‸ab',
+    '- [ ] ‸ab',
+    '> a‸b',
+    '> ‸ab',
+    'p\n\n‸x\n\nq',
+    '- a‸',
+  ].flatMap((md) => RICH_ENDS.map((html): [string, Plan[]] => [md, [pasteHtml('plain', html)]])),
+  ['- a‸b\n  - n\n- c', [pasteHtml('plain', '<ul><li>x</li><li>y</li></ul>')]],
+  ['- a‸b\n  - n\n- c', [pasteHtml('plain', '<p>x</p><p>y</p>')]],
+  ['- a\n  - b‸b\n  - n\n- c', [pasteHtml('plain', '<ul><li>x</li></ul><p>y</p>')]],
+  ['- a\n  - b‸b\n  - n\n- c\n\nd', [pasteHtml('plain', '<h2>x</h2><ol><li>y</li></ol>')]],
+  ['> a‸b\n>\n> c\n\nd', [pasteHtml('plain', '<p>x</p><ul><li>y</li></ul>')]],
+  ['- [ ] a‸b\n- [ ] c', [pasteHtml('plain', '<p>x</p><ul><li>y</li></ul>')]],
+  ...RICH.slice(0, 6).map((html): [string, Plan[]] => [
+    T3.replace('1 ', '1‸ '),
+    [pasteHtml('plain', html)],
+  ]),
+  ['```\nab‸\n```', [pasteHtml('plain', '<h1>T</h1><p>x</p>')]],
+  ['‸', [pasteHtml('- [x] done\n- b', '<div><span>- [x] done</span></div><div>- b</div>')]],
+  ['‸', [pasteHtml('done\nb', '<div><span>done</span></div><div>b</div>')]],
   [
     '| a | ![pic](https://example.com/p.png) |\n| --- | --- |\n| 1‸ | 2 |',
     [shift('up'), shift('right'), copy],
