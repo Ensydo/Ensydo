@@ -2,7 +2,9 @@ package com.ensydo.nativeapp.screens.list
 
 import com.ensydo.nativeapp.core.ShareAsk
 import org.json.JSONObject
+import com.ensydo.nativeapp.screens.routines.sampleListRoutines
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -153,6 +155,21 @@ class ListModelTest {
         // The page's header, the description and the filter bar, a gap and s1's heading, its two rows, then a gap and s2's heading.
         assertEquals(listOf(4 to "sec:s1", 8 to "sec:s2"), partStarts(m, emptySet()))
         assertEquals(listOf(4 to "sec:s1", 6 to "sec:s2"), partStarts(m, setOf("s1")))
+    }
+
+    // @feature:habits.in-list
+    @Test
+    fun tasksWithoutAHeadingHaveRoomAfterTheRoutines() {
+        val loose = part("none", "null", listOf(row("a")), 1)
+        val headed = part("sec:s1", section("s1", "This week"), listOf(row("b", "s1")), 1)
+        fun list(vararg parts: String) = ListModel.parse(screen("section", *parts)).copy(routines = sampleListRoutines)
+        val n = sampleListRoutines.size
+        // Three items above, the routines' heading and rows, the room, then the loose task.
+        assertEquals(listOf(3 + 1 + n + 1 to null, 3 + 1 + n + 3 to "sec:s1"), partStarts(list(loose, headed), emptySet()))
+        // A heading has its own room, and a list without routines needs none.
+        assertFalse(gapAfterRoutines(list(headed)))
+        assertFalse(gapAfterRoutines(list()))
+        assertFalse(gapAfterRoutines(ListModel.parse(screen("section", loose))))
     }
 
     /** A long list read by windows: 1 pinned row, 2 loose, This week's 3, Empty; items 3 to 7 read. */
