@@ -536,6 +536,42 @@ fn the_profile_goes_to_the_people_of_shared_lists() {
     assert_eq!(s.removed.len(), 1, "Bob stays");
 }
 
+/// Right after the app starts, a list whose people can't be read yet: someone in the profile
+/// may be in it, so nobody is taken out in that run, even though the people of another list
+/// changed what's sent. Once it's read, those in no shared list are taken out.
+#[test]
+fn nobody_is_taken_out_while_a_lists_people_are_unknown() {
+    let mut s = Shell::with(vec![bob_in("l2")], true);
+    s.spaces(&json!([
+        profile_space(3),
+        { "id": "l1", "kind": "list", "role": "owner", "members": 2, "membersTag": "t1" },
+        { "id": "l2", "kind": "list", "role": "owner", "members": 2, "membersTag": "t1" },
+    ]));
+    s.members
+        .insert("l2".into(), json!({ "members": [bob()], "invited": [] }));
+    s.members.insert(
+        "p-me".into(),
+        json!({ "members": [{ "id": ME }, { "id": "u3", "email": "carol@example.com" }],
+                "invited": [] }),
+    );
+    s.forbidden.insert("l1".into());
+    assert_eq!(s.sync_profile(), synced("p-me", true, 1, 0));
+    assert!(s.removed.is_empty(), "Carol may be in l1");
+    // l1 read, without Carol: she's taken out now.
+    s.forbidden.clear();
+    s.members.insert(
+        "l1".into(),
+        json!({ "members": [{ "id": ME }], "invited": [] }),
+    );
+    s.members.insert(
+        "p-me".into(),
+        json!({ "members": [{ "id": ME }, bob(), { "id": "u3", "email": "carol@example.com" }],
+                "invited": [] }),
+    );
+    assert_eq!(s.sync_profile(), synced("p-me", false, 0, 1));
+    assert_eq!(s.removed, [("p-me".to_owned(), "u3".to_owned())]);
+}
+
 /// Someone the server says is in a list, but whom the list's own records don't name with that
 /// key, gets nothing: the server's word isn't enough.
 #[test]

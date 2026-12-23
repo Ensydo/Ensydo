@@ -183,6 +183,9 @@ pub(crate) async fn sync(s: &CoreSharer, sent: &RefCell<Sent>) -> Result<Outcome
     // Everyone in a shared list, and those of them the list names with both their keys.
     let mut people = BTreeSet::new();
     let mut named: BTreeMap<String, UserInfo> = BTreeMap::new();
+    // A list whose people aren't known (not read since the app started, and it can't be read
+    // now): nobody is taken out of the profile in this run, as they may be in it.
+    let mut unknown = false;
     for list in &lists {
         let fresh = known
             .get(&list.id)
@@ -200,6 +203,7 @@ pub(crate) async fn sync(s: &CoreSharer, sent: &RefCell<Sent>) -> Result<Outcome
             }
         }
         let Some((_, users)) = known.get(&list.id) else {
+            unknown = true;
             continue;
         };
         for u in users {
@@ -241,15 +245,18 @@ pub(crate) async fn sync(s: &CoreSharer, sent: &RefCell<Sent>) -> Result<Outcome
         s.api.ok(Method::Post, &path, Some(&body)).await?;
         shared += 1;
     }
-    // No shared list with them any more: they don't get updates.
+    // No shared list with them any more: they don't get updates. Not while a list's people are
+    // unknown; the next run, which doesn't count this one as done, takes them out then.
     let mut removed = 0;
-    for id in &has {
-        if *id != s.me && !people.contains(id) {
-            s.remove_member(&space, id).await.map_err(|x| engine(&x))?;
-            removed += 1;
+    if !unknown {
+        for id in &has {
+            if *id != s.me && !people.contains(id) {
+                s.remove_member(&space, id).await.map_err(|x| engine(&x))?;
+                removed += 1;
+            }
         }
+        sent.borrow_mut().to = to;
     }
-    sent.borrow_mut().to = to;
     Ok(Outcome::ProfileSynced {
         space_id: space,
         made,
