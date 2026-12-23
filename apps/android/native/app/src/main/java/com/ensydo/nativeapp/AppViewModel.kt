@@ -1872,6 +1872,17 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("usage", "read").put("now", at) }
     }
 
+    /**
+     * A Share sheet opened: asks again whether the address is confirmed, unless it is (the web's
+     * ShareDialog `load()`, confirmed on another device meanwhile), so the sheet asks for it first.
+     */
+    // @feature:share.invite
+    fun shareShown() {
+        if (state.accountSettings.emailVerified != true) {
+            accountFlow(Flow.EmailStatus, { it }) { at -> event("account", "emailStatus").put("now", at) }
+        }
+    }
+
     /** Settings › Profile shows the safety code: asks the core for it, once. */
     // @feature:account.safety-code
     fun safetyCodeOpened() {

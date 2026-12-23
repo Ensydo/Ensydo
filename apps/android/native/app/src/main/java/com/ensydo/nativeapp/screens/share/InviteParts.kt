@@ -54,8 +54,11 @@ sealed interface InviteAsk {
     /** Their key changed since the user last shared with them: [fingerprint] is the security code to compare. */
     data class KeyChanged(override val email: String, val fingerprint: String) : InviteAsk
 
-    /** Nobody with a confirmed [email] has an account here: email them an invitation instead. */
-    data class NoAccount(override val email: String) : InviteAsk
+    /**
+     * Nobody with a confirmed [email] has an account here: email them an invitation instead, as
+     * the server invites ([mode]; [discovery] off, any such address reads the same).
+     */
+    data class NoAccount(override val email: String, val mode: InviteMode = InviteMode.Email, val discovery: Boolean = true) : InviteAsk
 }
 
 /**
@@ -142,9 +145,15 @@ fun InviteAskDialog(ask: InviteAsk, onYes: () -> Unit, onNo: () -> Unit, tag: St
                         Txt(ask.fingerprint, Type.body, c.foreground, Modifier.testTag("$tag-fingerprint"), maxLines = Int.MAX_VALUE)
                         Txt(stringResource(R.string.share_security_hint), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                     }
-                    is InviteAsk.NoAccount -> {
-                        Text(stringResource(R.string.share_new_none, ask.email))
-                        Txt(stringResource(newDesc), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                    // ShareInviteNew.svelte: by how the server invites.
+                    is InviteAsk.NoAccount -> when {
+                        ask.mode == InviteMode.Unknown -> Text(stringResource(R.string.share_no_user))
+                        !ask.discovery -> Txt(stringResource(R.string.share_request_invite_desc), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                        else -> {
+                            Text(stringResource(R.string.share_new_none, ask.email))
+                            val desc = if (ask.mode == InviteMode.Admin) R.string.share_new_admin_desc else newDesc
+                            Txt(stringResource(desc), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                        }
                     }
                 }
             }
@@ -155,9 +164,17 @@ fun InviteAskDialog(ask: InviteAsk, onYes: () -> Unit, onNo: () -> Unit, tag: St
             }
         },
         confirmButton = {
-            TextButton(onClick = onYes, modifier = Modifier.testTag("$tag-ask-yes")) {
-                val yes = if (ask is InviteAsk.KeyChanged) R.string.share_trust_and_invite else R.string.share_new_email
-                Text(stringResource(yes))
+            // An older server can't hold an invitation: nothing to send.
+            if (ask !is InviteAsk.NoAccount || ask.mode != InviteMode.Unknown) {
+                TextButton(onClick = onYes, modifier = Modifier.testTag("$tag-ask-yes")) {
+                    val yes = when {
+                        ask is InviteAsk.KeyChanged -> stringResource(R.string.share_trust_and_invite)
+                        ask is InviteAsk.NoAccount && !ask.discovery -> stringResource(R.string.share_request_invite, ask.email)
+                        ask is InviteAsk.NoAccount && ask.mode == InviteMode.Admin -> stringResource(R.string.share_new_admin, ask.email)
+                        else -> stringResource(R.string.share_new_email)
+                    }
+                    Text(yes)
+                }
             }
         },
     )
