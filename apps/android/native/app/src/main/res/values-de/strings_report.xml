@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_send">Bericht senden</string>
+    <string name="report_title">Einen Bericht senden?</string>
+    <string name="report_text">Nur dieser Fehler geht an %1$s, damit er behoben werden kann: keine Aufgaben, nichts, was du geschrieben hast, nicht mit dir verknüpft.</string>
+    <string name="report_whats_in">Was drin ist</string>
+    <string name="report_not_now">Nicht jetzt</string>
+    <string name="report_never">Nicht mehr fragen</string>
+    <string name="report_always_switch">Um sie ohne Nachfrage zu senden: Einstellungen › Datenschutz &amp; Sicherheit › Absturzberichte immer senden.</string>
+    <string name="report_sent">Bericht gesendet. Danke!</string>
+    <string name="report_field_message">Fehler</string>
+    <string name="report_field_where">Wo</string>
+    <string name="report_field_screen">Bildschirm</string>
+    <string name="report_field_version">Version</string>
+    <string name="report_field_at">Wann</string>
+    <string name="report_field_uptime">Geöffnet seit</string>
+    <string name="report_field_stack">Codezeilen</string>
+</resources>
