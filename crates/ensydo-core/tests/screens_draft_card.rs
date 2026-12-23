@@ -4,7 +4,7 @@
 
 use ensydo_core::features::add::{AddGroup, AddedFrom, plan};
 use ensydo_core::features::when::Edit;
-use ensydo_core::screens::draft_card::{DraftCard, DraftEdit, DraftInput, Title, build};
+use ensydo_core::screens::draft_card::{DraftCard, DraftEdit, DraftFile, DraftInput, Title, build};
 use ensydo_core::screens::quick_add::QuickAddInput;
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
@@ -69,6 +69,7 @@ fn tap(fields: &Obj, edit: Option<DraftEdit>) -> DraftCard {
             list: Some("inbox".into()),
             now: NOW,
             edit,
+            files: vec![],
         },
     )
 }
@@ -209,6 +210,7 @@ fn titled(picks: &Obj, text: &str, from: AddedFrom, edit: Option<DraftEdit>) -> 
             list: None,
             now: NOW,
             edit,
+            files: vec![],
         },
     )
 }
@@ -340,6 +342,7 @@ fn the_titles_list_shows_where_it_goes() {
         list: Some("inbox".into()),
         now: NOW,
         edit: None,
+        files: vec![],
     };
     assert_eq!(
         build(&view(), &cx(), input("Mow ~garden")).goes.as_deref(),
@@ -375,6 +378,7 @@ fn a_notebook_in_the_title_makes_it_a_note() {
         list: Some("inbox".into()),
         now: NOW,
         edit: None,
+        files: vec![],
     };
     let d = build(
         &view(),
@@ -435,6 +439,7 @@ fn a_german_title_shows_its_date_and_list() {
             list: None,
             now: NOW,
             edit: None,
+            files: vec![],
         },
     );
     assert_eq!(
@@ -590,4 +595,38 @@ fn a_picked_deadline_leaves_the_titles_date_to_the_title() {
     let d = titled(&d.picks, "Shop tomorrow", AddedFrom::Other, Some(day));
     assert!(d.picked);
     assert_eq!(d.picks["start"]["date"], "2031-03-04");
+}
+
+/// Files picked before it's added show as a task's own do, in the order picked.
+#[test]
+fn its_files_show_as_a_tasks() {
+    let file = |id: &str, name: &str, media_type: &str, size| DraftFile {
+        id: id.into(),
+        name: name.into(),
+        media_type: media_type.into(),
+        size,
+    };
+    let d = build(
+        &view(),
+        &cx(),
+        DraftInput {
+            picks: Obj::new(),
+            title: None,
+            list: Some("inbox".into()),
+            now: NOW,
+            edit: None,
+            files: vec![
+                file("f1", "Scan.pdf", "application/pdf", Some(2048)),
+                file("f2", "a.jpg", "image/jpeg", None),
+            ],
+        },
+    );
+    let rows: Vec<(&str, &str, bool)> = d
+        .card
+        .attachments
+        .iter()
+        .map(|a| (a.id.as_str(), a.label.as_str(), a.size_word.is_some()))
+        .collect();
+    assert_eq!(rows, [("f1", "PDF", true), ("f2", "JPG", false)]);
+    assert!(d.picks.is_empty(), "files aren't picks");
 }
