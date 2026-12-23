@@ -47,7 +47,7 @@ for api in 36 34 34 34; do
     fi
     if [ $api != 36 ]; then
     adb install -r -g "$BASE" || failed=1
-    (cd apps/android && timeout 840 node scripts/back-check.mjs) || failed=1
+    sleep 3; timeout 840 python3 apps/android/scripts/back-released.py "next on Android $api" || failed=1
     fi
   fi
   grep -iE 'gpu|renderer|vulkan|swiftshader|angle' "emulator$api.log" | head -8 | sed 's/^/note emu: /'
