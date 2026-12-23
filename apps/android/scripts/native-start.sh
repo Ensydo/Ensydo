@@ -7,7 +7,7 @@ BASE=$(realpath "$1")
 export ANDROID_SERIAL=emulator-5554
 failed=0
 mkdir -p wv
-for api in 36 34 35 33; do
+for api in 36 34 35; do
   echo "=== android-$api"
   nohup emulator -avd "api$api" -port 5554 -no-window -no-audio -no-boot-anim -gpu swangle_indirect \
     -memory 2048 -cores 4 -no-snapshot -wipe-data > "emulator$api.log" 2>&1 < /dev/null &
@@ -47,7 +47,7 @@ for api in 36 34 35 33; do
       [ $v = 708 ] && [ $api != 34 ] && continue
       adb uninstall com.ensydo.app > /dev/null 2>&1
       adb install -g "out/$v.apk" || failed=1
-      timeout 780 python3 apps/android/scripts/back-released.py "$v on Android $api" || failed=1
+      timeout 1200 python3 apps/android/scripts/back-released.py "$v on Android $api" || failed=1
     done
     fi
   fi

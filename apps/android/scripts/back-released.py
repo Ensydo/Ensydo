@@ -40,9 +40,9 @@ def tap(rx, last=False, windows=False, wait=30):
 def back(way):
     if way == 'edge swipe':
         y = int(H * 0.45); touch([(1, y)] + [(int(W * 0.5 * i / 8), y) for i in range(1, 9)])
-    elif way == 'hardware key': run('emu', 'event', 'send', 'EV_KEY:KEY_BACK:1'); run('emu', 'event', 'send', 'EV_KEY:KEY_BACK:0')
+    elif way == 'hardware key': sh(f'for v in 1 0; do sendevent {KEYS} 1 158 $v; sendevent {KEYS} 0 0 0; sleep 0.08; done')
     elif way == 'Back button':
-        if not tap(r'systemui:id/back$', windows=True, wait=8): say('note no Back button found')
+        n = find(r'systemui:id/back$', nodes(True)); touch([mid(n) if n else (int(W * 0.236), int(H * 0.973))]); time.sleep(0.5)
     else: sh('input keyevent KEYCODE_BACK')
     time.sleep(1.8)
 def keyboard(): return 'mInputShown=true' in sh('dumpsys input_method')
@@ -76,6 +76,7 @@ def nav(three):
     sh(f'cmd overlay disable com.android.internal.systemui.navbar.{off}; cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.{on}'); time.sleep(5)
 say(f'--- {WHAT}: version {sh(f"dumpsys package {PKG} | grep -m1 versionName")}, WebView {sh("dumpsys package com.google.android.webview | grep -m1 versionName")}')
 sh('setprop log.tag.CoreBackPreview VERBOSE; setprop log.tag.WindowOnBackDispatcher VERBOSE; settings put system screen_off_timeout 1800000')
+KEYS = sh("getevent -pl | awk '/^add device/{d=$4} /KEY_BACK( |$)/{print d; exit}'") or '/dev/input/event1'
 sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard'); nav(False)
 try:
     start()
@@ -85,25 +86,26 @@ try:
     while time.time() < end:
         if tap(r'^Skip$', wait=2): break
     time.sleep(2); shot('started')
-    for way in ('edge swipe', 'hardware key', 'input command'): browse('before typing', way)
-    if not tap(r'^(Add a task|New task)$', last=True): shot('no plus')
-    time.sleep(2); say('note the keyboard is', 'up' if keyboard() else 'not up')
-    sh('input text Stamps'); time.sleep(1.5); shot('typing')
-    back('edge swipe'); check('an edge swipe hides the keyboard', not keyboard())
-    dump('keyboard hidden')
-    for i in range(3):
-        if find(r'^Browse$'): break
-        back('edge swipe')
-    check('edge swipes close the card', bool(find(r'^Browse$'))); shot('card closed')
-    for _ in range(2):
-        if find(r'^Browse$'): break
-        touch([(W // 2, int(H * 0.12))]); time.sleep(2)
-    if not find(r'^Browse$'):
-        start()
-    for way in ('edge swipe', 'hardware key', 'input command'): browse('after typing', way)
-    nav(True); browse('after typing', 'Back button'); nav(False)
-    sh(f'am force-stop {PKG}'); time.sleep(1); start()
-    browse('after a restart', 'edge swipe'); browse('after a restart', 'hardware key')
+    # Does the key arrive? What Android's input dispatcher got since.
+    sh('logcat -c'); back('hardware key')
+    say('note the key device', KEYS, '; dispatcher saw:', ' '.join(sh('dumpsys input | grep -iE "KeyEvent\\(.*keyCode=(BACK|4)" | tail -3').split())[:500])
+    for way in ('hardware key', 'Back button', 'input command', 'edge swipe'):
+        nav(way == 'Back button'); start()
+        browse(f'{way} only, before typing', way, 2)
+        for n in (1, 2):
+            if not tap(r'^(Add a task|New task)$', last=True): shot('no plus')
+            time.sleep(2); say('note the keyboard is', 'up' if keyboard() else 'not up')
+            sh(f'input text Stamps{n}'); time.sleep(1.5)
+            back(way); check(f'{way} only, {n}: hides the keyboard', not keyboard())
+            for k in range(1, 4):
+                if find(r'^Browse$'): break
+                back(way)
+            if not check(f'{way} only, {n}: closes the card', bool(find(r'^Browse$'))): dump('card'); shot(f'{way} card'); start()
+            browse(f'{way} only, {n}: after typing', way, 3)
+        sh('input keyevent KEYCODE_HOME'); time.sleep(2); start()
+        browse(f'{way} only, after Home', way, 1)
+        sh(f'am force-stop {PKG}'); time.sleep(1); start()
+        browse(f'{way} only, after a restart', way, 2)
 except Exception as e:
     check(f'the script ran to its end ({e!r})'[:400], False); shot('end')
 say(f'--- {WHAT}: {passed} passed, {failed} failed')
