@@ -75,14 +75,36 @@ object Crashes {
         }
     }
 
-    /** An uncaught exception as its report starts from: its class, message and code lines. */
+    /**
+     * The errors whose message can't hold what a person wrote (the core's `MESSAGE_SAFE`): the
+     * runtime's own words about our code. Any other message often carries content without quotes
+     * (a JSON value, a file's name), so it isn't kept, not even on the disk.
+     */
+    private val MESSAGE_SAFE = setOf(
+        "java.lang.NullPointerException",
+        "kotlin.KotlinNullPointerException",
+        "java.lang.IndexOutOfBoundsException",
+        "java.lang.ArrayIndexOutOfBoundsException",
+        "java.lang.StringIndexOutOfBoundsException",
+        "java.lang.ClassCastException",
+        "java.lang.ArithmeticException",
+        "java.util.ConcurrentModificationException",
+    )
+
+    /**
+     * An uncaught exception as its report starts from: its class and code lines, and its message
+     * only for a [MESSAGE_SAFE] error that wraps none.
+     */
     internal fun details(e: Throwable, at: Long): JSONObject {
         val frames = JSONArray()
         e.stackTrace.take(30).forEach { frames.put("at $it") }
+        val name = e.javaClass.name
+        val cause = e.cause != null
         return JSONObject()
             .put("place", "app")
-            .put("name", e.javaClass.name)
-            .put("message", e.message.orEmpty())
+            .put("name", name)
+            .put("message", if (!cause && name in MESSAGE_SAFE) e.message.orEmpty() else "")
+            .put("cause", cause)
             .put("frames", frames)
             .put("at", at)
             .put("uptime", SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
