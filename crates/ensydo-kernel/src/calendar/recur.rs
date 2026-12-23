@@ -7,6 +7,7 @@
 
 use std::collections::BTreeSet;
 
+use super::Work;
 use super::ics::{ParseError, Time, date_from_ical, date_time_from_ical, strict_int};
 use crate::dates::{civil_from_days, days_from_civil, days_in_month, utc_weekday};
 
@@ -220,10 +221,16 @@ impl Recur {
 
     /// The rule's occurrences from `start` (wall-clock, as `ICAL.Time.fromData`), in order:
     /// those matching the rule, from `start` on (`start` itself only if it matches), COUNT of
-    /// them at most, none after `until` (wall-clock) when given
-    pub fn iter(&self, start: Start, until: Option<WallSecs>) -> Occurrences<'_> {
-        let Some(freq) = self.freq.filter(|_| !self.invalid() && self.count >= 0) else {
-            return Occurrences::done(self);
+    /// them at most, none after `until` (wall-clock) when given. It ends when `work` is used up
+    pub fn iter<'a>(
+        &'a self,
+        start: Start,
+        until: Option<WallSecs>,
+        work: &'a Work,
+    ) -> Occurrences<'a> {
+        let readable = !self.invalid() && self.count >= 0 && !work.is_spent();
+        let Some(freq) = self.freq.filter(|_| readable) else {
+            return Occurrences::done(self, work);
         };
         let days = days_from_civil(start.year, start.month, start.day);
         let secs = if start.is_date {
@@ -251,20 +258,37 @@ impl Recur {
             until,
             left: if self.count > 0 { self.count } else { -1 },
             period,
+            begin: 0,
+            days: 0..0,
+            base: 0,
             queue: Vec::new(),
             empty_since: t0,
             done: false,
             periods: 0,
+            work,
             started: false,
-            defaults: Defaults {
-                month: s_m,
-                monthday: s_d,
-                weekday: utc_weekday(days),
-                hour: secs / 3_600,
-                minute: secs / 60 % 60,
-                second: secs % 60,
-            },
+            parts: Parts::new(
+                self,
+                freq,
+                &Defaults {
+                    month: s_m,
+                    monthday: s_d,
+                    weekday: utc_weekday(days),
+                    hour: secs / 3_600,
+                    minute: secs / 60 % 60,
+                    second: secs % 60,
+                },
+                start.is_date,
+                work,
+            ),
         }
+    }
+
+    fn no_day_parts(&self) -> bool {
+        self.by_weekno.is_empty()
+            && self.by_yearday.is_empty()
+            && self.by_monthday.is_empty()
+            && self.by_day.is_empty()
     }
 }
 
@@ -291,6 +315,82 @@ struct Defaults {
     second: i64,
 }
 
+/// What a period's days and times are matched against: the BY parts, or the start's own values
+#[derive(Debug, Default)]
+struct Parts {
+    /// BYMONTH, or the start's month for a YEARLY rule with no day parts
+    months: Vec<i64>,
+    /// BYMONTHDAY, or the start's day for a YEARLY or MONTHLY rule with no day parts
+    monthdays: Vec<i64>,
+    /// BYDAY, or the start's weekday for a WEEKLY rule with no day parts
+    weekdays: Vec<(i64, i64)>,
+    /// The times in a day, or in the period when it's an hour, a minute or a second: seconds
+    /// from its start, sorted
+    times: Vec<i64>,
+    /// What looking at one day costs ([`Work`])
+    day_work: u64,
+}
+
+impl Parts {
+    fn new(r: &Recur, freq: Freq, own: &Defaults, is_date: bool, work: &Work) -> Self {
+        let plain = r.no_day_parts();
+        let months = if r.by_month.is_empty() && freq == Freq::Yearly && plain {
+            vec![own.month]
+        } else {
+            r.by_month.clone()
+        };
+        let monthdays = if plain && matches!(freq, Freq::Yearly | Freq::Monthly) {
+            vec![own.monthday]
+        } else {
+            r.by_monthday.clone()
+        };
+        let weekdays = if plain && freq == Freq::Weekly {
+            vec![(0, own.weekday)]
+        } else {
+            r.by_day.clone()
+        };
+        // The part an hour or finer period fixes counts from the period's start
+        let part = |by: &[i64], fixed: bool, default: i64| match (fixed, by) {
+            (true, _) => vec![0],
+            (false, []) => vec![default],
+            (false, by) => by.to_vec(),
+        };
+        let mut times = Vec::new();
+        if is_date {
+            times.push(0);
+        } else {
+            let mut hours = part(&r.by_hour, freq <= Freq::Hourly, own.hour);
+            let mut minutes = part(&r.by_minute, freq <= Freq::Minutely, own.minute);
+            let mut seconds = part(&r.by_second, freq == Freq::Secondly, own.second);
+            // (Sorted first, the list is too, but for a second 60)
+            for list in [&mut hours, &mut minutes, &mut seconds] {
+                list.sort_unstable();
+            }
+            work.spend(TIME_WORK * count(hours.len() * minutes.len() * seconds.len()));
+            for h in &hours {
+                for m in &minutes {
+                    times.extend(seconds.iter().map(|s| h * 3_600 + m * 60 + s));
+                }
+            }
+            times.sort_unstable();
+            times.dedup();
+        }
+        let listed = months.len()
+            + monthdays.len()
+            + weekdays.len()
+            + r.by_yearday.len()
+            + r.by_weekno.len();
+        Self {
+            months,
+            monthdays,
+            weekdays,
+            times,
+            // (A week's number takes the most working out)
+            day_work: 20 + 2 * count(listed) + if r.by_weekno.is_empty() { 0 } else { 60 },
+        }
+    }
+}
+
 /// The occurrences of a rule, as wall-clock times
 #[derive(Debug)]
 pub(super) struct Occurrences<'a> {
@@ -310,16 +410,125 @@ pub(super) struct Occurrences<'a> {
     /// The current period: a year, a month index (`y * 12 + m - 1`), the first day of a week,
     /// a day, or the first second of an hour, minute or second
     period: i64,
-    /// The current period's occurrences still to give, latest first
+    /// Where the period being given starts (`period` is the one after it)
+    begin: WallSecs,
+    /// Its days still to look at: a day's times are listed when it's reached, never a whole
+    /// period's at once
+    days: std::ops::Range<i64>,
+    /// What `parts.times` count from, in the day
+    base: i64,
+    /// The times found and still to give, latest first
     queue: Vec<WallSecs>,
     /// The start of the run of periods without an occurrence
     empty_since: WallSecs,
     done: bool,
-    defaults: Defaults,
+    /// What it may take, with the file's other rules
+    work: &'a Work,
+    parts: Parts,
+}
+
+/// What a period and a time cost ([`Work`])
+const PERIOD_WORK: u64 = 60;
+const TIME_WORK: u64 = 5;
+
+fn count(n: usize) -> u64 {
+    u64::try_from(n).unwrap_or(u64::MAX)
 }
 
 impl<'a> Occurrences<'a> {
-    fn done(rule: &'a Recur) -> Self {
+    /// Goes on to the last periods before `target` where that changes nothing from there on: how
+    /// many occurrences (of the first `limit`, which is all that's read) were skipped is
+    /// known, and that nothing before `target` ends the rule. Returns how many it counted;
+    /// 0 when they don't matter
+    pub fn skip_before(&mut self, target: WallSecs, limit: usize) -> usize {
+        if self.done || target <= self.start {
+            return 0;
+        }
+        let period_of = |t: WallSecs| {
+            let days = t.div_euclid(DAY);
+            let (y, m, _) = civil_from_days(days);
+            match self.freq {
+                Freq::Yearly => y,
+                Freq::Monthly => y * 12 + m - 1,
+                Freq::Weekly | Freq::Daily => days,
+                Freq::Hourly | Freq::Minutely | Freq::Secondly => t,
+            }
+        };
+        let step = self.step();
+        let ahead = (period_of(target) - self.period) / step - 1;
+        if ahead <= 0 {
+            return 0;
+        }
+        let skipped = if self.one_each_period() {
+            let ahead = usize::try_from(ahead).unwrap_or(usize::MAX);
+            if self.left > 0 {
+                // COUNT: the start is the first of them
+                self.left -= i64::try_from(ahead).unwrap_or(i64::MAX).min(self.left);
+            }
+            self.started = true;
+            ahead
+        } else {
+            let (Some(end), true) = (self.until, self.left < 0) else {
+                return 0;
+            };
+            let periods = (period_of(end) - self.period) / step + 1;
+            let days = match self.freq {
+                Freq::Yearly => 366,
+                Freq::Monthly => 31,
+                Freq::Weekly => 7,
+                _ => 1,
+            };
+            let times = i64::try_from(self.parts.times.len()).unwrap_or(i64::MAX);
+            let most = periods.saturating_mul(days).saturating_mul(times);
+            let few = usize::try_from(most).is_ok_and(|most| most <= limit);
+            if !few || !(end - self.start <= EMPTY_SPAN || self.every_year()) {
+                return 0;
+            }
+            0
+        };
+        self.period += ahead * step;
+        self.empty_since = self.period_days().1;
+        skipped
+    }
+
+    /// Whether each period has exactly one occurrence, the first one the start: a rule finer
+    /// than MONTHLY without any BY part
+    fn one_each_period(&self) -> bool {
+        let r = self.rule;
+        let seconds = match self.freq {
+            Freq::Yearly | Freq::Monthly => return false,
+            Freq::Weekly | Freq::Daily => DAY,
+            _ if self.is_date => return false,
+            _ => 1,
+        };
+        r.no_day_parts()
+            && [&r.by_month, &r.by_hour, &r.by_minute, &r.by_second]
+                .iter()
+                .all(|by| by.is_empty())
+            && r.by_setpos.is_empty()
+            // (A longer step ends the rule like as many empty periods)
+            && self.step() * seconds < EMPTY_SPAN
+    }
+
+    /// Whether the rule surely matches in every year or, on 29 February, at least every eighth
+    fn every_year(&self) -> bool {
+        let r = self.rule;
+        let days = &self.parts.weekdays;
+        let monthdays = &self.parts.monthdays;
+        r.interval == 1
+            && self.freq >= Freq::Daily
+            && r.by_setpos.is_empty()
+            && r.by_yearday.is_empty()
+            && r.by_weekno.is_empty()
+            && (r.no_day_parts()
+                || match (days.is_empty(), monthdays.is_empty()) {
+                    (false, true) => days.iter().any(|&(n, _)| n.abs() <= 4),
+                    (true, false) => monthdays.iter().any(|n| (1..=28).contains(&n.abs())),
+                    _ => false,
+                })
+    }
+
+    fn done(rule: &'a Recur, work: &'a Work) -> Self {
         Occurrences {
             rule,
             freq: Freq::Yearly,
@@ -328,19 +537,16 @@ impl<'a> Occurrences<'a> {
             until: None,
             left: 0,
             period: 0,
+            begin: 0,
+            days: 0..0,
+            base: 0,
             queue: Vec::new(),
             empty_since: 0,
             done: true,
             periods: 0,
+            work,
             started: true,
-            defaults: Defaults {
-                month: 1,
-                monthday: 1,
-                weekday: 0,
-                hour: 0,
-                minute: 0,
-                second: 0,
-            },
+            parts: Parts::default(),
         }
     }
 
@@ -367,22 +573,38 @@ impl<'a> Occurrences<'a> {
         (days, begin)
     }
 
-    fn advance(&mut self) {
+    /// How far apart two periods are
+    fn step(&self) -> i64 {
         let i = self.rule.interval;
-        self.period += match self.freq {
+        match self.freq {
             Freq::Yearly | Freq::Monthly | Freq::Daily => i,
             Freq::Weekly => 7 * i,
             Freq::Hourly => 3_600 * i,
             Freq::Minutely => 60 * i,
             Freq::Secondly => i,
-        };
+        }
+    }
+
+    /// The first of `days` that passes the day-level parts; `days` goes on after it
+    fn next_day(&self, days: &mut std::ops::Range<i64>) -> Option<i64> {
+        while let Some(d) = days.next() {
+            self.work.spend(self.parts.day_work);
+            if self.day_matches(d) {
+                return Some(d);
+            }
+            let (y, m, _) = civil_from_days(d);
+            if !self.parts.months.is_empty() && !self.parts.months.contains(&m) {
+                days.start = days_from_civil(y, m + 1, 1).min(days.end);
+            }
+        }
+        None
     }
 
     /// Whether day `d` passes the day-level parts
     fn day_matches(&self, d: i64) -> bool {
         let r = self.rule;
         let (y, m, md) = civil_from_days(d);
-        let months = self.months();
+        let months = &self.parts.months;
         if !months.is_empty() && !months.contains(&m) {
             return false;
         }
@@ -396,14 +618,14 @@ impl<'a> Occurrences<'a> {
                 return false;
             }
         }
-        let monthdays = self.monthdays();
+        let monthdays = &self.parts.monthdays;
         if !monthdays.is_empty() {
             let dim = days_in_month(y, m);
             if !monthdays.iter().any(|&n| n == md || n == md - dim - 1) {
                 return false;
             }
         }
-        let days = self.weekdays();
+        let days = &self.parts.weekdays;
         if !days.is_empty() {
             let wd = utc_weekday(d);
             // Ordinals count within the month (MONTHLY, or YEARLY with BYMONTH), else the year
@@ -452,88 +674,20 @@ impl<'a> Occurrences<'a> {
             .any(|&w| w == n || w == n - weeks - 1)
     }
 
-    /// BYMONTH, or the start's month for a YEARLY rule with no day parts
-    fn months(&self) -> Vec<i64> {
-        let r = &self.rule;
-        if r.by_month.is_empty() && self.freq == Freq::Yearly && self.no_day_parts() {
-            vec![self.defaults.month]
-        } else {
-            r.by_month.clone()
-        }
-    }
-
-    /// BYMONTHDAY, or the start's day for a YEARLY or MONTHLY rule with no day parts
-    fn monthdays(&self) -> Vec<i64> {
-        if self.no_day_parts() && matches!(self.freq, Freq::Yearly | Freq::Monthly) {
-            vec![self.defaults.monthday]
-        } else {
-            self.rule.by_monthday.clone()
-        }
-    }
-
-    /// BYDAY, or the start's weekday for a WEEKLY rule with no day parts
-    fn weekdays(&self) -> Vec<(i64, i64)> {
-        if self.no_day_parts() && self.freq == Freq::Weekly {
-            vec![(0, self.defaults.weekday)]
-        } else {
-            self.rule.by_day.clone()
-        }
-    }
-
-    fn no_day_parts(&self) -> bool {
-        let r = self.rule;
-        r.by_weekno.is_empty()
-            && r.by_yearday.is_empty()
-            && r.by_monthday.is_empty()
-            && r.by_day.is_empty()
-    }
-
-    /// The times of day for a day of the current period, in seconds, sorted
-    fn times(&self, begin: WallSecs) -> Vec<i64> {
+    /// What the period's times count from in its day; None when the hour, minute or second the
+    /// period fixes isn't in its BY part
+    fn times_base(&self, begin: WallSecs) -> Option<i64> {
         if self.is_date {
-            return vec![0];
+            return Some(0);
         }
         let r = self.rule;
         let in_day = begin.rem_euclid(DAY);
-        let part = |by: &[i64], own: Option<i64>, default: i64| -> Vec<i64> {
-            match own {
-                // The period fixes it: BY parts only filter
-                Some(v) => {
-                    if by.is_empty() || by.contains(&v) {
-                        vec![v]
-                    } else {
-                        Vec::new()
-                    }
-                }
-                None if by.is_empty() => vec![default],
-                None => by.to_vec(),
-            }
-        };
         let f = self.freq;
-        let hours = part(
-            &r.by_hour,
-            (f <= Freq::Hourly).then_some(in_day / 3_600),
-            self.defaults.hour,
-        );
-        let minutes = part(
-            &r.by_minute,
-            (f <= Freq::Minutely).then_some(in_day / 60 % 60),
-            self.defaults.minute,
-        );
-        let seconds = part(
-            &r.by_second,
-            (f == Freq::Secondly).then_some(in_day % 60),
-            self.defaults.second,
-        );
-        let mut out = Vec::new();
-        for h in &hours {
-            for m in &minutes {
-                out.extend(seconds.iter().map(|s| h * 3_600 + m * 60 + s));
-            }
-        }
-        out.sort_unstable();
-        out.dedup();
-        out
+        let fits = |by: &[i64], v: i64| by.is_empty() || by.contains(&v);
+        let ok = (f > Freq::Hourly || fits(&r.by_hour, in_day / 3_600))
+            && (f > Freq::Minutely || fits(&r.by_minute, in_day / 60 % 60))
+            && (f > Freq::Secondly || fits(&r.by_second, in_day % 60));
+        ok.then_some(if f > Freq::Hourly { 0 } else { in_day })
     }
 
     /// For HOURLY and finer rules: the next period worth looking at when the current one's day,
@@ -569,31 +723,57 @@ impl<'a> Occurrences<'a> {
         Some(begin + k.max(1) * step)
     }
 
-    /// The current period's candidates, sorted, BYSETPOS applied
-    fn candidates(&self) -> Vec<WallSecs> {
-        let (days, begin) = self.period_days();
-        let times = self.times(begin);
-        let mut out = Vec::new();
-        for d in days {
-            if self.day_matches(d) {
-                out.extend(times.iter().map(|t| d * DAY + t));
-            }
-        }
-        let setpos = &self.rule.by_setpos;
-        if setpos.is_empty() {
-            return out;
-        }
-        let len = i64::try_from(out.len()).unwrap_or(i64::MAX);
-        let mut picked: Vec<WallSecs> = setpos
+    /// BYSETPOS: the times it picks from the period's days, latest first. They're counted, not
+    /// listed: each matching day has the same times.
+    fn picked(&self, mut days: std::ops::Range<i64>) -> Vec<WallSecs> {
+        let days: Vec<i64> = std::iter::from_fn(|| self.next_day(&mut days)).collect();
+        let times = &self.parts.times;
+        let len = i64::try_from(days.len() * times.len()).unwrap_or(i64::MAX);
+        let mut picked: Vec<WallSecs> = self
+            .rule
+            .by_setpos
             .iter()
             .filter_map(|&p| {
-                let i = if p > 0 { p - 1 } else { len + p };
-                usize::try_from(i).ok().and_then(|i| out.get(i).copied())
+                let i = usize::try_from(if p > 0 { p - 1 } else { len + p }).ok()?;
+                let day = days.get(i.checked_div(times.len())?)?;
+                let time = times.get(i.checked_rem(times.len())?)?;
+                Some(day * DAY + self.base + time)
             })
+            .filter(|&t| t >= self.start)
             .collect();
         picked.sort_unstable();
         picked.dedup();
+        picked.reverse();
         picked
+    }
+
+    /// Lists the next times of the period being given; false when it has none left
+    fn fill(&mut self) -> bool {
+        if !self.rule.by_setpos.is_empty() {
+            let days = std::mem::take(&mut self.days);
+            if !days.is_empty() {
+                self.work.spend(PERIOD_WORK);
+                self.queue = self.picked(days);
+            }
+            return !self.queue.is_empty();
+        }
+        // No day before the start's has a time (a leap second runs over into the next day)
+        self.days.start = self.days.start.max(self.start.div_euclid(DAY) - 1);
+        loop {
+            let mut days = std::mem::take(&mut self.days);
+            let found = self.next_day(&mut days);
+            self.days = days;
+            let Some(d) = found else {
+                return false;
+            };
+            let from = d * DAY + self.base;
+            self.work.spend(TIME_WORK * count(self.parts.times.len()));
+            let times = self.parts.times.iter().rev().map(|t| from + t);
+            self.queue.extend(times.take_while(|&t| t >= self.start));
+            if !self.queue.is_empty() {
+                return true;
+            }
+        }
     }
 }
 
@@ -623,11 +803,18 @@ impl Iterator for Occurrences<'_> {
                 if self.left > 0 {
                     self.left -= 1;
                 }
+                self.work.spend(TIME_WORK);
                 return Some(t);
             }
-            let (_, begin) = self.period_days();
+            if self.fill() {
+                self.empty_since = self.begin;
+                continue;
+            }
+            let (days, begin) = self.period_days();
             self.periods += 1;
+            self.work.spend(PERIOD_WORK);
             if self.periods > MAX_PERIODS
+                || self.work.is_spent()
                 || begin - self.empty_since > EMPTY_SPAN
                 || self.until.is_some_and(|u| begin > u + 366 * DAY)
             {
@@ -638,18 +825,10 @@ impl Iterator for Occurrences<'_> {
                 self.period = next;
                 continue;
             }
-            let mut found: Vec<WallSecs> = self
-                .candidates()
-                .into_iter()
-                .filter(|&t| t >= self.start)
-                .collect();
-            self.advance();
-            if found.is_empty() {
-                continue;
+            if let Some(base) = self.times_base(begin) {
+                (self.begin, self.days, self.base) = (begin, days, base);
             }
-            self.empty_since = begin;
-            found.reverse();
-            self.queue = found;
+            self.period += self.step();
         }
     }
 }
@@ -664,4 +843,137 @@ pub(super) fn fields(t: WallSecs) -> (i64, i64, i64, i64, i64, i64) {
 /// A time's wall-clock seconds (its fields as written, run over as `Date.UTC` runs them)
 pub(super) fn wall(t: &Time) -> WallSecs {
     days_from_civil(t.year, t.month, t.day) * DAY + t.hour * 3_600 + t.minute * 60 + t.second
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    /// 2026-01-01T00:00:00
+    const NEW_YEAR: Start = Start {
+        year: 2026,
+        month: 1,
+        day: 1,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        is_date: false,
+    };
+
+    /// A rule that names every second of a year
+    fn every_second(more: &str) -> Recur {
+        let all = |n: u32| (0..=n).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+        let (hours, sixty) = (all(23), all(59));
+        let times = format!("BYHOUR={hours};BYMINUTE={sixty};BYSECOND={sixty}");
+        Recur::parse(&format!(
+            "FREQ=YEARLY;BYDAY=MO,TU,WE,TH,FR,SA,SU;{times}{more}"
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_period_is_listed_a_day_at_a_time() {
+        let (rule, work) = (every_second(""), Work(Cell::new(u64::MAX)));
+        let mut times = rule.iter(NEW_YEAR, None, &work);
+        let start = wall_of(2026, 1, 1);
+        assert_eq!(times.next(), Some(start));
+        assert!(times.queue.len() < 86_400, "{}", times.queue.len());
+        // On into the next day
+        assert_eq!(times.nth(86_399), Some(start + DAY));
+        assert!(times.queue.len() < 86_400, "{}", times.queue.len());
+    }
+
+    #[test]
+    fn setpos_counts_through_a_whole_period() {
+        let rule = every_second(";BYSETPOS=2,-1,366");
+        let work = Work(Cell::new(u64::MAX));
+        let mut times = rule.iter(NEW_YEAR, None, &work);
+        let start = wall_of(2026, 1, 1);
+        assert_eq!(times.next(), Some(start + 1));
+        assert_eq!(times.next(), Some(start + 365));
+        assert_eq!(times.next(), Some(wall_of(2027, 1, 1) - 1));
+        assert_eq!(times.next(), Some(wall_of(2027, 1, 1) + 1));
+    }
+
+    #[test]
+    fn an_expansion_ends_when_the_work_is_used_up() {
+        let rule = Recur::parse("FREQ=DAILY;INTERVAL=2;BYMONTH=2").unwrap();
+        let work = Work(Cell::new(10_000));
+        let found = rule.iter(NEW_YEAR, None, &work).count();
+        assert!((1..100).contains(&found), "{found}");
+        assert!(work.is_spent());
+        assert_eq!(rule.iter(NEW_YEAR, None, &work).count(), 0);
+    }
+
+    #[test]
+    fn the_times_a_rule_lists_count_as_work() {
+        let all = |n: u32| (0..=n).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
+        let lists = format!(
+            "BYHOUR={};BYMINUTE={};BYSECOND={}",
+            all(23),
+            all(59),
+            all(59)
+        );
+        let rule = Recur::parse(&format!("FREQ=YEARLY;{lists}")).unwrap();
+        let work = Work(Cell::new(10_000_000));
+        let _ = rule.iter(NEW_YEAR, None, &work);
+        assert!(work.0.get() <= 10_000_000 - 86_400);
+    }
+
+    #[test]
+    fn a_rule_skipped_ahead_goes_on_as_if_stepped_through() {
+        let start = Start {
+            year: 1996,
+            month: 2,
+            day: 29,
+            hour: 9,
+            ..NEW_YEAR
+        };
+        let until = wall_of(2027, 3, 1);
+        let target = wall_of(2026, 1, 1);
+        let (mut skipping, mut counted) = (0, 0);
+        for text in [
+            "FREQ=DAILY",
+            "FREQ=DAILY;INTERVAL=3",
+            "FREQ=DAILY;COUNT=11000",
+            "FREQ=DAILY;COUNT=500",
+            "FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR",
+            "FREQ=DAILY;BYDAY=MO,TU;COUNT=4000",
+            "FREQ=WEEKLY",
+            "FREQ=WEEKLY;INTERVAL=2;WKST=SU",
+            "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU;BYHOUR=8,20",
+            "FREQ=WEEKLY;COUNT=1600;INTERVAL=1",
+            "FREQ=MONTHLY",
+            "FREQ=MONTHLY;BYDAY=-1FR",
+            "FREQ=MONTHLY;BYMONTHDAY=31;INTERVAL=5",
+            "FREQ=YEARLY",
+            "FREQ=YEARLY;INTERVAL=3",
+            "FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
+            "FREQ=YEARLY;BYMONTHDAY=29;BYMONTH=2;BYDAY=SU",
+            "FREQ=HOURLY;INTERVAL=5",
+            "FREQ=HOURLY;INTERVAL=4;COUNT=66000",
+            "FREQ=HOURLY;INTERVAL=5;BYDAY=SA",
+            "FREQ=HOURLY",
+        ] {
+            let rule = Recur::parse(text).unwrap();
+            let work = Work(Cell::new(u64::MAX));
+            let limit = 100_000;
+            let all = rule.iter(start, Some(until), &work).take(limit);
+            let all: Vec<_> = all.filter(|&t| t >= target).collect();
+            let mut times = rule.iter(start, Some(until), &work);
+            let first = times.period;
+            let skipped = times.skip_before(target, limit);
+            skipping += u32::from(times.period != first);
+            counted += u32::from(skipped > 0);
+            let rest = times.take(limit.saturating_sub(skipped));
+            let rest: Vec<_> = rest.filter(|&t| t >= target).collect();
+            assert_eq!(rest, all, "{text}");
+        }
+        assert_eq!((skipping, counted), (15, 10));
+    }
+
+    fn wall_of(y: i64, m: i64, d: i64) -> WallSecs {
+        days_from_civil(y, m, d) * DAY
+    }
 }

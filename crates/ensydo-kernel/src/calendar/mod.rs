@@ -14,11 +14,14 @@ mod vtimezone;
 
 pub use task_event::{IcsTask, IcsTaskStart, TASK_MINUTES, ics_name, task_event};
 
-use std::cell::RefCell;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Deref;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use indexmap::IndexMap;
-use serde::{Serialize, Serializer};
+use serde::ser::{Serialize, SerializeStruct, Serializer};
 
 use crate::dates::{civil_from_days, days_from_civil};
 use crate::quickadd::{JsDate, Zone};
@@ -30,6 +33,17 @@ use vtimezone::VTimezone;
 const DAY_MS: f64 = 86_400_000.0;
 /// Per rule: stops FREQ=SECONDLY and rules that start far in the past
 const MAX_ITERATIONS: usize = 100_000;
+/// Work the repeats and zones of one file may take together ([`Work`]): thousands of events that
+/// repeat for decades fit. Past it, events that come later in the file have the occurrences
+/// they list themselves only
+const MAX_WORK: u64 = 800_000_000;
+/// What working out an occurrence costs ([`Work`])
+const OCCURRENCE_WORK: u64 = 400;
+/// The seconds by which wall-clock times and instants differ at most, in any zone (the offsets
+/// of a feed's own go up to 99 hours)
+const ZONE_SLACK: i64 = 5 * 86_400;
+/// A longer UID is replaced by its hash: it's in the key of each occurrence
+const MAX_UID: usize = 1_024;
 
 /// The time zones the host knows (on the web `Intl`'s; the kernel bundles none)
 pub trait ZoneHost {
@@ -75,26 +89,30 @@ fn js_number_json<S: Serializer>(n: f64, s: S) -> Result<S::Ok, S::Error> {
     s.serialize_f64(n)
 }
 
-/// `CalendarOccurrence`
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CalendarOccurrence {
-    /// The event it comes from, the same for all occurrences of a series (not serialized): a
-    /// host shares the details (`declinedBy` to `alarms`) between them, as calendar.ts does
-    #[serde(skip)]
-    pub series: usize,
-    /// `${uid}` for single events, `${uid}/${recurrence start as ISO}` for repeats
-    pub key: String,
+/// What is left of the work a file's repeats and zones may take. Everything that's looked at
+/// counts, in units of about a nanosecond
+#[derive(Debug)]
+struct Work(Cell<u64>);
+
+impl Work {
+    fn spend(&self, units: u64) {
+        self.0.set(self.0.get().saturating_sub(units));
+    }
+
+    fn is_spent(&self) -> bool {
+        self.0.get() == 0
+    }
+}
+
+/// What the occurrences of an event share: `CalendarOccurrence` without its key and times
+#[derive(Debug, Clone, PartialEq)]
+pub struct CalendarEvent {
     /// UID, '' if missing
     pub uid: String,
     /// SUMMARY, '' if missing
     pub title: String,
     /// Whether DTSTART is a date
     pub all_day: bool,
-    /// Local date (all-day) or epoch ms
-    pub start: When,
-    /// Exclusive end: local date (all-day) or epoch ms
-    pub end: When,
     /// LOCATION
     pub location: Option<String>,
     /// DESCRIPTION, plain text
@@ -121,8 +139,84 @@ pub struct CalendarOccurrence {
     pub alarms: Vec<i64>,
 }
 
+impl CalendarEvent {
+    /// How long its texts are, in bytes: what a host that can't share them copies for each
+    /// occurrence
+    #[must_use]
+    pub fn text_len(&self) -> usize {
+        let texts = [&self.location, &self.description, &self.url, &self.join_url];
+        let texts = texts.into_iter().flatten().map(String::len);
+        self.title.len() + texts.sum::<usize>()
+    }
+
+    /// The event with its longest texts cut to a few words, and everything else as it is
+    #[must_use]
+    pub fn brief(&self) -> Self {
+        const CHARS: usize = 200;
+        const LINK: usize = 1_000;
+        let cut = |s: &str| s.chars().take(CHARS).collect::<String>();
+        // Half a link is none
+        let link = |s: &Option<String>| s.clone().filter(|s| s.len() <= LINK);
+        Self {
+            title: cut(&self.title),
+            location: self.location.as_deref().map(cut),
+            description: self.description.as_deref().map(cut),
+            url: link(&self.url),
+            join_url: link(&self.join_url),
+            ..self.clone()
+        }
+    }
+}
+
+/// `CalendarOccurrence`: when it is, and its event's fields ([`Deref`]), written as one object
+#[derive(Debug, Clone, PartialEq)]
+pub struct CalendarOccurrence {
+    /// `${uid}` for single events, `${uid}/${recurrence start as ISO}` for repeats
+    pub key: String,
+    /// Local date (all-day) or epoch ms
+    pub start: When,
+    /// Exclusive end: local date (all-day) or epoch ms
+    pub end: When,
+    /// The event it comes from, the same one for all occurrences of a series
+    pub event: Arc<CalendarEvent>,
+}
+
+impl Deref for CalendarOccurrence {
+    type Target = CalendarEvent;
+
+    fn deref(&self) -> &CalendarEvent {
+        &self.event
+    }
+}
+
+impl Serialize for CalendarOccurrence {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let e = &*self.event;
+        let mut o = s.serialize_struct("CalendarOccurrence", 18)?;
+        o.serialize_field("key", &self.key)?;
+        o.serialize_field("uid", &e.uid)?;
+        o.serialize_field("title", &e.title)?;
+        o.serialize_field("allDay", &e.all_day)?;
+        o.serialize_field("start", &self.start)?;
+        o.serialize_field("end", &self.end)?;
+        o.serialize_field("location", &e.location)?;
+        o.serialize_field("description", &e.description)?;
+        o.serialize_field("url", &e.url)?;
+        o.serialize_field("status", &e.status)?;
+        o.serialize_field("joinUrl", &e.join_url)?;
+        o.serialize_field("declinedBy", &e.declined_by)?;
+        o.serialize_field("organizer", &e.organizer)?;
+        o.serialize_field("attendees", &e.attendees)?;
+        o.serialize_field("free", &e.free)?;
+        o.serialize_field("geo", &e.geo)?;
+        o.serialize_field("attachments", &e.attachments)?;
+        o.serialize_field("alarms", &e.alarms)?;
+        o.end()
+    }
+}
+
 /// `ParsedCalendar`
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ParsedCalendar {
     /// X-WR-CALNAME
     pub name: Option<String>,
@@ -141,15 +235,19 @@ enum Resolver {
     Utc,
     Iana(Zone),
     /// The feed's VTIMEZONE of that name
-    Custom(String),
+    Custom(Rc<VTimezone>),
 }
 
 /// `calendar.ts` `Zones`: the feed's VTIMEZONEs, then the host's zones by name
 struct Zones<'h> {
     host: &'h dyn ZoneHost,
     local: Zone,
-    custom: BTreeMap<String, VTimezone>,
+    custom: BTreeMap<String, Rc<VTimezone>>,
     cache: RefCell<BTreeMap<String, Resolver>>,
+    /// The last one looked up, by where its TZID is in memory: a list's values share theirs
+    last: RefCell<Option<(*const str, Resolver)>>,
+    /// What the file's repeats and zones may still take
+    work: Work,
 }
 
 /// Common Windows zone names (Outlook) to IANA, from CLDR windowsZones
@@ -267,7 +365,7 @@ impl<'h> Zones<'h> {
             if let Some(p) = vtz.prop("tzid")
                 && let Ok(Some(Value::Str(tzid))) = p.first()
             {
-                custom.insert(tzid, VTimezone::new(vtz.clone()));
+                custom.insert(tzid, Rc::new(VTimezone::new(vtz.clone())));
             }
         }
         Self {
@@ -275,25 +373,34 @@ impl<'h> Zones<'h> {
             local: host.local(),
             custom,
             cache: RefCell::new(BTreeMap::new()),
+            last: RefCell::new(None),
+            work: Work(Cell::new(MAX_WORK)),
         }
     }
 
-    /// The resolver for a TZID (None: floating, the host's local zone)
+    /// The resolver for a TZID of the file (None: floating, the host's local zone)
     fn get(&self, tzid: Option<&str>) -> Resolver {
         let Some(tzid) = tzid.filter(|t| !t.is_empty()) else {
             return Resolver::Local;
         };
-        if let Some(r) = self.cache.borrow().get(tzid) {
+        if let Some((last, r)) = &*self.last.borrow()
+            && std::ptr::eq(*last, tzid)
+        {
             return r.clone();
         }
-        let r = self.build(tzid);
-        self.cache.borrow_mut().insert(tzid.to_owned(), r.clone());
+        let known = self.cache.borrow().get(tzid).cloned();
+        let r = known.unwrap_or_else(|| {
+            let r = self.build(tzid);
+            self.cache.borrow_mut().insert(tzid.to_owned(), r.clone());
+            r
+        });
+        *self.last.borrow_mut() = Some((tzid, r.clone()));
         r
     }
 
     fn build(&self, tzid: &str) -> Resolver {
-        if self.custom.contains_key(tzid) {
-            return Resolver::Custom(tzid.to_owned());
+        if let Some(tz) = self.custom.get(tzid) {
+            return Resolver::Custom(Rc::clone(tz));
         }
         if ["utc", "gmt", "z"]
             .iter()
@@ -324,6 +431,20 @@ impl<'h> Zones<'h> {
         Resolver::Local
     }
 
+    /// How much earlier (ms) a later wall-clock time can be, where the zone's clocks go back
+    fn set_back(&self, start: &Moment<'_>) -> f64 {
+        const HOUR: f64 = 3_600_000.0;
+        if start.utc {
+            return 0.0;
+        }
+        match self.get(start.tzid) {
+            Resolver::Utc => 0.0,
+            Resolver::Local | Resolver::Iana(_) => 4.0 * HOUR,
+            // From one end of what can be written to the other
+            Resolver::Custom(_) => 200.0 * HOUR,
+        }
+    }
+
     /// A wall-clock time as an instant (ms), by `resolver`
     #[expect(clippy::cast_precision_loss, reason = "offsets in seconds are small")]
     fn epoch(
@@ -335,12 +456,9 @@ impl<'h> Zones<'h> {
             Resolver::Local => zone_ms(&self.local, y, m, d, h, mi, s),
             Resolver::Utc => utc_ms(y, m, d, h, mi, s),
             Resolver::Iana(z) => zone_ms(z, y, m, d, h, mi, s),
-            Resolver::Custom(tzid) => {
-                let Some(tz) = self.custom.get(tzid) else {
-                    return Ok(zone_ms(&self.local, y, m, d, h, mi, s));
-                };
+            Resolver::Custom(tz) => {
                 let wall = days_from_civil(y, m, d) * 86_400 + h * 3_600 + mi * 60 + s;
-                utc_ms(y, m, d, h, mi, s) - tz.offset(wall, y)? as f64 * 1000.0
+                utc_ms(y, m, d, h, mi, s) - tz.offset(wall, y, &self.work)? as f64 * 1000.0
             }
         })
     }
@@ -385,11 +503,6 @@ fn days_between(a: (i64, i64, i64), b: (i64, i64, i64)) -> i64 {
     days_from_civil(b.0, b.1, b.2) - days_from_civil(a.0, a.1, a.2)
 }
 
-/// `String(ms)` in keys
-fn ms_key(ms: f64) -> String {
-    js_number(ms)
-}
-
 /// `String(n)` for the integral numbers dates are made of (NaN too)
 fn js_number(n: f64) -> String {
     if n.is_nan() {
@@ -404,11 +517,11 @@ fn js_number(n: f64) -> String {
 }
 
 /// A DTSTART, DTEND, EXDATE, RDATE or RECURRENCE-ID: `Moment`
-#[derive(Debug, Clone)]
-struct Moment {
+#[derive(Debug, Clone, Copy)]
+struct Moment<'c> {
     is_date: bool,
     utc: bool,
-    tzid: Option<String>,
+    tzid: Option<&'c str>,
     y: i64,
     m: i64,
     d: i64,
@@ -417,20 +530,19 @@ struct Moment {
     s: i64,
 }
 
-impl Moment {
+impl Moment<'_> {
     fn wall(&self) -> (i64, i64, i64, i64, i64, i64) {
         (self.y, self.m, self.d, self.h, self.mi, self.s)
     }
 }
 
-/// `momentOf(prop, value)`: None when the value isn't a time
-fn moment_of(prop: &Property, value: &Value) -> Option<Moment> {
+/// `momentOf(prop, value)`, `tzid` being the property's: None when the value isn't a time
+fn moment_of<'c>(tzid: Option<&'c str>, value: &Value) -> Option<Moment<'c>> {
     let t = match value {
         Value::Time(t) | Value::Period(t) => *t,
         _ => return None,
     };
-    let tzid = prop.param("tzid").map(str::to_owned);
-    let utc = !t.is_date && tzid.as_deref().is_none_or(str::is_empty) && t.utc;
+    let utc = !t.is_date && tzid.is_none_or(str::is_empty) && t.utc;
     let time = !t.is_date;
     Some(Moment {
         is_date: t.is_date,
@@ -446,22 +558,22 @@ fn moment_of(prop: &Property, value: &Value) -> Option<Moment> {
 }
 
 /// `momentOf(prop)` of the first value; Err where reading it throws
-fn first_moment(prop: &Property) -> Result<Option<Moment>, ParseError> {
+fn first_moment(prop: &Property) -> Result<Option<Moment<'_>>, ParseError> {
     Ok(prop.first()?.and_then(|v| match v {
         // A period's start counts only in RDATE lists (`valuesOf`)
-        Value::Time(_) => moment_of(prop, &v),
+        Value::Time(_) => moment_of(prop.param("tzid"), &v),
         _ => None,
     }))
 }
 
-fn moment_ms(mo: &Moment, zones: &Zones<'_>) -> Result<f64, ParseError> {
+fn moment_ms(mo: &Moment<'_>, zones: &Zones<'_>) -> Result<f64, ParseError> {
     if mo.is_date {
         return Ok(zones.date_ms(mo.y, mo.m, mo.d));
     }
     if mo.utc {
         return zones.epoch(&Resolver::Utc, mo.wall());
     }
-    zones.epoch(&zones.get(mo.tzid.as_deref()), mo.wall())
+    zones.epoch(&zones.get(mo.tzid), mo.wall())
 }
 
 // ---- Events ----
@@ -470,24 +582,22 @@ fn moment_ms(mo: &Moment, zones: &Zones<'_>) -> Result<f64, ParseError> {
 struct RawEvent<'c> {
     vevent: &'c Component,
     uid: String,
-    start: Moment,
-    end: Option<Moment>,
+    start: Moment<'c>,
+    end: Option<Moment<'c>>,
     duration: Option<i64>,
-    /// `extrasOf`, worked out once per event
-    extras: RefCell<Option<Extras>>,
+    /// What its occurrences share, worked out once
+    shared: OnceCell<Arc<CalendarEvent>>,
+    /// Whether it's the master of a series: its occurrences' keys end in their start
+    repeats: bool,
 }
 
-/// What every occurrence of an event shares
-#[derive(Clone)]
-struct Extras {
-    join_url: Option<String>,
-    declined_by: Vec<String>,
-    organizer: Option<EventPerson>,
-    attendees: Vec<EventAttendee>,
-    free: bool,
-    geo: Option<Geo>,
-    attachments: Vec<Attachment>,
-    alarms: Vec<i64>,
+/// The UID, or its hash when it's longer than [`MAX_UID`]
+fn short_uid(uid: String) -> String {
+    if uid.len() > MAX_UID {
+        hash_of(&uid)
+    } else {
+        uid
+    }
 }
 
 /// `rawEvent`: None without a DTSTART time; Err where reading one throws
@@ -508,11 +618,12 @@ fn raw_event(vevent: &Component) -> Result<Option<RawEvent<'_>>, ParseError> {
     };
     Ok(Some(RawEvent {
         vevent,
-        uid: vevent.text("uid").unwrap_or_default(),
+        uid: short_uid(vevent.text("uid").unwrap_or_default()),
         start,
         end,
         duration,
-        extras: RefCell::new(None),
+        shared: OnceCell::new(),
+        repeats: false,
     }))
 }
 
@@ -543,17 +654,18 @@ fn span_of(ev: &RawEvent<'_>, zones: &Zones<'_>) -> Result<f64, ParseError> {
         .map_or(0.0, |d| d as f64 * 1000.0))
 }
 
-/// `Instance`: the wall-clock date of an instance, and its start
-#[derive(Debug, Clone)]
+/// `Instance`: the wall-clock date of an instance (year, month, day), and its start
+#[derive(Debug, Clone, Copy)]
 struct Instance {
-    date: String,
+    date: (i64, i64, i64),
     start_ms: f64,
 }
 
 impl RawEvent<'_> {
-    fn extras(&self, span: f64, zones: &Zones<'_>) -> Result<Extras, ParseError> {
-        if let Some(x) = self.extras.borrow().as_ref() {
-            return Ok(x.clone());
+    /// `extrasOf` and what `buildOccurrence` reads from the event itself
+    fn shared(&self, span: f64, zones: &Zones<'_>) -> Result<&Arc<CalendarEvent>, ParseError> {
+        if let Some(x) = self.shared.get() {
+            return Ok(x);
         }
         let c = self.vevent;
         let organizer = details::organizer(c);
@@ -562,7 +674,18 @@ impl RawEvent<'_> {
         } else {
             span
         };
-        let x = Extras {
+        let event = CalendarEvent {
+            uid: self.uid.clone(),
+            title: c.text("summary").unwrap_or_default(),
+            all_day: self.start.is_date,
+            location: c.text("location"),
+            description: c.text("description"),
+            url: c.text("url"),
+            status: match c.string("status").to_uppercase().as_str() {
+                "CANCELLED" => "cancelled",
+                "TENTATIVE" => "tentative",
+                _ => "confirmed",
+            },
             join_url: details::join_url(c),
             declined_by: details::declined_by(c),
             attendees: details::attendees(c, organizer.as_ref()),
@@ -572,96 +695,187 @@ impl RawEvent<'_> {
             attachments: details::attachments(c),
             alarms: details::alarms(c, moment_ms(&self.start, zones)?, span_ms)?,
         };
-        *self.extras.borrow_mut() = Some(x.clone());
-        Ok(x)
+        Ok(self.shared.get_or_init(|| Arc::new(event)))
+    }
+
+    /// The end of its instance at `at`, as ms
+    fn end_ms(&self, span: f64, at: &Instance, zones: &Zones<'_>) -> f64 {
+        if self.start.is_date {
+            let (y, m, d) = end_date(at, span);
+            zones.date_ms(y, m, d)
+        } else {
+            at.start_ms + span
+        }
     }
 
     /// `buildOccurrence`
-    fn occurrence(
+    fn found(
         &self,
         span: f64,
         at: &Instance,
         key: String,
         zones: &Zones<'_>,
-    ) -> Result<CalendarOccurrence, ParseError> {
-        let c = self.vevent;
-        let all_day = self.start.is_date;
-        let (start, end) = if all_day {
-            #[expect(clippy::cast_possible_truncation, reason = "a day count")]
-            let end = add_days(&at.date, span as i64);
-            (When::Date(at.date.clone()), When::Date(end))
+    ) -> Result<Found, ParseError> {
+        let (start, end) = if self.start.is_date {
+            let date = |(y, m, d)| When::Date(date_str(y, m, d));
+            (date(at.date), date(end_date(at, span)))
         } else {
             (When::Ms(at.start_ms), When::Ms(at.start_ms + span))
         };
-        let status = match c.string("status").to_uppercase().as_str() {
-            "CANCELLED" => "cancelled",
-            "TENTATIVE" => "tentative",
-            _ => "confirmed",
-        };
-        let x = self.extras(span, zones)?;
-        Ok(CalendarOccurrence {
-            series: std::ptr::from_ref(self.vevent).addr(),
-            key,
-            uid: self.uid.clone(),
-            title: c.text("summary").unwrap_or_default(),
-            all_day,
-            start,
-            end,
-            location: c.text("location"),
-            description: c.text("description"),
-            url: c.text("url"),
-            status,
-            join_url: x.join_url,
-            declined_by: x.declined_by,
-            organizer: x.organizer,
-            attendees: x.attendees,
-            free: x.free,
-            geo: x.geo,
-            attachments: x.attachments,
-            alarms: x.alarms,
+        Ok(Found {
+            start_ms: at.start_ms,
+            repeats: self.repeats,
+            occurrence: CalendarOccurrence {
+                key,
+                start,
+                end,
+                // Where reading the event's details throws, it has no occurrences
+                event: Arc::clone(self.shared(span, zones)?),
+            },
         })
+    }
+}
+
+/// The exclusive end date of an all-day instance of `span` days
+fn end_date(at: &Instance, span: f64) -> (i64, i64, i64) {
+    let (y, m, d) = at.date;
+    #[expect(clippy::cast_possible_truncation, reason = "a day count")]
+    let days = span as i64;
+    civil_from_days(days_from_civil(y, m, d) + days)
+}
+
+/// An occurrence with what it's sorted by
+struct Found {
+    /// Its start as ms
+    start_ms: f64,
+    /// Whether it's one of a series ([`RawEvent::repeats`])
+    repeats: bool,
+    occurrence: CalendarOccurrence,
+}
+
+impl Found {
+    /// The order of the result: by start, then by key
+    fn order(&self, other: &Self) -> std::cmp::Ordering {
+        self.start_ms
+            .total_cmp(&other.start_ms)
+            .then_with(|| locale_compare(&self.occurrence.key, &other.occurrence.key))
+    }
+}
+
+/// The occurrences found so far: the first `max` in the result's order, and a few more
+struct Kept {
+    max: usize,
+    found: Vec<Found>,
+    /// The keys taken, and the number the next one like it gets
+    used: BTreeMap<String, usize>,
+    /// Whether `found[max - 1]` is the last one the result can hold: found later, what comes
+    /// after it isn't kept
+    full: bool,
+}
+
+impl Kept {
+    /// Keeps an occurrence, its key made unique. `repeat`: its key says when it is (so nothing
+    /// that's kept later needs to know the key was taken)
+    fn push(&mut self, mut o: Found, repeat: bool) {
+        if let Some(next) = self.used.get(&o.occurrence.key) {
+            let mut n = *next;
+            let mut key = format!("{}#{n}", o.occurrence.key);
+            while self.used.contains_key(&key) {
+                n += 1;
+                key = format!("{}#{n}", o.occurrence.key);
+            }
+            self.used
+                .insert(std::mem::replace(&mut o.occurrence.key, key), n + 1);
+        }
+        let last = self.max.checked_sub(1).and_then(|i| self.found.get(i));
+        let late = self.full && last.is_some_and(|last| o.order(last).is_gt());
+        if !(late && repeat) {
+            self.used.insert(o.occurrence.key.clone(), 2);
+        }
+        if late {
+            return;
+        }
+        self.found.push(o);
+        if self.found.len() >= self.max.saturating_mul(2).max(1_000) {
+            self.sort();
+            for o in self.found.drain(self.max.min(self.found.len())..) {
+                if o.repeats {
+                    self.used.remove(&o.occurrence.key);
+                }
+            }
+            self.full = self.found.len() == self.max;
+        }
+    }
+
+    /// Whether nothing that starts at `start_ms` or later can be in the result any more
+    fn is_past(&self, start_ms: f64) -> bool {
+        let last = self.max.checked_sub(1).and_then(|i| self.found.get(i));
+        self.full && last.is_some_and(|last| start_ms > last.start_ms)
+    }
+
+    fn sort(&mut self) {
+        self.found.sort_by(Found::order);
     }
 }
 
 /// `isoOf`: the date, or the start as `toISOString` (which throws on an invalid time)
 fn iso_of(at: &Instance, all_day: bool) -> Result<String, ParseError> {
     if all_day {
-        return Ok(at.date.clone());
+        let (y, m, d) = at.date;
+        return Ok(date_str(y, m, d));
     }
     crate::repo::iso_string(at.start_ms).map_err(|_| ParseError)
 }
 
-fn instance_of(mo: &Moment, zones: &Zones<'_>) -> Result<Instance, ParseError> {
+fn instance_of(mo: &Moment<'_>, zones: &Zones<'_>) -> Result<Instance, ParseError> {
     Ok(Instance {
-        date: date_str(mo.y, mo.m, mo.d),
+        date: (mo.y, mo.m, mo.d),
         start_ms: moment_ms(mo, zones)?,
     })
 }
 
 /// `matchKey`: to match an EXDATE or RECURRENCE-ID against an instance
-fn match_key(mo: &Moment, zones: &Zones<'_>) -> Result<String, ParseError> {
-    Ok(if mo.is_date {
-        format!("d:{}", date_str(mo.y, mo.m, mo.d))
-    } else {
-        format!("t:{}", ms_key(moment_ms(mo, zones)?))
-    })
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum MatchKey {
+    Date(i64, i64, i64),
+    /// The bits of the epoch ms (one zero, one NaN)
+    Ms(u64),
 }
 
-fn instance_keys(at: &Instance, all_day: bool) -> Vec<String> {
-    let date = format!("d:{}", at.date);
-    if all_day {
-        vec![date]
-    } else {
-        vec![format!("t:{}", ms_key(at.start_ms)), date]
+impl MatchKey {
+    fn ms(ms: f64) -> Self {
+        Self::Ms(if ms.is_nan() { f64::NAN } else { ms + 0.0 }.to_bits())
+    }
+
+    fn date((y, m, d): (i64, i64, i64)) -> Self {
+        Self::Date(y, m, d)
+    }
+
+    fn of(mo: &Moment<'_>, zones: &Zones<'_>) -> Result<Self, ParseError> {
+        Ok(if mo.is_date {
+            Self::date((mo.y, mo.m, mo.d))
+        } else {
+            Self::ms(moment_ms(mo, zones)?)
+        })
+    }
+
+    /// The one instances are told apart by
+    fn instance(at: &Instance, all_day: bool) -> Self {
+        if all_day {
+            Self::date(at.date)
+        } else {
+            Self::ms(at.start_ms)
+        }
     }
 }
 
 /// `valuesOf`: every value of every `name` property, as moments (an RDATE period by its start)
-fn values_of(c: &Component, name: &str) -> Result<Vec<Moment>, ParseError> {
+fn values_of<'c>(c: &'c Component, name: &'c str) -> Result<Vec<Moment<'c>>, ParseError> {
     let mut out = Vec::new();
     for p in c.props_named(name) {
+        let tzid = p.param("tzid");
         for v in p.all()? {
-            if let Some(mo) = moment_of(p, &v) {
+            if let Some(mo) = moment_of(tzid, &v) {
                 out.push(mo);
             }
         }
@@ -669,19 +883,42 @@ fn values_of(c: &Component, name: &str) -> Result<Vec<Moment>, ParseError> {
     Ok(out)
 }
 
-/// `expand`: the instances of one series (no overrides applied), up to `to`
-fn expand(ev: &RawEvent<'_>, zones: &Zones<'_>, to: f64) -> Result<Vec<Instance>, ParseError> {
+/// The window an event's repeats are wanted in: from (what is over by then isn't needed) and to
+#[derive(Debug, Clone, Copy)]
+struct Window {
+    from: f64,
+    to: f64,
+}
+
+/// What to do after an instance
+enum Next {
+    Go,
+    /// Later ones of the same rule aren't needed
+    EndRule,
+    /// No more of the event is needed
+    End,
+}
+
+/// `expand`: hands `each` the instances of one series (no overrides applied) up to the window's
+/// end, until it doesn't want more; those of a rule that start before `window.from` are left out
+fn expand(
+    ev: &RawEvent<'_>,
+    zones: &Zones<'_>,
+    window: Window,
+    each: &mut dyn FnMut(&Instance) -> Result<Next, ParseError>,
+) -> Result<(), ParseError> {
+    let to = window.to;
     let start = &ev.start;
     let all_day = start.is_date;
     let c = ev.vevent;
     let resolver = if start.utc {
         Resolver::Utc
     } else {
-        zones.get(start.tzid.as_deref())
+        zones.get(start.tzid)
     };
     let to_instance = |w: (i64, i64, i64, i64, i64, i64)| -> Result<Instance, ParseError> {
         Ok(Instance {
-            date: date_str(w.0, w.1, w.2),
+            date: (w.0, w.1, w.2),
             start_ms: if all_day {
                 zones.date_ms(w.0, w.1, w.2)
             } else {
@@ -689,31 +926,22 @@ fn expand(ev: &RawEvent<'_>, zones: &Zones<'_>, to: f64) -> Result<Vec<Instance>
             },
         })
     };
-    let first = to_instance(start.wall())?;
-    let mut seen = BTreeSet::new();
-    seen.extend(instance_keys(&first, all_day).into_iter().take(1));
-    let mut out = vec![first];
-    let mut add = |at: Instance, out: &mut Vec<Instance>| {
-        if let Some(k) = instance_keys(&at, all_day).into_iter().next()
-            && seen.insert(k)
-        {
-            out.push(at);
-        }
-    };
+    let mut listed = vec![to_instance(start.wall())?];
     for mo in values_of(c, "rdate")? {
         if mo.is_date != all_day {
             continue;
         }
         let at = if mo.utc {
             Instance {
-                date: date_str(mo.y, mo.m, mo.d),
+                date: (mo.y, mo.m, mo.d),
                 start_ms: moment_ms(&mo, zones)?,
             }
         } else {
             to_instance(mo.wall())?
         };
-        add(at, &mut out);
+        listed.push(at);
     }
+    let mut rules = Vec::new();
     for p in c.props_named("rrule") {
         let Some(Value::Recur(rule)) = p.first()? else {
             continue;
@@ -722,8 +950,8 @@ fn expand(ev: &RawEvent<'_>, zones: &Zones<'_>, to: f64) -> Result<Vec<Instance>
         let until_ms = match rule.until()? {
             None => f64::INFINITY,
             Some(u) if u.is_date => {
-                let next = add_days(&date_str(u.year, u.month, u.day), 1);
-                let (y, m, d) = date_fields(&next);
+                let next = days_from_civil(u.year, u.month, u.day) + 1;
+                let (y, m, d) = civil_from_days(next);
                 zones.date_ms(y, m, d) - 1.0
             }
             Some(u) if u.utc => utc_ms(u.year, u.month, u.day, u.hour, u.minute, u.second),
@@ -732,34 +960,63 @@ fn expand(ev: &RawEvent<'_>, zones: &Zones<'_>, to: f64) -> Result<Vec<Instance>
                 (u.year, u.month, u.day, u.hour, u.minute, u.second),
             )?,
         };
-        let from = Start {
-            year: start.y,
-            month: start.m,
-            day: start.d,
-            hour: start.h,
-            minute: start.mi,
-            second: start.s,
-            is_date: all_day,
-        };
-        // The window's end as a wall-clock time, two days late for any zone: a rule that
-        // seldom matches stops looking there
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a time value, within ±8.64e15 ms"
-        )]
-        let bound = (to.abs() <= 8.64e15).then(|| (to / 1000.0).floor() as i64 + 2 * 86_400);
-        for t in rule.iter(from, bound).take(MAX_ITERATIONS) {
+        rules.push((rule, until_ms));
+    }
+    // The event can be read: a repeat that can't from here on ends it, and what came before stays
+    let mut seen = BTreeSet::new();
+    let mut add = |at: &Instance| -> Result<Next, ParseError> {
+        if seen.insert(MatchKey::instance(at, all_day)) {
+            each(at)
+        } else {
+            Ok(Next::Go)
+        }
+    };
+    for at in &listed {
+        if matches!(add(at)?, Next::End) {
+            return Ok(());
+        }
+    }
+    let from = Start {
+        year: start.y,
+        month: start.m,
+        day: start.d,
+        hour: start.h,
+        minute: start.mi,
+        second: start.s,
+        is_date: all_day,
+    };
+    // The window as wall-clock times, wider than any zone moves them: a rule starts there, and
+    // one that seldom matches stops looking there
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a time value, within ±8.64e15 ms"
+    )]
+    let secs = |ms: f64| (ms.abs() <= 8.64e15).then(|| (ms / 1000.0).floor() as i64);
+    let first = secs(window.from).map(|s| s - ZONE_SLACK);
+    let bound = secs(to).map(|s| s + 2 * 86_400);
+    for (rule, until_ms) in &rules {
+        let mut times = rule.iter(from, bound, &zones.work);
+        let skipped = first.map_or(0, |first| times.skip_before(first, MAX_ITERATIONS));
+        for t in times.take(MAX_ITERATIONS.saturating_sub(skipped)) {
+            if first.is_some_and(|first| t < first) {
+                continue;
+            }
+            zones.work.spend(OCCURRENCE_WORK);
             // A time a VTIMEZONE can't place ends the series there (calendar.ts keeps what it has)
             let Ok(at) = to_instance(fields(t)) else {
                 break;
             };
-            if at.start_ms > until_ms || at.start_ms >= to {
+            if at.start_ms > *until_ms || at.start_ms >= to {
                 break;
             }
-            add(at, &mut out);
+            match add(&at)? {
+                Next::Go => {}
+                Next::EndRule => break,
+                Next::End => return Ok(()),
+            }
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// `parseText`: the first VCALENDAR (None: no component at all)
@@ -832,7 +1089,7 @@ pub fn parse_calendar(
     let zones = Zones::new(&root, host);
 
     let mut masters = Vec::new();
-    let mut overrides: IndexMap<String, Vec<(RawEvent<'_>, Moment)>> = IndexMap::new();
+    let mut overrides: IndexMap<String, Vec<(RawEvent<'_>, Moment<'_>)>> = IndexMap::new();
     for vevent in root.comps_named("vevent") {
         // A broken event is skipped
         let Ok(Some(ev)) = raw_event(vevent) else {
@@ -844,35 +1101,39 @@ pub fn parse_calendar(
         };
         match rid {
             Some(rid) => overrides.entry(ev.uid.clone()).or_default().push((ev, rid)),
-            None => masters.push(ev),
+            None => masters.push(RawEvent {
+                repeats: vevent.has("rrule") || vevent.has("rdate"),
+                ..ev
+            }),
         }
     }
 
-    let mut found: Vec<CalendarOccurrence> = Vec::new();
-    let mut used = BTreeSet::new();
-    let mut push = |o: CalendarOccurrence, found: &mut Vec<CalendarOccurrence>| -> bool {
-        let start = when_ms(&o.start, &zones);
-        let end = when_ms(&o.end, &zones);
-        if start >= to || (end <= from && start < from) {
-            return false;
-        }
-        let mut key = o.key.clone();
-        let mut n = 2;
-        while used.contains(&key) {
-            key = format!("{}#{n}", o.key);
-            n += 1;
-        }
-        used.insert(key.clone());
-        found.push(CalendarOccurrence { key, ..o });
-        true
+    // Whatever `max` leaves out: a negative one (`slice(0, -n)`) counts from the end, which needs
+    // them all
+    let mut kept = Kept {
+        max: usize::try_from(max)
+            .ok()
+            .filter(|m| *m > 0)
+            .unwrap_or(usize::MAX),
+        found: Vec::new(),
+        used: BTreeMap::new(),
+        full: false,
     };
+    let window = Window { from, to };
+    // Overridden instances (moved, changed or cancelled) are replaced by the override
+    let replaced: BTreeMap<&String, Result<BTreeSet<MatchKey>, ParseError>> = overrides
+        .iter()
+        .map(|(uid, list)| {
+            let keys = list.iter().map(|(_, rid)| MatchKey::of(rid, &zones));
+            (uid, keys.collect())
+        })
+        .collect();
 
     let mut master_uids = BTreeSet::new();
     for ev in &masters {
-        master_uids.insert(ev.uid.clone());
-        let ovs = overrides.get(&ev.uid).map_or(&[][..], Vec::as_slice);
+        master_uids.insert(&ev.uid);
         // A broken event is skipped
-        let _ = series(ev, ovs, &zones, to, max, &mut |o| push(o, &mut found));
+        let _ = series(ev, replaced.get(&ev.uid), &zones, window, max, &mut kept);
     }
     for list in overrides.values() {
         for (ev, rid) in list {
@@ -882,23 +1143,24 @@ pub fn parse_calendar(
             {
                 continue;
             }
-            let one = || -> Result<CalendarOccurrence, ParseError> {
+            let one = || -> Result<Option<Found>, ParseError> {
                 let at = instance_of(&ev.start, &zones)?;
                 let origin = instance_of(rid, &zones)?;
+                let span = span_of(ev, &zones)?;
+                if !in_window(ev, span, &at, &zones, window) {
+                    return Ok(None);
+                }
                 let key = format!("{}/{}", ev.uid, iso_of(&origin, rid.is_date)?);
-                ev.occurrence(span_of(ev, &zones)?, &at, key, &zones)
+                ev.found(span, &at, key, &zones).map(Some)
             };
-            if let Ok(o) = one() {
-                push(o, &mut found);
+            if let Ok(Some(o)) = one() {
+                kept.push(o, false);
             }
         }
     }
 
-    found.sort_by(|a, b| {
-        when_ms(&a.start, &zones)
-            .total_cmp(&when_ms(&b.start, &zones))
-            .then_with(|| locale_compare(&a.key, &b.key))
-    });
+    kept.sort();
+    let mut found = kept.found;
     let keep = if max < 0 {
         found
             .len()
@@ -907,96 +1169,96 @@ pub fn parse_calendar(
         usize::try_from(max).unwrap_or(usize::MAX)
     };
     found.truncate(keep);
-
     let color = root
         .text("color")
         .or_else(|| root.text("x-apple-calendar-color"));
     Ok(ParsedCalendar {
         name: root.text("x-wr-calname"),
         color,
-        occurrences: found,
+        occurrences: found.into_iter().map(|o| o.occurrence).collect(),
     })
 }
 
-/// A master event's occurrences, its overrides' originals and EXDATEs left out
+/// Whether an event's instance overlaps the window
+fn in_window(
+    ev: &RawEvent<'_>,
+    span: f64,
+    at: &Instance,
+    zones: &Zones<'_>,
+    Window { from, to }: Window,
+) -> bool {
+    let start = at.start_ms;
+    !(start >= to || (start < from && ev.end_ms(span, at, zones) <= from))
+}
+
+/// Keeps a master event's occurrences in the window, its overrides' originals (`replaced`) and
+/// EXDATEs left out
 fn series(
     ev: &RawEvent<'_>,
-    overrides: &[(RawEvent<'_>, Moment)],
+    replaced: Option<&Result<BTreeSet<MatchKey>, ParseError>>,
     zones: &Zones<'_>,
-    to: f64,
+    window: Window,
     max: i64,
-    push: &mut dyn FnMut(CalendarOccurrence) -> bool,
+    kept: &mut Kept,
 ) -> Result<(), ParseError> {
     let span = span_of(ev, zones)?;
     let all_day = ev.start.is_date;
-    let c = ev.vevent;
-    let recurring = c.has("rrule") || c.has("rdate");
-    let has_series = recurring || !overrides.is_empty();
-    let instances = expand(ev, zones, to)?;
+    let has_series = ev.repeats || replaced.is_some();
     let mut excluded = BTreeSet::new();
-    for mo in values_of(c, "exdate")? {
-        excluded.insert(match_key(&mo, zones)?);
+    for mo in values_of(ev.vevent, "exdate")? {
+        excluded.insert(MatchKey::of(&mo, zones)?);
     }
-    // Overridden instances (moved, changed or cancelled) are replaced by the override
-    let mut replaced = BTreeSet::new();
-    for (_, rid) in overrides {
-        replaced.insert(match_key(rid, zones)?);
-    }
+    let replaced = match replaced {
+        Some(Ok(keys)) => Some(keys),
+        Some(Err(_)) => return Err(ParseError),
+        None => None,
+    };
+    let left_out = |key| excluded.contains(&key) || replaced.is_some_and(|r| r.contains(&key));
     let mut count = 0_i64;
-    for at in &instances {
-        let keys = instance_keys(at, all_day);
-        if keys
-            .iter()
-            .any(|k| excluded.contains(k) || replaced.contains(k))
-        {
-            continue;
+    // What starts this long before the window is over by then
+    let early = Window {
+        from: window.from - if all_day { span * DAY_MS } else { span },
+        ..window
+    };
+    let set_back = zones.set_back(&ev.start);
+    expand(ev, zones, early, &mut |at| {
+        if left_out(MatchKey::date(at.date)) || (!all_day && left_out(MatchKey::ms(at.start_ms))) {
+            return Ok(Next::Go);
+        }
+        if !in_window(ev, span, at, zones, window) {
+            return Ok(Next::Go);
+        }
+        if has_series && kept.is_past(at.start_ms - set_back) {
+            return Ok(Next::EndRule);
         }
         let key = if has_series {
             format!("{}/{}", ev.uid, iso_of(at, all_day)?)
         } else {
             ev.uid.clone()
         };
-        if push(ev.occurrence(span, at, key, zones)?) {
-            count += 1;
-            if count >= max {
-                break;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// A start or end as ms: timed as is, all-day at local midnight
-fn when_ms(w: &When, zones: &Zones<'_>) -> f64 {
-    match w {
-        When::Ms(ms) => *ms,
-        When::Date(d) => {
-            let (y, m, d) = date_fields(d);
-            zones.date_ms(y, m, d)
-        }
-    }
+        kept.push(ev.found(span, at, key, zones)?, has_series);
+        count += 1;
+        Ok(if count < max { Next::Go } else { Next::End })
+    })
 }
 
 /// `a.localeCompare(b)` for keys, near enough (the kernel has no collator): as ICU's root order,
 /// punctuation and symbols before digits before letters, case-insensitive first, then lower
 /// case before upper case
 fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
-    let key = |s: &str| -> Vec<(u8, char)> {
-        s.chars()
-            .flat_map(char::to_lowercase)
-            .map(|c| {
-                let class = if c.is_alphabetic() {
-                    2
-                } else if c.is_numeric() {
-                    1
-                } else {
-                    0
-                };
-                (class, c)
-            })
-            .collect()
-    };
-    key(a).cmp(&key(b)).then_with(|| b.cmp(a))
+    fn key(s: &str) -> impl Iterator<Item = (u8, char)> + '_ {
+        s.chars().flat_map(char::to_lowercase).map(|c| {
+            let class = if c.is_alphabetic() {
+                2
+            } else if c.is_numeric() {
+                1
+            } else {
+                0
+            };
+            (class, c)
+        })
+    }
+    key(a).cmp(key(b)).then_with(|| b.cmp(a))
 }
 
 // ---- Writing ----
@@ -1184,7 +1446,11 @@ pub fn to_ics(events: &[IcsEvent], now: f64) -> String {
 #[must_use]
 pub fn content_hash(body: &str) -> String {
     let content = drop_dtstamps(body);
-    let hash = crate::sodium::generichash16(&[content.as_bytes()], None).unwrap_or([0; 16]);
+    hash_of(&content)
+}
+
+fn hash_of(text: &str) -> String {
+    let hash = crate::sodium::generichash16(&[text.as_bytes()], None).unwrap_or([0; 16]);
     base16ct::lower::encode_string(&hash)
 }
 
