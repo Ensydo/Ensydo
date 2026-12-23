@@ -84,14 +84,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         // A move's history looks up the record it was moved from.
         self.history_written().await?;
-        let mut records = Vec::with_capacity(ids.len());
-        for id in ids {
-            records.push(self.storage.get(id).await?);
-        }
+        let records: Vec<LocalRecord> = self
+            .storage
+            .get_many(ids)
+            .await?
+            .into_iter()
+            .flatten()
+            .collect();
         // As copied, not as now: a sync may have merged in more since, which the copy doesn't have.
+        let going: BTreeSet<&String> = ids.iter().collect();
         let moved: IndexMap<String, &LocalRecord> = copied
             .iter()
-            .filter(|r| ids.contains(&r.id))
+            .filter(|r| going.contains(&r.id))
             .map(|r| (r.id.clone(), r))
             .collect();
         // Copied before its first push landed, which landed since: of the version that push sent,
@@ -99,7 +103,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // throw away whatever other devices synced to it meanwhile (XI7eXG6V).
         let mut base_seq: IndexMap<String, u64> = IndexMap::new();
         for r in moved.values() {
-            let now = records.iter().flatten().find(|x| x.id == r.id);
+            let now = records.iter().find(|x| x.id == r.id);
             let seq = if r.seq != 0 {
                 r.seq
             } else {
@@ -137,9 +141,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
         }
         self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
-            for r in records.iter().flatten() {
+            let mut queued: BTreeSet<String> = queue.iter().map(|q| q.purge.id.clone()).collect();
+            for r in &records {
                 // Queued even if never pushed: a push may be on its way right now.
-                if !queue.iter().any(|q| q.purge.id == r.id) {
+                if queued.insert(r.id.clone()) {
                     queue.push(QueuedPurge {
                         purge: Purge {
                             space_id: r.space_id.clone(),
@@ -156,44 +161,39 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         .await?;
         // Changed here since the move copied them (another tab, the user typing while a sync's move
         // ran): those changes go to the copy, like other devices' (keepForMoved; w8xUO174).
-        self.remove_keeping(
-            records.into_iter().flatten().collect(),
-            async |now: &[LocalRecord]| {
-                let at = ms(self.wall());
-                let mut kept: Vec<Rescued> = Vec::new();
-                for cur in now {
-                    let Some(was) = moved.get(&cur.id) else {
-                        continue;
-                    };
-                    let (Some(now_payload), Some(was_payload)) = (&cur.payload, &was.payload)
-                    else {
-                        continue;
-                    };
-                    if cur.rev == was.rev {
-                        continue;
-                    }
-                    if let Some(changed) =
-                        changed_since(now_payload, was_payload, was.synced.as_ref())?
-                    {
-                        kept.push(Rescued {
-                            id: cur.id.clone(),
-                            space_id: cur.space_id.clone(),
-                            key_id: cur.key_id.clone(),
-                            payload: changed.payload,
-                            synced: Some(changed.synced),
-                            at,
-                            context: None,
-                            partial: Some(true),
-                            local: Some(true),
-                        });
-                    }
+        self.remove_keeping(records, async |now: &[LocalRecord]| {
+            let at = ms(self.wall());
+            let mut kept: Vec<Rescued> = Vec::new();
+            for cur in now {
+                let Some(was) = moved.get(&cur.id) else {
+                    continue;
+                };
+                let (Some(now_payload), Some(was_payload)) = (&cur.payload, &was.payload) else {
+                    continue;
+                };
+                if cur.rev == was.rev {
+                    continue;
                 }
-                if kept.is_empty() {
-                    return Ok(());
+                if let Some(changed) = changed_since(now_payload, was_payload, was.synced.as_ref())?
+                {
+                    kept.push(Rescued {
+                        id: cur.id.clone(),
+                        space_id: cur.space_id.clone(),
+                        key_id: cur.key_id.clone(),
+                        payload: changed.payload,
+                        synced: Some(changed.synced),
+                        at,
+                        context: None,
+                        partial: Some(true),
+                        local: Some(true),
+                    });
                 }
-                self.add_rescued(kept).await
-            },
-        )
+            }
+            if kept.is_empty() {
+                return Ok(());
+            }
+            self.add_rescued(kept).await
+        })
         .await
     }
 
