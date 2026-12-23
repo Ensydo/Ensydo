@@ -25,7 +25,7 @@ use super::lists::{membership, refused};
 use super::pending::iso;
 use crate::auth::hash_token;
 use crate::error::ApiError;
-use crate::feed::{Subscription, viewer_key};
+use crate::feed::Subscription;
 use crate::http::{AppRef, Caller, JsonBody, no_content};
 use crate::limits::SharedLimiter;
 use crate::routes::changes::{notify, notify_viewers};
@@ -548,9 +548,13 @@ pub(in crate::routes) async fn events(
         Ok(Opened::Refused(res)) => return Ok(res),
         Err(err) => return Ok(no_store(err)),
     };
-    let sub = state
-        .feed
-        .subscribe(&viewer_key(&link.space.to_string()), None);
+    let address = state.client_ip(&parts);
+    let Some(sub) = state.feed.subscribe_viewer(link.space, address) else {
+        return Ok(no_store(refused(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too_many_streams",
+        )));
+    };
     // Spread over the interval, so streams opened together (after a deploy) don't check together.
     let spread = Duration::from_millis(u64::from(crate::random::below(
         u32::try_from(STREAM_CHECK.as_millis()).unwrap_or(u32::MAX),
