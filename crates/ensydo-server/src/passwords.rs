@@ -3,8 +3,11 @@
 
 use argon2::password_hash::{PasswordHasher as _, PasswordVerifier as _};
 use argon2::{Algorithm, Argon2, Params, Version};
+use std::collections::BTreeMap;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering::SeqCst;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use tokio::sync::{OnceCell, Semaphore};
 
@@ -208,6 +211,81 @@ pub async fn verify_login_in(
 /// For every argon2 hash or verification a request can start: `argon2Slots`.
 pub static ARGON2_SLOTS: Slots = Slots::new(2, 16);
 
+/// Password sign-ins one address may have on their way at once, a third of [`ARGON2_SLOTS`]'
+/// places: many from one place leave room for everyone else's.
+pub static LOGINS_PER_ADDRESS: Places = Places::new(6);
+/// How long a sign-in waits for one of its address's places.
+pub const LOGIN_PLACE_WAIT: Duration = Duration::from_secs(10);
+
+/// At most `max` places at once for each key; an IPv6 client's /48 counts as one (`wide_key`).
+#[derive(Debug)]
+pub struct Places {
+    max: usize,
+    taken: Mutex<BTreeMap<String, usize>>,
+}
+
+/// A place in [`Places`], given back when dropped.
+#[derive(Debug)]
+pub struct Place {
+    places: &'static Places,
+    key: String,
+}
+
+impl Places {
+    /// `max` for each key.
+    #[must_use]
+    pub const fn new(max: usize) -> Self {
+        Self {
+            max,
+            taken: Mutex::new(BTreeMap::new()),
+        }
+    }
+
+    /// A place for `key`, waiting up to `wait` for one of its own to come free: a class signing
+    /// in together takes turns.
+    pub async fn wait(&'static self, key: &str, wait: Duration) -> Option<Place> {
+        tokio::time::timeout(wait, async {
+            loop {
+                if let Some(place) = self.take(key) {
+                    return place;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .ok()
+    }
+
+    /// A place for `key`; `None` when it has all of its own.
+    pub fn take(&'static self, key: &str) -> Option<Place> {
+        let key = wide_key(key).unwrap_or_else(|| key.to_owned());
+        let mut taken = self.taken.lock().unwrap_or_else(PoisonError::into_inner);
+        let count = taken.entry(key.clone()).or_default();
+        if *count >= self.max {
+            return None;
+        }
+        *count += 1;
+        drop(taken);
+        Some(Place { places: self, key })
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut taken = self
+            .places
+            .taken
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(count) = taken.get_mut(&self.key) {
+            *count -= 1;
+            if *count == 0 {
+                taken.remove(&self.key);
+            }
+        }
+    }
+}
+
 /// Failed attempts per key (an email, an address), in a [`PgCounter`] all instances share. After
 /// `max` within `window_ms`, attempts are refused until the window has passed: `LoginThrottle`.
 #[derive(Debug, Clone)]
@@ -314,7 +392,6 @@ impl LoginThrottle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     /// `fixtures/argon2-node.json`: a hash made by Node, and the password it is of.
     #[derive(serde::Deserialize)]

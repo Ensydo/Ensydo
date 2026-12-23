@@ -28,7 +28,10 @@ use crate::limits::SharedLimiter;
 use crate::login_devices;
 use crate::logins;
 use crate::mail;
-use crate::passwords::{self, ARGON2_SLOTS, LoginCheck, LoginThrottle, MIN_PASSWORD_LENGTH};
+use crate::passwords::{
+    self, ARGON2_SLOTS, LOGIN_PLACE_WAIT, LOGINS_PER_ADDRESS, LoginCheck, LoginThrottle,
+    MIN_PASSWORD_LENGTH,
+};
 
 const MINUTE_MS: i64 = 60_000;
 const HOUR_MS: i64 = 60 * MINUTE_MS;
@@ -512,27 +515,41 @@ pub(super) async fn password_login(
         Some(d) if known => (&limits.device_failures, d),
         _ => (&limits.email_failures, email.as_str()),
     };
+    // The address first: past its limit, nothing about the others is stored.
     let checks = [
-        (&limits.throttle, pair.as_str()),
         (&limits.ip_failures, ip.as_str()),
+        (&limits.throttle, pair.as_str()),
         third,
     ];
-    let mut taken = Vec::with_capacity(checks.len());
+    let mut taken = 0;
     for (throttle, key) in checks {
-        taken.push(throttle.take(key).await?);
+        if !throttle.take(key).await? {
+            break;
+        }
+        taken += 1;
     }
     let refund = async || -> Result<(), ApiError> {
-        for ((throttle, key), took) in checks.iter().zip(&taken) {
-            if *took {
-                throttle.refund(key).await?;
-            }
+        for (throttle, key) in checks.iter().take(taken) {
+            throttle.refund(key).await?;
         }
         Ok(())
     };
-    if taken.contains(&false) {
+    if taken < checks.len() {
         refund().await?;
         return Err(too_many());
     }
+    // One address has only some of the line's places; held until the answer.
+    let _place = match client.ip.as_deref() {
+        None => None,
+        Some(ip) => {
+            let place = LOGINS_PER_ADDRESS.wait(ip, LOGIN_PLACE_WAIT).await;
+            if place.is_none() {
+                refund().await?;
+                return Err(busy());
+            }
+            place
+        }
+    };
     // A few rounds: argon2 takes a while, and when the account's hash changed meanwhile (another
     // login brought it up to date, or the password was changed), the password is checked again.
     let mut rounds = 0;

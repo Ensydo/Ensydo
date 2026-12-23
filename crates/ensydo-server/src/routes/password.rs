@@ -51,17 +51,29 @@ fn limiter(state: &AppRef, name: &str, max: i32) -> SharedLimiter {
     SharedLimiter::new(state.counter.clone(), name, max, HOUR_MS)
 }
 
-/// `takeAuthMail`: one from the server-wide cap on auth mails.
-async fn take_auth_mail(state: &AppRef) -> Result<bool, ApiError> {
+fn auth_mails(state: &AppRef) -> SharedLimiter {
     let max = state
         .config
         .auth_mails_per_hour
         .unwrap_or(DEFAULT_AUTH_MAILS);
-    let cap = limiter(state, "auth-mail", i32::try_from(max).unwrap_or(i32::MAX));
-    if cap.take("all", 1).await? {
+    limiter(state, "auth-mail", i32::try_from(max).unwrap_or(i32::MAX))
+}
+
+/// Whether the server-wide cap on auth mails is used up; counts nothing.
+async fn auth_mails_used(state: &AppRef) -> Result<bool, ApiError> {
+    let used = auth_mails(state).used("all").await?;
+    if used {
+        tracing::warn!("the hourly cap on auth mails is reached: answering too_many_attempts");
+    }
+    Ok(used)
+}
+
+/// `takeAuthMail`: one from the server-wide cap on auth mails.
+async fn take_auth_mail(state: &AppRef) -> Result<bool, ApiError> {
+    if auth_mails(state).take("all", 1).await? {
         return Ok(true);
     }
-    tracing::warn!("the hourly cap on auth mails is reached: answering too_many_attempts");
+    tracing::warn!("the hourly cap on auth mails is reached: a mail isn't sent");
     Ok(false)
 }
 
@@ -192,7 +204,9 @@ pub(super) async fn forgot(
     {
         return Err(too_many());
     }
-    if !limiter(&state, "reset-mail", 3).take(&email, 1).await? || !take_auth_mail(&state).await? {
+    // The server-wide cap is only looked at here, for every address alike; it counts the mails
+    // that go out, after the answer.
+    if !limiter(&state, "reset-mail", 3).take(&email, 1).await? || auth_mails_used(&state).await? {
         return Err(too_many());
     }
     let db = state.pool.get().await?;
@@ -200,6 +214,14 @@ pub(super) async fn forgot(
     drop(db);
     if let Some(token) = token {
         tokio::spawn(async move {
+            match take_auth_mail(&state).await {
+                Ok(true) => {}
+                Ok(false) => return,
+                Err(err) => {
+                    tracing::warn!("counting a reset email failed: {err}");
+                    return;
+                }
+            }
             let app_url = &state.config.app_url;
             if let Err(err) =
                 mail::send_password_reset(&mail, app_url, &email, &token, &locale).await
@@ -385,7 +407,7 @@ pub(super) async fn reset(
         let Some(code) = &body.code else {
             return Err(refused(StatusCode::BAD_REQUEST, "code_required"));
         };
-        // Counted apart from sign-in's: someone who only knows the password can't use it up.
+        // Counted apart from sign-in's, so that one's limit leaves the reset open.
         let failures = LoginThrottle::new(state.counter.clone(), "two-step-reset");
         let key = peeked.to_string();
         if !failures.take(&key).await? {
