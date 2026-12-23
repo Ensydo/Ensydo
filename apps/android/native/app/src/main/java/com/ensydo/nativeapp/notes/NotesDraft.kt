@@ -137,6 +137,24 @@ internal class NotesDraft {
         shown = latest
     }
 
+    /**
+     * Starts again from [markdown] (a new task's card filled with what was kept, or emptied),
+     * whatever the editor held or was typed: nothing of it waits or is saved.
+     */
+    // @feature:tasks.draft-kept
+    fun restart(markdown: String) {
+        pending = null
+        saved.clear()
+        stored = null
+        replaced = null
+        echo = false
+        handed = false
+        wrote = false
+        shown = markdown
+        latest = markdown
+        revision++
+    }
+
     /** The note as it is now, for an action that rewrites it (see [take]'s mode): a change that waits, when nothing was typed since. */
     fun handOver(): String {
         val md = (if (pending == null) news else null) ?: latest ?: ""

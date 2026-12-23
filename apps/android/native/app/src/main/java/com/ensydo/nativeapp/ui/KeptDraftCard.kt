@@ -6,20 +6,52 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.KeptDraft
 import com.ensydo.nativeapp.KeptDrafts
+import com.ensydo.nativeapp.notes.NotesDraft
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 
 /** The web waits 300 ms after the last change before it saves a new task on the device. */
 internal const val KEPT_SAVE_AFTER_MS = 300L
+
+/**
+ * A new task's card as what's kept reads and fills it (TaskCard.kt's fields): its title, the words
+ * of it kept as text, its notes and its checklist. [set] sets the title and the checklist's mode.
+ */
+// @feature:tasks.draft-kept
+internal class KeptFields(
+    private val title: () -> String,
+    private val ignored: MutableList<String>?,
+    private val notes: NotesDraft,
+    private val checklistMode: () -> Boolean,
+    private val open: MutableList<DraftLine>,
+    private val done: MutableList<DraftLine>,
+    private val set: (title: String, checklistMode: Boolean) -> Unit,
+) {
+    // The lines filled in get ids of their own (the card's own are "d…").
+    private var ids = 0
+
+    /** What's written now. */
+    fun written() = KeptDraft(title(), ignored?.toList().orEmpty(), notes.pending ?: notes.latest ?: "", checklistMode(), open + done)
+
+    /** Fills the card with [d], or empties it (null), whatever it held. */
+    fun fill(d: KeptDraft?) {
+        notes.restart(d?.body.orEmpty())
+        ignored?.run { clear(); addAll(d?.ignored.orEmpty()) }
+        open.clear()
+        done.clear()
+        d?.lines?.forEach { (if (it.done) done else open) += it.copy(id = "k${ids++}") }
+        set(d?.title.orEmpty(), d?.checklistMode == true)
+    }
+}
 
 /**
  * A new task's card and what's kept of new tasks ([KeptDrafts]), the web's NewTaskDraft with
@@ -58,6 +90,11 @@ class KeptDraftCard(
     /** Added or given up: nothing more is saved. */
     private var ended = false
 
+    /** The card's fields, once it's drawn ([KeptDraftEffects]). */
+    internal var fields: KeptFields? = null
+
+    private val written get() = fields?.written() ?: KeptDraft("")
+
     /** What's kept, as read. */
     internal val storeValue get() = store.value
 
@@ -65,10 +102,10 @@ class KeptDraftCard(
     internal val picksNow: String get() = picks?.picks ?: "{}"
 
     /** Takes the one kept, if there is one and nothing's written here yet; whether it did. */
-    internal fun restore(written: KeptDraft, fill: (KeptDraft?) -> Unit): Boolean {
+    internal fun restore(): Boolean {
         val k = store.value.value ?: return false
         if (ended || ownStart || restored || written.hasContent) return false
-        fill(k)
+        fields?.fill(k)
         picks?.restore(k.picks)
         // Written for another list: its assignee isn't one here.
         if (k.list != list) picks?.assign(null)
@@ -95,15 +132,22 @@ class KeptDraftCard(
     }
 
     /** Saves what's written on the device as it is now: the app killed in the background mustn't lose it. */
-    internal fun save(written: KeptDraft) {
+    internal fun save() {
         if (ended) return
-        if (!saved && !written.hasContent) return
+        val w = written
+        if (!saved && !w.hasContent) return
         saved = true
-        store.save(withPicks(written), account)
+        store.save(withPicks(w), account)
+    }
+
+    /** Closed without being added, once its notes have caught up ([settle]: the editor's wait). */
+    internal suspend fun closed(settle: (suspend () -> Unit)?) {
+        settle?.invoke()
+        giveUp()
     }
 
     /** Given up without being added: kept for the next new task (a restored one that was emptied is dropped). */
-    internal fun giveUp(written: KeptDraft) {
+    internal fun giveUp() {
         if (ended) return
         ended = true
         val d = withPicks(written)
@@ -117,14 +161,14 @@ class KeptDraftCard(
         if (restored) store.forget(account) else if (saved) store.release(account)
     }
 
-    /** The restored one's chip: it's dropped, and this one starts empty ([fill] with nothing). */
-    internal fun startEmpty(fill: (KeptDraft?) -> Unit) {
+    /** The restored one's chip: it's dropped, and this one starts empty. */
+    internal fun startEmpty() {
         store.forget(account)
         restored = false
         ownStart = true
         restoredAs = null
         restoredPicks = null
-        fill(null)
+        fields?.fill(null)
         picks?.restore("{}")
     }
 
@@ -132,20 +176,19 @@ class KeptDraftCard(
 }
 
 /**
- * The card's side of [kept]: restores the one kept into the card ([fill]) once it's known and
- * nothing's written, follows what's [written] (saved after a pause in typing; the file is written
+ * The card's side of [kept]: restores the one kept into the card's [fields] once it's known and
+ * nothing's written, follows what's written (saved after a pause in typing; the file is written
  * off the main thread), and keeps it when the card goes without having said how.
  */
 // @feature:tasks.draft-kept
 @Composable
-internal fun KeptDraftEffects(kept: KeptDraftCard?, written: () -> KeptDraft, fill: (KeptDraft?) -> Unit) {
+internal fun KeptDraftEffects(kept: KeptDraftCard?, fields: KeptFields) {
     kept ?: return
-    val now by rememberUpdatedState(written)
-    val filler by rememberUpdatedState(fill)
+    kept.fields = fields
     // Kept already, or read (or kept by another card) after this one opened: taken while nothing's written.
     LaunchedEffect(kept) {
         kept.storeValue.collect { k ->
-            if (k != null && kept.restore(now(), filler)) {
+            if (k != null && kept.restore()) {
                 kept.settle()
                 return@collect
             }
@@ -153,10 +196,10 @@ internal fun KeptDraftEffects(kept: KeptDraftCard?, written: () -> KeptDraft, fi
     }
     // Every change, after a pause in typing.
     LaunchedEffect(kept) {
-        snapshotFlow { now() }.drop(1).collectLatest { w ->
+        snapshotFlow { fields.written() }.drop(1).collectLatest { w ->
             kept.changed(w)
             delay(KEPT_SAVE_AFTER_MS)
-            kept.save(w)
+            kept.save()
         }
     }
     // Its picks, as the core answers them.
@@ -164,16 +207,16 @@ internal fun KeptDraftEffects(kept: KeptDraftCard?, written: () -> KeptDraft, fi
         snapshotFlow { kept.picksNow }.drop(1).collectLatest { p ->
             kept.picked(p)
             delay(KEPT_SAVE_AFTER_MS)
-            kept.save(now())
+            kept.save()
         }
     }
     // The app goes to the background: saved at once, it may be killed there before the pause is over.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(kept, lifecycle) {
-        val watch = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) kept.save(now()) }
+        val watch = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) kept.save() }
         lifecycle.addObserver(watch)
         onDispose { lifecycle.removeObserver(watch) }
     }
     // Gone without a close that said how (a screen change, the next card of Shift+Enter): given up.
-    DisposableEffect(kept) { onDispose { kept.giveUp(now()) } }
+    DisposableEffect(kept) { onDispose { kept.giveUp() } }
 }
