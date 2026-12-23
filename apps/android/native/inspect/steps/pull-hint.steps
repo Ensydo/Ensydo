@@ -1,0 +1,13 @@
+# A page that opens shows for a moment that it can be pulled down to search (search.pull-hint):
+# three pages, each once, then no more.
+record start hint
+tap nav-slot-1
+wait 3200
+tap nav-slot-0
+wait 3200
+tap nav-slot-1
+wait 2500
+tap nav-slot-3
+wait 3200
+record stop
+shot upcoming

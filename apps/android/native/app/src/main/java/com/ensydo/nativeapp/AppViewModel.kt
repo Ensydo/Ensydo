@@ -60,6 +60,7 @@ import com.ensydo.nativeapp.links.linkServer
 import com.ensydo.nativeapp.links.putOnClipboard
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.ui.PullHints
 import com.ensydo.nativeapp.nav.RouteCode
 import com.ensydo.nativeapp.nav.listRoute
 import com.ensydo.nativeapp.reminders.AlarmBook
@@ -370,6 +371,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The ends of [addTask]'s adds, each with its new task's id: a new task's card closes into its row. */
     val addEnds = AddEnds()
+
+    /** Which pages showed this session that they can be pulled down to search (here, so turning the phone keeps it). */
+    val pullHints = PullHints()
 
     private val _undo = MutableStateFlow<UndoToast?>(null)
 

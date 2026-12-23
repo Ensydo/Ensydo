@@ -252,7 +252,7 @@ export const FEATURES: Feature[] = [
   { id: 'search.filters', title: 'Filter search with chips: tag, list, person, status (#tag in:list @person is:done)', web: 'done', android: 'done' },
   { id: 'search.older-done', title: 'Search older completed tasks too', web: 'done', android: 'done' },
   { id: 'search.open-shortcut', title: 'Open search with / or Ctrl/Cmd+K, and pull a phone list down to search', web: 'done', android: 'done' },
-  { id: 'search.pull-hint', title: 'A list briefly shows the pull-down-to-search hint until it is learned', web: 'done', android: 'gap:N9Q2ikU0' },
+  { id: 'search.pull-hint', title: 'A list briefly shows the pull-down-to-search hint until it is learned', web: 'done', android: 'done' },
   { id: 'search.recent', title: 'Recently changed tasks and recent searches when nothing is typed', web: 'done', android: 'done' },
   { id: 'search.search', title: 'Search tasks by title, description, checklist, tags, comments and files with context per result', web: 'done', android: 'done' },
   { id: 'sections.jump-outline', title: 'Jump to a section with the outline in the margin or the phone jump menu', web: 'done', android: 'done' },

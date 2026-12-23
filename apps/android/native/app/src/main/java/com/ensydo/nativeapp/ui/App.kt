@@ -158,7 +158,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val shape = LocalBarShape.current
     val trial = shape == BarShape.Five
     val scope = rememberCoroutineScope()
-    val ui = remember { Chrome() }
+    val ui = remember { Chrome().apply { pullHints = vm.pullHints } }
     val cards = remember { BarCardState(scope) }
     val stack by vm.nav.stack.collectAsState()
     val route = stack.last()
@@ -389,6 +389,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val syncedNow = LocalSynced.current
     SideEffect { ui.plusDemo.on = syncedNow.tips && !syncedNow.plusDragKnown }
     PlusDemoKept(ui.plusDemo, remember { PlusDemoStore.prefs(appContext) })
+    PullHintsKept(ui.pullHints, remember { PullHintStore.prefs(appContext) })
+    // (The Inbox before the core has named it is only a frame; its page comes in its place.)
+    SideEffect { ui.pullHints.page = route.takeIf { peeksPull(it) && !(it == Route.Inbox && state.inboxId == null) } }
     BoxWithConstraints(Modifier.fillMaxSize().endsPlusDemo(ui)) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
