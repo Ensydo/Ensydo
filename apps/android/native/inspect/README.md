@@ -50,6 +50,7 @@ together: a target with a space needs them. The list is checked before the emula
 | ---------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `tap <where> [times]`, `hold <where> [ms]`           | a tap (or several, quickly), a long press                                     |
 | `aim <where>`                                        | finds it without touching: then `tap +0%,+0%` taps it at once                 |
+| `reach <where>`                                      | scrolls down until it's on the screen (a small phone, large text)             |
 | `swipe <from> <to> [ms]`                             | a flick (250 ms)                                                              |
 | `finger down <where>`                                | puts a finger down and leaves it there: `shot` and `wait` work meanwhile      |
 | `finger move <where> [ms]`, `finger up`              | moves it slowly (400 ms), lifts it                                            |

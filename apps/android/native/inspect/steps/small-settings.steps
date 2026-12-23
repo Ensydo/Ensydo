@@ -1,0 +1,145 @@
+# Settings, the account sheet, a routine and the start screen on a small phone (360x640 dp), for any
+# language and font size (--font 1.3, 2.0): each page's top and end.
+app stop
+screen 360x640
+app start
+wait 6000
+tap nav-browse
+wait 1000
+tap browse-calendar
+wait 1500
+shot calendar
+tap nav-browse
+wait 1000
+tap browse-routines
+wait 1300
+tap new-task
+wait 1300
+shot routine-new
+fill routine-editor-name "Read twenty pages"
+wait 700
+shot routine-new-keyboard
+back
+wait 800
+swipe 50%,75% 50%,25%
+wait 900
+shot routine-new-end
+reach routine-editor-save
+tap routine-editor-save
+wait 1300
+shot routines
+tap nav-browse
+wait 1000
+tap account-open
+wait 1200
+shot account
+reach open-settings
+tap open-settings
+wait 1300
+shot settings
+reach settings-section-profile
+tap settings-section-profile
+wait 1300
+shot profile
+swipe 50%,80% 50%,20%
+wait 900
+shot profile-end
+back
+wait 1000
+reach settings-section-appearance
+tap settings-section-appearance
+wait 1300
+shot appearance
+swipe 50%,80% 50%,20%
+wait 900
+shot appearance-end
+back
+wait 1000
+reach settings-section-general
+tap settings-section-general
+wait 1300
+shot general
+swipe 50%,80% 50%,20%
+wait 900
+shot general-end
+back
+wait 1000
+reach settings-section-notifications
+tap settings-section-notifications
+wait 1300
+shot notifications
+swipe 50%,80% 50%,20%
+wait 900
+shot notifications-end
+back
+wait 1000
+reach settings-section-calendars
+tap settings-section-calendars
+wait 1300
+shot calendars
+swipe 50%,80% 50%,20%
+wait 900
+shot calendars-end
+back
+wait 1000
+reach settings-section-tags
+tap settings-section-tags
+wait 1300
+shot tags
+swipe 50%,80% 50%,20%
+wait 900
+shot tags-end
+back
+wait 1000
+reach settings-section-data
+tap settings-section-data
+wait 1300
+shot data
+swipe 50%,80% 50%,20%
+wait 900
+shot data-end
+back
+wait 1000
+reach settings-section-privacy
+tap settings-section-privacy
+wait 1300
+shot privacy
+swipe 50%,80% 50%,20%
+wait 900
+shot privacy-end
+back
+wait 1000
+reach settings-section-help
+tap settings-section-help
+wait 1300
+shot help
+swipe 50%,80% 50%,20%
+wait 900
+shot help-end
+back
+wait 1000
+reach settings-section-about
+tap settings-section-about
+wait 1300
+shot about
+swipe 50%,80% 50%,20%
+wait 900
+shot about-end
+back
+wait 1000
+back
+wait 1000
+app stop
+app start
+wait 6000
+tap nav-browse
+wait 1000
+tap account-open
+wait 1200
+reach logout
+tap logout
+wait 3500
+shot start
+swipe 50%,75% 50%,25%
+wait 900
+shot start-end
