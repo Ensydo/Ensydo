@@ -4,8 +4,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
-import com.ensydo.nativeapp.ui.DevSwitches
-import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
 import com.ensydo.nativeapp.screens.smart.SmartView
@@ -38,8 +36,7 @@ fun RouteScope.tagRoutes() {
             onOpenTask = onOpenTask,
             onCheck = onCheck,
             onDropColumn = vm::dropColumn,
-            // (Behind the developer switch with the board, views.smart-board.)
-            smart = devOn(DevSwitches.SmartBoard),
+            smart = true,
         )
     }
 }

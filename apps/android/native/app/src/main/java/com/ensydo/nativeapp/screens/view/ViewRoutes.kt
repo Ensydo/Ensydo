@@ -11,8 +11,6 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
 import com.ensydo.nativeapp.screens.smart.SmartView
-import com.ensydo.nativeapp.ui.DevSwitches
-import com.ensydo.nativeapp.ui.devOn
 
 /** The view routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.viewRoutes() {
@@ -77,8 +75,8 @@ fun RouteScope.viewRoutes() {
                 state.inboxId?.let { if (state.spaceId != it) vm.open(it) }
                 vm.nav.go(Route.Inbox)
             },
-            // View options and a board (Sk7dTdLv): behind the developer switch with the board, views.smart-board.
-            smart = devOn(DevSwitches.SmartBoard),
+            // View options and a board (Sk7dTdLv), views.smart-board.
+            smart = true,
         )
     }
 }

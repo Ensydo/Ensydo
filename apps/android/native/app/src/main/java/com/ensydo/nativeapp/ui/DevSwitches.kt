@@ -89,18 +89,6 @@ object DevSwitches {
     )
 
     /**
-     * A smart view as a board (views.smart-board): View options' Layout on Today, Upcoming,
-     * Anytime, Someday, Assigned and a tag's view (with its View options and Completed chip). Off:
-     * a look kept as a board draws as a list. Until the events above it, dragging and saved filters are in.
-     */
-    val SmartBoard = DevSwitch(
-        "smart-board",
-        "Today, Upcoming and views as a board",
-        "View options' Layout offers Board on Today, Upcoming, Anytime, Someday, Assigned and a tag's view. Not yet: events above it, dragging, saved filters.",
-        "6mdGTUh4",
-    )
-
-    /**
      * Sync in the background (reminders.push-choice, step 1): a periodic job syncs while the app
      * is closed, tells the server the reminders' schedule and sets the alarms again
      * (reminders/BackgroundSync.kt). Off until the push choice is built on it.
@@ -112,7 +100,7 @@ object DevSwitches {
         "a1jkqT0O",
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, PredictiveBack, LocalMode, SmartBoard, BackgroundSync)
+    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, PredictiveBack, LocalMode, BackgroundSync)
 }
 
 /**

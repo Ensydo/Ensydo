@@ -146,7 +146,6 @@ class SmartBoardColumnWidthComposeTest : NotesComposeTest() {
         val screens = Fake()
         val kept = Kept()
         val vm = TodayViewModel(screens, looks = kept, io = Dispatchers.Default)
-        vm.allowBoard(true)
         await { screens.watched.contains(SmartView.Today.boardKey(ListLook(defaultColumnWidth = 360))) }
         vm.dragColumnWidth(9000)
         assertEquals(640, vm.columnWidth.value)
