@@ -6,4 +6,6 @@
     <string name="drag_reason_sublist">these tasks belong to \"%1$s\"</string>
     <!-- What tapping a list's heading on its area's page does, for TalkBack (sublist_open). -->
     <string name="sublist_open">Open %1$s</string>
+    <!-- New list here: on an area with no lists and no tasks of its own (area_new_list). -->
+    <string name="area_new_list">New list here</string>
 </resources>

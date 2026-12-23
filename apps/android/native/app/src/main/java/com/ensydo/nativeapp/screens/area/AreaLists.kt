@@ -9,6 +9,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import com.ensydo.nativeapp.screens.onboarding.EmptyWords
+import com.ensydo.nativeapp.ui.PrimaryButton
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -70,6 +75,20 @@ internal fun SublistHeading(head: PartHead.Sublist, open: Int, modifier: Modifie
         end = { Ico(LucidePaths.ChevronRight, LocalColors.current.subtleForeground, headingMark()) },
         lead = { SublistMark(head, headingIcon()) },
     )
+}
+
+/**
+ * An area with no lists and no tasks of its own (the web's EmptyList for an area): it says it has
+ * no lists yet and offers New list here, the New list sheet with this area chosen ([onNewList]).
+ */
+// @feature:areas.page
+@Composable
+internal fun AreaEmpty(onNewList: () -> Unit) {
+    EmptyWords(stringResource(R.string.area_lists_empty), "empty-area") {
+        Box(Modifier.widthIn(max = 288.dp).fillMaxWidth()) {
+            PrimaryButton(stringResource(R.string.area_new_list), "empty-area-new-list", onClick = onNewList)
+        }
+    }
 }
 
 /** A list's mark on its area's page: its heading's, and the pill's while it's under it. */
