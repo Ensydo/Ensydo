@@ -82,11 +82,6 @@ export const devLabs = [
     desc: 'The real app with a panel to tune the islands live: grey, glass, shadows, rims, corners.',
   },
   {
-    href: resolve('/dev/float-search'),
-    name: 'Floating search lab',
-    desc: "Go to's search on phones, its recents joined to the bar, then riding the keyboard; spacing tuned live.",
-  },
-  {
     href: resolve('/dev/pill-plus'),
     name: 'Pill plus lab',
     desc: 'The phone bar with + beside the pill, Inbox · Today · Search · Browse in it, the open one’s tint sliding between them.',
