@@ -37,6 +37,13 @@ object ActivityNotices {
     private const val PREFS = "ensydo-activity"
     private const val AWAY_COUNT = "away-count"
 
+    /** Signed out: no news about others left on screen, and the away count starts over. */
+    fun clear(c: Context) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        for (n in nm.activeNotifications) if (n.tag == TAG) nm.cancel(n.tag, n.id)
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
     fun channels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, c.getString(R.string.channel_activity), NotificationManager.IMPORTANCE_DEFAULT))
