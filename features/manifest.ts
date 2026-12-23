@@ -393,7 +393,7 @@ export const FEATURES: Feature[] = [
   { id: 'updates.shared-notices', title: 'Notices of assigned, comments, completed or all activity in shared lists', web: 'done', android: 'done' },
   { id: 'views.anytime', title: 'Anytime: every task without a date', web: 'done', android: 'done' },
   { id: 'views.assigned-to-me', title: 'Assigned to me across shared lists', web: 'done', android: 'done' },
-  { id: 'views.browse-favourites', title: 'Choose favourite places in Browse\'s bottom row and swap them', web: 'done', android: 'partial:N9Q2ikU0' },
+  { id: 'views.browse-favourites', title: 'Choose favourite places in Browse\'s bottom row and swap them', web: 'done', android: 'done' },
   { id: 'views.browse-pull', title: 'Pull Browse up to make it tall, down to close it', web: 'done', android: 'done' },
   { id: 'views.command-palette', title: 'Command palette to jump to views or act on the open task', web: 'done', android: 'done' },
   { id: 'views.completed-toggle', title: 'Show completed tasks in place, at the end, or hide them, per list or view', web: 'done', android: 'done' },
