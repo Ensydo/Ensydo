@@ -195,7 +195,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         r: &RecordRef,
         mut f: impl FnMut(Option<&Obj>) -> Result<Obj>,
     ) -> Result<()> {
-        self.write_many(std::slice::from_ref(r), |cur, _| f(cur), true)
+        self.write_each(std::slice::from_ref(r), &mut |cur, _| f(cur), true)
             .await
     }
 
@@ -209,6 +209,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         &self,
         refs: &[RecordRef],
         mut f: impl FnMut(Option<&Obj>, &RecordRef) -> Result<Obj>,
+        history: bool,
+    ) -> Result<()> {
+        self.write_each(refs, &mut f, history).await
+    }
+
+    /// [`SyncEngine::write_many`], compiled once: as a generic, the core held a copy for each of
+    /// its twenty callers (100 KB).
+    async fn write_each(
+        &self,
+        refs: &[RecordRef],
+        f: &mut dyn FnMut(Option<&Obj>, &RecordRef) -> Result<Obj>,
         history: bool,
     ) -> Result<()> {
         let by_id: IndexMap<&str, &RecordRef> = refs.iter().map(|r| (r.id.as_str(), r)).collect();
