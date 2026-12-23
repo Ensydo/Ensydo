@@ -130,67 +130,74 @@ fun RoutineEditor(
     var description by rememberSaveable { mutableStateOf(model.draft.description) }
     var page by rememberSaveable { mutableStateOf(start) }
     val change = { ch: EditorChange -> onChange(name, description, ch) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            // The main page's fields and button keep their own margins, as in the app's other sheets.
-            .padding(horizontal = if (page == EditorPage.Main) 0.dp else 16.dp)
-            .padding(bottom = 16.dp)
-            .testTag("routine-editor"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        when (page) {
-            EditorPage.Main -> {
-                SheetTitle(stringResource(if (model.creating) R.string.habit_new else R.string.habit_edit))
-                Main(model, name, { name = it }, description, { description = it }, change) { page = it }
+    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                // The main page's fields and button keep their own margins, as in the app's other sheets.
+                .padding(horizontal = if (page == EditorPage.Main) 0.dp else 16.dp)
+                .padding(bottom = if (page == EditorPage.Main) 12.dp else 16.dp)
+                .testTag("routine-editor"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            when (page) {
+                EditorPage.Main -> {
+                    SheetTitle(stringResource(if (model.creating) R.string.habit_new else R.string.habit_edit))
+                    Main(model, name, { name = it }, description, { description = it }, change) { page = it }
+                }
+                EditorPage.Often -> {
+                    Back(stringResource(if (model.limit) R.string.routine_limit else R.string.routine_often)) { page = EditorPage.Main }
+                    Often(model, change)
+                }
+                EditorPage.Amount -> {
+                    Back(stringResource(R.string.routine_how_much)) { page = EditorPage.Main }
+                    Amount(model, change)
+                }
+                EditorPage.Icon -> {
+                    Back(stringResource(R.string.icon_and_colour)) { page = EditorPage.Main }
+                    IconAndColor(model, change)
+                }
+                EditorPage.Reminders -> {
+                    Back(stringResource(R.string.habit_reminders)) { page = EditorPage.Main }
+                    Reminders(model, change) { page = EditorPage.Time }
+                }
+                EditorPage.Time -> {
+                    Back(stringResource(R.string.habit_add_reminder)) { page = EditorPage.Reminders }
+                    TimePicker(kind = "reminder", onPick = {
+                        change(EditorChanges.addReminder(it))
+                        page = EditorPage.Reminders
+                    })
+                }
+                EditorPage.List -> {
+                    Back(stringResource(R.string.habit_in_list)) { page = EditorPage.Main }
+                    Lists(model) {
+                        change(it)
+                        page = EditorPage.Main
+                    }
+                }
+                EditorPage.Who -> {
+                    Back(stringResource(R.string.routine_who)) { page = EditorPage.Main }
+                    Who(model.who, change)
+                }
+                EditorPage.Category -> {
+                    Back(stringResource(R.string.habit_category)) { page = EditorPage.Main }
+                    Categories(model) {
+                        change(it)
+                        page = EditorPage.Main
+                    }
+                }
+            }
+        }
+        // Under what scrolls, so the keyboard never covers it.
+        if (page == EditorPage.Main) {
+            Box(Modifier.padding(bottom = 16.dp)) {
                 PrimaryButton(
                     stringResource(if (model.creating) R.string.habit_create else R.string.action_save),
                     "routine-editor-save",
                     enabled = name.isNotBlank(),
                 ) { onSave(name, description) }
-            }
-            EditorPage.Often -> {
-                Back(stringResource(if (model.limit) R.string.routine_limit else R.string.routine_often)) { page = EditorPage.Main }
-                Often(model, change)
-            }
-            EditorPage.Amount -> {
-                Back(stringResource(R.string.routine_how_much)) { page = EditorPage.Main }
-                Amount(model, change)
-            }
-            EditorPage.Icon -> {
-                Back(stringResource(R.string.icon_and_colour)) { page = EditorPage.Main }
-                IconAndColor(model, change)
-            }
-            EditorPage.Reminders -> {
-                Back(stringResource(R.string.habit_reminders)) { page = EditorPage.Main }
-                Reminders(model, change) { page = EditorPage.Time }
-            }
-            EditorPage.Time -> {
-                Back(stringResource(R.string.habit_add_reminder)) { page = EditorPage.Reminders }
-                TimePicker(kind = "reminder", onPick = {
-                    change(EditorChanges.addReminder(it))
-                    page = EditorPage.Reminders
-                })
-            }
-            EditorPage.List -> {
-                Back(stringResource(R.string.habit_in_list)) { page = EditorPage.Main }
-                Lists(model) {
-                    change(it)
-                    page = EditorPage.Main
-                }
-            }
-            EditorPage.Who -> {
-                Back(stringResource(R.string.routine_who)) { page = EditorPage.Main }
-                Who(model.who, change)
-            }
-            EditorPage.Category -> {
-                Back(stringResource(R.string.habit_category)) { page = EditorPage.Main }
-                Categories(model) {
-                    change(it)
-                    page = EditorPage.Main
-                }
             }
         }
     }
