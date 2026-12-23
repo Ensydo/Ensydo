@@ -212,4 +212,32 @@ class UndoToastTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(listOf(7L), undone)
     }
+
+    /** A task an event made: Show opens it (the web's toast goes to it), Undo still takes it out. */
+    // @feature:calendar.events
+    @Test
+    fun aTaskMadeFromAnEventIsShownByItsShow() {
+        val shown = mutableListOf<String>()
+        val undone = mutableListOf<Long>()
+        val t = parse("""{"kind":"taskMade","task":"t1"}""")
+        assertEquals("t1", t.task)
+        rule.setContent {
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = { undone += it.undo }, onGone = {}, onShow = { shown += it.task }) } }
+        }
+        rule.onNodeWithText("Task added to the Inbox").assertExists()
+        rule.onNodeWithTag("undo-toast-undo").assertExists()
+        rule.onNodeWithTag("undo-toast-show").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("t1"), shown)
+        assertEquals(emptyList<Long>(), undone)
+        rule.onNodeWithTag("undo-toast-show").assertDoesNotExist()
+    }
+
+    @Test
+    fun otherToastsHaveNoShow() {
+        val t = parse("""{"kind":"trashed","count":1}""")
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = {}) } } }
+        rule.onNodeWithTag("undo-toast-undo").assertExists()
+        rule.onNodeWithTag("undo-toast-show").assertDoesNotExist()
+    }
 }

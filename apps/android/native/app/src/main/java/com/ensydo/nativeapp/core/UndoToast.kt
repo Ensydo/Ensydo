@@ -63,6 +63,8 @@ data class UndoToast(
     /** A removed attachment's item (task or comment) and id (`files`). */
     val item: String = "",
     val attachment: String = "",
+    /** The task an event made (`taskMade`): its Show opens it. */
+    val task: String = "",
 ) {
 
     /** Whether a call's end ([call], the Undo number it answers: [undid]) is this Undo's own reply. */
@@ -97,6 +99,7 @@ data class UndoToast(
                 tag = if (t.isNull("tag")) "" else t.optString("tag"),
                 untag = if (t.isNull("untag")) "" else t.optString("untag"),
                 show = t.optString("of"),
+                task = t.optString("task"),
                 left = t.optJSONArray("left")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
             )
         }

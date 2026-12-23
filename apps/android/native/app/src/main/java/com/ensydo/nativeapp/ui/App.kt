@@ -942,7 +942,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
-        if (ready) UndoHost(undoToast, barBottom + Bar.height(shape) + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
+        if (ready) UndoHost(undoToast, barBottom + Bar.height(shape) + 8.dp, onUndo = vm::undo, onGone = vm::undoGone, onShow = { vm.nav.go(Route.Card(it.task)) })
         // A list's Export: the system's picker asks where its file goes.
         // @feature:lists.export
         // @feature:areas.share-confirm

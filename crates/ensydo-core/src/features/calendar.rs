@@ -370,7 +370,7 @@ fn make_task(
         };
         let (ids, undo, error) = match done {
             Ok(id) => {
-                let undo = keeper.created(vec![id.clone()], Toast::TaskMade);
+                let undo = keeper.created(vec![id.clone()], Toast::TaskMade { task: id.clone() });
                 (vec![id], Some(undo), None)
             }
             Err(e) => (Vec::new(), None, Some(e)),
