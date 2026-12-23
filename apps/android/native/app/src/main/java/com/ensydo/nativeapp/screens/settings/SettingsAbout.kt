@@ -40,6 +40,7 @@ import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.BookOpen
+import com.ensydo.nativeapp.ui.lucide.Compass
 import com.ensydo.nativeapp.ui.lucide.Code
 import com.ensydo.nativeapp.ui.lucide.Globe
 import com.ensydo.nativeapp.ui.lucide.MonitorSmartphone
@@ -132,23 +133,24 @@ internal fun LazyListScope.about(version: String, onLink: (SettingsLink) -> Unit
 
 /** Settings › Help. */
 internal val helpPage: SettingsPage = { a ->
-    tour(a.onTour)
+    tour(a.onTour, a.onGuide)
     help(a.synced, a.onSync, a.onResetTips, a.onLink)
 }
 
-/** Help's Take the tour first, as the page's one big action (HelpPage.svelte's showcase card). */
-internal fun LazyListScope.tour(onTour: () -> Unit) {
+/** Help's Take the tour first (HelpPage.svelte's showcase card), and the guide again ([onGuide]). */
+internal fun LazyListScope.tour(onTour: () -> Unit, onGuide: () -> Unit) {
     item(key = "help-tour", contentType = "group") {
         Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
             // @feature:onboarding.tour
             LinkRow(stringResource(R.string.help_showcase), stringResource(R.string.help_showcase_desc), "settings-add-showcase", LucidePaths.Sparkles, out = false, onClick = onTour)
+            // @feature:onboarding.guide
+            LinkRow(stringResource(R.string.settings_guide), stringResource(R.string.settings_guide_desc), "settings-guide", LucidePaths.Compass, out = false, onClick = onGuide)
         }
     }
 }
 
 /**
- * Settings › Help (HelpPage.svelte), what this app has of it: the guide (the website's: this app
- * has no in-app guide yet), whether tips show, and Show all tips again, both synced
+ * Settings › Help (HelpPage.svelte), what this app has of it: the website's guide, whether tips show, and Show all tips again, both synced
  * ([synced]: they wait for the core).
  */
 internal fun LazyListScope.help(synced: SettingsModel?, onSync: (String, Any) -> Unit, onResetTips: () -> Unit, onLink: (SettingsLink) -> Unit) {

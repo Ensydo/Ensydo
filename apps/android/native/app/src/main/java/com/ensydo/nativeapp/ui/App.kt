@@ -1,5 +1,11 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.GuideDim
+import com.ensydo.nativeapp.guide.GuideFacts
+import com.ensydo.nativeapp.guide.GuideCard
+import com.ensydo.nativeapp.guide.GuideHost
+import com.ensydo.nativeapp.guide.GuideTask
 import com.ensydo.nativeapp.reminders.ActivityNotices
 import com.ensydo.nativeapp.CardFiles
 import androidx.activity.compose.BackHandler
@@ -316,6 +322,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // A task opened here takes its notification away (updates.shared-notices), after the card's frame.
     val openedTask = ui.card?.task?.id
     LaunchedEffect(openedTask) { openedTask?.let { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ActivityNotices.cancel(appContext, id) } } }
+    // The guide: its task's card opened or closed, and Routines or the calendar looked at.
+    // @feature:onboarding.guide
+    val guideCard = openedTask ?: (route as? Route.Card)?.taskId
+    GuideCard(guideCard)
+    LaunchedEffect(route) { if (route == Route.Routines || route == Route.Calendar) Guide.went() }
     val rowWrites = remember(vm) {
         RowWrites(trash = vm::trash, startIn = vm::startIn, pickDate = { rowWhen = it }, menu = { openTask(it, more = true) })
     }
@@ -329,7 +340,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
     // Search: the bar's card and the lifted field share one search (what's typed carries over).
     // @feature:onboarding.get-started
-    ui.start = viewModel { GetStartedViewModel(appContext as android.app.Application, vm.screens, vm.localNow, vm.syncedOnce, StartHost(vm::startToast, { vm.nav.go(Route.Card(it)) }, vm::takeTour)) }
+    ui.start = viewModel { GetStartedViewModel(appContext as android.app.Application, vm.screens, vm.localNow, vm.syncedOnce, StartHost(vm::startToast, { vm.nav.go(Route.Card(it)) }, vm::takeTour), vm.signOuts) }
     // The place shown goes first among the recent ones (Search slid left offers them).
     // (Only a place the bar can open: a gone list isn't kept.)
     val recentPlace = recentPlace(shown, state.inboxId)?.takeIf { id -> bar.choices.any { it.choice?.isPlace(id) == true } }
@@ -426,7 +437,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     LaunchedEffect(Unit) { vm.addEnds.added.collect { search.rememberTask(it, added = true) } }
 
     val syncedNow = LocalSynced.current
-    SideEffect { ui.plusDemo.on = syncedNow.tips && !syncedNow.plusDragKnown }
+    // (Not in the middle of the guide.)
+    SideEffect { ui.plusDemo.on = syncedNow.tips && !syncedNow.plusDragKnown && !Guide.running }
     PlusDemoKept(ui.plusDemo, remember { PlusDemoStore.prefs(appContext) })
     PullHintsKept(ui.pullHints, remember { PullHintStore.prefs(appContext) })
     // (The Inbox before the core has named it is only a frame; its page comes in its place.)
@@ -442,14 +454,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         )
 
         val newNoteWord = stringResource(R.string.new_note)
-        fun newTask(note: Boolean = false) {
+        fun newTask(note: Boolean = false, text: String = "") {
             // A notebook and the Notes view: the note is made at once and opened (notes.notebook).
             if (bookLayout(shown, ui)) return vm.newNote(ui, scope, newNoteTitle(newNoteWord), if (shown is Route.List) shown.id else state.inboxId)
             ui.barCard = null
             ui.cardTaskId = null
             // @feature:board.add-card
             // The Notes view makes notes alone (notes.view).
-            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), section = ui.boardSection, note = note || shown == Route.View(Route.ViewKind.Notes))
+            ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), section = ui.boardSection, note = note || shown == Route.View(Route.ViewKind.Notes), text = text)
         }
         // The hardware keyboard's shortcuts (ui/Keys.kt).
         KeyShortcuts(vm, ui, ::newTask)
@@ -458,6 +470,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.openFilterEditor = vm.filterEditor::open
         ui.openRoutines = { vm.nav.go(Route.Routines) }
         ui.newTask = { newTask() }
+        ui.newTaskWith = { newTask(text = it); Guide.give(it) }
         // @feature:capture.quick-add-notification
         // The notification's Quick add and Speak: the new task card for the Inbox (Speak: listening).
         val quickAsk by vm.quickAddAsk.collectAsState()
@@ -469,6 +482,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.dragOff = vm::dragOff
         ui.endTour = vm::endTour
         ui.takeTour = vm::takeTour
+        ui.restartGuide = vm::restartGuide
         // @feature:calendar.add-task
         ui.newTaskAt = { spot ->
             ui.barCard = null
@@ -1122,6 +1136,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // A Share in a local profile: sharing needs sync, and Start syncing.
         SyncNeededHost(ui.syncNeeded, vm.canStartSyncing, onStart = { vm.startSyncing("share") }) { ui.syncNeeded = null }
 
+        // The guide's dimming, under the undo toast; its bubble is over it.
+        if (ready) GuideDim()
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
         // The app stopped last time: told once, at the top (feedback/Crashes.kt), with Send report.
@@ -1136,7 +1152,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             // (Not over a new task's card, whose text it would add or lose.)
             elsewhere = { ui.card.let { card -> card == null || card.task != null } && (it.kind == "taskMade" || it.within != null || listRoute(it.to, state.inboxId) != route) },
             onShow = {
-                if (it.call == DRAFT_KEPT_CALL) {
+                if (it.kind == GUIDE_DONE_AWAY) {
+                    openPlace(Place.Inbox)
+                } else if (it.call == DRAFT_KEPT_CALL) {
                     afterCard = { ui.revealDraft = it.task; show(Route.Drafts) }
                 } else if (it.to.isEmpty()) {
                     vm.nav.go(Route.Card(it.task))
@@ -1151,8 +1169,29 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             },
             onMakeTask = { BatchEvents.unnest(vm.screens, listOf(it.task)) },
         )
+        // The guide's bubble (guide/GuideHost.kt): at what its step asks for.
+        // @feature:onboarding.guide
+        val pickingRows = !picked?.picked.isNullOrEmpty()
+        val guideReady = ui.start?.ready?.collectAsState()?.value == true
+        if (ready) GuideHost(
+            vm.screens, guideReady,
+            GuideFacts(
+                card = guideCard ?: ui.card?.let { if (it.note) "" else null },
+                browse = ui.barCard == BarCard.Browse,
+                covered = ui.sheet != null || ui.headerMenu != null || ui.holdMenu || sheetsUp.intValue > 0 || pickingRows || inSettings(shown) ||
+                    ui.plusDemo.playing || (ui.barCard != null && ui.barCard != BarCard.Browse),
+                list = when (shown) { Route.Inbox -> GuideTask.INBOX; is Route.List -> if (shown.id == state.inboxId) GuideTask.INBOX else shown.id; else -> null },
+            ),
+            barTop = barBottom + Bar.top(shape), kindOf = vm::typedDate,
+            onShow = { t ->
+                vm.open(t.listId)
+                vm.nav.go(listRoute(t.listId, state.inboxId))
+                ui.reveal = t.id
+            },
+            onCloseBrowse = { if (ui.barCard == BarCard.Browse) ui.barCard = null },
+        )
         // The one-time tips' bubble (tips/TipHost.kt), over the rest when the screen is calm.
-        if (ready) TipHost(ui.card != null || ui.sheet != null || ui.headerMenu != null || ui.barCard != null || ui.holdMenu || sheetsUp.intValue > 0 || !picked?.picked.isNullOrEmpty(), inSettings(shown), onLeave = { vm.nav.leave(Route.Settings) }, onAll = { vm.nav.go(Route.Settings); vm.nav.go(Route.SettingsPage("help")) })
+        if (ready) TipHost(Guide.running || ui.card != null || ui.sheet != null || ui.headerMenu != null || ui.barCard != null || ui.holdMenu || sheetsUp.intValue > 0 || pickingRows, inSettings(shown), onLeave = { vm.nav.leave(Route.Settings) }, onAll = { vm.nav.go(Route.Settings); vm.nav.go(Route.SettingsPage("help")) })
         // A list's Export: the system's picker asks where its file goes.
         // @feature:lists.export
         // @feature:areas.share-confirm

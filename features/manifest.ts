@@ -227,7 +227,7 @@ export const FEATURES: Feature[] = [
   { id: 'offline.use', title: 'Use everything offline, with cold starts opening unlocked', web: 'done', android: 'done' },
   { id: 'onboarding.empty-states', title: 'Empty Inbox, Today and lists offer what to start with', web: 'done', android: 'done' },
   { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'partial:VGdZPQAR' },
-  { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'gap:VGdZPQAR' },
+  { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'partial:VGdZPQAR' },
   { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'partial:VGdZPQAR' },
   // Android: everything a local profile has on the web (no account or server, This device · Only on this device, Settings without the account's sections, backup with its recovery key, Delete everything) except moving it into an account (Start syncing, a1jkqT0O, not on next yet); until that lands, Get started stays behind the developer switch Just this device (DevSwitches.LocalMode), which goes once it does. The web's backup reminder is Get started's backup step (onboarding.get-started).
   { id: 'onboarding.local-mode', title: 'Use every feature without an account or server, with a local-only banner', web: 'done', android: 'partial:VGdZPQAR', ios: 'partial:K5EMCfye' },

@@ -13,8 +13,11 @@ import androidx.lifecycle.ViewModel
 class OpenCard : ViewModel() {
     private var open: CardRequest? = null
 
-    /** What the card is opened with again: as it stands, without a ride, its menu or its dictation. */
-    fun again(): CardRequest? = open?.copy(origin = CardOrigin.None, more = false, listen = false, selectTitle = false, still = true)
+    /**
+     * What the card is opened with again: as it stands, without a ride, its menu, its dictation or
+     * the text it began with (a new task's own comes back from its kept draft).
+     */
+    fun again(): CardRequest? = open?.copy(origin = CardOrigin.None, more = false, listen = false, selectTitle = false, text = "", still = true)
 
     fun shows(card: CardRequest?) {
         open = card

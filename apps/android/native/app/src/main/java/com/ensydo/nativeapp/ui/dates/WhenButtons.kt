@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui.dates
 
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import androidx.compose.foundation.layout.Row
@@ -33,7 +35,7 @@ fun WhenButtons(model: WhenModel, onOpen: (WhenPage) -> Unit, modifier: Modifier
     if (!(due && model.start == null && !model.someday) && !(deadline && model.deadline == null)) return
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (due && model.start == null && !model.someday) {
-            IconButton(LucidePaths.CalendarDays, stringResource(R.string.`when`), "when-open") { onOpen(WhenPage.Main) }
+            IconButton(LucidePaths.CalendarDays, stringResource(R.string.`when`), "when-open", Modifier.guideAnchor(Guide.WHEN)) { onOpen(WhenPage.Main) }
         }
         // @feature:tasks.deadline
         if (deadline && model.deadline == null) {
@@ -43,11 +45,11 @@ fun WhenButtons(model: WhenModel, onOpen: (WhenPage) -> Unit, modifier: Modifier
 }
 
 @Composable
-private fun IconButton(icon: List<String>, label: String, tag: String, onClick: () -> Unit) {
+private fun IconButton(icon: List<String>, label: String, tag: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = LocalColors.current
     PressBox(
         onClick = onClick,
-        modifier = Modifier.size(width = 40.dp, height = 44.dp).testTag(tag).semantics { contentDescription = label },
+        modifier = modifier.size(width = 40.dp, height = 44.dp).testTag(tag).semantics { contentDescription = label },
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
     ) { Ico(icon, c.mutedForeground, 22.dp) }
 }

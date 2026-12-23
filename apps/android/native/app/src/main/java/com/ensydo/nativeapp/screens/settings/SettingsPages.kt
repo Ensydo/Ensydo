@@ -63,6 +63,8 @@ class SettingsPageArgs(
     val feedback: (@Composable () -> Unit)? = null,
     /** Help's Take the tour. */
     val onTour: () -> Unit = {},
+    /** Help's The guide. */
+    val onGuide: () -> Unit = {},
 )
 
 /** A Settings page's rows, added to the page's list. */

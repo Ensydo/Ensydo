@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.ui.Button
 import com.ensydo.nativeapp.ui.Ico
@@ -58,12 +59,15 @@ import kotlinx.coroutines.delay
 /** A bubble waits this long after the last touch, or its button coming (`CALM_MS`). */
 private const val CALM_MS = 1500L
 
-/** Sees every touch on the app ([Tips.touched]), before what's under it, taking none. */
+/** Sees every touch on the app ([Tips.touched], [Guide.touched]), before what's under it, taking none. */
 fun Modifier.tipTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
             val e = awaitPointerEvent(PointerEventPass.Initial)
-            if (e.type == PointerEventType.Press) e.changes.firstOrNull()?.let { Tips.touched(it.position) }
+            if (e.type == PointerEventType.Press) e.changes.firstOrNull()?.let {
+                Tips.touched(it.position)
+                Guide.touched(it.position)
+            }
         }
     }
 }

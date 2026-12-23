@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.reminders.NotifyAsk
 import com.ensydo.nativeapp.reminders.rememberTurnOnNotifications
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -56,11 +57,14 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONException
@@ -89,6 +93,7 @@ class GetStartedViewModel(
     local: StateFlow<Boolean>,
     synced: StateFlow<Boolean>,
     private val host: StartHost,
+    signOuts: StateFlow<Int> = MutableStateFlow(0),
 ) : AndroidViewModel(app) {
     private val _model = MutableStateFlow<StartModel?>(null)
     val model: StateFlow<StartModel?> = _model.asStateFlow()
@@ -104,6 +109,9 @@ class GetStartedViewModel(
     private val shown = AtomicReference<AutoCloseable?>(null)
     private var recorded: List<String> = emptyList()
 
+    /** This device has the account's data (the web's `ready`), so nothing starts again that ran elsewhere. */
+    val ready: StateFlow<Boolean> = combine(local, syncedBefore) { l, s -> l || s }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     init {
         val ctx: Context = app
         viewModelScope.launch(Dispatchers.IO) {
@@ -114,6 +122,10 @@ class GetStartedViewModel(
         // recorded until it has (the web's `ready`). Kept, so an offline start shows it.
         viewModelScope.launch(Dispatchers.IO) {
             synced.collect { if (it && !syncedBefore.value) { prefs(ctx).edit().putBoolean(SYNCED, true).apply(); syncedBefore.value = true } }
+        }
+        // Logged out: the next account's data isn't here before its own first sync.
+        viewModelScope.launch(Dispatchers.IO) {
+            signOuts.drop(1).collect { forgetSynced(ctx); syncedBefore.value = false }
         }
         viewModelScope.launch(Dispatchers.Default) {
             combine(local, syncedBefore, notificationsOn) { l, s, n -> StartDevice(local = l, ready = l || s, notificationsOn = n) }
@@ -197,12 +209,15 @@ class GetStartedViewModel(
         shown.getAndSet(null)?.close()
     }
 
-    private companion object {
-        const val TAG = "EnsydoStart"
-        const val PREFS = "ensydo-start"
-        const val SYNCED = "synced"
+    internal companion object {
+        private const val TAG = "EnsydoStart"
+        private const val PREFS = "ensydo-start"
+        private const val SYNCED = "synced"
 
-        fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        /** At log-out: this device no longer has an account's data. */
+        fun forgetSynced(c: Context) = prefs(c).edit().remove(SYNCED).apply()
+
+        private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     }
 }
 
@@ -237,7 +252,8 @@ class StepActions(
 // @feature:onboarding.get-started
 @Composable
 fun GetStartedSlot(vm: GetStartedViewModel?) {
-    if (vm == null) return
+    // The guide leads through the first steps itself; the list of them comes after it.
+    if (vm == null || Guide.running) return
     val model by vm.model.collectAsStateWithLifecycle()
     val folded by vm.folded.collectAsStateWithLifecycle()
     val expanded by vm.expanded.collectAsStateWithLifecycle()

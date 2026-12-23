@@ -1,8 +1,12 @@
 package com.ensydo.nativeapp
 
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.GuideDraft
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.ui.AreaMove
 import com.ensydo.nativeapp.ui.Beside
+import com.ensydo.nativeapp.ui.GUIDE_CALL
+import com.ensydo.nativeapp.ui.GUIDE_DONE_AWAY
 import com.ensydo.nativeapp.ui.UnshareFailed
 import com.ensydo.nativeapp.ui.subtaskEvent
 import com.ensydo.nativeapp.ui.CalendarSpot
@@ -60,6 +64,7 @@ import com.ensydo.nativeapp.core.TakenFiles
 import com.ensydo.nativeapp.core.Transfers
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
 import com.ensydo.nativeapp.screens.onboarding.StartWays
 import com.ensydo.nativeapp.screens.onboarding.fetchStartWays
 import com.ensydo.nativeapp.core.PasskeyHost
@@ -450,6 +455,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             return
         }
         _undo.compareAndSet(t, null)
+        // The guide skipped: on from the step it was at.
+        if (t.call == GUIDE_CALL) {
+            Guide.resume(t.line)
+            return
+        }
         // Get started hidden: shown again (settings' startHide).
         if (t.call == "start") {
             d.send { event("settings", "startHide").put("now", at).put("hidden", false) }
@@ -612,6 +622,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** A sync went through (Get started waits for the account's answers before it shows). */
     val syncedOnce = MutableStateFlow(false)
 
+    /** How often someone logged out here: what was kept about their account's sync goes (the guide and Get started wait for the next one's). */
+    val signOuts = MutableStateFlow(0)
+
     /** This profile is on this device only (local mode). */
     val localNow: StateFlow<Boolean> = states.map { it.session?.local == true }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -624,6 +637,34 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Get started's toasts: hidden (its Undo shows it again) and all set up (a note). */
     fun startToast(kind: String) {
         _undo.value = UndoToast(undo = 0, kind = kind, count = 0, call = "start", note = kind != "startHidden")
+    }
+
+    /** The guide ended: skipped (its Undo goes on), or done, with the way to Get started from a page without it. */
+    // @feature:onboarding.guide
+    private fun guideEnded(ended: JSONObject) {
+        val skipped = ended.optBoolean("skipped")
+        val top = nav.stack.value.last()
+        val here = !ended.optBoolean("away") && (top == Route.Inbox || top == Route.Today || top == state.inboxId?.let { Route.List(it) })
+        val kind = if (skipped) "guideSkipped" else if (here) "guideDone" else GUIDE_DONE_AWAY
+        _undo.value = UndoToast(undo = 0, kind = kind, count = 0, call = GUIDE_CALL, note = kind == "guideDone", line = if (skipped) ended.getJSONObject("undo").toString() else "")
+    }
+
+    /** Settings › Help's guide again, from the first step, at the Inbox. */
+    // @feature:onboarding.guide
+    fun restartGuide() {
+        if (unlockedAs == null) return
+        Guide.restart()
+        state.inboxId?.let { open(it) }
+        nav.start(Route.Inbox)
+    }
+
+    /** What [text] says about its date, for the guide: the core's quick add reads it. */
+    suspend fun typedDate(text: String): GuideDraft.Typed {
+        val at = now()
+        return withContext(Dispatchers.Default) {
+            val input = JSONObject().put("text", text).put("ignored", JSONArray()).put("now", at).put("note", false).put("picked", false).toString()
+            GuideDraft.Typed.parse(driver?.quickAdd(input)?.let(::JSONObject))
+        }
     }
 
     /** Settings › Developer came or went (five taps on About's version). */
@@ -1367,6 +1408,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // The screens the app has open show on this core too.
         screens.attach(d)
         Tips.attach(d::send)
+        Guide.attach(d::send)
     }
 
     /** Which account flow is running, so its end knows what it ended. */
@@ -1751,6 +1793,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         commentFiles.forget()
         // A new task of the account that's gone: not kept for the next one (nor by its card still open).
         keptDrafts.signedOut()
+        syncedOnce.value = false
+        signOuts.value++
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
             // A local profile's goes with its store (above), after it.
@@ -2503,6 +2547,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The core closes; [then] runs once its store is closed, off the main thread. */
     private fun closeDriver(then: (() -> Unit)? = null) {
         Tips.detach()
+        Guide.detach()
         // Before a reminder's button can open its own core (live gone): it waits for this store to close.
         ReminderActions.appLetsGo(driver?.storeClosed)
         ReminderActions.liveClosed()
@@ -2566,7 +2611,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     is SyncNote.LeftOut -> (syncLimit(note.code) ?: state.syncLimit).let { limit ->
                         state = state.copy(syncLimit = limit, syncNoticeClosed = closedLimit.closes(limit))
                     }
-                    is SyncNote.Added -> addEnds.ended(note.id)
+                    is SyncNote.Added -> {
+                        addEnds.ended(note.id)
+                        Guide.added(note.id)
+                    }
                     SyncNote.PushSoon -> {
                         pushSoon?.cancel()
                         pushSoon = viewModelScope.launch {
@@ -2622,6 +2670,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     is SyncNote.Report -> when {
                         note.sent == null -> note.report?.let { _report.value = ReportAsk(it) }
                         else -> _report.update { it?.copy(state = if (note.sent) ReportState.Sent else ReportState.Failed) }
+                    }
+                    is SyncNote.Guide -> {
+                        Guide.answer(note.state)
+                        note.ended?.let(::guideEnded)
                     }
                     // A new list, area or saved filter opens once it's written, as the web shows it
                     // after New list, New area or New filter: an area or a filter its page.
@@ -4005,6 +4057,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (unlockedAs == null) return
         val at = now()
         driver?.send { event("batch", if (done) "complete" else "reopen").put("now", at).put("ids", JSONArray().put(id)) }
+        if (done) Guide.completed(id)
     }
 
     /** New list's Create: the core's `lists` feature puts it after the others; it opens once written. */
@@ -4450,6 +4503,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).apply() }
             // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
             runCatching { SearchStore.forget(app) }
+            // That it synced: the next account's guide waits for its own first sync.
+            runCatching { GetStartedViewModel.forgetSynced(app) }
             forgetFiles(app)
             runCatching { wake(app) }
         }

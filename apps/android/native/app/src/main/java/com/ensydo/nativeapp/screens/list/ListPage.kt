@@ -769,7 +769,7 @@ private fun LazyListScope.list(
         item(key = "empty") {
             Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) {
                 // @feature:areas.page
-                if (model.area) com.ensydo.nativeapp.screens.area.AreaEmpty { ui.sheet = com.ensydo.nativeapp.ui.SheetKind.NewList } else com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox, model.notebook)
+                if (model.area) com.ensydo.nativeapp.screens.area.AreaEmpty { ui.sheet = com.ensydo.nativeapp.ui.SheetKind.NewList } else com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox, model.notebook, ui.newTaskWith)
             }
         }
     }
