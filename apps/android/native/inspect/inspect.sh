@@ -310,6 +310,7 @@ on_cli() {
     if [[ $word == task:* ]]; then
       word=$("${cli[@]}" ls --json | python3 "$INSPECT/task-id.py" "${word#task:}") || return 1
     fi
+    [[ $word != email:* ]] || word=$(cat "$OUT/cli-home/${word#email:}/email")
     words+=("$word")
   done
   "${cli[@]}" "${words[@]}"
