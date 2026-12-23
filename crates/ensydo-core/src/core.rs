@@ -319,7 +319,15 @@ impl Core {
             #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),
-            Event::Sharing(e) => sharing::update(&self.sharing, &mut self.sync, e, &mut fx),
+            Event::Sharing(e) => {
+                // The contacts are named as the profiles have them now.
+                #[cfg(feature = "screens")]
+                if matches!(e, sharing::Event::Contacts { .. }) {
+                    self.sharing
+                        .set_names(screens::members::profile_names(self.screens.view()));
+                }
+                sharing::update(&self.sharing, &mut self.sync, e, &mut fx);
+            }
             #[cfg(feature = "screens")]
             Event::Access(e) => access::update(&self.sharing, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
