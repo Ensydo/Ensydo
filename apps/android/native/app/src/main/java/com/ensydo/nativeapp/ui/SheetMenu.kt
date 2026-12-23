@@ -57,9 +57,9 @@ enum class SheetLook {
     val joined get() = this != Quiet
 }
 
-/** The look picked in Settings › Developer; null: off, as before. */
+/** The look picked in Settings › Developer (D, E and F are C with another task menu, [menuOrder]); null: off, as before. */
 @Composable
-fun sheetLook(): SheetLook? = devPick(DevSwitches.Sheets)?.let { p -> SheetLook.entries.getOrNull(DevSwitches.Sheets.options.indexOf(p)) }
+fun sheetLook(): SheetLook? = devPick(DevSwitches.Sheets)?.let { p -> SheetLook.entries.getOrElse(DevSwitches.Sheets.options.indexOf(p)) { SheetLook.Tiles } }
 
 /** A sheet's corners in [look]: the joined groups' sheet is rounder, as its groups are. */
 fun sheetRadius(look: SheetLook?): Dp = if (look?.joined == true) Radii.radius4xl else EnsydoTokens.radius.sheet

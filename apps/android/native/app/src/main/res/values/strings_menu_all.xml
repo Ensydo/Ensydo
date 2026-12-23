@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The task card's ⋯ sheet with everything in it (CardMenuAll.kt); the web's messages of the same name. -->
+<resources>
+    <string name="menu_group_add">Add</string>
+    <string name="menu_group_set">Set</string>
+    <string name="tile_subtask">Subtask</string>
+    <string name="tile_checklist">Checklist</string>
+    <string name="tile_tag">Tag</string>
+    <string name="tile_comment">Comment</string>
+    <string name="tile_attach">Attach</string>
+    <string name="tile_drawing">Drawing</string>
+    <string name="tile_move">Move</string>
+    <string name="tile_link">Link</string>
+    <string name="assignee_label">Assignee</string>
+</resources>

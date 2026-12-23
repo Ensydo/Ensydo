@@ -316,6 +316,16 @@ fun CardAttachButton(
     }
 }
 
+/** The attach menu's entries for ⋯ → Attach ([CardMenuAll]). */
+@Composable
+fun attachEntries(taking: AttachTaking, sources: AttachSources): List<CardMenuEntry> = buildList {
+    // @feature:attachments.camera-scan
+    if (sources.camera) add(CardMenuEntry("attach-camera", stringResource(R.string.attach_camera), LucidePaths.Camera) { taking.takePhoto() })
+    add(CardMenuEntry("attach-photos", stringResource(R.string.attach_photos), LucidePaths.Images) { taking.choosePhotos() })
+    add(CardMenuEntry("attach-files", stringResource(R.string.attach_files), LucidePaths.FolderOpen) { taking.chooseFiles() })
+    if (sources.scan) add(CardMenuEntry("attach-scan", stringResource(R.string.attach_scan), LucidePaths.ScanText) { taking.scan() })
+}
+
 @Composable
 private fun AttachEntry(text: Int, icon: List<String>, tag: String, onClick: () -> Unit) {
     DropdownMenuItem(
