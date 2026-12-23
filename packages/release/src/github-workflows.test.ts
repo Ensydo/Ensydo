@@ -234,6 +234,18 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
   });
 
   // cnQ53ipW: `next`'s pushes get a lighter run, which must never count as main's gate.
+  it('every Gradle build asks the copy of Maven Central first, which answers runners 429', () => {
+    const unit = new URL('../../../apps/android/scripts/unit-tests.sh', import.meta.url);
+    const builds = [...files.map(read), readFileSync(unit, 'utf8')]
+      .flatMap((code) => code.split('\n'))
+      .filter((l) => /\/gradlew (?:-p|--)/.test(l));
+    expect(builds.length).toBeGreaterThan(8);
+    // (next-quick.yml passes the script in `args`, from its matrix.)
+    expect(
+      builds.filter((l) => !/maven-central-mirror\.gradle/.test(l) && !l.includes('"${args[@]}"')),
+    ).toEqual([]);
+  });
+
   it('next’s run is lighter and can’t stand in for `gate`', () => {
     const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
     const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
