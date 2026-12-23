@@ -52,6 +52,7 @@ object BackupRun {
             BackupNotice.lost(c, it)
             return Outcome.Skipped
         }
+        BackupFolder.backAgain(c)
         // Only into the folder this account or profile picked.
         if (!BackupFolder.due(c, s.userId)) return Outcome.Skipped
         val deadline = System.nanoTime() + BUDGET_MS * 1_000_000

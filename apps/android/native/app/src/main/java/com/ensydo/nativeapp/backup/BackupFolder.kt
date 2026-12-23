@@ -72,9 +72,14 @@ object BackupFolder {
         prefs(c).edit().putString(KEY_TOLD, prefs(c).getString(KEY_TREE, null)).apply()
     }
 
+    /** The folder is back (a short outage): a later loss of it is told again. */
+    fun backAgain(c: Context) {
+        if (prefs(c).contains(KEY_TOLD)) prefs(c).edit().remove(KEY_TOLD).apply()
+    }
+
     /** The folder still answers: a provider throws (or answers nothing) for one that was deleted. */
     private fun reachable(c: Context, tree: Uri): Boolean = try {
-        c.contentResolver.query(root(tree), arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { true } ?: false
+        c.contentResolver.query(root(tree), arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.moveToFirst() } ?: false
     } catch (_: Exception) {
         false
     }
