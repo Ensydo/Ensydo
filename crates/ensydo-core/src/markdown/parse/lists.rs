@@ -35,6 +35,11 @@ pub(super) fn claim(src: &str, at: usize, nest: Nest<'_>) -> Option<Region> {
     }
 }
 
+/// Whether a line may start a numbered or a lettered list.
+pub(super) fn may_be_ordered(line: &str) -> bool {
+    ordered_line(line).is_some_and(|line| !is_word(line.marker))
+}
+
 /// The checklist that starts at `at`.
 pub(super) fn claim_task(src: &str, at: usize, nest: Nest<'_>) -> Option<Region> {
     if nest.full() {
@@ -179,8 +184,12 @@ fn dedent_line(line: &str, size: usize) -> String {
     out
 }
 
-/// `continuesParagraph`: whether `marked` reads `line` as more of an open paragraph.
+/// `isParagraphContinuation`: whether `marked` reads `line` as more of an open paragraph, and no
+/// list's tokenizer takes it.
 fn continues_paragraph(line: &str) -> bool {
+    if may_be_ordered(line) || task_line(line).is_some() {
+        return false;
+    }
     let source = format!("text\n{line}\n");
     let mut events = Parser::new_ext(&source, options()).into_offset_iter();
     matches!(
