@@ -69,6 +69,7 @@ private object Shell {
         "com/ensydo/nativeapp/notes/NoteLinks.kt" to "the links' ranges in the note's text",
         "com/ensydo/nativeapp/core/ScreenHub.kt" to "a screen key's JSON, canonical",
         "com/ensydo/nativeapp/ui/IconsModel.kt" to "the icon picker's recently picked, by use (the web's UseFrecency)",
+        "com/ensydo/nativeapp/ui/PlusRoom.kt" to "the drawn gaps for a dragged +, from the top",
     )
 
     /** JSON reads of a field's name that aren't a record's, and why. */

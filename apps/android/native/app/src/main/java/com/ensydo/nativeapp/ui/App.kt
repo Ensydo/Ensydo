@@ -361,8 +361,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val px = density.density
         val barBottom = Bar.bottom()
         val plusCenter = Offset(
-            w - (Bar.edge(shape).value + Bar.plus(shape).value / 2f) * px,
-            h - (barBottom + Bar.plusRise(shape) + Bar.plus(shape) / 2).value * px,
+            w - (Bar.edge(shape).value + Bar.plus.value / 2f) * px,
+            h - (barBottom + Bar.plusRise(shape) + Bar.plus / 2).value * px,
         )
 
         fun newTask(note: Boolean = false) {
@@ -376,6 +376,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.newTask = { newTask() }
         // @feature:tasks.add-drag-plus
         ui.plusDropsOn(route)
+        // (A spot of the page before isn't this one's.)
+        LaunchedEffect(route) { ui.plus.drop = null }
         // @feature:calendar.add-task
         ui.newTaskAt = { spot ->
             ui.barCard = null
@@ -646,11 +648,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             key(req.nonce) {
                 // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.
                 val cardList = req.task?.let { it.listId ?: state.spaceId }
-                    ?: if (route == Route.Inbox || route is Route.List) state.spaceId else state.inboxId
+                    ?: if (!req.inbox && (route == Route.Inbox || route is Route.List)) state.spaceId else state.inboxId
                 val card = rememberCard(vm, req.task?.id)
                 // A new task's picks (dates, tags, priority, assignee), the core's until ✓ adds them:
                 // on the app's scope, so taps still queued when ✓ closes the card are answered first.
-                val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at, req.beside, req.pinned), scope, note = req.note) else null }
+                val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at, req.beside, req.pinned, req.inbox), scope, note = req.note) else null }
                 DisposableEffect(picks) { onDispose { picks?.close() } }
                 // @feature:tasks.quick-add-parsing
                 // Its title sent it into a notebook: a note's card from now on (the same card).
@@ -684,17 +686,17 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     inInbox = (picks?.goes ?: cardList).let { it == null || it == state.inboxId || it == state.session?.userId },
                     rowRect = { id -> ui.rowBounds[id] },
                     rowLines = { id -> ui.rowLines[id] ?: 2 },
-                    onSave = { title -> vm.addTask(title, req.section, req.at, pinned = req.pinned) },
+                    onSave = { title -> vm.addTask(title, req.section, req.at, pinned = req.pinned, inbox = req.inbox) },
                     quickMarks = { text, kept ->
                         picks?.retitle(text, kept)
                         vm.quickMarks(text, kept, req.note)
                     },
                     onSaveNew = { title, kept, draft ->
                         if (picks == null) {
-                            vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned)
+                            vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned, req.inbox)
                         } else {
                             // (In the app's scope: the task is added even if the card goes first.)
-                            scope.launch { vm.addTask(title, req.section, req.at, kept, draft.copy(picks = picks.settled()), req.note, req.beside, req.pinned) }.join()
+                            scope.launch { vm.addTask(title, req.section, req.at, kept, draft.copy(picks = picks.settled()), req.note, req.beside, req.pinned, req.inbox) }.join()
                         }
                     },
                     // @feature:tasks.add-again

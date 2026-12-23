@@ -1,13 +1,13 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import org.junit.Assert.assertEquals
 import com.ensydo.nativeapp.screens.list.PartHead
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** + dragged into a list: its task goes right above or below the row the finger is at. */
+/** + dragged into a list: where the rows part for it, and the card each spot opens. */
 class PlusDropTest {
     private val rows = mapOf(
         "a" to Rect(0f, 100f, 400f, 150f),
@@ -15,60 +15,71 @@ class PlusDropTest {
         "c" to Rect(0f, 260f, 400f, 310f),
     )
 
+    private fun at(y: Float, heads: Map<PlusSpot, Rect> = emptyMap()) = plusSpotAt(plusSpots(rows, heads), y)
+    private fun next(id: String, before: Boolean) = PlusSpot.Next(Beside(id, before))
+
     // @feature:tasks.add-drag-plus
     @Test
     fun aboveARowsMiddleIsBeforeItBelowIsAfter() {
-        assertEquals(PlusDrop(PlusSpot.Next(Beside("b", before = true)), 150f, 0f, 400f), plusDropAt(rows, Offset(50f, 160f)))
-        assertEquals(PlusDrop(PlusSpot.Next(Beside("b", before = false)), 200f, 0f, 400f), plusDropAt(rows, Offset(50f, 190f)))
-        // Between rows: beside the nearest; past the last: after it; above the first: before it.
-        assertEquals(Beside("c", before = true), plusDropAt(rows, Offset(50f, 250f))?.beside)
-        assertEquals(Beside("b", before = false), plusDropAt(rows, Offset(50f, 210f))?.beside)
-        assertEquals(Beside("c", before = false), plusDropAt(rows, Offset(50f, 600f))?.beside)
-        assertEquals(Beside("a", before = true), plusDropAt(rows, Offset(50f, 10f))?.beside)
-        assertNull(plusDropAt(emptyMap(), Offset(50f, 10f)))
+        assertEquals(next("a", true), at(110f))
+        assertEquals(next("b", false), at(190f))
+        // Between rows: at the nearest edge; past the last: after it; above the first: before it.
+        assertEquals(next("c", true), at(250f))
+        assertEquals(next("b", false), at(210f))
+        assertEquals(next("c", false), at(600f))
+        assertEquals(next("a", true), at(10f))
+        assertNull(plusSpotAt(emptyMap(), 10f))
     }
 
-    /** Onto a section's heading (empty or folded too) or Pinned's: in that group; an empty list: at its end. */
+    /** A new task goes below a task's subtasks: the rows part there, not between them. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun belowATaskIsBelowItsSubtasks() {
+        val subs = mapOf("c1" to Rect(24f, 310f, 400f, 360f), "c2" to Rect(24f, 360f, 400f, 410f))
+        val spots = plusSpots(rows, subs = subs)
+        assertEquals(410f, spots.getValue(next("c", false)))
+        assertEquals(150f, spots.getValue(next("a", false)))
+        assertEquals(next("c", false), plusSpotAt(spots, 380f))
+    }
+
+    /** What the header covers takes nothing while something in sight does. */
+    @Test
+    fun spotsUnderTheHeaderDontCount() {
+        val spots = plusSpots(rows)
+        assertEquals(150f, spots.getValue(plusSpotAt(spots, 90f, top = 120f)!!))
+        assertEquals(next("a", true), plusSpotAt(spots, 90f, top = 900f))
+    }
+
     // @feature:tasks.add-drag-plus
     @Test
     fun ontoAHeadingItGoesInItsGroup() {
-        val heads = mapOf<PlusSpot, Rect>(
-            PlusSpot.Pinned to Rect(0f, 40f, 400f, 90f),
-            PlusSpot.Section("s1") to Rect(0f, 210f, 400f, 255f),
-            PlusSpot.Section("empty") to Rect(0f, 320f, 400f, 360f),
-        )
-        val onPinned = plusDropAt(rows, Offset(50f, 60f), heads)
-        assertEquals(PlusSpot.Pinned, onPinned?.spot)
-        assertEquals(Rect(0f, 40f, 400f, 90f), onPinned?.box)
-        assertNull(onPinned?.beside)
-        assertEquals(PlusSpot.Section("s1"), plusDropAt(rows, Offset(50f, 230f), heads)?.spot)
-        assertEquals(PlusSpot.Section("empty"), plusDropAt(rows, Offset(50f, 600f), heads)?.spot)
-        // Nearer a row than a heading: beside the row, no box lit.
-        val byRow = plusDropAt(rows, Offset(50f, 120f), heads)
-        assertEquals(Beside("a", before = true), byRow?.beside)
-        assertNull(byRow?.box)
-        // An empty list: anywhere is its end.
-        assertEquals(PlusSpot.End, plusDropAt(emptyMap(), Offset(50f, 900f), mapOf(PlusSpot.End to Rect(0f, 100f, 400f, 500f)))?.spot)
+        val heads = mapOf<PlusSpot, Rect>(PlusSpot.Pinned to Rect(0f, 90f, 400f, 90f), PlusSpot.Section("empty") to Rect(0f, 320f, 400f, 360f))
+        assertEquals(PlusSpot.Pinned, at(60f, heads))
+        assertEquals(PlusSpot.Section("empty"), at(600f, heads))
+        assertEquals(next("c", false), at(315f, heads))
+        assertEquals(PlusSpot.End, plusSpotAt(plusSpots(emptyMap(), mapOf(PlusSpot.End to Rect(0f, 100f, 400f, 100f))), 900f))
     }
 
-    /** What each spot opens: the card the add places there (the core's `Place`). */
+    /** What each spot opens: the card the add places there (the core's `Place`), a note's on New note. */
     // @feature:tasks.add-drag-plus
     @Test
     fun eachSpotOpensItsCard() {
-        assertEquals(Beside("a", before = false), cardAt(PlusSpot.Next(Beside("a", before = false))).beside)
+        assertEquals(Beside("a", before = false), cardAt(next("a", false)).beside)
         assertEquals("s1", cardAt(PlusSpot.Section("s1")).section)
         val pinned = cardAt(PlusSpot.Pinned)
-        assertEquals(true, pinned.pinned)
+        assertTrue(pinned.pinned)
         assertNull(pinned.section)
         val end = cardAt(PlusSpot.End)
-        assertEquals(false, end.pinned)
+        assertEquals(false, end.pinned || end.note)
         assertNull(end.section)
         assertNull(end.beside)
+        for (spot in listOf(next("a", true), PlusSpot.Section("s1"), PlusSpot.Pinned, PlusSpot.End)) assertTrue("$spot", cardAt(spot, note = true).note)
         assertEquals(PlusSpot.Section("s"), plusSpotOf(PartHead.Section("s", "Doing", plus = true)))
-        // With rows shown, a section's heading takes no + (the core's), unless it's folded.
+        // With rows shown, a heading takes no + (they do), unless it's folded.
         assertNull(plusSpotOf(PartHead.Section("s", "Doing")))
         assertEquals(PlusSpot.Section("s"), plusSpotOf(PartHead.Section("s", "Doing"), folded = true))
-        assertEquals(PlusSpot.Pinned, plusSpotOf(PartHead.Pinned))
+        assertNull(plusSpotOf(PartHead.Pinned))
+        assertEquals(PlusSpot.Pinned, plusSpotOf(PartHead.Pinned, folded = true))
         assertNull(plusSpotOf(PartHead.Completed))
         assertNull(plusSpotOf(null))
     }

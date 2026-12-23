@@ -85,7 +85,7 @@ internal suspend fun nextCard(req: CardRequest, ends: AddEnds, send: () -> Boole
  */
 // @feature:tasks.add-again
 internal fun AppViewModel.addAgain(ui: Chrome, req: CardRequest, inList: Boolean, scope: CoroutineScope, picks: DraftPicks?): AddNew? {
-    if (req.note || req.at != null || !inList) return null
+    if (req.note || req.at != null || req.inbox || !inList) return null
     return { title, kept, draft ->
         scope.launch {
             val d = draft.copy(picks = picks?.settled() ?: draft.picks)
