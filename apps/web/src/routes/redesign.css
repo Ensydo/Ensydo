@@ -350,23 +350,17 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
     --rd-sheet-l: calc(var(--rd-strip) - var(--sidebar-width));
   }
   /* A list or notebook: the islands' layout puts the panel (--ic-panel, from the inset's left);
-     the sheet ends an inset before it */
+     the sheet ends an inset before it. Closed, it's whole again as the panel starts to leave
+     (islands.ts gives its room back then too), in one glide with it: kept narrow until the panel
+     was gone, the sheet's edge started a second glide from where the first had got to.
+     (`data-side-panel`: MainApp's, not `:has()` on the inset: Chrome then looked through the whole
+     list for every row that came or went, TvcCSzE8.) */
   html[data-islands][data-islands-centred]:not([data-glass-phone])
-    [data-slot='sidebar-inset']:has(> [data-testid='detail-panel'])::before,
+    [data-slot='sidebar-inset'][data-side-panel]::before,
   html[data-islands][data-islands-centred]:not([data-glass-phone])
-    [data-slot='sidebar-inset']:has(> [data-testid='detail-panel'])
+    [data-slot='sidebar-inset'][data-side-panel]
     > [data-list-pane] {
     --rd-sheet-r: calc(var(--ic-panel, calc(100% + var(--island-inset))) - var(--island-inset));
-  }
-  /* A panel on its way out gives its room back at once (islands.ts), the sheet too, in one glide
-     with it: kept narrow until the panel was gone, the sheet's edge started a second glide from
-     where the first had got to */
-  html[data-islands][data-islands-centred]:not([data-glass-phone])
-    [data-slot='sidebar-inset']:has(> [data-testid='detail-panel'][inert])::before,
-  html[data-islands][data-islands-centred]:not([data-glass-phone])
-    [data-slot='sidebar-inset']:has(> [data-testid='detail-panel'][inert])
-    > [data-list-pane] {
-    --rd-sheet-r: 100%;
   }
   /* A board: the panel is --detail-w wide at the right end, and the sheet follows once a task
      holds it. Closed, the sheet is whole again. */
