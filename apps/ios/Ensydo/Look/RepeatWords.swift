@@ -88,6 +88,10 @@ extension Words {
     return all.indices.contains(day) ? all[day] : ""
   }
 
+  static func shortWeekday(_ iso: String) -> String {
+    date(iso).formatted(.dateTime.weekday(.abbreviated))
+  }
+
   static func shortDate(_ iso: String) -> String {
     date(iso).formatted(.dateTime.day().month(.abbreviated))
   }

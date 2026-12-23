@@ -48,7 +48,7 @@ struct TodayView: View {
     }
     if !today.pinned.isEmpty {
       PinnedHeading()
-      rows(today.pinned, showList: true)
+      rows(today.pinned)
     }
     if !today.overdue.isEmpty {
       Heading(title: String(localized: "Overdue"), color: Tone.destructive) {
@@ -56,7 +56,7 @@ struct TodayView: View {
       } end: {
         if today.reschedule > 0 { reschedule }
       }
-      rows(today.overdue, showList: true)
+      rows(today.overdue)
     }
     ForEach(today.groups) { group in
       if let list = group.list {
@@ -68,7 +68,7 @@ struct TodayView: View {
       Heading(
         String(localized: "This Evening"), icon: .moon, iconColor: Tone.mutedForeground,
         color: Tone.foreground)
-      rows(today.evening, showList: true)
+      rows(today.evening)
     }
     if !today.done.isEmpty {
       Heading(String(localized: "Completed"))
@@ -76,6 +76,7 @@ struct TodayView: View {
     }
   }
 
+  /// Grouped by list, as Today is here, only Completed says each row's (Android's TodayScreen).
   private func rows(_ tasks: [TaskRow], showList: Bool = false) -> some View {
     ForEach(tasks) { TaskRowView(task: $0, showList: showList) }
   }

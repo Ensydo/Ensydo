@@ -42,7 +42,7 @@ struct WhenSheet: View {
             }
         }
     }
-    .presentationDetents([.height(700), .large])
+    .presentationDetents([.height(620), .large])
     .presentationDragIndicator(.visible)
     .presentationBackground(Tone.card)
   }
@@ -136,7 +136,8 @@ private struct MainPage: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      TextField("fri 3pm, every mon, someday…", text: $typed)
+      TextField(
+        "fri 3pm, every mon, someday…", text: $typed, prompt: .quiet("fri 3pm, every mon, someday…"))
         .type(Typography.input)
         .submitLabel(.done)
         .autocorrectionDisabled()
@@ -257,7 +258,8 @@ private struct DeadlinePage: View {
           QuickTile(label: Words.quickTile(day.kind), on: day.on, deadline: true) {
             edit(.deadline(day.date))
           } mark: {
-            Text(Words.shortDate(day.date)).type(Typography.xs)
+            Text(day.note == "weekday" ? Words.shortWeekday(day.date) : Words.shortDate(day.date))
+              .type(Typography.xs)
           }
           .accessibilityIdentifier("deadline \(day.kind)")
         }
@@ -349,12 +351,18 @@ private struct RepeatPage: View {
   var body: some View {
     let r = card.picker.repeat
     VStack(alignment: .leading, spacing: 12) {
-      Text(Words.repeatSummary(r, start: card.picker.start?.date))
-        .type(Typography.section).foregroundStyle(Tone.foreground)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14).padding(.vertical, 12)
-        .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-        .accessibilityIdentifier("repeat summary")
+      VStack(alignment: .leading, spacing: 2) {
+        Text(Words.repeatSummary(r, start: card.picker.start?.date))
+          .type(Typography.section).foregroundStyle(Tone.foreground)
+          .accessibilityIdentifier("repeat summary")
+        if r == nil {
+          Text("Pick how often it repeats below.")
+            .type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 14).padding(.vertical, 12)
+      .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
       Picker(
         "Repeat",
         selection: Binding {
@@ -574,9 +582,11 @@ private struct QuickTile<Mark: View>: View {
     let ink = deadline ? Tone.onDestructive : Tone.stateForeground
     Button(action: tap) {
       VStack(spacing: 4) {
-        mark.foregroundStyle(on ? ink : Tone.mutedForeground)
+        // A deadline's hint stands under its day.
+        if !deadline { mark.foregroundStyle(on ? ink : Tone.mutedForeground) }
         Text(label).type(Typography.meta).lineLimit(1).minimumScaleFactor(0.7)
           .foregroundStyle(on ? ink : Tone.foreground)
+        if deadline { mark.foregroundStyle(on ? ink.opacity(0.8) : Tone.mutedForeground) }
       }
       .padding(.horizontal, 4)
       .frame(maxWidth: .infinity, minHeight: 56)

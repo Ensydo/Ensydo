@@ -9,7 +9,7 @@ enum Words {
     case .today: String(localized: "Today")
     case .tomorrow: String(localized: "Tomorrow")
     case .yesterday: String(localized: "Yesterday")
-    case .weekday: date(fact.date).formatted(.dateTime.weekday(.abbreviated))
+    case .weekday: date(fact.date).formatted(.dateTime.weekday(.wide))
     case .date: date(fact.date).formatted(.dateTime.day().month(.abbreviated))
     case .dateWithYear: date(fact.date).formatted(.dateTime.day().month(.abbreviated).year())
     }
@@ -29,13 +29,24 @@ enum Words {
       .units(allowed: length.days > 0 ? [.days] : [.hours, .minutes], width: .abbreviated))
   }
 
+  /// "Tomorrow, 12:30".
+  static func due(_ fact: DateFact) -> String {
+    [day(fact), fact.time.map(time)].compactMap { $0 }.joined(separator: ", ")
+  }
+
+  /// "3 days left, 9:00" when the core counts it down, else like a date.
+  static func deadline(_ fact: DateFact, left: Int?) -> String {
+    guard let left, left > 0 else { return due(fact) }
+    return [String(localized: "\(left) days left"), fact.time.map(time)].compactMap { $0 }
+      .joined(separator: ", ")
+  }
+
   static func when(_ when: RowDate) -> String {
     switch when.said {
     case .nothing: return ""
     case .time: return when.date.time.map(time) ?? ""
     case .date:
-      if when.deadline, let left = when.left, left > 0 { return String(localized: "\(left) days left") }
-      return [day(when.date), when.date.time.map(time)].compactMap { $0 }.joined(separator: " ")
+      return when.deadline ? deadline(when.date, left: when.left) : due(when.date)
     }
   }
 
@@ -79,15 +90,13 @@ enum Words {
   /// A card's start, nil without one.
   static func start(_ chip: TaskCard.WhenChip) -> String? {
     guard let start = chip.start else { return chip.someday ? String(localized: "Someday") : nil }
-    var out = [day(start), start.time.map(time)].compactMap { $0 }.joined(separator: ", ")
+    var out = due(start)
     if let end = chip.ends.map(time) ?? chip.lastDay.map(day) { out += " – " + end }
     return out
   }
 
   static func deadline(_ chip: TaskCard.WhenChip) -> String? {
-    guard let deadline = chip.deadline else { return nil }
-    if let left = chip.left, left > 0 { return String(localized: "\(left) days left") }
-    return [day(deadline), deadline.time.map(time)].compactMap { $0 }.joined(separator: " ")
+    chip.deadline.map { deadline($0, left: chip.left) }
   }
 
   /// A day of the When sheet's tiles (`QuickDay.kind`).

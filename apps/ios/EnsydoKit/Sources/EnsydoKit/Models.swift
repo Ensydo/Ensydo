@@ -192,6 +192,8 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
     public let date: String
     /// The task has it.
     public let on: Bool
+    /// What a deadline's tile says under it: `weekday` or `dayMonth`.
+    public let note: String?
     public var id: String { kind }
   }
   /// What the When sheet shows.

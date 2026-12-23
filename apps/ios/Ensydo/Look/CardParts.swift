@@ -69,7 +69,7 @@ struct CardBand<Place: View, Tools: View>: View {
     .padding(.leading, 13)
     .padding(.trailing, 11)
     .frame(minHeight: 60)
-    .background { Color(light: 0x080A0A0A, dark: 0x1AEBEBED).ignoresSafeArea(edges: .bottom) }
+    .background { Color(light: 0x08000000, dark: 0x1A000000).ignoresSafeArea(edges: .bottom) }
   }
 }
 

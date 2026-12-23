@@ -64,16 +64,17 @@ private struct Tabs: View {
             Tone.background.ignoresSafeArea()
           }
         }
+        .tint(Tone.primaryText)
       } label: {
         label("Inbox", .inbox)
       }
       Tab(value: MainTab.today) {
-        NavigationStack { TodayView(hub: session.hub) }
+        NavigationStack { TodayView(hub: session.hub) }.tint(Tone.primaryText)
       } label: {
         label("Today", .calendarCheck)
       }
       Tab(value: MainTab.upcoming) {
-        NavigationStack { UpcomingView(hub: session.hub) }
+        NavigationStack { UpcomingView(hub: session.hub) }.tint(Tone.primaryText)
       } label: {
         label("Upcoming", .calendarRange)
       }
@@ -82,19 +83,23 @@ private struct Tabs: View {
           BrowseView(tab: $tab, path: $path)
             .navigationDestination(for: Browse.Place.self) { ListPage(place: $0, hub: session.hub) }
         }
+        .tint(Tone.primaryText)
       } label: {
         label("Browse", .menu)
       }
       // iOS sets it apart from the others and puts the field where the bar was.
       Tab(value: MainTab.search, role: .search) {
-        SearchView(hub: session.hub)
+        SearchView(hub: session.hub).tint(Tone.primaryText)
       } label: {
         label("Search", .search)
       }
     }
+    // The bar alone: what's on the pages keeps the app's tint.
+    .tint(Tone.foreground)
     .environment(card)
     .sheet(item: $card.task) {
       TaskCardView(id: $0.id, hub: session.hub).environment(card).problems(when: true)
+        .tint(Tone.primaryText)
     }
     .overlay(alignment: .bottom) { UndoToast().padding(.bottom, 130) }
     .problems(when: card.task == nil)
