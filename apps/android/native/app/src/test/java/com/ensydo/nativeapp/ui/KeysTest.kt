@@ -83,6 +83,20 @@ class KeysTest {
         assertNull(act(KeyEvent.KEYCODE_B, can = { it != KeyAct.BoardLayout }))
     }
 
+    // @feature:keys.task-menu-keys
+    @Test
+    fun aAndShiftAAndUAreTheOpenTasks() {
+        val shift = KeyEvent.META_SHIFT_ON
+        for (calendar in listOf(false, true)) {
+            assertEquals(KeyAct.Subtask, act(KeyEvent.KEYCODE_A, taskOpen = true, calendar = calendar))
+            assertEquals(KeyAct.Draw, act(KeyEvent.KEYCODE_U, shift, taskOpen = true, calendar = calendar))
+            assertEquals(KeyAct.Activity, act(KeyEvent.KEYCODE_A, shift, taskOpen = true, calendar = calendar))
+        }
+        // With no task open, a is only the calendar's.
+        assertNull(act(KeyEvent.KEYCODE_A))
+        assertNull(act(KeyEvent.KEYCODE_A, shift, calendar = true))
+    }
+
     // @feature:keys.calendar
     @Test
     fun theCalendarTakesItsLettersFirst() {

@@ -47,7 +47,7 @@ internal fun cardEntryFor(id: String, menu: List<CardMenuEntry>): CardMenuEntry?
 /**
  * Picks the entry of the menu key [keyed] holds, as the ⋯ menu would ([pick]), then lets it go:
  * When and Deadline open their pages ([onWhen]), Evening is the quick day ([days], [onDay]); what
- * this card has no entry for (a subtask, a drawing, the activity) does nothing. [CARD_DROP] throws
+ * this card has no entry for, or a greyed out one (a drawing, Dm6amjU1), does nothing. [CARD_DROP] throws
  * a new task's card away ([onDrop]).
  */
 @Composable
