@@ -24,6 +24,7 @@ import com.ensydo.nativeapp.screens.routines.ShareAsks
 import com.ensydo.nativeapp.screens.filters.FilterEditorHost
 import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.screens.list.UNPINS
 import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.core.Downloads
 import com.ensydo.nativeapp.core.SyncLimit
@@ -3187,12 +3188,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun dropTask(id: String, listId: String, slot: DropSlot) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send {
-            // The core's `Place`: "start", "end", or {"before": id}.
-            val place: Any = slot.before?.let { JSONObject().put("before", it) } ?: if (slot.end) "end" else "start"
-            event("batch", "drop").put("now", at).put("id", id).put("listId", listId).put("part", slot.part).put("place", place)
-                .apply { if (slot.with.isNotEmpty()) put("with", JSONArray(slot.with)) }
-        }
+        driver?.send { dropEvent(id, listId, slot, at) }
     }
 
     /** Task [id] let go on Today in Browse: the core's batch `dropDay` puts it on today keeping its time. */
@@ -3920,6 +3916,15 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         fun event(feature: String, name: String): JSONObject = JSONObject().put("feature", feature).put("event", name)
 
         fun now(): Long = System.currentTimeMillis()
+
+        /** The core's batch `drop` of task [id] at [slot] of list [listId]; a step out of Pinned ([UNPINS]) only unpins it (`pin`), so its section stays. */
+        fun dropEvent(id: String, listId: String, slot: DropSlot, at: Long): JSONObject {
+            if (slot == UNPINS) return event("batch", "pin").put("now", at).put("ids", JSONArray().put(id))
+            // The core's `Place`: "start", "end", or {"before": id}.
+            val place: Any = slot.before?.let { JSONObject().put("before", it) } ?: if (slot.end) "end" else "start"
+            return event("batch", "drop").put("now", at).put("id", id).put("listId", listId).put("part", slot.part).put("place", place)
+                .apply { if (slot.with.isNotEmpty()) put("with", JSONArray(slot.with)) }
+        }
 
         /** The core's event that restores list [id] from bin [from]: `archive` (archived: false) or `restore`. */
         fun restoreEvent(from: Route.Bin, id: String, at: Long): JSONObject = when (from) {

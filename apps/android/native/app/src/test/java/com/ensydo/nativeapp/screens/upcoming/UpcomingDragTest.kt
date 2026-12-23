@@ -19,8 +19,11 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** A task dragged to another day in Upcoming: the days make room where it would land, as a list's rows. */
+// A phone's window: on a smaller one the rows are where a drag scrolls the page.
+@Config(qualifiers = "w412dp-h915dp-mdpi")
 class UpcomingDragTest : NotesComposeTest() {
     private fun row(id: String) =
         """{"id":"$id","listId":"w","listName":"Work","kind":"task","title":"Task $id","done":false,"cancelled":false,""" +
