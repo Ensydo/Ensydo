@@ -75,6 +75,15 @@ Privacy & security) is on, with the same limits as asking (each kind once a sess
 tied to anyone and works without an account; the server logs it like a client error (in the
 server's logs). Never from the browser extension.
 
+The native Android app asks the same after a crash (`features/report.rs`, `screens` only; Kotlin
+`feedback/CrashReport.kt`): the crash card at the next start offers Send report (or it's sent at
+once with Always send crash reports), once for each crash, never in local mode. Its uncaught
+exception handler notes the error's class, message and stack lines and the time
+(`feedback/Crashes.kt`); a native crash or "not responding" from Android's exit records has only its
+place and time. The core builds the report (the web's `buildReport`: the message redacted, quoted and
+braced values taken out) and posts it to the session's server without the session. Android has no
+automatic error reports, so it asks with Send diagnostics on too.
+
 ## Usage statistics (opt-in)
 
 Anonymous, per device, Tuta's model (pYYOGHqD). Off unless the
