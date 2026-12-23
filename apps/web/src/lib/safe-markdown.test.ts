@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { MarkdownManager } from '@tiptap/markdown';
+import { markdownParser } from './markdown-parser';
 import { codeLanguage, SafeCodeBlock, SafeLink } from './safe-markdown.js';
 
 const extensions = [
@@ -56,7 +57,7 @@ describe('SafeLink', () => {
 });
 
 describe('SafeCodeBlock', () => {
-  const markdown = new MarkdownManager({ extensions });
+  const markdown = new MarkdownManager({ extensions, marked: markdownParser() as never });
   const block = (md: string) => {
     const json = markdown.parse(md);
     const node = schema.nodeFromJSON(json).firstChild!;

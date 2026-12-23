@@ -12,13 +12,21 @@ import { getSchema } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { markdownParser } from './markdown-parser.js';
 import { markdownSchema } from './markdown-schema.js';
 import { SafeCodeBlock } from './safe-markdown.js';
 
 const file = `${cwd()}/../../crates/ensydo-core/fixtures/markdown/corpus.json`;
 const extensions = [...markdownSchema({ readonly: true }), SafeCodeBlock];
-const manager = new MarkdownManager({ extensions });
+const manager = new MarkdownManager({ extensions, marked: markdownParser() as never });
 const schema = getSchema(extensions);
+
+/** A list in a list in a list … */
+const stairs = (mark: string, levels: number) =>
+  Array.from(
+    { length: levels },
+    (_, i) => `${' '.repeat(i * mark.indexOf(' ') + i)}${mark}x${i}`,
+  ).join('\n');
 
 /** Descriptions written by hand: every part of the schema, and what Tiptap reads its own way. */
 const samples = [
@@ -75,6 +83,11 @@ const samples = [
   '- ',
   '-\n- b',
   '- a\nlazy continuation',
+  // Lists and quotes in each other, up to where both apps stop and past it
+  stairs('- ', 16),
+  stairs('1. ', 20),
+  stairs('- [ ] ', 20),
+  `${'> '.repeat(20)}deep`,
   // What an edit changed or lost (EAlziNGt)
   ' 1. a\n2. b\n3. c',
   '1. a\n  ```\n  x\n    y\n      z\n  ```\n2. b',

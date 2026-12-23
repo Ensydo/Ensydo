@@ -1,0 +1,77 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 30371677b4e32734cd44d826b683d6affb0a368b..73b284a1bd78eaf5b08a7c843ea796623700606e 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -4882,6 +4882,7 @@ function parseIndentedBlocks(src, config, lexer) {
+ 	const items = [];
+ 	let totalRaw = "";
+ 	let i = 0;
++	let nextNonEmpty = 0;
+ 	const baseIndentSize = config.baseIndentSize || 2;
+ 	while (i < lines.length) {
+ 		const currentLine = lines[i];
+@@ -4904,7 +4905,11 @@ function parseIndentedBlocks(src, config, lexer) {
+ 			const nextLine = lines[i];
+ 			if (nextLine.trim() === "") {
+ 				var _nextNonEmpty$match;
+-				const nextNonEmptyIndex = lines.slice(i + 1).findIndex((l) => l.trim() !== "");
++				if (nextNonEmpty <= i) {
++					nextNonEmpty = i + 1;
++					while (nextNonEmpty < lines.length && lines[nextNonEmpty].trim() === "") nextNonEmpty += 1;
++				}
++				const nextNonEmptyIndex = nextNonEmpty < lines.length ? nextNonEmpty - i - 1 : -1;
+ 				if (nextNonEmptyIndex === -1) break;
+ 				if ((((_nextNonEmpty$match = lines[i + 1 + nextNonEmptyIndex].match(/^(\s*)/)) === null || _nextNonEmpty$match === void 0 || (_nextNonEmpty$match = _nextNonEmpty$match[1]) === null || _nextNonEmpty$match === void 0 ? void 0 : _nextNonEmpty$match.length) || 0) > indentLevel) {
+ 					itemContent.push(nextLine);
+diff --git a/dist/index.js b/dist/index.js
+index 158d419e30c111209ff390b864013124767636e0..501b744ee23e669cc6ab31cb3bcf67d704193587 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -4870,6 +4870,7 @@ function parseIndentedBlocks(src, config, lexer) {
+ 	const items = [];
+ 	let totalRaw = "";
+ 	let i = 0;
++	let nextNonEmpty = 0;
+ 	const baseIndentSize = config.baseIndentSize || 2;
+ 	while (i < lines.length) {
+ 		const currentLine = lines[i];
+@@ -4892,7 +4893,11 @@ function parseIndentedBlocks(src, config, lexer) {
+ 			const nextLine = lines[i];
+ 			if (nextLine.trim() === "") {
+ 				var _nextNonEmpty$match;
+-				const nextNonEmptyIndex = lines.slice(i + 1).findIndex((l) => l.trim() !== "");
++				if (nextNonEmpty <= i) {
++					nextNonEmpty = i + 1;
++					while (nextNonEmpty < lines.length && lines[nextNonEmpty].trim() === "") nextNonEmpty += 1;
++				}
++				const nextNonEmptyIndex = nextNonEmpty < lines.length ? nextNonEmpty - i - 1 : -1;
+ 				if (nextNonEmptyIndex === -1) break;
+ 				if ((((_nextNonEmpty$match = lines[i + 1 + nextNonEmptyIndex].match(/^(\s*)/)) === null || _nextNonEmpty$match === void 0 || (_nextNonEmpty$match = _nextNonEmpty$match[1]) === null || _nextNonEmpty$match === void 0 ? void 0 : _nextNonEmpty$match.length) || 0) > indentLevel) {
+ 					itemContent.push(nextLine);
+diff --git a/src/utilities/markdown/parseIndentedBlocks.ts b/src/utilities/markdown/parseIndentedBlocks.ts
+index 5135bd65404e82056e8689b19bc2730d2d2907c7..3f761e386db9e3a962eedd6fac88bd31c1bfdc39 100644
+--- a/src/utilities/markdown/parseIndentedBlocks.ts
++++ b/src/utilities/markdown/parseIndentedBlocks.ts
+@@ -145,6 +145,7 @@ export function parseIndentedBlocks(
+   const items: ParsedBlock[] = []
+   let totalRaw = ''
+   let i = 0
++  let nextNonEmpty = 0
+   const baseIndentSize = config.baseIndentSize || 2
+ 
+   while (i < lines.length) {
+@@ -178,7 +179,13 @@ export function parseIndentedBlocks(
+ 
+       if (nextLine.trim() === '') {
+         // Empty line - might be end of nested content
+-        const nextNonEmptyIndex = lines.slice(i + 1).findIndex(l => l.trim() !== '')
++        if (nextNonEmpty <= i) {
++          nextNonEmpty = i + 1
++          while (nextNonEmpty < lines.length && lines[nextNonEmpty].trim() === '') {
++            nextNonEmpty += 1
++          }
++        }
++        const nextNonEmptyIndex = nextNonEmpty < lines.length ? nextNonEmpty - i - 1 : -1
+         if (nextNonEmptyIndex === -1) {
+           // No more content
+           break
