@@ -12,12 +12,6 @@
     "runs": [6519, 6136]
   },
   {
-    "test": "e2e-motion/card-frames.spec.ts \u203a frames path-long-low-cold",
-    "task": "67yxCtpd",
-    "since": "2026-11-13",
-    "runs": [6731, 6519]
-  },
-  {
     "test": "e2e-motion/card-frames.spec.ts \u203a frames path-phone-one",
     "task": "IkdPATd9",
     "since": "2026-11-16",
