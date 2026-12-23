@@ -33,8 +33,8 @@ object DevSwitches {
     val BarTrial = DevSwitch(
         "bar-trial",
         "New navigation",
-        "Inbox, Today, Upcoming and Browse in the bar, the + beside it, search in every page's header. " +
-            "Routines as circles in Today, the week and the calendar in Upcoming, both as tiles in Browse",
+        "Inbox, Today, Upcoming, Routines and Browse in the bar, search in every page's header. " +
+            "Routines as circles in Today, the week and the calendar in Upcoming, both as tiles in Browse too",
         "6mdGTUh4",
     )
 

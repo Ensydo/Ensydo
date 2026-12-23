@@ -512,8 +512,8 @@ fun TaskCardOverlay(
     val barBottom = Bar.bottom()
     val barShape = LocalBarShape.current
     val barTop = barBottom + Bar.top(barShape)
-    // Where rows end in sight: at the bar beside the +, at the + above it.
-    val rowsEnd = barBottom + if (barShape == BarShape.Beside) Bar.height(barShape) else Bar.plusRise(barShape)
+    // Where rows end in sight: at the +.
+    val rowsEnd = barBottom + Bar.plusRise(barShape)
     val plusR = Bar.plus(barShape).value / 2f * px
 
     // The notes as they're written: saved once typing pauses and when the card closes or leaves the
