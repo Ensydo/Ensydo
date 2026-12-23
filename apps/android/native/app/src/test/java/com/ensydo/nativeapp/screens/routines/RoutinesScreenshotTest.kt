@@ -20,6 +20,9 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
+import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.R
+import androidx.compose.ui.res.stringResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -36,7 +39,7 @@ class RoutinesScreenshotTest {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 // With the category headings' ⋯ and Add category, as the app has them.
-                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, onLayers = {}, categories = remember { CategoryMenus {} }) {}
+                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, onLayers = {}, onLegend = {}, categories = remember { CategoryMenus {} }) {}
             }
         }
     }
@@ -166,6 +169,29 @@ class RoutinesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun layersDark() = layers("routine-layers-dark")
+
+    /** What the marks mean, as its sheet holds it ([details]). */
+    // @feature:habits.sidebar
+    private fun legend(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            val c = LocalColors.current
+            Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
+                val r = EnsydoTokens.radius.sheet
+                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp, bottom = 24.dp)) {
+                    SheetTitle(stringResource(R.string.routines_legend))
+                    RoutinesLegend(Modifier.padding(horizontal = 20.dp))
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun legendLight() = legend("routines-legend-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun legendDark() = legend("routines-legend-dark")
 
     /** The ⋯ menu's sheet, as [details]. */
     private fun menu(name: String) = captureRoboImage("screenshots/$name.png") {

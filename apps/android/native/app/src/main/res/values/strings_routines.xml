@@ -231,4 +231,25 @@
     <string name="routine_idea_plants">Water the plants</string>
     <string name="routine_idea_stretch">Stretch</string>
     <string name="often_twice_week">Twice a week</string>
+    <!-- What the Routines page's marks mean (RoutinesLegend). -->
+    <string name="routines_legend">What the marks mean</string>
+    <string name="routines_legend_days">Days</string>
+    <string name="routines_legend_done">Done</string>
+    <string name="routines_legend_partial">Part done: the pie shows how far (2 of 3)</string>
+    <string name="routines_legend_missed">Not done</string>
+    <string name="routines_legend_skipped">Skipped</string>
+    <string name="routines_legend_off">Not due that day</string>
+    <string name="routines_legend_today">Today</string>
+    <string name="routines_legend_avoid">Avoid</string>
+    <string name="routines_legend_kept">A day without</string>
+    <string name="routines_legend_slip">A slip, within your limit</string>
+    <string name="routines_legend_over">Over your limit</string>
+    <string name="routines_legend_kinds">Kinds</string>
+    <string name="routines_legend_build">Something to do regularly</string>
+    <string name="routines_legend_avoid_kind">Something to cut out</string>
+    <string name="routines_legend_chore">A chore that comes round again, maybe shared</string>
+    <string name="routines_legend_more">Also</string>
+    <string name="routines_legend_streak">Times in a row</string>
+    <string name="routines_legend_check">Tap to check off today; hold to add an amount</string>
+    <string name="routines_legend_tap">Tap a past day to change it</string>
 </resources>
