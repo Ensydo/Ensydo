@@ -73,6 +73,8 @@ struct Shell {
     meta: BTreeMap<String, String>,
     /// What `GET /spaces/l1/members` answers: status and JSON.
     members: (u16, Value),
+    /// What the check before a handover answers.
+    owner_check: u16,
     /// How often it was asked.
     asked: usize,
     open: Vec<Request>,
@@ -96,6 +98,7 @@ impl Shell {
             records: profile_records(),
             meta: BTreeMap::from([("keyedIds".into(), "2".into())]),
             members: (200, json!({ "members": [], "invited": [] })),
+            owner_check: 204,
             asked: 0,
             open: Vec::new(),
             done: Vec::new(),
@@ -244,6 +247,12 @@ impl Shell {
             return Answer::Response {
                 status: 200,
                 body: b"{}".to_vec(),
+            };
+        }
+        if path.ends_with("/spaces/l1/owner?to=u2") {
+            return Answer::Response {
+                status: self.owner_check,
+                body: br#"{"error":"no_room"}"#.to_vec(),
             };
         }
         if path.ends_with("/spaces/l1/members") {
@@ -1036,4 +1045,39 @@ fn withdrawing_with_no_people_kept_asks_for_them_and_marks_it_done() {
         done.payload.as_ref().unwrap()["fields"]["done"],
         json!(true)
     );
+}
+
+#[test]
+fn a_list_isnt_handed_to_someone_without_room_for_it() {
+    // What the server was asked for after the check, and how the handover ended.
+    let hand_over = |owner_check: u16| {
+        let mut s = Shell::started();
+        s.members = (200, alice_owns());
+        s.owner_check = owner_check;
+        s.calls.clear();
+        s.event(Event::Sharing(SharingEvent::MakeOwner {
+            now: T0,
+            list: "l1".into(),
+            user: "u2".into(),
+        }));
+        let at = s.calls.iter().position(|c| c.contains("/owner?to=u2"));
+        let after = s.calls.split_off(at.expect("asked first") + 1);
+        let failed = s.done.iter().find_map(|(c, o)| match (c, o) {
+            (Call::MakeOwner { .. }, Outcome::Failed(f)) => Some(f.clone()),
+            _ => None,
+        });
+        (after, failed)
+    };
+    let (after, failed) = hand_over(413);
+    assert!(after.is_empty(), "nobody is told of it: {after:?}");
+    let failed = failed.expect("refused");
+    assert_eq!(
+        (failed.code.as_str(), failed.status),
+        ("no_room", Some(413))
+    );
+    // With room, and at a server from before the check, it goes on.
+    for status in [204, 404, 405] {
+        let (after, _) = hand_over(status);
+        assert!(!after.is_empty(), "{status}");
+    }
 }

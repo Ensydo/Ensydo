@@ -47,6 +47,8 @@ export class World {
   kinds = new Map<string, SpaceKind>();
   /** Who deleted their account, per list they were in */
   deleted = new Map<string, string[]>();
+  /** Accounts with no room for another list (or lists they have none for): no handover. */
+  full = new Set<string>();
   /** `made`: the identity generation (below) it was sealed in */
   shares: (IncomingShare & { to: string; made?: number })[] = [];
   /** The generation of identity keys the server holds (PullResponse.identity; reset: 2) */
@@ -269,7 +271,14 @@ export class World {
         if (role === 'viewer') inv.role = 'viewer';
         else delete inv.role;
       },
+      // As the server: a member with no room for the list isn't made its owner.
+      checkOwner: async (space, user) => {
+        if (this.full.has(user) || this.full.has(space))
+          throw Object.assign(new Error('413'), { status: 413 });
+      },
       makeOwner: async (space, user) => {
+        if (this.full.has(user) || this.full.has(space))
+          throw Object.assign(new Error('413'), { status: 413 });
         const m = this.spaces.get(space)!;
         if (m.get(me) !== 'owner' || !m.has(user)) throw new Error('403');
         m.set(me, 'editor');

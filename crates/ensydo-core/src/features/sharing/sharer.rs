@@ -204,6 +204,24 @@ impl Sharer for CoreSharer {
         self.call(Method::Put, &path, Some(&body)).await.map(drop)
     }
 
+    async fn check_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError> {
+        let path = format!(
+            "/spaces/{}/owner?to={}",
+            enc(space_id),
+            encode_query(user_id)
+        );
+        let (status, json) = self
+            .api
+            .fetch(Method::Get, &path, None)
+            .await
+            .map_err(Failure::into_engine)?;
+        match status {
+            // 404, 405: a server from before the check.
+            200..300 | 404 | 405 => Ok(()),
+            _ => Err(Failure::of(status, &json).into_engine()),
+        }
+    }
+
     async fn make_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError> {
         let body = json!({ "protocol": SYNC_PROTOCOL, "to": user_id });
         self.call(
@@ -253,5 +271,9 @@ impl Sharer for CoreSharer {
             err,
             SharingError::Engine(e) if matches!(Failure::status_of(e), Some(400 | 403 | 404))
         )
+    }
+
+    fn no_room(&self, err: &SharingError) -> bool {
+        matches!(err, SharingError::Engine(e) if Failure::status_of(e) == Some(413))
     }
 }

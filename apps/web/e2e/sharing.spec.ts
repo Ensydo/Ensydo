@@ -432,6 +432,14 @@ test('shared lists: invite, security code, accept, edit both ways, remove, hand 
   await ann.getByRole('menuitem', { name: 'Share…' }).click();
   await memberAction(ann, cyName, 'Make owner');
   await expect(ann.getByRole('alertdialog')).toContainText('Groceries');
+  // While Cy's account has no room for it, the sheet says so and Ann keeps it (fimxAitW).
+  const asked = '**/api/spaces/*/owner?*';
+  await ann.route(asked, (route) => route.fulfill({ status: 413, json: { error: 'no_room' } }));
+  await ann.getByTestId('make-owner-confirm').click();
+  await expect(ann.getByRole('alert')).toContainText('enough room');
+  await expect(ann.getByTestId('member').filter({ hasText: cyName })).not.toContainText('Owner');
+  await ann.unroute(asked);
+  await memberAction(ann, cyName, 'Make owner');
   await ann.getByTestId('make-owner-confirm').click();
   await expect(ann.getByTestId('member').filter({ hasText: cyName })).toContainText('Owner');
   await expect(ann.getByTestId('member-role')).toHaveCount(0);

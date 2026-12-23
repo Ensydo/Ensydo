@@ -193,6 +193,15 @@ export function sharingApi(client: Client): SharingApi {
       );
       if (!res.ok) throw new ApiError(`remove member: HTTP ${res.status}`, res.status);
     },
+    async checkOwner(spaceId, userId) {
+      const res = await call(
+        client.api.spaces[':id'].owner.$get({ param: { id: spaceId }, query: { to: userId } }),
+      );
+      const status: number = res.status;
+      // 404, 405: a server from before the check.
+      if (!res.ok && status !== 404 && status !== 405)
+        throw new ApiError(`check owner: HTTP ${status}`, status);
+    },
     async makeOwner(spaceId, userId) {
       const res = await call(
         client.api.spaces[':id'].owner.$post({
@@ -200,7 +209,7 @@ export function sharingApi(client: Client): SharingApi {
           json: { protocol: SYNC_PROTOCOL, to: userId },
         }),
       );
-      if (!res.ok) throw new ApiError(`make owner: HTTP ${res.status}`);
+      if (!res.ok) throw new ApiError(`make owner: HTTP ${res.status}`, res.status);
     },
     async setRole(spaceId, userId, role) {
       const res = await call(

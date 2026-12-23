@@ -53,7 +53,7 @@ import { getLocale } from './i18n';
 import { loginKeysInWorker, newLoginKeysInWorker } from './kdf';
 import { apiFetch, isBundled, token } from './native/platform';
 
-export { NetworkError, ReauthRequiredError, UnauthorizedError };
+export { ApiError, NetworkError, ReauthRequiredError, UnauthorizedError };
 
 const TIMEOUT_MS = 15_000;
 

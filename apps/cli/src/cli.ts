@@ -1474,7 +1474,15 @@ async function owner(o: Opened, listQuery: string, email: string, out: (x: strin
     throw new CliError(`${email} isn't a member of "${oneLine(list.name)}"`);
   if (person.agentOf)
     throw new CliError(`An agent can't own ${list.kind === 'area' ? 'an area' : 'a list'}`);
-  const along = await makeOwner(sharer(o), view.coreLists, list, person.id);
+  const along = await makeOwner(sharer(o), view.coreLists, list, person.id).catch(
+    (err: unknown) => {
+      if (err instanceof ApiError && err.status === 413)
+        throw new CliError(
+          `The account of ${email} doesn't have enough room for "${oneLine(list.name)}": nothing changed`,
+        );
+      throw err;
+    },
+  );
   out(
     `${email} owns "${oneLine(list.name)}" now${along ? ` (and ${along} list${along > 1 ? 's' : ''} in it)` : ''}; you can still edit it.`,
   );

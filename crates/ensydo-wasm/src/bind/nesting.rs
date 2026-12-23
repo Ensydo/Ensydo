@@ -54,6 +54,8 @@ pub(crate) struct JsSharer {
     state: Rc<NestingState>,
     /// The messages of the API's throws that were the server saying no (`refused`).
     refusals: RefCell<BTreeSet<String>>,
+    /// Those that said there's no room (`no_room`).
+    full: RefCell<BTreeSet<String>>,
 }
 
 impl JsSharer {
@@ -65,6 +67,7 @@ impl JsSharer {
             me: get(obj, "me")?.as_string().unwrap_or_default(),
             obj: obj.clone(),
             refusals: RefCell::new(BTreeSet::new()),
+            full: RefCell::new(BTreeSet::new()),
         })
     }
 
@@ -100,6 +103,11 @@ impl JsSharer {
                 && let EngineError::Other(m) = &err
             {
                 self.refusals.borrow_mut().insert(m.clone());
+            }
+            if status.map(f64::to_bits) == Some(413.0_f64.to_bits())
+                && let EngineError::Other(m) = &err
+            {
+                self.full.borrow_mut().insert(m.clone());
             }
             err
         })
@@ -251,6 +259,14 @@ impl Sharer for JsSharer {
         Ok(())
     }
 
+    async fn check_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError> {
+        if self.has("checkOwner") {
+            self.api("checkOwner", &[&space_id.into(), &user_id.into()])
+                .await?;
+        }
+        Ok(())
+    }
+
     async fn make_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError> {
         self.api("makeOwner", &[&space_id.into(), &user_id.into()])
             .await?;
@@ -276,6 +292,13 @@ impl Sharer for JsSharer {
     fn refused(&self, err: &SharingError) -> bool {
         match err {
             SharingError::Engine(EngineError::Other(m)) => self.refusals.borrow().contains(m),
+            _ => false,
+        }
+    }
+
+    fn no_room(&self, err: &SharingError) -> bool {
+        match err {
+            SharingError::Engine(EngineError::Other(m)) => self.full.borrow().contains(m),
             _ => false,
         }
     }
