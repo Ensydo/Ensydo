@@ -17,7 +17,11 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import com.ensydo.nativeapp.notes.inSight
@@ -27,6 +31,7 @@ import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.awaitNotes
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -64,6 +69,8 @@ class AddSubtaskTest {
         TaskRow("s1", "Book the flights", done = false, listId = "l1"),
         TaskRow("s2", "Renew the passport", done = true, listId = "l1"),
     )
+    /** The card's subtasks, as the core's next answer brings them. */
+    private var rows by mutableStateOf(subs)
     private val sent = mutableListOf<String>()
     private lateinit var root: android.view.View
     private lateinit var focus: androidx.compose.ui.focus.FocusManager
@@ -74,7 +81,13 @@ class AddSubtaskTest {
         override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
     }
 
-    private fun show(card: TaskRow = task, subtasks: List<TaskRow> = subs, look: String? = null) = compose.setContent {
+    private fun show(card: TaskRow = task, subtasks: List<TaskRow> = subs, look: String? = null) {
+        rows = subtasks
+        compose.setContent { Card(card, look) }
+    }
+
+    @Composable
+    private fun Card(card: TaskRow, look: String?) {
         Looked(look) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 root = LocalView.current
@@ -93,8 +106,8 @@ class AddSubtaskTest {
                     onDone = {},
                     onCheckOff = {},
                     onUncheck = {},
-                    subtasks = subtasks,
-                    subtaskProgress = if (subtasks.isEmpty()) null else Progress(1, subtasks.size),
+                    subtasks = rows,
+                    subtaskProgress = if (rows.isEmpty()) null else Progress(1, rows.size),
                 )
                 }
             }
@@ -118,6 +131,30 @@ class AddSubtaskTest {
         assertEquals(listOf("t1:Pack", "t1:Water the plants"), sent)
         field.assertIsFocused()
         assertEquals("", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    // Many of them, the card at its tallest: each new row pushes the field down, and it stays over the bottom row.
+    // @feature:tasks.subtasks
+    @Test
+    @Config(qualifiers = "w412dp-h520dp-xxhdpi")
+    fun theFieldStaysInSightAsRowsComeAboveIt() {
+        show(subtasks = List(12) { TaskRow("s$it", "Step $it", done = false, listId = "l1") })
+        compose.awaitNotes()
+        val field = compose.onNodeWithTag("subtask-add")
+        fun hidden() = field.fetchSemanticsNode().let { it.positionInRoot.y + it.size.height } -
+            compose.onNodeWithTag("card-band").fetchSemanticsNode().positionInRoot.y
+        field.performTextInput("Pack")
+        compose.waitForIdle()
+        assertTrue("under the bottom row by ${hidden()} before", hidden() <= 0f)
+        repeat(3) {
+            field.performImeAction()
+            rows = rows + TaskRow("new$it", "New $it", done = false, listId = "l1")
+            compose.waitForIdle()
+            assertTrue("under the bottom row by ${hidden()} after ${it + 1}", hidden() <= 0f)
+            field.assertIsFocused()
+            field.performTextInput("Next")
+            compose.waitForIdle()
+        }
     }
 
     // TalkBack reads what the field is for.

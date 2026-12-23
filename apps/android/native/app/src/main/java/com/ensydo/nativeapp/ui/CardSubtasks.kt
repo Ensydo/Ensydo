@@ -74,7 +74,7 @@ fun CardSubtasks(
                 .padding(4.dp),
         ) {
             subtasks.forEach { sub -> SubtaskRow(sub, onCheck, onOpen) }
-            if (add != null) SubtaskAddField(add, hasSubtasks = listed)
+            if (add != null) SubtaskAddField(add, subtasks = if (listed) subtasks.size else 0)
         }
     }
 }
