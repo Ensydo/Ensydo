@@ -147,4 +147,48 @@ class CardDetailActionsTest {
         tag("menu-when").assertDoesNotExist()
         tag("menu-deadline").assertExists()
     }
+
+    // A new task's ⋯ left them out, so with the default buttons a file couldn't be attached to it.
+    // @feature:tasks.detail-actions
+    @Test
+    fun aNewTasksMoreOffersWhatItsBandDoesnt() {
+        compose.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalSynced provides SettingsModel(detailShown = listOf("due"))) {
+                    TaskCardOverlay(
+                        req = CardRequest(null, CardOrigin.None),
+                        listName = "Inbox",
+                        inInbox = true,
+                        rowRect = { null },
+                        onSave = {},
+                        onRename = { _, _ -> },
+                        dates = WhenModel.parse(JSONObject(emptyCard)),
+                        onDone = {},
+                        onCheckOff = {},
+                        onUncheck = {},
+                        onWhen = { calls += "when:$it" },
+                        attachButton = {
+                            val attach = LocalCardAttach.current!!
+                            if (attach.open.value) androidx.compose.foundation.text.BasicText("attaching")
+                        },
+                        onTags = { calls += "tags" },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        fun more(entry: String) {
+            tag("detail-more").performClick()
+            compose.waitForIdle()
+            tag("menu-when").assertDoesNotExist()
+            tag(entry).performClick()
+            compose.waitForIdle()
+        }
+        more("menu-deadline")
+        assertEquals(listOf("when:${WhenPage.Deadline}"), calls)
+        more("menu-checklist")
+        tag("checklist-add").assertExists()
+        more("menu-attach")
+        compose.onNodeWithText("attaching").assertExists()
+    }
 }

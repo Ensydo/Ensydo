@@ -725,14 +725,18 @@ fun TaskCardOverlay(
     }
     // A new task's ⋯ offers what can be picked by hand before it's added: who, tags, priority
     // (always, so ⋯ doesn't come and go under the thumb as chips appear; the chips open them too).
+    val attachOpen = remember { CardAttachOpen() }
+    val shown = LocalSynced.current.detailShown
+    attachOpen.shown = "attach" in shown
     val draftMenu = if (task != null) emptyList() else buildList {
         if (onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
         if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
         if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
+        // And the band's own that weren't chosen for it, as an open task's (a file can't be attached otherwise).
+        if (keyed.value == null) addAll(
+            cardMoreDetail(shown, dates, onWhen, draftChecklist(draftMode, draftOpen, draftDone), { asked.checklist++ }, attachOpen.takeIf { attachButton != null }),
+        )
     }
-    val attachOpen = remember { CardAttachOpen() }
-    val shown = LocalSynced.current.detailShown
-    attachOpen.shown = "attach" in shown
     val fullMenu = if (task == null) draftMenu else buildList {
         // (A note has no Done, as on the web.)
         if (task.kind != "note" || task.done) add(
@@ -1537,16 +1541,16 @@ private fun plusFace(ride: Float): Float = (1f - ride * 2.5f).coerceIn(0f, 1f)
 /** How much of the row's own line breaks shows on the title as it rides: all at the row, none from half way on. */
 internal fun rowBreaks(ride: Float): Float = 1f - ((ride - 0.2f) / 0.25f).coerceIn(0f, 1f)
 
-/** The content's height while the card grows ([m] 0 → 1): from its top down to the growing box's bottom edge. */
-internal fun contentHeight(card: Rect, full: Rect, contentTop: Float, m: Float): Float =
-    lerpRect(card, full, m).bottom - contentTop
-
 /**
  * The lowest the card's bottom edge may be: 14 dp over the window's, and 8 over the keyboard once that
  * reaches it. The lower of the two at every step, so a card waits where it is for the keyboard to push
  * it up (it used to drop to the bottom on the keyboard's first pixel).
  */
 internal fun cardBottomLimit(h: Float, ime: Float, px: Float): Float = min(h - 14f * px, h - ime - 8f * px)
+
+/** The content's height while the card grows ([m] 0 → 1): from its top down to the growing box's bottom edge. */
+internal fun contentHeight(card: Rect, full: Rect, contentTop: Float, m: Float): Float =
+    lerpRect(card, full, m).bottom - contentTop
 
 /** Growing to full screen, pads both sides so what's inside keeps the card's width ([CardGeo.innerW]) and stays put. */
 private fun Modifier.sides(geo: CardGeo) = layout { measurable, cons ->
