@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BrowseSheetScreenshotTest {
     private fun capture(name: String, state: UiState = SAMPLE, progress: ListProgress? = null, tiles: BrowseTiles? = null) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { CompositionLocalProvider(LocalBarShape provides if (tiles != null) BarShape.Beside else BarShape.Above) {
+        EnsydoTheme { CompositionLocalProvider(LocalBarShape provides if (tiles != null) BarShape.Five else BarShape.Own) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 val scope = rememberCoroutineScope()
                 val half = with(LocalDensity.current) { 560.dp.toPx() }
