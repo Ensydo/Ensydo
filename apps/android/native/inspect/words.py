@@ -20,6 +20,8 @@ LANGUAGE = r"[a-z]{2}"
 # What adb's `input text` can type, less what the device's shell would read as its own.
 PLAIN = r"[A-Za-z0-9 .,:@/~#!+-]+"
 FIELD = r"[A-Za-z0-9 .,:@/+-]*"
+# An action's label, or a part of it.
+LABEL = r"~?[^~'].*"
 CLI = r"add|edit|done|reopen|cancel|rm|comment|list|area|section"
 
 # Each verb's forms: a pattern per word; one in a list may be left out, `...` takes any more words.
@@ -29,6 +31,11 @@ VERBS = {
     "hold": [(WHERE, [MS])],
     "finger": [("down", WHERE), ("move", WHERE, [MS]), ("up",)],
     "swipe": [(WHERE, WHERE, [MS])],
+    "pinch": [(WHERE, PERCENT, PERCENT, [MS])],
+    "actions": [(NAME,)],
+    "act": [(LABEL,)],
+    "talkback": [(r"on|off|next|previous|up|down|menu|activate",), ("touch", WHERE)],
+    "tasks": [(NAME,)],
     "back-start": [([r"left|right"], [PERCENT])],
     "back-end": [([r"release|cancel"],)],
     "back": [()],

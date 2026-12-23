@@ -1,0 +1,110 @@
+# What the calendar offers TalkBack: its actions as the app gives them, run by their label, then
+# TalkBack itself, by its gestures.
+# (The view menu is a window of its own, its tags not in the tree: by its words, in English.)
+other add "Write the report" --start "today 10:10"
+tap nav-browse
+wait 800
+tap browse-calendar
+wait 1500
+tap calendar-view
+wait 700
+tap "Day"
+wait 1500
+shot day
+actions day
+act "Zoom in"
+wait 800
+shot zoomed-in
+act "Zoom out"
+wait 800
+act "Zoom out"
+wait 800
+shot zoomed-out
+tap calendar-plan
+wait 1200
+shot plan
+actions plan
+act "~Free"
+wait 1500
+shot to-schedule
+tap tray-task
+wait 1500
+shot placed
+actions placed
+# TalkBack goes through the screen: the bar's five, the header, then the day's head.
+talkback on
+talkback next
+wait 1500
+shot focus-01
+talkback next
+wait 1500
+shot focus-02
+talkback next
+wait 1500
+shot focus-03
+talkback next
+wait 1500
+shot focus-04
+talkback next
+wait 1500
+shot focus-05
+talkback next
+wait 1500
+shot focus-06
+talkback next
+wait 1500
+shot focus-07
+talkback next
+wait 1500
+shot focus-08
+talkback next
+wait 1500
+shot focus-09
+# From the day's head, TalkBack's menu has the free stretches under Actions; a task picked there goes to its start.
+talkback menu
+wait 2000
+shot head-menu
+talkback touch 40%,29%
+wait 700
+talkback activate
+wait 1500
+shot head-actions
+talkback activate
+wait 2000
+shot head-done
+talkback next
+wait 1500
+shot tray-1
+talkback next
+wait 1500
+shot tray-2
+talkback next
+wait 1500
+shot tray-3
+talkback activate
+wait 2000
+shot head-placed
+# A finger finds the same: the bar, the day's head, an hour; from the hour, the zoom.
+talkback touch 33%,92%
+wait 1500
+shot touch-bar
+talkback touch 84%,9%
+wait 1500
+shot touch-plan
+talkback touch 55%,15%
+wait 1500
+shot touch-head
+talkback touch 5%,57%
+wait 1500
+shot hour
+talkback menu
+wait 2000
+shot hour-menu
+talkback touch 40%,29%
+wait 700
+talkback activate
+wait 1500
+shot hour-actions
+talkback activate
+wait 2000
+shot hour-zoomed
