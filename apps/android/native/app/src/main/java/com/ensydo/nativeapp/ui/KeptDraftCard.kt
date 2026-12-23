@@ -25,7 +25,7 @@ internal const val KEPT_SAVE_AFTER_MS = 300L
  * A new task's card and what's kept of new tasks ([KeptDrafts]), the web's NewTaskDraft with
  * `keptDrafts`: the card starts with the one given up last time (its chip, while [restoredAs],
  * offers to start empty instead), saves what's written as it's written, and when it closes keeps
- * it (given up) or lets it go (added).
+ * it (given up) or lets it go (added). Once its account has signed out, it keeps and saves nothing.
  */
 // @feature:tasks.draft-kept
 @Stable
@@ -36,6 +36,9 @@ class KeptDraftCard(
     /** Its picks: kept with it, and given back to the core on a restore. */
     private val picks: DraftPicks?,
 ) {
+    /** The account it was opened for: signed out since, nothing more is kept or saved. */
+    private val account = store.account
+
     /** It started with the one kept (or took it once read), until the user starts empty. */
     var restored = false
         private set
@@ -94,7 +97,7 @@ class KeptDraftCard(
         if (ended) return
         if (!saved && !written.hasContent) return
         saved = true
-        store.save(withPicks(written))
+        store.save(withPicks(written), account)
     }
 
     /** Given up without being added: kept for the next new task (a restored one that was emptied is dropped). */
@@ -102,19 +105,19 @@ class KeptDraftCard(
         if (ended) return
         ended = true
         val d = withPicks(written)
-        if (d.hasContent || restored) store.keep(d) else if (saved) store.release()
+        if (d.hasContent || restored) store.keep(d, account) else if (saved) store.release(account)
     }
 
     /** Added: the restored one is gone, and the file holds what's kept again. */
     internal fun added() {
         if (ended) return
         ended = true
-        if (restored) store.forget() else if (saved) store.release()
+        if (restored) store.forget(account) else if (saved) store.release(account)
     }
 
     /** The restored one's chip: it's dropped, and this one starts empty ([fill] with nothing). */
     internal fun startEmpty(fill: (KeptDraft?) -> Unit) {
-        store.forget()
+        store.forget(account)
         restored = false
         restoredAs = null
         restoredPicks = null

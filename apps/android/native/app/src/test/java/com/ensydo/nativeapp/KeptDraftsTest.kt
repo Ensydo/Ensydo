@@ -3,6 +3,8 @@ package com.ensydo.nativeapp
 import com.ensydo.shared.Vault
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
@@ -18,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import javax.crypto.KeyGenerator
 
@@ -122,5 +125,72 @@ class KeptDraftsTest {
         file.writeText("not sealed, not JSON")
         assertNull(reopened())
         assertNull(KeptDraft.read("{"))
+    }
+
+    /** Holds the file's thread until the latch is let go: what's asked meanwhile runs after it, in order. */
+    private fun held(): CountDownLatch = CountDownLatch(1).also { gate -> scope.launch(io) { gate.await() } }
+
+    // Signed out: the file goes, and a card of that account still open keeps and saves nothing (its
+    // last save, its give-up), so the next account's new task doesn't start with it.
+    @Test
+    fun signedOutItsGoneAndItsAccountsCardsKeepNothing() {
+        val s = store()
+        val account = s.account
+        s.keep(parcel, account)
+        s.signedOut()
+        s.save(KeptDraft("Payslip"), account)
+        s.keep(KeptDraft("Payslip"), account)
+        s.release(account)
+        s.forget(account)
+        assertNull(s.value.value)
+        written()
+        assertFalse(file.exists())
+        assertNull(reopened())
+        // The next account's are kept again.
+        s.keep(KeptDraft("Groceries"))
+        written()
+        assertEquals("Groceries", reopened()?.title)
+    }
+
+    // Read at the start while a new task is saved: what the file kept still counts (the save isn't kept).
+    @Test
+    fun aSaveWhileItsReadDoesNotLoseWhatWasKept() {
+        store().keep(parcel)
+        written()
+        val s = store()
+        val gate = held()
+        s.load()
+        s.save(KeptDraft("Being written"))
+        gate.countDown()
+        written()
+        assertEquals(parcel.title, s.value.value?.title)
+    }
+
+    // Dropped (or signed out) while it's read: it doesn't come back.
+    @Test
+    fun aForgetWhileItsReadIsNotUndone() {
+        store().keep(parcel)
+        written()
+        val s = store()
+        val gate = held()
+        s.load()
+        s.forget()
+        gate.countDown()
+        written()
+        assertNull(s.value.value)
+        assertFalse(file.exists())
+    }
+
+    // The screen (or the view model) that asked is gone before the write ran: it's written anyway.
+    @Test
+    fun aWriteIsNotCutOffWithItsScope() {
+        val job = Job()
+        val s = KeptDrafts({ file }, CoroutineScope(job + Dispatchers.Default), io)
+        val gate = held()
+        s.keep(parcel)
+        job.cancel()
+        gate.countDown()
+        written()
+        assertEquals(parcel.title, reopened()?.title)
     }
 }
