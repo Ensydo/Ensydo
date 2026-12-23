@@ -823,6 +823,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     awaitAdded = { vm.addEnds.next() },
                     onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
                     body = body,
+                    bodyComing = req.task != null && card == null,
                     notesCore = notesCore,
                     links = links,
                     facts = card?.facts ?: req.task?.let(CardFacts::of) ?: picks?.card?.facts ?: CardFacts(),

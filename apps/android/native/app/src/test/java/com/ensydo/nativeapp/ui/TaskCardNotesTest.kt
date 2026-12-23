@@ -4,7 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
@@ -97,6 +100,53 @@ class TaskCardNotesTest : NotesComposeTest() {
         open = false
         rule.waitForIdle()
         assertEquals(listOf("t1" to "md1"), written)
+    }
+
+    /** The card with a file under its notes. */
+    @androidx.compose.runtime.Composable
+    private fun CardWithFile(body: String?, coming: Boolean, core: NotesCore) = EnsydoTheme {
+        TaskCardOverlay(
+            req = CardRequest(task, CardOrigin.None),
+            listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {}, onRename = { _, _ -> },
+            body = body, bodyComing = coming, notesCore = core,
+            attachments = { androidx.compose.foundation.text.BasicText("paint.txt", it.testTag("a-file")) },
+            onDone = {}, onCheckOff = {}, onUncheck = {},
+        )
+    }
+
+    // The file showed under the title first and jumped down as the notes came (the first card after a start).
+    // @feature:tasks.description
+    @Test
+    fun whatIsUnderTheNotesComesWithThem() {
+        val opened = java.util.concurrent.CountDownLatch(1)
+        val slow = object : NotesCore by core {
+            override fun open(markdown: String): String {
+                opened.await()
+                return core.open(markdown)
+            }
+        }
+        var body by mutableStateOf<String?>(null)
+        rule.setContent { CardWithFile(body, coming = body == null, slow) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("a-file").assertIsNotDisplayed()
+        body = "hello"
+        rule.waitForIdle()
+        rule.onNodeWithTag("a-file").assertIsNotDisplayed()
+        opened.countDown()
+        await { count("notes-row-0") > 0 }
+        rule.waitForIdle()
+        rule.onNodeWithTag("a-file").assertIsDisplayed()
+        val notes = rule.onNodeWithTag("notes-row-0").fetchSemanticsNode().boundsInRoot
+        val file = rule.onNodeWithTag("a-file").fetchSemanticsNode().boundsInRoot
+        assertTrue("the file ($file) is under the notes ($notes)", file.top >= notes.bottom)
+    }
+
+    // @feature:tasks.description
+    @Test
+    fun aCardWithoutNotesShowsWhatIsUnderThem() {
+        rule.setContent { CardWithFile(null, coming = false, core) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("a-file").assertIsDisplayed()
     }
 
     // @feature:tasks.description

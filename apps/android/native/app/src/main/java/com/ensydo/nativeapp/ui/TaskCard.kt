@@ -447,6 +447,8 @@ fun TaskCardOverlay(
     onRename: (task: Task, title: String) -> Unit,
     /** The task's notes (Markdown) from the core's task card; null until it has them. A new task has none. */
     body: String? = null,
+    /** Whether a null [body] is still on its way: what's under the notes waits for them. */
+    bodyComing: Boolean = false,
     /** The notes after an edit, as Markdown: written after a short pause and when the card closes. */
     onBody: (task: Task, markdown: String) -> Unit = { _, _ -> },
     notesCore: NotesCore = UniffiNotesCore(""),
@@ -953,6 +955,7 @@ fun TaskCardOverlay(
                     onTitle = { title = it },
                     // A new task's notes start empty, as the web's draft's.
                     body = if (isNew) notes.shown ?: "" else notes.shown,
+                    bodyComing = bodyComing,
                     onBody = {
                         notes.typed(it)
                         bodyBlank = it.isBlank()
@@ -1155,6 +1158,7 @@ private fun CardContent(
     title: String,
     onTitle: (String) -> Unit,
     body: String?,
+    bodyComing: Boolean,
     onBody: (String) -> Unit,
     isNote: Boolean,
     notesCore: NotesCore,
@@ -1214,6 +1218,7 @@ private fun CardContent(
     var focusChecklist by remember { mutableStateOf(false) }
     // Tab in the title: the description's end (the web's `focus('end')`).
     var notesEnd by remember { mutableIntStateOf(0) }
+    var notesDrawn by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
     val bodyAlpha = Modifier.graphicsLayer { alpha = geo.body }
     val moreLabel = stringResource(R.string.more)
@@ -1357,6 +1362,7 @@ private fun CardContent(
                             onWriting = onWriting,
                             revision = notesRevision,
                             focusEnd = notesEnd,
+                            onDrawn = { notesDrawn = true },
                             core = notesCore,
                             links = links,
                             // Notes write their own; a task's notes are its description (the web's words for each).
@@ -1371,20 +1377,23 @@ private fun CardContent(
                             modifier = bodyAlpha.padding(start = 2.dp, top = 16.dp).finishKey(onSave),
                         )
                     }
-                    // Its checklist, 16 under the notes (the web's heading's mt-4).
-                    CardChecklistSection(
-                        checklist,
-                        onChecklist,
-                        bodyAlpha.padding(start = 2.dp, top = 16.dp),
-                        focusAdd = focusChecklist,
-                        onFocused = { focusChecklist = false },
-                    )
-                    // Its subtasks, 16 under the notes (the web's mt-4).
-                    CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp), asked.subtaskAdd)
-                    // Its files, 16 under the subtasks (the web's TaskAttachments after them).
-                    attachments?.invoke(bodyAlpha.padding(top = 16.dp))
-                    // Its comments, 24 under the rest (the web's mt-6).
-                    comments?.let { CompositionLocalProvider(LocalCommentsJump provides jump, LocalNoteLinks provides links) { it(bodyAlpha.padding(start = 2.dp, top = 24.dp)) } }
+                    // What's under the notes comes with them, not before: it would jump down as they come.
+                    Column(Modifier.shownWhen { notesDrawn || (body == null && !bodyComing) }) {
+                        // Its checklist, 16 under the notes (the web's heading's mt-4).
+                        CardChecklistSection(
+                            checklist,
+                            onChecklist,
+                            bodyAlpha.padding(start = 2.dp, top = 16.dp),
+                            focusAdd = focusChecklist,
+                            onFocused = { focusChecklist = false },
+                        )
+                        // Its subtasks, 16 under the notes (the web's mt-4).
+                        CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp), asked.subtaskAdd)
+                        // Its files, 16 under the subtasks (the web's TaskAttachments after them).
+                        attachments?.invoke(bodyAlpha.padding(top = 16.dp))
+                        // Its comments, 24 under the rest (the web's mt-6).
+                        comments?.let { CompositionLocalProvider(LocalCommentsJump provides jump, LocalNoteLinks provides links) { it(bodyAlpha.padding(start = 2.dp, top = 24.dp)) } }
+                    }
                     // (The web's chips sit 11.5 under the note.)
                     Spacer(Modifier.height(if (!chips) 14.dp else 11.5.dp + CARD_REACH))
                 }
@@ -1537,6 +1546,12 @@ private fun Modifier.sides(geo: CardGeo) = layout { measurable, cons ->
     val pad = if (cons.hasBoundedWidth) ((cons.maxWidth - geo.innerW) / 2).coerceAtLeast(0) else 0
     val p = measurable.measure(cons.offset(horizontal = -2 * pad))
     layout(p.width + 2 * pad, p.height) { p.place(pad, 0) }
+}
+
+/** Takes no room and isn't placed until [shown] (read at layout: a change just before it holds in the same frame). */
+private fun Modifier.shownWhen(shown: () -> Boolean) = layout { measurable, cons ->
+    val p = measurable.measure(cons)
+    if (shown()) layout(p.width, p.height) { p.place(0, 0) } else layout(p.width, 0) {}
 }
 
 /** Adds [extra] px below (read at layout, so an animation doesn't recompose). */
