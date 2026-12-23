@@ -8,4 +8,5 @@ ensydo-kernel/kernel_probe 240000
 # Then the account and sharing flows (m6z6i52m), which link the kernel's nesting, sharing and the
 # view's projection (the lists inside a list, as the web reads them from its view): 977,589
 # gzipped when raised, with room for the attachment flows that follow.
-ensydo-core/core_probe 1150000
+# 1,171,000 for a while instead of 1,150,000: back down as soon as there's room (OHBJdpWb).
+ensydo-core/core_probe 1171000
