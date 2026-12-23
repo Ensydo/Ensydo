@@ -283,6 +283,7 @@ fn a_short_or_long_wrap_key_is_refused() {
     assert_eq!(serde_json::to_string(&key).unwrap(), text);
 }
 
+#[cfg(feature = "screens")]
 #[test]
 fn instance_asks_the_server_about_itself() {
     let mut core = Core::with_secrets(Secrets {
@@ -320,9 +321,11 @@ fn instance_asks_the_server_about_itself() {
     );
 }
 
+#[cfg(feature = "screens")]
 /// A fetch: method, path and JSON body.
 type Fetched = (String, String, Option<serde_json::Value>);
 
+#[cfg(feature = "screens")]
 /// Sends `event` with no secrets; the one fetch it makes (method, path, JSON body) and the Done
 /// after the server answers `status` with `answer`.
 fn one_fetch(
@@ -363,6 +366,7 @@ fn one_fetch(
     (fetch, done(&next))
 }
 
+#[cfg(feature = "screens")]
 #[test]
 fn reminder_emails_read_what_me_says() {
     let me = json!({"id":"u","email":"a@b.c","emailVerified":false,
@@ -392,6 +396,7 @@ fn reminder_emails_read_what_me_says() {
     );
 }
 
+#[cfg(feature = "screens")]
 #[test]
 fn setting_reminder_emails_sends_what_the_web_sends() {
     let (fetch, results) = one_fetch(

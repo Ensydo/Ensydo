@@ -52,6 +52,7 @@ pub enum Effect {
     /// A passkey ceremony ([`crate::features::account::passkeys`]): WebAuthn in a browser,
     /// Credential Manager on Android; answered with [`Answer::Passkey`] or
     /// [`Answer::PasskeyFailed`]. Its answer holds the PRF output: never logged.
+    #[cfg(feature = "screens")]
     Passkey(crate::features::account::passkeys::PasskeyOp),
     /// An account flow's notification ([`crate::features::account`]).
     Account(crate::features::account::AccountOp),
@@ -727,12 +728,14 @@ pub enum Answer {
     /// To [`Effect::Passkey`]: the authenticator's answer, WebAuthn's JSON
     /// (`RegistrationResponseJSON`, `AuthenticationResponseJSON`) with its PRF results (base64url)
     /// in `clientExtensionResults`. Never in `Debug`.
+    #[cfg(feature = "screens")]
     Passkey {
         /// It.
         response: Sensitive,
     },
     /// To [`Effect::Passkey`]: no answer: `cancelled` (the user closed the sheet), `none` (no
     /// passkey or provider here), `exists` (this provider has one for the account), `failed`.
+    #[cfg(feature = "screens")]
     PasskeyFailed {
         /// Why.
         code: String,

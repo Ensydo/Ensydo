@@ -21,12 +21,15 @@
 pub mod api;
 #[cfg(feature = "screens")]
 pub mod devices;
+#[cfg(feature = "screens")]
 pub mod instance;
 #[cfg(feature = "screens")]
 pub mod join_link;
+#[cfg(feature = "screens")]
 pub mod passkeys;
 #[cfg(feature = "screens")]
 pub mod reset_link;
+#[cfg(feature = "screens")]
 pub mod two_step;
 
 use std::cell::RefCell;
@@ -46,7 +49,9 @@ use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::unsynced_changes;
 use ensydo_kernel::sync::gate::Gate;
 use ensydo_kernel::sync::storage::StorageAdapter;
-use ensydo_kernel::sync::transport::{Method, encode_uri_component};
+use ensydo_kernel::sync::transport::Method;
+#[cfg(feature = "screens")]
+use ensydo_kernel::sync::transport::encode_uri_component;
 use ensydo_types::js::Num;
 use ensydo_types::keys::{KeyBlob, LoginLabels, LoginParams, RecoverySlot, UnlockSlot};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -241,6 +246,7 @@ pub enum Event {
     },
     /// Settings › Two-step sign-in: whether it's on (`GET /api/two-step`, the web's `getTwoStep`);
     /// [`Outcome::TwoStepInfo`].
+    #[cfg(feature = "screens")]
     TwoStepInfo {
         /// The time.
         now: i64,
@@ -248,12 +254,14 @@ pub enum Event {
     /// Starts setting two-step sign-in up (`startTwoStep`): [`Outcome::TwoStepSetup`], the secret
     /// for the authenticator app. Needs a recent sign-in (`reauth_required`: [`Self::ReauthPassword`]
     /// first, then again), as every change below.
+    #[cfg(feature = "screens")]
     StartTwoStep {
         /// The time.
         now: i64,
     },
     /// The authenticator's first code turns it on (`confirmTwoStep`): [`Outcome::BackupCodes`];
     /// `wrong_code`, `too_many_attempts`.
+    #[cfg(feature = "screens")]
     ConfirmTwoStep {
         /// The time.
         now: i64,
@@ -261,17 +269,20 @@ pub enum Event {
         code: Sensitive,
     },
     /// New backup codes in place of the old (`newBackupCodes`): [`Outcome::BackupCodes`].
+    #[cfg(feature = "screens")]
     NewBackupCodes {
         /// The time.
         now: i64,
     },
     /// Turns two-step sign-in off (`turnOffTwoStep`): [`Outcome::TwoStepOff`].
+    #[cfg(feature = "screens")]
     TurnOffTwoStep {
         /// The time.
         now: i64,
     },
     /// "Confirm it's you" with the password (`ReauthDialog`'s `verifyPassword`): the session counts
     /// as freshly signed in for ten minutes; [`Outcome::Reauthed`], or `invalid_credentials`.
+    #[cfg(feature = "screens")]
     ReauthPassword {
         /// The time.
         now: i64,
@@ -317,6 +328,7 @@ pub enum Event {
     /// Whether this server can email reminders to the account, and whether it does
     /// (`GET /api/me`'s `reminderEmails`, with the address and whether it's confirmed: the web's
     /// Settings › Notifications); [`Outcome::ReminderEmails`].
+    #[cfg(feature = "screens")]
     ReminderEmails {
         /// The time.
         now: i64,
@@ -324,6 +336,7 @@ pub enum Event {
     /// Reminder emails on or off (`PUT /api/me/reminder-emails`, the web's `setReminderEmails`),
     /// written in `locale` (`en` or `de`); [`Outcome::ReminderEmailsSet`]. `unavailable` (no mail
     /// here, or no address) and `unverified` fail with that code.
+    #[cfg(feature = "screens")]
     SetReminderEmails {
         /// The time.
         now: i64,
@@ -356,11 +369,13 @@ pub enum Event {
         code: String,
     },
     /// The account's sessions (`GET /api/sessions`).
+    #[cfg(feature = "screens")]
     Sessions {
         /// The time.
         now: i64,
     },
     /// Ends one session (`DELETE /api/sessions/:id`).
+    #[cfg(feature = "screens")]
     RevokeSession {
         /// The time.
         now: i64,
@@ -368,12 +383,14 @@ pub enum Event {
         id: String,
     },
     /// Ends every session but this one (`DELETE /api/sessions`).
+    #[cfg(feature = "screens")]
     RevokeOtherSessions {
         /// The time.
         now: i64,
     },
     /// What the server says about itself for its privacy note (`GET /api/instance`, the web's
     /// `getInstanceInfo`).
+    #[cfg(feature = "screens")]
     Instance {
         /// The time.
         now: i64,
@@ -456,6 +473,7 @@ pub enum Event {
     /// `openWithPasskey`; [`passkeys`]). A passkey that can't unlock fails
     /// `passkey_cant_unlock` (the password signs in instead); the ceremony's own failures are
     /// `cancelled`, `none` (no passkey here), `unknown_passkey`, `too_many_attempts`.
+    #[cfg(feature = "screens")]
     PasskeySignIn {
         /// The time.
         now: i64,
@@ -467,12 +485,14 @@ pub enum Event {
         immediate: bool,
     },
     /// The account's passkeys ([`Outcome::Passkeys`]).
+    #[cfg(feature = "screens")]
     Passkeys {
         /// The time.
         now: i64,
     },
     /// Registers a passkey (`addPasskey`); it unlocks too where its authenticator has PRF.
     /// `reauth_required` when the session must sign in again first ([`Event::ReauthPasskey`]).
+    #[cfg(feature = "screens")]
     AddPasskey {
         /// The time.
         now: i64,
@@ -481,6 +501,7 @@ pub enum Event {
         server_host: String,
     },
     /// Makes a passkey that only signs in unlock too (`enablePasskeyUnlock`).
+    #[cfg(feature = "screens")]
     EnablePasskeyUnlock {
         /// The time.
         now: i64,
@@ -491,6 +512,7 @@ pub enum Event {
         id: String,
     },
     /// Removes a passkey (`removePasskey`).
+    #[cfg(feature = "screens")]
     RemovePasskey {
         /// The time.
         now: i64,
@@ -499,6 +521,7 @@ pub enum Event {
     },
     /// Proves who the user is with one of their passkeys, before a sign-in change
     /// (`reauthWithPasskey`): [`Outcome::Reauthed`], or `none` without a passkey.
+    #[cfg(feature = "screens")]
     ReauthPasskey {
         /// The time.
         now: i64,
@@ -509,6 +532,7 @@ pub enum Event {
     /// A password reset's data opened with a passkey instead of the recovery key
     /// (`ResetPassword.svelte`'s `usePasskey`): [`Outcome::ResetPasskeyOpened`], then
     /// [`Event::ResetPassword`] with `passkey`. `passkey_cant_unlock`, `wrong_passkey`.
+    #[cfg(feature = "screens")]
     ResetPasskey {
         /// The time.
         now: i64,
@@ -522,6 +546,7 @@ pub enum Event {
     },
     /// The reset went back from a passkey's opened data (`ResetPassword.svelte`'s step back):
     /// the master key [`Event::ResetPasskey`] held goes. [`Outcome::ResetPasskeyForgotten`].
+    #[cfg(feature = "screens")]
     ForgetResetPasskey {
         /// The time.
         now: i64,
@@ -539,36 +564,37 @@ impl Event {
             | Self::DeleteLocal { now }
             | Self::SignOut { now, .. }
             | Self::ChangePassword { now, .. }
-            | Self::TwoStepInfo { now }
-            | Self::StartTwoStep { now }
-            | Self::ConfirmTwoStep { now, .. }
-            | Self::NewBackupCodes { now }
-            | Self::TurnOffTwoStep { now }
-            | Self::ReauthPassword { now, .. }
             | Self::Methods { now }
             | Self::SignUpCode { now, .. }
             | Self::Invitation { now, .. }
             | Self::EmailStatus { now }
-            | Self::ReminderEmails { now }
-            | Self::SetReminderEmails { now, .. }
             | Self::EmailCode { now, .. }
             | Self::ConfirmEmail { now, .. }
-            | Self::Sessions { now }
-            | Self::RevokeSession { now, .. }
-            | Self::RevokeOtherSessions { now }
-            | Self::Instance { now }
             | Self::DeleteAccount { now, .. }
             | Self::SafetyCode { now }
             | Self::ForgotPassword { now, .. }
             | Self::CheckReset { now, .. }
-            | Self::ResetPassword { now, .. }
-            | Self::PasskeySignIn { now, .. }
+            | Self::ResetPassword { now, .. } => *now,
+            #[cfg(feature = "screens")]
+            Self::PasskeySignIn { now, .. }
             | Self::Passkeys { now }
             | Self::AddPasskey { now, .. }
             | Self::EnablePasskeyUnlock { now, .. }
             | Self::RemovePasskey { now, .. }
             | Self::ReauthPasskey { now, .. }
             | Self::ResetPasskey { now, .. }
+            | Self::TwoStepInfo { now, .. }
+            | Self::StartTwoStep { now, .. }
+            | Self::ConfirmTwoStep { now, .. }
+            | Self::NewBackupCodes { now, .. }
+            | Self::TurnOffTwoStep { now, .. }
+            | Self::ReauthPassword { now, .. }
+            | Self::ReminderEmails { now, .. }
+            | Self::SetReminderEmails { now, .. }
+            | Self::Sessions { now, .. }
+            | Self::RevokeSession { now, .. }
+            | Self::RevokeOtherSessions { now, .. }
+            | Self::Instance { now, .. }
             | Self::ForgetResetPasskey { now } => *now,
         }
     }
@@ -585,36 +611,56 @@ impl Event {
             Self::DeleteLocal { .. } => Call::DeleteLocal,
             Self::SignOut { .. } => Call::SignOut,
             Self::ChangePassword { .. } => Call::ChangePassword,
+            #[cfg(feature = "screens")]
             Self::TwoStepInfo { .. } => Call::TwoStepInfo,
+            #[cfg(feature = "screens")]
             Self::StartTwoStep { .. } => Call::StartTwoStep,
+            #[cfg(feature = "screens")]
             Self::ConfirmTwoStep { .. } => Call::ConfirmTwoStep,
+            #[cfg(feature = "screens")]
             Self::NewBackupCodes { .. } => Call::NewBackupCodes,
+            #[cfg(feature = "screens")]
             Self::TurnOffTwoStep { .. } => Call::TurnOffTwoStep,
+            #[cfg(feature = "screens")]
             Self::ReauthPassword { .. } => Call::ReauthPassword,
             Self::Methods { .. } => Call::Methods,
             Self::SignUpCode { .. } => Call::SignUpCode,
             Self::Invitation { .. } => Call::Invitation,
             Self::EmailStatus { .. } => Call::EmailStatus,
+            #[cfg(feature = "screens")]
             Self::ReminderEmails { .. } => Call::ReminderEmails,
+            #[cfg(feature = "screens")]
             Self::SetReminderEmails { .. } => Call::SetReminderEmails,
             Self::EmailCode { .. } => Call::EmailCode,
             Self::ConfirmEmail { .. } => Call::ConfirmEmail,
+            #[cfg(feature = "screens")]
             Self::Sessions { .. } => Call::Sessions,
+            #[cfg(feature = "screens")]
             Self::RevokeSession { id, .. } => Call::RevokeSession { id: id.clone() },
+            #[cfg(feature = "screens")]
             Self::RevokeOtherSessions { .. } => Call::RevokeOtherSessions,
+            #[cfg(feature = "screens")]
             Self::Instance { .. } => Call::Instance,
             Self::DeleteAccount { .. } => Call::DeleteAccount,
             Self::SafetyCode { .. } => Call::SafetyCode,
             Self::ForgotPassword { .. } => Call::ForgotPassword,
             Self::CheckReset { .. } => Call::CheckReset,
             Self::ResetPassword { .. } => Call::ResetPassword,
+            #[cfg(feature = "screens")]
             Self::PasskeySignIn { .. } => Call::PasskeySignIn,
+            #[cfg(feature = "screens")]
             Self::Passkeys { .. } => Call::Passkeys,
+            #[cfg(feature = "screens")]
             Self::AddPasskey { .. } => Call::AddPasskey,
+            #[cfg(feature = "screens")]
             Self::EnablePasskeyUnlock { id, .. } => Call::EnablePasskeyUnlock { id: id.clone() },
+            #[cfg(feature = "screens")]
             Self::RemovePasskey { id, .. } => Call::RemovePasskey { id: id.clone() },
+            #[cfg(feature = "screens")]
             Self::ReauthPasskey { .. } => Call::ReauthPasskey,
+            #[cfg(feature = "screens")]
             Self::ResetPasskey { .. } => Call::ResetPasskey,
+            #[cfg(feature = "screens")]
             Self::ForgetResetPasskey { .. } => Call::ForgetResetPasskey,
         }
     }
@@ -655,16 +701,22 @@ pub enum Call {
     /// [`Event::ChangePassword`]
     ChangePassword,
     /// [`Event::TwoStepInfo`]
+    #[cfg(feature = "screens")]
     TwoStepInfo,
     /// [`Event::StartTwoStep`]
+    #[cfg(feature = "screens")]
     StartTwoStep,
     /// [`Event::ConfirmTwoStep`]
+    #[cfg(feature = "screens")]
     ConfirmTwoStep,
     /// [`Event::NewBackupCodes`]
+    #[cfg(feature = "screens")]
     NewBackupCodes,
     /// [`Event::TurnOffTwoStep`]
+    #[cfg(feature = "screens")]
     TurnOffTwoStep,
     /// [`Event::ReauthPassword`]
+    #[cfg(feature = "screens")]
     ReauthPassword,
     /// [`Event::Methods`]
     Methods,
@@ -675,23 +727,29 @@ pub enum Call {
     /// [`Event::EmailStatus`]
     EmailStatus,
     /// [`Event::ReminderEmails`]
+    #[cfg(feature = "screens")]
     ReminderEmails,
     /// [`Event::SetReminderEmails`]
+    #[cfg(feature = "screens")]
     SetReminderEmails,
     /// [`Event::EmailCode`]
     EmailCode,
     /// [`Event::ConfirmEmail`]
     ConfirmEmail,
     /// [`Event::Sessions`]
+    #[cfg(feature = "screens")]
     Sessions,
     /// [`Event::RevokeSession`]
+    #[cfg(feature = "screens")]
     RevokeSession {
         /// The session.
         id: String,
     },
     /// [`Event::RevokeOtherSessions`]
+    #[cfg(feature = "screens")]
     RevokeOtherSessions,
     /// [`Event::Instance`]
+    #[cfg(feature = "screens")]
     Instance,
     /// [`Event::DeleteAccount`]
     DeleteAccount,
@@ -704,26 +762,34 @@ pub enum Call {
     /// [`Event::ResetPassword`]
     ResetPassword,
     /// [`Event::PasskeySignIn`]
+    #[cfg(feature = "screens")]
     PasskeySignIn,
     /// [`Event::Passkeys`]
+    #[cfg(feature = "screens")]
     Passkeys,
     /// [`Event::AddPasskey`]
+    #[cfg(feature = "screens")]
     AddPasskey,
     /// [`Event::EnablePasskeyUnlock`]
+    #[cfg(feature = "screens")]
     EnablePasskeyUnlock {
         /// The passkey.
         id: String,
     },
     /// [`Event::RemovePasskey`]
+    #[cfg(feature = "screens")]
     RemovePasskey {
         /// The passkey.
         id: String,
     },
     /// [`Event::ReauthPasskey`]
+    #[cfg(feature = "screens")]
     ReauthPasskey,
     /// [`Event::ResetPasskey`]
+    #[cfg(feature = "screens")]
     ResetPasskey,
     /// [`Event::ForgetResetPasskey`]
+    #[cfg(feature = "screens")]
     ForgetResetPasskey,
 }
 
@@ -862,25 +928,30 @@ pub enum Outcome {
     /// The password changed.
     PasswordChanged,
     /// [`Event::TwoStepInfo`]: whether two-step sign-in is on.
+    #[cfg(feature = "screens")]
     TwoStepInfo {
         /// It.
         info: two_step::TwoStepInfo,
     },
     /// [`Event::StartTwoStep`]: the secret for the authenticator app.
+    #[cfg(feature = "screens")]
     TwoStepSetup {
         /// It.
         setup: two_step::TwoStepSetup,
     },
     /// [`Event::ConfirmTwoStep`] (it's on now) and [`Event::NewBackupCodes`]: the backup codes,
     /// shown once.
+    #[cfg(feature = "screens")]
     BackupCodes {
         /// Them.
         codes: Vec<Sensitive>,
     },
     /// [`Event::TurnOffTwoStep`]: it's off.
+    #[cfg(feature = "screens")]
     TwoStepOff,
     /// The user proved it's them ([`Event::ReauthPassword`], [`Event::ReauthPasskey`]): the
     /// change that asked for it can go again.
+    #[cfg(feature = "screens")]
     Reauthed,
     /// [`Event::Methods`]: what the server offers.
     Methods {
@@ -916,6 +987,7 @@ pub enum Outcome {
         verified: bool,
     },
     /// [`Event::ReminderEmails`]: whether reminders can be emailed, and whether they are.
+    #[cfg(feature = "screens")]
     ReminderEmails {
         /// This server mails and the account has an address.
         available: bool,
@@ -928,6 +1000,7 @@ pub enum Outcome {
         email: Option<String>,
     },
     /// [`Event::SetReminderEmails`]: they're on or off as asked.
+    #[cfg(feature = "screens")]
     ReminderEmailsSet {
         /// Which.
         on: bool,
@@ -935,6 +1008,7 @@ pub enum Outcome {
     /// [`Event::ConfirmEmail`]: the address is confirmed.
     EmailConfirmed,
     /// The sessions.
+    #[cfg(feature = "screens")]
     Sessions {
         /// Them.
         sessions: Vec<SessionInfo>,
@@ -949,6 +1023,7 @@ pub enum Outcome {
         ended: u64,
     },
     /// [`Event::Instance`]: what the server says about itself.
+    #[cfg(feature = "screens")]
     Instance {
         /// It.
         info: instance::InstanceInfo,
@@ -978,6 +1053,7 @@ pub enum Outcome {
     },
     /// [`Event::PasskeySignIn`]: signed in and unlocked, as [`Outcome::SignedIn`]; the passkey
     /// named no address, so the server's is here, for the shell's session.
+    #[cfg(feature = "screens")]
     PasskeySignedIn {
         /// The user.
         user_id: String,
@@ -987,14 +1063,15 @@ pub enum Outcome {
         email: String,
     },
     /// [`Event::Passkeys`]: the account's passkeys.
+    #[cfg(feature = "screens")]
     Passkeys {
         /// Them, as the server lists them.
         passkeys: Vec<passkeys::PasskeyInfo>,
         /// Them as Settings › Passkeys lists them, at the event's time (the native screens').
-        #[cfg(feature = "screens")]
         rows: Vec<passkeys::PasskeyRow>,
     },
     /// [`Event::AddPasskey`]: the passkey was added.
+    #[cfg(feature = "screens")]
     PasskeyAdded {
         /// It.
         passkey: passkeys::PasskeyInfo,
@@ -1003,16 +1080,20 @@ pub enum Outcome {
     },
     /// [`Event::EnablePasskeyUnlock`]: whether the passkey unlocks now (no: its authenticator
     /// has no PRF; it still signs in).
+    #[cfg(feature = "screens")]
     PasskeyUnlock {
         /// Whether it does.
         unlocks: bool,
     },
     /// [`Event::RemovePasskey`]: the passkey is gone.
+    #[cfg(feature = "screens")]
     PasskeyRemoved,
     /// [`Event::ResetPasskey`]: the passkey opened this account's data; the reset's new password
     /// comes next ([`Event::ResetPassword`] with `passkey`).
+    #[cfg(feature = "screens")]
     ResetPasskeyOpened,
     /// [`Event::ForgetResetPasskey`]: the master key it held is gone.
+    #[cfg(feature = "screens")]
     ResetPasskeyForgotten,
     /// It failed; nothing of it stayed, unless the code says so.
     Failed(Failure),
@@ -1044,13 +1125,22 @@ struct PendingLogin {
     device: Option<String>,
 }
 
+/// A passkey opened the data during a password reset ([`Event::ResetPasskey`]): kept until
+/// [`Event::ResetPassword`] with the same link takes it. Never in `Debug`. Without `screens`
+/// nothing makes one, and a reset that names a passkey is refused.
+struct ResetKey {
+    token: Zeroizing<String>,
+    passkey: String,
+    master_key: Zeroizing<Vec<u8>>,
+}
+
 /// The account feature's own state: a sign-in waiting for its second step. Not in the model,
 /// since it holds keys.
 #[derive(Default)]
 pub struct State {
     pending: Rc<RefCell<Option<PendingLogin>>>,
     /// A password reset's master key, opened with a passkey.
-    reset_key: Rc<RefCell<Option<passkeys::ResetKey>>>,
+    reset_key: Rc<RefCell<Option<ResetKey>>>,
 }
 
 impl std::fmt::Debug for State {
@@ -1078,7 +1168,7 @@ struct Ctx {
     rng: Rng,
     master_key: Rc<RefCell<Option<Key>>>,
     pending: Rc<RefCell<Option<PendingLogin>>>,
-    reset_key: Rc<RefCell<Option<passkeys::ResetKey>>>,
+    reset_key: Rc<RefCell<Option<ResetKey>>>,
     /// The engine's gate and slot ([`Host::engine_handle`]): signing out stops it.
     engine: (Gate, Rc<RefCell<Option<Rc<Engine>>>>),
 }
@@ -1142,22 +1232,28 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             next,
             ..
         } => change_password(ctx, &email, &current, &next).await,
+        #[cfg(feature = "screens")]
         Event::TwoStepInfo { .. } => Ok(Outcome::TwoStepInfo {
             info: two_step::info(&ctx.api).await?,
         }),
+        #[cfg(feature = "screens")]
         Event::StartTwoStep { .. } => Ok(Outcome::TwoStepSetup {
             setup: two_step::start(&ctx.api).await?,
         }),
+        #[cfg(feature = "screens")]
         Event::ConfirmTwoStep { code, .. } => Ok(Outcome::BackupCodes {
             codes: two_step::confirm(&ctx.api, &code).await?,
         }),
+        #[cfg(feature = "screens")]
         Event::NewBackupCodes { .. } => Ok(Outcome::BackupCodes {
             codes: two_step::renew(&ctx.api).await?,
         }),
+        #[cfg(feature = "screens")]
         Event::TurnOffTwoStep { .. } => {
             two_step::turn_off(&ctx.api).await?;
             Ok(Outcome::TwoStepOff)
         }
+        #[cfg(feature = "screens")]
         Event::ReauthPassword {
             email, password, ..
         } => {
@@ -1232,6 +1328,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 .ok_or_else(|| Failure::code("bad_answer"))?;
             Ok(Outcome::EmailStatus { verified })
         }
+        #[cfg(feature = "screens")]
         Event::ReminderEmails { .. } => {
             let me = ctx.api.ok(Method::Get, "/me", None).await?;
             let emails = me.get("reminderEmails");
@@ -1251,6 +1348,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 email: me.get("email").and_then(Value::as_str).map(str::to_owned),
             })
         }
+        #[cfg(feature = "screens")]
         Event::SetReminderEmails { on, locale, .. } => {
             // What the web sends: on and the language, nothing else.
             let locale = if locale == "de" { "de" } else { "en" };
@@ -1317,6 +1415,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 }
             }
         }
+        #[cfg(feature = "screens")]
         Event::Sessions { now } => {
             let json = ctx.api.ok(Method::Get, "/sessions", None).await?;
             let sessions: Vec<SessionInfo> =
@@ -1331,6 +1430,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 sessions,
             })
         }
+        #[cfg(feature = "screens")]
         Event::RevokeSession { id, .. } => {
             ctx.api
                 .ok(
@@ -1341,11 +1441,13 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 .await?;
             Ok(Outcome::Revoked { ended: 1 })
         }
+        #[cfg(feature = "screens")]
         Event::RevokeOtherSessions { .. } => {
             let json = ctx.api.ok(Method::Delete, "/sessions", None).await?;
             let ended = json.get("ended").and_then(Value::as_u64).unwrap_or(0);
             Ok(Outcome::Revoked { ended })
         }
+        #[cfg(feature = "screens")]
         Event::Instance { .. } => {
             let json = ctx.api.ok(Method::Get, "/instance", None).await?;
             Ok(Outcome::Instance {
@@ -1427,24 +1529,32 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             };
             reset_password(ctx, &reset).await.map_err(reset_failure)
         }
+        #[cfg(feature = "screens")]
         Event::PasskeySignIn {
             immediate,
             server_host,
             ..
         } => passkeys::sign_in(ctx, &server_host, immediate).await,
+        #[cfg(feature = "screens")]
         Event::Passkeys { now } => passkeys::passkeys(ctx, now).await,
+        #[cfg(feature = "screens")]
         Event::AddPasskey { server_host, .. } => passkeys::add(ctx, &server_host).await,
+        #[cfg(feature = "screens")]
         Event::EnablePasskeyUnlock {
             id, server_host, ..
         } => passkeys::enable_unlock(ctx, &server_host, &id).await,
+        #[cfg(feature = "screens")]
         Event::RemovePasskey { id, .. } => passkeys::remove(ctx, &id).await,
+        #[cfg(feature = "screens")]
         Event::ReauthPasskey { server_host, .. } => passkeys::reauth(ctx, &server_host).await,
+        #[cfg(feature = "screens")]
         Event::ResetPasskey {
             token,
             email,
             server_host,
             ..
         } => passkeys::reset(ctx, &server_host, &token, &email).await,
+        #[cfg(feature = "screens")]
         Event::ForgetResetPasskey { .. } => {
             *ctx.reset_key.borrow_mut() = None;
             Ok(Outcome::ResetPasskeyForgotten)
@@ -1977,6 +2087,7 @@ pub fn safety_code(master_key: &[u8]) -> Result<String, Failure> {
 struct ResetCheck {
     keys: Option<ResetKeys>,
     /// The account's sharing public key: a passkey's master key must derive it.
+    #[cfg(feature = "screens")]
     #[serde(default)]
     public_key: Option<String>,
     #[serde(default)]
