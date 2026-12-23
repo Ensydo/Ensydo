@@ -67,7 +67,7 @@ internal fun routineSwipes(r: ListRoutine, taps: RoutineTaps): RoutineSwipes? {
         when {
             r.kind == "avoid" -> R.string.routine_card_slip_log
             r.done -> R.string.mark_not_done
-            r.progress != null -> R.string.habit_swipe_one_more
+            r.more -> R.string.habit_swipe_one_more
             else -> R.string.mark_done
         },
     )

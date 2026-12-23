@@ -66,6 +66,10 @@ pub struct RoutineRow {
     pub fraction: f64,
     /// Beside the name; `None`: nothing (once a day).
     pub progress: Option<Progress>,
+    /// A check-in adds one more rather than finishing the day: more than once a day, or in a unit
+    /// (the swipe says One more, else Mark as done; `ListHabitRow.svelte` `shown`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
     /// The list it's in, `None` for the user's own.
     pub list_id: Option<String>,
     /// That list's name.
@@ -247,6 +251,7 @@ fn row_of(view: &ViewData, cx: &Cx, h: &Obj, t: &Track, takes_part: bool) -> Rou
     let done = done_on(t, today);
     let list_id = text(h, "listId").filter(|l| !l.is_empty());
     let unit = unit_of(h);
+    let day = day_progress(t, today);
     let together = list_id.is_some() && text(h, "mode") == Some("together");
     // `ListHabitRow.svelte` `by`: everyone with a count today, the user too.
     let checked_by = if together {
@@ -278,8 +283,9 @@ fn row_of(view: &ViewData, cx: &Cx, h: &Obj, t: &Track, takes_part: bool) -> Rou
             .to_owned(),
         done,
         skipped: t.data.checkins.get(today).is_some_and(|d| d.skipped),
-        fraction: day_progress(t, today).fraction,
+        fraction: day.fraction,
         progress: progress(t, &unit, today, cx.week_start),
+        more: day.need > 1.0 || unit != "times",
         list_id: list_id.map(str::to_owned),
         list_name: list_id.map(|l| list_name(view, l)),
         checked_by,
