@@ -1,6 +1,15 @@
 package com.ensydo.nativeapp.ui.account
 
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasTestTag
+import androidx.core.app.ActivityOptionsCompat
+import com.ensydo.nativeapp.notes.inSight
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -67,5 +76,34 @@ class RecoveryKeyComposeTest : NotesComposeTest() {
         assertEquals(listOf("check:K7QM"), sent)
         state = state.copy(error = "wrong")
         rule.onNodeWithTag("recovery-check-error").assertIsDisplayed()
+    }
+
+    // A file the picker made that can't be written (a full disk, a cloud provider that fails):
+    // said, so nobody believes the key is saved when it isn't.
+    // @feature:backup.recovery-key
+    @Test
+    fun aKeyFileThatCouldntBeWrittenSaysSo() {
+        val errors = mutableListOf<String?>()
+        // The picker hands back a document nobody can write.
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?) {
+                    dispatchResult(requestCode, Uri.parse("content://com.ensydo.nowhere/key"))
+                }
+            }
+        }
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                    RecoveryKeyActions(key, "a@example.com", onError = { errors += it })
+                }
+            }
+        }
+        rule.onNode(hasTestTag("rk-download") and inSight).performClick()
+        await { errors.isNotEmpty() }
+        assertEquals(listOf("Couldn't save the file. Copy the key or save it as a PDF instead."), errors)
+        rule.onNode(hasTestTag("rk-pdf") and inSight).performClick()
+        await { errors.size == 2 }
+        assertEquals("Couldn't make the PDF. Copy the key or download it as a text file instead.", errors[1])
     }
 }
