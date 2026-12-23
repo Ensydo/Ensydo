@@ -1,33 +1,7 @@
-# Tasks dragged in a list (hkuvXXNi): along a section and into another, at the screen's edge, into
-# Pinned and out, a subtask out of its parent, onto a list in Browse, three selected at once; the
-# undo card after each, and Show. A row is about 4.8% of the screen's height.
-other list add "Moving day" --area Home
-other add "Keys to Mara" --list "Moving day"
-other add "Kitchen boxes" --list "Moving day" --section "Boxes"
-other add "Books" --list "Moving day" --section "Boxes"
-other add "Paint the hall" --list "Moving day" --section "Boxes"
-other add "Primer" --list "Moving day" --parent "task:Paint the hall"
-other add "Brushes" --list "Moving day" --parent "task:Paint the hall"
-other add "Roller" --list "Moving day" --parent "task:Paint the hall"
-other add "Book the van" --list "Moving day" --section "Van"
-other add "Fuel" --list "Moving day" --section "Van"
-wait 3000
-tap nav-browse
-wait 800
-swipe 50%,70% 50%,15%
-wait 800
-tap "~Moving day"
-wait 1500
-# Pinned needs a first one.
-tap "row:Keys to Mara"
-wait 1200
-tap detail-more
-wait 1000
-tap menu-pin
-wait 1200
-back
-wait 1200
-shot list
+# Tasks dragged in a list (hkuvXXNi): along a section and into another, into Pinned and out, three
+# selected at once, and held at the screen's edge until the list scrolls. A row is about 4.8% of the
+# screen's height.
+include list-drag-setup day
 # 1. A few rows down, then on into the other section.
 record start reorder
 finger down "row:Kitchen boxes"
@@ -51,9 +25,6 @@ finger up
 wait 1500
 record stop
 shot section-moved
-tap undo-toast-undo
-wait 1500
-shot section-undone
 # 2. Into Pinned, and out again.
 record start pin
 finger down "row:Books"
@@ -73,39 +44,44 @@ shot unpin-over
 finger up
 wait 1500
 shot unpinned
-tap undo-toast-undo
-wait 1500
-shot unpin-undone
-# 3. A subtask out of its parent, into the other section.
-record start unnest
-finger down "row:Primer"
+# 3. Three selected, one dragged: all go along, in their order.
+hold "row:Books" 700
+wait 900
+tap "row:Book the van"
+wait 500
+tap "row:Fuel"
 wait 700
-finger move +0%,+25% 1200
+shot selected
+record start three
+finger down "row:Books"
+wait 700
+finger move +0%,-7% 900
 wait 300
-shot unnest-over
+shot three-over
 finger up
 wait 1500
 record stop
-shot unnested
-tap undo-toast-undo
+shot three-moved
+back
+wait 900
+shot three-after
+# 4. At the screen's edge the list scrolls under the task.
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
 wait 1500
-shot unnest-undone
-# Onto a list in Browse, and Show.
-record start to-browse
-finger down "row:Brushes"
+shot long-list
+record start edge
+finger down "row:Page 1: proofread"
 wait 700
-finger move 88%,92% 900
-wait 1500
-shot browse-over
-finger move 40%,68% 700
-wait 500
-shot browse-list
+finger move 50%,84% 900
+wait 2500
+shot edge-down
+finger move 50%,60% 600
+wait 400
 finger up
 wait 1500
-shot browse-moved
-tap undo-toast-show
-wait 500
-shot shown
-wait 1500
 record stop
-shot shown-after
+shot edge-dropped
