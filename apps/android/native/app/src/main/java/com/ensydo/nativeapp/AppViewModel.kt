@@ -2222,6 +2222,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // What a routine's Share asked about, sent again: to the routines' screen, as its writes' ends.
         override fun onSharing(done: String) = screens.checkin(done)
         override fun onAccess(done: String) = screens.access(done)
+        override fun onGroups(done: String) = screens.groups(done)
 
         override fun onCalendarWake(at: Long?) {
             viewModelScope.launch { calendarWake.wakeAt(at) }

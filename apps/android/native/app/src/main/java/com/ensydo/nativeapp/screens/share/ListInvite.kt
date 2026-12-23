@@ -269,14 +269,14 @@ private fun PersonLine(icon: List<String>, email: String, trailing: String?, mod
     }
 }
 
-/** The server can't send email (ShareInviteNew.svelte, no mail): its address to pass on, with Copy. */
+/** The server can't send email (ShareInviteNew.svelte, no mail): its address to pass on, with Copy. [tag] starts its test tags. */
 @Composable
-private fun NoMail(server: String?) {
+internal fun NoMail(server: String?, tag: String = "list-invite") {
     val c = LocalColors.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().testTag("list-invite-no-mail"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("$tag-no-mail"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Txt(stringResource(R.string.share_new_no_mail), Type.xs, c.mutedForeground, maxLines = 4)
         if (server != null) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -288,7 +288,7 @@ private fun NoMail(server: String?) {
                         .weight(1f)
                         .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
                         .padding(horizontal = 8.dp, vertical = 6.dp)
-                        .testTag("list-invite-address"),
+                        .testTag("$tag-address"),
                 )
                 OutlinedButton(
                     onClick = {
@@ -297,7 +297,7 @@ private fun NoMail(server: String?) {
                             copied = true
                         }
                     },
-                    modifier = Modifier.testTag("list-invite-copy"),
+                    modifier = Modifier.testTag("$tag-copy"),
                 ) { Text(stringResource(if (copied) R.string.share_new_copied else R.string.action_copy)) }
             }
         }

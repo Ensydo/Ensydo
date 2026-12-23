@@ -61,6 +61,7 @@ import com.ensydo.nativeapp.ui.lucide.Shield
 import com.ensydo.nativeapp.ui.lucide.SlidersHorizontal
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.UserRound
+import com.ensydo.nativeapp.ui.lucide.Users
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +93,8 @@ internal fun sectionLook(id: String, noAccount: Boolean = false): SectionLook? =
     "tags" -> SectionLook(R.string.settings_tags, R.string.settings_tags_desc, LucidePaths.Tag)
     "data" -> SectionLook(R.string.settings_data, R.string.settings_data_desc, LucidePaths.Archive)
     "import" -> SectionLook(R.string.settings_import, R.string.import_desc, LucidePaths.Download)
+    // Groups need an account (the web's `!app.local`).
+    "groups" -> if (noAccount) null else SectionLook(R.string.settings_groups, R.string.settings_groups_desc, LucidePaths.Users)
     "privacy" -> if (noAccount) SectionLook(R.string.privacy, R.string.privacy_desc, LucidePaths.Shield)
     else SectionLook(R.string.settings_privacy_security, R.string.settings_privacy_security_desc, LucidePaths.Shield)
     "yourfeedback" -> SectionLook(R.string.settings_feedback, R.string.feedback_page_desc, LucidePaths.MessageSquareText)

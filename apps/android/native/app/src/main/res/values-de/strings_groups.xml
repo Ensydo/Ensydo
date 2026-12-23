@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Groups and a group's page: the web's messages of the same name. -->
+<resources>
+    <string name="settings_groups">Gruppen</string>
+    <string name="settings_groups_desc">Familie und Freunde: Bereiche und Listen mit allen in einer Gruppe auf einmal teilen.</string>
+    <string name="groups_none">Noch keine Gruppen. Mach eine für deine Familie oder Freunde und teile dann Bereiche und Listen mit allen auf einmal.</string>
+    <string name="groups_unnamed">Gruppe ohne Namen</string>
+    <string name="groups_new_name">Name einer neuen Gruppe</string>
+    <string name="groups_create">Erstellen</string>
+    <string name="groups_member">Mitglied</string>
+    <string name="groups_people">Personen</string>
+    <string name="groups_people_note_owner">Alle hier bekommen, was mit der Gruppe geteilt ist. Nur du lädst Personen ein und entfernst sie.</string>
+    <string name="groups_people_note">Die Gruppe gehört %1$s: Nur %1$s lädt Personen ein und entfernt sie.</string>
+    <string name="groups_invite">Einladen</string>
+    <string name="groups_invite_email">E-Mail der Person, die du einlädst</string>
+    <string name="groups_already_member">Die Person ist schon in dieser Gruppe.</string>
+    <string name="groups_full">Die Gruppe ist voll: Mit den Einladungen hat sie 50 Personen.</string>
+    <string name="groups_make_owner_title">%1$s zum Besitzer von %2$s machen?</string>
+    <string name="groups_make_owner_desc">Ab dann lädt %1$s Personen ein, entfernt sie und kann die Gruppe auflösen. Du bleibst drin, und was du mit ihr geteilt hast, bleibt deins.</string>
+    <string name="groups_remove_title">%1$s aus %2$s entfernen?</string>
+    <string name="groups_remove_desc">%1$s verliert, was %1$s nur über %2$s hat; jede Liste bekommt einen neuen Schlüssel.</string>
+    <string name="groups_name">Name der Gruppe</string>
+    <string name="groups_rename">Umbenennen</string>
+    <string name="groups_shared">Mit dieser Gruppe geteilt</string>
+    <string name="groups_shared_none">Noch nichts. Teile einen Bereich oder eine Liste über „Teilen“ mit „Alle in %1$s“.</string>
+    <string name="groups_leave">Gruppe verlassen</string>
+    <string name="groups_leave_title">%1$s verlassen?</string>
+    <string name="groups_leave_desc">Du verlierst, was du nur über %1$s hast.</string>
+    <string name="groups_leave_owned">Deine, mit der Gruppe geteilt:</string>
+    <string name="groups_hand_over">An %1$s übergeben</string>
+    <string name="groups_leave_confirm">Verlassen</string>
+    <string name="groups_leave_no_room">Das Konto von %1$s hat nicht genug Platz für deine Listen. Du bist noch in der Gruppe.</string>
+    <string name="groups_end">Gruppe auflösen</string>
+    <string name="groups_end_title">%1$s auflösen?</string>
+    <string name="groups_end_desc">Alle behalten, was mit ihnen geteilt ist, als normale Freigaben.</string>
+    <string name="groups_owner_leave_hint">Um die Gruppe zu verlassen, mach zuerst jemand anderen zum Besitzer.</string>
+    <string name="groups_new_email_desc">Die Person bekommt einen Link, um sich mit dieser Adresse anzumelden. Danach bekommt sie die Einladung zur Gruppe von selbst.</string>
+    <string name="share_withdraw_label">Einladung an %1$s zurückziehen</string>
+    <plurals name="groups_people_count">
+        <item quantity="one">%1$d Person</item>
+        <item quantity="other">%1$d Personen</item>
+    </plurals>
+</resources>

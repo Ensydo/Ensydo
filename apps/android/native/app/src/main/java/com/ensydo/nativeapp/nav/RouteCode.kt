@@ -10,6 +10,7 @@ object RouteCode {
         listOf(
             Route.Inbox, Route.Today, Route.Upcoming, Route.Routines, Route.Calendar, Route.Reminders, Route.Updates,
             Route.Archive, Route.Trash, Route.Completed, Route.Drafts, Route.Settings, Route.Licenses, Route.Calendars,
+            Route.Groups,
         ).associateBy { it.tag }
     }
 
@@ -21,6 +22,7 @@ object RouteCode {
         is Route.View -> "view:${route.kind.key}"
         is Route.Filter -> "filter:${route.id}"
         is Route.Card -> "card:${route.taskId}"
+        is Route.Group -> "group:${route.id}"
         else -> route.tag
     }
 
@@ -35,6 +37,7 @@ object RouteCode {
             "view" -> Route.ViewKind.entries.firstOrNull { it.key == arg }?.let(Route::View)
             "filter" -> Route.Filter(arg)
             "card" -> Route.Card(arg)
+            "group" -> Route.Group(arg)
             else -> null
         }
     }
