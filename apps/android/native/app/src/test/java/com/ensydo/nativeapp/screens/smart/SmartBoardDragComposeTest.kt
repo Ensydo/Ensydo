@@ -12,20 +12,23 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.PageHead
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
 /**
  * A card dragged between a smart view's columns (Today's board from the core's JSON,
  * smart-board-today.json): held, it lifts; let go in another column that takes drops, the core's
- * batch `dropColumn` is sent with both columns' keys; Pinned and Overdue take none. On a tablet's
+ * batch `dropColumn` is sent with both columns' keys; Pinned and Overdue take none. Let go at a
+ * new place in its own column, its place goes along (before which card). On a tablet's
  * width, where the columns stand side by side.
  */
 @Config(qualifiers = "w900dp-h915dp-xxhdpi")
 class SmartBoardDragComposeTest : NotesComposeTest() {
     private val model = SmartBoardModel.parse(JSONObject(javaClass.getResource("/smart-board-today.json")!!.readText()))
 
-    private val dropped = mutableListOf<Triple<String, String, String>>()
+    private val dropped = mutableListOf<ColumnDrop>()
 
     private fun show() {
         rule.setContent {
@@ -33,15 +36,15 @@ class SmartBoardDragComposeTest : NotesComposeTest() {
                 SmartBoardPage(
                     ScreenState.Ready(model), PageHead("Today", emptyList(), Color.Gray), "today", Chrome(), rememberLazyListState(), {}, { _, _ -> }, {},
                     empty = {},
-                    onDropColumn = { id, from, to -> dropped.add(Triple(id, from, to)) },
+                    onDropColumn = { dropped.add(it) },
                 )
             }
         }
         rule.waitForIdle()
     }
 
-    /** Holds card [id] and lets it go [dx] dp to the side. */
-    private fun drag(id: String, dx: Float) {
+    /** Holds card [id] and lets it go [dx] dp to the side and [dyPx] px down. */
+    private fun drag(id: String, dx: Float, dyPx: Float = 0f) {
         val board = rule.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
         val card = rule.onNodeWithTag("card-$id").fetchSemanticsNode().boundsInRoot
         val start = Offset(card.center.x - board.left, card.top + 20f - board.top)
@@ -53,7 +56,7 @@ class SmartBoardDragComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         rule.onNodeWithTag("lifted-$id").assertExists()
         rule.onNodeWithTag("board").performTouchInput {
-            moveTo(start + Offset(dx * density, 0f))
+            moveTo(start + Offset(dx * density, dyPx))
             up()
         }
         rule.waitForIdle()
@@ -69,10 +72,31 @@ class SmartBoardDragComposeTest : NotesComposeTest() {
         val overdue = """{"kind":"group","group":{"kind":"overdue"}}"""
         val work = """{"kind":"group","group":{"kind":"list","id":"work"}}"""
         assertEquals(1, dropped.size)
-        val (id, from, to) = dropped.single()
-        assertEquals("passport", id)
-        assertEquals(JSONObject(overdue).toString(), JSONObject(from).toString())
-        assertEquals(JSONObject(work).toString(), JSONObject(to).toString())
+        val drop = dropped.single()
+        assertEquals("passport", drop.id)
+        assertEquals(JSONObject(overdue).toString(), JSONObject(drop.from).toString())
+        assertEquals(JSONObject(work).toString(), JSONObject(drop.slot.part).toString())
+        // Sorted by date, another column has no place: the sorting puts it.
+        assertFalse(drop.slot.placed)
+        assertEquals(JSONObject(model.of!!).toString(), JSONObject("""{"kind":"today"}""").toString())
+        assertEquals(model.of, drop.of)
+    }
+
+    // @feature:views.smart-board
+    @Test
+    fun aCardLetGoAtANewPlaceInItsOwnColumnSendsItsPlace() {
+        show()
+        // Work's second card, held and let go up above its first: right before it (it takes its date).
+        val plan = rule.onNodeWithTag("card-plan").fetchSemanticsNode().boundsInRoot
+        val reviews = rule.onNodeWithTag("card-reviews").fetchSemanticsNode().boundsInRoot
+        drag("reviews", 0f, plan.top - reviews.top)
+        val drop = dropped.single()
+        assertEquals("reviews", drop.id)
+        val work = JSONObject("""{"kind":"group","group":{"kind":"list","id":"work"}}""").toString()
+        assertEquals(work, JSONObject(drop.from).toString())
+        assertEquals(work, JSONObject(drop.slot.part).toString())
+        assertTrue(drop.slot.placed)
+        assertEquals("plan", drop.slot.before)
     }
 
     // @feature:views.smart-board
@@ -81,6 +105,6 @@ class SmartBoardDragComposeTest : NotesComposeTest() {
         show()
         // One column to the left: Overdue, which takes none.
         drag("plan", -332f)
-        assertEquals(emptyList<Triple<String, String, String>>(), dropped)
+        assertEquals(emptyList<ColumnDrop>(), dropped)
     }
 }

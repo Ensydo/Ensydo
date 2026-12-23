@@ -36,6 +36,7 @@ import com.ensydo.nativeapp.screens.calendar.CalendarRange
 import com.ensydo.nativeapp.screens.calendar.CalendarScreen
 import com.ensydo.nativeapp.screens.calendar.CalendarViewModel
 import com.ensydo.nativeapp.screens.calendar.ViewSwitcher
+import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LocalColors
@@ -61,8 +62,8 @@ fun UpcomingPlace(
     onAdd: (CalendarSpot) -> Unit = {},
     /** A tap on a day's ring, or on one of its routines, in the calendar. */
     onRoutine: (id: String, date: String, ring: Boolean) -> Unit,
-    /** A card let go in another column of the view's board: the core's batch `dropColumn` (id, from, to). */
-    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
+    /** A card let go in another column of the view's board: the core's batch `dropColumn`. */
+    onDropColumn: ((ColumnDrop) -> Unit)? = null,
 ) {
     LaunchedEffect(parts) { parts.load() }
     // Held here, so the list comes back from the calendar where it was.

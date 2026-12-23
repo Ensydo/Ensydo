@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.upcoming
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.DisposableEffect
+import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.ui.plusGroupOf
 import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.DevSwitches
@@ -143,8 +144,8 @@ fun UpcomingScreen(
     listState: LazyListState = rememberLazyListState(),
     switcher: (@Composable () -> Unit)? = null,
     strip: StripSource? = null,
-    /** A card let go in another column of the view's board: the core's batch `dropColumn` (id, from, to). */
-    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
+    /** A card let go in another column of the view's board: the core's batch `dropColumn`. */
+    onDropColumn: ((ColumnDrop) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }

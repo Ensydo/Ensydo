@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.today
 
+import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.DevSwitches
 import android.content.res.Configuration
@@ -164,8 +165,8 @@ fun TodayScreen(
     hint: RoutineHintViewModel? = null,
     /** A task let go on another group: the core's batch `dropToday` value for it ([TodayModel.drops]). */
     onDrop: ((id: String, to: Any) -> Unit)? = null,
-    /** A card let go in another column of the view's board: the core's batch `dropColumn` (id, from, to). */
-    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
+    /** A card let go in another column of the view's board: the core's batch `dropColumn`. */
+    onDropColumn: ((ColumnDrop) -> Unit)? = null,
     /** Overdue's Reschedule: the day picked ([RescheduleSheet]). */
     onReschedule: ((to: String) -> Unit)? = null,
 ) {

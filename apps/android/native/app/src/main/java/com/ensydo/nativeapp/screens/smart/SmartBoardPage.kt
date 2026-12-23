@@ -56,10 +56,10 @@ fun SmartBoardPage(
     /** A calendar event's tap above the columns (Today's, Upcoming's): its details. */
     onOpenEvent: (String) -> Unit = {},
     /**
-     * A card held and let go in another column (the core's batch `dropColumn`): its id, and the
-     * core's keys of the column it came out of and the one it went in. Null: no dragging.
+     * A card held and let go in a column (the core's batch `dropColumn`): another one, or a new
+     * place in its own. Null: no dragging.
      */
-    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
+    onDropColumn: ((ColumnDrop) -> Unit)? = null,
     /** View options' Column width as it's dragged (a tablet's); null: the board's own, as the core applies it. */
     columnWidth: Int? = null,
 ) {
@@ -107,11 +107,11 @@ fun SmartBoardPage(
                                 state = boardState,
                                 // The board's own width, else this device's (phones page through the columns).
                                 columnWidth = columnWidth ?: model.board.options.columnWidth,
-                                // A card let go in another column: the slot's part is that column's key.
+                                // A card let go in a column: the slot's part is that column's key.
                                 onDrop = onDropColumn?.let { drop ->
                                     { id, slot ->
                                         val from = model.board.columns.firstOrNull { c -> c.cards.any { it.id == id } }?.group
-                                        if (from != null) drop(id, from, slot.part)
+                                        if (from != null) drop(ColumnDrop(id, from, slot, model.of))
                                     }
                                 },
                                 modifier = Modifier.fillParentMaxHeight().layout { m, k ->

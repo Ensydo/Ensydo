@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.PageFilter
 import com.ensydo.nativeapp.screens.onboarding.TodayEmpty
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
+import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.screens.smart.SmartBoardModel
 import com.ensydo.nativeapp.screens.smart.SmartBoardPage
 import com.ensydo.nativeapp.ui.Chrome
@@ -35,7 +36,7 @@ fun TodayBoard(
     /** A calendar event's tap (the day's, above the columns): its details. */
     onOpenEvent: (String) -> Unit = {},
     /** A card let go in another column (the core's batch `dropColumn`). */
-    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
+    onDropColumn: ((ColumnDrop) -> Unit)? = null,
     /** View options' Column width as it's dragged; null: the board's own. */
     columnWidth: Int? = null,
 ) {
