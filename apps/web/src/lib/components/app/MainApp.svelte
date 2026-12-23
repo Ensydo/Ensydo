@@ -514,6 +514,7 @@
       if (!sidebarDragging || shell.cardShown) el.style.setProperty('--detail-w', `${width}px`);
     }}
     class="min-h-0 min-w-0 overflow-hidden md:rounded-s-surface md:shadow-sm dark:md:ring-1 dark:md:ring-outline"
+    data-side-panel={shell.cardShown || undefined}
     data-board-panel={boardPanel || undefined}
     data-calendar-panel={shell.calendarPanel || undefined}
   >

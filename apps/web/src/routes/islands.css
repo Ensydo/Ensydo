@@ -409,10 +409,13 @@ html[data-islands][data-islands-scrolled]:not([data-islands-noheader]):not([data
 html[data-islands] [data-list-pane] > [data-page-top] > header::before {
   content: '';
   position: absolute;
-  left: var(--ih-x, 0px);
-  top: var(--ih-y, 8px);
-  width: var(--ih-w, 100%);
-  height: var(--ih-h, 44px);
+  /* (--it-*: set on the pane while it has Updates' or History's tabs, which the pill takes in,
+     below. Also at rest, where it's faded out: going back to the top, it fades with the tabs still
+     in it rather than snapping back to the row's size round bare rows.) */
+  left: var(--it-x, var(--ih-x, 0px));
+  top: var(--it-y, var(--ih-y, 8px));
+  width: var(--it-w, var(--ih-w, 100%));
+  height: var(--it-h, var(--ih-h, 44px));
   z-index: -1;
   pointer-events: none;
   border-radius: var(--island-pill-r);
@@ -536,17 +539,6 @@ html[data-islands] [data-list-pane] > main > [data-islands-tabs] {
 }
 html[data-islands][data-islands-scrolled] [data-list-pane] > main > [data-islands-tabs] {
   translate: var(--it-tx, 0px) var(--it-ty, 0px);
-}
-/* (Also at rest, where it's faded out: going back to the top, it fades with the tabs still in it
-   rather than snapping back to the row's size round bare rows.) */
-html[data-islands]
-  [data-list-pane]:has(> main > [data-islands-tabs])
-  > [data-page-top]
-  > header::before {
-  left: var(--it-x, var(--ih-x, 0px));
-  top: var(--it-y, var(--ih-y, 8px));
-  width: var(--it-w, var(--ih-w, 100%));
-  height: var(--it-h, var(--ih-h, 44px));
 }
 /* Concentric with the pill: the strip's corners the pill's less the room
    between (TABS_INSET), the tab's less the strip's padding too */
