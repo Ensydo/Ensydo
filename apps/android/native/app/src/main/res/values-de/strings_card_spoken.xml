@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What TalkBack reads for the dimmed page around an open task card. -->
+<resources>
+    <string name="close_card">Karte schließen</string>
+</resources>

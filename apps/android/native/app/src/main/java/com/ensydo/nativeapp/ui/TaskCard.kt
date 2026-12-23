@@ -871,6 +871,7 @@ fun TaskCardOverlay(
     val boxDx = rowOrigin?.let { (it.rect.left + 8f * px) - (edge + BOX_X * px) } ?: 0f
     val intoRow = rowOrigin != null
 
+    val closeLabel = stringResource(R.string.close_card)
     Box(Modifier.fillMaxSize()) {
         // The veil; a tap on it closes the card.
         Box(
@@ -878,7 +879,9 @@ fun TaskCardOverlay(
                 .fillMaxSize()
                 .graphicsLayer { alpha = geo.veil }
                 .background(c.veil)
-                .tap(role = null) { close() },
+                .tap(role = null) { close() }
+                .testTag("card-veil")
+                .semantics { contentDescription = closeLabel },
         )
 
         Layout(

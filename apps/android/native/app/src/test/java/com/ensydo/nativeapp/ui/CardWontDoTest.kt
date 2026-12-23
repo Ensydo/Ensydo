@@ -8,10 +8,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.ui.dates.WhenModel
@@ -125,6 +128,15 @@ class CardWontDoTest {
         pick("menu-wontdo")
         pick("wontdo-once")
         assertEquals(listOf("closed:null", "wontdo:t1:false"), calls)
+    }
+
+    /** TalkBack can land on the dimmed page around the card: it says what a tap there does. */
+    @Test
+    fun theDimmedPageSaysItClosesTheCard() {
+        show()
+        compose.onNodeWithTag("card-veil").assertContentDescriptionEquals("Close card").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        assertEquals(listOf("closed:null"), calls)
     }
 
     @Test
