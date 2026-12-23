@@ -509,6 +509,8 @@ async fn fetch(
             .map(|(k, v)| (k.to_owned(), v))
             .collect(),
         body,
+        #[cfg(feature = "screens")]
+        anonymous: false,
     };
     match bridge.ask(Effect::Server(op), Expects::Response).await {
         Answer::Response { status, body } => Ok((status, body)),

@@ -186,6 +186,14 @@ pub enum Call {
         /// It was sent (no: the same as the last one sent, so not again).
         sent: bool,
     },
+    /// [`crate::features::usage::Event`] (`screens` feature): the anonymous usage statistics.
+    #[cfg(feature = "screens")]
+    Usage {
+        /// Ask now whether to share them (once a start, when it's due).
+        ask: bool,
+        /// What this device chose; none: not asked yet.
+        choice: Option<bool>,
+    },
     /// [`crate::features::routine::Event::Set`] (`screens` feature).
     #[cfg(feature = "screens")]
     RoutineSet {

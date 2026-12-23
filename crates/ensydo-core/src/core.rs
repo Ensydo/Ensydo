@@ -12,7 +12,7 @@ use crate::features::sync::{self, Secrets};
 #[cfg(feature = "screens")]
 use crate::features::{
     access, add, batch, calendar, checklist, comments, lists, reminder, routine, settings, updates,
-    when,
+    usage, when,
 };
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
@@ -65,6 +65,10 @@ pub enum Event {
     /// [`updates`]: For you looked at (`screens` feature: only its shells do).
     #[cfg(feature = "screens")]
     Updates(updates::Event),
+    /// [`usage`]: the anonymous usage statistics (`screens` feature: only its shells do; the web
+    /// keeps its own, `usage-stats.ts`).
+    #[cfg(feature = "screens")]
+    Usage(usage::Event),
     /// [`sync`]: the sync engine.
     Sync(sync::Event),
     /// [`screens`]: the screens' view models (`screens` feature).
@@ -146,6 +150,9 @@ pub struct Core {
     lists: lists::Lists,
     #[cfg(feature = "screens")]
     checkins: routine::Checkins,
+    /// What this start knows of the usage statistics ([`usage`]).
+    #[cfg(feature = "screens")]
+    usage: usage::Usage,
     /// The running file transfers ([`files`]), for cancelling them.
     files: files::State,
 }
@@ -177,6 +184,8 @@ impl Core {
             lists: lists::Lists::default(),
             #[cfg(feature = "screens")]
             checkins: routine::Checkins::default(),
+            #[cfg(feature = "screens")]
+            usage: usage::Usage::default(),
             files: files::State::default(),
         }
     }
@@ -262,6 +271,10 @@ impl Core {
             Event::Comments(e) => comments::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Updates(e) => updates::update(&mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::Usage(e) => {
+                usage::update(&self.usage, &self.screens, &mut self.sync, e, &mut fx);
+            }
             #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),

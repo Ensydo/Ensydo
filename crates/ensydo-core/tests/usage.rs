@@ -1,0 +1,387 @@
+//! Anonymous usage statistics (`features::usage`, pYYOGHqD; VGdZPQAR) on a core whose engine a
+//! [`World`] answers like a store and a server: asked once, from the day after the first sync, on
+//! a server that takes them; a yes makes a random ID and sends the days without the session,
+//! exactly the web's `UsageReport`; a no forgets them.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "a test: a panic fails it"
+)]
+
+use std::collections::BTreeMap;
+
+use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::features::usage::{Event as UsageEvent, KEY};
+use ensydo_core::screens::{Event as ScreensEvent, Language};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+/// 2026-12-16 12:00 in Berlin.
+const NOON: i64 = 1_797_418_800_000;
+const DAY: i64 = 86_400_000;
+const HOUR: i64 = 3_600_000;
+
+/// One request to the server: method, path, body, sent without the session.
+#[derive(Debug, Clone)]
+struct Sent {
+    method: String,
+    path: String,
+    headers: Vec<(String, String)>,
+    body: Value,
+    anonymous: bool,
+}
+
+/// The shell: a store answering at once, a server that says `takes` on `/me` and answers
+/// `/usage` with `status`.
+struct World {
+    core: Core,
+    meta: BTreeMap<String, String>,
+    open: Vec<Request>,
+    notes: Vec<SyncOp>,
+    now: i64,
+    takes: bool,
+    status: u16,
+    offline: bool,
+    sent: Vec<Sent>,
+}
+
+impl World {
+    fn new(takes: bool) -> Self {
+        let mut w = Self {
+            core: Core::with_secrets(Secrets {
+                seed: Zeroizing::new([0xa5; 32]),
+                master_key: Some(Zeroizing::new([0x5c; 32])),
+            }),
+            meta: BTreeMap::from([
+                ("keyedIds".into(), "2".into()),
+                ("payloadSchema".into(), "4".into()),
+                ("localFormat".into(), "1".into()),
+            ]),
+            open: Vec::new(),
+            notes: Vec::new(),
+            now: NOON,
+            takes,
+            status: 204,
+            offline: false,
+            sent: Vec::new(),
+        };
+        w.event(Event::Sync(SyncEvent::Open {
+            now: NOON,
+            user_id: "u1".into(),
+            before_merge: false,
+        }));
+        w.settle();
+        w.event(Event::Screens(ScreensEvent::Start {
+            now: NOON,
+            zone: "Europe/Berlin".into(),
+            me: Some("u1".into()),
+            inbox_name: "Inbox".into(),
+            language: serde_json::from_value::<Language>(
+                json!({"language": "en", "dayFirst": true}),
+            )
+            .unwrap(),
+            week_starts_on: None,
+            server: None,
+            email: None,
+        }));
+        w.settle();
+        w.notes.clear();
+        w
+    }
+
+    fn take(&mut self, requests: Vec<Request>) {
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => self.open.push(r),
+                (None, Effect::Sync(op)) => self.notes.push(op.clone()),
+                (None, _) => {}
+            }
+        }
+    }
+
+    fn event(&mut self, e: Event) {
+        let requests = self.core.update(e);
+        self.take(requests);
+    }
+
+    fn settle(&mut self) {
+        while !self.open.is_empty() {
+            let r = self.open.remove(0);
+            let answer = match &r.effect {
+                Effect::Storage(op) => self.store(op),
+                Effect::Server(op) => self.serve(op),
+                other => panic!("not a storage or server request: {other:?}"),
+            };
+            let requests = self
+                .core
+                .resolve_at(r.id.unwrap(), self.now, answer)
+                .unwrap();
+            self.take(requests);
+        }
+    }
+
+    fn serve(&mut self, op: &ServerOp) -> Answer {
+        let ServerOp::Fetch {
+            method,
+            path,
+            headers,
+            body,
+            anonymous,
+        } = op
+        else {
+            panic!("not a fetch: {op:?}")
+        };
+        self.sent.push(Sent {
+            method: serde_json::to_value(method)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned(),
+            path: path.clone(),
+            headers: headers.clone(),
+            body: serde_json::from_slice(body).unwrap_or(Value::Null),
+            anonymous: *anonymous,
+        });
+        if self.offline {
+            return Answer::Failed {
+                message: "offline".into(),
+            };
+        }
+        match path.as_str() {
+            "/me" => Answer::Response {
+                status: 200,
+                body: serde_json::to_vec(&json!({"id": "u1", "usageStats": self.takes})).unwrap(),
+            },
+            "/usage" => Answer::Response {
+                status: self.status,
+                body: Vec::new(),
+            },
+            other => panic!("not asked here: {other}"),
+        }
+    }
+
+    fn store(&mut self, op: &StorageOp) -> Answer {
+        match op {
+            StorageOp::GetMeta { key } => Answer::Meta {
+                value: self.meta.get(key).cloned(),
+            },
+            StorageOp::SetMeta { key, value } => {
+                self.meta.insert(key.clone(), value.clone());
+                Answer::Done
+            }
+            StorageOp::GetMany { ids } => Answer::Many {
+                records: ids.iter().map(|_| None).collect(),
+            },
+            StorageOp::Versions => Answer::Versions {
+                versions: Vec::new(),
+            },
+            StorageOp::BySpace { .. }
+            | StorageOp::All
+            | StorageOp::Tagged { .. }
+            | StorageOp::ListRecords
+            | StorageOp::ChildrenOf { .. }
+            | StorageOp::Dirty
+            | StorageOp::Pending => Answer::Records {
+                records: Vec::new(),
+            },
+            other => panic!("not asked here: {other:?}"),
+        }
+    }
+
+    /// Runs `e` at `now`; whether to ask and the choice.
+    fn usage(&mut self, e: UsageEvent) -> (bool, Option<bool>) {
+        self.notes.clear();
+        self.event(Event::Usage(e));
+        self.settle();
+        let notes = std::mem::take(&mut self.notes);
+        notes
+            .iter()
+            .find_map(|n| match n {
+                SyncOp::Done {
+                    call: Call::Usage { ask, choice },
+                    error: None,
+                } => Some((*ask, *choice)),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no usage note: {notes:?}"))
+    }
+
+    fn synced(&mut self, now: i64) -> (bool, Option<bool>) {
+        self.now = now;
+        self.usage(UsageEvent::Synced { now })
+    }
+
+    fn choose(&mut self, now: i64, yes: bool) -> (bool, Option<bool>) {
+        self.now = now;
+        self.usage(UsageEvent::Choose { now, yes })
+    }
+
+    fn stored(&self) -> Value {
+        self.meta
+            .get(KEY)
+            .map_or(Value::Null, |v| serde_json::from_str(v).unwrap())
+    }
+
+    fn reports(&self) -> Vec<&Sent> {
+        self.sent.iter().filter(|s| s.path == "/usage").collect()
+    }
+}
+
+#[test]
+fn asks_once_from_the_day_after_the_first_sync() {
+    let mut w = World::new(true);
+    // The first day: noted, not asked.
+    assert_eq!(w.synced(NOON), (false, None));
+    assert_eq!(w.stored(), json!({"since": "2026-12-16"}));
+    assert_eq!(w.synced(NOON + HOUR), (false, None));
+    // The next day: asked, once a start.
+    assert_eq!(w.synced(NOON + DAY), (true, None));
+    assert_eq!(w.synced(NOON + DAY + HOUR), (false, None));
+    // Nothing was sent but the question whether the server takes them.
+    assert!(w.reports().is_empty());
+}
+
+#[test]
+fn never_asks_on_a_server_that_doesnt_take_them() {
+    let mut w = World::new(false);
+    assert_eq!(w.synced(NOON), (false, None));
+    assert_eq!(w.synced(NOON + DAY), (false, None));
+    assert_eq!(w.stored(), Value::Null);
+    // `/me` once a start, not at every sync.
+    let me = w.sent.iter().filter(|s| s.path == "/me").count();
+    assert_eq!(me, 1);
+}
+
+#[test]
+fn a_yes_sends_the_web_s_report_without_the_session() {
+    let mut w = World::new(true);
+    assert_eq!(w.choose(NOON, true), (false, Some(true)));
+    let [report] = w.reports()[..] else {
+        panic!("one report: {:?}", w.sent)
+    };
+    assert_eq!(report.method, "POST");
+    assert!(report.anonymous, "sent with the session");
+    assert_eq!(
+        report.headers,
+        [("content-type".to_owned(), "application/json".to_owned())]
+    );
+    let device = w.stored()["device"].as_str().unwrap().to_owned();
+    assert_eq!(device.len(), 36);
+    // Exactly `UsageReport`'s fields: the random ID, the platform, the days.
+    assert_eq!(
+        report.body,
+        json!({"device": device, "platform": "android",
+               "days": [{"day": "2026-12-16", "events": ["active"]}]})
+    );
+    // `/me` (with the session) only to learn that the server takes them.
+    assert!(
+        w.sent
+            .iter()
+            .all(|s| s.path == "/usage" || (s.path == "/me" && !s.anonymous))
+    );
+    // Today's events stay, so later ones today don't send them again.
+    assert_eq!(w.stored()["days"], json!({"2026-12-16": ["active"]}));
+}
+
+#[test]
+fn after_a_yes_each_day_counts_and_goes_at_most_hourly() {
+    let mut w = World::new(true);
+    w.choose(NOON, true);
+    let device = w.stored()["device"].clone();
+    // Later the same hour: nothing new goes.
+    assert_eq!(w.synced(NOON + 10 * 60_000), (false, Some(true)));
+    assert_eq!(w.reports().len(), 1);
+    // The next day: yesterday and today, and yesterday is done.
+    w.synced(NOON + DAY);
+    assert_eq!(w.reports().len(), 2);
+    assert_eq!(
+        w.reports()[1].body,
+        json!({"device": device, "platform": "android", "days": [
+            {"day": "2026-12-16", "events": ["active"]},
+            {"day": "2026-12-17", "events": ["active"]},
+        ]})
+    );
+    assert_eq!(w.stored()["days"], json!({"2026-12-17": ["active"]}));
+    // The same ID every time.
+    assert_eq!(w.stored()["device"], device);
+}
+
+#[test]
+fn unsent_days_wait_while_offline_or_too_many() {
+    let mut w = World::new(true);
+    w.choose(NOON, true);
+    w.offline = true;
+    w.synced(NOON + DAY);
+    assert_eq!(
+        w.stored()["days"],
+        json!({"2026-12-16": ["active"], "2026-12-17": ["active"]})
+    );
+    w.offline = false;
+    w.status = 429;
+    w.synced(NOON + DAY + HOUR);
+    assert_eq!(w.stored()["days"].as_object().unwrap().len(), 2);
+    w.status = 204;
+    w.synced(NOON + DAY + 2 * HOUR);
+    assert_eq!(w.stored()["days"], json!({"2026-12-17": ["active"]}));
+}
+
+#[test]
+fn a_no_forgets_the_id_and_the_days_and_is_never_asked_again() {
+    let mut w = World::new(true);
+    w.choose(NOON, true);
+    w.offline = true;
+    w.synced(NOON + DAY);
+    w.offline = false;
+    let before = w.reports().len();
+    assert_eq!(w.choose(NOON + DAY, false), (false, Some(false)));
+    assert_eq!(w.stored(), json!({"choice": false}));
+    assert_eq!(w.synced(NOON + 3 * DAY), (false, Some(false)));
+    assert_eq!(w.reports().len(), before);
+}
+
+#[test]
+fn read_tells_the_choice_and_sends_nothing() {
+    let mut w = World::new(true);
+    assert_eq!(w.usage(UsageEvent::Read { now: NOON }), (false, None));
+    assert!(w.sent.is_empty());
+}
+
+#[test]
+fn the_events_as_json() {
+    for (json, event) in [
+        (
+            json!({"feature": "usage", "event": "synced", "now": NOON}),
+            UsageEvent::Synced { now: NOON },
+        ),
+        (
+            json!({"feature": "usage", "event": "choose", "now": NOON, "yes": true}),
+            UsageEvent::Choose {
+                now: NOON,
+                yes: true,
+            },
+        ),
+        (
+            json!({"feature": "usage", "event": "read", "now": NOON}),
+            UsageEvent::Read { now: NOON },
+        ),
+    ] {
+        assert_eq!(
+            serde_json::from_value::<Event>(json).unwrap(),
+            Event::Usage(event)
+        );
+    }
+    let done = SyncOp::Done {
+        call: Call::Usage {
+            ask: true,
+            choice: None,
+        },
+        error: None,
+    };
+    let text = serde_json::to_value(&done).unwrap();
+    assert_eq!(
+        text["call"],
+        json!({"call": "usage", "ask": true, "choice": null})
+    );
+}

@@ -277,6 +277,11 @@ pub enum ServerOp {
         /// The body (MessagePack for the sync endpoints).
         #[serde(with = "ensydo_types::parts::bytes")]
         body: Vec<u8>,
+        /// Sent without the session (`screens` feature): the anonymous usage statistics
+        /// ([`crate::features::usage`], the web's `credentials: 'omit'`), which are tied to no one.
+        #[cfg(feature = "screens")]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        anonymous: bool,
     },
     /// Waits `ms` milliseconds, then answers [`Answer::Done`]: the pause between the tries of a
     /// file upload (`setTimeout` in `fetchTransport`). The core has no clock or timer of its own.
