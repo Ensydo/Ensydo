@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
@@ -26,6 +28,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -85,7 +88,7 @@ class PlanTest {
         compose.onNodeWithTag("calendar-planbar").assertIsDisplayed()
         compose.onAllNodes(hasText("5 to schedule", substring = true)).assertCountEquals(1)
         // The booked hours under each day from today, and the free stretches drawn.
-        compose.onAllNodesWithTag("calendar-booked").assertCountEquals(2)
+        compose.onAllNodesWithTag("calendar-booked", useUnmergedTree = true).assertCountEquals(2)
         compose.onNodeWithTag("calendar-plan-open").performClick()
         compose.onAllNodesWithTag("tray-task").assertCountEquals(5)
         compose.onAllNodes(hasTestTag("tray-task") and hasText("Book flights", substring = true)).onFirst().performClick()
@@ -129,11 +132,15 @@ class PlanTest {
     // @feature:calendar.plan-mode
     @Test
     fun talkBackPlacesATaskAtAFreeStretchOrOnADay() {
+        fun stretchActions() = compose.onAllNodes(hasTestTag("calendar-day-head"), useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { SemanticsActions.CustomActions in it.config }
+            .onEach { assertTrue("${it.config} isn't focused by TalkBack", it.talkBackFocuses()) }
+            .flatMap { it.config[SemanticsActions.CustomActions] }
         val state = PlanState(on = true)
         compose.setContent { PlanDays(planDays(), CalendarRange.ThreeDays, state, onPlace = { id, d, m -> placed += Triple(id, d, m) }) }
-        // Nothing waiting: a free stretch's action opens To schedule for it.
-        val hours = compose.onNodeWithTag("calendar-hours").fetchSemanticsNode()
-        val actions = hours.config[SemanticsActions.CustomActions]
+        // Nothing waiting: a free stretch's action opens To schedule for it. Each day's are on its
+        // head, a node TalkBack focuses.
+        val actions = stretchActions()
         assertEquals(3, actions.size)
         compose.runOnIdle { actions.first { it.label.startsWith("Free from 1:00") || it.label.startsWith("Free from 13:00") }.action() }
         compose.onNodeWithTag("calendar-plan-sheet").assertIsDisplayed()
@@ -143,7 +150,7 @@ class PlanTest {
         // A task waiting: the action places it at the stretch's start, the day's head all day.
         state.placing = toSchedule().tasks[1]
         compose.waitForIdle()
-        val place = compose.onNodeWithTag("calendar-hours").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val place = stretchActions()
         compose.runOnIdle { place.first { it.label.startsWith("Place at") && it.label.endsWith("16") && "9:30" in it.label }.action() }
         assertEquals(Triple("sprint", "2026-12-16", 570), placed.last())
         state.placing = toSchedule().tasks[2]
@@ -162,6 +169,11 @@ internal fun planSchedule(): CalendarDaysModel = CalendarDaysModel.parse(resourc
 internal fun toSchedule(): CalendarPlanModel = CalendarPlanModel.parse(resource("/calendar-plan.json"))
 
 private fun resource(file: String) = JSONObject(PlanTest::class.java.getResource(file)!!.readText())
+
+/** TalkBack can focus it, so it can offer its actions: it reads its children as one, or it's a leaf with words. */
+internal fun SemanticsNode.talkBackFocuses(): Boolean =
+    config.isMergingSemanticsOfDescendants ||
+        children.isEmpty() && (SemanticsProperties.Text in config || SemanticsProperties.ContentDescription in config)
 
 private fun hasClickLabel(label: String) = SemanticsMatcher("onClickLabel $label") {
     it.config.getOrNull(SemanticsActions.OnClick)?.label == label

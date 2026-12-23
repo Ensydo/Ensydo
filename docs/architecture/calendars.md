@@ -117,17 +117,19 @@ logging or reading them, and only for calendars the user agreed to
   from today carries its `plan` (minutes booked by timed items not marked free, the free
   stretches of 45 min or more within its planning hours, from the next half hour today, and
   `soon` for Schedule's first three days), the run its `planMovesAt` while To schedule is shown
-  (the minute after the next half hour, a `tick` then; Plan off, the clock wakes nothing for it);
+  (the minute after the next half hour, a `tick` then, which works out only the runs of days;
+  Plan off, the clock wakes nothing for it; the shell's ticks wait while the app is off screen);
   `{"screen":"calendarPlan"}` is To schedule (the shown lists' overdue tasks, then those without
   a date and not Someday, by priority then title, 200 at most, the count, and the core's today).
   The shell holds To schedule while Plan is on, its sheet open or a task waits, keeps the task
   picked and the free stretch tapped, and places with the `calendar` `move` event and `exact`
   (the minute as it is: a stretch's start, or the half hour tapped), a day's head for all day;
-  TalkBack has the free stretches as the hours' custom actions.
+  TalkBack has each day's free stretches as its head's custom actions.
   Two fingers zoom Day's and 3 days' hours (`CalendarZoom.kt`, the web's `zoom.ts`): around the
   fingers, from all 24 hours on screen to 110 dp an hour, kept on the device with the view
-  (SharedPreferences, as the web's localStorage: a view setting, not the account's); one finger
-  still scrolls, and TalkBack has Zoom in and Zoom out on the hours.
+  (SharedPreferences, as the web's localStorage: a view setting, not the account's; every
+  calendar screen shows the same zoom); one finger still scrolls, and TalkBack has Zoom in and
+  Zoom out on the hour labels.
 - **Calendar view** (`/calendar`, `CalendarPage.svelte`; layout maths in `#lib/calendar-layout.ts`):
   a tool next to Tasks and Habits (the sidebar's head on desktop, the tool switcher on phones). Desktop:
   Day, Week or Month (remembered per device), the hours at 48 px each, scrolled to just before

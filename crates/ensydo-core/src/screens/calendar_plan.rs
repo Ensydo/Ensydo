@@ -276,6 +276,10 @@ pub(super) fn moves_at(cx: &Cx, hours: Option<&Value>, days: &[String]) -> Optio
         return None;
     }
     let time = format!("{:02}:{:02}", next / 60, next % 60);
+    // The days the clocks change (`local_ms`, as `Date`): a time skipped in spring lands after
+    // the gap, so they move a little late once; in autumn's repeated hour a time is its first
+    // pass, already behind during the second, so the shell's tick for it is spent at once and the
+    // stretches wait for the next refresh: up to half an hour late, once a year. Left so.
     #[expect(clippy::cast_possible_truncation, reason = "ms, < 2^53")]
     Some(cx.tz.local_ms(&cx.today, &time) as i64)
 }

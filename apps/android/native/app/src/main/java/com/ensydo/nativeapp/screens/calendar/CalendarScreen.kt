@@ -55,6 +55,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -148,7 +149,15 @@ fun CalendarScreen(
     val kept = vm.range.collectAsState().value ?: return
     // @feature:calendar.pinch-zoom
     // The hours' zoom as pinched on this device (read with the view, kept when a pinch ends).
-    val zoom = remember { CalendarZoom(vm.zoom.value, vm::keepZoom) }
+    // Every calendar screen shows the same zoom: one pinched in another is followed here.
+    val keptZoom by vm.zoom.collectAsState()
+    val zoom = remember { CalendarZoom(keptZoom, vm::keepZoom) }
+    LaunchedEffect(keptZoom) { zoom.follow(keptZoom) }
+    // The clock ticks only while the app is on screen (Plan's half hours, the day's end).
+    LifecycleStartEffect(vm) {
+        vm.shown(true)
+        onStopOrDispose { vm.shown(false) }
+    }
     // One a host's switch doesn't offer (Day or Schedule, chosen before): its first.
     val chosen = if (switcher == null || kept in switcher.views) kept else switcher.views.first()
     var anchor by rememberSaveable { mutableStateOf(openAt) }
