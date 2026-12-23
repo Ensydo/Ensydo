@@ -6,6 +6,7 @@
 # Env: smoke.sh's (SMOKE_CLI, SMOKE_HOST_SERVER, SMOKE_APP_SERVER), and
 #   INSPECT_SCRIPT  a file of steps/ without its ending (default: tour), or
 #   INSPECT_STEPS   the steps themselves, separated by new lines or " ;; "
+#   INSPECT_TASKS   this many more tasks in the account (seed.sh)
 #   INSPECT_THEME light|dark, INSPECT_FONT (1.0), INSPECT_LANGUAGE (en, de)
 # A step is data: words.py splits it into words and checks each, and no shell ever runs it.
 set -euo pipefail
@@ -25,6 +26,7 @@ language=${INSPECT_LANGUAGE:-en}
 [[ $script =~ ^[a-z0-9-]+$ ]] || { echo "not a script name: $script" >&2; exit 2; }
 [[ $theme =~ ^(light|dark)$ ]] || { echo "not a theme: $theme" >&2; exit 2; }
 [[ $font =~ ^[0-9](\.[0-9]+)?$ ]] || { echo "not a font size: $font" >&2; exit 2; }
+[[ ${INSPECT_TASKS:-0} =~ ^[0-9]{1,5}$ ]] || { echo "not a number of tasks: $INSPECT_TASKS" >&2; exit 2; }
 [[ $language =~ ^[a-z]{2}$ ]] || { echo "not a language: $language" >&2; exit 2; }
 steps="$OUT/steps.txt"
 if [ -n "${INSPECT_STEPS:-}" ]; then
@@ -42,8 +44,9 @@ x=0 y=0     # where the finger was last, px
 down=       # set while the finger is down
 edge=       # the side a held Back gesture came from
 recording=  # the running recording's name
+measuring=  # the name of the stretch `frames` measures
+profiling=  # and of the one `profile` records
 
-device() { adb shell "$@" < /dev/null; }
 set_theme() { device cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" > /dev/null; }
 set_font() { device settings put system font_scale "$1"; }
 set_language() { device cmd locale set-app-locales "$PKG" --locales "$1"; }
@@ -122,6 +125,64 @@ record() {
   esac
 }
 
+# What the app's threads have used of the processor so far (ns): "<name> <ns>" each, by id.
+cpu_times() {
+  device 'for t in /proc/'"$(app_pid)"'/task/*; do echo "${t##*/} $(cut -d" " -f1 $t/schedstat) $(cat $t/comm)"; done' 2> /dev/null | tr -d '\r'
+}
+app_pid() { adb shell pidof "$PKG" | tr -d '\r'; }
+# Other apps' threads and /proc's times are root's to read.
+as_root() { [ "$(device id -u | tr -d '\r')" = 0 ] || { adb root > /dev/null && adb wait-for-device; }; }
+# The main thread's time for each frame between start and stop, and each thread's processor time (frames.py).
+frames() {
+  case $1 in
+    start)
+      [ -z "$measuring" ] || { echo "still measuring $measuring"; return 1; }
+      as_root || return 1
+      measuring=$2
+      device dumpsys gfxinfo "$PKG" reset > /dev/null
+      cpu_times > "$OUT/cpu-before.txt"
+      ;;
+    stop)
+      [ -n "$measuring" ] || { echo "nothing is measured"; return 1; }
+      local name=$measuring
+      measuring=
+      cpu_times > "$OUT/cpu-after.txt"
+      device dumpsys gfxinfo "$PKG" framestats > "$OUT/framestats-$name.txt"
+      python3 "$INSPECT/frames.py" "$name" "$OUT/framestats-$name.txt" "$OUT/cpu-before.txt" "$OUT/cpu-after.txt" | tee -a "$OUT/frames.txt"
+      ;;
+  esac
+}
+# What the app's busiest threads run between start and stop, by function (profile-<name>-<thread>.txt).
+profile() {
+  case $1 in
+    start)
+      [ -z "$profiling" ] || { echo "still profiling $profiling"; return 1; }
+      as_root || return 1
+      profiling=$2
+      device simpleperf record -p "$(app_pid)" -e cpu-clock -f 2000 -g --duration 120 -o /data/local/tmp/app.data > "$OUT/simpleperf-$2.log" 2>&1 &
+      profiler=$!
+      sleep 1.5
+      ;;
+    stop)
+      [ -n "$profiling" ] || { echo "nothing is profiled"; return 1; }
+      local name=$profiling tid thread
+      local report=(simpleperf report -i /data/local/tmp/app.data)
+      profiling=
+      device pkill -INT simpleperf || true
+      wait "$profiler" || { tail -5 "$OUT/simpleperf-$name.log"; return 1; }
+      device "${report[@]}" --sort comm,tid --percent-limit 1 > "$OUT/profile-$name-threads.txt" 2>&1 || return 1
+      # The four busiest: the last column is the thread's id.
+      while read -r tid thread; do
+        device "${report[@]}" --tids "$tid" --children --sort symbol --percent-limit 0.7 > "$OUT/profile-$name-$thread-$tid.txt" 2>&1 || true
+      done < <(tr -d '\r' < "$OUT/profile-$name-threads.txt" | awk '/^[0-9.]+%/ && n++ < 4 { print $NF, $2 }' | tr -c 'A-Za-z0-9 \n' _)
+      # The mapping lies beside the APK (native-app.yml).
+      local mapping
+      mapping=$(dirname "$APK")/mapping.txt
+      [ ! -f "$mapping" ] || python3 "$INSPECT/names.py" "$mapping" "$OUT/profile-$name"-*.txt
+      ;;
+  esac
+}
+
 # Runs one step, its words checked by words.py.
 step() {
   local verb=$1
@@ -129,6 +190,8 @@ step() {
   case $verb in
     tap) # several in one shell on the device, so they come quickly
       locate "$1" && device "$(for _ in $(seq "${2:-1}"); do printf 'input tap %s %s;' "$px" "$py"; done)" ;;
+    aim) # found now, so that `tap +0%,+0%` reads no tree while `frames` measures
+      locate "$1" && x=$px y=$py ;;
     hold) locate "$1" && press && sleep "$(seconds "${2:-700}")" && lift ;;
     finger)
       case $1 in
@@ -164,6 +227,8 @@ step() {
     wait) sleep "$(seconds "$1")" ;;
     shot) look "$1" ;;
     record) record "$@" ;;
+    frames) frames "$@" ;;
+    profile) profile "$@" ;;
     theme) set_theme "$1" ;;
     font) set_font "$1" ;;
     language) set_language "$1" ;;
@@ -171,6 +236,8 @@ step() {
       case $1 in
         start) open_app ;;
         stop) device am force-stop "$PKG" ;; # the next start is cold
+        compile) # its baseline profile, as a phone has it after a night (or from Google Play)
+          compile && open_app ;;
         home) device input keyevent KEYCODE_HOME ;;
       esac ;;
     other) # the account's other device; task:<title> stands for that task's id
@@ -199,7 +266,7 @@ finish() {
     grep -A 30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
     code=1
   fi
-  rm -f "$OUT/ui.xml"
+  rm -f "$OUT/ui.xml" "$OUT"/cpu-*.txt
   adb emu kill > /dev/null 2>&1 || true
   exit "$code"
 }

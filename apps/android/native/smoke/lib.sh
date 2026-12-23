@@ -16,6 +16,8 @@ IMAGE="system-images;android-35;google_apis;x86_64"
 PKG=com.ensydo.nativeapp
 export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
 
+device() { adb shell "$@" < /dev/null; }
+
 new_account() {
   # The second device: the CLI, in a home of its own.
   export XDG_CONFIG_HOME="$OUT/cli-home"
@@ -57,6 +59,19 @@ install_app() {
   adb logcat -c
   # The driver's trace (each effect's kind, each server call's path, status and time; never content).
   adb shell setprop log.tag.EnsydoDriver DEBUG
+}
+
+# Compiles what the APK's baseline profile names, and nothing learnt on this emulator.
+compile() {
+  device am force-stop "$PKG"
+  device pm art clear-app-profiles "$PKG" > /dev/null
+  device am broadcast -f 0x20 -a androidx.profileinstaller.action.INSTALL_PROFILE \
+    -n "$PKG/androidx.profileinstaller.ProfileInstallReceiver" | tee "$OUT/profile-install.txt"
+  # The receiver answers 1 when the profile is there (2: it was already).
+  grep -qE "result=[12]\b" "$OUT/profile-install.txt" || echo "::warning::the baseline profile wasn't installed"
+  device am force-stop "$PKG"
+  device cmd package compile -m speed-profile -f "$PKG"
+  device dumpsys package dexopt | grep -A 6 -F "[$PKG]" || true
 }
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
