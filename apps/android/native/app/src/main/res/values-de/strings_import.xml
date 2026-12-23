@@ -36,6 +36,7 @@
     <string name="import_todoist_reading">Wird gelesen…</string>
     <string name="import_todoist_token_refused">Todoist hat dieses Token nicht angenommen. Kopiere es noch einmal aus Einstellungen → Integrationen → Entwickler.</string>
     <string name="import_todoist_unreachable">Todoist konnte nicht gelesen werden: %1$s.</string>
+    <string name="import_todoist_no_answer">Todoist war nicht erreichbar. Prüf deine Verbindung und versuch es noch einmal.</string>
     <string name="import_found">%1$s mit %2$s gefunden.</string>
     <plurals name="import_lists">
         <item quantity="one">%d Liste</item>

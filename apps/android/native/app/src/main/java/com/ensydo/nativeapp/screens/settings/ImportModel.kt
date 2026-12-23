@@ -111,6 +111,13 @@ class ImportRun {
         _ended.value = ImportEnded(was.source, lists, tasks, error, into)
     }
 
+    /** Signed out: nothing runs any more (the core that ran it is closed), and the last outcome, which names a list, goes with the account. */
+    fun reset() {
+        into = ""
+        _running.value = null
+        _ended.value = null
+    }
+
     /** [source]'s last outcome put away (a new read or text). */
     fun clear(source: String) = _ended.update { it?.takeIf { e -> e.source != source } }
 }
