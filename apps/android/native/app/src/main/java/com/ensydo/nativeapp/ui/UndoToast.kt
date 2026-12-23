@@ -100,6 +100,9 @@ fun undoText(t: UndoToast): String? {
         // @feature:views.url-links
         "linkCopied" -> stringResource(R.string.link_copied)
         "linkUnknown" -> stringResource(R.string.link_no_access)
+        // @feature:onboarding.usage-stats-offer
+        "usageThanks" -> stringResource(R.string.usage_offer_thanks)
+        "usageClosed" -> stringResource(R.string.usage_offer_closed)
         // @feature:areas.page
         "dragDisabled" -> stringResource(R.string.drag_disabled, stringResource(R.string.drag_reason_sublist, t.name.ifEmpty { stringResource(R.string.untitled) }))
         // @feature:views.saved-filters

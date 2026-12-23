@@ -79,9 +79,9 @@ fun SyncBanner(view: SyncNoticeView, modifier: Modifier = Modifier) {
 }
 
 /**
- * A problem's banner (the web's Banner.svelte, one design for every banner): the islands'
- * material, a warning sign on a soft red disc, the title and its detail, then its button under
- * the words (as on phones), and a ×.
+ * A banner (the web's Banner.svelte, one design for every banner): the islands' material, its
+ * tone only in the icon's disc (a problem's warning sign red; an [offer]'s [icon] in the accent),
+ * the title and its detail, then its button under the words (as on phones), and a ×.
  */
 @Composable
 fun Banner(
@@ -90,6 +90,8 @@ fun Banner(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     action: Pair<String, () -> Unit>? = null,
+    offer: Boolean = false,
+    icon: List<String> = LucidePaths.TriangleAlert,
 ) {
     val c = LocalColors.current
     val shape = RoundedCornerShape(Radii.radiusSheet)
@@ -104,11 +106,12 @@ fun Banner(
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val tone = if (offer) c.primaryText else c.destructive
         Box(
-            Modifier.size(ControlsTouch.control).background(c.destructive.copy(alpha = 0.14f), CircleShape),
+            Modifier.size(ControlsTouch.control).background(tone.copy(alpha = 0.14f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Ico(LucidePaths.TriangleAlert, c.destructive, size = 18.dp)
+            Ico(icon, tone, size = 18.dp)
         }
         Column(Modifier.weight(1f).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BasicText(

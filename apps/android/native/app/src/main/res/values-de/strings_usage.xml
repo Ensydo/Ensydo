@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_offer">Hilf, Ensydo besser zu machen: anonyme Nutzungsstatistiken teilen?</string>
+    <string name="usage_offer_detail">Welche Funktionen dieses Gerät nutzt, etwa den Kalender oder Routinen. Nie, was du schreibst, nicht mit deinem Konto verbunden, 30 Tage gespeichert.</string>
+    <string name="usage_offer_share">Teilen</string>
+    <string name="usage_offer_thanks">Danke. Unter Einstellungen › Datenschutz &amp; Sicherheit lässt es sich abschalten.</string>
+    <string name="usage_offer_closed">Es wird nichts geteilt. Unter Einstellungen › Datenschutz &amp; Sicherheit lässt sich das ändern.</string>
+</resources>
