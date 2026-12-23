@@ -43,10 +43,14 @@ interface ScreenSource : ScreenReaders {
  * holds no app logic: the core decides what a screen shows and when it changed; this only sends
  * `show` and `hide` and passes the core's `changed` on to the watchers of those keys.
  *
- * Keys are matched as JSON values (the core writes them in its own field order).
+ * Keys are matched as JSON values (the core writes them in its own field order, and may write out
+ * the fields a key left at nothing: [plain]).
  */
 class ScreenHub : ScreenSource {
-    private class Watch(val key: String, val onChange: () -> Unit)
+    private class Watch(val key: String, val onChange: () -> Unit) {
+        /** The key as the core's `changed` names it. */
+        val named = canonical(plain(JSONObject(key)))
+    }
 
     private val watches = CopyOnWriteArrayList<Watch>()
 
@@ -66,8 +70,8 @@ class ScreenHub : ScreenSource {
 
     /** The core's `{"effect":"screens","changed":[…]}`, on the core's thread. */
     fun changed(keys: JSONArray) {
-        val changed = (0 until keys.length()).mapNotNull { keys.optJSONObject(it)?.let(::canonical) }.toSet()
-        for (w in watches) if (w.key in changed) w.onChange()
+        val changed = (0 until keys.length()).mapNotNull { keys.optJSONObject(it)?.let { k -> canonical(plain(k)) } }.toSet()
+        for (w in watches) if (w.named in changed) w.onChange()
     }
 
     override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
@@ -131,6 +135,19 @@ class ScreenHub : ScreenSource {
         internal fun cardTaskEvent(id: String?) = screens("cardTask").put("id", id ?: JSONObject.NULL)
 
         private fun screens(event: String) = JSONObject().put("feature", "screens").put("event", event)
+
+        /**
+         * [key] without its fields that are null or false: what leaving them out means. The core
+         * names a changed screen with every field some keys have (Get started's, the tag sheet's),
+         * so the short key an app watches would never match. Only for that: two keys that differ
+         * in such a field are told of each other's changes, which does no harm.
+         */
+        private fun plain(key: JSONObject): JSONObject = JSONObject().apply {
+            for (name in key.keys()) {
+                val value = key.get(name)
+                if (value != JSONObject.NULL && value != false) put(name, value)
+            }
+        }
 
         /** A JSON value with its objects' fields sorted, as one string: equal keys, equal strings. */
         fun canonical(value: Any?): String = when (value) {
