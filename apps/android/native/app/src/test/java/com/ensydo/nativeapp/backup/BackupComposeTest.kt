@@ -1,0 +1,142 @@
+package com.ensydo.nativeapp.backup
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.RecoveryKey
+import com.ensydo.nativeapp.core.AccountNote
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.account.NewRecoveryKeyBody
+import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
+import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
+import java.time.LocalDateTime
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/** Settings › Your data's backup and restoring one: what each state shows and what a tap sends. */
+class BackupComposeTest : NotesComposeTest() {
+    private val sent = mutableListOf<String>()
+    private val keyActions = RecoveryKeyActionsVm(onNew = {}, onSave = { sent += "save:$it" }, onClose = { sent += "close" })
+    private val actions = BackupActions(
+        onShown = { sent += "shown" },
+        onNewKey = { sent += "key:$it" },
+        onFileAsked = { sent += "asked" },
+        onDownload = { sent += "download" },
+        onRestore = { sent += "restore" },
+        key = keyActions,
+    )
+    private val restoreActions = RestoreActions(onPick = { sent += "pick" }, onRun = { sent += "run:$it" }, onClose = { sent += "close" })
+
+    private fun tap(tag: String) = rule.onNode(hasTestTag(tag) and inSight).performClick()
+
+    // @feature:backup.local-setup
+    @Test
+    fun aLocalProfileNotesItsKeyBeforeItsFirstDownload() {
+        var backup by mutableStateOf(BackupUi())
+        rule.setContent { EnsydoTheme { BackupSection(backup, NewRecoveryKeyState(), local = true, actions) } }
+        assertEquals(listOf("shown"), sent)
+        // Until the core said whether its key is known, Download waits.
+        rule.onNodeWithTag("backup-download").assertIsNotEnabled()
+        backup = BackupUi(recoveryKnown = false)
+        rule.onNodeWithText("An encrypted copy of your tasks, as a file. It opens with a recovery key, which you note down once, before the first download.").assertIsDisplayed()
+        tap("backup-download")
+        assertEquals(listOf("shown", "key:Download"), sent)
+        assertEquals(0, count("local-recovery-new"))
+        // Known: a new key replaces it.
+        backup = BackupUi(recoveryKnown = true)
+        tap("local-recovery-new")
+        assertEquals("key:Replace", sent.last())
+    }
+
+    // @feature:backup.local-setup
+    @Test
+    fun theLocalKeyIsShownOnceThenTypedAgain() {
+        var state by mutableStateOf(NewRecoveryKeyState(key = RecoveryKey("K7QM-2P4D-9XHV-RT3B-WC8N-JF5A-6EZG-YS1K")))
+        rule.setContent {
+            EnsydoTheme {
+                Column { NewRecoveryKeyBody(state, "Only on this device", keyActions, onCancel = { sent += "cancel" }, desc = "the local words", save = "I've saved it") }
+            }
+        }
+        rule.onNodeWithText("the local words").assertIsDisplayed()
+        tap("rk-next")
+        rule.onNodeWithTag("rk-confirm").performTextInput("K7QM-2P4D")
+        rule.onNodeWithText("I've saved it").assertIsDisplayed()
+        tap("rk-save")
+        assertEquals(listOf("save:K7QM-2P4D"), sent)
+        state = state.copy(busy = true)
+        rule.onNodeWithTag("rk-save").assertIsNotEnabled()
+    }
+
+    // @feature:backup.download
+    @Test
+    fun anAccountsBackupDownloadsAndSaysHowItWent() {
+        var backup by mutableStateOf(BackupUi())
+        rule.setContent { EnsydoTheme { BackupSection(backup, NewRecoveryKeyState(), local = false, actions) } }
+        rule.onNodeWithTag("backup-download").assertIsEnabled()
+        backup = BackupUi(running = true)
+        rule.onNodeWithText("Backing up…").assertIsDisplayed()
+        rule.onNodeWithTag("backup-download").assertIsNotEnabled()
+        backup = BackupUi(done = 2048)
+        rule.onNodeWithTag("backup-done").assertIsDisplayed()
+        backup = BackupUi(failed = true)
+        rule.onNodeWithText("Couldn't make the backup.").assertIsDisplayed()
+        tap("backup-restore")
+        assertEquals("restore", sent.last())
+    }
+
+    // @feature:backup.download
+    @Test
+    fun theFileIsNamedAsTheWebsIs() {
+        assertEquals("ensydo-backup-2026-10-22-0805.zip", backupName(LocalDateTime.of(2026, 10, 22, 8, 5)))
+    }
+
+    // @feature:backup.restore
+    @Test
+    fun aRestorePicksTheFileThenSendsItsKey() {
+        var restore by mutableStateOf(RestoreUi(open = true))
+        rule.setContent { EnsydoTheme { Column { RestoreBody(restore, restoreActions) } } }
+        rule.onNodeWithTag("restore-pick").assertIsDisplayed()
+        assertEquals(0, count("restore-key"))
+        restore = restore.copy(picked = true, createdAt = "2026-10-22T08:05:00.000Z")
+        rule.onNodeWithTag("restore-info").assertIsDisplayed()
+        rule.onNodeWithTag("restore-run").assertIsNotEnabled()
+        rule.onNodeWithTag("restore-key").performTextInput("K7QM-2P4D")
+        tap("restore-run")
+        assertEquals(listOf("run:K7QM-2P4D"), sent)
+        // The core's refusals, as text.
+        restore = restore.copy(error = "wrong_recovery_key")
+        rule.onNodeWithText("That recovery key doesn't open this backup.").assertIsDisplayed()
+        restore = restore.copy(error = "not_a_backup")
+        rule.onNodeWithText("This isn't a backup of this app.").assertIsDisplayed()
+        restore = restore.copy(error = "backup_too_new")
+        rule.onNodeWithText("This backup was made by a newer version of the app. Update the app first.").assertIsDisplayed()
+        restore = restore.copy(error = "other_keys")
+        rule.onNodeWithText("This backup belongs to another account. Restore it when you set up a new account.").assertIsDisplayed()
+    }
+
+    // @feature:backup.restore
+    @Test
+    fun aMergeSaysWhatItDid() {
+        rule.setContent {
+            EnsydoTheme {
+                Column { RestoreBody(RestoreUi(open = true, merge = true, result = AccountNote.Restored(restored = 4, unchanged = 2, skipped = 1)), restoreActions) }
+            }
+        }
+        rule.onNodeWithText("Restored: 4 new or newer than here.").assertIsDisplayed()
+        rule.onNodeWithText("Left out (unreadable, or lists you can't edit): 1.").assertIsDisplayed()
+        assertEquals(0, count("restore-run"))
+        tap("restore-close")
+        assertEquals(listOf("close"), sent)
+    }
+}

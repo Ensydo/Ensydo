@@ -1,0 +1,293 @@
+package com.ensydo.nativeapp.backup
+
+import android.net.Uri
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.AccountNote
+import com.ensydo.nativeapp.ui.EnsydoSheet
+import com.ensydo.nativeapp.ui.Group
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.QuietAction
+import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.TextAction
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.account.NewRecoveryKeyBody
+import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
+import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
+import com.ensydo.nativeapp.ui.tokens.ControlsTouch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+/** Why a local profile's new recovery key is shown: before its first download, or replacing the one its backups open with. */
+enum class KeyFor { Download, Replace }
+
+/** Settings › Your data's backup, as the core and the download left it. */
+@Immutable
+data class BackupUi(
+    /** A local profile's recovery key is known (`backupState`); null until the core said. An account's always is. */
+    val recoveryKnown: Boolean? = null,
+    /** The new key's form is open for this. */
+    val keyFor: KeyFor? = null,
+    /** The key was saved for a download: the save picker opens. */
+    val askFile: Boolean = false,
+    /** A backup is being made. */
+    val running: Boolean = false,
+    /** The last one failed. */
+    val failed: Boolean = false,
+    /** The last one's size in bytes. */
+    val done: Long? = null,
+)
+
+/** Restoring a backup (RestoreBackup.svelte): its sheet, the file picked, the core's answer. */
+@Immutable
+data class RestoreUi(
+    val open: Boolean = false,
+    /** Into this profile (Your data); else a new local profile (the start screen). */
+    val merge: Boolean = false,
+    /** Reading the file, or restoring. */
+    val busy: Boolean = false,
+    /** A backup file was read: its recovery key is asked for. */
+    val picked: Boolean = false,
+    /** The picked backup's `createdAt` (ISO), to say which one it is. */
+    val createdAt: String? = null,
+    /** Why the last step failed (the core's code, or `not_a_backup` for the zip). */
+    val error: String? = null,
+    /** A merge's outcome. */
+    val result: AccountNote.Restored? = null,
+)
+
+/** What Your data's backup sends to the view model. */
+class BackupActions(
+    val onShown: () -> Unit,
+    val onNewKey: (KeyFor) -> Unit,
+    val onFileAsked: () -> Unit,
+    val onDownload: (Uri) -> Unit,
+    /** Restore from backup's sheet opens (merged into this profile). */
+    val onRestore: () -> Unit,
+    /** The new key's form: saving it typed again, closing it. */
+    val key: RecoveryKeyActionsVm,
+)
+
+/** What the restore sheet sends: a file picked, Restore with the key, closed. */
+class RestoreActions(val onPick: (Uri) -> Unit, val onRun: (String) -> Unit, val onClose: () -> Unit)
+
+/** `ensydo-backup-2026-10-22-0815.zip`, in local time (the web's `backupName`). */
+internal fun backupName(now: java.time.LocalDateTime = java.time.LocalDateTime.now()): String =
+    "ensydo-backup-" + now.format(DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmm")) + ".zip"
+
+/** A restore's failure in the web's words (RestoreBackup's `messageOf`). */
+@Composable
+private fun restoreMessage(code: String): String = stringResource(
+    when (code) {
+        "not_a_backup" -> R.string.backup_not_backup
+        "backup_too_new" -> R.string.backup_too_new
+        "wrong_recovery_key", "malformed_recovery_key" -> R.string.backup_wrong_key
+        "other_keys" -> R.string.backup_other_account
+        else -> R.string.backup_restore_failed
+    },
+)
+
+/**
+ * Settings › Your data's Backup (BackupSettings.svelte, as the web without a folder): the
+ * encrypted backup file, downloaded where the user picks (SAF). A local profile notes its recovery
+ * key first, before the first download (shown once, typed in again), and can replace it later; an
+ * account's backup opens with the account's key. Restore from backup merges one in.
+ */
+// @feature:backup.local-setup
+// @feature:backup.download
+@Composable
+fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolean, actions: BackupActions) {
+    val c = LocalColors.current
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { actions.onShown() }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) actions.onDownload(uri)
+    }
+    LaunchedEffect(backup.askFile) {
+        if (backup.askFile) {
+            actions.onFileAsked()
+            save.launch(backupName())
+        }
+    }
+    val needsKey = local && backup.recoveryKnown != true
+    Column(Modifier.testTag("settings-backup"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Group(
+            stringResource(R.string.settings_backup),
+            note = stringResource(if (needsKey) R.string.local_backup_needs_key else R.string.backup_desc),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Txt(stringResource(R.string.backup_row), Type.row, c.foreground, Modifier.weight(1f), maxLines = 2)
+                QuietAction(
+                    stringResource(if (backup.running) R.string.backup_running else R.string.backup_download_go),
+                    "backup-download",
+                    // A local profile's waits for the core to say whether its key is known.
+                    enabled = !backup.running && !recovery.busy && !(local && backup.recoveryKnown == null),
+                ) { if (needsKey) actions.onNewKey(KeyFor.Download) else save.launch(backupName()) }
+            }
+        }
+        backup.done?.let { Line(stringResource(R.string.backup_done, Formatter.formatShortFileSize(context, it)), c.mutedForeground, "backup-done") }
+        if (backup.failed || (backup.keyFor != null && recovery.key == null && recovery.error != null)) {
+            Line(stringResource(R.string.backup_failed), c.destructive, "backup-failed")
+        }
+        // Local mode has no Sign-in & unlock part: a new recovery key is made here.
+        if (local && backup.recoveryKnown == true) {
+            Group(stringResource(R.string.local_recovery_new), modifier = Modifier.padding(top = 16.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Txt(stringResource(R.string.local_recovery_new_desc), Type.meta, c.mutedForeground, Modifier.weight(1f), maxLines = 4)
+                    QuietAction(stringResource(R.string.keys_new), "local-recovery-new", enabled = !recovery.busy) { actions.onNewKey(KeyFor.Replace) }
+                }
+            }
+        }
+        // @feature:backup.restore
+        Group(stringResource(R.string.backup_restore), modifier = Modifier.padding(top = 16.dp, bottom = 24.dp), note = stringResource(R.string.backup_restore_merge_desc)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Txt(stringResource(R.string.backup_row), Type.row, c.foreground, Modifier.weight(1f), maxLines = 2)
+                QuietAction(stringResource(R.string.backup_pick), "backup-restore", onClick = actions.onRestore)
+            }
+        }
+    }
+    // The key shows once: only its own buttons close it, and the window stays out of screenshots.
+    EnsydoSheet(
+        visible = backup.keyFor != null && recovery.key != null,
+        dismissible = false,
+        onDismiss = actions.key.onClose,
+    ) {
+        val first = backup.keyFor == KeyFor.Download
+        NewRecoveryKeyBody(
+            recovery,
+            stringResource(R.string.local_only_here),
+            actions.key,
+            onCancel = actions.key.onClose,
+            desc = stringResource(if (first) R.string.local_backup_key_desc else R.string.local_recovery_new_desc),
+            save = stringResource(if (first) R.string.local_backup_key_saved else R.string.keys_recovery_save),
+        )
+    }
+}
+
+@Composable
+private fun Line(text: String, color: androidx.compose.ui.graphics.Color, tag: String) {
+    Txt(text, Type.meta, color, Modifier.padding(horizontal = 24.dp).testTag(tag), maxLines = 3)
+}
+
+/**
+ * Restore from a backup (RestoreBackup.svelte) in a sheet: pick the file (SAF), type its recovery
+ * key, Restore. [RestoreUi.merge]: into this profile, which nothing replaces, and what it did is
+ * said; else a new local profile from it (the start screen), on which the app then opens. The key
+ * is typed here: kept out of screenshots.
+ */
+// @feature:backup.restore
+@Composable
+fun RestoreBackupSheet(restore: RestoreUi, actions: RestoreActions) {
+    EnsydoSheet(visible = restore.open, onDismiss = actions.onClose, dismissible = !restore.busy, secure = true) {
+        RestoreBody(restore, actions)
+    }
+}
+
+@Composable
+internal fun ColumnScope.RestoreBody(restore: RestoreUi, actions: RestoreActions) {
+    val c = LocalColors.current
+    // The key stays in memory only.
+    var key by remember { mutableStateOf("") }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) actions.onPick(uri) }
+    val choose = { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }
+    SheetTitle(stringResource(R.string.backup_restore_title))
+    Txt(
+        stringResource(if (restore.merge) R.string.backup_restore_merge_desc else R.string.local_restore_desc),
+        Type.body,
+        c.mutedForeground,
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("restore-desc"),
+        maxLines = 5,
+    )
+    if (restore.picked) {
+        val date = restore.createdAt?.let { at ->
+            runCatching {
+                DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(Instant.parse(at).atZone(ZoneId.systemDefault()))
+            }.getOrNull()
+        }
+        if (date != null) Txt(stringResource(R.string.backup_file_info, date), Type.row, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).testTag("restore-info"))
+        SheetField(
+            stringResource(R.string.recovery_key),
+            key,
+            { key = it },
+            "restore-key",
+            keyboard = KeyboardType.Password,
+            ime = ImeAction.Done,
+            capitals = KeyboardCapitalization.Characters,
+            enabled = !restore.busy,
+            onDone = { if (!restore.busy && key.isNotBlank()) actions.onRun(key) },
+        )
+    }
+    restore.error?.let {
+        Txt(restoreMessage(it), Type.xs, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("restore-error"), maxLines = 4)
+    }
+    restore.result?.let { r ->
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("restore-result")) {
+            Txt(stringResource(R.string.backup_restored, r.restored), Type.row, c.foreground, maxLines = 2)
+            if (r.skipped > 0) Txt(stringResource(R.string.backup_restored_skipped, r.skipped), Type.meta, c.mutedForeground, maxLines = 3)
+        }
+    }
+    when {
+        restore.result != null -> Unit
+        restore.picked -> {
+            PrimaryButton(
+                stringResource(if (restore.busy) R.string.backup_restoring else R.string.backup_restore_run),
+                "restore-run",
+                enabled = !restore.busy && key.isNotBlank(),
+            ) { actions.onRun(key) }
+            TextAction(stringResource(R.string.backup_pick), "restore-pick-again", Modifier.align(Alignment.CenterHorizontally), enabled = !restore.busy, onClick = choose)
+        }
+        else -> PrimaryButton(stringResource(R.string.backup_pick), "restore-pick", enabled = !restore.busy, onClick = choose)
+    }
+    TextAction(
+        stringResource(if (restore.result != null) R.string.action_done else R.string.action_cancel),
+        "restore-close",
+        Modifier.align(Alignment.CenterHorizontally),
+        enabled = !restore.busy,
+        onClick = actions.onClose,
+    )
+    Spacer(Modifier.height(8.dp))
+}

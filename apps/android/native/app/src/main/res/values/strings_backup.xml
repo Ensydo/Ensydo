@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backups in Settings › Your data and restoring one (BackupSettings.svelte, RestoreBackup.svelte, StartScreen.svelte); words from apps/web/messages. This app's backups hold no attachments yet: the web's "attachments included" is left out. -->
+<resources>
+    <string name="settings_backup">Backup</string>
+    <string name="backup_desc">An encrypted copy of all your data. Only your recovery key opens it. Keep it somewhere safe: it brings your data to a new phone or account, even without a server.</string>
+    <string name="local_backup_needs_key">An encrypted copy of your tasks, as a file. It opens with a recovery key, which you note down once, before the first download.</string>
+    <string name="local_backup_key_desc">This is your recovery key. Keep it somewhere safe, away from this device: without it, a backup can\'t be opened, and nobody can reset it.</string>
+    <string name="local_backup_key_saved">I\'ve saved it</string>
+    <string name="backup_row">Encrypted backup file</string>
+    <string name="backup_download">Download encrypted backup</string>
+    <string name="backup_download_go">Download</string>
+    <string name="backup_running">Backing up…</string>
+    <string name="backup_failed">Couldn\'t make the backup.</string>
+    <string name="backup_done">Backed up (%1$s).</string>
+    <string name="local_recovery_new">New recovery key</string>
+    <string name="local_recovery_new_desc">Replaces the recovery key your backups open with. Backups made before still open with the old one only.</string>
+    <string name="backup_restore">Restore from backup</string>
+    <string name="backup_restore_title">Restore from a backup</string>
+    <string name="backup_restore_merge_desc">Adds what\'s in a backup to your data. Nothing here is replaced: where something changed since the backup, the newer change wins.</string>
+    <string name="local_restore_desc">Pick a backup file (ensydo-backup-….zip, from Settings › Backup &amp; export) and type its recovery key. Its tasks are set up on this device, without an account.</string>
+    <string name="backup_pick">Choose backup file</string>
+    <string name="backup_file_info">Backup from %1$s</string>
+    <string name="backup_restoring">Restoring…</string>
+    <string name="backup_restore_run">Restore</string>
+    <string name="backup_not_backup">This isn\'t a backup of this app.</string>
+    <string name="backup_too_new">This backup was made by a newer version of the app. Update the app first.</string>
+    <string name="backup_wrong_key">That recovery key doesn\'t open this backup.</string>
+    <string name="backup_other_account">This backup belongs to another account. Restore it when you set up a new account.</string>
+    <string name="backup_restore_failed">Couldn\'t restore the backup.</string>
+    <string name="backup_restored">Restored: %1$d new or newer than here.</string>
+    <string name="backup_restored_skipped">Left out (unreadable, or lists you can\'t edit): %1$d.</string>
+</resources>
