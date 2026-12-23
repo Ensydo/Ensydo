@@ -16,6 +16,9 @@
 //! Adds run first in first out, as the web's `data.edit` keeps them: each waits for the one
 //! before it to be written (or to fail) before it reads anything, so adds in a row get their
 //! order, and are written, in the order they came in, whatever order the shell answers in.
+//!
+//! A task card's "Add a subtask" ([`Event::Subtask`]) is the web's `TaskActions.addSubtask`: a
+//! new task under the card's, after its open subtasks, in the same queue.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -109,6 +112,21 @@ pub enum Event {
         /// The names of the files shared with it (the shell attaches them to the new task).
         #[serde(default)]
         files: Vec<String>,
+    },
+    /// A task card's "Add a subtask" field's Enter (`TaskActions.addSubtask`): what's typed, read
+    /// as the web reads it (`parseQuickAdd` with `silentReading`: its dates, repeat, deadline,
+    /// tags and priority, no lists), becomes a new task under `parent`, after its open subtasks,
+    /// in its list and section. Several in a row go in the order they came in (each after the
+    /// one before, though the view hasn't read it yet). Done tells [`SyncOp::Done`] with
+    /// [`Call::Batch`] (the new subtask's id; none when nothing was added: blank, or the parent
+    /// gone), then [`SyncOp::PushSoon`].
+    Subtask {
+        /// The time (ms) of the add: the dates typed are read from it.
+        now: i64,
+        /// The task it goes under.
+        parent: String,
+        /// What's typed.
+        text: String,
     },
 }
 
@@ -332,6 +350,8 @@ pub struct Beside {
 #[derive(Default)]
 pub struct Adds {
     ends: Rc<RefCell<BTreeMap<String, String>>>,
+    /// The same for subtasks: the last order a new subtask got, by its parent.
+    subtask_ends: Rc<RefCell<BTreeMap<String, String>>>,
     /// The queue `data.edit` keeps: adds pick their order and write first in first out.
     turns: sync::turns::Turns,
 }
@@ -340,6 +360,7 @@ impl std::fmt::Debug for Adds {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Adds")
             .field("ends", &self.ends)
+            .field("subtask_ends", &self.subtask_ends)
             .field("turns", &self.turns)
             .finish()
     }
@@ -1108,6 +1129,9 @@ pub fn update(
             };
             (input, planned, Some(draft))
         }
+        Event::Subtask { now, parent, text } => {
+            return subtask(adds, screens, host, now, &parent, &text, fx);
+        }
     };
     let cx = screens.cx_at(input.now).into_owned();
     let view = screens.view();
@@ -1148,6 +1172,163 @@ pub fn update(
                 call: Call::Add { id: None },
                 error: Some(error),
             })],
+        }
+    });
+}
+
+/// What [`plan_subtask`] works out of [`Event::Subtask`]: the new subtask's values (without its
+/// order) and where it goes.
+#[derive(Debug, Clone, PartialEq)]
+struct SubtaskPlan {
+    /// The task it goes under.
+    parent: String,
+    /// The parent's list.
+    list_id: String,
+    /// The last order among the parent's open subtasks in the view; none: it has none.
+    last: Option<String>,
+    /// `addSubtask`'s values, in its key order (`order` given its place, filled in later).
+    values: Obj,
+}
+
+/// `TaskActions.addSubtask` up to its `createItem`, from the screens' view (the web's): the
+/// parent as it is now (gone or a note: nothing), what's typed read silently in `cx`'s zone and
+/// language, and its open subtasks' last order. None when nothing is to be added.
+fn plan_subtask(
+    view: &ViewData,
+    cx: &Cx,
+    now: i64,
+    parent: &str,
+    text: &str,
+) -> Option<SubtaskPlan> {
+    let task = view.tasks.get(parent).filter(|t| {
+        !t.get("deletedAt").is_some_and(truthy)
+            && t.get("kind").and_then(Value::as_str) != Some("note")
+    })?;
+    let list_id = task.get("listId").and_then(Value::as_str)?.to_owned();
+    let zone = quickadd::Zone::new(cx.tz.clone());
+    // `silentReading()`: what's often not a date stays text, as nothing shows what was read.
+    let reading = Reading {
+        language: Some(cx.language.language.clone()),
+        day_first: Some(cx.language.day_first),
+        silent: Some(true),
+        all_date: None,
+    };
+    #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+    let q = parse_quick_add(text, now as f64, &zone, &reading, &[], &[]);
+    if q.text.is_empty() {
+        return None;
+    }
+    // `descendantsDirect(parent.id).filter((k) => !k.completedAt)`, their orders sorted, the last.
+    let last = view
+        .subtasks
+        .get(parent)
+        .into_iter()
+        .flatten()
+        .filter_map(|id| view.tasks.get(id))
+        .filter(|k| {
+            !k.get("completedAt").is_some_and(truthy) && !k.get("deletedAt").is_some_and(truthy)
+        })
+        .filter_map(|k| k.get("order").and_then(Value::as_str))
+        .max_by(|a, b| cmp_utf16(a, b))
+        .map(str::to_owned);
+    let mut values = Obj::new();
+    values.insert("title".into(), json!(q.text));
+    values.insert("order".into(), Value::Null);
+    values.insert("start".into(), due(q.when));
+    values.insert(
+        "repeat".into(),
+        q.repeat
+            .as_ref()
+            .and_then(|r| serde_json::to_value(r).ok())
+            .unwrap_or(Value::Null),
+    );
+    values.insert("deadline".into(), due(q.deadline));
+    if q.evening {
+        values.insert("evening".into(), json!(true));
+    }
+    values.insert("tags".into(), json!(q.tags));
+    values.insert("priority".into(), json!(q.priority));
+    values.insert(
+        "section".into(),
+        task.get("section").cloned().unwrap_or(Value::Null),
+    );
+    values.insert("parent".into(), json!(parent));
+    Some(SubtaskPlan {
+        parent: parent.to_owned(),
+        list_id,
+        last,
+        values,
+    })
+}
+
+/// The engine task of [`Event::Subtask`]: the automatic reminder, the order after the parent's
+/// open subtasks (and after the last one added under it here, which the view may not have read
+/// yet), `createItem`.
+async fn add_subtask(
+    engine: Rc<Engine>,
+    plan: SubtaskPlan,
+    ends: Rc<RefCell<BTreeMap<String, String>>>,
+) -> Result<String, String> {
+    let reminder = default_reminder(engine.as_ref())
+        .await
+        .map_err(|e| e.to_string())?;
+    let end = order_between(plan.last.as_deref(), None).map_err(|e| e.to_string())?;
+    let order = {
+        let mut ends = ends.borrow_mut();
+        let order = match ends.get(&plan.parent) {
+            Some(given) if !cmp_utf16(given, &end).is_lt() => {
+                order_between(Some(given), None).map_err(|e| e.to_string())?
+            }
+            _ => end,
+        };
+        ends.insert(plan.parent.clone(), order.clone());
+        order
+    };
+    let mut values = plan.values;
+    values.insert("order".into(), json!(order));
+    let values = with_reminder(values, &reminder);
+    create_item(engine.as_ref(), &plan.list_id, &values, None)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Handles [`Event::Subtask`]: reads the parent and what's typed from the screens' view, and
+/// starts the add on the engine, in the adds' queue.
+fn subtask(
+    adds: &Adds,
+    screens: &Screens,
+    host: &mut sync::Host,
+    now: i64,
+    parent: &str,
+    text: &str,
+    fx: &mut Effects<'_>,
+) {
+    let done = |ids: Vec<String>, error: Option<String>| {
+        Effect::Sync(SyncOp::Done {
+            call: Call::Batch {
+                ids,
+                undo: None,
+                undid: None,
+            },
+            error,
+        })
+    };
+    let cx = screens.cx_at(now).into_owned();
+    let Some(plan) = plan_subtask(screens.view(), &cx, now, parent, text) else {
+        fx.tell(done(Vec::new(), None));
+        return;
+    };
+    let ends = Rc::clone(&adds.subtask_ends);
+    let turn = adds.turns.turn();
+    host.run_task(now, fx, move |engine| async move {
+        turn.wait().await;
+        let added = match engine {
+            Some(engine) => add_subtask(engine, plan, ends).await,
+            None => Err("the engine isn't open".to_owned()),
+        };
+        match added {
+            Ok(id) => vec![done(vec![id], None), Effect::Sync(SyncOp::PushSoon)],
+            Err(error) => vec![done(Vec::new(), Some(error))],
         }
     });
 }

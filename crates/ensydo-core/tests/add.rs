@@ -1030,3 +1030,158 @@ fn the_shared_event_as_json() {
         }
     );
 }
+
+/// The subtasks a task card's "Add a subtask" made, in the order the core told of them; each
+/// told with a push soon.
+fn subtask_ids(notes: &[SyncOp]) -> Vec<String> {
+    let ids: Vec<String> = notes
+        .iter()
+        .filter_map(|n| match n {
+            SyncOp::Done {
+                call: Call::Batch { ids, .. },
+                error,
+            } => {
+                assert_eq!(error, &None, "{notes:?}");
+                Some(ids.clone())
+            }
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    if !ids.is_empty() {
+        assert!(notes.contains(&SyncOp::PushSoon), "a push soon: {notes:?}");
+    }
+    ids
+}
+
+/// A parent task in Work's section (the `list-section` case's place), added and read by the
+/// screens: its world, its id and the time.
+fn with_parent() -> (World, String, i64) {
+    let (mut w, c) = world_of("list-section");
+    let now = c["now"].as_i64().unwrap();
+    let from = serde_json::from_value(c["from"].clone()).unwrap();
+    let notes = w.add(
+        QuickAddInput {
+            text: "Plan the trip".into(),
+            ignored: vec![],
+            now,
+            note: false,
+            picked: false,
+        },
+        from,
+        vec![],
+        None,
+    );
+    let id = added(&notes).unwrap();
+    (w, id, now)
+}
+
+fn subtask(w: &mut World, parent: &str, text: &str, now: i64) {
+    w.event(Event::Add(AddEvent::Subtask {
+        now,
+        parent: parent.into(),
+        text: text.into(),
+    }));
+}
+
+fn fields_of(w: &World, id: &str) -> Value {
+    w.records[id].payload.as_ref().unwrap()["fields"].clone()
+}
+
+/// Several subtasks typed in a row (Enter, the next, Enter…) before anything is answered, then
+/// answered the last asked first: each goes under the task, in its list and section, after the
+/// one before, in the order they were typed (`TaskActions.addSubtask`, nYfbIAnv).
+#[test]
+fn subtasks_typed_in_a_row_go_under_the_task_in_order() {
+    let (mut w, parent, now) = with_parent();
+    for text in ["Book the train", "Pack", "Water the plants"] {
+        subtask(&mut w, &parent, text, now);
+    }
+    w.settle_from(true);
+    let ids = subtask_ids(&std::mem::take(&mut w.notes));
+    assert_eq!(ids.len(), 3, "all three added");
+    let p = fields_of(&w, &parent);
+    let made: Vec<Value> = ids.iter().map(|id| fields_of(&w, id)).collect();
+    let titles: Vec<&str> = made.iter().map(|f| f["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["Book the train", "Pack", "Water the plants"]);
+    let orders: Vec<&str> = made.iter().map(|f| f["order"].as_str().unwrap()).collect();
+    assert!(
+        orders.windows(2).all(|o| o[0] < o[1]),
+        "in order: {orders:?}"
+    );
+    for (id, f) in ids.iter().zip(&made) {
+        assert_eq!(f["parent"], json!(parent));
+        assert_eq!(f["section"], p["section"], "the parent's section");
+        assert_eq!(
+            w.records[id].space_id, w.records[&parent].space_id,
+            "its list"
+        );
+        // Written here, sent with the next push: offline it waits for one.
+        assert!(w.records[id].dirty, "kept to be pushed");
+    }
+    assert!(p["section"].is_string(), "the parent is in a section");
+}
+
+/// A subtask added later goes after the ones the task has (read from the view), and the next
+/// one after it.
+#[test]
+fn a_later_subtask_goes_after_the_ones_there() {
+    let (mut w, parent, now) = with_parent();
+    subtask(&mut w, &parent, "First", now);
+    w.settle();
+    let first = subtask_ids(&std::mem::take(&mut w.notes));
+    subtask(&mut w, &parent, "Second", now + 60_000);
+    w.settle();
+    let second = subtask_ids(&std::mem::take(&mut w.notes));
+    let (a, b) = (fields_of(&w, &first[0]), fields_of(&w, &second[0]));
+    assert!(
+        a["order"].as_str().unwrap() < b["order"].as_str().unwrap(),
+        "{a} then {b}"
+    );
+}
+
+/// What's typed is read as quick add reads it, silently: its date, tags and priority are the
+/// subtask's, not its title's.
+#[test]
+fn a_subtasks_marks_are_read() {
+    let (mut w, parent, now) = with_parent();
+    subtask(&mut w, &parent, "Call Anna tomorrow #trip !2", now);
+    w.settle();
+    let ids = subtask_ids(&std::mem::take(&mut w.notes));
+    let f = fields_of(&w, &ids[0]);
+    assert_eq!(f["title"], "Call Anna");
+    assert!(f["start"]["date"].is_string(), "{f}");
+    assert_eq!(f["tags"], json!(["trip"]));
+    assert_eq!(f["priority"], 2);
+}
+
+/// Nothing typed, or no such task: nothing is added (and nothing waits for a push).
+#[test]
+fn a_blank_subtask_or_a_gone_parent_adds_nothing() {
+    let (mut w, parent, now) = with_parent();
+    let before = w.records.len();
+    subtask(&mut w, &parent, "   ", now);
+    subtask(&mut w, "no-such-task", "Pack", now);
+    w.settle();
+    let notes = std::mem::take(&mut w.notes);
+    assert!(subtask_ids(&notes).is_empty(), "{notes:?}");
+    assert!(!notes.contains(&SyncOp::PushSoon), "{notes:?}");
+    assert_eq!(w.records.len(), before);
+}
+
+/// The subtask's event as the shell sends it.
+#[test]
+fn the_subtask_event_as_json() {
+    let e: Event = serde_json::from_value(json!({
+        "feature": "add", "event": "subtask", "now": 1, "parent": "t", "text": "Pack",
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        Event::Add(AddEvent::Subtask {
+            now: 1,
+            parent: "t".into(),
+            text: "Pack".into(),
+        })
+    );
+}
