@@ -581,6 +581,19 @@ private fun SignedOut(onSignIn: () -> Unit) {
     }
 }
 
+/** An empty page's words as the web's `EmptyState.svelte` splits them: the first sentence, without its full stop, and the rest. */
+internal fun emptyWords(text: String): Pair<String, String> {
+    val end = Regex("(?<=[.!?]) ").find(text)?.range?.first ?: text.length
+    return text.substring(0, end).removeSuffix(".") to text.substring(end).trim()
+}
+
+/** An empty page: [text]'s first sentence as its heading, the rest quiet under it. The page's name isn't said again: its title does. */
+@Composable
+fun EmptyState(text: String) {
+    val (heading, rest) = emptyWords(text)
+    EmptyState(heading, rest)
+}
+
 @Composable
 fun EmptyState(heading: String, text: String) {
     val c = LocalColors.current
@@ -591,7 +604,7 @@ fun EmptyState(heading: String, text: String) {
     ) {
         Txt(heading, Type.rowSemibold, c.foreground, maxLines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
         // Whole at every font size: nothing else says it.
-        Txt(text, Type.body, c.mutedForeground, maxLines = Int.MAX_VALUE, align = androidx.compose.ui.text.style.TextAlign.Center)
+        if (text.isNotEmpty()) Txt(text, Type.body, c.mutedForeground, maxLines = Int.MAX_VALUE, align = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

@@ -44,7 +44,7 @@ class ViewPageScreenTest {
                 ViewPageContent(
                     ScreenState.Ready(model),
                     tagHead("work"),
-                    tagEmpty("work"),
+                    tagEmpty(),
                     "route-tag",
                     remember { Chrome() },
                     rememberLazyListState(),
@@ -97,6 +97,6 @@ class ViewPageScreenTest {
     @Test
     fun saysSoWhenNoOpenTaskHasTheTag() {
         show(sampleTagView.copy(parts = listOf(ListPart("all", null, emptyList(), 0))))
-        compose.onNodeWithText("No open tasks with this tag.").assertIsDisplayed()
+        compose.onNodeWithText("No open tasks with this tag").assertIsDisplayed()
     }
 }

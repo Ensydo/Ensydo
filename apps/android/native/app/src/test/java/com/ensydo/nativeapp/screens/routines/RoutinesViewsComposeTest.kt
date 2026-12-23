@@ -101,6 +101,6 @@ class RoutinesViewsComposeTest : NotesComposeTest() {
     @Test
     fun a_page_that_fails_says_so() {
         rule.setContent { EnsydoTheme { RoutinesContent(ScreenState.Failed, remember { Chrome() }, rememberLazyListState(), onView = {}) {} } }
-        rule.onNodeWithText("Something went wrong.").assertIsDisplayed()
+        rule.onNodeWithText("Something went wrong").assertIsDisplayed()
     }
 }
