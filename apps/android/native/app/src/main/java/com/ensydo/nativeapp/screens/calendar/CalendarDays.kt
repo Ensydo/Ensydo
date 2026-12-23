@@ -1,5 +1,14 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.boundsInRoot
+import com.ensydo.nativeapp.ui.LocalPlusHost
+import androidx.compose.ui.layout.findRootCoordinates
+import com.ensydo.nativeapp.ui.PlusOnto
+import com.ensydo.nativeapp.ui.PlusSlots
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -218,6 +227,34 @@ internal fun DaysGrid(
         }
         return Aim(day, (p.y / hourPx * 60 - grab).roundToInt())
     }
+    // @feature:tasks.add-drag-plus
+    // + dragged from the bar: the quarter hour or all-day row under the finger, where its ghost shows.
+    val plusHost = LocalPlusHost.current
+    // Read only by what shows it, so a new quarter hour (at an edge, nearly each frame) doesn't
+    // compose the days and their blocks again.
+    val plusAt = remember { mutableStateOf<Aim?>(null) }
+    val plusAllDay by remember { derivedStateOf { plusAt.value?.takeIf { it.minute == null }?.day } }
+    val plusAim by rememberUpdatedState<(Offset) -> Aim?> { aimAt(it, 0f) }
+    val slots = remember(plusHost) {
+        object : PlusSlots {
+            override fun aim(finger: Offset): CalendarSpot? {
+                val box = lift.at?.takeIf { it.isAttached } ?: return null
+                geo.view?.let { plusHost?.plus?.top = it.boundsInRoot().top }
+                val to = plusAim(box.localPositionOf(box.findRootCoordinates(), finger))?.takeIf { it.day in days.indices }
+                plusAt.value = to?.drawn()
+                return plusAt.value?.let { CalendarSpot(days[it.day].date, it.minute, quarter = it.minute != null) }
+            }
+
+            override fun clear() {
+                plusAt.value = null
+            }
+        }
+    }
+    PlusOnto(slots, scroll) { plusAt.value?.minute != null }
+    val newTask = stringResource(R.string.new_task)
+    // (For TalkBack's actions, said only when asked for.)
+    val resources = LocalContext.current.resources
+    val dayNames = model.days.map { "${weekdayName(it.weekday)} ${it.day}" }
     CompositionLocalProvider(LocalHour provides hour) { Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
         Column(Modifier.fillMaxSize().testTag("calendar-days")) {
             Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = EDGE)) {
@@ -228,8 +265,8 @@ internal fun DaysGrid(
                 lift,
                 geo,
                 // (Only while something is held: a drag cancelled leaves its last aim behind.)
-                target = aim?.takeIf { it.minute == null && (lift.item != null || geo.held != null) }?.day,
-                ghost = lift.item?.title ?: geo.held,
+                target = plusAllDay ?: aim?.takeIf { it.minute == null && (lift.item != null || geo.held != null) }?.day,
+                ghost = lift.item?.title ?: geo.held ?: newTask,
                 onTap = { add(CalendarSpot(it, null)) },
                 onAim = { aim = aimAt(it, 0f)?.drawn() },
                 onDrop = { item, finger ->
@@ -251,14 +288,27 @@ internal fun DaysGrid(
                 Box(Modifier.fillMaxWidth().pinchHours(zoom, scroll, anchor).verticalScroll(scroll).padding(bottom = bottom)) {
                     Box(Modifier.fillMaxWidth().height(hour * 24)) {
                         for (h in step until 24 step step) {
+                            val label = hourLabel(h)
                             Txt(
-                                hourLabel(h),
+                                label,
                                 Type.micro,
                                 c.mutedForeground,
-                                Modifier.width(GUTTER - 6.dp).offset(y = hour * h - 7.dp).semantics { customActions = zooming }.testTag("calendar-hour-label"),
+                                Modifier.width(GUTTER - 6.dp).offset(y = hour * h - 7.dp).graphicsLayer {
+                                    // (Where +'s time stands, beside it, the hour's own would touch it.)
+                                    alpha = if (plusAt.value?.minute?.let { hour * (abs(it - h * 60) / 60f) < 14.dp } == true) 0f else 1f
+                                }.semantics {
+                                    // A new task at this hour, TalkBack's way to drop + here.
+                                    customActions = zooming + model.days.mapIndexed { i, day ->
+                                        CustomAccessibilityAction(resources.getString(R.string.calendar_add_at, label, dayNames[i])) {
+                                            add(CalendarSpot(day.date, h * 60))
+                                            true
+                                        }
+                                    }
+                                }.testTag("calendar-hour-label"),
                                 align = TextAlign.End,
                             )
                         }
+                        PlusTime(plusAt)
                         Box(
                             Modifier.padding(start = GUTTER, end = EDGE).fillMaxSize()
                                 .onPlaced { geo.hours = it }
@@ -367,6 +417,7 @@ internal fun DaysGrid(
                                     Modifier.offset(x = col * aim!!.day, y = hour * (over / 60f)).width(col).height(CHIP),
                                 )
                             }
+                            PlusGhost(plusAt, col)
                             making?.let { mk ->
                                 val start = newShown(mk.start)
                                 val end = if (mk.moved) maxOf(start + 15, mk.end + 15).coerceAtMost(24 * 60) else start + 30
@@ -409,6 +460,35 @@ private fun shown(minute: Int): Int = (Math.round(minute / 15f) * 15).coerceIn(0
 
 /** A new task's start as the core picks it (`calendar::new_at`), only to draw it. */
 private fun newShown(minute: Float): Int = ((minute / 30).toInt() * 30).coerceIn(0, 24 * 60 - 30)
+
+/** Where + would add on the hours. */
+// @feature:tasks.add-drag-plus
+@Composable
+private fun PlusGhost(at: State<Aim?>, col: Dp) {
+    val aim = at.value ?: return
+    val start = aim.minute ?: return
+    val hour = LocalHour.current
+    Ghost(
+        stringResource(R.string.new_task),
+        clock(start),
+        Modifier.offset(x = col * aim.day, y = hour * (start / 60f)).width(col).height(hour / 2),
+    )
+}
+
+/** Its time beside the hours too: + covers much of the ghost. */
+@Composable
+private fun PlusTime(at: State<Aim?>) {
+    val start = at.value?.minute ?: return
+    val c = LocalColors.current
+    Txt(
+        // (No AM or PM: the gutter has no room, and the hours above and below say it.)
+        clock(start).filter { it.isDigit() || !it.isLetter() && !it.isWhitespace() }.trim('.'),
+        Type.micro,
+        c.foreground,
+        Modifier.width(GUTTER - 6.dp).offset(y = LocalHour.current * (start / 60f) - 7.dp).background(c.background).testTag("calendar-plus-time"),
+        align = TextAlign.End,
+    )
+}
 
 /** Where something dragged on the hours would go: its time and title (the web's drop preview and new task's outline). */
 @Composable

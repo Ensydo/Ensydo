@@ -192,7 +192,7 @@ data class CardRequest(
 data class Beside(val id: String, val before: Boolean, val group: PlusGroup? = null)
 
 /** A day tapped on the calendar ([date], `YYYY-MM-DD`), at [minute] from midnight on its hours (unsnapped: the core picks the time), or on its all-day row (null); held and dragged down to [end], that long. */
-data class CalendarSpot(val date: String, val minute: Int?, val end: Int? = null)
+data class CalendarSpot(val date: String, val minute: Int?, val end: Int? = null, val quarter: Boolean = false)
 
 // FloatTaskCard's insides at phone width (dp from the card's left and top): the grip's strip, the
 // title's line (16.5/22.7) and the box (20) centred on it.

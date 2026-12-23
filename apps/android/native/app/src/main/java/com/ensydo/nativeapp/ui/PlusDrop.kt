@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.runtime.Composable
@@ -102,6 +104,9 @@ class PlusDrag {
     /** Where in the list it would add (null: nowhere there). */
     var drop by mutableStateOf<PlusDrop?>(null)
 
+    /** The time or day of the calendar it would add at ([Chrome.plusSlots]). */
+    var slot by mutableStateOf<CalendarSpot?>(null)
+
     /** The target the finger is over instead. */
     var over by mutableStateOf<PlusOver?>(null)
 
@@ -129,6 +134,42 @@ class PlusDrag {
 
     /** The finger has been over the list, above the bar. */
     internal var inList = false
+}
+
+/** A page of the calendar + can be dragged onto: it shows where the new task would go. */
+interface PlusSlots {
+    /** The time or day under [finger] (the root's px), shown there; null: outside its days, nothing shown. */
+    fun aim(finger: Offset): CalendarSpot?
+
+    /** + is let go or elsewhere: nothing shown. */
+    fun clear()
+}
+
+/** A calendar's page whatever it shows (its schedule, or nothing yet): outside its days a drop adds nothing. */
+internal object PlusNowhere : PlusSlots {
+    override fun aim(finger: Offset): CalendarSpot? = null
+
+    override fun clear() = Unit
+}
+
+/** The page's bar with its +, for the calendar, which doesn't know its host; null: no + to drag. */
+internal val LocalPlusHost = staticCompositionLocalOf<Chrome?> { null }
+
+/** [slots] takes + dragged onto it as long as this is on screen; near its edges [scroll] moves while [over]. */
+// @feature:tasks.add-drag-plus
+@Composable
+internal fun PlusOnto(slots: PlusSlots, scroll: ScrollableState? = null, over: () -> Boolean = { true }) {
+    val ui = LocalPlusHost.current ?: return
+    if (scroll != null) PlusScrolls(ui, scroll, over)
+    DisposableEffect(ui, slots) {
+        ui.plusSlots += slots
+        onDispose {
+            ui.plusSlots -= slots
+            slots.clear()
+            // (Its time isn't the next page's.)
+            ui.plus.slot = null
+        }
+    }
 }
 
 /** The spots of the rows ([rows], each task's bounds in the root) and headings ([heads]) on screen, with the height each parts the rows at. [subs]: the subtasks' rows; a new task goes below those right under its task. */
@@ -165,7 +206,7 @@ internal fun cardAt(spot: PlusSpot, note: Boolean = false, groups: Map<String, P
 /** + can be dragged into the rows of [route] (not where what a new task gets may not show it: a saved filter, Assigned to me); let go there, a new task's or note's card opens at the spot; on the Inbox target, one for the Inbox. */
 internal fun Chrome.plusDropsOn(route: Route) {
     plusDrops = when (route) {
-        Route.Inbox, Route.Today, Route.Upcoming, is Route.List, is Route.Area, is Route.Tag -> true
+        Route.Inbox, Route.Today, Route.Upcoming, Route.Calendar, is Route.List, is Route.Area, is Route.Tag -> true
         is Route.View -> route.kind != Route.ViewKind.Assigned
         else -> false
     }
@@ -214,8 +255,14 @@ internal fun Chrome.plusAim() {
     // (On its way along the bar to the Inbox, the rows stay put.)
     if (home || d.over != null || !d.inList) {
         d.drop = null
+        plusSlot(null)
         return
     }
+    if (plusSlots.isNotEmpty()) {
+        plusSlot(p)
+        return
+    }
+    d.slot = null
     val spots = plusSpots(plusBounds, plusHeads, subBounds)
     // The rows below the gap show lower than they are: over the gap, the spot stays.
     val room = PLUS_ROOM_DP * d.px
@@ -232,6 +279,16 @@ internal fun Chrome.plusAim() {
         val notes = plusNotes && (it as? PlusSpot.Next)?.let { n -> plusGroups[n.beside.id]?.dated } != true
         PlusDrop(it, note = notes && p.x > d.width * TASK_SHARE, notes = notes)
     }
+}
+
+/** The calendar's time or day at [finger], shown by the page it's on and by no other (null: none). */
+private fun Chrome.plusSlot(finger: Offset?) {
+    var slot: CalendarSpot? = null
+    for (s in plusSlots) {
+        if (slot == null && finger != null) slot = s.aim(finger)
+        else s.clear()
+    }
+    plus.slot = slot
 }
 
 /** How fast the list scrolls under + (-1 up to 1 down): faster nearer the header or the bar, not by +'s own place. */
@@ -254,10 +311,16 @@ internal fun Chrome.plusScroll(): Float {
 internal fun Chrome.plusLetGo(): Boolean {
     val dragged = plus.at != null
     val drop = plus.drop
+    val slot = plus.slot
     val over = plus.over
+    // (Over the calendar's header it's still a drag: past its days a drop adds nothing.)
+    val outside = plusSlots.isNotEmpty() && plus.inList
     plusEnd()
-    if (!dragged || over == null && drop == null) return false
-    if (over != PlusOver.Cancel) onPlusDrop(drop)
+    if (!dragged || over == null && drop == null && slot == null && !outside) return false
+    when {
+        slot != null -> newTaskAt(slot)
+        over == PlusOver.Inbox || drop != null -> onPlusDrop(drop)
+    }
     return true
 }
 
@@ -265,6 +328,7 @@ internal fun Chrome.plusLetGo(): Boolean {
 internal fun Chrome.plusEnd() {
     plus.at = null
     plus.drop = null
+    plusSlot(null)
     plus.over = null
     plus.follow = Offset.Zero
 }

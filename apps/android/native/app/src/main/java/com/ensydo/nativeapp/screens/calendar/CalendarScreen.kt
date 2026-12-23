@@ -1,5 +1,11 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import com.ensydo.nativeapp.ui.PlusNowhere
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.layout.findRootCoordinates
+import com.ensydo.nativeapp.ui.PlusOnto
+import com.ensydo.nativeapp.ui.PlusSlots
 import com.ensydo.nativeapp.ui.KeyTargets
 import com.ensydo.nativeapp.ui.KeyAct
 import com.ensydo.nativeapp.ui.CalendarKeysOn
@@ -458,6 +464,7 @@ private fun CalendarPages(
     }
     val today = centre?.today ?: centreDays?.today
     var picking by remember { mutableStateOf(false) }
+    PlusOnto(PlusNowhere)
     Column(Modifier.fillMaxSize().background(c.background).testTag(Route.Calendar.tag)) {
         val pick = { r: CalendarRange ->
             onRange(r)
@@ -538,6 +545,7 @@ private fun CalendarPages(
                             onDay(day)
                             scope.launch { pager.scrollToPage(CENTRE) }
                         },
+                        onAdd,
                         Modifier.padding(bottom = nav + BAR_ROOM),
                     )
                 }
@@ -713,7 +721,7 @@ private val CHIP: Dp @Composable get() = with(LocalDensity.current) { 15.sp.toDp
  */
 // @feature:calendar.views
 @Composable
-private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, onAdd: (CalendarSpot) -> Unit, modifier: Modifier = Modifier) {
     val c = LocalColors.current
     val line = c.border.copy(alpha = c.border.alpha * 0.8f)
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
@@ -735,10 +743,32 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, modifier: M
         val col = (p.x / at.size.width * 7).toInt()
         return weeks.getOrNull(row)?.days?.getOrNull(col)?.date
     }
+    // @feature:tasks.add-drag-plus
+    // + dragged from the bar: the day under the finger, where a new task's chip shows.
+    var plusDay by remember { mutableStateOf<String?>(null) }
+    val dayUnder by rememberUpdatedState<(Offset) -> String?> { dayAt(it) }
+    val slots = remember {
+        object : PlusSlots {
+            override fun aim(finger: Offset): CalendarSpot? {
+                val box = lift.at?.takeIf { it.isAttached } ?: return null
+                plusDay = dayUnder(box.localPositionOf(box.findRootCoordinates(), finger))
+                return plusDay?.let { CalendarSpot(it, null) }
+            }
+
+            override fun clear() {
+                plusDay = null
+            }
+        }
+    }
+    PlusOnto(slots)
+    val newTask = stringResource(R.string.new_task)
     val drag = MonthDrag(
         lift,
         // (Only while a chip is held: a drag cancelled leaves its last day behind.)
-        target?.takeIf { lift.item != null },
+        plusDay ?: target?.takeIf { lift.item != null },
+        ghost = lift.item?.title ?: newTask,
+        add = { onAdd(CalendarSpot(it, null)) },
+        addLabel = newTask,
         aim = { target = dayAt(it) },
         drop = { item, finger ->
             target = null
@@ -754,8 +784,16 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, modifier: M
     }
 }
 
-/** What the month's chips do when held and dragged; [target], the day under the finger. */
-private class MonthDrag(val lift: Lift, val target: String?, val aim: (Offset) -> Unit, val drop: (MonthItem, Offset) -> Unit)
+/** What the month's chips do when held and dragged; [target], the day under the finger, shows [ghost]. [add]: a new task on a day, TalkBack's way. */
+private class MonthDrag(
+    val lift: Lift,
+    val target: String?,
+    val ghost: String,
+    val add: (String) -> Unit,
+    val addLabel: String,
+    val aim: (Offset) -> Unit,
+    val drop: (MonthItem, Offset) -> Unit,
+)
 
 private fun Modifier.onPlacedWeeks(at: Array<LayoutCoordinates?>) = onPlaced { at[0] = it }
 
@@ -791,7 +829,7 @@ private fun Week(week: MonthWeek, line: Color, onDay: (String) -> Unit, drag: Mo
         val lines = minOf(fit - 1, week.bars.maxOfOrNull { it.line + 1 } ?: 0)
         val col = maxWidth / 7
         Row(Modifier.fillMaxSize()) {
-            week.days.forEachIndexed { i, day -> Day(day, i, lines, fit, line, drag, Modifier.weight(1f).fillMaxHeight().clickable { onDay(day.date) }) }
+            week.days.forEachIndexed { i, day -> Day(day, i, lines, fit, line, drag, Modifier.weight(1f).fillMaxHeight().clickable { onDay(day.date) }.semantics { customActions = listOf(CustomAccessibilityAction(drag.addLabel) { drag.add(day.date); true }) }) }
         }
         for (bar in week.bars) {
             if (bar.line >= lines) continue
@@ -838,7 +876,7 @@ private fun Day(day: MonthDay, column: Int, lines: Int, fit: Int, line: Color, d
                 Chip(item, if (item.kind == ItemKind.Task && item.taskId != null) Modifier.lifts(item, drag.lift, drag.aim, drag.drop) else Modifier)
             }
         }
-        if (drag.target == day.date) drag.lift.item?.let { DropChip(it.title, Modifier.height(CHIP)) }
+        if (drag.target == day.date) DropChip(drag.ghost, Modifier.height(CHIP))
         if (more > 0) Txt("+$more", Type.chip.copy(lineHeight = 10.sp), c.mutedForeground, Modifier.padding(horizontal = 2.dp))
     }
 }

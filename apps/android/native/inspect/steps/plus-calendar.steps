@@ -1,0 +1,51 @@
+# + dragged onto the calendar (tasks.add-drag-plus): a time in 3 days, the lower edge, the all-day
+# row, past the days, then a day of the month.
+tap nav-browse
+wait 900
+tap browse-calendar
+wait 1800
+shot calendar
+finger down new-task
+finger move 55%,50% 900
+wait 500
+shot held-time
+finger move 55%,57% 400
+wait 300
+shot held-later
+finger up
+wait 1500
+shot card-time
+type "Call the plumber"
+wait 500
+tap new-task-save
+wait 1800
+shot added-time
+record start edge
+finger down new-task
+finger move 40%,60% 700
+finger move 40%,86% 500
+wait 1500
+finger move 40%,50% 500
+wait 400
+finger move 40%,4% 700
+wait 400
+finger up
+wait 900
+record stop
+shot past-the-days
+tap calendar-view
+wait 700
+tap Month
+wait 1500
+finger down new-task
+finger move 35%,45% 900
+wait 500
+shot held-day
+finger up
+wait 1500
+shot card-day
+type "Paint the fence"
+wait 500
+tap new-task-save
+wait 1800
+shot added-day
