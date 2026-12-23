@@ -12,23 +12,66 @@
 //! plain text. That keeps the document's nodes under 50 levels deep as well. The web's reader has
 //! the same limits (`markdown-parser.ts`); only the lines of a list below them can be split into
 //! paragraphs differently there.
+//!
+//! And it takes no more time than the text's length asks for: where a list of Tiptap's ends in the
+//! middle of a block of `pulldown-cmark`'s, what's below is read on in parts ([`lex`]), and a line
+//! opens at most [`MAX_MARKERS`] containers.
 
 mod inline;
 mod lists;
 
+use std::cell::Cell;
 use std::ops::Range;
 
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{BrokenLink, CodeBlockKind, Event, Options, Parser, RefDefs, Tag, TagEnd};
 use serde_json::Value;
 
 use self::inline::{
-    Inl, autolinks, build, inline_depth, literal_html, nodes, protect_urls, restore, with_blanks,
+    Inl, MARKER_PLACEHOLDERS, PLACEHOLDERS, autolinks, build, inline_depth, literal_html, nodes,
+    protect_urls, put_placeholder, restore, with_blanks,
 };
 use super::Node;
 use super::source::Piece;
 
 /// How deep containers (block quotes, list items) nest before the rest is read as plain text.
 pub(super) const MAX_DEPTH: usize = 16;
+
+/// How many containers a line may open. `pulldown-cmark` asks every open one on each line below
+/// whether it goes on; those past [`MAX_DEPTH`] are plain text anyway.
+const MAX_MARKERS: usize = 100;
+
+/// How many empty cells a text's tables may be filled up with, at least (else a byte's worth each).
+const MAX_FILLED: usize = 20_000;
+
+/// How many bytes the addresses given for links may take where they're used, at least
+/// (`pulldown-cmark`'s own limit).
+const MAX_LINKED: usize = 100_000;
+
+/// How much is read at once below a block that was cut, at least.
+const PART: usize = 64;
+
+/// How many containers deep a text is, and what may still be added to all of the text it's in.
+#[derive(Clone, Copy)]
+struct Nest<'b> {
+    depth: usize,
+    /// The bytes that addresses given for links once may still take where they're used:
+    /// `pulldown-cmark` counts them for each part it's given.
+    links: &'b Cell<usize>,
+}
+
+impl Nest<'_> {
+    fn deeper(self, by: usize) -> Self {
+        Self {
+            depth: self.depth + by,
+            ..self
+        }
+    }
+
+    /// As deep as containers are read.
+    fn full(self) -> bool {
+        self.depth >= MAX_DEPTH
+    }
+}
 
 /// The options `pulldown-cmark` reads with.
 fn options() -> Options {
@@ -48,11 +91,12 @@ pub(super) fn read(markdown: &str) -> (String, Node, Vec<Piece>) {
     let src = markdown.replace("\r\n", "\n").replace('\r', "\n");
     // `marked` reads a lone marker with spaces after it as text, not as an empty item.
     let mut chars = src.chars();
-    if matches!(chars.next(), Some('-' | '*' | '+'))
+    let lone = matches!(chars.next(), Some('-' | '*' | '+'))
         && !src.ends_with('\n')
         && src.len() > 1
-        && chars.all(|c| c == ' ')
-    {
+        && chars.all(|c| c == ' ');
+    let shallow = without_excess(&src);
+    if lone || shallow.is_none() {
         let text = Node::text(&src, vec![]);
         let doc =
             Node::new("doc").with_content(vec![Node::new("paragraph").with_content(vec![text])]);
@@ -62,27 +106,191 @@ pub(super) fn read(markdown: &str) -> (String, Node, Vec<Piece>) {
         };
         return (src, doc, vec![piece]);
     }
-    let blocks = lex(&src, 0);
+    let shallow = shallow.flatten();
+    let text = shallow.as_deref().unwrap_or(&src);
+    let links = Cell::new(text.len().max(MAX_LINKED));
+    let nest = Nest {
+        depth: 0,
+        links: &links,
+    };
+    let blocks = lex(text, nest);
     let mut pieces = vec![];
-    let mut doc = Node::new("doc").with_content(assemble(&src, &blocks, false, true, &mut pieces));
-    restore(&mut doc);
+    let mut doc = Node::new("doc").with_content(assemble(text, &blocks, false, true, &mut pieces));
+    restore(&mut doc, &PLACEHOLDERS);
+    if shallow.is_some() {
+        restore(&mut doc, &MARKER_PLACEHOLDERS);
+    }
     (src, doc, pieces)
 }
 
+/// `src` with the marker after the [`MAX_MARKERS`]th at a line's start, and one in the delimiter row
+/// of a [table that fills up too much](tables_too_wide), written as a character that opens nothing
+/// ([`restore`] puts it back), if there are such. `None` when the text has these characters
+/// itself: it's shown as it is then.
+#[expect(clippy::option_option, reason = "nothing to change, or no way to")]
+fn without_excess(src: &str) -> Option<Option<String>> {
+    let mut at = 0;
+    let mut found = vec![];
+    for line in src.split_inclusive('\n') {
+        found.extend(marker_too_many(line).map(|marker| at + marker));
+        at += line.len();
+    }
+    found.extend(tables_too_wide(src));
+    if found.is_empty() {
+        return Some(None);
+    }
+    let mut bytes = src.as_bytes().to_vec();
+    for at in found {
+        if let Some(byte) = bytes.get_mut(at) {
+            put_placeholder(byte, &MARKER_PLACEHOLDERS);
+        }
+    }
+    if src.contains(MARKER_PLACEHOLDERS.map(|(_, to)| to)) {
+        return None;
+    }
+    Some(String::from_utf8(bytes).ok())
+}
+
+/// The first `-` in the delimiter row of each table past the limit: a row is filled up to its
+/// table's columns with empty cells, so a few bytes a row could be hundreds of them. (Lines are
+/// counted that may not be a table's after all; no written table comes near the limit.)
+fn tables_too_wide(src: &str) -> Vec<usize> {
+    let mut left = src.len().max(MAX_FILLED);
+    let mut found = vec![];
+    let mut at = 0;
+    // The columns of the table the line is in, and where its delimiter row's first `-` is.
+    let mut table: Option<(usize, usize)> = None;
+    for line in src.split_inclusive('\n') {
+        let row = line.trim_matches([' ', '\t', '>', '\n']);
+        let dash = row.find('-').filter(|_| {
+            row.contains('|')
+                && row
+                    .chars()
+                    .all(|c| matches!(c, '|' | ':' | '-' | ' ' | '\t'))
+        });
+        let cells = row.split('|').count() - row.matches("\\|").count();
+        if row.is_empty() {
+            table = None;
+        } else if let Some(dash) = dash.filter(|_| table.is_none_or(|(wide, _)| wide < cells)) {
+            let start = line.len() - line.trim_start_matches([' ', '\t', '>', '\n']).len();
+            let dash = at + start + dash;
+            if left == 0 {
+                found.push(dash);
+            } else {
+                table = Some((cells, dash));
+            }
+        } else if let Some((columns, dash)) = table {
+            left = left.saturating_sub(columns.saturating_sub(cells));
+            if left == 0 {
+                found.push(dash);
+                table = None;
+            }
+        }
+        at += line.len();
+    }
+    found
+}
+
+/// Where the marker after the [`MAX_MARKERS`]th at the start of `line` is.
+fn marker_too_many(line: &str) -> Option<usize> {
+    let bytes = line.as_bytes();
+    let blank = |at: usize| bytes.get(at).is_none_or(u8::is_ascii_whitespace);
+    let mut at = 0;
+    for count in 0.. {
+        while matches!(bytes.get(at), Some(b' ' | b'\t')) {
+            at += 1;
+        }
+        let marker = match bytes.get(at)? {
+            b'>' => at,
+            b'-' | b'*' | b'+' if blank(at + 1) => at,
+            b'0'..=b'9' => {
+                let digits = bytes.iter().skip(at).take_while(|b| b.is_ascii_digit());
+                let end = at + digits.count();
+                if !matches!(bytes.get(end), Some(b'.' | b')')) || !blank(end + 1) {
+                    return None;
+                }
+                end
+            }
+            _ => return None,
+        };
+        if count == MAX_MARKERS {
+            // (`- - - -` is a line.)
+            let rest = line.get(marker..)?.trim_end_matches('\n');
+            let first = rest.chars().next().filter(|c| matches!(c, '-' | '*'));
+            let rule = first.is_some_and(|f| rest.chars().all(|c| c == f || c == ' ' || c == '\t'));
+            return (!rule).then_some(marker);
+        }
+        at = marker + 1;
+    }
+    None
+}
+
 /// `lexer.blockTokens` with Tiptap's tokenizers: the blocks of `src`, where they are in it.
-fn lex(src: &str, nest: usize) -> Vec<Blk> {
+///
+/// It's read at once, up to a block that is cut: a list Tiptap's tokenizers take ends inside of
+/// it, or a table starts there. From the cut on it's read as a text of its own, in parts, each
+/// with as much of the text as its first block needs: read to its end from every cut on, a text
+/// with many of them would take its length for each.
+fn lex(src: &str, nest: Nest<'_>) -> Vec<Blk> {
+    let mut out = vec![];
+    if nest.full() {
+        let end = trim_end_of(src, &(0..src.len()), false);
+        let nodes = plain_paragraph(src);
+        out.extend((!nodes.is_empty()).then_some(Blk {
+            kind: Kind::Paragraph,
+            nodes,
+            raw_start: 0,
+            start: 0,
+            end,
+            cut: None,
+        }));
+        return out;
+    }
     let protected = protect_urls(src, options());
-    let text = protected.as_deref().unwrap_or(src);
-    let mut reader = Reader::new(text, nest);
-    let blocks = reader.blocks();
-    reader.finish(blocks)
+    let src = protected.as_deref().unwrap_or(src);
+    let mut from = 0;
+    let mut size = src.len();
+    // The addresses given for links, in all the text: a part may not have them.
+    let mut given: Option<Parser<'_>> = None;
+    let gives = src.contains("]:");
+    while from < src.len() {
+        let to = part_end(src, from.saturating_add(size));
+        let links = given.as_ref().map(Parser::reference_definitions);
+        let part = Part {
+            src,
+            from,
+            whole: to == src.len(),
+        };
+        let mut reader = Reader::new(slice(src, from..to), nest, links);
+        let Some(next) = reader.part(&part, &mut out) else {
+            break;
+        };
+        size = if next == 0 { size * 2 } else { next * 2 }.max(PART);
+        from += next;
+        if gives && given.is_none() {
+            given = Some(Parser::new_ext(src, options()));
+        }
+    }
+    out
+}
+
+/// The end of the line `at` is in.
+fn part_end(src: &str, at: usize) -> usize {
+    let bytes = src.as_bytes().get(at..).unwrap_or_default();
+    let line = bytes.iter().position(|b| *b == b'\n');
+    line.map_or(src.len(), |line| at + line + 1)
+}
+
+/// Where a part that is read is in its text.
+struct Part<'a> {
+    src: &'a str,
+    from: usize,
+    /// Whether it goes on to the text's end.
+    whole: bool,
 }
 
 /// The nodes of `text`'s blocks (`parseChildren` of `lexer.blockTokens(text)`).
-fn block_nodes(text: &str, nest: usize) -> Vec<Node> {
-    if nest >= MAX_DEPTH {
-        return plain_paragraph(text);
-    }
+fn block_nodes(text: &str, nest: Nest<'_>) -> Vec<Node> {
     lex(text, nest)
         .into_iter()
         .flat_map(|blk| blk.nodes)
@@ -91,8 +299,8 @@ fn block_nodes(text: &str, nest: usize) -> Vec<Node> {
 
 /// The inline nodes of `text` (`lexer.inlineTokens`): a paragraph's content, where nothing in the
 /// text starts a block. With `nbsp`, a lone `&nbsp;` is nothing (`paragraph.parseMarkdown`).
-fn inline_text(text: &str, nest: usize, nbsp: bool) -> Vec<Node> {
-    if nest >= MAX_DEPTH {
+fn inline_text(text: &str, nest: Nest<'_>, nbsp: bool) -> Vec<Node> {
+    if nest.full() {
         return plain_paragraph(text)
             .into_iter()
             .flat_map(|p| p.content)
@@ -100,7 +308,12 @@ fn inline_text(text: &str, nest: usize, nbsp: bool) -> Vec<Node> {
     }
     let escaped: Vec<String> = text.split('\n').map(escape_line).collect();
     let escaped = escaped.join("\n");
-    let mut reader = Reader::with(&escaped, nest + 1, options() - Options::ENABLE_TABLES);
+    let mut reader = Reader::with(
+        &escaped,
+        nest.deeper(1),
+        options() - Options::ENABLE_TABLES,
+        None,
+    );
     reader.nbsp = nbsp;
     reader.tables = false;
     let mut blocks = reader.blocks();
@@ -220,15 +433,16 @@ fn slice(src: &str, range: Range<usize>) -> &str {
     src.get(range).unwrap_or("")
 }
 
-/// Where a block ends: before the line ends and the spaces after its last character. With
-/// `keep_spaces` only the line ends go.
-fn trim_end_of(src: &str, end: usize, keep_spaces: bool) -> usize {
-    let text = slice(src, 0..end);
-    if keep_spaces {
-        text.trim_end_matches('\n').len()
-    } else {
-        text.trim_end().len()
-    }
+/// Where a block at `range` ends: before the line ends and the spaces after its last character.
+/// With `keep_spaces` only the line ends go.
+fn trim_end_of(src: &str, range: &Range<usize>, keep_spaces: bool) -> usize {
+    let text = slice(src, range.clone());
+    range.start
+        + if keep_spaces {
+            text.trim_end_matches('\n').len()
+        } else {
+            text.trim_end().len()
+        }
 }
 
 /// Where the line of `at` starts.
@@ -264,8 +478,8 @@ struct Blk {
     start: usize,
     /// Where its last character is.
     end: usize,
-    /// Whether it is settled: a list that was split or taken by a tokenizer of Tiptap's.
-    fixed: bool,
+    /// Where the rest of what `pulldown-cmark` reads as this block is to be read on its own.
+    cut: Option<usize>,
 }
 
 impl Blk {
@@ -286,7 +500,7 @@ struct Item {
     end: usize,
 }
 
-struct Reader<'a> {
+struct Reader<'a, 'b> {
     src: &'a str,
     events: Vec<(Event<'a>, Range<usize>)>,
     definitions: Vec<Range<usize>>,
@@ -294,7 +508,7 @@ struct Reader<'a> {
     /// How many containers deep the blocks being read are, in this reader.
     depth: usize,
     /// How many containers deep this reader's text is (it was cut out of one).
-    nest: usize,
+    nest: Nest<'b>,
     /// The column the lines of the text being read are cut at (an item's), `None` in a quote.
     indent: Option<usize>,
     /// Whether a paragraph of only `&nbsp;` is an empty one.
@@ -303,13 +517,28 @@ struct Reader<'a> {
     tables: bool,
 }
 
-impl<'a> Reader<'a> {
-    fn new(src: &'a str, nest: usize) -> Self {
-        Self::with(src, nest, options())
+impl<'a, 'b> Reader<'a, 'b> {
+    fn new(src: &'a str, nest: Nest<'b>, links: Option<&RefDefs<'a>>) -> Self {
+        Self::with(src, nest, options(), links)
     }
 
-    fn with(src: &'a str, nest: usize, options: Options) -> Self {
-        let mut iter = Parser::new_ext(src, options).into_offset_iter();
+    /// `links` are addresses given for links elsewhere.
+    fn with(src: &'a str, nest: Nest<'b>, options: Options, links: Option<&RefDefs<'a>>) -> Self {
+        let find = |link: BrokenLink<'a>| {
+            let found = links?.get(&link.reference)?;
+            let size = found.dest.len() + found.title.as_ref().map_or(0, |title| title.len());
+            let left = nest.links.get();
+            nest.links.set(left.saturating_sub(size));
+            if left == 0 {
+                return None;
+            }
+            Some((
+                found.dest.clone(),
+                found.title.clone().unwrap_or_else(|| "".into()),
+            ))
+        };
+        let mut iter =
+            Parser::new_with_broken_link_callback(src, options, Some(find)).into_offset_iter();
         let mut events = vec![];
         for item in iter.by_ref() {
             events.push(item);
@@ -334,8 +563,8 @@ impl<'a> Reader<'a> {
     }
 
     /// How deep in containers the reader is.
-    fn level(&self) -> usize {
-        self.nest + self.depth
+    fn level(&self) -> Nest<'b> {
+        self.nest.deeper(self.depth)
     }
 
     fn peek(&self) -> Option<(Event<'a>, Range<usize>)> {
@@ -377,43 +606,146 @@ impl<'a> Reader<'a> {
     /// Blocks up to the end of what's open (not consumed), or the end of the events.
     fn blocks(&mut self) -> Vec<Blk> {
         let mut out = vec![];
-        while let Some((event, range)) = self.peek() {
-            if inline_depth(&event).is_some() {
-                // Tight list items hold their text without a paragraph.
-                let end = self.inline_end(self.pos).max(self.pos + 1);
-                let from = self.pos;
-                let first = self.events.get(from).map_or(0, |(_, r)| r.start);
-                let last = self.events.get(end - 1).map_or(first, |(_, r)| r.end);
-                self.pos = end;
-                let range = first..last;
-                out.extend(self.paragraph_from(from, end, &range, &range));
-                continue;
-            }
-            match event {
-                Event::End(_) => break,
-                Event::Start(tag) => {
-                    self.pos += 1;
-                    match tag {
-                        Tag::Paragraph => out.extend(self.paragraph(&range)),
-                        Tag::Heading { level, .. } => {
-                            out.push(self.heading(&range, level as u8));
-                        }
-                        Tag::BlockQuote(_) => out.push(self.quote(&range)),
-                        Tag::CodeBlock(kind) => out.push(self.code(&range, &kind)),
-                        Tag::List(first) => out.extend(self.list(first, &range)),
-                        Tag::HtmlBlock => out.push(self.html_block(&range)),
-                        Tag::Table(aligns) => out.push(self.table(&range, &aligns)),
-                        _ => {}
-                    }
-                }
-                Event::Rule => {
-                    self.pos += 1;
-                    out.push(self.blk(Kind::Rule, vec![Node::new("horizontalRule")], &range));
-                }
-                _ => self.pos += 1,
-            }
+        while let Some(blocks) = self.block() {
+            out.extend(blocks);
         }
         out
+    }
+
+    /// The next block (a list can be several); `None` at the end.
+    fn block(&mut self) -> Option<Vec<Blk>> {
+        let (event, range) = self.peek()?;
+        if inline_depth(&event).is_some() {
+            // Tight list items hold their text without a paragraph.
+            let end = self.inline_end(self.pos).max(self.pos + 1);
+            let from = self.pos;
+            let first = self.events.get(from).map_or(0, |(_, r)| r.start);
+            let last = self.events.get(end - 1).map_or(first, |(_, r)| r.end);
+            self.pos = end;
+            return Some(self.paragraph_from(from, end, &(first..last)));
+        }
+        if matches!(event, Event::End(_)) {
+            return None;
+        }
+        self.pos += 1;
+        Some(match event {
+            Event::Start(Tag::Paragraph) => self.paragraph(&range),
+            Event::Start(Tag::Heading { level, .. }) => vec![self.heading(&range, level as u8)],
+            Event::Start(Tag::BlockQuote(_)) => vec![self.quote(&range)],
+            Event::Start(Tag::CodeBlock(kind)) => vec![self.code(&range, &kind)],
+            Event::Start(Tag::List(first)) => self.list(first, &range),
+            Event::Start(Tag::HtmlBlock) => vec![self.html_block(&range)],
+            Event::Start(Tag::Table(aligns)) => vec![self.table(&range, &aligns)],
+            Event::Rule => vec![self.blk(Kind::Rule, vec![Node::new("horizontalRule")], &range)],
+            _ => vec![],
+        })
+    }
+
+    /// The blocks of a part of a text, as `parseTokens` takes them: with the definitions
+    /// (`[1]: https://…`) `marked` reads as tokens of their own, and the lists Tiptap's tokenizers
+    /// take (a checklist or an ordered list from a block's first line). Where to read on, in a new
+    /// part (0: this one is too short); `None` when the text is read.
+    fn part(&mut self, part: &Part<'_>, out: &mut Vec<Blk>) -> Option<usize> {
+        let open = if part.whole {
+            usize::MAX
+        } else {
+            self.last_start()
+        };
+        let mut definitions = std::mem::take(&mut self.definitions).into_iter().peekable();
+        let mut covered = 0;
+        loop {
+            let next = self.peek();
+            let start = next
+                .as_ref()
+                .map_or(usize::MAX, |(_, range)| line_start(self.src, range.start));
+            while let Some(def) = definitions.next_if(|def| def.start < start) {
+                if def.start < covered {
+                    // One that starts in the lines of the list taken last and goes on below them:
+                    // what's below is read on its own.
+                    if trim_end_of(self.src, &def, false) > covered {
+                        return Some(covered);
+                    }
+                } else if def.start < open {
+                    let end = trim_end_of(self.src, &def, false);
+                    let blk = Blk {
+                        kind: Kind::Definition,
+                        nodes: vec![],
+                        raw_start: def.start,
+                        start: line_start(self.src, def.start),
+                        end,
+                        cut: None,
+                    };
+                    covered = end;
+                    out.push(blk.shifted(part.from));
+                }
+            }
+            let Some((event, range)) = next else {
+                break;
+            };
+            if start < covered {
+                if trim_end_of(self.src, &range, false) <= covered {
+                    self.pos += 1;
+                    if matches!(event, Event::Start(_)) {
+                        self.skip();
+                    }
+                    continue;
+                }
+                return Some(covered);
+            }
+            if let Some(region) = lists::claim(part.src, part.from + start, self.nest) {
+                out.push(Blk {
+                    kind: Kind::List { ordered: true },
+                    nodes: region.nodes,
+                    raw_start: part.from + range.start,
+                    start: part.from + start,
+                    end: trim_end_of(part.src, &(part.from + start..region.end), false),
+                    cut: None,
+                });
+                covered = region.end - part.from;
+                continue;
+            }
+            // `marked` doesn't start a list at a marker with only spaces after it: that line is
+            // text, and what is under the marker is read on its own.
+            if matches!(event, Event::Start(Tag::List(None)))
+                && let Some(line) = bare_marker(self.src, range.start)
+            {
+                out.push(self.bare_line(&line).shifted(part.from));
+                return Some((line.end + 1).min(self.src.len()));
+            }
+            let table = matches!(event, Event::Start(Tag::Paragraph))
+                && table_start(self.src, &range).is_some();
+            if start >= open && !table {
+                return Some(start);
+            }
+            for blk in self.block().unwrap_or_default() {
+                covered = covered.max(blk.end);
+                let cut = blk.cut;
+                out.push(blk.shifted(part.from));
+                if cut.is_some() {
+                    return cut;
+                }
+            }
+        }
+        // (What's below `open` isn't sure yet: more text may belong to it.)
+        (!part.whole).then(|| covered.max(if open == usize::MAX { 0 } else { open }))
+    }
+
+    /// Where the last block starts: what comes after a part may belong to it.
+    fn last_start(&self) -> usize {
+        let mut depth = 0_usize;
+        let mut last = 0..0;
+        for (event, range) in &self.events {
+            if depth == 0 {
+                last = range.clone();
+            }
+            match event {
+                Event::Start(_) => depth += 1,
+                Event::End(_) => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        let definition = self.definitions.last().filter(|def| def.start >= last.end);
+        line_start(self.src, definition.map_or(last.start, |def| def.start))
     }
 
     fn blk(&self, kind: Kind, nodes: Vec<Node>, range: &Range<usize>) -> Blk {
@@ -422,9 +754,16 @@ impl<'a> Reader<'a> {
             nodes,
             raw_start: range.start,
             start: line_start(self.src, range.start),
-            end: trim_end_of(self.src, range.end, false),
-            fixed: false,
+            end: trim_end_of(self.src, range, false),
+            cut: None,
         }
+    }
+
+    /// A bulleted list's marker with only spaces after it, as text.
+    fn bare_line(&self, line: &Range<usize>) -> Blk {
+        let text = Node::text(slice(self.src, line.clone()), vec![]);
+        let node = Node::new("paragraph").with_content(vec![text]);
+        self.blk(Kind::Paragraph, vec![node], line)
     }
 
     fn end_tag(&mut self) {
@@ -436,6 +775,13 @@ impl<'a> Reader<'a> {
     /// Leaves the container that has just been opened unread, as a paragraph of its text: what
     /// nests deeper than [`MAX_DEPTH`].
     fn too_deep(&mut self, range: &Range<usize>) -> Blk {
+        self.skip();
+        let text = slice(self.src, range.clone());
+        self.blk(Kind::Paragraph, plain_paragraph(text), range)
+    }
+
+    /// Goes to the end of what has just been opened.
+    fn skip(&mut self) {
         let mut open = 1_usize;
         while let Some((event, _)) = self.events.get(self.pos) {
             self.pos += 1;
@@ -450,8 +796,6 @@ impl<'a> Reader<'a> {
                 _ => {}
             }
         }
-        let text = slice(self.src, range.clone());
-        self.blk(Kind::Paragraph, plain_paragraph(text), range)
     }
 
     fn paragraph(&mut self, range: &Range<usize>) -> Vec<Blk> {
@@ -459,19 +803,12 @@ impl<'a> Reader<'a> {
         let to = self.inline_end(from);
         self.pos = to;
         self.end_tag();
-        self.paragraph_from(from, to, range, range)
+        self.paragraph_from(from, to, range)
     }
 
-    fn paragraph_from(
-        &self,
-        from: usize,
-        to: usize,
-        range: &Range<usize>,
-        whole: &Range<usize>,
-    ) -> Vec<Blk> {
+    fn paragraph_from(&self, from: usize, to: usize, range: &Range<usize>) -> Vec<Blk> {
         let mut events = self.events.get(from..to).unwrap_or(&[]);
         let mut range = range.clone();
-        let mut whole = whole.clone();
         let full_end = range.end;
         // A table interrupts a paragraph in `marked` even as a lazy line, where pulldown reads
         // it as more text.
@@ -487,9 +824,8 @@ impl<'a> Reader<'a> {
                 cut -= 1;
             }
             events = events.get(..cut).unwrap_or(&[]);
-            let end = trim_end_of(self.src, at, false);
+            let end = trim_end_of(self.src, &(range.start..at), false);
             range = range.start..end;
-            whole = whole.start..end;
         }
         let inls = build(self.src, events);
         let inls = with_blanks(self.src, inls, &range, self.indent, true);
@@ -505,7 +841,13 @@ impl<'a> Reader<'a> {
             self.finish_inline(&inls)
         };
         let node = Node::new("paragraph").with_content(content);
-        let mut out = vec![self.blk(Kind::Paragraph, vec![node], &whole)];
+        let mut blk = self.blk(Kind::Paragraph, vec![node], &range);
+        // (At the top the caller goes on there.)
+        if self.depth == 0 {
+            blk.cut = table;
+            return vec![blk];
+        }
+        let mut out = vec![blk];
         if let Some(at) = table {
             out.extend(self.relex(at, full_end));
         }
@@ -525,7 +867,7 @@ impl<'a> Reader<'a> {
     }
 
     fn quote(&mut self, range: &Range<usize>) -> Blk {
-        if self.level() >= MAX_DEPTH {
+        if self.level().full() {
             return self.too_deep(range);
         }
         let before = self.indent.take();
@@ -642,7 +984,7 @@ impl<'a> Reader<'a> {
     /// A list, as `parseListToken` splits it: lists of checkboxes and lists of bullets, one after
     /// the other. At the start of the text the checklist tokenizer of Tiptap's takes a list first.
     fn list(&mut self, first: Option<u64>, range: &Range<usize>) -> Vec<Blk> {
-        if self.level() >= MAX_DEPTH {
+        if self.level().full() {
             return vec![self.too_deep(range)];
         }
         let ordered = first.is_some();
@@ -662,43 +1004,22 @@ impl<'a> Reader<'a> {
             }
         }
         self.blank_lines_after(&mut items);
-        // `marked` doesn't start a list at a marker with only spaces after it: that line is text.
+        // (As in `part`.)
         let mut lead: Vec<Blk> = vec![];
-        while !ordered && let Some(first) = items.first() {
-            let line = slice(self.src, first.raw_start..self.src.len())
-                .split('\n')
-                .next()
-                .unwrap_or("");
-            let bare = line
-                .strip_prefix(['-', '+', '*'])
-                .is_some_and(|t| !t.is_empty() && t.chars().all(|c| c == ' ' || c == '\t'));
-            if !bare {
-                break;
-            }
-            let node = Node::new("paragraph").with_content(vec![Node::text(line, vec![])]);
-            let at = first.raw_start..first.raw_start + line.len();
-            lead.push(self.blk(Kind::Paragraph, vec![node], &at));
-            let end = first.end;
-            // What is under the marker is read on its own.
-            let below = (first.raw_start + line.len() + 1).min(end);
-            lead.extend(self.relex(below, end));
-            items.remove(0);
+        let mut items = items.into_iter().peekable();
+        while !ordered
+            && let Some(line) = items
+                .peek()
+                .and_then(|item| bare_marker(self.src, item.raw_start))
+            && let Some(first) = items.next()
+        {
+            lead.push(self.bare_line(&line));
+            lead.extend(self.relex((line.end + 1).min(first.end), first.end));
         }
+        let items: Vec<Item> = items.collect();
         if items.is_empty() {
             return lead;
         }
-        let mut found = self.list_blocks(first, items, range);
-        lead.append(&mut found);
-        lead
-    }
-
-    fn list_blocks(
-        &mut self,
-        first: Option<u64>,
-        items: Vec<Item>,
-        range: &Range<usize>,
-    ) -> Vec<Blk> {
-        let ordered = first.is_some();
         if ordered {
             let mut node = Node::new("orderedList");
             match first {
@@ -713,14 +1034,12 @@ impl<'a> Reader<'a> {
                 raw_start,
                 start: line_start(self.src, start),
                 end,
-                fixed: false,
+                cut: None,
             }];
         }
-        if self.depth == 0 {
-            self.walk(items, range)
-        } else {
-            self.split(items, range, true)
-        }
+        // (At the top the checklist's tokenizer has had its turn.)
+        lead.extend(self.split(items, range, self.depth > 0));
+        lead
     }
 
     /// The empty paragraphs that blank lines after an item make in it (`marked` keeps them in
@@ -743,54 +1062,12 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The items of a list at the start of the text: a checklist takes the items it reads (lines
-    /// indented deeper belong to them), `marked` reads what is left as a list of its own.
-    fn walk(&self, items: Vec<Item>, range: &Range<usize>) -> Vec<Blk> {
-        let mut out: Vec<Blk> = vec![];
-        let mut rest: Vec<Item> = vec![];
-        let mut items = items.into_iter().peekable();
-        while let Some(item) = items.peek() {
-            let claimed = lists::claim_task(self.src, item.start, self.nest);
-            let Some(region) = claimed else {
-                rest.extend(items.by_ref());
-                break;
-            };
-            let first = item.raw_start;
-            let start = item.start;
-            let mut straddle = None;
-            while let Some(next) = items.peek() {
-                if next.start >= region.end {
-                    break;
-                }
-                straddle = Some(next.end);
-                items.next();
-            }
-            out.push(Blk {
-                kind: Kind::List { ordered: false },
-                nodes: region.nodes,
-                raw_start: first,
-                start,
-                end: trim_end_of(self.src, region.end, false),
-                fixed: true,
-            });
-            if let Some(end) = straddle.filter(|end| *end > region.end) {
-                out.extend(self.relex(region.end, end));
-            }
-        }
-        if !rest.is_empty() {
-            out.extend(self.split(rest, range, false));
-        }
-        out
-    }
-
     /// The blocks of the lines from `from` to `to`, read on their own.
     fn relex(&self, from: usize, to: usize) -> Vec<Blk> {
-        lex(slice(self.src, from..to), self.nest)
+        // (One container deeper: that's how many times it can be done inside of itself.)
+        lex(slice(self.src, from..to), self.nest.deeper(1))
             .into_iter()
-            .map(|mut blk| {
-                blk.fixed = true;
-                blk.shifted(from)
-            })
+            .map(|blk| blk.shifted(from))
             .collect()
     }
 
@@ -838,7 +1115,7 @@ impl<'a> Reader<'a> {
                     raw_start,
                     start: line_start(self.src, start),
                     end,
-                    fixed: true,
+                    cut: None,
                 }
             })
             .collect()
@@ -880,7 +1157,7 @@ impl<'a> Reader<'a> {
         // The last item of a list has no white space at its end (`marked` trims it).
         let is_last = matches!(self.events.get(self.pos), Some((Event::End(_), _)));
         let raw_end = if is_last {
-            trim_end_of(self.src, range.end, false)
+            trim_end_of(self.src, range, false)
         } else {
             range.end
         };
@@ -911,7 +1188,7 @@ impl<'a> Reader<'a> {
                 .with_content(content),
             None => Node::new("listItem").with_content(content),
         };
-        let end = trim_end_of(self.src, range.end, false);
+        let end = trim_end_of(self.src, range, false);
         Item {
             node,
             task,
@@ -951,7 +1228,7 @@ impl<'a> Reader<'a> {
         if literal && let Some(blk) = kids.first_mut() {
             let from = blk.raw_start;
             let to = if only_ordered {
-                trim_end_of(self.src, item.end, false)
+                trim_end_of(self.src, item, false)
             } else {
                 blk.end
             };
@@ -976,70 +1253,14 @@ impl<'a> Reader<'a> {
         }
         inline_text(out.trim_end(), self.level(), self.nbsp)
     }
+}
 
-    /// The blocks of the text, as `parseTokens` takes them: with the definitions (`[1]: https://…`)
-    /// `marked` reads as tokens of their own, the lists Tiptap's tokenizers take (a checklist or
-    /// an ordered list from a block's first line), and the rest of a block such a list cut short.
-    fn finish(&self, mut blocks: Vec<Blk>) -> Vec<Blk> {
-        let mut spans: Vec<(usize, usize)> = blocks.iter().map(|b| (b.start, b.end)).collect();
-        spans.sort_unstable();
-        for def in &self.definitions {
-            let at = spans.partition_point(|(start, _)| *start <= def.start);
-            let inside = at
-                .checked_sub(1)
-                .and_then(|i| spans.get(i))
-                .is_some_and(|(_, end)| def.start < *end);
-            if !inside {
-                blocks.push(Blk {
-                    kind: Kind::Definition,
-                    nodes: vec![],
-                    raw_start: def.start,
-                    start: line_start(self.src, def.start),
-                    end: trim_end_of(self.src, def.end, false),
-                    fixed: true,
-                });
-            }
-        }
-        blocks.sort_by_key(|b| b.start);
-        let mut out: Vec<Blk> = vec![];
-        let mut covered = 0;
-        for blk in blocks {
-            if blk.start < covered {
-                if blk.end > covered {
-                    // What is left of a block after the list that was cut out of it.
-                    let rest = self.relex(covered, blk.end);
-                    covered = blk.end;
-                    out.extend(rest);
-                }
-                continue;
-            }
-            let region = if blk.fixed || matches!(blk.kind, Kind::Definition) {
-                None
-            } else {
-                lists::claim(self.src, blk.start, self.nest)
-            };
-            let Some(region) = region else {
-                // (A checklist takes lines that `pulldown-cmark` reads as blocks of their own.)
-                covered = covered.max(blk.end);
-                out.push(blk);
-                continue;
-            };
-            covered = region.end;
-            out.push(Blk {
-                kind: Kind::List { ordered: true },
-                nodes: region.nodes,
-                raw_start: blk.raw_start,
-                start: blk.start,
-                end: trim_end_of(self.src, region.end, false),
-                fixed: true,
-            });
-            if blk.end > covered {
-                out.extend(self.relex(covered, blk.end));
-                covered = blk.end;
-            }
-        }
-        out
-    }
+/// The line of a bulleted list's marker at `at` that has only spaces after it, without its end.
+fn bare_marker(src: &str, at: usize) -> Option<Range<usize>> {
+    let line = slice(src, at..src.len()).split('\n').next()?;
+    let after = line.strip_prefix(['-', '+', '*'])?;
+    let bare = !after.is_empty() && after.chars().all(|c| c == ' ' || c == '\t');
+    bare.then(|| at..at + line.len())
 }
 
 /// The nodes of sibling blocks, with the empty paragraphs the blank lines between them make
@@ -1252,6 +1473,45 @@ mod tests {
             "[a](b".repeat(10_000),
             "_".repeat(60_000),
             "a_.".repeat(20_000),
+            // A block that is cut again and again: by a list of Tiptap's that ends in it, by a
+            // table, by a marker with nothing after it.
+            "1. **a**\n$$\nx\n$$\n\n".repeat(5000),
+            "    - [ ] a **b**\n\n".repeat(5000),
+            "\n\n\t- [ ] a\n   1. b\n- [ ] \n".repeat(3000),
+            "|-\n1. - [ ] a\n$$\n".repeat(5000),
+            "| a | b |\n|---|---|\n| 1 | 2 |\n> c\n".repeat(3000),
+            format!("a\n{}", "|-|-|\n|-|-|-|\n".repeat(5000)),
+            format!("- a\n{}", "  |-|-|\n  |-|-|-|\n".repeat(4000)),
+            "* \na. |\n".repeat(8000),
+            "* \n".repeat(60_000),
+            // Containers that every line below has to look at.
+            format!("{}{}", "- ".repeat(50_000), "|-\n".repeat(30_000)),
+            format!("{}{}", "1. ".repeat(30_000), "a\\\n".repeat(30_000)),
+            format!(
+                "{}\u{a0}\n{}",
+                "- ".repeat(50_000),
+                "\u{a0}\n".repeat(30_000)
+            ),
+            // Words with many places an address can start at.
+            "\\_".repeat(100_000),
+            "a_".repeat(100_000),
+            format!("{}@", "_".repeat(100_000)),
+            "http://a.b(".repeat(20_000),
+            "\n\u{a0}\n".repeat(20_000),
+            // An address given once for many links, in parts of the text each.
+            format!(
+                "{}\n[a]: http://{}",
+                "1. x\n$$ [a]\n".repeat(5000),
+                "x".repeat(50_000)
+            ),
+            // Rows filled up to their table's columns.
+            format!(
+                "{}\n{}\n{}\n",
+                "a|".repeat(300),
+                "-|".repeat(300),
+                "|b\n".repeat(300)
+            )
+            .repeat(50),
         ];
         for input in inputs {
             let (sender, receiver) = mpsc::channel();
@@ -1264,5 +1524,94 @@ mod tests {
             assert!(doc.is_ok(), "too slow for {input:.20}");
             assert!(doc.is_ok_and(|doc| !doc.content.is_empty()));
         }
+    }
+
+    fn count(node: &Node, kind: &str) -> usize {
+        let below: usize = node.content.iter().map(|n| count(n, kind)).sum();
+        below + usize::from(node.kind == kind)
+    }
+
+    #[test]
+    fn what_a_text_adds_to_itself_is_limited_in_all_its_parts() {
+        let table = format!("{}\n{}\n", "a|".repeat(300), "-|".repeat(300));
+        let one = parse(&format!("{table}{}", "|b\n".repeat(50)));
+        assert_eq!(count(&one, "tableCell"), 300 * 50);
+        // With many of them, those past the limit are text, and nothing of them is left out.
+        let text = format!("{table}{}\n", "|b\n".repeat(60)).repeat(20);
+        let many = parse(&text);
+        let cells = count(&many, "tableCell");
+        assert!((300 * 60..=text.len() + 300).contains(&cells), "{cells}");
+        assert!(count(&many, "table") < 20);
+        assert_eq!(text_of(&many).matches('b').count(), 20 * 60);
+        assert!(text_of(&many).contains("a|a|a|\n-|-|-|"));
+        assert!(!text_of(&many).contains(MARKER_PLACEHOLDERS.map(|(_, to)| to)));
+        // An address used in more places than it may be is left as it's written there.
+        let given = format!("[a]: http://{}", "x".repeat(20_000));
+        let doc = parse(&format!("{}\n{given}", "1. x\n$$ [a]\n".repeat(500)));
+        let json = serde_json::to_string(&doc).unwrap();
+        assert!(json.len() < 1_000_000, "{}", json.len());
+        assert!(text_of(&doc).contains("$$ [a]"));
+        assert!(json.contains("http://xx"));
+    }
+
+    #[test]
+    fn a_link_address_that_ends_below_a_list_keeps_its_last_lines() {
+        for list in ["2. ", "1. x\n-"] {
+            let text = format!("{list}\n[a]:\n$$\n\nend");
+            let doc = parse(&text);
+            assert!(text_of(&doc).contains("$$"), "{list}: {doc:?}");
+            // Each piece where it is in the text, below the cut too.
+            let (src, doc, pieces) = read(&text);
+            let last = pieces.last().unwrap();
+            assert_eq!(slice(&src, last.text.clone()).trim(), "end");
+            assert_eq!(last.nodes.end, doc.content.len());
+            let formula = pieces
+                .iter()
+                .find(|p| slice(&src, p.text.clone()).contains("$$"));
+            let nodes = &doc.content[formula.unwrap().nodes.clone()];
+            assert!(nodes.iter().any(|n| text_of(n).contains("$$")));
+        }
+    }
+
+    fn text_of(node: &Node) -> String {
+        let own = node.text.clone().unwrap_or_default();
+        own + &node.content.iter().map(text_of).collect::<String>()
+    }
+
+    #[test]
+    fn a_text_read_in_parts_is_read_as_a_whole() {
+        // Steps with a formula and a link below each, whose address is given at the end.
+        let step = |i: usize| format!("{i}. Solve **this**\n$$\nx^{i}\n$$ [a]\n\n");
+        let steps: String = (1..=300).map(step).collect();
+        let doc = parse(&format!("{steps}[a]: https://e.com\n"));
+        assert_eq!(doc.content.len(), 600);
+        for (i, two) in (1..).zip(doc.content.chunks(2)) {
+            let [list, formula] = two else { continue };
+            assert_eq!(list.kind, "orderedList");
+            let start = list.attrs.get("start").and_then(Value::as_u64);
+            assert_eq!(start.unwrap_or(1), i);
+            assert_eq!(text_of(list), "Solve this");
+            assert_eq!(text_of(formula), format!("$$\nx^{i}\n$$ a"));
+            let link = formula.content.last().unwrap();
+            assert_eq!(link.marks[0].kind, "link");
+        }
+    }
+
+    #[test]
+    fn markers_past_the_limit_are_text_as_they_were_written() {
+        for marker in ["- ", "* ", "+ ", "> ", "1. ", "2) ", "- > 1. "] {
+            let deep = format!("{}a", marker.repeat(400));
+            let doc = parse(&deep);
+            assert!(depth(&doc) < 50);
+            assert!(deep.ends_with(&text_of(&doc)), "{marker}");
+            assert!(text_of(&doc).len() > deep.len() - 200, "{marker}");
+            // Where it's no container it stays what it is.
+            let code = format!("```\n{deep}\n```");
+            assert_eq!(text_of(&parse(&code)), deep);
+        }
+        // A line of them is a line; one with the characters that stand in for them is a text.
+        assert_eq!(parse(&"- ".repeat(400)).content[0].kind, "horizontalRule");
+        let taken = format!("{}\u{4}", "> ".repeat(400));
+        assert_eq!(text_of(&parse(&taken)), taken);
     }
 }
