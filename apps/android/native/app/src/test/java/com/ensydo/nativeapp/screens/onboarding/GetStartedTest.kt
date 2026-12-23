@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.onboarding
 
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -61,5 +63,16 @@ class GetStartedTest : NotesComposeTest() {
         rule.onNodeWithTag("start-toggle").performClick()
         rule.onNodeWithTag("start-hide").performClick()
         assertEquals(listOf("toggle", "hide"), taps)
+    }
+
+    // @feature:onboarding.get-started
+    @Test
+    fun theImportStepSaysWhatItDoesAndOpensImport() {
+        val m = StartModel.parse(JSONObject(json.replace("\"card\":\"reminders\"", "\"card\":\"import\"").replace("{\"id\":\"date\",\"state\":\"skipped\"}", "{\"id\":\"import\",\"state\":\"open\"}")))
+        rule.setContent { EnsydoTheme { GetStartedView(m, folded = false, expanded = false, actions = actions) } }
+        rule.onNodeWithTag("start-step-import").assertExists()
+        rule.onNodeWithText("Bring your tasks along").assertExists()
+        rule.onNodeWithTag("start-go").assertTextContains("Import").performClick()
+        assertEquals(listOf("go:import"), taps)
     }
 }

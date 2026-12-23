@@ -3181,6 +3181,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     is SyncNote.Imported -> {
                         if (note.error != null) Log.w(TAG, "an import stopped: ${note.error}")
                         imports.end(note.lists, note.tasks, note.error)
+                        // @feature:onboarding.get-started
+                        // An import that ran ticks off Get started's import step (the web's getStarted.mark('import')).
+                        if (note.error == null) {
+                            val at = System.currentTimeMillis()
+                            screens.send { JSONObject().put("feature", "settings").put("event", "startDone").put("now", at).put("ids", JSONArray(listOf("import"))) }
+                        }
                     }
                     SyncNote.Other -> Unit
                 }
