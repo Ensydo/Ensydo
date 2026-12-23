@@ -32,6 +32,7 @@ use super::browse::ListIcon;
 use super::calendars::Calendars;
 use super::row::{Rows, TaskRow};
 use super::search_events::EventHit;
+use crate::ahead::labels_only;
 
 /// How many tasks a typed search shows (`SearchDialog.svelte` `byWords.slice(0, 50)`).
 const MOST_TASKS: usize = 50;
@@ -514,11 +515,10 @@ fn offered(
 
 /// `plainMarkdown`: markdown as it reads (no markers, links as their text, one line).
 fn plain_markdown(md: &str) -> String {
-    let chars: Vec<char> = md.chars().collect();
-    let chars = unlink(&unlink(&chars, true), false);
-    let lines: String = chars
-        .split(|&c| c == '\n')
-        .map(|l| strip_block(l.iter().collect::<String>().as_str()).to_owned())
+    let text = labels_only(&labels_only(md, "!["), "[");
+    let lines: String = text
+        .split('\n')
+        .map(strip_block)
         .collect::<Vec<_>>()
         .join("\n");
     let plain = lines
@@ -528,40 +528,6 @@ fn plain_markdown(md: &str) -> String {
         .replace('`', "");
     let emphasised = unemphasise(&plain.chars().collect::<Vec<_>>());
     emphasised.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-/// `[x](y)` as `x` (`![x](y)` as `x` when `image`).
-fn unlink(chars: &[char], image: bool) -> Vec<char> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    while let Some(&c) = chars.get(i) {
-        let open = i + usize::from(image);
-        let starts = if image {
-            c == '!' && chars.get(open) == Some(&'[')
-        } else {
-            c == '['
-        };
-        let parsed = if starts { link_at(chars, open) } else { None };
-        if let Some((label, next)) = parsed {
-            out.extend_from_slice(label);
-            i = next;
-        } else {
-            out.push(c);
-            i += 1;
-        }
-    }
-    out
-}
-
-/// The label and the end of a `[label](target)` that starts at `at`.
-fn link_at(chars: &[char], at: usize) -> Option<(&[char], usize)> {
-    let rest = chars.get(at + 1..)?;
-    let close = rest.iter().position(|&c| c == ']')?;
-    let label = rest.get(..close)?;
-    let after = rest.get(close + 1..)?;
-    let target = after.strip_prefix(&['('])?;
-    let end = target.iter().position(|&c| c == ')')?;
-    Some((label, at + 1 + close + 1 + 1 + end + 1))
 }
 
 /// Every run of whitespace as one space, the ends kept (`replace(/\s+/g, ' ')`).
@@ -1106,5 +1072,14 @@ mod tests {
         let m = marks[0];
         let units: Vec<u16> = out.encode_utf16().collect();
         assert_eq!(String::from_utf16_lossy(&units[m.start..m.end]), "kappa");
+    }
+
+    #[test]
+    fn long_texts_are_read_in_linear_time() {
+        for mark in ["[", "![", "[a](", "*a "] {
+            crate::ahead::assert_quick(mark.repeat(40_000), |md| {
+                let _ = plain_markdown(md);
+            });
+        }
     }
 }

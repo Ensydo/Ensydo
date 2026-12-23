@@ -9,8 +9,9 @@
 //!
 //! Hostile input can't overflow the stack: containers (quotes, list items) nest at most
 //! [`MAX_DEPTH`] deep and marks at most `MAX_INLINE_DEPTH`; what is nested deeper is read as
-//! plain text (so such input differs from Tiptap's reading, and nothing else does). That keeps
-//! the document's nodes under 50 levels deep as well.
+//! plain text. That keeps the document's nodes under 50 levels deep as well. The web's reader has
+//! the same limits (`markdown-parser.ts`); only the lines of a list below them can be split into
+//! paragraphs differently there.
 
 mod inline;
 mod lists;
@@ -1249,6 +1250,8 @@ mod tests {
             "- a\n\n\n".repeat(5000),
             "*a ".repeat(10_000),
             "[a](b".repeat(10_000),
+            "_".repeat(60_000),
+            "a_.".repeat(20_000),
         ];
         for input in inputs {
             let (sender, receiver) = mpsc::channel();

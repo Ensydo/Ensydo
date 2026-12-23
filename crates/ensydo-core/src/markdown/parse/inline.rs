@@ -549,12 +549,21 @@ fn url_at(text: &str, at: usize) -> Option<(String, String)> {
     Some((found.to_owned(), format!("mailto:{found}")))
 }
 
+/// How far a sign looks ahead for a mail address (the web's `markdown-parser.ts` has the same).
+const ADDRESS_AHEAD: usize = 1000;
+
 fn is_email_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || "!#$%&'*+/=?_`{|}~-.".contains(c)
 }
 
 /// `^[A-Za-z0-9._+-]+@[a-zA-Z0-9-_]+(?:\.[a-zA-Z0-9-_]*[a-zA-Z0-9])+(?![-_])`
+///
+/// Only [`ADDRESS_AHEAD`] bytes are looked at, as the web does: every `_` in a text can start an
+/// address, and each would look through the rest of its word for the `@`.
 fn email_at(rest: &str) -> Option<&str> {
+    let rest = rest
+        .get(..rest.floor_char_boundary(ADDRESS_AHEAD))
+        .unwrap_or_default();
     let local = rest
         .find(|c: char| !(c.is_ascii_alphanumeric() || "._+-".contains(c)))
         .unwrap_or(rest.len());

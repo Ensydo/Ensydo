@@ -3,6 +3,9 @@
 #![cfg(feature = "markdown")]
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
+use std::sync::mpsc;
+use std::time::Duration;
+
 use ensydo_core::markdown::{Caret, Edit, Node, apply, parse, serialize, serialize_over};
 use serde::Deserialize;
 
@@ -112,4 +115,18 @@ fn a_word_typed_leaves_the_rest_as_it_was() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+#[test]
+fn many_lists_right_below_each_other_are_written_in_linear_time() {
+    let md = "- a\n* b\n".repeat(2000);
+    let mut doc = parse(&md);
+    doc.content.remove(doc.content.len() / 2);
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(serialize_over(&md, &doc));
+    });
+    // (Read again, or walked through, from each list on, it's minutes.)
+    let out = receiver.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(out.matches(['a', 'b']).count(), 3999);
 }
