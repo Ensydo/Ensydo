@@ -10,8 +10,12 @@ struct ListPage: View {
   init(place: Browse.Place, hub: ScreenHub, root: Bool = false) {
     self.place = place
     self.root = root
+    self.hub = hub
     _model = State(initialValue: Listing(place.id, hub))
   }
+
+  private let hub: ScreenHub
+  @State private var copy: Browse.Place?
 
   private var name: String { model.shown.model?.name ?? place.name }
 
@@ -20,7 +24,7 @@ struct ListPage: View {
       let list = model.shown.model
       PageTitle(
         title: name, about: list?.description, top: root ? 12 : 0,
-        tools: list.map { AnyView(ListTools(page: model, list: $0)) }
+        tools: list.map { AnyView(ListTools(page: model, list: $0) { copy = $0 }) }
       ) {
         ListIconView(
           icon: list?.icon ?? place.icon,
@@ -52,6 +56,7 @@ struct ListPage: View {
     .animation(.snappy, value: model.shown.model)
     .titled(name, root: root)
     .addButton(from: .list(place.id))
+    .navigationDestination(item: $copy) { ListPage(place: $0, hub: hub) }
     .task(id: model.look) { await model.run() }
   }
 

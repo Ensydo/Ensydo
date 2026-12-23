@@ -123,6 +123,11 @@ private struct Problems: ViewModifier {
   @Environment(Session.self) private var session
   let here: Bool
 
+  private var name: String {
+    let place = session.stillShared.flatMap { session.browse.shown.model?.place($0.list) }
+    return place.map(\.name).flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Untitled")
+  }
+
   func body(content: Content) -> some View {
     content.alert(
       "That didn’t work",
@@ -131,6 +136,18 @@ private struct Problems: ViewModifier {
     ) {
     } message: {
       Text(session.problem ?? "")
+    }
+    .alert(
+      "Couldn’t stop sharing “\(name)”",
+      isPresented: .init(
+        get: { here && session.stillShared != nil }, set: { if !$0 { session.stillShared = nil } })
+    ) {
+    } message: {
+      if session.stillShared?.inside == true {
+        Text("It moved, but some of its people are still in a list inside it.")
+      } else {
+        Text("It moved, but its people still have it: the server couldn’t be reached.")
+      }
     }
   }
 }

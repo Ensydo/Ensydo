@@ -121,6 +121,16 @@
         }
       }
     },
+    "%@ stay in the original.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bleiben im Original."
+          }
+        }
+      }
+    },
     "%@, paused": {
       "localizations": {
         "de": {
@@ -464,6 +474,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld months"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld open tasks copied": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld offene Aufgabe kopiert"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld offene Aufgaben kopiert"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld open task copied"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld open tasks copied"
                 }
               }
             }
@@ -1181,6 +1231,16 @@
         }
       }
     },
+    "Couldn’t stop sharing “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen von „%@“ ließ sich nicht beenden"
+          }
+        }
+      }
+    },
     "Count from completion": {
       "localizations": {
         "de": {
@@ -1777,6 +1837,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Indigo"
+          }
+        }
+      }
+    },
+    "It moved, but its people still have it: the server couldn’t be reached.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie ist verschoben, aber ihre Leute haben sie noch: Der Server war nicht erreichbar."
+          }
+        }
+      }
+    },
+    "It moved, but some of its people are still in a list inside it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie ist verschoben, aber einige ihrer Leute sind noch in einer Liste darin."
           }
         }
       }
@@ -3487,6 +3567,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deine Aufgaben, verschlüsselt und deine.\nAuch ohne Konto."
+          }
+        }
+      }
+    },
+    "assignees": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuweisungen"
+          }
+        }
+      }
+    },
+    "comments": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommentare"
+          }
+        }
+      }
+    },
+    "done tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "erledigte Aufgaben"
+          }
+        }
+      }
+    },
+    "files": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateien"
           }
         }
       }

@@ -337,11 +337,13 @@ struct SessionTests {
     let s = try await started()
     let home = try #require(await s.createList("Home", icon: "lucide:house", color: "green"))
     await s.add("Water the plants", from: .list(home))
-    s.editList(home, name: "Flat", color: "red")
+    s.editList(home, name: "Flat", color: "red", was: nil)
     let flat = try await screen(s, .list(home), as: ListScreen.self) { $0.name == "Flat" }
     #expect(flat.color == "red")
     #expect(flat.icon == .lucide("house"))
 
+    // The edit before it, still on its way, doesn't answer for it.
+    s.editList(home, name: "Flat", color: "red", was: "red")
     let copy = try #require(await s.duplicateList(home, name: "Flat (copy)"))
     let copied = try await screen(s, .list(copy), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
     #expect(copied.name == "Flat (copy)")

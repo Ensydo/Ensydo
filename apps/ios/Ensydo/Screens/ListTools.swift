@@ -5,13 +5,14 @@ import SwiftUI
 struct ListTools: View {
   let page: Listing
   let list: ListScreen
+  /// Opens its copy, once it's made.
+  let show: (Browse.Place) -> Void
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var viewing = Launch.view
   @State private var editing = false
   @State private var asking: MoveTarget?
-  /// Its copy, opened once it's made.
-  @State private var copy: Browse.Place?
+  @State private var confirming = false
 
   private var name: String { list.name.isEmpty ? String(localized: "Untitled") : list.name }
 
@@ -35,10 +36,9 @@ struct ListTools: View {
     // The icons end where the rows do, their tap areas past them.
     .padding(.trailing, -12)
     .sheet(isPresented: $editing) { EditList(list: list) }
-    .navigationDestination(item: $copy) { ListPage(place: $0, hub: session.hub) }
     .alert(
       asking?.ask?.kind == "unshare" ? "Stop sharing “\(name)”?" : "Share “\(name)”?",
-      isPresented: .init(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+      isPresented: $confirming,
       presenting: asking
     ) { to in
       if to.ask?.kind == "unshare" {
@@ -82,7 +82,12 @@ struct ListTools: View {
               get: { to.here == true },
               set: { on in
                 guard on else { return }
-                if to.ask == nil { session.moveList(list.id, toArea: to.id) } else { asking = to }
+                if to.ask == nil {
+                  session.moveList(list.id, toArea: to.id)
+                } else {
+                  asking = to
+                  confirming = true
+                }
               }))
         }
       } label: {
@@ -94,7 +99,7 @@ struct ListTools: View {
         Task {
           let copied = String(localized: "\(name) (copy)")
           guard let id = await session.duplicateList(list.id, name: copied) else { return }
-          copy = .init(id: id, name: copied, icon: list.icon, color: list.color)
+          show(.init(id: id, name: copied, icon: list.icon, color: list.color))
         }
       } label: {
         label("Duplicate", .copy)
@@ -129,61 +134,65 @@ private struct ViewCard: View {
 
   var body: some View {
     if let o = page.shown.model?.options {
-      VStack(alignment: .leading, spacing: 12) {
-        field("Sort") {
-          ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { sorting(o) }
-            VStack(spacing: 6) { sorting(o) }
-          }
-        }
-        if !o.groupings.isEmpty {
-          field("Group") {
-            choice("Group", o.groupings, o.group, Self.grouping, id: "group") {
-              page.choose("group", .string($0))
-            }
-          }
-        }
-        Toggle("Show completed", isOn: Bindable(page).showsDone).type(Typography.row)
-          .padding(.horizontal, 2)
-        Button {
-          withAnimation(.snappy) { more.toggle() }
-        } label: {
-          HStack(spacing: 4) {
-            Text("More").type(Typography.xs)
-            Glyph(.chevronDown, 14).rotationEffect(.degrees(more ? 180 : 0))
-          }
-          .foregroundStyle(Tone.mutedForeground)
-          .frame(minHeight: 32)
-          .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("view more")
-        if more {
-          field("Title lines") {
-            Picker(
-              "Title lines",
-              selection: .init(get: { o.lines }, set: { page.choose("lines", .int(Int64($0))) })
-            ) {
-              ForEach(o.lineChoices, id: \.self) {
-                if $0 == 0 { Text("All") } else { Text(verbatim: "\($0)") }
-              }
-            }
-            .pickerStyle(.segmented)
-          }
-          Toggle(
-            "Description",
-            isOn: .init(get: { o.notes }, set: { page.choose("notes", .bool($0)) })
-          )
-          .type(Typography.row)
-          .padding(.horizontal, 2)
-        }
-        defaults(o)
-      }
-      .foregroundStyle(Tone.foreground)
-      .tint(Tone.primary)
-      .padding(16)
-      .frame(width: 320)
+      // Scrolls where large text or a phone on its side leaves no room for it all.
+      ScrollView { card(o) }.scrollBounceBehavior(.basedOnSize).frame(width: 320)
     }
+  }
+
+  private func card(_ o: ListOptions) -> some View {
+    VStack(alignment: .leading, spacing: 12) {
+      field("Sort") {
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 6) { sorting(o) }
+          VStack(spacing: 6) { sorting(o) }
+        }
+      }
+      if !o.groupings.isEmpty {
+        field("Group") {
+          choice("Group", o.groupings, o.group, Self.grouping, id: "group") {
+            page.choose("group", .string($0))
+          }
+        }
+      }
+      Toggle("Show completed", isOn: Bindable(page).showsDone).type(Typography.row)
+        .padding(.horizontal, 2)
+      Button {
+        withAnimation(.snappy) { more.toggle() }
+      } label: {
+        HStack(spacing: 4) {
+          Text("More").type(Typography.xs)
+          Glyph(.chevronDown, 14).rotationEffect(.degrees(more ? 180 : 0))
+        }
+        .foregroundStyle(Tone.mutedForeground)
+        .frame(minHeight: 32)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("view more")
+      if more {
+        field("Title lines") {
+          Picker(
+            "Title lines",
+            selection: .init(get: { o.lines }, set: { page.choose("lines", .int(Int64($0))) })
+          ) {
+            ForEach(o.lineChoices, id: \.self) {
+              if $0 == 0 { Text("All") } else { Text(verbatim: "\($0)") }
+            }
+          }
+          .pickerStyle(.segmented)
+        }
+        Toggle(
+          "Description",
+          isOn: .init(get: { o.notes }, set: { page.choose("notes", .bool($0)) })
+        )
+        .type(Typography.row)
+        .padding(.horizontal, 2)
+      }
+      defaults(o)
+    }
+    .foregroundStyle(Tone.foreground)
+    .tint(Tone.primary)
+    .padding(16)
   }
 
   @ViewBuilder private func sorting(_ o: ListOptions) -> some View {
@@ -379,7 +388,7 @@ private struct EditList: View {
   }
 
   private func save() {
-    session.editList(list.id, name: named, color: color)
+    session.editList(list.id, name: named, color: color, was: list.color)
     dismiss()
   }
 }

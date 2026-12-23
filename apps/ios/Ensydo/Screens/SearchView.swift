@@ -36,7 +36,11 @@ struct SearchView: View {
       .scrollDismissesKeyboard(.immediately)
       .navigationTitle("Search")
       .navigationBarTitleDisplayMode(.inline)
-      .navigationDestination(for: Browse.Place.self) { ListPage(place: $0, hub: hub) }
+      .navigationDestination(for: Browse.Place.self) {
+        ListPage(place: $0, hub: hub)
+          // As everywhere, not as in the search field.
+          .autocorrectionDisabled(false).textInputAutocapitalization(.sentences)
+      }
     }
     .searchable(text: $words, tokens: $filters, isPresented: $typing, prompt: Text("Search")) {
       Text(Self.name($0))
