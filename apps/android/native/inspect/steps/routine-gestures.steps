@@ -48,11 +48,13 @@ shot swipe-skip
 finger up
 wait 1200
 shot skipped
-# From the edges it's Back's, not the row's.
-back-start left 21
+# From the screen's edge, at the row's height, it's Back's and not the row's (back-start is at half height).
+finger down 0.5%,20.7%
+finger move +40%,+0% 500
 wait 400
 shot today-edge
-back-end cancel
+finger move -40%,+0% 400
+finger up
 wait 900
 shot today-edge-after
 actions today
@@ -79,10 +81,12 @@ wait 900
 record stop
 shot table-earlier
 actions table
-back-start right 20
+finger down 99.5%,19.7%
+finger move -40%,+0% 500
 wait 400
 shot table-edge
-back-end cancel
+finger move +40%,+0% 400
+finger up
 wait 900
 shot table-edge-after
 # A tap on the name opens the routine; no past day gets a check.
@@ -125,9 +129,11 @@ finger move -45%,+0% 500
 finger up
 wait 900
 shot reminder-open-again
-back-start right 26
+finger down 99.5%,25.7%
+finger move -40%,+0% 500
 wait 400
 shot reminder-edge
-back-end cancel
+finger move +40%,+0% 400
+finger up
 wait 900
 shot reminder-edge-after
