@@ -131,6 +131,12 @@ pub enum Event {
             skip_serializing_if = "Option::is_none"
         )]
         description: Option<Option<String>>,
+        /// Edit list's "Show the list colour on its tasks in Today and other mixed views" (the
+        /// web's ListEditor `marked`, YAFjltcK): on, the list's `tint` is its colour (the new one
+        /// when it changes; one of its own an older list has is kept while its colour doesn't
+        /// change); off, none. Missing keeps the tint.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        marked: Option<bool>,
     },
     /// A saved filter's description, from the field under its title (`ListActions.describeFilter`:
     /// `updateFilter(engine, id, { description })`), as markdown; the web's field saves an
@@ -305,6 +311,23 @@ pub enum Event {
         /// The section.
         id: String,
     },
+}
+
+/// A list's `tint` after Edit list's Save (the web's ListEditor `save`'s `newTint`): none unless
+/// `marked`; else its colour (`color`) when that's new or it has no tint yet, else the tint it has.
+fn tint_of(
+    marked: bool,
+    color: Option<String>,
+    was: Option<&str>,
+    tint: Option<String>,
+) -> Option<String> {
+    if !marked {
+        return None;
+    }
+    match color {
+        Some(c) if Some(c.as_str()) != was || tint.is_none() => Some(c),
+        _ => tint,
+    }
 }
 
 /// How many Undos are kept.
@@ -810,9 +833,29 @@ async fn run(
             icon,
             color,
             description,
+            marked,
             ..
         } => {
             let mut changes = Obj::new();
+            if let Some(marked) = marked {
+                let stored = list_fields(engine, &id).await?.unwrap_or_default();
+                let text = |key: &str| {
+                    stored
+                        .get(key)
+                        .and_then(Value::as_str)
+                        .filter(|v| !v.is_empty())
+                        .map(str::to_owned)
+                };
+                changes.insert(
+                    "tint".into(),
+                    or_null(tint_of(
+                        marked,
+                        color.clone().unwrap_or_else(|| text("color")),
+                        text("color").as_deref(),
+                        text("tint"),
+                    )),
+                );
+            }
             if let Some(name) = name {
                 changes.insert("name".into(), Value::String(name));
             }
