@@ -279,6 +279,8 @@ class FeedbackComposeTest : NotesComposeTest() {
         away.renameTo(source)
         rule.onNodeWithTag("picture-save").performClick()
         await { count("picture-canvas") == 0 }
+        // Its small picture is read beside the main thread.
+        await { rule.onAllNodes(hasTestTag("feedback-screenshot-picture"), useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
         tap("feedback-device")
         tap("feedback-see-sent")
         rule.onNodeWithText("Only your message and the screenshot. No device info.").assertExists()
