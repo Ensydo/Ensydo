@@ -3,13 +3,12 @@ import SwiftUI
 
 /// Beside a list's name: how it's shown, and what can be done with it.
 struct ListTools: View {
-  let page: Listing
+  let page: Listing<ListScreen>
   let list: ListScreen
   /// Opens its copy, once it's made.
   let show: (Browse.Place) -> Void
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
-  @State private var viewing = Launch.view
   @State private var editing = Launch.edit
   @State private var asking: MoveTarget?
   @State private var confirming = false
@@ -18,23 +17,15 @@ struct ListTools: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      Button { viewing = true } label: { tool(.view) }
-        .buttonStyle(.plain)
-        .accessibilityLabel("View")
-        .accessibilityIdentifier("view options")
-        .popover(isPresented: $viewing, arrowEdge: .top) {
-          ViewCard(page: page).presentationCompactAdaptation(.popover)
-        }
+      ViewButton(page: page, open: Launch.view)
       if list.area != true {
-        Menu { items } label: { tool(.more) }
+        Menu { items } label: { Tool(.more) }
           .buttonStyle(.plain)
           .accessibilityLabel("More")
           .accessibilityIdentifier("list menu")
       }
     }
-    .foregroundStyle(Tone.foreground)
-    // The icons end where the rows do, their tap areas past them.
-    .padding(.trailing, -12)
+    .pageTools()
     .sheet(isPresented: $editing) { EditList(list: list).says() }
     .alert(
       asking?.ask?.kind == "unshare" ? "Stop sharing “\(name)”?" : "Share “\(name)”?",
@@ -63,10 +54,6 @@ struct ListTools: View {
 
   private func area(_ name: String?) -> String {
     if let name, !name.isEmpty { name } else { String(localized: "Untitled") }
-  }
-
-  private func tool(_ icon: Icon) -> some View {
-    Glyph(icon, 20).frame(width: 44, height: 44).contentShape(.rect)
   }
 
   @ViewBuilder private var items: some View {
@@ -128,8 +115,40 @@ struct ListTools: View {
 
 /// A list's view options: how it's sorted and grouped, how much of a task shows, and how that
 /// stands against this device's defaults. They apply at once, on the page behind.
-private struct ViewCard: View {
-  let page: Listing
+/// One of a page's buttons beside its name.
+struct Tool: View {
+  let icon: Icon
+  init(_ icon: Icon) { self.icon = icon }
+
+  var body: some View {
+    Glyph(icon, 20).frame(width: 44, height: 44).contentShape(.rect)
+  }
+}
+
+extension View {
+  /// Beside a page's name: the icons end where the rows do, their tap areas past them.
+  func pageTools() -> some View { foregroundStyle(Tone.foreground).padding(.trailing, -12) }
+}
+
+/// Opens how a page is shown.
+struct ViewButton<Model: Viewed>: View {
+  let page: Listing<Model>
+  @State var open = false
+
+  var body: some View {
+    Button { open = true } label: { Tool(.view) }
+      .buttonStyle(.plain)
+      .accessibilityLabel("View")
+      .accessibilityIdentifier("view options")
+      .popover(isPresented: $open, arrowEdge: .top) {
+        ViewCard(page: page).presentationCompactAdaptation(.popover)
+      }
+  }
+}
+
+/// How a page is shown.
+private struct ViewCard<Model: Viewed>: View {
+  let page: Listing<Model>
   @State private var more = false
 
   var body: some View {
@@ -181,14 +200,33 @@ private struct ViewCard: View {
           }
           .pickerStyle(.segmented)
         }
-        Toggle(
-          "Description",
-          isOn: .init(get: { o.notes }, set: { page.choose("notes", .bool($0)) })
-        )
-        .type(Typography.row)
-        .padding(.horizontal, 2)
+        if page.isList {
+          Toggle(
+            "Description",
+            isOn: .init(get: { o.notes }, set: { page.choose("notes", .bool($0)) })
+          )
+          .type(Typography.row)
+          .padding(.horizontal, 2)
+        } else if Model.self == Today.self {
+          field("Overdue") {
+            Picker(
+              "Overdue",
+              selection: .init(
+                get: { o.overdueLast }, set: { page.choose("overdue", $0 ? "bottom" : nil) })
+            ) {
+              Text("Top").tag(false)
+              Text("Bottom").tag(true)
+            }
+            .pickerStyle(.segmented)
+          }
+        }
       }
-      defaults(o)
+      if page.isList {
+        defaults(o)
+      } else if page.look.isChosen {
+        Button("Reset") { page.reset() }
+          .buttonStyle(.plain).type(Typography.body).frame(minHeight: 36)
+      }
     }
     .foregroundStyle(Tone.foreground)
     .tint(Tone.primary)

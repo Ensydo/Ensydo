@@ -17,6 +17,9 @@ public struct ListLook: Hashable, Sendable, Codable {
 
   public init() {}
 
+  /// Its view options were chosen here.
+  public var isChosen: Bool { view != nil }
+
   /// As the core writes it, which is how its changes are matched: nothing for none.
   var json: JSON? {
     var look: [String: JSON] = [:]
@@ -31,33 +34,48 @@ public struct ListLook: Hashable, Sendable, Codable {
   }
 }
 
-/// A list's page: the core's screen of it in this device's look, which is kept. A new look is a new
-/// screen to the core; the old one stays until it's there, so nothing blinks.
+/// A page of tasks that View options and a filter change.
+public protocol Viewed: Decodable, Sendable {
+  var options: ListOptions { get }
+}
+
+/// A list's page, Today or Upcoming: the core's screen of it in this device's look, which is kept.
+/// A new look is a new screen to the core; the old one stays until it's there, so nothing blinks.
 @MainActor
 @Observable
-public final class Listing {
-  public private(set) var shown: Shown<ListScreen> = .loading
+public final class Listing<Model: Viewed> {
+  public private(set) var shown: Shown<Model> = .loading
   public private(set) var look: ListLook
-  @ObservationIgnored private let id: String
+  /// A list, which without a choice of its own is shown as this device's defaults say.
+  public let isList: Bool
+  @ObservationIgnored private let name: String
+  @ObservationIgnored private let key: (ListLook) -> ScreenKey
   @ObservationIgnored private let hub: ScreenHub
   @ObservationIgnored private let kept: UserDefaults
 
-  private static let defaultView = "lists look"
+  private static var defaultView: String { "lists look" }
 
-  public init(_ id: String, _ hub: ScreenHub, kept: UserDefaults = .standard) {
-    self.id = id
+  private init(
+    _ name: String, isList: Bool, _ hub: ScreenHub, _ kept: UserDefaults,
+    key: @escaping (ListLook) -> ScreenKey
+  ) {
+    self.name = "look \(name)"
+    self.isList = isList
+    self.key = key
     self.hub = hub
     self.kept = kept
-    look = Self.read(kept, "look \(id)") ?? ListLook()
-    look.defaultView = Self.read(kept, Self.defaultView)
+    look = Self.read(kept, "look \(name)") ?? ListLook()
+    if isList { look.defaultView = Self.read(kept, Self.defaultView) }
   }
 
   /// Until it's cancelled: in a `.task(id:)` of the look.
   public func run() async {
-    // Another list's page may have chosen it since.
-    let now: JSON? = Self.read(kept, Self.defaultView)
-    if now != look.defaultView { look.defaultView = now }
-    let screen = ScreenModel<ListScreen>(.list(id, look), hub)
+    if isList {
+      // Another list's page may have chosen it since.
+      let now: JSON? = Self.read(kept, Self.defaultView)
+      if now != look.defaultView { look.defaultView = now }
+    }
+    let screen = ScreenModel<Model>(key(look), hub)
     screen.onModel = { [weak self] in self?.shown = .model($0) }
     screen.onMissing = { [weak self] in self?.shown = .missing }
     await screen.run()
@@ -73,8 +91,9 @@ public final class Listing {
     set { change { $0.done = newValue } }
   }
 
-  /// One of the view options (`sort`, `group`, `dir`, `lines`, `notes`), the others as they apply.
-  public func choose(_ option: String, _ value: JSON) {
+  /// One of the view options (`sort`, `group`, `dir`, `lines`, `notes`, `overdue`), the others as
+  /// they apply; nil: not chosen.
+  public func choose(_ option: String, _ value: JSON?) {
     // What was chosen a moment ago may not be on the page yet.
     guard case .object(var view)? = look.view ?? shown.model?.options.view else { return }
     view[option] = value
@@ -98,7 +117,7 @@ public final class Listing {
     edit(&look)
     var own = look
     own.defaultView = nil
-    Self.write(kept, "look \(id)", own)
+    Self.write(kept, name, own)
   }
 
   private static func read<T: Decodable>(_ kept: UserDefaults, _ key: String) -> T? {
@@ -106,5 +125,23 @@ public final class Listing {
   }
   private static func write(_ kept: UserDefaults, _ key: String, _ value: some Encodable) {
     kept.set(try? JSONEncoder().encode(value), forKey: key)
+  }
+}
+
+extension Listing where Model == ListScreen {
+  public convenience init(_ id: String, _ hub: ScreenHub, kept: UserDefaults = .standard) {
+    self.init(id, isList: true, hub, kept) { .list(id, $0) }
+  }
+}
+
+extension Listing where Model == Today {
+  public convenience init(today hub: ScreenHub, kept: UserDefaults = .standard) {
+    self.init("today", isList: false, hub, kept) { .view("today", $0) }
+  }
+}
+
+extension Listing where Model == Upcoming {
+  public convenience init(upcoming hub: ScreenHub, kept: UserDefaults = .standard) {
+    self.init("upcoming", isList: false, hub, kept) { .view("upcoming", $0) }
   }
 }

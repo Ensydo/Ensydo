@@ -1,5 +1,4 @@
 import Foundation
-import Observation
 
 /// A filter's choice of one option: its tasks only, or all but theirs (the core's `FilterPick`).
 public enum FilterPick: String, Hashable, Sendable, Decodable {
@@ -66,35 +65,4 @@ public struct ListFilters: Hashable, Sendable, Decodable {
   public var chosen: (tag: Tag, more: Int)? {
     tagsChip.flatMap { tags.indices.contains($0.first) ? (tags[$0.first], $0.more) : nil }
   }
-}
-
-/// Today or Upcoming, filtered: a new choice is a new screen to the core; the old one stays until
-/// it's there, so nothing blinks.
-@MainActor
-@Observable
-public final class ViewModel<Model: Decodable & Sendable> {
-  public private(set) var shown: Shown<Model> = .loading
-  public var filter = ListFilter()
-  @ObservationIgnored private let name: String
-  @ObservationIgnored private let hub: ScreenHub
-
-  init(_ name: String, _ hub: ScreenHub) {
-    self.name = name
-    self.hub = hub
-  }
-
-  /// Until it's cancelled: in a `.task(id:)` of the filter.
-  public func run() async {
-    let screen = ScreenModel<Model>(.view(name, filter), hub)
-    screen.onModel = { [weak self] in self?.shown = .model($0) }
-    await screen.run()
-  }
-}
-
-extension ViewModel where Model == Today {
-  public convenience init(today hub: ScreenHub) { self.init("today", hub) }
-}
-
-extension ViewModel where Model == Upcoming {
-  public convenience init(upcoming hub: ScreenHub) { self.init("upcoming", hub) }
 }

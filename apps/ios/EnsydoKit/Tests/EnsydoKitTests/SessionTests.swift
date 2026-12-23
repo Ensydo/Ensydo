@@ -109,7 +109,8 @@ struct SessionTests {
     let s = try await started()
     await s.add("Call the plumber today #home", from: .other)
     await s.add("Send the invoice today #work", from: .other)
-    let page = ViewModel(today: s.hub)
+    let page = Listing(
+      today: s.hub, kept: try #require(UserDefaults(suiteName: UUID().uuidString)))
     let rows = { page.shown.model?.groups.flatMap(\.rows).map(\.title) ?? [] }
     var running = Task { await page.run() }
     await until { rows().count == 2 }
@@ -487,6 +488,58 @@ struct SessionTests {
 
     page.reset()
     await shows(["Zucchini", "Quinces", "Pears", "Apples", "Plums"])
+    #expect(s.problem == nil)
+  }
+
+  // @feature:views.options
+  @Test func todayAndUpcomingAreShownAsThisDeviceChose() async throws {
+    let s = try await started()
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    await s.add("Pears today !low", from: .other)
+    await s.add("Apples today !high", from: .other)
+    await s.add("Quinces tomorrow #garden", from: .other)
+
+    let page = Listing(today: s.hub, kept: kept)
+    let titles = { page.shown.model?.groups.map { $0.rows.map(\.title) } ?? [] }
+    var run = Task { await page.run() }
+    await until { titles().first?.count == 2 }
+    #expect(page.shown.model?.groups.first?.list != nil)
+    #expect(page.shown.model?.options.doneMode == "off")
+    #expect(!page.isList && !page.look.isChosen)
+    run.cancel()
+    page.choose("group", "priority")
+    page.choose("overdue", "bottom")
+    page.showsDone = true
+    run = Task { await page.run() }
+    await until { titles() == [["Apples"], ["Pears"]] }
+    #expect(titles() == [["Apples"], ["Pears"]])
+    #expect(page.shown.model?.groups.first?.key.kind == "priority")
+    #expect(page.shown.model?.options.doneMode == "section")
+    #expect(page.shown.model?.options.overdueLast == true)
+    // A change on the page as chosen reaches it.
+    await s.add("Plums today !high", from: .other)
+    await until { titles().first?.count == 2 }
+    #expect(titles().first?.count == 2)
+    run.cancel()
+    #expect(Listing(today: s.hub, kept: kept).look == page.look)
+    page.choose("overdue", nil)
+    page.reset()
+    run = Task { await page.run() }
+    await until { titles().count == 1 && page.shown.model?.options.overdueLast == false }
+    #expect(page.shown.model?.options.group == "list")
+    run.cancel()
+
+    let later = Listing(upcoming: s.hub, kept: kept)
+    var next = Task { await later.run() }
+    await until { later.shown.model != nil }
+    #expect(later.shown.model?.groups.isEmpty == false)
+    next.cancel()
+    later.choose("group", "tag")
+    next = Task { await later.run() }
+    await until { later.shown.model?.parts.isEmpty == false }
+    #expect(later.shown.model?.parts.contains { $0.key.tag == "garden" } == true)
+    #expect(later.shown.model?.groups.isEmpty == true)
+    next.cancel()
     #expect(s.problem == nil)
   }
 

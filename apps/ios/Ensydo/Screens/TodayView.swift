@@ -2,12 +2,12 @@ import EnsydoKit
 import SwiftUI
 
 struct TodayView: View {
-  @State private var model: ViewModel<Today>
+  @State private var model: Listing<Today>
   @State private var filtering = Launch.filter
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
 
-  init(hub: ScreenHub) { _model = State(initialValue: ViewModel(today: hub)) }
+  init(hub: ScreenHub) { _model = State(initialValue: Listing(today: hub)) }
 
   var body: some View {
     List {
@@ -15,7 +15,9 @@ struct TodayView: View {
         PageTitle(
           String(localized: "Today"),
           about: Words.date(today.today).formatted(.dateTime.weekday(.wide).day().month(.wide)),
-          icon: .calendarCheck, color: Tone.orange)
+          icon: .calendarCheck, color: Tone.orange,
+          tools: AnyView(
+            ViewButton(page: model, open: Launch.view && Launch.list == nil).pageTools()))
         TagFilter(offers: today.filters, filter: $model.filter, open: $filtering)
         content(today)
       }
@@ -35,7 +37,7 @@ struct TodayView: View {
       else { return }
       card.open(task)
     }
-    .task(id: model.filter) { await model.run() }
+    .task(id: model.look) { await model.run() }
     .task(id: model.shown.model?.nextDayAt) {
       // The day turns while the app is open.
       guard let at = model.shown.model?.nextDayAt else { return }
@@ -55,8 +57,31 @@ struct TodayView: View {
     }
     if !today.pinned.isEmpty {
       PinnedHeading()
-      rows(today.pinned)
+      rows(today.pinned, today)
     }
+    if !today.options.overdueLast { overdue(today) }
+    ForEach(today.groups) { group in
+      if let list = group.list {
+        Heading(list: list.name, icon: list.icon, color: Tone.list(list.color, inbox: list.inbox))
+      } else {
+        GroupHeading(group.key)
+      }
+      rows(group.rows, today)
+    }
+    if !today.evening.isEmpty {
+      Heading(
+        String(localized: "This Evening"), icon: .moon, iconColor: Tone.mutedForeground,
+        color: Tone.foreground)
+      rows(today.evening, today)
+    }
+    if today.options.overdueLast { overdue(today) }
+    if today.options.doneMode == "section", !today.done.isEmpty {
+      Heading(String(localized: "Completed"))
+      rows(today.done, today, showList: true)
+    }
+  }
+
+  @ViewBuilder private func overdue(_ today: Today) -> some View {
     if !today.overdue.isEmpty {
       Heading(title: String(localized: "Overdue"), color: Tone.destructive) {
         Glyph(.overdue, 18).foregroundStyle(Tone.destructive)
@@ -64,29 +89,16 @@ struct TodayView: View {
         // It moves every overdue task, so not while the filter hides some.
         if today.reschedule > 0, today.filters.chosen == nil { reschedule }
       }
-      rows(today.overdue)
-    }
-    ForEach(today.groups) { group in
-      if let list = group.list {
-        Heading(list: list.name, icon: list.icon, color: Tone.list(list.color, inbox: list.inbox))
-      }
-      rows(group.rows)
-    }
-    if !today.evening.isEmpty {
-      Heading(
-        String(localized: "This Evening"), icon: .moon, iconColor: Tone.mutedForeground,
-        color: Tone.foreground)
-      rows(today.evening)
-    }
-    if !today.done.isEmpty {
-      Heading(String(localized: "Completed"))
-      rows(today.done, showList: true)
+      rows(today.overdue, today)
     }
   }
 
-  /// Grouped by list, as Today is here, only Completed says each row's (Android's TodayScreen).
-  private func rows(_ tasks: [TaskRow], showList: Bool = false) -> some View {
-    ForEach(tasks) { TaskRowView(task: $0, showList: showList) }
+  /// Each says its list, but for Completed only where the headings don't (Android's TodayScreen).
+  private func rows(_ tasks: [TaskRow], _ today: Today, showList: Bool = false) -> some View {
+    ForEach(tasks) {
+      TaskRowView(
+        task: $0, showList: showList || today.options.group != "list", lines: today.options.lines)
+    }
   }
 
   /// Everything overdue to another day, in one go.

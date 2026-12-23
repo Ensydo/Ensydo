@@ -1291,6 +1291,16 @@
         }
       }
     },
+    "Bottom": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unten"
+          }
+        }
+      }
+    },
     "Browse": {
       "localizations": {
         "de": {
@@ -3917,6 +3927,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zu viele Versuche. Warte 15 Minuten, dann versuch es noch einmal."
+          }
+        }
+      }
+    },
+    "Top": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oben"
           }
         }
       }

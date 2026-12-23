@@ -5,7 +5,7 @@ struct ListPage: View {
   let place: Browse.Place
   /// A tab of its own: the Inbox.
   let root: Bool
-  @State private var model: Listing
+  @State private var model: Listing<ListScreen>
 
   init(place: Browse.Place, hub: ScreenHub, root: Bool = false) {
     self.place = place
@@ -50,7 +50,7 @@ struct ListPage: View {
           if part.head?.kind == "completed" {
             completed(part, lines: list.options.lines)
           } else {
-            if let head = part.head { GroupHeading(head: head) }
+            if let head = part.head { GroupHeading(head) }
             ForEach(part.rows) {
               TaskRowView(
                 task: $0.task, depth: $0.depth, description: $0.description,
@@ -82,18 +82,38 @@ struct ListPage: View {
 
 /// What a group of a list's tasks has in common.
 struct GroupHeading: View {
-  let head: ListScreen.Head
+  private let kind: String
+  private let key: ListScreen.Key?
+  private let name: String?
+  private let icon: ListIcon?
+  private let color: Color
+
+  init(_ head: ListScreen.Head) {
+    kind = head.kind
+    key = head.key
+    name = head.name
+    icon = head.icon
+    color = Tone.list(head.color)
+  }
+
+  /// Of Today or Upcoming; `mark`: a list's icon and colour.
+  init(_ key: ListScreen.Key, list: String? = nil, mark: ListMark? = nil) {
+    kind = "group"
+    self.key = key
+    name = list
+    icon = mark?.icon
+    color = Tone.list(mark?.color, inbox: mark?.inbox == true)
+  }
 
   var body: some View {
-    let key = head.key
-    switch (head.kind, key?.kind) {
+    switch (kind, key?.kind) {
     case ("pinned", _), (_, "pinned"): PinnedHeading()
-    case ("section", _): Heading(head.name ?? "")
+    case ("section", _): Heading(name ?? "")
     case ("sublist", _), (_, "list"):
-      if let icon = head.icon {
-        Heading(list: head.name ?? "", icon: icon, color: Tone.list(head.color))
+      if let icon {
+        Heading(list: name ?? "", icon: icon, color: color)
       } else {
-        Heading(head.name ?? "")
+        Heading(name ?? "")
       }
     case (_, "overdue"):
       Heading(

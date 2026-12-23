@@ -55,7 +55,7 @@ enum Launch {
   /// `-tab search -search "web"`: with that typed.
   static let search = UserDefaults.standard.string(forKey: "search")
 
-  /// `-list Home -view YES`: with its view options open.
+  /// `-list Home -view YES`: with its view options open; Today's without a list.
   static let view = UserDefaults.standard.bool(forKey: "view")
   /// `-list Home -edit YES`: with its name, icon and colour being edited.
   static let edit = UserDefaults.standard.bool(forKey: "edit")
