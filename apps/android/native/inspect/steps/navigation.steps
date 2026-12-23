@@ -118,11 +118,10 @@ tap nav-browse
 wait 1200
 swipe 50%,70% 50%,15%
 wait 1200
+# From full height a pull down stops at half: Browse is still open.
 swipe 50%,20% 50%,90%
 wait 1200
 record stop
-tap nav-browse
-wait 1200
 shot browse
 tap browse-calendar
 wait 1500
