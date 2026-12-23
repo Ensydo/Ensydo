@@ -197,9 +197,21 @@ describe('quick add, any input', () => {
         // first: "On Friday call mom" is "Call mom").
         // A "{…}" deadline taken out can leave the words around it side by side ("call{fri}!").
         const typed = input.toLowerCase();
-        const unbraced = typed.replace(/\{[^{}\n]*\}/g, '');
+        // Only one is the deadline: a second one stays in the title ("{{next friday}{fri}" is
+        // "{{fri}").
+        const braces = /\{[^{}\n]*\}/g;
+        const sources = [
+          typed,
+          typed.replace(braces, ''),
+          ...[...typed.matchAll(braces)].map(
+            (m) => typed.slice(0, m.index) + typed.slice(m.index + m[0].length),
+          ),
+        ];
         for (const word of q.text.toLowerCase().split(' ').filter(Boolean))
-          expect(typed.includes(word) || unbraced.includes(word), word).toBe(true);
+          expect(
+            sources.some((s) => s.includes(word)),
+            word,
+          ).toBe(true);
         validDue(q.when);
         validDue(q.deadline);
         if (q.repeat) expect(v.is(RepeatSchema, q.repeat), JSON.stringify(q.repeat)).toBe(true);
@@ -216,6 +228,17 @@ describe('quick add, any input', () => {
       }),
       fuzz(),
     );
+  });
+
+  it('takes one deadline in braces out and leaves the next one in the title', () => {
+    const q = parseQuickAdd(
+      '{{next friday}{fri}',
+      new Date('2000-01-01T00:00:00Z'),
+      { language: 'en', dayFirst: false, silent: false },
+      LISTS,
+    );
+    expect(q.text).toBe('{{fri}');
+    expect(q.deadline).toEqual({ date: '2000-01-07', time: null });
   });
 
   it('marks parts of what was typed, in order and apart', () => {
