@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One-time tips and Settings › Help's tip cards (onboarding.tips, onboarding.help-tips), as the web words them (tip_*, help_*). -->
+<resources>
+    <string name="tip_got_it">Verstanden</string>
+    <string name="tip_add_hold">Zieh + in die Liste: Die neue Aufgabe kommt genau dorthin, wo du loslässt. Halte es still für eine Notiz, eine Routine oder um etwas zu fragen.</string>
+    <string name="tip_bar_slide">Schneller: Drück einen Knopf der Leiste, gleite hoch zum Ziel und lass los.</string>
+    <string name="tip_swipe">Wisch eine Aufgabe in einer Liste nach rechts: %1$s. Nach links: %2$s.</string>
+    <string name="tip_quick_add">Schneller: Schreib es in den Titel, etwa „Anna anrufen morgen 17 Uhr #telefon !hoch ~Arbeit“. Datum, Tags, Priorität und Liste werden daraus gelesen.</string>
+    <string name="tip_go_sections">Tipp auf den kleinen Knopf über +: Dort stehen die Abschnitte dieser Liste, so springst du direkt zu einem.</string>
+    <string name="tip_all">Alle Tipps</string>
+    <string name="help_tips">Tipps</string>
+    <string name="help_try">Ausprobieren</string>
+    <string name="help_card_add_drag">+ an die Stelle ziehen</string>
+    <string name="help_card_add_drag_text">Halte + gedrückt und zieh es in die Liste: Die neue Aufgabe kommt genau dorthin, wo du loslässt. Auf dem Eingang-Chip, der dabei erscheint, landet sie im Eingang.</string>
+    <string name="help_card_bar_slide">Auf der Leiste gleiten</string>
+    <string name="help_card_bar_slide_text">Drück einen Knopf der Leiste, gleite hoch zum Ziel und lass los: ein Zug statt zwei Tipps.</string>
+    <string name="help_card_swipe">Aufgabe wischen</string>
+    <string name="help_card_swipe_more">Was sie tun, stellst du unter Einstellungen › Allgemein ein. Auf Boards wischt du nicht: Dort blätterst du so zur nächsten Spalte.</string>
+    <string name="help_card_long_press">Mehrere auswählen</string>
+    <string name="help_card_long_press_text">Halte eine Aufgabe gedrückt, um sie auszuwählen, dann tippe weitere an. Die Leiste unten ändert alle auf einmal.</string>
+    <string name="help_card_quick_add">In den Titel schreiben</string>
+    <string name="help_card_quick_add_text">Datum, Wiederholung, Tags, Priorität und Liste werden aus dem Titel gelesen: „Anna anrufen morgen 17 Uhr #telefon !hoch ~Arbeit“, „Yoga jeden Montag“.</string>
+</resources>

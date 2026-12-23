@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp
 
+import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.ui.AreaMove
 import com.ensydo.nativeapp.ui.Beside
 import com.ensydo.nativeapp.ui.UnshareFailed
@@ -1249,6 +1250,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         d.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
         // The screens the app has open show on this core too.
         screens.attach(d)
+        Tips.attach(d::send)
     }
 
     /** Which account flow is running, so its end knows what it ended. */
@@ -2365,6 +2367,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The core closes; [then] runs once its store is closed, off the main thread. */
     private fun closeDriver(then: (() -> Unit)? = null) {
+        Tips.detach()
         // Before a reminder's button can open its own core (live gone): it waits for this store to close.
         ReminderActions.appLetsGo(driver?.storeClosed)
         ReminderActions.liveClosed()
@@ -2471,6 +2474,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     is SyncNote.Checkin -> screens.checkin(note.call)
                     // @feature:onboarding.usage-stats-offer
                     is SyncNote.Usage -> if (note.ask) state = state.copy(usageOffer = true)
+                    // @feature:onboarding.tips
+                    is SyncNote.Tips -> Tips.answer(note.due, note.allowed)
                     // A new list, area or saved filter opens once it's written, as the web shows it
                     // after New list, New area or New filter: an area or a filter its page.
                     is SyncNote.ListsDone -> if (note.area) {

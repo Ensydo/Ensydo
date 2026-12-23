@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import com.ensydo.nativeapp.tips.Tips
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -93,7 +94,11 @@ private fun BrowseTile(
     val c = LocalColors.current
     val lit = ui.picks.lit == key
     PressBox(
-        onClick = onClick,
+        // Tapped open, then a row tapped: the slow way of the bar's slide (tips).
+        onClick = {
+            Tips.slow("bar-slide")
+            onClick()
+        },
         modifier = modifier.heightIn(min = 86.dp).pickable(ui.picks, key).testTag(tag).semantics { selected = current },
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
         fill = when {
