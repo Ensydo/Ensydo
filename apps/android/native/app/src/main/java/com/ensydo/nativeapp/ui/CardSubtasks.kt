@@ -34,7 +34,8 @@ import com.ensydo.nativeapp.ui.tokens.Radii
  * A task's subtasks on its card (the web's TaskDetailContent.svelte "Subtasks" section): a heading
  * with how many are done and that they're tasks of their own in [listName], then the core's rows
  * (open ones first) on a muted surface of their own. A box ticks one off ([onCheck]); its title
- * opens its own card ([onOpen]).
+ * opens its own card ([onOpen]). With [add], the surface ends in "Add a subtask" ([SubtaskAddField]),
+ * and shows with only that when the ⋯ sheet's Subtask opened it on a task without any.
  */
 // @feature:tasks.subtasks
 @Composable
@@ -45,12 +46,14 @@ fun CardSubtasks(
     onCheck: (TaskRow, Boolean) -> Unit,
     onOpen: (TaskRow) -> Unit,
     modifier: Modifier = Modifier,
+    add: SubtaskAdd? = null,
 ) {
-    if (subtasks.isEmpty() || progress == null) return
+    val listed = subtasks.isNotEmpty() && progress != null
+    if (!listed && add?.open != true) return
     val c = LocalColors.current
     val heading = Type.xs.copy(fontWeight = FontWeights.fontMedium)
     Column(modifier.fillMaxWidth().testTag("detail-subtasks"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        BasicText(
+        if (progress != null && listed) BasicText(
             buildAnnotatedString {
                 append(stringResource(R.string.subtasks))
                 append(" ")
@@ -71,6 +74,7 @@ fun CardSubtasks(
                 .padding(4.dp),
         ) {
             subtasks.forEach { sub -> SubtaskRow(sub, onCheck, onOpen) }
+            if (add != null) SubtaskAddField(add, hasSubtasks = listed)
         }
     }
 }
