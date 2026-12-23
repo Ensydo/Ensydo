@@ -596,8 +596,8 @@ struct Restore<'e, St: StorageAdapter, T: Transport, Sh: Shell> {
     there: bool,
     space_id: String,
     now: String,
-    /// The IDs that lead to a task here: its own, and those it had before a move.
-    taken: BTreeSet<String>,
+    /// The IDs of the tasks here.
+    here: BTreeSet<String>,
 }
 
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + 'a>>;
@@ -626,8 +626,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
                 _ => Vec::new(),
             };
             former.push(json!(k.id));
-            // (Not those that lead to a task that's here: its own, where it stayed or went.)
-            former.retain(|id| id.as_str().is_none_or(|id| !self.taken.contains(id)));
+            // (None where the task is still here: its links lead to that one.)
+            if self.here.contains(&k.id) {
+                former.clear();
+            }
             let skip = former.len().saturating_sub(MAX_FORMER_IDS);
             values.insert(
                 "formerIds".into(),
@@ -761,16 +763,14 @@ pub async fn restore_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
         .collect();
     let item = draft.item.clone();
     let kind = draft.kind.clone();
-    let mut taken: BTreeSet<String> = BTreeSet::new();
-    for r in engine.storage.all().await? {
-        let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "item") else {
-            continue;
-        };
-        if let Some(Value::Array(former)) = fields_of(p).get("formerIds") {
-            taken.extend(former.iter().filter_map(Value::as_str).map(str::to_owned));
-        }
-        taken.insert(r.id);
-    }
+    let here: BTreeSet<String> = engine
+        .storage
+        .all()
+        .await?
+        .into_iter()
+        .filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "item"))
+        .map(|r| r.id)
+        .collect();
     let restore = Restore {
         engine,
         kept,
@@ -779,7 +779,7 @@ pub async fn restore_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
         there,
         space_id,
         now: now.to_owned(),
-        taken,
+        here,
     };
     let task = if kind == "item" {
         let f = fields_of(&k.payload);

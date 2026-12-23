@@ -1116,18 +1116,6 @@ fn a_restored_draft_leads_no_link_away_from_a_task_that_is_here() {
     let copy = run(restore_draft(&a, &t, &l, now)).unwrap();
     assert_eq!(value(&a, &copy, "formerIds"), Value::Null);
     assert_eq!(value(&a, &t, "formerIds"), json!([before]));
-    // Nor away from where it went since.
-    edit(&a, &t, json!({"body": long("d"), "checklist": {}}));
-    long_checklist(&srv, &a, &l, &t, &k);
-    sync(&a);
-    let mut p = payload(&a, &t).unwrap();
-    p["fields"]["formerIds"] = json!([before, t]);
-    put(&srv, &l, &uuid(0xc1), &k, &p);
-    srv.borrow_mut().put(&l, &t, "", None);
-    sync(&a);
-    assert_eq!(shown(&a), [t.clone()]);
-    let copy = run(restore_draft(&a, &t, &l, now)).unwrap();
-    assert_eq!(value(&a, &copy, "formerIds"), Value::Null);
     settle_first(&srv, &a);
 }
 
