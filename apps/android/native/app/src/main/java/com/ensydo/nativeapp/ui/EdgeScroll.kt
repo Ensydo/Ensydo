@@ -1,6 +1,6 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,11 +23,11 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 /**
  * A card's rows whose edges scroll it while a sliding finger rests there ([PickRegistry.finger]):
  * the web's `edge` (mobile-nav/menu.svelte.ts). The row that comes under the finger is lit. Goes
- * around the scroller, before its `verticalScroll`. (TalkBack scrolls the rows by itself.)
+ * around the scroller, before its `verticalScroll`, or on the lazy column. (TalkBack scrolls the rows by itself.)
  */
 // @feature:views.phone-bar-edge-scroll
 @Composable
-internal fun Modifier.edgeScroll(picks: PickRegistry, scroll: ScrollState): Modifier {
+internal fun Modifier.edgeScroll(picks: PickRegistry, scroll: ScrollableState): Modifier {
     val density = LocalDensity.current
     var box by remember { mutableStateOf(Rect.Zero) }
     LaunchedEffect(picks, scroll, density) {

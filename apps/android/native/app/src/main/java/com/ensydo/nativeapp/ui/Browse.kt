@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,7 +109,7 @@ fun BrowseCard(
     onOpenSearch: () -> Unit = {},
 ) {
     val c = LocalColors.current
-    val scroll = rememberScrollState()
+    val scroll = rememberLazyListState()
     val drag = rememberDraggableState { d -> cards.dragBy(d) }
     // The card moves first (growing to tall, or shrinking when the list is at its top), then the
     // list scrolls; a fling after a card move settles the card instead of flinging the list.
@@ -185,23 +188,18 @@ fun BrowseCard(
         LaunchedEffect(picking) { pickScroll.scrollTo(0) }
         val was = picking.takeIf { favourites != null }
         if (was != null) BackHandler { picking = null }
-        val shownScroll = if (was != null) pickScroll else scroll
-        Column(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .nestedScroll(connection)
-                .edgeScroll(ui.picks, shownScroll)
-                .verticalScroll(shownScroll)
-                .padding(start = 10.dp, end = 10.dp, top = 8.dp)
-                .padding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues())
-                .padding(bottom = 8.dp),
-        ) {
-            if (was != null && favourites != null) {
+        val bar = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
+        val around = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp + bar)
+        val box = Modifier.weight(1f).fillMaxWidth().nestedScroll(connection).edgeScroll(ui.picks, if (was != null) pickScroll else scroll)
+        if (was != null && favourites != null) {
+            Column(box.verticalScroll(pickScroll).padding(around)) {
                 FavouritePicker(favourites, ui, was) { picking = null }
-            } else {
-                favourites?.let { f -> FavouritesRow(f) { picking = it } }
-                for (row in browseRows) rows.row()
+            }
+        } else {
+            // Lazy: with 100 lists, their rows all at once made the sheet's first frame twice as long (OvkL21nz).
+            LazyColumn(box.testTag("browse-rows"), scroll, around) {
+                if (favourites != null) item("favourites") { FavouritesRow(favourites) { picking = it } }
+                browseRows(rows)
             }
         }
     }
