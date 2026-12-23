@@ -20,8 +20,11 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.TaskRow
@@ -30,6 +33,7 @@ import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.awaitNotes
 import com.ensydo.nativeapp.notes.sampleLinks
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.util.concurrent.CountDownLatch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -38,6 +42,7 @@ import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -70,7 +75,7 @@ class CardScrollTest {
     private lateinit var view: View
     private val ticked = mutableListOf<String>()
 
-    private fun show(title: String, facts: CardFacts = CardFacts(), full: Boolean = true, subtasks: List<TaskRow> = emptyList()) {
+    private fun show(title: String, facts: CardFacts = CardFacts(), full: Boolean = true, subtasks: List<TaskRow> = emptyList(), body: String = note, notes: NotesCore = core) {
         compose.setContent {
             view = LocalView.current
             EnsydoTheme {
@@ -82,8 +87,8 @@ class CardScrollTest {
                         rowRect = { null },
                         onSave = {},
                         onRename = { _, _ -> },
-                        body = note,
-                        notesCore = core,
+                        body = body,
+                        notesCore = notes,
                         links = sampleLinks,
                         facts = facts,
                         onDone = {},
@@ -173,6 +178,57 @@ class CardScrollTest {
         val found = (30..60 step 3).map { compose.touched(view, title.positionInRoot + Offset(40f, it * compose.density.density)) }
         val behind = compose.onNode(scroller).fetchSemanticsNode().id
         assertTrue("only $found", found.any { it != null && it != behind && it != title.id })
+    }
+
+    /** Writes [text] into the field [tag] a word at a time: where its caret's line is out of sight. */
+    private fun writtenOutOfSight(tag: String, text: String): List<String> {
+        val field = compose.onNodeWithTag(tag)
+        return text.split(" ").mapNotNull { word ->
+            field.performTextInput("$word ")
+            compose.waitForIdle()
+            val results = mutableListOf<TextLayoutResult>()
+            field.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            val layout = results.single()
+            val caret = layout.getCursorRect(layout.layoutInput.text.length)
+            val top = field.fetchSemanticsNode().positionInRoot.y
+            // (The scroller goes on under the chips' line.)
+            val view = compose.onNode(scroller).fetchSemanticsNode().boundsInRoot
+            val end = view.bottom - CARD_REACH.value * compose.density.density
+            val out = top + caret.top < view.top - 1f || top + caret.bottom > end + 1f
+            if (out) "$word: ${top + caret.top}..${top + caret.bottom} in ${view.top}..$end, scrolled ${scrolled()}" else null
+        }
+    }
+
+    // Large type on a small phone, the keyboard up: a line or two show, and one is the caret's (46nos1xj).
+    @Test
+    @Config(qualifiers = "w360dp-h340dp-xxhdpi")
+    fun theLineWrittenInANoteStaysInSight() {
+        RuntimeEnvironment.setFontScale(2f)
+        val answer = CountDownLatch(1)
+        val empty = object : NotesCore {
+            override fun open(markdown: String) =
+                """{"doc":{"type":"doc","content":[{"type":"paragraph"}]},"rows":[{"path":[0],"kind":"paragraph","level":0,"depth":0,"marker":{"type":"none"},"quote":0,"text":"","spans":[],"links":[]}]}"""
+
+            // The field shows what's typed before the core answers.
+            override fun edit(doc: String, caret: String, edit: String): String {
+                answer.await()
+                error("not answered")
+            }
+        }
+        show("Proofread the footer before it goes out", chips, full = false, body = "", notes = empty)
+        compose.onNodeWithTag("notes-row-0").performClick()
+        val lost = writtenOutOfSight("notes-row-0", "First line of a note that goes on for several lines to see whether it stays in sight")
+        answer.countDown()
+        assertEquals(emptyList<String>(), lost)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h340dp-xxhdpi")
+    fun theLineWrittenInALongTitleStaysInSight() {
+        RuntimeEnvironment.setFontScale(2f)
+        show("Proofread", chips, full = false)
+        compose.onNodeWithTag("card-title").performClick()
+        assertEquals(emptyList<String>(), writtenOutOfSight("card-title", " the footer of the letter before it goes out to everyone on Friday"))
     }
 
     private fun surface() = compose.onNodeWithTag("card-surface").fetchSemanticsNode().size.height

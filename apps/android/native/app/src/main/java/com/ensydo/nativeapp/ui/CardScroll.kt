@@ -4,13 +4,21 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -24,12 +32,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.flow.collectLatest
 
 // How a long task scrolls in its card (docs/design.md, "Open task on phones"): its title sticks at
 // the top, cut to its first line, and what scrolls runs on under the bottom row and fades out there.
@@ -124,10 +136,37 @@ internal class CardIntoView(private val scroll: CardScroll, private val density:
         val title = if (!scroll.sticks) 0f else if (scroll.writing) scroll.height else scroll.first
         val top = if (scroll.sticks) title + with(density) { TITLE_FADE.toPx() } else 0f
         val foot = with(density) { if (chips) (CHIPS_INTO + CHIPS_FADE).toPx() else BAND_FADE.toPx() }
-        // Little room (the keyboard up on a small screen): only not behind the title.
-        if (containerSize - top - foot < size) return scrollInto(offset, size, containerSize, title, 0f, back, left)
+        // Little room (the keyboard up on a small screen): only not behind the title or the chips' line.
+        val reach = with(density) { if (chips) CARD_REACH.toPx() else 0f }
+        if (containerSize - top - foot < size) return scrollInto(offset, size, containerSize, title, reach, back, left)
         return scrollInto(offset, size, containerSize, top, foot, back, left)
     }
+}
+
+/**
+ * Keeps the caret of the field it's on in sight as it's written in: Compose's own field scrolls to
+ * it only when it gets the focus, so a paragraph growing past what shows took the caret with it.
+ * [shown] is the field's transformation, [layout] its last layout. Last in the field's modifiers, so
+ * that the caret's place is the text's. (Only a caret that moves asks: a scroll away from it stays;
+ * and it's read beside the composition, so a key composes nothing for it.)
+ */
+@Composable
+internal fun Modifier.caretInSight(value: TextFieldValue, shown: VisualTransformation, layout: () -> TextLayoutResult?): Modifier {
+    val sight = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val now by rememberUpdatedState(value)
+    val transformation by rememberUpdatedState(shown)
+    val laidOut by rememberUpdatedState(layout)
+    LaunchedEffect(sight) {
+        snapshotFlow {
+            val at = now
+            val text = laidOut()
+            if (!focused || !at.selection.collapsed || text == null) return@snapshotFlow null
+            val offset = transformation.filter(at.annotatedString).offsetMapping.originalToTransformed(at.selection.end)
+            text.getCursorRect(offset.coerceIn(0, text.layoutInput.text.length))
+        }.collectLatest { caret -> if (caret != null) sight.bringIntoView(caret) }
+    }
+    return onFocusChanged { focused = it.isFocused }.bringIntoViewRequester(sight)
 }
 
 /** The scroller goes on this far under the chips' line, without taking the room. */
