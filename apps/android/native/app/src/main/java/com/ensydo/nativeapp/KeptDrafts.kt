@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,8 +82,9 @@ data class KeptDraft(
  * Once it's added or given up, the file holds what's kept again ([release]).
  *
  * In one file sealed with this phone's key ([Vault], as the other things native code keeps of the
- * tasks), written in the order asked on a thread of its own, never on the main thread. Signing
- * out drops it ([forget] with the file), as the web's database goes.
+ * tasks), written in the order asked on a thread of its own, never on the main thread, and not cut
+ * off when the screen that asked goes. Signing out drops it ([signedOut]), as the web's database
+ * goes: a card of that account still open then keeps and saves nothing ([account]).
  */
 // @feature:tasks.draft-kept
 class KeptDrafts(
@@ -102,32 +104,47 @@ class KeptDrafts(
     /** What's kept, once read. */
     val value: StateFlow<KeptDraft?> = kept.asStateFlow()
 
-    /** Writes asked for, so a read that started before one doesn't take the file for newer. */
-    private val writes = AtomicInteger()
+    /** Drops made ([forget], [signedOut]), so a read that started before one doesn't bring it back. */
+    private val drops = AtomicInteger()
 
-    /** Reads what the file keeps (once, at the start). */
+    /** The signed-in account's turn: bumped when it signs out, so its cards still open keep and save nothing. */
+    @Volatile var account = 0
+        private set
+
+    /**
+     * Reads what the file keeps (once, at the start, before any write: they run after it). Kept
+     * meanwhile here is newer; what's saved meanwhile isn't kept ([save]), so it doesn't count.
+     */
     fun load() {
         if (!onDisk) return
-        val before = writes.get()
-        scope.launch(io) {
+        val before = drops.get()
+        scope.launch(io + NonCancellable) {
             val f = file ?: return@launch
             val d = KeptDraft.read(runCatching { Vault.readSealed(f) }.getOrNull())
-            // Kept meanwhile (here, before the read finished): that's newer.
-            if (d != null && writes.get() == before && kept.value == null) kept.value = d
+            if (d != null && drops.get() == before) kept.compareAndSet(null, d)
         }
     }
 
-    /** Keeps [d]; without text, keeps nothing (and drops what was kept). */
-    fun keep(d: KeptDraft) {
-        if (!d.hasContent) return forget()
+    /** Keeps [d] for [account]'s next new task; without text, keeps nothing (and drops what was kept). */
+    fun keep(d: KeptDraft, account: Int = this.account) {
+        if (account != this.account) return
+        if (!d.hasContent) return forget(account)
         kept.value = d
         write(d)
     }
 
     /** Drops what's kept (it was added, or the user started empty). */
-    fun forget() {
+    fun forget(account: Int = this.account) {
+        if (account != this.account) return
+        drops.incrementAndGet()
         kept.value = null
         write(null)
+    }
+
+    /** Signed out: what's kept goes with the file, and the account's cards still open keep and save nothing more. */
+    fun signedOut() {
+        account++
+        forget()
     }
 
     /**
@@ -135,16 +152,20 @@ class KeptDrafts(
      * tasks started meanwhile), only the file holds this one. Without text, the file holds what's
      * kept again.
      */
-    fun save(d: KeptDraft) = write(if (d.hasContent) d else kept.value)
+    fun save(d: KeptDraft, account: Int = this.account) {
+        if (account == this.account) write(if (d.hasContent) d else kept.value)
+    }
 
     /** The new task being written was added or given up: the file holds what's kept again. */
-    fun release() = write(kept.value)
+    fun release(account: Int = this.account) {
+        if (account == this.account) write(kept.value)
+    }
 
     private fun write(d: KeptDraft?) {
         if (!onDisk) return
-        writes.incrementAndGet()
-        // One at a time, in the order asked: a later delete can't land before an earlier write.
-        scope.launch(io) {
+        // One at a time, in the order asked: a later delete can't land before an earlier write. Not
+        // cut off with the screen (or the view model) that asked: the app may be finishing.
+        scope.launch(io + NonCancellable) {
             val f = file ?: return@launch
             runCatching {
                 if (d == null) {
