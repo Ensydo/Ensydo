@@ -462,6 +462,10 @@ PY
       shared=$(mktemp -d)
       cp "$INSPECT/../app/screenshots/trash-light.png" "$shared/hall.png"
       echo "Primer first, two coats." > "$shared/paint.txt"
+      echo "The quittenbrot recipe." > "$shared/recipe.txt"
+      python3 -I "$INSPECT/pdf.py" "$shared/letter.pdf" "Bring the zwetschgenmus on Monday." &&
+      adb push "$shared/recipe.txt" /sdcard/Download/recipe.txt > /dev/null &&
+      adb push "$shared/letter.pdf" /sdcard/Download/letter.pdf > /dev/null &&
       adb push "$shared/hall.png" /sdcard/Pictures/hall.png > /dev/null &&
         adb push "$shared/paint.txt" /sdcard/Download/paint.txt > /dev/null &&
         device content call --uri content://media --method scan_volume --arg external_primary > /dev/null
