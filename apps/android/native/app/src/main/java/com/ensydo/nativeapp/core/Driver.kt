@@ -302,8 +302,8 @@ class Driver(
         if (closing) return false
         return try {
             thread.execute {
-                val json = event().toString()
-                step { core.update(json, ByteArray(0)) }
+                val json = event()
+                step(Call(null, if (trace) nameOf(json) else "") { core.update(json.toString(), ByteArray(0)) })
             }
             true
         } catch (_: RejectedExecutionException) {
@@ -416,10 +416,10 @@ class Driver(
      * Runs one core call and every answer that follows synchronously (the answers the driver has
      * at once), as a queue: an answer is resolved only after the call that asked returned (rule 4).
      */
-    private fun step(first: () -> Message) = step(Call(null, first))
+    private fun step(first: () -> Message) = step(Call(null, run = first))
 
-    /** A core call, and the id it answers (null for an event). */
-    private class Call(val id: UInt?, val run: () -> Message)
+    /** A core call, and the id it answers (null for an event, whose [name] the trace says). */
+    private class Call(val id: UInt?, val name: String = "", val run: () -> Message)
 
     /** Set on the core's thread once the core and the store are closed ([screen] reads it from others). */
     @Volatile
@@ -436,7 +436,7 @@ class Driver(
             val batch = try {
                 call.run().also {
                     val ms = (System.nanoTime() - started) / 1_000_000
-                    if (trace && ms >= SLOW_MS) Log.d(TAG, "core call ${call.id ?: "event"} took $ms ms")
+                    if (trace && ms >= SLOW_MS) Log.d(TAG, "core call ${call.id ?: "event ${call.name}"} took $ms ms")
                 }
             } catch (e: CoreException) {
                 // A mistake of ours (rule 7): log it.
@@ -782,7 +782,11 @@ class Driver(
         }
 
         private const val TAG = "EnsydoDriver"
-        private const val SLOW_MS = 200L
+        private const val SLOW_MS = 50L
+
+        /** An event's kind for the trace: its feature, event and screen, never what's in it. */
+        private fun nameOf(event: JSONObject): String =
+            listOf(event.optString("feature"), event.optString("event"), event.optJSONObject("key")?.optString("screen").orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
 
         /** How long closing waits for the storage requests still open, and how often it looks. */
         private const val STORE_CLOSE_MS = 5_000L
