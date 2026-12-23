@@ -360,6 +360,25 @@ describe('sharing with a group', () => {
     for (const p of [ann, bob, cy]) expect((await groupOf(p, group)).name).toBe('The Smiths');
   });
 
+  it('a new name goes only to people whose key the owner knows', async () => {
+    const { g, people } = await setUp(['ann', 'bob']);
+    const [ann, bob] = people as [(typeof people)[0], (typeof people)[0]];
+    const group = await createGroup(ann.s, ann.groups, 'Family');
+    await inviteToGroup(ann.s, ann.groups, await ann.lists(), await groupOf(ann, group), bob.info);
+    const mal = await g.world.madeUp('mal');
+    const { publicKey, kemPublicKey } = mal.info;
+    const told: string[][] = [];
+    const api: GroupsApi = {
+      ...ann.groups,
+      rename: async (_, names) => void told.push(names.map((n) => n.user)),
+    };
+    const now = await groupOf(ann, group);
+    await renameGroup(ann.s, api, { ...now, members: [ann.info, bob.info, mal.info] }, 'Smiths');
+    const swapped = { ...bob.info, publicKey, kemPublicKey };
+    await renameGroup(ann.s, api, { ...now, members: [ann.info, swapped] }, 'Smiths');
+    expect(told).toEqual([[ann.id, bob.id], [ann.id]]);
+  });
+
   it('leaving hands over only the lists picked, then leaves', async () => {
     const { g, people } = await setUp(['ann', 'bob']);
     const [ann, bob] = people as [(typeof people)[0], (typeof people)[0]];

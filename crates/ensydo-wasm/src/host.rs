@@ -55,9 +55,10 @@ impl ensydo_kernel::random::Random for HostRandom {
                     let view = js_sys::Uint8Array::new_with_length(
                         u32::try_from(chunk.len()).unwrap_or(65_536),
                     );
-                    let crypto = js_sys::Reflect::get(&js_sys::global(), &"crypto".into());
-                    if let Ok(crypto) = crypto {
-                        let _ = crate::convert::call(&crypto, "getRandomValues", &[&view]);
+                    let filled = js_sys::Reflect::get(&js_sys::global(), &"crypto".into())
+                        .and_then(|c| crate::convert::call(&c, "getRandomValues", &[&view]));
+                    if filled.is_err() {
+                        wasm_bindgen::throw_str("no random source");
                     }
                     view.copy_to(chunk);
                 }

@@ -19,6 +19,7 @@ const replace = (...args: Parameters<typeof setHost>) => restores.push(setHost(.
 afterEach(() => {
   while (restores.length) restores.pop()!();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 describe('the host (mPcKUm7I)', () => {
@@ -35,6 +36,15 @@ describe('the host (mPcKUm7I)', () => {
     // Both ends are filled: 1000 zero bytes in a row is (1/256)^1000.
     expect(bytes.subarray(-1000).some((b) => b !== 0)).toBe(true);
     expect(randomBytes(16)).not.toEqual(randomBytes(16));
+  });
+
+  it('makes no key without a random source', async () => {
+    const broken = () => {
+      throw new Error('no random source');
+    };
+    replace({ randomBytes: broken });
+    vi.stubGlobal('crypto', { getRandomValues: broken });
+    await expect((async () => generateKey())()).rejects.toThrow();
   });
 
   it("is where the core's clock comes from: dates, HLC timestamps and their checks", () => {

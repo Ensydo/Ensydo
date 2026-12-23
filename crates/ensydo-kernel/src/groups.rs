@@ -257,7 +257,8 @@ pub async fn create_group<St: StorageAdapter, T: Transport, Sh: Shell>(
 }
 
 /// `renameGroup(s, api, group, name)`: the owner renames the group, the name sealed again for
-/// each member who can be sealed for (`canSeal`).
+/// each member who can be sealed for (`canSeal`) with the key this user knows for them. The others
+/// keep the name they have.
 ///
 /// # Errors
 /// The engine's and the API's.
@@ -275,7 +276,9 @@ pub async fn rename_group<St: StorageAdapter, T: Transport, Sh: Shell>(
             kem_public_key,
             ..
         } = &m.user;
-        if can_seal(Some(public_key), kem_public_key.as_deref()) {
+        let takes = id == engine.personal_space()
+            || check_key(engine, &m.user).await?.status == KeyStatus::Known;
+        if takes && can_seal(Some(public_key), kem_public_key.as_deref()) {
             let sealed = seal_group_name(
                 engine,
                 public_key,
