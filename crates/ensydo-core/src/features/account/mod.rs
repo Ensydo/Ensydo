@@ -566,7 +566,9 @@ impl Event {
         }
     }
 
-    fn call(&self) -> Call {
+    /// The call this event answers as ([`AccountOp::Done`]'s `call`).
+    #[must_use]
+    pub fn call(&self) -> Call {
         match self {
             Self::SignUp { .. } => Call::SignUp,
             Self::SignIn { .. } => Call::SignIn,
