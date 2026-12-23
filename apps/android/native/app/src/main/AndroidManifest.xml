@@ -160,7 +160,9 @@
              an opened attachment the app doesn't show itself (ACTION_VIEW) and Add to calendar's .ics
              (ACTION_SEND) go to another app from the cache's transfers/; the camera app writes a photo
              to attach into the files' taken/, and the photo of a new device's QR code into the
-             cache's scan/ (TakePicture, both). Nothing else of the app's storage is shared. -->
+             cache's scan/ (TakePicture, both). The cache's pasted/ holds the app's own copies of pasted
+             and dropped files (PastedCopies), read by the app alone. Nothing else of the app's storage
+             is shared. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

@@ -7,9 +7,11 @@
      grant). taken/ isn't in the cache: a photo there is the only copy until its upload succeeds,
      and the system may clear a cache when space runs low. The cache's scan/: the photo of a new
      device's QR code the camera app writes for Settings' "Unlock another device" (QrPhoto), deleted
-     as soon as it's read. -->
+     as soon as it's read. The cache's pasted/: the app's own copies of pasted and dropped files
+     (PastedCopies), read by the app alone. -->
 <paths>
     <cache-path name="opened" path="transfers/" />
     <files-path name="taken" path="taken/" />
     <cache-path name="scan" path="scan/" />
+    <cache-path name="pasted" path="pasted/" />
 </paths>

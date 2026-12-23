@@ -67,7 +67,9 @@ class CommentFilesTest : NotesComposeTest() {
     private val a = PickedFile("content://picked/a", "Tickets.pdf", 2_000, "application/pdf")
     private val b = PickedFile("content://picked/b", "Map.png", 6_000, "image/png")
 
-    private fun hub(takes: Boolean = true) = CommentFiles({ "t1" }) { e -> if (takes) sent += e(); takes }
+    private val went = mutableListOf<PickedFile>()
+
+    private fun hub(takes: Boolean = true) = CommentFiles({ "t1" }, gone = { went += it }) { e -> if (takes) sent += e(); takes }
 
     private fun done(outcome: String, code: String? = null, transfer: String = "t1") =
         FilesNote.Done("comment", null, transfer, "c9".takeIf { outcome == "commented" }, outcome, code, null, null, null, null)
@@ -80,6 +82,8 @@ class CommentFilesTest : NotesComposeTest() {
         files.remove("task-1", a.uri)
         files.add("task-1", listOf(a))
         assertEquals(listOf(b, a), files.pending.value["task-1"]?.files)
+        // What's taken off is gone (a pasted copy of it goes).
+        assertEquals(listOf(a), went)
         assertTrue(files.send("task-1", " Look ", 1_000))
         // The core's event: the files in the order picked, the text as typed (the core trims it).
         val e = sent.single()
@@ -102,6 +106,8 @@ class CommentFilesTest : NotesComposeTest() {
         assertEquals("task-1", files.note(done("commented")))
         assertNull(files.pending.value["task-1"])
         assertEquals(1, sent.size)
+        // The one added while sending wasn't taken, and the sent ones aren't needed any more.
+        assertEquals(listOf(a, a, b, a), went)
     }
 
     @Test
@@ -172,7 +178,7 @@ class CommentFilesTest : NotesComposeTest() {
     fun filesPickedForACommentWaitInItsComposerAndAttachToNothing() {
         Robolectric.buildContentProvider(Picked::class.java).create("picked.test")
         val dir = File(Files.createTempDirectory("transfers").toFile(), "taken").apply { mkdirs() }
-        val got = mutableListOf<Triple<String, List<PickedFile>, Boolean>>()
+        val got = mutableListOf<Triple<String, List<PickedFile>, String?>>()
         val core = mutableListOf<JSONObject>()
         val actions = AttachActions(
             androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver,
@@ -181,14 +187,14 @@ class CommentFilesTest : NotesComposeTest() {
             TakenFiles(dir),
             { f -> Uri.fromFile(f) },
             io = Dispatchers.Unconfined,
-            forComment = { task, files, unreadable -> got += Triple(task, files, unreadable) },
+            forComment = { task, files, problem -> got += Triple(task, files, problem) },
         ) { e -> core += e(); true }
         assertTrue(runBlocking { actions.expect(CommentFiles.itemOf("task-1"), TakenFiles.Pending.Kind.Files, 1) } != null)
         actions.picked(false, listOf(Uri.parse("content://picked.test/notes"), Uri.parse("content://picked.test/gone")), 2)
-        val (task, files, unreadable) = got.single()
+        val (task, files, problem) = got.single()
         assertEquals("task-1", task)
         assertEquals(listOf(PickedFile("content://picked.test/notes", "notes.txt", 5, "text/plain")), files)
-        assertTrue(unreadable)
+        assertEquals("file_io", problem)
         // Nothing attached to a task.
         assertTrue(core.isEmpty())
         // The pick is over: nothing waits for it any more.

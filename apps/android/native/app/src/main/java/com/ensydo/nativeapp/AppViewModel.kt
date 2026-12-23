@@ -705,6 +705,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // A capture's result after a new start: once the core is unlocked, like the other writes (else it's kept, with Try again).
             ready = { withTimeoutOrNull(START_WAIT) { unlockedNow.first { it != null } } },
             forComment = commentFiles::add,
+            copies = PastedCopies(app.contentResolver, { File(app.cacheDir, "pasted") }, { f -> FileProvider.getUriForFile(app, "${app.packageName}.files", f) }),
             drafts = draftFiles,
             // As files shared into the app: an Inbox task named after them; its card doesn't open over what's being written.
             homeless = { account, staged, at ->
@@ -730,7 +731,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The files picked for each task's next comment, and how sending them goes. */
     // @feature:comments.add
-    val commentFiles = CommentFiles(files::transferName) { e -> driver?.send(e) ?: false }
+    val commentFiles = CommentFiles(files::transferName, gone = { sent -> attachments.discardPasted(sent.map { it.uri }) }) { e -> driver?.send(e) ?: false }
 
     /** What other apps share into this one, saved as Inbox tasks (MainActivity hands them over). */
     // @feature:capture.share-target

@@ -821,6 +821,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         aimAt = vm.links::aimAt,
                     )
                 }
+                // @feature:attachments.add
+                // What's pasted or dropped on the card goes where picked files do.
+                CardPasteArea(req.task?.id ?: stage, { item, uris, done -> vm.attachments.pasted(item, uris, System.currentTimeMillis(), done) }) {
                 TaskCardOverlay(
                     req = req,
                     kept = kept,
@@ -1004,6 +1007,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onTags = { cardTags = true },
                     onAssignee = if (cardPeople?.takeIf { it.list == goesTo }?.canAssign == true) ({ cardAssign = true }) else null,
                 )
+                }
                 // A new task's: its picks (no id yet).
                 if (picks != null) {
                     TagSheet(
