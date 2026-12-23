@@ -549,9 +549,19 @@ async function withSession<T>(
           );
         }
       },
+      // Changes the server refuses by themselves: the same, said once.
+      onRefused: (count) => {
+        if (count && !refusedSaid) {
+          refusedSaid = true;
+          env.err(
+            `The server doesn't accept ${count === 1 ? 'one change' : `${count} changes`} made here. ${count === 1 ? 'It stays' : 'They stay'} on this device; everything else synced.`,
+          );
+        }
+      },
     });
     let pausedSaid = false;
     let fullSaid = false;
+    let refusedSaid = false;
     const opened = { engine, api, session, storage };
     try {
       await sync(opened);

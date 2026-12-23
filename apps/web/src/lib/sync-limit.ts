@@ -39,3 +39,11 @@ export function storageFullNotice(full: string[], roles: ReadonlyMap<string, str
     return syncLimitNotice('storage_full');
   return notice(m.sync_limit_shared_storage(), m.sync_limit_shared_storage_detail());
 }
+
+/**
+ * For changes the server refused by themselves while everything else synced (the engine's
+ * `onRefused`). Null when it took them all.
+ */
+export function changesRefusedNotice(count: number): Notice | null {
+  return count ? notice(m.sync_refused(), m.sync_refused_detail()) : null;
+}

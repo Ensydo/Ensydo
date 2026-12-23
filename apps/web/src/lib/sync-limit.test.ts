@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { storageFullNotice, syncLimitNotice } from './sync-limit';
+import { changesRefusedNotice, storageFullNotice, syncLimitNotice } from './sync-limit';
 
 vi.mock('./i18n', () => ({
   m: new Proxy({}, { get: (_, key) => () => String(key) }),
@@ -36,6 +36,15 @@ describe('sync limit banners', () => {
       key: 'sync-limit',
       message: 'sync_limit_storage',
       detail: 'sync_limit_storage_detail',
+    });
+  });
+
+  it('says when the server refused single changes', () => {
+    expect(changesRefusedNotice(0)).toBeNull();
+    expect(changesRefusedNotice(2)).toEqual({
+      key: 'sync-limit',
+      message: 'sync_refused',
+      detail: 'sync_refused_detail',
     });
   });
 });

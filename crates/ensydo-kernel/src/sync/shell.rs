@@ -63,6 +63,9 @@ pub trait Shell {
     fn on_paused(&self, space_ids: &[String]);
     /// `onFull`
     fn on_full(&self, space_ids: &[String]);
+    /// `onRefused`: after each sync that got through, how many records and deletions for good the
+    /// server refused by themselves. They stay here and everything else syncs.
+    fn on_refused(&self, _count: usize) {}
     /// `console.warn`: what the engine tells developers (never content or keys).
     fn warn(&self, message: &str);
     /// `openRecords`: decrypts and validates records, maybe in a worker. The default opens them

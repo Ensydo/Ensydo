@@ -75,6 +75,8 @@ struct World {
     refuse: Option<(u16, Vec<u8>)>,
     /// The spaces a push answers are at their owner's storage limit (`full`).
     full: Vec<String>,
+    /// Records the server refuses: 400 to every push with one of them in it.
+    bad: Vec<String>,
     /// Spaces a pull lists besides the personal one.
     spaces: Vec<Value>,
     /// Requests with an id, not answered yet, in the order they came.
@@ -121,6 +123,7 @@ impl World {
             pulls: Vec::new(),
             refuse: None,
             full: Vec::new(),
+            bad: Vec::new(),
             spaces: Vec::new(),
             open: Vec::new(),
             notes: Vec::new(),
@@ -391,6 +394,12 @@ impl World {
             "/sync/push" => {
                 let request: PushRequest = decode_wire(body).unwrap();
                 assert_eq!(request.protocol, Some(SYNC_PROTOCOL));
+                if request.records.iter().any(|r| self.bad.contains(&r.id)) {
+                    return Answer::Response {
+                        status: 400,
+                        body: br#"{"error":"invalid push"}"#.to_vec(),
+                    };
+                }
                 let mut accepted = Vec::new();
                 for r in &request.records {
                     self.seq += 1;
@@ -1539,4 +1548,44 @@ fn lists_left_out_at_the_storage_limit_name_whose_account_is_full() {
     w.event(SyncEvent::Sync { now: T0 });
     w.settle();
     assert_eq!(left_out(&w.notes), ["storage_full"]);
+}
+
+/// `sync.limits`: a sync that got through but for a change the server refuses says so, every time
+/// until the server has it; a full list comes first.
+#[test]
+fn changes_the_server_refuses_are_told_after_the_sync() {
+    let mut w = World::new(SEED);
+    w.spaces = vec![json!({"id": "shared1", "kind": "list", "role": "editor", "members": 2})];
+    w.bad = vec!["b".into()];
+    for id in ["a", "b", "c"] {
+        w.write(id, id);
+        w.settle();
+    }
+    for _ in 0..2 {
+        w.notes.clear();
+        w.event(SyncEvent::Sync { now: T0 });
+        w.settle();
+        assert_eq!(left_out(&w.notes), ["changes_refused"]);
+    }
+    assert!(w.server.contains_key("a") && w.server.contains_key("c"));
+    assert!(!w.server.contains_key("b"));
+
+    w.full = vec!["shared1".into()];
+    w.write("d", "D");
+    w.settle();
+    w.notes.clear();
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(left_out(&w.notes), ["shared_storage_full"]);
+
+    // Edited: sent again, and the server takes it now.
+    w.full.clear();
+    w.bad.clear();
+    w.write("b", "B2");
+    w.settle();
+    w.notes.clear();
+    w.event(SyncEvent::Sync { now: T0 });
+    w.settle();
+    assert_eq!(left_out(&w.notes), Vec::<&str>::new());
+    assert!(w.server.contains_key("b"));
 }

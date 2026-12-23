@@ -102,6 +102,12 @@ export interface SyncEngineOptions {
    */
   onFull?: (spaceIds: string[]) => void;
   /**
+   * After each sync that got through: how many changes (records, deletions for good) the server
+   * refused by themselves. They stay here and are sent again once edited, after an hour or after
+   * a restart; everything else syncs.
+   */
+  onRefused?: (count: number) => void;
+  /**
    * How long activity history collects on this device before it's pushed (history.ts): 0 for
    * short-lived clients (the CLI), which push it with their next sync.
    */
