@@ -3,7 +3,7 @@ package com.ensydo.nativeapp.screens.view
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
-import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.RowRefs
 import com.ensydo.nativeapp.screens.list.ChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilters
@@ -74,11 +74,11 @@ data class ViewPageModel(
             val options = ListModel.optionsOf(json.getJSONObject("options"))
             val offersDone = json.optBoolean("offersDone")
             // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
-            val linked = linkedTasks(json)
+            val linked = RowRefs.of(json)
             val filters = ListFilters.parse(json.optJSONObject("filters"))
             // @feature:tags.view
             val tagColor = TagColour.parse(json.optJSONObject("tagColor"))
-            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked).copy(id = id, description = description, linked = linked, tagColor = tagColor, filters = filters)
+            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked).copy(id = id, description = description, linked = linked.tasks, tagColor = tagColor, filters = filters)
             val parts = buildList {
                 val groups = json.optJSONArray("groups") ?: JSONArray()
                 for (i in 0 until groups.length()) {
@@ -93,7 +93,7 @@ data class ViewPageModel(
                     add(ListPart(DONE, PartHead.Completed, done, done.size))
                 }
             }
-            return ViewPageModel(kind, name, options, parts, json.optInt("doneCount", json.optJSONArray("done")?.length() ?: 0), offersDone, id = id, description = description, linked = linked, tagColor = tagColor, filters = filters)
+            return ViewPageModel(kind, name, options, parts, json.optInt("doneCount", json.optJSONArray("done")?.length() ?: 0), offersDone, id = id, description = description, linked = linked.tasks, tagColor = tagColor, filters = filters)
         }
 
         /**
@@ -107,7 +107,7 @@ data class ViewPageModel(
             name: String?,
             options: ListOptions,
             offersDone: Boolean,
-            linked: Map<String, LinkedTask>,
+            linked: RowRefs,
         ): ViewPageModel {
             val from = json.getInt("from")
             val items = json.getJSONArray("items")
@@ -138,7 +138,7 @@ data class ViewPageModel(
 
         private const val DONE = "done"
 
-        private fun rows(a: JSONArray?, linked: Map<String, LinkedTask>): List<PartRow> =
+        private fun rows(a: JSONArray?, linked: RowRefs): List<PartRow> =
             if (a == null) emptyList() else (0 until a.length()).map { PartRow(TaskRow.parse(a.getJSONObject(it), linked), 0) }
     }
 }

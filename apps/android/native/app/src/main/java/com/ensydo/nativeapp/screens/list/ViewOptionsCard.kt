@@ -64,6 +64,7 @@ import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Rows2
 import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Tag
+import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.lucide.TextAlignStart
 import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.tokens.FontWeights
@@ -366,8 +367,6 @@ private fun MoreToggle(open: Boolean, onClick: () -> Unit) {
 
 /**
  * What a board's tasks show below their title: a stock Material 3 filter chip each, on or off.
- * (Not People: rows here don't show who a task is assigned to yet, 78NKy952; a choice made
- * elsewhere is kept.)
  */
 // @feature:board.cards
 @Composable
@@ -376,6 +375,7 @@ private fun CardShows(view: ViewConfig, onToggle: (String) -> Unit) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Chip(stringResource(R.string.card_date), view.shows("date"), "view-card-date", { onToggle("date") }) { ChipIcon(LucidePaths.Calendar, view.shows("date")) }
             Chip(stringResource(R.string.tags), view.shows("tags"), "view-card-tags", { onToggle("tags") }) { ChipIcon(LucidePaths.Tag, view.shows("tags")) }
+            Chip(stringResource(R.string.card_people), view.shows("people"), "view-card-people", { onToggle("people") }) { ChipIcon(LucidePaths.User, view.shows("people")) }
             Chip(stringResource(R.string.card_counts), view.shows("counts"), "view-card-counts", { onToggle("counts") }) { ChipIcon(LucidePaths.ListChecks, view.shows("counts")) }
         }
     }

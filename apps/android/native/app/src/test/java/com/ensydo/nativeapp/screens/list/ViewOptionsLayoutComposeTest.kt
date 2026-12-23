@@ -86,6 +86,9 @@ class ViewOptionsLayoutComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("view-card-tags").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(ViewConfig.CARD_PARTS, views.last().card)
+        rule.onNodeWithTag("view-card-people").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("date", "tags", "counts"), views.last().card)
     }
 
     // @feature:board.cards

@@ -482,7 +482,7 @@ private fun ColumnMenu(section: PartHead.Section, count: Int, menus: SectionMenu
 @Composable
 internal fun BoardCardView(card: BoardCard, cards: Boolean, lines: Int, view: ViewConfig, ui: Chrome, onOpenTask: (TaskRow) -> Unit, onCheck: (TaskRow, Boolean) -> Unit) {
     val c = LocalColors.current
-    val shows = remember(view.card) { RowShows(view.shows("date"), view.shows("tags"), view.shows("counts")) }
+    val shows = remember(view.card) { RowShows(view.shows("date"), view.shows("tags"), view.shows("people"), view.shows("counts")) }
     Column(
         Modifier
             .fillMaxWidth()

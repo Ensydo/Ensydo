@@ -2,10 +2,9 @@ package com.ensydo.nativeapp.screens.today
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
-import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.calendar.CalendarEventModel
 import com.ensydo.nativeapp.screens.calendar.EventTime
-import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.RowRefs
 import com.ensydo.nativeapp.screens.list.ChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilters
@@ -220,7 +219,7 @@ data class TodayModel(
         private val DEFAULT_OPTIONS = ListOptions("list", "due", "asc", DoneMode.Off, emptyList(), emptyList())
 
         fun parse(json: JSONObject): TodayModel {
-            val linked = linkedTasks(json)
+            val linked = RowRefs.of(json)
             val options = json.optJSONObject("options")?.let(ListModel::optionsOf) ?: DEFAULT_OPTIONS
             if (json.has("items")) return windowed(json, options, linked)
             val drops = HashMap<String, Any>()
@@ -286,7 +285,7 @@ data class TodayModel(
          * grouping's, keyed by its `GroupKey`. (A model from before View options came to Today has
          * the list's fields on the group itself.)
          */
-        private fun group(g: JSONObject, linked: Map<String, LinkedTask>): TodayGroup {
+        private fun group(g: JSONObject, linked: RowRefs): TodayGroup {
             val rows = rows(g.optJSONArray("rows"), linked)
             val key = g.optJSONObject("key")
             val list = if (key == null) g else g.optJSONObject("list")
@@ -316,7 +315,7 @@ data class TodayModel(
          * with the window's rows read and placeholders for the others. Costs the window and the
          * parts, however many tasks Today has.
          */
-        private fun windowed(json: JSONObject, options: ListOptions, linked: Map<String, LinkedTask>): TodayModel {
+        private fun windowed(json: JSONObject, options: ListOptions, linked: RowRefs): TodayModel {
             val from = json.getInt("from")
             val items = json.getJSONArray("items")
             val ps = json.getJSONArray("parts")
@@ -365,7 +364,7 @@ data class TodayModel(
         }
 
         /** The core's `TaskRow`s, as the app's rows. */
-        private fun rows(rows: JSONArray?, linked: Map<String, LinkedTask>): List<TaskRow> {
+        private fun rows(rows: JSONArray?, linked: RowRefs): List<TaskRow> {
             if (rows == null) return emptyList()
             return (0 until rows.length()).map { i -> TaskRow.parse(rows.getJSONObject(i), linked) }
         }

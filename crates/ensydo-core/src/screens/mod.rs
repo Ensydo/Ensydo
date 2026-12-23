@@ -83,6 +83,7 @@ pub mod routine_taps;
 pub mod routines;
 pub mod routines_page;
 pub mod row;
+mod row_people;
 pub mod search;
 pub mod search_events;
 pub mod selection;
@@ -954,6 +955,9 @@ pub struct Screens {
     /// ([`Screens::shell_json`]): a change to one tells that screen again.
     #[cfg(feature = "markdown")]
     linked: std::cell::RefCell<BTreeMap<ScreenKey, title_links::Linked>>,
+    /// The people each screen's rows name, as the shell last read them
+    /// ([`Screens::shell_json`]): a change to one tells that screen again.
+    row_people: std::cell::RefCell<BTreeMap<ScreenKey, row_people::Said>>,
     /// Finds tasks by their links' codes, read when first asked and kept up to date task by task.
     #[cfg(feature = "markdown")]
     link_index: std::cell::RefCell<ensydo_kernel::links::LinkIndex>,
