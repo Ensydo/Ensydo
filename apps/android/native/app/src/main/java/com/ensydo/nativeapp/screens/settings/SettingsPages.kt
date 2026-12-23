@@ -51,6 +51,8 @@ class SettingsPageArgs(
     val onWake: (String) -> Unit = {},
     /** Your data's backup (backup/BackupSettings.kt); null: none here (a preview). */
     val backup: (@Composable () -> Unit)? = null,
+    /** Settings › Import (ImportSettings.kt); null: none here (a preview). */
+    val imports: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
@@ -68,6 +70,7 @@ val settingsPages: Map<String, SettingsPage> = mapOf(
     "developer" to developerPage,
     "general" to generalPage,
     "help" to helpPage,
+    "import" to importPage,
     "notifications" to notificationsPage,
     "privacy" to privacyPage,
     "profile" to profilePage,
