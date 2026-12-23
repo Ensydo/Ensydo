@@ -848,7 +848,6 @@ pub(super) fn wall(t: &Time) -> WallSecs {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
 
     /// 2026-01-01T00:00:00
     const NEW_YEAR: Start = Start {
@@ -874,7 +873,7 @@ mod tests {
 
     #[test]
     fn a_period_is_listed_a_day_at_a_time() {
-        let (rule, work) = (every_second(""), Work(Cell::new(u64::MAX)));
+        let (rule, work) = (every_second(""), Work::new(u64::MAX));
         let mut times = rule.iter(NEW_YEAR, None, &work);
         let start = wall_of(2026, 1, 1);
         assert_eq!(times.next(), Some(start));
@@ -887,7 +886,7 @@ mod tests {
     #[test]
     fn setpos_counts_through_a_whole_period() {
         let rule = every_second(";BYSETPOS=2,-1,366");
-        let work = Work(Cell::new(u64::MAX));
+        let work = Work::new(u64::MAX);
         let mut times = rule.iter(NEW_YEAR, None, &work);
         let start = wall_of(2026, 1, 1);
         assert_eq!(times.next(), Some(start + 1));
@@ -899,11 +898,29 @@ mod tests {
     #[test]
     fn an_expansion_ends_when_the_work_is_used_up() {
         let rule = Recur::parse("FREQ=DAILY;INTERVAL=2;BYMONTH=2").unwrap();
-        let work = Work(Cell::new(10_000));
+        let work = Work::new(10_000);
         let found = rule.iter(NEW_YEAR, None, &work).count();
         assert!((1..100).contains(&found), "{found}");
         assert!(work.is_spent());
         assert_eq!(rule.iter(NEW_YEAR, None, &work).count(), 0);
+    }
+
+    /// What it takes to go through a rule for ten years
+    fn spent(rule: &str) -> u64 {
+        let work = Work::new(1_000_000_000);
+        let rule = Recur::parse(rule).unwrap();
+        let until = Some(wall_of(2036, 1, 1));
+        let _ = rule.iter(NEW_YEAR, until, &work).count();
+        1_000_000_000 - work.left.get()
+    }
+
+    #[test]
+    fn days_and_periods_count_as_work() {
+        // The same days of ten years, all of them looked at in both, with a period for each or not
+        let daily = spent("FREQ=DAILY;BYMONTHDAY=1");
+        let monthly = spent("FREQ=MONTHLY;BYMONTHDAY=1");
+        assert!(monthly > 3_650 * 5, "{monthly}");
+        assert!(daily > monthly + 3_400 * PERIOD_WORK, "{daily} {monthly}");
     }
 
     #[test]
@@ -916,9 +933,9 @@ mod tests {
             all(59)
         );
         let rule = Recur::parse(&format!("FREQ=YEARLY;{lists}")).unwrap();
-        let work = Work(Cell::new(10_000_000));
+        let work = Work::new(10_000_000);
         let _ = rule.iter(NEW_YEAR, None, &work);
-        assert!(work.0.get() <= 10_000_000 - 86_400);
+        assert!(work.left.get() <= 10_000_000 - 86_400);
     }
 
     #[test]
@@ -957,7 +974,7 @@ mod tests {
             "FREQ=HOURLY",
         ] {
             let rule = Recur::parse(text).unwrap();
-            let work = Work(Cell::new(u64::MAX));
+            let work = Work::new(u64::MAX);
             let limit = 100_000;
             let all = rule.iter(start, Some(until), &work).take(limit);
             let all: Vec<_> = all.filter(|&t| t >= target).collect();

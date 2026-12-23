@@ -1,5 +1,6 @@
 // Expanding a calendar's repeats takes 100–1000 ms on a phone; here it doesn't hold up the UI.
-import { parseCalendar, type ParsedCalendar } from '@ensydo/kernel/calendar';
+import { parseCalendar } from '@ensydo/kernel/calendar';
+import { pack, type PackedCalendar } from './calendar-pack';
 
 export interface CalendarRequest {
   id: number;
@@ -8,7 +9,7 @@ export interface CalendarRequest {
 }
 
 export type CalendarResponse =
-  { id: number; ok: true; parsed: ParsedCalendar } | { id: number; ok: false; message: string };
+  { id: number; ok: true; parsed: PackedCalendar } | { id: number; ok: false; message: string };
 
 self.onmessage = (e: MessageEvent<CalendarRequest>) => {
   const { id, ics, window } = e.data;
@@ -16,7 +17,7 @@ self.onmessage = (e: MessageEvent<CalendarRequest>) => {
     self.postMessage({
       id,
       ok: true,
-      parsed: parseCalendar(ics, window),
+      parsed: pack(parseCalendar(ics, window)),
     } satisfies CalendarResponse);
   } catch (err) {
     self.postMessage({

@@ -1,4 +1,5 @@
 import type { ParsedCalendar } from '@ensydo/kernel/calendar';
+import { unpack } from './calendar-pack';
 import type { CalendarRequest, CalendarResponse } from './calendar.worker';
 
 let worker: Worker | undefined;
@@ -55,5 +56,5 @@ export async function parseInWorker(
     return onThisThread(ics, window);
   }
   if (!res.ok) throw new Error(res.message);
-  return res.parsed;
+  return unpack(res.parsed);
 }

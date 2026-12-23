@@ -19,25 +19,33 @@ import type { CalendarEvent } from './workspace/calendars.svelte';
 type Folded = ReturnType<typeof foldedForSearch>;
 /** One event's occurrences with the same text (an overridden one has its own) */
 interface Entry {
-  uid: string;
   text: Folded;
   occurrences: CalendarOccurrence[];
 }
 
+const TEXTS = ['title', 'location', 'description'] as const;
 const indexes = new WeakMap<readonly CalendarOccurrence[], Entry[]>();
 function indexOf(all: readonly CalendarOccurrence[]): Entry[] {
   let index = indexes.get(all);
   if (index) return index;
-  const by = new Map<string, Entry>();
+  // By uid, then by the texts themselves: a series holds the same strings, so nothing's joined
+  // for each of its occurrences
+  const by = new Map<string, Entry[]>();
+  index = [];
   for (const o of all) {
     if (o.status === 'cancelled') continue;
-    const text = [o.title, o.location, o.description].filter(Boolean).join('\n');
-    const key = `${o.uid}\n${text}`;
-    let e = by.get(key);
-    if (!e) by.set(key, (e = { uid: o.uid, text: foldedForSearch(text), occurrences: [] }));
+    let same = by.get(o.uid);
+    if (!same) by.set(o.uid, (same = []));
+    let e = same.find(({ occurrences: [p] }) => TEXTS.every((name) => p![name] === o[name]));
+    if (!e) {
+      const text = TEXTS.map((name) => o[name])
+        .filter(Boolean)
+        .join('\n');
+      same.push((e = { text: foldedForSearch(text), occurrences: [] }));
+      index.push(e);
+    }
     e.occurrences.push(o);
   }
-  index = [...by.values()];
   indexes.set(all, index);
   return index;
 }
@@ -70,7 +78,7 @@ export function searchEvents(
     if (calendar.hidden) continue;
     for (const entry of indexOf(occurrences.get(calendar.id) ?? [])) {
       if (!hasAll(entry.text, words)) continue;
-      const key = `${calendar.id}\n${entry.uid}`;
+      const key = `${calendar.id}\n${entry.occurrences[0]!.uid}`;
       for (const o of entry.occurrences) {
         const ahead = endMs(o) > now;
         const had = best.get(key);
