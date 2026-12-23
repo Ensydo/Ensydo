@@ -128,6 +128,9 @@ await withEngine(env, async ({ engine }) => {
   let order: string | null = null;
   const today = new Date();
   const first = Number(process.env.FIRST ?? 0);
+  // (Counted apart: every second task in the first list would leave every second list empty.)
+  const others = first && all.length > 1 ? all.slice(1) : all;
+  let other = 0;
   for (let i = 0; i < count; i++) {
     order = orderBetween(order, null);
     const r = rand();
@@ -142,7 +145,7 @@ await withEngine(env, async ({ engine }) => {
         : null;
     // Every 1/FIRST-th task in the first list, the rest round the others.
     const inFirst = Math.floor((i + 1) * first) > Math.floor(i * first);
-    await createItem(engine, inFirst ? list : all[i % all.length]!, {
+    await createItem(engine, inFirst ? list : others[other++ % others.length]!, {
       title: sentence(),
       order,
       section: sections.length ? sections[i % sections.length]! : null,
