@@ -26,10 +26,6 @@ on:
       warm:
         type: boolean
         default: false
-      # ci.yml's push to `next`: only `core` and `unit` too, but as checks (red when they fail).
-      units:
-        type: boolean
-        default: false
       # native-inspect.yml: only the APK, the server and the CLI, kept for its later rounds.
       parts:
         type: boolean
@@ -197,7 +193,7 @@ jobs:
   # The release APK for the smoke run, alone: it doesn't wait for the unit tests.
   apk:
     needs: core
-    if: ${{ !inputs.warm && !inputs.units }}
+    if: ${{ !inputs.warm }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -263,7 +259,7 @@ jobs:
   # The Rust server, built on the runner from main's cached dependencies as ci.yml's image-server
   # does (.github/actions/server, CI's profile), and the CLI, the second device.
   server:
-    if: ${{ !inputs.warm && !inputs.units }}
+    if: ${{ !inputs.warm }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -312,7 +308,7 @@ jobs:
   # The emulator against the Rust server, the CLI as the account's second device. Alongside `unit`.
   smoke:
     needs: [apk, server]
-    if: ${{ !inputs.warm && !inputs.units && !inputs.parts }}
+    if: ${{ !inputs.warm && !inputs.parts }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
