@@ -52,7 +52,7 @@ struct BrowseView: View {
     .page()
     .animation(.snappy, value: session.browse.shown.model)
     .titled(String(localized: "Browse"), root: true)
-    .sheet(isPresented: $account) { AccountView() }
+    .sheet(isPresented: $account) { AccountView().says() }
     .alert("New list", isPresented: $naming) {
       TextField("Name", text: $name)
       Button("Cancel", role: .cancel) {}

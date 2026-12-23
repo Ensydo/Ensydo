@@ -121,9 +121,9 @@ struct TaskCardView: View {
       if !Task.isCancelled { save(focus) }
     }
     .sheet(item: $dating) { which in
-      if let card = model.shown.model { WhenSheet(card: card, first: which) }
+      if let card = model.shown.model { WhenSheet(card: card, first: which).says() }
     }
-    .sheet(isPresented: $tagging) { TagSheet(task: id, hub: session.hub) }
+    .sheet(isPresented: $tagging) { TagSheet(task: id, hub: session.hub).says() }
     .confirmationDialog(
       "Won’t do “\(model.shown.model?.row.title ?? "")”?", isPresented: $giving,
       titleVisibility: .visible

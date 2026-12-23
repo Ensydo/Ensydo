@@ -192,6 +192,8 @@ public final class Finder {
 @Observable
 public final class TagFinder {
   public private(set) var found: TagPicker?
+  /// The text `found` answers.
+  public private(set) var asked: String?
   /// The tags on when the sheet opened, once the core has said.
   public private(set) var first: [String]?
   @ObservationIgnored private let hub: ScreenHub
@@ -207,6 +209,7 @@ public final class TagFinder {
     let screen = ScreenModel<TagPicker>(.tags(of: task, query, first: first), hub)
     screen.onModel = { [weak self] in
       self?.found = $0
+      self?.asked = query
       if self?.first == nil { self?.first = $0.first }
     }
     await screen.run()
