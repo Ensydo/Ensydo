@@ -175,6 +175,23 @@ class KeyShortcutsTest {
         assertFalse(compose.activity.isFinishing)
     }
 
+    // @feature:keys.global
+    @Test
+    fun escThrowsANewTasksCardAwayAsOnTheWeb() {
+        ui.card = CardRequest(null, CardOrigin.None)
+        show(backOpen = true)
+        // Typing its title: Esc still throws it away (Back would add it).
+        compose.onNodeWithTag("field").performClick()
+        compose.waitForIdle()
+        assertTrue(press(KeyEvent.KEYCODE_ESCAPE))
+        assertEquals(listOf("menu $CARD_DROP"), calls)
+        assertEquals(0, closed)
+        // Search over it: Esc closes the search first, as Back does.
+        ui.searchLifted = true
+        assertTrue(press(KeyEvent.KEYCODE_ESCAPE))
+        assertEquals(1, closed)
+    }
+
     // @feature:keys.shortcuts-dialog
     @Test
     fun questionMarkShowsTheOverview() {

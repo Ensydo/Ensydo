@@ -163,8 +163,14 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = nu
             // None to undo: the key goes on.
             KeyAct.Undo -> return app.undo()
             // Esc closes what's open (the open card, search, a page over another), as Back does;
-            // with nothing open it does nothing (it doesn't leave the app, as Back would).
-            KeyAct.Close -> if (back?.hasEnabledCallbacks() == true) back.onBackPressed()
+            // with nothing open it does nothing (it doesn't leave the app, as Back would). A new
+            // task's card is thrown away, as on the web (Back adds what's written, as the web's
+            // phone Back does).
+            KeyAct.Close -> if (ui.card?.let { it.task == null } == true && !ui.searchLifted) {
+                app.cardMenu(CARD_DROP)
+            } else if (back?.hasEnabledCallbacks() == true) {
+                back.onBackPressed()
+            }
             KeyAct.Help -> overview = true
             KeyAct.Move -> app.move()
             // T and N: below the open task (its top task's, for a subtask), where + could be
