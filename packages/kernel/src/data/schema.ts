@@ -227,6 +227,12 @@ export const ChecklistEntrySchema = stamped({
 });
 
 /**
+ * When a value brought over to a moved task was written: `t` is the time it got in the copy, and it
+ * holds as long as the value has that one (moved.rs `brought`).
+ */
+export const BroughtEntrySchema = stamped({ at: v.string() });
+
+/**
  * A file attached to an item. The encrypted file lives on the server at
  * /api/spaces/<list>/files/<entry ID>; its key and metadata stay here. Merged entry by entry.
  */
@@ -747,6 +753,8 @@ export const CommentFieldsSchema = v.object({
    * the comment's record ID
    */
   attachments: v.optional(v.record(v.string(), AttachmentEntrySchema)),
+  /** As a task's (a move copies its comments too) */
+  broughtAt: v.optional(v.record(v.string(), BroughtEntrySchema)),
   /** Written through an AI app (Via); never changes after */
   via: v.optional(v.pipe(v.string(), v.maxLength(32))),
 });
@@ -1348,6 +1356,8 @@ export const ItemFieldsSchema = v.object({
   formerIds: v.optional(
     v.pipe(v.array(v.pipe(v.string(), v.maxLength(64))), v.maxLength(MAX_FORMER_IDS)),
   ),
+  /** When values were written that were brought over to this moved task, by field */
+  broughtAt: v.optional(v.record(v.string(), BroughtEntrySchema)),
 });
 
 export const ItemPayloadSchema = v.object({

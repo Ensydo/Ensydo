@@ -85,6 +85,9 @@ pub fn changed_since(
     let mut fields = Obj::new();
     let mut ts = Obj::new();
     for (name, value) in &fields_of(next) {
+        if name == BROUGHT_AT {
+            continue;
+        }
         match strategy_of(kind, name) {
             Some(Strategy::Entries) => {
                 let was = copied_fields
@@ -118,6 +121,10 @@ pub fn changed_since(
     }
     if fields.is_empty() {
         return Ok(None);
+    }
+    if let Some(at) = fields_of(next).get(BROUGHT_AT) {
+        // When what changed was written, if it was brought over there itself.
+        fields.insert(BROUGHT_AT.to_owned(), at.clone());
     }
     if kind == "comment" {
         // What its copy is found by (`comment_copy`).
@@ -193,6 +200,25 @@ fn brought_at(written: &str, newest: &str) -> Option<String> {
     Some(format_hlc(&at))
 }
 
+/// The field of a task or comment that says when values brought over to it were written: per
+/// field an entry with the time the value got in the copy and, as `at`, when it was written. It
+/// holds as long as the value has that time, so whatever is written to the field later ends it.
+const BROUGHT_AT: &str = "broughtAt";
+
+/// The entry of [`BROUGHT_AT`] for a value with the time `t` in the copy.
+fn brought_entry(t: &str, written: &str) -> Value {
+    json!({ "t": t, "fields": { "at": written } })
+}
+
+/// When a value that was brought over was written (`broughtAt`), `None` for any other.
+fn brought(p: &Obj, name: &str) -> Option<String> {
+    let entry = fields_of(p).get(BROUGHT_AT)?.get(name)?;
+    if entry.get("t")?.as_str()? != time_of(p, name) {
+        return None;
+    }
+    Some(entry.get("fields")?.get("at")?.as_str()?.to_owned())
+}
+
 /// The oldest time of a payload's values (entries aside, which have their own). In a copy whose
 /// values were all stamped when it was made, that's the stamp: nothing in it is older.
 fn oldest(p: &Obj) -> String {
@@ -224,7 +250,9 @@ fn oldest(p: &Obj) -> String {
 /// wins too: a value as old as the copy gets (`oldest`: stamped with all the others, by a move of
 /// an app from before iTyjV347, maybe not the last move), and one the copy doesn't have (a copy
 /// made as a new record leaves out what's at its default, so a value cleared before would come
-/// back). Text merges line by line against the synced version; entries keep their own
+/// back). A value that was itself brought over is compared by when it was written ([`BROUGHT_AT`]),
+/// so of two changes made before the move the later one stays, whichever came here first
+/// (BN754RI5). Text merges line by line against the synced version; entries keep their own
 /// times, so they merge as always. Tests: below, and packages/kernel/test `sync/engine.test.ts`
 /// `mergeIntoMoved`.
 ///
@@ -257,8 +285,10 @@ pub fn merge_into_moved(
     let newest = max_t(copy)?;
     // The times of the changes other than entries', in their order; `None`: this device's.
     let mut times: VecDeque<Option<String>> = VecDeque::new();
+    // Their `broughtAt`, by field.
+    let mut marks = Obj::new();
     for (name, value) in &kept_fields {
-        if set_by_move(is_item, name) {
+        if set_by_move(is_item, name) || name == BROUGHT_AT {
             continue;
         }
         let strategy = strategy_of(kind, name);
@@ -288,6 +318,7 @@ pub fn merge_into_moved(
             continue;
         }
         let time = time_of(kept, name);
+        let written = brought(kept, name).unwrap_or_else(|| time.clone());
         // `base && (base.fields[name] ?? '')`: text against the synced version, whatever its time.
         let was = base_fields.as_ref().map(|f| match f.get(name) {
             None | Some(Value::Null) => Value::String(String::new()),
@@ -297,9 +328,16 @@ pub fn merge_into_moved(
         let merges = strategy == Some(Strategy::Text) && was_text.is_some();
         let theirs = copy_fields.get(name);
         let their_time = time_of(copy, name);
-        let newer = theirs.is_some() && cmp_utf16(&time, &their_time).is_gt();
-        let unsynced =
-            cmp_utf16(&time, since).is_gt() && (theirs.is_none() || their_time == stamped);
+        // Of two changes brought over, the one written later, whichever got here first.
+        let there = brought(copy, name);
+        let newer = theirs.is_some()
+            && match &there {
+                Some(there) => cmp_utf16(&written, there).is_gt(),
+                None => cmp_utf16(&time, &their_time).is_gt(),
+            };
+        let unsynced = there.is_none()
+            && cmp_utf16(&time, since).is_gt()
+            && (theirs.is_none() || their_time == stamped);
         if !newer && !unsynced && !merges {
             continue;
         }
@@ -314,12 +352,30 @@ pub fn merge_into_moved(
             });
         }
         if differs(Some(&next), theirs) {
+            let at = brought_at(&time, &newest);
+            if strategy != Some(Strategy::Text)
+                && let Some(at) = &at
+            {
+                marks.insert(name.clone(), brought_entry(at, &written));
+            }
             changes.push((name.clone(), Some(next)));
-            times.push_back(brought_at(&time, &newest));
+            times.push_back(at);
+        } else if newer && strategy != Some(Strategy::Text) {
+            // The same value, written again later: an edit from in between doesn't win over it.
+            marks.insert(name.clone(), brought_entry(&their_time, &written));
         }
     }
-    if changes.is_empty() {
+    if changes.is_empty() && marks.is_empty() {
         return Ok(None);
+    }
+    if !marks.is_empty() {
+        let mut all = copy_fields
+            .get(BROUGHT_AT)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        all.extend(marks);
+        changes.push((BROUGHT_AT.to_owned(), Some(Value::Object(all))));
     }
     let mut at = |previous: &str| {
         times
@@ -871,6 +927,18 @@ mod tests {
             "ts": { "title": title.1, "body": body.1 },
             "fields": { "title": title.0, "body": body.0 },
         }))
+    }
+
+    #[test]
+    fn a_brought_time_holds_only_for_the_value_it_was_noted_for() {
+        let mut copy = item(("a", "5"), ("x", "1"));
+        let entry = json!({ "title": { "t": "5", "fields": { "at": "2" } } });
+        copy["fields"][BROUGHT_AT] = entry;
+        assert_eq!(brought(&copy, "title"), Some("2".to_owned()));
+        assert_eq!(brought(&copy, "body"), None);
+        // Written since: the entry is about an earlier value.
+        copy["ts"]["title"] = json!("6");
+        assert_eq!(brought(&copy, "title"), None);
     }
 
     #[test]
