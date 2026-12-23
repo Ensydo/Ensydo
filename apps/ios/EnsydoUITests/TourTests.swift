@@ -125,6 +125,7 @@ nonisolated final class TourTests: XCTestCase {
     see(field, "quick add")
     field.enter(String(format: "Call Grandma %02d:%02d", c.hour!, c.minute!))
     app.buttons["add it"].tap()
+    // iOS asks over the sheet, which stays open for the next task.
     let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     see(home.buttons["Allow"], "iOS's question")
     look(1)
@@ -142,6 +143,9 @@ nonisolated final class TourTests: XCTestCase {
     home.buttons["Done"].tap()
     look(2)
     app.activate()
+    see(field, "the new task still open")
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+    XCTAssert(field.waitForNonExistence(timeout: 15), "quick add still open")
     app.buttons["view options"].tap()
     let completed = app.switches["Show completed"]
     see(completed, "the view options")

@@ -183,13 +183,13 @@ struct TaskCardView: View {
 
   private func content(_ card: TaskCard) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
+      HStack(alignment: .top, spacing: 10) {
         if !card.row.isNote {
           Button {
             card.row.done ? session.reopen([card.id]) : session.complete([card.id])
           } label: {
             TaskBox(done: card.row.done, priority: card.row.priority)
-              .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+              .onFirstLine(of: Typography.cardTitle)
               .padding(12).contentShape(.rect).padding(-12)
           }
           .buttonStyle(.plain)
@@ -569,12 +569,12 @@ private struct CheckLine: View {
   }
 
   var body: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
+    HStack(alignment: .top, spacing: 12) {
       Button {
         edit(.tick(line: line.id, done: !line.done))
       } label: {
         TaskBox(done: line.done, priority: 0)
-          .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+          .onFirstLine(of: Typography.body)
           .padding(10).contentShape(.rect).padding(-10)
       }
       .buttonStyle(.plain)
