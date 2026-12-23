@@ -19,6 +19,7 @@ class TransfersTest {
     private val root = Files.createTempDirectory("transfers").toFile()
     private val dir = File(root, "transfers")
     private val kept = File(root, "kept")
+    private val local = File(root, "local-files")
     private val picked = ByteArray(300) { it.toByte() }
     private var opened = 0
 
@@ -40,7 +41,7 @@ class TransfersTest {
     }
 
     private val net = Net()
-    private val transfers = Transfers(dir, kept, net) { uri ->
+    private val transfers = Transfers(dir, kept, net, local) { uri ->
         when (uri) {
             "content://x/1" -> ByteArrayInputStream(picked).also { opened++ }
             "content://x/3" -> ByteArrayInputStream(picked.reversedArray()).also { opened++ }
@@ -162,5 +163,32 @@ class TransfersTest {
         assertEquals(listOf("a2", "not_found"), listOf(failed.id, failed.code))
         assertEquals(FilesNote.Sealed("x", 1, 10), FilesNote.parse(JSONObject("""{"op":"progress","transfer":"x","done":1,"total":10}""")))
         assertTrue(FilesNote.parse(JSONObject("""{"op":"other"}""")) == null)
+    }
+
+    // @feature:attachments.add
+    @Test
+    fun aLocalProfilesFileIsStoredOutOfTheCacheCopiedReadAndDiscarded() {
+        op("""{"op":"append","file":"t1.sealed","bytes":{"${'$'}bytes":[0,3]}}""", byteArrayOf(1, 2, 3))
+        val progress = mutableListOf<Triple<String, Long, Long>>()
+        val (stored, _) = transfers.carryOut(JSONObject("""{"op":"store","file":"t1.sealed","to":"a.local"}"""), ByteArray(0)) { t, done, total ->
+            progress += Triple(t, done, total)
+        }
+        assertEquals("done", JSONObject(stored).getString("answer"))
+        // Stored is the whole way for a local profile: the row's ring is full, as for a finished upload.
+        assertEquals(listOf(Triple("t1", 3L, 3L)), progress)
+        assertFalse(File(dir, "t1.sealed").exists())
+        assertArrayEquals(byteArrayOf(1, 2, 3), File(local, "a.local").readBytes())
+        // A task's copy under a new id: its own file.
+        val (copied, _) = op("""{"op":"copy","file":"a.local","to":"b.local"}""")
+        assertEquals("done", JSONObject(copied).getString("answer"))
+        val (_, read) = op("""{"op":"read","file":"b.local","offset":1,"len":10}""")
+        assertArrayEquals(byteArrayOf(2, 3), read)
+        op("""{"op":"discard","file":"a.local"}""")
+        assertFalse(File(local, "a.local").exists())
+        assertTrue(File(local, "b.local").exists())
+        // One that isn't there fails, and nothing is made.
+        val (gone, _) = op("""{"op":"copy","file":"a.local","to":"c.local"}""")
+        assertEquals("failed", JSONObject(gone).getString("answer"))
+        assertFalse(File(local, "c.local").exists())
     }
 }
