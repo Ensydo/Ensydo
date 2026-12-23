@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The share sheet's "Your agents" (share.agents), from apps/web/messages/de.json. -->
+<resources>
+    <string name="share_your_agents">Deine Agenten</string>
+    <string name="share_add_agent">%1$s hinzufügen</string>
+</resources>
