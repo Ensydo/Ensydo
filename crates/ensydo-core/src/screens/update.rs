@@ -701,9 +701,16 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                 error: None,
             }) => ids.extend(written.iter().cloned()),
             Effect::Files(op) => ids.extend(op.wrote()),
-            // The user's profile: its record is its space's id.
+            // The user's profile: its record is its space's id (a sync that only shared it, or
+            // found nothing to do, changed nothing shown).
             Effect::Sharing(sharing::SharingOp::Done {
-                result: sharing::Outcome::ProfileUpdated { space_id },
+                result:
+                    sharing::Outcome::ProfileUpdated { space_id }
+                    | sharing::Outcome::ProfileSynced {
+                        space_id,
+                        made: true,
+                        ..
+                    },
                 ..
             }) => {
                 ids.insert(space_id.clone());
@@ -749,5 +756,18 @@ pub(crate) fn follow(s: &mut Screens, fx: &mut Effects<'_>, wrote: Vec<String>) 
         return;
     }
     ids.extend(wrote);
+    // A picture put on the profile or taken off it is kept in the settings too.
+    let profiled = fx.requests().iter().any(|r| {
+        matches!(
+            &r.effect,
+            Effect::Sharing(sharing::SharingOp::Done {
+                result: sharing::Outcome::ProfileUpdated { .. },
+                ..
+            })
+        )
+    });
+    if profiled {
+        ids.extend(s.settings_ids.iter().cloned());
+    }
     s.reread(ids, fx);
 }
