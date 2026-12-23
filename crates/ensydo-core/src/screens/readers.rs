@@ -49,6 +49,14 @@ macro_rules! screen_readers {
                 /// The link to share of a list or task (`{"list":…,"task":…,"server":…}`).
                 fn share_link($crate::screens::link::ShareInput),
                     "a link to share couldn't be made";
+                /// Pasted text read as tasks for Settings › Import (`{"text":…,"now":…}`): what it
+                /// finds and the lists it can go into.
+                fn import_pasted($crate::features::import::PastedInput),
+                    "pasted text couldn't be read";
+                /// A Todoist account read for Settings › Import (`{"data":…,"now":…}`): its lists,
+                /// tasks and the names that clash with lists here.
+                fn import_todoist($crate::features::import::TodoistInput),
+                    "the Todoist account couldn't be read";
             }
             core_maybe {
                 /// The routine editor (`{"op":"start","id":…,"now":…}` or `{"op":"change",
