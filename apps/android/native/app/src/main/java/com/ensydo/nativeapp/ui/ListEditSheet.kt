@@ -72,7 +72,7 @@ fun ListEditBody(
     /**
      * [template]: the template a new list is made from, null for an empty one. [into]: the area it
      * goes in (the Area row's, else [startArea]), null for none (the web's `newList` `into`).
-     * [mark]: the switch as saved (the core's Edit `marked`), null where there's none.
+     * [mark]: the switch as saved (the core's Edit `marked`), null where there's none or it wasn't changed.
      */
     onSave: (name: String, board: Boolean, color: Picked?, icon: Picked?, template: String?, into: String?, mark: Boolean?) -> Unit,
 ) {
@@ -195,8 +195,9 @@ fun ListEditBody(
             else -> R.string.list_create
         }
         PrimaryButton(stringResource(save), "list-save") {
-            // Only what was changed: a list the sheet couldn't read the looks of keeps them.
-            onSave(text, board, Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template, if (areas.size > 1) into else startArea, mark)
+            // Only what was changed: a list the sheet couldn't read the looks of keeps them, and
+            // another device's switch stays as it set it.
+            onSave(text, board, Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template, if (areas.size > 1) into else startArea, mark.takeIf { it != marked })
         }
     }
 }
