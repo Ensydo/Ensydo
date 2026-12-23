@@ -9,3 +9,5 @@ dev/public-check.allow
 # (any 192.168/16 address would do).
 crates/ensydo-server/src/outbound.rs : 192.168.7.25
 crates/ensydo-server/tests/fetch.rs : 192.168.7.25
+# The native Android app's link titles refuse them too (LinkTitles.kt), and its test proves it.
+apps/android/native/app/src/test/java/com/ensydo/nativeapp/LinkTitlesTest.kt : 192.168.7.25

@@ -31,7 +31,9 @@ else `og:title`/`twitter:title`).
 - **Native Android** (`apps/android/native`, `LinkTitles.kt`) reads the page itself too, on by
   default, with a per-device switch in Settings › Privacy (`LinkTitlesStore`, SharedPreferences
   `privacy`; not the synced `linkTitles`, which means the server reads it). The core names the
-  links (`links_to_title`) and puts the titles in (`add` `linkTitles`).
+  links (`links_to_title`) and puts the titles in (`add` `linkTitles`); the phone fetches with
+  User-Agent `Ensydo`, redirects followed by hand, every hop refused unless all its addresses are
+  public (no loopback, private, link-local, unique local, shared or multicast), 15 s in all.
 - **Web** (and the extension) only through the server, and only when the user switched on
   **Titles for links** (Settings › Privacy, synced setting `linkTitles`, off by default, under the
   calendars' "Not end-to-end encrypted" warning). `POST /api/link-title { url }` →
