@@ -8,7 +8,7 @@
 
 mod details;
 mod host_zone;
-mod ics;
+pub mod ics;
 mod recur;
 mod task_event;
 mod vtimezone;
