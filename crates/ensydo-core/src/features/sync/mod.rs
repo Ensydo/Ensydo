@@ -124,7 +124,9 @@ pub enum Call {
         id: String,
         /// The day.
         date: String,
-        /// How it ended; none when it failed.
+        /// How it ended; none when it failed. `Nothing` with the [`SyncOp::Done`]'s error: it
+        /// can't be saved right now (whose list the routine is in isn't known yet), to try again
+        /// shortly.
         outcome: Option<crate::features::routine::Outcome>,
         /// The records it wrote (the user's habitLog): the screens read them again.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
