@@ -11,6 +11,7 @@
 
 use std::collections::BTreeMap;
 
+use ensydo_core::features::account::Event as AccountEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::features::usage::{Event as UsageEvent, KEY};
 use ensydo_core::screens::{Event as ScreensEvent, Language};
@@ -45,6 +46,10 @@ struct World {
     status: u16,
     offline: bool,
     sent: Vec<Sent>,
+    /// Paths whose requests wait, unanswered, until [`World::release`].
+    hold: Vec<&'static str>,
+    held: Vec<Request>,
+    signing_out: bool,
 }
 
 impl World {
@@ -66,6 +71,9 @@ impl World {
             status: 204,
             offline: false,
             sent: Vec::new(),
+            hold: Vec::new(),
+            held: Vec::new(),
+            signing_out: false,
         };
         w.event(Event::Sync(SyncEvent::Open {
             now: NOON,
@@ -109,6 +117,12 @@ impl World {
     fn settle(&mut self) {
         while !self.open.is_empty() {
             let r = self.open.remove(0);
+            if let Effect::Server(ServerOp::Fetch { path, .. }) = &r.effect
+                && self.hold.contains(&path.as_str())
+            {
+                self.held.push(r);
+                continue;
+            }
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
                 Effect::Server(op) => self.serve(op),
@@ -158,6 +172,10 @@ impl World {
                 status: self.status,
                 body: Vec::new(),
             },
+            // A sign-out's sync and logout: the server can't be reached, which doesn't stop it.
+            _ if self.signing_out => Answer::Failed {
+                message: "offline".into(),
+            },
             other => panic!("not asked here: {other}"),
         }
     }
@@ -169,6 +187,10 @@ impl World {
             },
             StorageOp::SetMeta { key, value } => {
                 self.meta.insert(key.clone(), value.clone());
+                Answer::Done
+            }
+            StorageOp::Clear => {
+                self.meta.clear();
                 Answer::Done
             }
             StorageOp::GetMany { ids } => Answer::Many {
@@ -195,6 +217,18 @@ impl World {
         self.notes.clear();
         self.event(Event::Usage(e));
         self.settle();
+        self.note()
+    }
+
+    /// Answers what was held, holding nothing from now on.
+    fn release(&mut self) {
+        self.hold.clear();
+        self.open.append(&mut self.held);
+        self.settle();
+    }
+
+    /// The usage note since the last one: whether to ask and the choice.
+    fn note(&mut self) -> (bool, Option<bool>) {
         let notes = std::mem::take(&mut self.notes);
         notes
             .iter()
@@ -339,6 +373,60 @@ fn a_no_forgets_the_id_and_the_days_and_is_never_asked_again() {
     assert_eq!(w.stored(), json!({"choice": false}));
     assert_eq!(w.synced(NOON + 3 * DAY), (false, Some(false)));
     assert_eq!(w.reports().len(), before);
+}
+
+#[test]
+fn a_no_while_a_report_is_on_its_way_stays_a_no() {
+    let mut w = World::new(true);
+    w.choose(NOON, true);
+    // The next day's report waits for the server's answer.
+    w.hold = vec!["/usage"];
+    w.now = NOON + DAY;
+    w.event(Event::Usage(UsageEvent::Synced { now: NOON + DAY }));
+    w.settle();
+    assert_eq!(w.held.len(), 1);
+    // Meanwhile: no.
+    assert_eq!(w.choose(NOON + DAY, false), (false, Some(false)));
+    w.release();
+    assert_eq!(w.note(), (false, Some(false)));
+    assert_eq!(w.stored(), json!({"choice": false}));
+}
+
+#[test]
+fn a_report_answered_after_a_sign_out_brings_nothing_back() {
+    let mut w = World::new(true);
+    w.choose(NOON, true);
+    w.hold = vec!["/usage"];
+    w.now = NOON + DAY;
+    w.event(Event::Usage(UsageEvent::Synced { now: NOON + DAY }));
+    w.settle();
+    assert_eq!(w.held.len(), 1);
+    w.signing_out = true;
+    w.event(Event::Account(AccountEvent::SignOut {
+        now: NOON + DAY,
+        force: true,
+    }));
+    w.settle();
+    assert_eq!(w.meta.get(KEY), None, "the sign-out clears it");
+    w.release();
+    assert_eq!(w.meta.get(KEY), None);
+}
+
+#[test]
+fn answered_while_the_first_me_is_on_its_way_it_isn_t_asked_again() {
+    let mut w = World::new(true);
+    w.meta
+        .insert(KEY.into(), json!({"since": "2026-12-15"}).to_string());
+    // The first `/me` of this start waits.
+    w.hold = vec!["/me"];
+    w.event(Event::Usage(UsageEvent::Synced { now: NOON }));
+    w.settle();
+    assert_eq!(w.held.len(), 1);
+    // Meanwhile the Settings switch says no.
+    assert_eq!(w.choose(NOON, false), (false, Some(false)));
+    w.release();
+    assert_eq!(w.note(), (false, Some(false)));
+    assert_eq!(w.stored(), json!({"choice": false, "since": "2026-12-15"}));
 }
 
 #[test]
