@@ -56,6 +56,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -703,8 +704,10 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, modifier: M
         val box = lift.at ?: return null
         val at = weeksAt[0] ?: return null
         val p = at.localPositionOf(box, finger)
-        val row = (p.y / at.size.height * weeks.size).toInt().coerceIn(0, weeks.size - 1)
-        val col = (p.x / at.size.width * 7).toInt().coerceIn(0, 6)
+        // Outside the weeks (the weekday names, past an edge): no day, and a drop there moves nothing.
+        if (p.x < 0f || p.y < 0f || p.x >= at.size.width || p.y >= at.size.height) return null
+        val row = (p.y / at.size.height * weeks.size).toInt()
+        val col = (p.x / at.size.width * 7).toInt()
         return weeks.getOrNull(row)?.days?.getOrNull(col)?.date
     }
     val drag = MonthDrag(
@@ -715,7 +718,9 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, modifier: M
         drop = { item, finger ->
             target = null
             val day = dayAt(finger)
-            if (day != null && item.taskId != null) move(item.taskId, day)
+            // Let go on the day it's already on: nothing to move (the web's `moved` check).
+            val home = weeks.any { w -> w.days.any { it.date == day && it.items.any { i -> i.key == item.key } } }
+            if (day != null && !home && item.taskId != null) move(item.taskId, day)
         },
     )
     Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
@@ -803,7 +808,10 @@ private fun Day(day: MonthDay, column: Int, lines: Int, fit: Int, line: Color, d
         verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
         for (item in day.items.take(shown)) {
-            Chip(item, if (item.kind == ItemKind.Task && item.taskId != null) Modifier.lifts(item, drag.lift, drag.aim) { drag.drop(item, it) } else Modifier)
+            // Keyed: a chip held keeps its gesture when the day's chips change under it.
+            key(item.key) {
+                Chip(item, if (item.kind == ItemKind.Task && item.taskId != null) Modifier.lifts(item, drag.lift, drag.aim, drag.drop) else Modifier)
+            }
         }
         if (drag.target == day.date) drag.lift.item?.let { DropChip(it.title, Modifier.height(CHIP)) }
         if (more > 0) Txt("+$more", Type.chip.copy(lineHeight = 10.sp), c.mutedForeground, Modifier.padding(horizontal = 2.dp))

@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.calendar
 
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
@@ -206,7 +208,8 @@ class CalendarDragTest {
         compose.waitForIdle()
         val spot = adds.single()
         assertEquals(days.days[other].date, spot.date)
-        // Unsnapped, from 9:40 to 10:40: the core makes it 9:30 to 10:45.
+        // Unsnapped, from 9:40 to 10:40: the core makes it 9:30 to 11:00 (`new_length`: the end
+        // snapped to 10:45, then the quarter hour it's in).
         assertEquals(9 * 60.0 + 40, spot.minute!!.toDouble(), 2.0)
         assertEquals(10 * 60.0 + 40, spot.end!!.toDouble(), 2.0)
     }
@@ -336,6 +339,94 @@ class CalendarDragTest {
         time = java.time.LocalTime.of(0, 0)
         compose.mainClock.advanceTimeBy(61_000L)
         assertEquals(0, compose.onAllNodesWithTag("calendar-now", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    /** A block or an all-day chip held and let go where it was: nothing written (no 10:10 → 10:15). */
+    // @feature:calendar.drag-move
+    @Test
+    fun aHoldLetGoWithoutMovingWritesNothing() {
+        show()
+        drag(release(), Offset(20f, 6f), Offset.Zero)
+        drag(release(), Offset(20f, release().fetchSemanticsNode().size.height - 2f), Offset.Zero)
+        val chip = compose.onAllNodes(hasTestTag("calendar-month-item") and hasAnyDescendant(hasText("Plan the sprint")), useUnmergedTree = true).onFirst()
+        drag(chip, Offset(4f, 4f), Offset.Zero)
+        compose.waitForIdle()
+        assertEquals(emptyList<Any>(), moves)
+        assertEquals(emptyList<Any>(), resizes)
+    }
+
+    /** Let go over the days' names, above the all-day row: no day there, nothing moved. */
+    // @feature:calendar.drag-move
+    @Test
+    fun aBlockLetGoOutsideTheGridMovesNothing() {
+        show()
+        val block = release().fetchSemanticsNode().boundsInRoot
+        val top = compose.onNodeWithTag("calendar-days").fetchSemanticsNode().boundsInRoot.top
+        drag(release(), Offset(block.width / 2, 4f), Offset(0f, top + 4f - block.top - 4f))
+        compose.waitForIdle()
+        assertEquals(emptyList<Any>(), moves)
+        assertEquals(emptyList<Any>(), resizes)
+    }
+
+    private val month = CalendarModel.parse(JSONObject(javaClass.getResource("/calendar-month.json")!!.readText()))
+
+    private fun showMonth(model: () -> CalendarModel, moved: MutableList<Pair<String, String>>) = compose.setContent {
+        EnsydoTheme {
+            CalendarContent(
+                rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+                monthOf = { m -> if (m == null) ScreenState.Ready(model()) else ScreenState.Loading },
+                range = CalendarRange.Month,
+                onMoveDay = { id, date -> moved += id to date },
+            )
+        }
+    }
+
+    private fun monthChip(title: String) = compose.onAllNodes(hasTestTag("calendar-month-item") and hasAnyDescendant(hasText(title)), useUnmergedTree = true).onFirst()
+
+    private fun weeks() = compose.onAllNodesWithTag("calendar-month-week").fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f }.map { it.boundsInRoot }
+
+    /** The day's chips change while one is held (sync, the core): the one held is still the one moved. */
+    // @feature:calendar.drag-move
+    @Test
+    fun aMonthsChipHeldWhileItsDayChangesIsStillTheOneMoved() {
+        var model by androidx.compose.runtime.mutableStateOf(month)
+        val moved = mutableListOf<Pair<String, String>>()
+        showMonth({ model }, moved)
+        val chip = monthChip("Call mom")
+        val b = chip.fetchSemanticsNode().boundsInRoot
+        val step = Offset(weeks().first().width / 7 / 4, 0f)
+        chip.performTouchInput {
+            down(Offset(b.width / 2, b.height / 2))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(step)
+            moveBy(step)
+        }
+        // Review PR, above it on the 15th, is gone: Call mom's chip is the day's first now.
+        model = month.copy(
+            weeks = month.weeks.map { w -> w.copy(days = w.days.map { d -> d.copy(items = d.items.filter { it.key != "pr" }) }) },
+        )
+        compose.waitForIdle()
+        compose.onAllNodesWithTag("calendar-month-day").onFirst().performTouchInput {
+            moveBy(step)
+            moveBy(step)
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("mom" to "2026-12-16"), moved)
+    }
+
+    /** Let go on its own day or over the weekday names: nothing moved. */
+    // @feature:calendar.drag-move
+    @Test
+    fun aMonthsChipLetGoOnItsDayOrOutsideMovesNothing() {
+        val moved = mutableListOf<Pair<String, String>>()
+        showMonth({ month }, moved)
+        val b = monthChip("Buy gifts").fetchSemanticsNode().boundsInRoot
+        // A little way, still on the 19th; then up past the first week, onto the weekday names.
+        drag(monthChip("Buy gifts"), Offset(b.width / 2, b.height / 2), Offset(b.width / 4, 0f))
+        drag(monthChip("Buy gifts"), Offset(b.width / 2, b.height / 2), Offset(0f, weeks().minOf { it.top } - 6f - b.center.y))
+        compose.waitForIdle()
+        assertEquals(emptyList<Any>(), moved)
     }
 
     /** A month's task chip held and dragged a day on: moved there, its time kept (the core's `keep`). */
