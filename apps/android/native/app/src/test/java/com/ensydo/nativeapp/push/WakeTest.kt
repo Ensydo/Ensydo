@@ -90,6 +90,8 @@ class WakeTest {
 
     @Before
     fun setUp() {
+        // (A view model of another test class may have left its own: with an app on screen no wake syncs.)
+        com.ensydo.nativeapp.reminders.ReminderActions.live = null
         Wake.api = { api }
         Wake.up = fake
         Wake.soon = { soon++ }
