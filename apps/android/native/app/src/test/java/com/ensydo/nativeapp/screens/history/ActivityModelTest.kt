@@ -43,6 +43,13 @@ class ActivityModelTest {
         assertFalse(m.kinds[0].chosen)
     }
 
+    // @feature:tasks.activity
+    @Test
+    fun readsATasksTotalAndNoneElsewhere() {
+        assertNull(ActivityModel.parse(JSONObject(json)).total)
+        assertEquals(75, ActivityModel.parse(JSONObject(json).put("total", 75)).total)
+    }
+
     // @feature:history.activity
     @Test
     fun theKeyCarriesOnlyTheFiltersChosen() {

@@ -4,4 +4,5 @@
     <string name="task_add_to_calendar">Zum Kalender hinzufügen</string>
     <string name="follow_task">Folgen</string>
     <string name="unfollow_task">Nicht mehr folgen</string>
+    <string name="history_task_toggle">Aktivität (%1$d)</string>
 </resources>
