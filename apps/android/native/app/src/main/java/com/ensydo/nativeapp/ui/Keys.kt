@@ -20,8 +20,8 @@ import com.ensydo.nativeapp.R
 //
 // Ctrl+\ (the web's sidebar) is not here: the app has no sidebar, on phones or tablets.
 
-/** What a key does. */
-enum class KeyAct {
+/** What a key does; [menu]: the open task's menu entry it picks, by the web's id (lib/task-keys.ts). */
+enum class KeyAct(val menu: String? = null) {
     // Anywhere (keys.global, keys.search-palette, keys.shortcuts-dialog)
     Search, Palette, Settings, Undo, Close, Help,
 
@@ -36,6 +36,12 @@ enum class KeyAct {
 
     // The open task (keys.complete-date-priority): its commands (the core's), Move to
     Complete, WontDo, Today, Tomorrow, Duplicate, Priority0, Priority1, Priority2, Priority3, Move,
+
+    // The open task's menu (keys.task-menu-keys): its entry, as if picked. (A subtask, a drawing
+    // and the activity aren't in this app's card: A, Shift+U and Shift+A aren't here.)
+    Checklist("checklist"), Tag("tag"), Comment("comment"), Attach("attach"), Evening("evening"),
+    When("when"), Deadline("deadline"), Assignee("assignee"), Pin("pin"), Link("link"),
+    Follow("follow"), Convert("convert"), Delete("delete"),
 }
 
 /** Where a key does it: what's on screen. Looked up in this order; the first that applies wins. */
@@ -127,9 +133,27 @@ object KeyMap {
         typed('2', KeyAct.Priority2, KeyWhere.TaskOpen),
         typed('3', KeyAct.Priority3, KeyWhere.TaskOpen),
         typed('m', KeyAct.Move),
+        // @feature:keys.task-menu-keys
+        typed('x', KeyAct.Checklist, KeyWhere.TaskOpen),
+        typed('#', KeyAct.Tag, KeyWhere.TaskOpen),
+        typed('r', KeyAct.Comment, KeyWhere.TaskOpen),
+        typed('u', KeyAct.Attach, KeyWhere.TaskOpen),
+        typed('e', KeyAct.Evening, KeyWhere.TaskOpen),
+        typed('w', KeyAct.When, KeyWhere.TaskOpen),
+        typed('W', KeyAct.Deadline, KeyWhere.TaskOpen),
+        typed('@', KeyAct.Assignee, KeyWhere.TaskOpen),
+        typed('p', KeyAct.Pin, KeyWhere.TaskOpen),
+        typed('L', KeyAct.Link, KeyWhere.TaskOpen),
+        typed('F', KeyAct.Follow, KeyWhere.TaskOpen),
+        typed('N', KeyAct.Convert, KeyWhere.TaskOpen),
+        // (Only Delete deletes: Backspace was too easy to press by accident.)
+        code(KeyEvent.KEYCODE_FORWARD_DEL, KeyAct.Delete, KeyWhere.TaskOpen),
     )
 
     private const val CTRL = "Ctrl"
+
+    /** The Delete key, as the overview shows it (its cap: "Entf" in German). */
+    const val DEL = "Del"
 
     /** The overview's rows (the web's ShortcutsDialog, the keys this app has), in its groups and order. */
     val overview: List<KeyGroup> = listOf(
@@ -159,11 +183,33 @@ object KeyMap {
             listOf(
                 KeyRow(R.string.shortcut_submit_title, listOf("Enter")),
                 KeyRow(R.string.shortcut_add_again, listOf("Shift", "Enter")),
+                KeyRow(R.string.shortcut_to_description, listOf("Tab")),
+                KeyRow(R.string.shortcut_keep_text, listOf("Alt", "Enter")),
+                KeyRow(R.string.shortcut_finish, listOf(CTRL, "Enter")),
                 KeyRow(R.string.shortcut_complete, listOf("C")),
                 KeyRow(R.string.shortcut_today, listOf("S")),
                 KeyRow(R.string.shortcut_tomorrow, listOf("Shift", "S")),
                 KeyRow(R.string.shortcut_priority, listOf("0", "1", "2", "3")),
                 KeyRow(R.string.shortcut_move, listOf("M")),
+            ),
+        ),
+        KeyGroup(
+            R.string.shortcuts_task_menu,
+            listOf(
+                KeyRow(R.string.checklist_on, listOf("X")),
+                KeyRow(R.string.add_tag, listOf("#")),
+                KeyRow(R.string.comment_add, listOf("R")),
+                KeyRow(R.string.attach_file, listOf("U")),
+                KeyRow(R.string.quick_evening, listOf("E")),
+                KeyRow(R.string.`when`, listOf("W")),
+                KeyRow(R.string.deadline, listOf("Shift", "W")),
+                KeyRow(R.string.pin_task, listOf("P")),
+                KeyRow(R.string.copy_link, listOf("Shift", "L")),
+                KeyRow(R.string.duplicate, listOf("D")),
+                KeyRow(R.string.wontdo_action, listOf("Shift", "C")),
+                KeyRow(R.string.follow_task, listOf("Shift", "F")),
+                KeyRow(R.string.convert_to_note, listOf("Shift", "N")),
+                KeyRow(R.string.delete_task, listOf(DEL)),
             ),
         ),
     ).filter { it.rows.isNotEmpty() }
@@ -233,6 +279,7 @@ object KeyMap {
     /** Keys shown by name, as the system knows them. */
     private val NAMED = mapOf(
         "Esc" to KeyEvent.KEYCODE_ESCAPE,
+        DEL to KeyEvent.KEYCODE_FORWARD_DEL,
         "Enter" to KeyEvent.KEYCODE_ENTER,
         "Tab" to KeyEvent.KEYCODE_TAB,
         "," to KeyEvent.KEYCODE_COMMA,

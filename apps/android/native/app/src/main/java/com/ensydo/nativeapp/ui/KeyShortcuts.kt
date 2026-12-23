@@ -57,6 +57,9 @@ interface KeyApp {
 
     /** The routine editor for a new routine, going into list [list] (null: none). */
     fun newRoutine(list: String?)
+
+    /** The open card's menu entry [menu] (the web's id, [KeyAct.menu]), as if picked (CardKeys.kt). */
+    fun cardMenu(menu: String)
 }
 
 /** The app's [KeyApp]. */
@@ -70,6 +73,9 @@ private class AppKeys(private val vm: AppViewModel, private val plus: (note: Boo
     override fun task(id: String, command: CoreCommand) = sendTaskCommand(vm.screens, id, command)
     override fun newTask(note: Boolean) = plus(note)
     override fun newRoutine(list: String?) = vm.routineEditor.open(RoutineEditing.New(list = list))
+    override fun cardMenu(menu: String) {
+        vm.cardKey.tryEmit(menu)
+    }
 }
 
 /**
@@ -137,6 +143,8 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = nu
         KeyAct.CalDay, KeyAct.CalWeek, KeyAct.CalMonth, KeyAct.CalDays, KeyAct.CalSchedule,
         KeyAct.CalPlan, KeyAct.CalEarlier, KeyAct.CalLater,
         -> targets.calendar?.can(act) == true
+        // @feature:keys.task-menu-keys
+        else -> act.menu != null && open != null
     }
 
     fun run(act: KeyAct): Boolean {
@@ -194,6 +202,7 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = nu
             KeyAct.CalDay, KeyAct.CalWeek, KeyAct.CalMonth, KeyAct.CalDays, KeyAct.CalSchedule,
             KeyAct.CalPlan, KeyAct.CalEarlier, KeyAct.CalLater,
             -> targets.calendar?.run(act)
+            else -> app.cardMenu(act.menu ?: return false)
         }
         return true
     }
