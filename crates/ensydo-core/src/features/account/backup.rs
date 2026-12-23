@@ -277,7 +277,14 @@ pub(super) async fn restore_backup(
         .await
         .map_err(|e| Failure::from_engine(&e))?;
     let (gone, in_drafts) = if sync {
-        purged_ones(ctx, &engine, absent).await.map_err(failed)?
+        // The restore went through: a read that fails here only loses the count.
+        purged_ones(ctx, &engine, absent).await.unwrap_or_else(|e| {
+            ctx.api
+                .warnings
+                .borrow_mut()
+                .push(format!("restore count: {}", Failure::from_engine(&e).code));
+            (0, 0)
+        })
     } else {
         (0, 0)
     };

@@ -27,7 +27,7 @@ import org.junit.Test
 /** Settings › Your data's backup and restoring one: what each state shows and what a tap sends. */
 class BackupComposeTest : NotesComposeTest() {
     private val sent = mutableListOf<String>()
-    private val keyActions = RecoveryKeyActionsVm(onNew = {}, onSave = { sent += "save:$it" }, onClose = { sent += "close" }, onDrafts = { sent += "drafts" })
+    private val keyActions = RecoveryKeyActionsVm(onNew = {}, onSave = { sent += "save:$it" }, onClose = { sent += "close" })
     private val actions = BackupActions(
         onShown = { sent += "shown" },
         onNewKey = { sent += "key:$it" },
@@ -40,7 +40,7 @@ class BackupComposeTest : NotesComposeTest() {
         onStopFolder = { sent += "stop" },
         key = keyActions,
     )
-    private val restoreActions = RestoreActions(onPick = { sent += "pick" }, onRun = { sent += "run:$it" }, onClose = { sent += "close" })
+    private val restoreActions = RestoreActions(onPick = { sent += "pick" }, onRun = { sent += "run:$it" }, onClose = { sent += "close" }, onDrafts = { sent += "drafts" })
 
     private fun tap(tag: String) = rule.onNode(hasTestTag(tag) and inSight).performClick()
 
