@@ -29,11 +29,24 @@ new_account() {
   "${cli[@]}" signup "$host_server" "$email" < /dev/null
 }
 
+# The emulator and its system image: a download of over 1 GB that sometimes breaks off ("Premature
+# EOF"), so it gets three tries with a pause (SMOKE_SDK_PAUSE seconds, times the try) between them.
+install_emulator() {
+  local try log="$OUT/sdkmanager.log"
+  for try in 1 2 3; do
+    ! sdkmanager --install "$IMAGE" emulator platform-tools > "$log" 2>&1 < <(yes 2> /dev/null) || return 0
+    echo "sdkmanager failed (try $try of 3), its last lines:" >&2
+    tr '\r' '\n' < "$log" | tail -20 >&2
+    [ "$try" = 3 ] || sleep $((try * ${SMOKE_SDK_PAUSE:-15}))
+  done
+  return 1
+}
+
 boot_emulator() {
   # avdmanager and the emulator look for AVDs in different default places on some images.
   export ANDROID_AVD_HOME="$HOME/.android/avd"
   mkdir -p "$ANDROID_AVD_HOME"
-  sdkmanager --install "$IMAGE" emulator platform-tools > /dev/null < <(yes)
+  install_emulator
   echo no | avdmanager create avd -n smoke -k "$IMAGE" -d pixel_6 --force > /dev/null
   nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
     > "$OUT/emulator.log" 2>&1 &
