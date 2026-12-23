@@ -106,6 +106,7 @@ internal fun LazyListScope.notifications(
                 Type.meta,
                 c.destructive,
                 Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("settings-notifications-test-failed"),
+                maxLines = Int.MAX_VALUE,
             )
         }
         if (emails?.failed == true) {
@@ -115,6 +116,7 @@ internal fun LazyListScope.notifications(
                 Type.meta,
                 c.destructive,
                 Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("settings-reminder-emails-failed"),
+                maxLines = Int.MAX_VALUE,
             )
         }
     }

@@ -224,7 +224,7 @@ fun SharePeopleContent(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Txt(w.email, Type.body, c.foreground)
-                    Txt(stringResource(if (w.admin) R.string.share_pending_admin else R.string.share_pending_email), Type.xs, c.mutedForeground)
+                    Txt(stringResource(if (w.admin) R.string.share_pending_admin else R.string.share_pending_email), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                 }
                 if (w.canWithdraw) {
                     TextButton(onClick = { onWithdraw(w) }, enabled = !state.busy, modifier = Modifier.testTag("share-pending-withdraw")) {

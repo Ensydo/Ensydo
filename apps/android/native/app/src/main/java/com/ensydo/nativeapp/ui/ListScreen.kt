@@ -78,6 +78,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -606,7 +607,7 @@ private fun SignedOut(onSignIn: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Txt(stringResource(R.string.signed_out_tasks), Type.rowSemibold, c.foreground)
+        Txt(stringResource(R.string.signed_out_tasks), Type.rowSemibold, c.foreground, maxLines = Int.MAX_VALUE, align = TextAlign.Center)
         PressBox(
             onClick = onSignIn,
             modifier = Modifier.padding(top = 8.dp).widthIn(min = 200.dp).height(48.dp).testTag("signin-open"),

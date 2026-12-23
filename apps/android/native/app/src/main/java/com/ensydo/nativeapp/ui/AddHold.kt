@@ -20,16 +20,20 @@ import com.ensydo.nativeapp.ui.lucide.StickyNote
 // @feature:tasks.add-hold-menu
 @Composable
 fun AskSoonSheet(visible: Boolean, onDismiss: () -> Unit) {
-    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
-        val c = LocalColors.current
-        Txt(stringResource(R.string.add_kind_ask), Type.section, c.foreground, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp))
-        Txt(
-            stringResource(R.string.add_hold_ask_soon),
-            Type.row,
-            c.mutedForeground,
-            Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp).testTag("hold-ask-soon"),
-        )
-    }
+    EnsydoSheet(visible = visible, onDismiss = onDismiss) { AskSoonBody() }
+}
+
+@Composable
+internal fun AskSoonBody() {
+    val c = LocalColors.current
+    Txt(stringResource(R.string.add_kind_ask), Type.section, c.foreground, Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp))
+    Txt(
+        stringResource(R.string.add_hold_ask_soon),
+        Type.row,
+        c.mutedForeground,
+        Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp).testTag("hold-ask-soon"),
+        maxLines = Int.MAX_VALUE,
+    )
 }
 
 /**

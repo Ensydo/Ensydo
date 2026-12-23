@@ -61,7 +61,7 @@ internal fun WatchNote(owner: String?, c: EnsydoColors) {
 @Composable
 internal fun NotJoined(c: EnsydoColors, onJoin: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Txt(stringResource(R.string.habit_not_joined), Type.body, c.mutedForeground, Modifier.weight(1f))
+        Txt(stringResource(R.string.habit_not_joined), Type.body, c.mutedForeground, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
         JoinPill("routine-join-top") { onJoin(true) }
     }
 }
@@ -81,7 +81,7 @@ internal fun RoutinePeopleBlock(p: RoutinePeople, ink: RoutineInk, onJoin: (Bool
             }
         }
         if (p.together) Together(p, ink, c) else EachOfUs(p, ink, c, onJoin)
-        Txt(stringResource(R.string.habit_reminders_yours), Type.xs, c.mutedForeground)
+        Txt(stringResource(R.string.habit_reminders_yours), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
     }
 }
 
@@ -180,7 +180,7 @@ private fun EachOfUs(p: RoutinePeople, ink: RoutineInk, c: EnsydoColors, onJoin:
             }
         }
         if (p.canLeave) {
-            TextButton({ onJoin(false) }, Modifier.testTag("routine-leave"), contentPadding = PaddingValues(0.dp)) { Txt(stringResource(R.string.habit_leave), Type.xs, c.mutedForeground) }
+            TextButton({ onJoin(false) }, Modifier.testTag("routine-leave"), contentPadding = PaddingValues(0.dp)) { Txt(stringResource(R.string.habit_leave), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE) }
         }
     }
 }
