@@ -76,26 +76,89 @@ class AttachmentViewerTest {
     }
 
     @Test
-    fun otherKindsGoToAnotherAppAndAreDiscardedAtTheNextOpen() = runTest {
-        viewer.open("task", attachment("a3", "sheet"))
-        viewer.ended(opened("t1", "application/vnd.ms-excel"))
-        val h = viewer.handOffs.first()
-        assertEquals("task", h.item)
-        assertEquals("application/vnd.ms-excel", h.mime)
-        assertEquals(File(dir, "t1.plain"), h.file)
-        assertNull(viewer.shown.value)
-        // Not started yet: the next open leaves it.
-        viewer.open("task", attachment("a5", "zip"))
-        assertTrue(discarded.isEmpty())
-        // Started: the other app may still be reading it, until the next open.
-        viewer.handedOff(h)
-        assertTrue(discarded.isEmpty())
+    fun eachKindShowsInTheApp() {
+        fun shown(kind: String, n: Int): Viewing {
+            viewer.open("task", attachment("a$n", kind))
+            viewer.ended(opened("t$n", ""))
+            return viewer.shown.value!!
+        }
+        val video = shown("video", 1) as Viewing.Media
+        assertTrue(video.video)
+        // Without a type from the core: any.
+        assertEquals("application/octet-stream", video.mime)
+        assertFalse((shown("audio", 2) as Viewing.Media).video)
+        assertTrue(shown("text", 3) is Viewing.Text)
+        assertTrue(shown("sheet", 4) is Viewing.Other)
+        assertTrue(shown("zip", 5) is Viewing.Other)
+        // Each replaced the one before, whose file went.
+        assertEquals(listOf("t1.plain", "t2.plain", "t3.plain", "t4.plain"), discarded)
+    }
 
-        viewer.open("task", attachment("a4", "video"))
+    @Test
+    fun aVideoThatDoesntPlayGetsTheOtherFilesPage() {
+        viewer.open("task", attachment("a1", "video"))
+        viewer.ended(opened("t1", "video/x-unknown"))
+        viewer.cannotShow(viewer.shown.value!!)
+        assertTrue(viewer.shown.value is Viewing.Other)
+        assertTrue(discarded.isEmpty())
+        viewer.close()
         assertEquals(listOf("t1.plain"), discarded)
-        // Without a type from the core: any viewer.
-        viewer.ended(opened("t3", ""))
-        assertEquals("application/octet-stream", viewer.handOffs.first().mime)
+    }
+
+    @Test
+    // @feature:attachments.download-share
+    fun openWithHandsTheFileOnAndKeepsItShown() = runTest {
+        viewer.open("task", attachment("a1", "doc"))
+        viewer.ended(opened("t1", "application/msword"))
+        val v = viewer.shown.value!!
+        viewer.openWith(v)
+        val h = viewer.handOffs.first()
+        assertEquals(Hand.View, h.hand)
+        viewer.handedOff(h)
+        assertEquals(v, viewer.shown.value)
+        // The other app may still read it: it goes at the next open.
+        viewer.close()
+        assertTrue(discarded.isEmpty())
+        viewer.open("task", attachment("a2", "doc"))
+        assertEquals(listOf("t1.plain"), discarded)
+    }
+
+    @Test
+    // @feature:attachments.download-share
+    fun openWithWithNoAppSaysSoAndSavesNothing() = runTest {
+        viewer.open("task", attachment("a1", "zip"))
+        viewer.ended(opened("t1", "application/zip"))
+        viewer.openWith(viewer.shown.value!!)
+        viewer.unhandled(viewer.handOffs.first())
+        assertEquals(Notice.NoApp, viewer.notices.first())
+        assertNull(withTimeoutOrNull(1_000) { viewer.handOffs.first() })
+        viewer.close()
+        assertEquals(listOf("t1.plain"), discarded)
+    }
+
+    @Test
+    fun picturesPageAmongTheOnesListedWithThem() {
+        val among = listOf(attachment("a1", "image"), attachment("p", "pdf"), attachment("a2", "image"))
+        viewer.open("task", among[0], among = among)
+        viewer.ended(opened("t1"))
+        assertTrue(viewer.pages("a1"))
+        val first = viewer.shown.value!!
+        viewer.page(first, -1)
+        assertEquals(1, sent.size)
+        viewer.page(first, 1)
+        // Once, and past the PDF.
+        viewer.page(first, 1)
+        assertEquals(listOf("a1", "a2"), sent.map { it.second })
+        assertEquals(first, viewer.shown.value)
+        viewer.ended(opened("t2"))
+        assertEquals("a2", viewer.shown.value!!.id)
+        assertEquals(listOf("t1.plain"), discarded)
+        // Closed with a page on its way: it never pops up.
+        viewer.page(viewer.shown.value!!, -1)
+        viewer.close()
+        assertEquals(listOf("t3"), cancelled)
+        viewer.ended(opened("t3"))
+        assertNull(viewer.shown.value)
     }
 
     @Test
@@ -113,9 +176,10 @@ class AttachmentViewerTest {
 
     @Test
     // @feature:attachments.download-share
-    fun aFileNoAppCanShowIsKeptInDownloadsThenDiscarded() = runTest {
-        viewer.open("task", attachment("a3", "zip"))
-        viewer.ended(opened("t1", "application/zip"))
+    fun aPictureNoAppCanShowIsKeptInDownloadsThenDiscarded() = runTest {
+        viewer.open("task", attachment("a3", "image"))
+        viewer.ended(opened("t1", "image/svg+xml"))
+        viewer.cannotShow(viewer.shown.value!!)
         viewer.unhandled(viewer.handOffs.first())
         // The web downloads what it can't show: so does this.
         val save = viewer.handOffs.first()
@@ -243,25 +307,60 @@ class AttachmentViewerTest {
 
     @Test
     fun theAccountGoingLeavesNothingShownOpeningOrOnDisk() = runTest {
-        viewer.open("task", attachment("a1", "image"))
+        val among = listOf(attachment("a1", "image"), attachment("a2", "image"))
+        viewer.open("task", among[0], among = among)
         viewer.ended(opened("t1"))
-        viewer.open("task", attachment("a2", "zip"))
-        viewer.ended(opened("t2", "application/zip"))
-        val given = viewer.handOffs.first()
-        viewer.handedOff(given)
-        viewer.open("task", attachment("a3", "zip"))
-        viewer.ended(opened("t3", "application/zip"))
-        viewer.open("task", attachment("a4", "image"))
+        viewer.open("task", attachment("a2", "image"))
+        // Given to another app, with no open from a card after it.
+        viewer.openWith(viewer.shown.value!!)
+        viewer.handedOff(viewer.handOffs.first())
+        viewer.ended(opened("t2"))
+        // Waiting to be shared, and shown.
+        viewer.share(viewer.shown.value!!)
+        viewer.page(viewer.shown.value!!, -1)
+        assertTrue(discarded.isEmpty())
 
         viewer.reset()
         assertNull(viewer.shown.value)
         assertTrue(viewer.opening.value.isEmpty())
-        // The shown one, the one waiting to be handed on, and the one another app was given.
-        assertEquals(setOf("t1.plain", "t2.plain", "t3.plain"), discarded.toSet())
+        assertFalse(viewer.pages("a1"))
+        assertEquals(setOf("t1.plain", "t2.plain"), discarded.toSet())
         // The open under way: its file, if it comes, isn't shown.
-        viewer.ended(opened("t4"))
+        viewer.ended(opened("t3"))
         assertNull(viewer.shown.value)
-        assertTrue("t4.plain" in discarded)
+        assertTrue("t3.plain" in discarded)
+    }
+
+    @Test
+    // @feature:attachments.download-share
+    fun pagingKeepsAFileGivenToAnotherApp() = runTest {
+        val among = listOf(attachment("a1", "image"), attachment("a2", "image"))
+        viewer.open("task", among[0], among = among)
+        viewer.ended(opened("t1"))
+        viewer.share(viewer.shown.value!!)
+        viewer.handedOff(viewer.handOffs.first())
+        viewer.page(viewer.shown.value!!, 1)
+        viewer.ended(opened("t2"))
+        assertTrue(discarded.isEmpty())
+        // The next open from a card takes it.
+        viewer.open("task", attachment("a3", "image"))
+        assertEquals(listOf("t1.plain"), discarded)
+    }
+
+    @Test
+    fun aTextUpToTheLimitShowsAndABiggerOneGetsTheOtherFilesPage() {
+        val temp = kotlin.io.path.createTempDirectory("viewer").toFile()
+        val texts = AttachmentViewer({ File(temp, it) }, {}, { "t${++n}" }, { _, _, _ -> true }, {}, TestScope())
+        fun shown(size: Long): Viewing {
+            val transfer = "t${n + 1}"
+            java.io.RandomAccessFile(File(temp, "$transfer.plain"), "rw").use { it.setLength(size) }
+            texts.open("task", attachment("a$size", "text"))
+            texts.ended(opened(transfer, "text/plain"))
+            return texts.shown.value!!
+        }
+        assertTrue(shown(AttachmentViewer.TEXT_VIEW_MAX) is Viewing.Text)
+        assertTrue(shown(AttachmentViewer.TEXT_VIEW_MAX + 1) is Viewing.Other)
+        temp.deleteRecursively()
     }
 
     @Test

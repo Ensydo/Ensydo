@@ -227,7 +227,7 @@ class CommentFilesTest : NotesComposeTest() {
             files = CommentFileActions(
                 taking = taking,
                 onUnpick = { heard += "unpick:$it" },
-                onOpen = { comment, file -> heard += "open:$comment:${file.id}" },
+                onOpen = { comment, file, _ -> heard += "open:$comment:${file.id}" },
             ),
         )
         EnsydoTheme {

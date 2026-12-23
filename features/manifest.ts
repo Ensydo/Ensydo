@@ -87,13 +87,16 @@ export const FEATURES: Feature[] = [
   { id: 'ask.voice', title: 'Speak an Ask question', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'attachments.add', title: 'Attach files to a task by picking, pasting or dropping', web: 'done', android: 'partial:F5Jo95EE' },
   { id: 'attachments.camera-scan', title: 'Take a photo, choose photos or scan a document to attach', web: 'done', android: 'done' },
-  { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'partial:F5Jo95EE' },
+  // Android: tapping a doc, sheet or zip shows a page with Open with, Share and Download (the web downloads at once).
+  { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'done' },
   { id: 'attachments.drawing', title: 'Draw a sketch attached to a task or comment and edit it again', web: 'done', android: 'gap:Dm6amjU1' },
   { id: 'attachments.edit-picture', title: 'Edit a picture: crop, rotate, draw, arrow, box, blur', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'attachments.edit-picture-pinch', title: 'In the picture editor, one finger draws and two fingers pinch and pan', web: 'done', android: 'gap:qd6Yv7Rc' },
   { id: 'attachments.remove', title: 'Remove an attachment with Undo', web: 'done', android: 'done' },
   { id: 'attachments.text-search', title: 'Search finds words inside attached PDFs, text files and OCR-read pictures', web: 'done', android: 'gap:m6z6i52m' },
   { id: 'attachments.upload-progress', title: 'See upload progress for a task or comment', web: 'done', android: 'partial:F5Jo95EE' },
+  // Android left to build: the PDF card's first-page preview and page count; the video tile's frame and
+  // length; audio playing inline in the task with a waveform and tap-to-seek.
   { id: 'attachments.viewer', title: 'Open pictures, PDFs, video and audio in the app viewer with zoom and actions', web: 'done', android: 'partial:F5Jo95EE' },
   { id: 'attachments.viewer-swipe-close', title: 'Swipe a viewed file up or down to close the viewer', web: 'done', android: 'done' },
   { id: 'backup.auto-folder', title: 'Daily automatic backups into a chosen folder, keep last two, Back up now', web: 'done', android: 'gap:fYlVvK8D' },

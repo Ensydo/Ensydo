@@ -22,20 +22,26 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Snackbar
@@ -52,7 +58,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -68,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -75,10 +84,13 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -94,26 +106,31 @@ import com.ensydo.nativeapp.Notice
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.Viewing
 import com.ensydo.nativeapp.core.Downloads
+import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.lucide.Download
 import com.ensydo.nativeapp.ui.lucide.Share2
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.X
+import com.ensydo.nativeapp.ui.lucide.ZoomIn
+import com.ensydo.nativeapp.ui.lucide.ZoomOut
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 
 /** The viewer's backdrop: a photo's, black whatever the theme (the web's viewer). */
 private val Backdrop = Color.Black
 
 /**
- * The attachments' viewer on screen (the web's AttachmentViewer.svelte): a picture or a PDF the
- * [viewer] shows, full screen over everything (a dialog, so over the card's sheet too), with Share
- * and Download; and the files it hands to other apps or keeps in Downloads, started here, where the
+ * The attachments' viewer on screen (the web's viewers): the file the [viewer] shows (a picture,
+ * a PDF, a video, a recording, a text, or another file's page), full screen over everything (a
+ * dialog, so over the card's sheet too), with Share and Download; and the files it hands to other apps or keeps in Downloads, started here, where the
  * activity is. A file no app can show is kept in Downloads (the web downloads it); [onNoApp] says
  * so on the card when even that fails.
  */
@@ -153,6 +170,7 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
                 is Notice.Saved -> context.getString(if (n.picked) R.string.attachment_saved else R.string.attachment_downloaded, n.name)
                 is Notice.SaveFailed -> if (n.fallback) null.also { onNoApp(n.item) } else context.getString(R.string.attachment_save_failed, n.name)
                 is Notice.ShareFailed -> context.getString(R.string.attachment_share_failed, n.name)
+                Notice.NoApp -> context.getString(R.string.attachment_no_app)
             } ?: return@collect
             val opens = (n as? Notice.Saved)?.takeIf { !it.picked }
             scope.launch {
@@ -174,8 +192,13 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
             val actions = ViewerActions(onShare = { viewer.share(v) }, onDownload = { viewer.save(v) }, onRemove = remove)
             Box(Modifier.fillMaxSize()) {
                 when (v) {
-                    is Viewing.Image -> ImageViewer(v, viewer::close, actions) { viewer.cannotShow(v) }
+                    is Viewing.Image -> key(v.plain) {
+                        ImageViewer(v, viewer::close, actions, if (viewer.pages(v.id)) { step -> viewer.page(v, step) } else null) { viewer.cannotShow(v) }
+                    }
                     is Viewing.Pdf -> PdfViewer(v, viewer.work, viewer::close, actions) { viewer.cannotShow(v) }
+                    is Viewing.Media -> key(v.plain) { MediaViewer(v, viewer.work, viewer::close, actions) { viewer.cannotShow(v) } }
+                    is Viewing.Text -> TextViewer(v, viewer::close, actions) { viewer.cannotShow(v) }
+                    is Viewing.Other -> OtherFileViewer(v.name, viewer::close, actions) { viewer.openWith(v) }
                 }
                 // The notices over the viewer: in its window, which is over the activity's.
                 Notices(notices, Modifier.align(Alignment.BottomCenter))
@@ -248,16 +271,31 @@ private fun viewSaved(context: Context, uri: Uri, mime: String) {
 private fun contentUri(context: Context, h: HandOff): Uri =
     FileProvider.getUriForFile(context, "${context.packageName}.files", h.file, h.name.ifEmpty { h.file.name })
 
+/** TalkBack's way to the gestures: Close, and the pictures before and after. */
+@Composable
+private fun Modifier.viewerActions(onClose: () -> Unit, onPage: ((Int) -> Unit)?): Modifier {
+    val close = stringResource(R.string.viewer_close)
+    val previous = stringResource(R.string.viewer_previous)
+    val next = stringResource(R.string.viewer_next)
+    return semantics {
+        customActions = listOfNotNull(
+            CustomAccessibilityAction(close) { onClose(); true },
+            onPage?.let { page -> CustomAccessibilityAction(previous) { page(-1); true } },
+            onPage?.let { page -> CustomAccessibilityAction(next) { page(1); true } },
+        )
+    }
+}
+
 /** A picture, decoded off the main thread at the screen's size; pinch, drag and double-tap zoom. */
 @Composable
-private fun ImageViewer(v: Viewing.Image, onClose: () -> Unit, actions: ViewerActions, onCannotShow: () -> Unit) {
+private fun ImageViewer(v: Viewing.Image, onClose: () -> Unit, actions: ViewerActions, onPage: ((Int) -> Unit)?, onCannotShow: () -> Unit) {
     val screen = LocalWindowInfo.current.containerSize
     val image by produceState<Loaded<ImageBitmap>>(Loaded.Loading, v.file) {
         value = withContext(Dispatchers.IO) { runCatching { decodeImage(v.file, screen)?.asImageBitmap() }.getOrNull() }?.let { Loaded.Ok(it) } ?: Loaded.Failed
     }
     // A type this device can't draw (SVG; AVIF before Android 12) or too big: another app may.
     LaunchedEffect(image) { if (image == Loaded.Failed) onCannotShow() }
-    ImageViewerContent(v.name, image, onClose, actions)
+    ImageViewerContent(v.name, image, onClose, actions, onPage)
 }
 
 /** What a viewer has loaded. */
@@ -269,7 +307,7 @@ internal sealed interface Loaded<out T> {
 
 /** The picture viewer, drawn: its bar and the picture (or why there's none). */
 @Composable
-internal fun ImageViewerContent(name: String, image: Loaded<ImageBitmap>, onClose: () -> Unit, actions: ViewerActions? = null) {
+internal fun ImageViewerContent(name: String, image: Loaded<ImageBitmap>, onClose: () -> Unit, actions: ViewerActions? = null, onPage: ((Int) -> Unit)? = null) {
     val swipe = rememberViewerSwipe()
     ViewerFrame(name, onClose, actions, swipe, fades = true) {
         when (image) {
@@ -278,7 +316,7 @@ internal fun ImageViewerContent(name: String, image: Loaded<ImageBitmap>, onClos
                 image.value,
                 contentDescription = name,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().zoomable(swipe, onClose).closeAction(stringResource(R.string.viewer_close), onClose).testTag("viewer-image"),
+                modifier = Modifier.fillMaxSize().zoomable(swipe, onClose, onPage).viewerActions(onClose, onPage).testTag("viewer-image"),
             )
             Loaded.Failed -> LoadFailed()
             Loaded.Loading -> Unit
@@ -299,29 +337,101 @@ private fun PdfViewer(v: Viewing.Pdf, work: CoroutineScope, onClose: () -> Unit,
     PdfViewerContent(v.name, count, onClose, actions) { i, width -> PdfPage(doc, i, width) }
 }
 
-/** The PDF viewer, drawn: its bar and the pages ([page] draws one at a width), or why there are none. */
+/**
+ * The PDF viewer, drawn: its bar (with the page in view) and the pages ([page] draws one at a
+ * width), or why there are none. Two fingers pinch it wider (1× to 5×), then it scrolls sideways too.
+ */
 @Composable
 internal fun PdfViewerContent(name: String, count: Loaded<Int>, onClose: () -> Unit, actions: ViewerActions? = null, page: @Composable (index: Int, width: Int) -> Unit) {
     val swipe = rememberViewerSwipe()
-    ViewerFrame(name, onClose, actions, swipe, fades = false) {
+    val list = rememberLazyListState()
+    // The page in the middle of the screen; scrolled to the end, the last.
+    val at by remember {
+        derivedStateOf {
+            val info = list.layoutInfo
+            if (list.canScrollBackward && !list.canScrollForward) {
+                info.totalItemsCount
+            } else {
+                val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                (info.visibleItemsInfo.firstOrNull { it.offset + it.size > middle }?.index ?: 0) + 1
+            }
+        }
+    }
+    val note = (count as? Loaded.Ok)?.let { stringResource(R.string.viewer_page, at, it.value) }
+    ViewerFrame(name, onClose, actions, swipe, fades = false, note = note) {
         when (val n = count) {
             is Loaded.Ok -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val width = constraints.maxWidth
+                val height = constraints.maxHeight
                 val insets = WindowInsets.safeDrawing.asPaddingValues()
-                val list = rememberLazyListState()
-                // @feature:attachments.viewer-swipe-close
-                LazyColumn(
-                    Modifier.fillMaxSize().pdfSwipe(swipe, list, onClose).closeAction(stringResource(R.string.viewer_close), onClose).testTag("viewer-pdf"),
-                    state = list,
-                    contentPadding = PaddingValues(top = insets.calculateTopPadding() + 64.dp, bottom = insets.calculateBottomPadding() + 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                val across = rememberScrollState()
+                var zoom by remember { mutableFloatStateOf(1f) }
+                // Drawn again once the fingers are off, at most twice the screen's width (a page's bitmap is big).
+                var drawn by remember { mutableFloatStateOf(1f) }
+                // Zooms by [factor], what's at [centroid] staying there.
+                fun zoomBy(factor: Float, centroid: Offset) {
+                    val to = (zoom * factor).coerceIn(1f, MAX_ZOOM)
+                    val by = to / zoom - 1
+                    zoom = to
+                    list.dispatchRawDelta((list.firstVisibleItemScrollOffset + centroid.y) * by)
+                    across.dispatchRawDelta((across.value + centroid.x) * by)
+                }
+                Box(
+                    Modifier.fillMaxSize()
+                        .pinch(::zoomBy) { drawn = zoom.coerceAtMost(PDF_SHARP) }
+                        .horizontalScroll(across)
+                        .testTag("viewer-pdf-zoom"),
                 ) {
-                    items(n.value) { i -> Box(Modifier.graphicsLayer { translationY = swipe.y }) { page(i, width) } }
+                    // @feature:attachments.viewer-swipe-close
+                    LazyColumn(
+                        Modifier.width(with(LocalDensity.current) { (width * zoom).toDp() }).fillMaxHeight()
+                            .pdfSwipe(swipe, list, onClose).closeAction(stringResource(R.string.viewer_close), onClose).testTag("viewer-pdf"),
+                        state = list,
+                        contentPadding = PaddingValues(top = insets.calculateTopPadding() + 64.dp, bottom = insets.calculateBottomPadding() + 64.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(n.value) { i -> Box(Modifier.graphicsLayer { translationY = swipe.y }) { page(i, (width * drawn).toInt()) } }
+                    }
+                }
+                // Zoom without a pinch (TalkBack, one hand).
+                Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(8.dp).background(Backdrop.copy(alpha = 0.6f), RoundedCornerShape(Radii.radiusMd))) {
+                    listOf(
+                        Triple(R.string.viewer_zoom_out, LucidePaths.ZoomOut, 1 / ZOOM_STEP) to "viewer-zoom-out",
+                        Triple(R.string.viewer_zoom_in, LucidePaths.ZoomIn, ZOOM_STEP) to "viewer-zoom-in",
+                    ).forEach { (button, tag) ->
+                        val (word, icon, factor) = button
+                        val label = stringResource(word)
+                        IconButton(
+                            onClick = {
+                                zoomBy(factor, Offset(width / 2f, height / 2f))
+                                drawn = zoom.coerceAtMost(PDF_SHARP)
+                            },
+                            modifier = Modifier.testTag(tag).semantics { contentDescription = label },
+                        ) { Ico(icon, LocalColors.current.foreground) }
+                    }
                 }
             }
             Loaded.Failed -> LoadFailed()
             Loaded.Loading -> Unit
         }
+    }
+}
+
+/** Two fingers' zoom, taken before the pages scroll; [onEnd] when they're off. */
+private fun Modifier.pinch(onZoom: (factor: Float, centroid: Offset) -> Unit, onEnd: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var pinched = false
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.changes.count { it.pressed } > 1) {
+                pinched = true
+                val factor = event.calculateZoom()
+                if (factor != 1f) onZoom(factor, event.calculateCentroid(useCurrent = false))
+                event.changes.forEach { it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
+        if (pinched) onEnd()
     }
 }
 
@@ -343,7 +453,7 @@ private fun PdfPage(doc: PdfPages, index: Int, width: Int) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActions?, swipe: ViewerSwipe, fades: Boolean, content: @Composable () -> Unit) {
+internal fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActions?, swipe: ViewerSwipe, fades: Boolean, note: String? = null, content: @Composable () -> Unit) {
     val dark = remember { EnsydoColors(true) }
     CompositionLocalProvider(LocalColors provides dark) {
         EnsydoMaterial(true) {
@@ -365,6 +475,7 @@ internal fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActio
                         }
                     },
                     actions = {
+                        if (note != null) Txt(note, Type.body, dark.foreground, Modifier.padding(horizontal = 4.dp).testTag("viewer-page"))
                         if (actions != null) {
                             val share = stringResource(R.string.attachment_share)
                             val download = stringResource(R.string.attachment_download)
@@ -396,7 +507,7 @@ internal fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActio
 }
 
 @Composable
-private fun LoadFailed() {
+internal fun LoadFailed() {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Txt(stringResource(R.string.attachment_load_failed), Type.body, LocalColors.current.foreground, Modifier.testTag("viewer-failed"), maxLines = 3)
     }
@@ -405,14 +516,15 @@ private fun LoadFailed() {
 /**
  * Pinch and drag to zoom and pan (1× to 5×, kept on screen); a double tap zooms in at the tap, or
  * back out. Not zoomed, one finger pulled up or down closes it ([PictureSwipe], [swipe]); zoomed,
- * a drag pans and never closes.
+ * a drag pans and never closes. Not zoomed, one finger pulled sideways pages ([onPage]: -1, 1).
  */
 @Composable
-internal fun Modifier.zoomable(swipe: ViewerSwipe, onClose: () -> Unit): Modifier {
+internal fun Modifier.zoomable(swipe: ViewerSwipe, onClose: () -> Unit, onPage: ((Int) -> Unit)? = null): Modifier {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val close by rememberUpdatedState(onClose)
+    val turn by rememberUpdatedState(onPage)
     // Read fresh: the gesture's loop outlives a change of the Animations setting.
     val motion by rememberUpdatedState(LocalMotion.current)
     fun clamp(o: Offset, s: Float): Offset {
@@ -447,6 +559,9 @@ internal fun Modifier.zoomable(swipe: ViewerSwipe, onClose: () -> Unit): Modifie
                 val tracker = VelocityTracker()
                 tracker.addPointerInputChange(down)
                 var moved = Offset.Zero
+                // How far one finger went in all, and whether it stayed one (a pinch never pages).
+                var went = Offset.Zero
+                var alone = true
                 do {
                     val event = awaitPointerEvent()
                     if (event.changes.any { it.isConsumed }) {
@@ -454,6 +569,8 @@ internal fun Modifier.zoomable(swipe: ViewerSwipe, onClose: () -> Unit): Modifie
                         break
                     }
                     val fingers = event.changes.count { it.pressed }
+                    if (fingers > 1 || scale > 1f) alone = false
+                    if (fingers == 1) went += event.calculatePan()
                     // A second finger, or zoomed meanwhile (a double tap): no longer a pull.
                     if ((fingers > 1 || scale > 1f) && pulling == true) swipe.goBack(PictureSwipe.back(motion))
                     if (fingers > 1 || (pulling == true && scale > 1f)) pulling = false
@@ -485,6 +602,9 @@ internal fun Modifier.zoomable(swipe: ViewerSwipe, onClose: () -> Unit): Modifie
                         if (transforming) event.changes.forEach { if (it.positionChanged()) it.consume() }
                     }
                 } while (event.changes.any { it.pressed })
+                if (alone && !cancelled && pulling == false && abs(went.x) > abs(went.y) && abs(went.x) > size.width / 4) {
+                    turn?.invoke(if (went.x < 0) 1 else -1)
+                }
                 if (pulling == true && !cancelled && scale <= 1f) {
                     val v = tracker.calculateVelocity().y
                     if (PictureSwipe.closes(swipe.y, v / 1000f, swipe.height)) close() else swipe.goBack(PictureSwipe.back(motion), v)
@@ -501,6 +621,10 @@ internal fun Modifier.zoomable(swipe: ViewerSwipe, onClose: () -> Unit): Modifie
         }
 }
 
+private const val PDF_SHARP = 2f
+private const val PDF_MAX_BYTES = 30 * 1024 * 1024
+/** One press of Zoom in or out (the web's). */
+private const val ZOOM_STEP = 1.25f
 private const val MAX_ZOOM = 5f
 private const val DOUBLE_TAP_ZOOM = 2.5f
 
@@ -537,6 +661,16 @@ internal fun sampleSize(w: Int, h: Int, maxW: Int, maxH: Int): Int {
 }
 
 /**
+ * The bitmap a [pageWidth]×[pageHeight] page is drawn into, [width] pixels wide, or narrower when
+ * that would take more than [PDF_MAX_BYTES] (a canvas refuses a bitmap of 100 MB).
+ */
+internal fun pdfRenderSize(width: Int, pageWidth: Int, pageHeight: Int): IntSize {
+    val ratio = pageHeight.coerceAtLeast(1).toDouble() / pageWidth.coerceAtLeast(1)
+    val w = min(width.coerceAtLeast(1), sqrt(PDF_MAX_BYTES / (4 * ratio)).toInt()).coerceAtLeast(1)
+    return IntSize(w, (w * ratio).toInt().coerceIn(1, PDF_MAX_BYTES / (4 * w)))
+}
+
+/**
  * A PDF's pages through the platform's [PdfRenderer], one call at a time (it allows no more),
  * all off the main thread. Opened at the first call; [close] closes it once calls are done.
  */
@@ -552,8 +686,7 @@ private class PdfPages(private val file: File, private val closer: CoroutineScop
     /** Page [index] [width] pixels wide, on white; null when it can't be drawn. */
     suspend fun render(index: Int, width: Int): Bitmap? = use { r ->
         r.openPage(index).use { page ->
-            val w = width.coerceAtLeast(1)
-            val h = (w.toLong() * page.height / page.width.coerceAtLeast(1)).toInt().coerceAtLeast(1)
+            val (w, h) = pdfRenderSize(width, page.width, page.height)
             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
                 // A page's paper is white, as printed, in either theme.
                 b.eraseColor(android.graphics.Color.WHITE)

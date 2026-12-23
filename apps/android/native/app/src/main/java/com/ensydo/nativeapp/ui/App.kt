@@ -908,7 +908,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             CardAttachments(
                                 card?.attachments.orEmpty(),
                                 FilesHub.of(uploads, task.id),
-                                onOpen = { a -> vm.viewer.open(task.id, a) },
+                                onOpen = { a -> vm.viewer.open(task.id, a, among = card?.attachments.orEmpty()) },
                                 // @feature:attachments.remove
                                 onRemove = { a -> vm.removeAttachment(task.id, a.id) },
                                 modifier = m,
