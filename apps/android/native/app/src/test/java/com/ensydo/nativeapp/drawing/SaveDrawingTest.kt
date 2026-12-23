@@ -378,6 +378,7 @@ class SaveDrawingTest {
         p.draw(1)
         p.hangs = true
         viewer.share(p.v)
+        until { p.heard.any { it.getString("t") == "ask" } }
         viewer.reset()
         p.hangs = false
         val n = p.heard.last { it.getString("t") == "ask" }.getInt("id")
