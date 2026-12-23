@@ -42,6 +42,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.feedback.FeedbackDevice
 import com.ensydo.nativeapp.feedback.FeedbackDraft
 import com.ensydo.nativeapp.feedback.FeedbackSend
+import com.ensydo.nativeapp.feedback.FeedbackShot
 import com.ensydo.nativeapp.feedback.feedbackEmailOk
 import com.ensydo.nativeapp.feedback.feedbackLocale
 import com.ensydo.nativeapp.ui.EnsydoSheet
@@ -116,7 +117,8 @@ fun FeedbackSection(
         }
     }
     val forms = rememberSaveableStateHolder()
-    EnsydoSheet(visible = open, onDismiss = { open = false }) {
+    // Closed unsent it's a fresh one next time, so its screenshot goes now.
+    EnsydoSheet(visible = open, onDismiss = { open = false; if (state == FeedbackSend.Idle) onReset() }) {
         forms.SaveableStateProvider(round) {
             FeedbackForm(state, accountEmail, local, home, onSend, onClose = { open = false })
         }
@@ -124,7 +126,7 @@ fun FeedbackSection(
 }
 
 /**
- * Send feedback's sheet (FeedbackForm.svelte, without the screenshot): the text, Include device
+ * Send feedback's sheet (FeedbackForm.svelte): the text, a screenshot ([FeedbackScreenshot]), Include device
  * info (on; what it holds one tap away), where it goes, how we reply or an address for it, Send.
  * Sent: a thank-you that closes the sheet by itself; offline, that it's saved and sends later.
  * Refused: the text stays, and a line says why.
@@ -164,11 +166,14 @@ internal fun ColumnScope.FeedbackForm(
     var info by rememberSaveable { mutableStateOf(true) }
     var details by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf("") }
+    var shot by rememberSaveable(stateSaver = FeedbackShot.Saver) { mutableStateOf(null) }
+    var making by remember { mutableStateOf(false) }
     val busy = state == FeedbackSend.Sending
     val emailOk = accountEmail != null || feedbackEmailOk(email)
     SheetTitle(stringResource(R.string.feedback_send))
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
         FeedbackText(text, { text = it.take(TEXT_MAX) }, stringResource(R.string.feedback_placeholder), "feedback-text", 112.dp)
+        FeedbackScreenshot(shot, enabled = !busy, onBusy = { making = it }) { shot = it }
         SwitchRow(stringResource(R.string.feedback_device), info, "feedback-device") { info = it }
         TextAction(
             stringResource(R.string.feedback_see_sent),
@@ -176,7 +181,7 @@ internal fun ColumnScope.FeedbackForm(
             Modifier.padding(horizontal = 4.dp),
             style = Type.meta,
         ) { details = !details }
-        if (details) Details(if (info) shown else null, if (local) null else home.substringAfter("://").trimEnd('/'))
+        if (details) Details(if (info) shown else null, if (local) null else home.substringAfter("://").trimEnd('/'), shot != null)
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IconLine(LucidePaths.ShieldCheck, stringResource(if (local) R.string.feedback_goes_to_local else R.string.feedback_goes_to), "feedback-where")
             if (accountEmail != null) IconLine(LucidePaths.Mail, stringResource(R.string.feedback_reply_email, maskEmail(accountEmail)), "feedback-reply-line")
@@ -205,9 +210,9 @@ internal fun ColumnScope.FeedbackForm(
         PrimaryButton(
             stringResource(R.string.feedback_send_go),
             "feedback-send",
-            enabled = !busy && text.isNotBlank() && emailOk,
+            enabled = !busy && !making && text.isNotBlank() && emailOk,
         ) {
-            onSend(FeedbackDraft(text.trim(), locale, if (info) shown else null, email.trim().takeIf { accountEmail == null && it.isNotEmpty() }))
+            onSend(FeedbackDraft(text.trim(), locale, if (info) shown else null, email.trim().takeIf { accountEmail == null && it.isNotEmpty() }, shot))
         }
     }
 }
@@ -253,9 +258,9 @@ private fun IconLine(icon: List<String>, text: String, tag: String) {
     }
 }
 
-/** "See what's sent": the device info as it goes ([device] null: it's off; [synced] the server's host, null in local mode), and what never goes. */
+/** "See what's sent": the device info as it goes ([device] null: it's off; [synced] the server's host, null in local mode), whether a [shot] goes, and what never goes. */
 @Composable
-private fun Details(device: FeedbackDevice?, synced: String?) {
+private fun Details(device: FeedbackDevice?, synced: String?, shot: Boolean) {
     val c = LocalColors.current
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
@@ -275,9 +280,10 @@ private fun Details(device: FeedbackDevice?, synced: String?) {
             )
             Field(stringResource(R.string.feedback_info_errors), stringResource(R.string.feedback_info_no_errors))
         } else {
-            Txt(stringResource(R.string.feedback_only_message), Type.meta, c.mutedForeground, maxLines = 3)
+            Txt(stringResource(if (shot) R.string.feedback_only_message_shot else R.string.feedback_only_message), Type.meta, c.mutedForeground, maxLines = 3)
         }
-        Txt(stringResource(R.string.feedback_never_sent), Type.meta, c.mutedForeground, Modifier.padding(top = 4.dp), maxLines = 4)
+        // A picked picture isn't greyed out as the web's own is: it may show tasks.
+        Txt(stringResource(if (shot) R.string.feedback_never_sent_shot else R.string.feedback_never_sent), Type.meta, c.mutedForeground, Modifier.padding(top = 4.dp), maxLines = 4)
     }
 }
 
