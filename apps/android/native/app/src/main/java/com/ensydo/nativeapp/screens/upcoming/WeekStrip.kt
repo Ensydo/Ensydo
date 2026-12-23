@@ -277,8 +277,9 @@ internal fun WeekStrip(
     }
     val density = LocalDensity.current
     val label = with(density) { 20.sp.toPx() + 8.dp.toPx() }
-    val row = with(density) { sizes.row.toPx() }
-    val pitch = with(density) { (sizes.row + ROW_GAP).toPx() }
+    // Whole pixels, as the rows are laid out: fractions would add up and cut the last row's dots.
+    val row = with(density) { sizes.row.roundToPx().toFloat() }
+    val pitch = row + with(density) { ROW_GAP.roundToPx() }
     // A month has four to six weeks: swiped to one with more or fewer, the strip grows or shrinks to it.
     val lines = animateFloatAsState(if (rows.isEmpty()) 5f else rows.size.toFloat(), motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "strip-rows")
     val fling = with(density) { FLING.toPx() }
@@ -306,7 +307,7 @@ internal fun WeekStrip(
             if (month) null else week?.days?.firstOrNull { it.today }?.weekday,
         )
         Spacer(Modifier.height(ROW_GAP))
-        Box(Modifier.fillMaxWidth().openHeight { lerpF(row, lines.value * pitch - (pitch - row), pull.at) }.clipToBounds()) {
+        Box(Modifier.fillMaxWidth().openHeight { lerpF(row, lines.value * pitch - (pitch - row), pull.at) }.clipToBounds().testTag("upcoming-week-days")) {
             if (month) {
                 val at = rows.rowOf(home) ?: 0
                 MonthPages(
@@ -467,12 +468,13 @@ private const val OTHER_MONTH = 0.45f
 
 private val NUMBER = Type.rowTitle.copy(fontWeight = FontWeights.fontMedium, fontFeatureSettings = "tnum")
 
-/** What TalkBack says for a day: "Thursday 17 December, 1 item". */
+/** What TalkBack says for a day: "Thursday 17 December, 1 item"; today's starts with "Today", which else only its colour says. */
 @Composable
 private fun dayLabel(day: StripDay): String {
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val format = remember(locale) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale) }
     val date = remember(day.date, format) { LocalDate.parse(day.date).format(format) }
     val planned = if (day.count == 0) stringResource(R.string.upcoming_nothing) else pluralStringResource(R.plurals.upcoming_items, day.count, day.count)
-    return "$date, $planned"
+    val said = "$date, $planned"
+    return if (day.today) stringResource(R.string.view_today) + ", " + said else said
 }
