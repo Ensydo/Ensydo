@@ -148,7 +148,6 @@ export const checkInOnce: typeof types.checkInOnce = /* @__PURE__ */ port(
   'checkInOnce',
 );
 export const checkKey: typeof types.checkKey = /* @__PURE__ */ port('sharing.ts', 'checkKey');
-export const peekKey: typeof types.peekKey = /* @__PURE__ */ port('sharing.ts', 'peekKey');
 export const checkedLoginParams: typeof types.checkedLoginParams = /* @__PURE__ */ port(
   'keys.ts',
   'checkedLoginParams',
@@ -1042,6 +1041,7 @@ export const payloadsEqual: typeof types.payloadsEqual = /* @__PURE__ */ port(
   'merge.ts',
   'payloadsEqual',
 );
+export const peekKey: typeof types.peekKey = /* @__PURE__ */ port('sharing.ts', 'peekKey');
 export const periodOf: typeof types.periodOf = /* @__PURE__ */ port('routines.ts', 'periodOf');
 export const periodProgress: typeof types.periodProgress = /* @__PURE__ */ port(
   'routines.ts',
