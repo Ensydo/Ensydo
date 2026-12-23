@@ -840,6 +840,20 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         )
     }
 
+    // @feature:attachments.viewer
+    /** The one recording that plays on a card (AttachAudio), its waveforms from [previews]. */
+    val audio by lazy {
+        AttachAudio(
+            files,
+            resolve = { name -> openedFiles.file(name) },
+            discard = { name -> fileWork.launch { openedFiles.discard(name) } },
+            open = { item, id, transfer -> attachments.open(item, id, transfer, now()) },
+            previews = previews,
+            newSound = { ended, stopped -> AndroidSound(getApplication<Application>(), ended, stopped) },
+            scope = viewModelScope,
+        )
+    }
+
     /** Where the app is: the back stack. */
     val nav = Nav(RouteCode.stack(saved.get<Bundle>(NAV)?.getStringArrayList(NAV)))
 
@@ -2686,6 +2700,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         fileTexts.reset()
         previews.reset()
         viewModelScope.launch(Dispatchers.IO) { FeedbackShots.sweep(getApplication()) }
+        audio.reset()
         // The comment typed a moment ago reaches the core's store first (a log-out dropped it:
         // [forgetHere]); the ones typed go from the screen.
         draftQueue.flush()

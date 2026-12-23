@@ -528,8 +528,11 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
     val c = LocalColors.current
     val errors = files?.ended?.let { rememberAttachErrors(it, comment.id) }.orEmpty()
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("comment-attachments-${comment.id}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val player = LocalAudio.current
         comment.files.forEach { a ->
-            AttachmentRow(a, a.id in opening, files?.let { f -> { file: CardAttachment -> f.onOpen(comment.id, file, comment.files, comment.own) } }, onRemove = null)
+            // @feature:attachments.viewer
+            if (player != null && isAudio(a)) key(a.id) { AudioRow(comment.id, a, small = true) }
+            else AttachmentRow(a, a.id in opening, files?.let { f -> { file: CardAttachment -> f.onOpen(comment.id, file, comment.files, comment.own) } }, onRemove = null)
         }
         errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
     }
