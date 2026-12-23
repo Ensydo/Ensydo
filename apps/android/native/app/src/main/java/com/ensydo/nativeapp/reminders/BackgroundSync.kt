@@ -156,7 +156,7 @@ object BackgroundSync {
 
         // The store closed before the gate lets go: the app opens it next.
         override fun close() {
-            if (!d.closeAndWait()) Log.w(TAG, "the background sync's store didn't close in time")
+            if (!d.closeAndWait(ReminderActions.closing)) Log.w(TAG, "the background sync's store didn't close in time")
         }
     }
 

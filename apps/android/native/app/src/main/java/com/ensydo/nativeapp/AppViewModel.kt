@@ -834,6 +834,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         ReminderActions.appWaiting.incrementAndGet()
         ReminderActions.gate.withLock {
             ReminderActions.appWaiting.decrementAndGet()
+            // The one before (a log-out, a lock), or a reminder button's that took long, if
+            // it's still closing: waited for up to [CLOSING_WAIT_MS], then it opens all the same,
+            // as before (the app always opens; a store that slow to close is a bug to see in the log).
+            if (!ReminderActions.closing.await(System.nanoTime() + CLOSING_WAIT_MS * 1_000_000)) {
+                Log.w(TAG, "store-close-wait: opened while a store was still closing")
+            }
             // Read while the library is still loading.
             val key = keys.storageKey(File(dbPath()))
             StartMarks.mark("key")
@@ -857,8 +863,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private val unclaimed = AtomicReference<Driver?>()
 
     private fun closeUnclaimed() {
-        val d = unclaimed.getAndSet(null) ?: return
-        if (ReminderActions.live === reminderActions) ReminderActions.live = null
+        letGo(unclaimed.getAndSet(null) ?: return)
+    }
+
+    /** A core of the app's that isn't [driver] closes: as [closeDriver] does, its store waited for before another opens. */
+    private fun letGo(d: Driver) {
+        ReminderActions.appLetsGo(d.storeClosed, reminderActions)
         d.close()
     }
 
@@ -867,7 +877,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         result.fold({ (d, h) ->
             unclaimed.set(null)
             if (cleared) {
-                d.close()
+                letGo(d)
                 return null
             }
             driver = d
@@ -1776,7 +1786,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The core closes; [then] runs once its store is closed, off the main thread. */
     private fun closeDriver(then: (() -> Unit)? = null) {
-        ReminderActions.live = null
+        // Before a reminder's button can open its own core (live gone): it waits for this store to close.
+        ReminderActions.appLetsGo(driver?.storeClosed)
         ReminderActions.liveClosed()
         waitingActions.clear()
         stopSync()
@@ -1792,7 +1803,20 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         firstList?.close()
         firstList = null
         val d = driver
-        if (d != null) d.close(then) else if (then != null) viewModelScope.launch(Dispatchers.IO) { then() }
+        if (d != null) {
+            d.close(then)
+        } else if (then != null) {
+            // No core of the app's: [then] (deleting the store) under the gate all the same, once
+            // a store still closing closed, never under a reminder button's core.
+            viewModelScope.launch(Dispatchers.IO) {
+                ReminderActions.gate.withLock {
+                    if (!ReminderActions.closing.await(System.nanoTime() + CLOSING_WAIT_MS * 1_000_000)) {
+                        Log.w(TAG, "store-close-wait: a store still closing")
+                    }
+                    then()
+                }
+            }
+        }
         driver = null
         http = null
         lockedSession = null
@@ -3418,6 +3442,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** The store's file, in `noBackupFilesDir`. */
         const val DB = "ensydo.db"
+
+        /** How long the app's start waits for a store still closing before it opens all the same. */
+        private const val CLOSING_WAIT_MS = 15_000L
 
         /**
          * At log-out, the account's plaintext copies left in the cache: the shared .ics files (a

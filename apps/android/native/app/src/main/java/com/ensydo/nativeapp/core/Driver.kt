@@ -393,20 +393,23 @@ class Driver(
     }
 
     /**
-     * [close], then waits until the store is really closed ([STORE_CLOSE_MS] at most, and a
-     * little for the core's step running now): for a core opened beside the app's, under
-     * [com.ensydo.nativeapp.reminders.ReminderActions.gate], which must not let the gate go while
-     * its store is still open (the app would open the same file). Off the main thread; true once
-     * it closed.
+     * [close], then waits until the store is really closed: for a core opened beside the app's,
+     * under [com.ensydo.nativeapp.reminders.ReminderActions.gate], which must not let the gate go
+     * while its store is still open (the app would open the same file). It closes within
+     * [STORE_CLOSE_MS] and the core's step running now. Longer (the wait is bounded: a
+     * receiver's time, a job's): it goes on [closing], which the next core waits for before it
+     * opens. Off the main thread; false when it took longer.
      */
-    fun closeAndWait(): Boolean {
+    fun closeAndWait(closing: ClosingStores): Boolean {
         OffMain.check("Driver.closeAndWait")
         close()
-        return storeClosed.await(STORE_CLOSE_MS + CLOSE_SLACK_MS)
+        if (storeClosed.await(STORE_CLOSE_MS + CLOSE_SLACK_MS)) return true
+        closing.add(storeClosed)
+        return false
     }
 
-    /** Ends once [closeWhenStored] closed the store. */
-    private val storeClosed = StoreClosed()
+    /** Ends once [closeWhenStored] closed the store (for [ClosingStores]). */
+    val storeClosed = StoreClosed()
 
     /** On the core's thread: closes once no storage request is open, else looks again after the answers queued meanwhile. */
     private fun closeWhenStored(until: Long, then: (() -> Unit)?) {
@@ -423,9 +426,9 @@ class Driver(
             store.close()
             core.close()
         } finally {
-            storeClosed.done()
             thread.shutdown()
-            then?.invoke()
+            // After [then] (its file deleted, say): a core opened next waits for both ([ClosingStores]).
+            storeClosed.doneAfter(then)
         }
     }
 
