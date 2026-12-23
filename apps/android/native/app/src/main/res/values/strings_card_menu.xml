@@ -8,4 +8,5 @@
     <string name="pin_task">Pin</string>
     <string name="unpin_task">Unpin</string>
     <string name="delete_task">Delete task</string>
+    <string name="delete_note">Delete note</string>
 </resources>
