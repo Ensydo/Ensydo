@@ -55,6 +55,8 @@ class SettingsPageArgs(
     val onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
     /** Your data's Export: everything as one JSON file (the core's `exportAll`). */
     val onExport: () -> Unit = {},
+    /** The name's placeholder (Settings › Profile, the web's): the email's part before the @. */
+    val profileHint: String? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
