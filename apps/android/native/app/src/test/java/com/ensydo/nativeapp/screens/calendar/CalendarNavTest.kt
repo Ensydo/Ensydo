@@ -13,12 +13,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
@@ -145,10 +147,8 @@ class CalendarNavTest {
     fun aDayTappedInTheMonthOpensIt() {
         show()
         // The days on screen (the pager keeps the months beside it composed, not placed).
-        val all = compose.onAllNodesWithTag("calendar-month-day")
-        val shownDays = all.fetchSemanticsNodes().withIndex().filter { it.value.boundsInRoot.width > 0f }.map { it.index }
-        // A day mid-month: the third week's first.
-        all[shownDays[14]].performTouchInput { click(center) }
+        // A day mid-month: the third week's first (found and tapped in one go, as the months beside it may come in between).
+        compose.onAllNodes(hasTestTag("calendar-month-day") and inSight)[14].performTouchInput { click(center) }
         compose.waitForIdle()
         assertEquals(listOf(month.weeks[2].days[0].date), days)
     }
