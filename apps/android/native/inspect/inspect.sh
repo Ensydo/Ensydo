@@ -457,7 +457,7 @@ PY
       local db; db=$(mktemp -d)
       adb pull "/data/data/$PKG/no_backup/." "$db" > /dev/null &&
         ENSYDO_IMAGE=x docker compose -p ensydo-native-smoke -f "$INSPECT/../smoke/compose.yaml" exec -T db psql -U ensydo -d ensydo -At -F ' ' \
-          -c "select r.id, r.space_id, r.seq, r.key_id from records r join space_members m on m.space_id = r.space_id join users u on u.id = m.user_id where u.email = '$email'" > "$db/server.txt" &&
+          -c "select r.id, r.space_id, r.seq, r.key_id from records r" > "$db/server.txt" &&
         python3 -I "$INSPECT/same.py" "$db/ensydo.db" "$db/server.txt" ;;
     pulled) # what the app saved under Downloads
       mkdir -p "$OUT/pulled-$1" && adb pull /sdcard/Download/. "$OUT/pulled-$1" > /dev/null && ls -l "$OUT/pulled-$1" ;;
