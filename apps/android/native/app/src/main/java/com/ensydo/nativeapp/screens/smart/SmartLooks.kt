@@ -19,9 +19,15 @@ enum class SmartView(val id: String) {
     Assigned("assigned"),
 
     /** Every tag's view, one look for them all (the web's `view-config` and `view:tag` by kind). */
-    Tag("tag");
+    Tag("tag"),
 
-    /** The core's screen key for this view shown as [look] (the look omitted while empty); a tag's view of tag [tag]. */
+    /** Every saved filter's view, one look for them all (the web's `configKind` `filter`). */
+    Filter("filter");
+
+    /**
+     * The core's screen key for this view shown as [look] (the look omitted while empty); a tag's
+     * view of tag [tag], a saved filter's of the filter whose id is [tag].
+     */
     fun key(look: ListLook, tag: String = ""): String = when (this) {
         Today -> Route.Today.keyOf(look)
         Upcoming -> Route.Upcoming.keyOf(look)
@@ -29,11 +35,13 @@ enum class SmartView(val id: String) {
         Someday -> Route.View(Route.ViewKind.Someday).keyOf(look)
         Assigned -> Route.View(Route.ViewKind.Assigned).keyOf(look)
         Tag -> Route.Tag(tag).keyOf(look)
+        Filter -> lookKey(JSONObject(Route.Filter(tag).coreKey), look)
     }
 
     /**
      * The core's key for this view as a board shown as [look] (`ScreenKey::SmartBoard`,
-     * crates/ensydo-core/src/screens/smart_board.rs; Sk7dTdLv); a tag's view of tag [tag].
+     * crates/ensydo-core/src/screens/smart_board.rs; Sk7dTdLv); a tag's view of tag [tag], a saved
+     * filter's of the filter whose id is [tag].
      */
     // @feature:views.smart-board
     fun boardKey(look: ListLook, tag: String = ""): String {
@@ -42,6 +50,7 @@ enum class SmartView(val id: String) {
             Upcoming -> JSONObject().put("kind", "upcoming")
             Anytime, Someday, Assigned -> JSONObject().put("kind", "view").put("view", JSONObject().put("kind", id))
             Tag -> JSONObject().put("kind", "view").put("view", JSONObject().put("kind", "tag").put("tag", tag))
+            Filter -> JSONObject().put("kind", "view").put("view", JSONObject().put("kind", "filter").put("id", tag))
         }
         // (The board needs no layout: it is one.)
         return lookKey(JSONObject().put("screen", "smartBoard").put("of", of), look.copy(layout = null))

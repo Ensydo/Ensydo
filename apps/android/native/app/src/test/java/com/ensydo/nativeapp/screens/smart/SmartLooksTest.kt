@@ -207,6 +207,12 @@ class SmartLooksTest {
         assertEquals("priority", tag.getJSONObject("look").getJSONObject("view").getString("group"))
         assertFalse(tag.getJSONObject("look").has("layout"))
         assertEquals(Route.Tag("work").coreKey, SmartView.Tag.key(ListLook(), "work"))
+        // A saved filter's: its id, one look for every filter.
+        val filter = JSONObject(SmartView.Filter.boardKey(ListLook(layout = "board"), "f1"))
+        assertEquals("""{"kind":"view","view":{"kind":"filter","id":"f1"}}""", filter.getJSONObject("of").toString())
+        assertEquals(Route.Filter("f1").coreKey, SmartView.Filter.key(ListLook(), "f1"))
+        val grouped = JSONObject(SmartView.Filter.key(ListLook(ViewConfig("tag", "due", "asc")), "f1"))
+        assertEquals("tag", grouped.getJSONObject("look").getJSONObject("view").getString("group"))
     }
 
     // @feature:views.smart-board
