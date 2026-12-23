@@ -458,6 +458,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 });
             }
         }
+        // Kept before they count as seen: a sync that ends in between looks at them again.
+        if !kept.is_empty() {
+            self.add_rescued(kept).await?;
+        }
         let seqs: BTreeMap<String, u64> = newer
             .iter()
             .filter(|r| !unread.contains(&r.id))
@@ -490,10 +494,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .collect()
         })
         .await?;
-        if kept.is_empty() {
-            return Ok(unread);
-        }
-        self.add_rescued(kept).await?;
         Ok(unread)
     }
 

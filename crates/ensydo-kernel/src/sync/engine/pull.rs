@@ -196,11 +196,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if self.rekey_received().await? || lists_moved {
                 self.st().again = true;
             }
-            self.rejoin_moved().await?;
-            // (Left only where that failed: for the next sync, not another round of this one.)
-            let failed = self.st().moves_to_check.len();
+            // (Where that failed, what's left is for the next sync, not another round of this one.)
+            let failed = if self.rejoin_moved().await {
+                0
+            } else {
+                self.st().moves_to_check.len()
+            };
             self.push().await?;
-            // A push that found records purged: once more, so their changes go where they went.
+            // Written here while its record was brought over, or found purged by the push: once
+            // more, so those changes go where it went.
             if self.st().moves_to_check.len() > failed {
                 self.st().again = true;
             }
