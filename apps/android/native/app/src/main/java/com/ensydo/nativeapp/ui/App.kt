@@ -756,6 +756,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val cardList = req.task?.let { it.listId ?: state.spaceId }
                     ?: if (!req.inbox && (route == Route.Inbox || route is Route.List)) state.spaceId else state.inboxId
                 val card = rememberCard(vm, req.task?.id)
+                // @feature:attachments.text-search
+                req.task?.let { task ->
+                    LaunchedEffect(task.id, card?.attachments, card?.comments?.comments) {
+                        vm.fileTexts.read(task.id, card?.attachments.orEmpty())
+                        card?.comments?.comments?.forEach { vm.fileTexts.read(it.id, it.files) }
+                    }
+                }
                 // A new task's picks (dates, tags, priority, assignee), the core's until ✓ adds them:
                 // on the app's scope, so taps still queued when ✓ closes the card are answered first.
                 val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at, req.beside, req.pinned, req.inbox), scope, note = req.note) else null }

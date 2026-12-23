@@ -46,6 +46,18 @@ pub enum Group {
     Row,
 }
 
+/// What of a file is still to be read for search (`attachment-text.ts` `wantsText`): the shell
+/// reads it from the decrypted file and records it (`files` `SetText`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Unread {
+    /// The file's own text: a text file's start, a drawing's words, a PDF's text layer (then
+    /// OCR for its scanned pages, where the shell has it).
+    Text,
+    /// Only OCR helps: a picture, or a PDF of which only its own text was read.
+    Ocr,
+}
+
 /// `formatSize`'s message and number: the shell words it (`size_bytes`, `size_kb`, `size_mb`,
 /// `size_gb` with `{n}`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +151,39 @@ pub fn kind_of(name: &str, media_type: &str) -> Kind {
         return Kind::Text;
     }
     Kind::Other
+}
+
+/// `wantsText` with OCR: what of the file is still to be read for search, if anything. `read` is
+/// the entry's `textV` (none: nothing tried).
+pub fn unread(
+    id: &str,
+    kind: Kind,
+    media_type: &str,
+    size: Option<u64>,
+    read: Option<f64>,
+) -> Option<Unread> {
+    /// `LIMIT`: the largest file of a kind that's read, in bytes.
+    const fn limit(kind: Kind) -> Option<u64> {
+        match kind {
+            Kind::Pdf | Kind::Image => Some(40_000_000),
+            Kind::Text => Some(2_000_000),
+            Kind::Drawing => Some(25_000_000),
+            _ => None,
+        }
+    }
+    // `isLocal`: a draft's file, on this device only.
+    if id.starts_with("local-") || size.unwrap_or(0) > limit(kind)? {
+        return None;
+    }
+    match (kind, read) {
+        // `OCR_TYPES`: what's decoded to pixels (an SVG is a drawing).
+        (Kind::Image, None) => (media_type != "image/svg+xml").then_some(Unread::Ocr),
+        (Kind::Image, Some(_)) => None,
+        (_, None) => Some(Unread::Text),
+        // Its own text only: a page may be scanned.
+        (Kind::Pdf, Some(v)) if v < 2.0 => Some(Unread::Ocr),
+        _ => None,
+    }
 }
 
 /// `groupOf`.
@@ -239,6 +284,25 @@ mod tests {
         assert_eq!(group_of(Kind::Sheet), Group::Page);
         assert_eq!(group_of(Kind::Audio), Group::Audio);
         assert_eq!(group_of(Kind::Zip), Group::Row);
+    }
+
+    #[test]
+    fn unread_follows_wants_text() {
+        let u = |kind, ty, size, read| unread("a", kind, ty, Some(size), read);
+        assert_eq!(u(Kind::Text, "", 2_000_000, None), Some(Unread::Text));
+        assert_eq!(u(Kind::Text, "", 2_000_001, None), None);
+        assert_eq!(u(Kind::Text, "", 5, Some(1.0)), None);
+        assert_eq!(u(Kind::Drawing, "", 5, None), Some(Unread::Text));
+        assert_eq!(u(Kind::Pdf, "", 5, None), Some(Unread::Text));
+        assert_eq!(u(Kind::Pdf, "", 5, Some(1.0)), Some(Unread::Ocr));
+        assert_eq!(u(Kind::Pdf, "", 5, Some(2.0)), None);
+        assert_eq!(u(Kind::Image, "image/png", 5, None), Some(Unread::Ocr));
+        assert_eq!(u(Kind::Image, "image/png", 40_000_001, None), None);
+        assert_eq!(u(Kind::Image, "image/png", 5, Some(1.0)), None);
+        assert_eq!(u(Kind::Image, "image/svg+xml", 5, None), None);
+        assert_eq!(u(Kind::Doc, "", 5, None), None);
+        assert_eq!(unread("local-1", Kind::Text, "", Some(5), None), None);
+        assert_eq!(unread("a", Kind::Text, "", None, None), Some(Unread::Text));
     }
 
     #[test]

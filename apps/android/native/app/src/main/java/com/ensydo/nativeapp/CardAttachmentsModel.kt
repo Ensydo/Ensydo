@@ -22,6 +22,11 @@ data class CardAttachment(
     val sizeN: String?,
     /** When it was attached (ISO, the core's `addedAt`, the card's order); null when stored without. An edited picture takes it over. */
     val addedAt: String? = null,
+    /** In bytes; null when stored without. */
+    val size: Long? = null,
+    // @feature:attachments.text-search
+    /** What this device may still read of it for search: its own `text`, or only `ocr` helps; null: nothing. */
+    val unread: String? = null,
 ) {
     // A file's name is content: never in a log.
     override fun toString() = "CardAttachment($id, $kind)"
@@ -45,6 +50,8 @@ data class CardAttachment(
                     sizeUnit = size?.optString("unit"),
                     sizeN = size?.optString("n"),
                     addedAt = if (o.isNull("addedAt")) null else o.optString("addedAt"),
+                    size = if (o.isNull("size")) null else o.optLong("size"),
+                    unread = if (o.isNull("unread")) null else o.optString("unread"),
                 )
             }
         }

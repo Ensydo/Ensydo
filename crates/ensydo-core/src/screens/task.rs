@@ -90,6 +90,16 @@ pub struct Comment {
     pub unread: bool,
 }
 
+impl TaskCard {
+    /// Leaves no file to read for search ([`Attachment::unread`]): the user may not write here.
+    pub(super) fn nothing_unread(&mut self) {
+        let comments = self.comments.iter_mut().flat_map(|c| &mut c.files);
+        for a in self.attachments.iter_mut().chain(comments) {
+            a.unread = None;
+        }
+    }
+}
+
 /// A file attached to a task.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -115,6 +125,9 @@ pub struct Attachment {
     /// `attachmentsOf`, oldest first), and what an edited picture takes over from the one it
     /// replaces (`edit-attached.ts`); none for an entry stored without one.
     pub added_at: Option<String>,
+    /// What of it this user's device may still read for search ([`attachment::Unread`]): none on
+    /// someone else's comment, in a list the user only views, and until the user's lists are read.
+    pub unread: Option<attachment::Unread>,
 }
 
 /// A reminder before a date: the stored offset and when it fires.
@@ -758,6 +771,10 @@ fn attachment(a: &Obj) -> Option<Attachment> {
         label: attachment::type_label(&name, &media_type),
         size_word: size.map(attachment::size_word),
         added_at: text(a, "addedAt"),
+        unread: text(a, "id").and_then(|id| {
+            let read = a.get("textV").and_then(Value::as_f64);
+            attachment::unread(&id, kind, &media_type, size, read)
+        }),
         name,
         media_type,
         size,
@@ -1202,10 +1219,11 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
                 let c = comment_at(i)?;
                 let id = text(c, "id")?;
                 let author = text(c, "author");
+                let own = author.is_some() && author == cx.me;
                 let (name, avatar) = members::person_of(view, author.as_deref().unwrap_or(""));
                 Some(Comment {
                     code: ensydo_kernel::links::link_code(&id),
-                    own: author.is_some() && author == cx.me,
+                    own,
                     unread: unread.contains(&i),
                     name,
                     avatar,
@@ -1217,7 +1235,13 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
                     edited_at: text(c, "editedAt"),
                     attachments: u32::try_from(objects(c, "attachments").count())
                         .unwrap_or(u32::MAX),
-                    files: objects(c, "attachments").filter_map(attachment).collect(),
+                    files: objects(c, "attachments")
+                        .filter_map(attachment)
+                        .map(|a| Attachment {
+                            unread: a.unread.filter(|_| own),
+                            ..a
+                        })
+                        .collect(),
                 })
             })
             .collect(),

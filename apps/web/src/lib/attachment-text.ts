@@ -61,8 +61,9 @@ export function wantsText(a: Attachment, ocr = canOcr()): boolean {
   if (limit === undefined || a.size > limit) return false;
   if (kind === 'image') return ocr && a.textV === undefined && OCR_TYPES.test(a.type);
   if (a.textV === undefined) return true;
-  // A PDF read before OCR came, with no text: scanned, its pages are for OCR now.
-  return ocr && kind === 'pdf' && a.textV < OCR_TEXT && !a.text;
+  // A PDF of which only its own text was read (before OCR came or while it couldn't load, or by the
+  // Android app, which has none): pages of it may be scanned.
+  return ocr && kind === 'pdf' && a.textV < OCR_TEXT;
 }
 
 /** The text of a text file: its start, decoded; '' for one that turns out binary. */

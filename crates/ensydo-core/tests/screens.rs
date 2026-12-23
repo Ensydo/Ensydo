@@ -1159,6 +1159,75 @@ fn a_screen_that_tells_lists_apart_by_role_reads_the_spaces() {
     }
 }
 
+/// A card's files are read for search by a member who may change the task: its own files and the
+/// user's own comments', once the spaces say so; a viewer's device leaves them.
+#[test]
+fn a_card_names_the_files_to_read_for_search_by_role() {
+    use ensydo_core::screens::attachment::Unread;
+    let file = |name: &str| {
+        json!({ "a": { "t": "0000000070000dev1", "fields": {
+        "name": name, "type": "", "size": 9, "key": "k", "addedAt": "2026-12-15T10:00:00.000Z" } } })
+    };
+    let comment = |id: &str, author: &str| {
+        record(
+            id,
+            "l1",
+            json!({ "type": "comment", "schema": 4, "t": "0000000070000dev1", "fields": {
+                "item": "a", "author": author, "body": "", "createdAt": "2026-12-15T10:00:00.000Z",
+                "attachments": file("b.png") } }),
+            1,
+        )
+    };
+    for (role, own) in [("editor", Some(Unread::Text)), ("viewer", None)] {
+        let mut core = loaded();
+        let mut t = task("a", "Call Bo", 2);
+        t.payload.as_mut().unwrap()["fields"]["attachments"] = file("a.txt");
+        changed(&mut core, "a", t);
+        changed(&mut core, "c1", comment("c1", "u1"));
+        changed(&mut core, "c2", comment("c2", "bo"));
+        // The bar, always shown in the app, reads the spaces.
+        let out = core.update(ev(screens::Event::Show {
+            key: ScreenKey::Browse,
+        }));
+        let unread = |core: &Core| {
+            let Some(Screen::Task(card)) = core.screen(&task_key("a")) else {
+                panic!()
+            };
+            let of = |id: &str| card.comments.iter().find(|c| c.id == id).unwrap().files[0].unread;
+            (card.attachments[0].unread, of("c1"), of("c2"))
+        };
+        assert_eq!(
+            unread(&core),
+            (None, None, None),
+            "not before the spaces are read"
+        );
+        let id = asked(&out)
+            .iter()
+            .find(|(_, op)| matches!(op, StorageOp::GetMeta { key } if key == "spaces"))
+            .unwrap()
+            .0;
+        let spaces = json!([{ "id": "l1", "kind": "list", "role": role, "members": 2 }]);
+        let out = core
+            .resolve(
+                id,
+                Answer::Meta {
+                    value: Some(spaces.to_string()),
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            unread(&core),
+            (own, own.map(|_| Unread::Ocr), None),
+            "{role}"
+        );
+        assert_eq!(
+            told(&out).contains(&task_key("a")),
+            role == "editor",
+            "{role}"
+        );
+    }
+}
+
 /// The nudge leaves out a list the user only watches, though no other screen read the spaces.
 #[test]
 fn no_nudge_for_a_watched_list() {
