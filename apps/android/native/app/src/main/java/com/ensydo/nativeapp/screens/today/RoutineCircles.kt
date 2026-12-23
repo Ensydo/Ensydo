@@ -126,7 +126,7 @@ internal fun RoutineCircles(
             verticalAlignment = Alignment.Bottom,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(stringResource(R.string.list_habits), Type.section, c.foreground)
+                Txt(stringResource(R.string.list_habits), Type.listSection, c.foreground)
                 Spacer(Modifier.width(4.dp))
                 Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
             }

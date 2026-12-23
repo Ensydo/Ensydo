@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -67,6 +66,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineLayer
@@ -154,20 +154,20 @@ import com.ensydo.nativeapp.core.StartMarks
 /** A section heading's height; the sticky heading is placed by it. */
 internal val HEAD_HEIGHT = 40.dp
 
-/** A heading's name: larger in lists as groups (P8CiNqqg), where no line follows it. */
+/** A heading's icon, or a list's mark in its place: it grows with the name (the web's `--section-icon`). */
 @Composable
-internal fun headingType() = if (LocalGroupLook.current != null) Type.groupSection else Type.section
+internal fun headingIcon(): Dp = with(LocalDensity.current) { 18.sp.toDp() }
 
-/** Its icon, or a list's mark in its place. */
+/** The smaller ones beside the name, ⋯, + and the fold arrow (the web's `--section-mark`). */
 @Composable
-internal fun headingIcon() = if (LocalGroupLook.current != null) 18.dp else 16.dp
+internal fun headingMark(): Dp = with(LocalDensity.current) { 14.sp.toDp() }
 
-/** The height of its row; in groups it grows with a phone's large text. */
+/** The height of its row, which grows with a phone's large text. */
 @Composable
 private fun headingHeight(onGroup: Boolean): Dp {
-    if (LocalGroupLook.current == null) return HEAD_HEIGHT
-    val line = with(LocalDensity.current) { Type.groupSection.lineHeight.toDp() }
-    return maxOf(if (onGroup) HEAD_HEIGHT + 4.dp else HEAD_HEIGHT + 2.dp, line + 8.dp)
+    val line = with(LocalDensity.current) { Type.listSection.lineHeight.toDp() }
+    val least = if (LocalGroupLook.current == null) HEAD_HEIGHT else if (onGroup) HEAD_HEIGHT + 4.dp else HEAD_HEIGHT + 2.dp
+    return maxOf(least, line + 8.dp)
 }
 
 /** The items above a list's first heading: the page's header and the filter bar. */
@@ -862,8 +862,8 @@ internal val DRAG_SPEED = 16.dp
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`: 7 + 30 + 7 dp), a placeholder's. */
 private val ROW_HEIGHT = 44.dp
 
-/** The room above a heading (the web's mt-5) and below the Pinned block (mb-4). */
-internal val SECTION_GAP = 20.dp
+/** The room above a heading, which sets it apart without a line (the web's mt-8 on touch), and below the Pinned block (mb-4). */
+internal val SECTION_GAP = 32.dp
 private val PINNED_GAP = 16.dp
 
 /** The routines' block's fold key (`ListHabits.svelte` `habits:<list>`). */
@@ -939,9 +939,8 @@ internal fun walk(model: ListModel, folded: Set<String>, on: (ListPart, Int) -> 
 }
 
 /**
- * A section's heading (phone): its name in 17 sp semibold, the count of its open tasks, a
- * chevron while folded, then a hairline to the row's end. Tapping folds it; Completed's turns
- * the Completed chip off.
+ * A section's heading (phone): its name and a chevron while folded, no line after it (UDPRrLfh).
+ * Tapping folds it; Completed's turns the Completed chip off.
  */
 @Composable
 private fun PartHeading(
@@ -975,7 +974,7 @@ private fun PartHeading(
     )
 }
 
-/** A section heading's ⋯ after its hairline: faint, the heading's quietest part (`SectionHeader.svelte`). */
+/** A section heading's ⋯ at its end: faint, the heading's quietest part (`SectionHeader.svelte`). */
 // @feature:sections.manage
 @Composable
 internal fun SectionMenuButton(id: String, onClick: () -> Unit) =
@@ -983,7 +982,7 @@ internal fun SectionMenuButton(id: String, onClick: () -> Unit) =
 
 /**
  * A heading's icon button at its end (`SectionHeader.svelte`'s `action`): a section's ⋯, the
- * routines' block's +. A 36 dp target around a 16 dp icon in [color].
+ * routines' block's +. A 36 dp target around a small icon in [color].
  */
 @Composable
 internal fun HeadingIconButton(
@@ -992,6 +991,7 @@ internal fun HeadingIconButton(
     tag: String,
     color: Color = LocalRowGround.current?.tint?.hint ?: LocalColors.current.subtleForeground,
     onClick: () -> Unit,
+    size: Dp = headingMark(),
 ) {
     Box(
         Modifier
@@ -1001,13 +1001,13 @@ internal fun HeadingIconButton(
             .testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
-        Ico(icon, color, 16.dp)
+        Ico(icon, color, size)
     }
 }
 
 /**
  * A heading's row (a list's section, a group of a list or of Upcoming): its icon, its name, a
- * day's date and distance, a chevron while [folded], then a hairline to the row's end (no count:
+ * day's date and distance, a chevron while [folded] (no line, and no count:
  * a section's is in its ⋯). [onTap]: what tapping it does; null: nothing.
  */
 @Composable
@@ -1047,8 +1047,7 @@ internal fun sectionTone(color: String?, inbox: Boolean = false): Color? {
 
 /**
  * A heading's row as [PartHeadingRow] draws it, from its parts: [icon] and [name], a [hint], a
- * chevron while [folded], the hairline (its bottom on the name's baseline, as the web's) and
- * [end]. Also the routines' block's and Today's headings: every heading is this one.
+ * chevron while [folded] and [end]. Also the routines' block's and Today's headings: every heading is this one.
  */
 @Composable
 internal fun HeadingRow(
@@ -1070,7 +1069,7 @@ internal fun HeadingRow(
     folds: Boolean = onTap != null,
 ) {
     val c = LocalColors.current
-    // In groups (P8CiNqqg): no hairline, over its group in line with the rows, or on it as its top.
+    // In groups (P8CiNqqg): over its group in line with the rows, or on it as its top.
     val look = LocalGroupLook.current
     val ground = LocalRowGround.current
     val nameInk = if (ground != null && tone != null) ground.tint.ink ?: tone else tone ?: c.foreground
@@ -1113,23 +1112,16 @@ internal fun HeadingRow(
             title()
             return@Row
         }
-        // The name, its hint and the hairline on one baseline: the line's bottom on the name's.
+        // The name and its hint on one baseline; a long name is cut, not what follows it.
         Row(Modifier.weight(1f)) {
-            Txt(name, headingType(), nameInk, Modifier.alignByBaseline().then(if (hint != null) Modifier.widthIn(max = 220.dp) else Modifier).testTag("heading-name"))
+            Txt(name, Type.listSection, nameInk, Modifier.weight(1f, fill = false).alignByBaseline().testTag("heading-name"))
             if (hint != null) {
                 Spacer(Modifier.width(6.dp))
-                // Its own width (short: a date and a distance), so the line takes all the rest.
                 Txt(hint, Type.xs, quiet, Modifier.alignByBaseline())
             }
             if (folded) {
                 Spacer(Modifier.width(4.dp))
-                Ico(LucidePaths.ChevronRight, quiet, 14.dp, modifier = Modifier.align(Alignment.CenterVertically))
-            }
-            Spacer(Modifier.width(10.dp))
-            if (look != null) {
-                Spacer(Modifier.weight(1f))
-            } else {
-                Box(Modifier.weight(1f).height(1.dp).alignBy { it.measuredHeight }.background(c.border).testTag("heading-line"))
+                Ico(LucidePaths.ChevronRight, quiet, headingMark(), modifier = Modifier.align(Alignment.CenterVertically))
             }
         }
         if (end != null) {

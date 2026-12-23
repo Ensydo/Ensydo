@@ -678,8 +678,8 @@ private val ROW_HEIGHT = 44.dp
 /** Where a group starts under a header that stays put: a heading scrolled to is this far below it. */
 private val PINNED_LINE = 8.dp
 
-/** The room above a heading (the web's mt-5). */
-private val SECTION_GAP = 20.dp
+/** The room above a heading (the web's mt-8 on touch). */
+private val SECTION_GAP = 32.dp
 
 /** The items above the first part: the page's header, the Completed chip, the Schedule's, and the empty state when there is one. */
 private fun itemsAbove(model: UpcomingModel, folded: Boolean) = 1 + (if (model.doneChip) 1 else 0) + scheduleItems(model.events, folded) + if (model.empty) 1 else 0

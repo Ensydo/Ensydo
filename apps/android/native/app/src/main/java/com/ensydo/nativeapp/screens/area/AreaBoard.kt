@@ -52,6 +52,8 @@ import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.ViewConfig
+import com.ensydo.nativeapp.screens.list.headingIcon
+import com.ensydo.nativeapp.screens.list.headingMark
 import com.ensydo.nativeapp.screens.list.sectionTone
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.rememberRoutineFaces
@@ -177,12 +179,12 @@ private fun ListColumn(
                 onTap = { onOpenList(column.id) },
                 modifier = Modifier.testTag("area-column-open-${column.id}"),
                 background = ground,
-                lead = { ListMark(false, column.color, column.icon, size = 16.dp) },
+                lead = { ListMark(false, column.color, column.icon, size = headingIcon()) },
                 end = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (column.open > 0) Txt(column.open.toString(), Type.xs, c.mutedForeground)
                         Spacer(Modifier.width(4.dp))
-                        Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
+                        Ico(LucidePaths.ChevronRight, c.subtleForeground, headingMark())
                     }
                 },
             )
