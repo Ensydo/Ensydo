@@ -290,6 +290,43 @@ pub enum Event {
         /// The picked files, in order.
         files: Vec<Picked>,
     },
+    /// Puts an edited picture in the place of attachment `id` (`edit-attached.ts`): attaches
+    /// `source` as [`Event::Attach`] does, with the old one's `addedAt` so it keeps its place,
+    /// then marks the old one removed, as [`Event::Remove`] does. A failure or a cancel leaves
+    /// the old one as it is. Ends with [`Outcome::Replaced`]; [`Event::PutBack`] undoes it.
+    #[cfg(feature = "screens")]
+    Replace {
+        /// The time.
+        now: i64,
+        /// The task or comment.
+        item: String,
+        /// The attachment replaced.
+        id: String,
+        /// The transfer's name, as for [`Event::Attach`].
+        transfer: String,
+        /// The edited file, as the shell names it in [`TransferOp::Read`].
+        source: FileSource,
+        /// Its size as the shell knows it.
+        size: u64,
+        /// Its name.
+        name: FileName,
+        /// Its MIME type; empty: by the name's ending.
+        #[serde(default)]
+        kind: String,
+    },
+    /// Undoes an [`Event::Replace`]: takes `old` back, then removes `id`, the edited one. An id
+    /// the item doesn't have fails `not_found`, writing nothing.
+    #[cfg(feature = "screens")]
+    PutBack {
+        /// The time.
+        now: i64,
+        /// The task or comment.
+        item: String,
+        /// The edited attachment ([`Outcome::Replaced`]'s `id`).
+        id: String,
+        /// The one it replaced.
+        old: String,
+    },
 }
 
 /// A file picked for [`Event::Comment`].
@@ -324,7 +361,9 @@ impl Event {
             | Self::Tidy { now }
             | Self::RestoreFiles { now, .. } => *now,
             #[cfg(feature = "screens")]
-            Self::Comment { now, .. } => *now,
+            Self::Comment { now, .. } | Self::Replace { now, .. } | Self::PutBack { now, .. } => {
+                *now
+            }
         }
     }
 
@@ -367,6 +406,20 @@ impl Event {
             } => Call::Comment {
                 task_id: task_id.clone(),
                 transfer: transfer.clone(),
+            },
+            #[cfg(feature = "screens")]
+            Self::Replace {
+                item, id, transfer, ..
+            } => Call::Replace {
+                item: item.clone(),
+                id: id.clone(),
+                transfer: transfer.clone(),
+            },
+            #[cfg(feature = "screens")]
+            Self::PutBack { item, id, old, .. } => Call::PutBack {
+                item: item.clone(),
+                id: id.clone(),
+                old: old.clone(),
             },
         }
     }
@@ -442,6 +495,26 @@ pub enum Call {
         /// The transfer.
         transfer: String,
     },
+    /// [`Event::Replace`]
+    #[cfg(feature = "screens")]
+    Replace {
+        /// The task or comment.
+        item: String,
+        /// The attachment replaced.
+        id: String,
+        /// The transfer.
+        transfer: String,
+    },
+    /// [`Event::PutBack`]
+    #[cfg(feature = "screens")]
+    PutBack {
+        /// The task or comment.
+        item: String,
+        /// The edited attachment.
+        id: String,
+        /// The one it replaced.
+        old: String,
+    },
 }
 
 /// How a files flow ended.
@@ -510,6 +583,12 @@ pub enum Outcome {
         /// The comment's id.
         id: String,
     },
+    /// [`Event::Replace`]: the edited file is in the old one's place.
+    #[cfg(feature = "screens")]
+    Replaced {
+        /// The edited attachment's id.
+        id: String,
+    },
     /// It failed; nothing of it stayed, unless the code says so (an upload that stored its file
     /// and then failed to record it leaves the file, which the server's sweep or the user's
     /// quota meets later).
@@ -555,6 +634,9 @@ impl FilesOp {
             | (Call::SetText { item, .. }, Outcome::TextSet { .. }) => vec![item.clone()],
             #[cfg(feature = "screens")]
             (Call::Comment { .. }, Outcome::Commented { id }) => vec![id.clone()],
+            #[cfg(feature = "screens")]
+            (Call::Replace { item, .. }, Outcome::Replaced { .. })
+            | (Call::PutBack { item, .. }, Outcome::Restored) => vec![item.clone()],
             // Each task is gone under its old id and there under its new one.
             (Call::MoveItem { .. }, Outcome::Moved { moved, .. }) => moved
                 .iter()
@@ -784,6 +866,27 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
         } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
             comment::send(engine, io, task_id, body, files, now)
         }),
+        #[cfg(feature = "screens")]
+        Event::Replace {
+            now,
+            item,
+            id,
+            transfer,
+            source,
+            size,
+            name,
+            kind,
+        } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
+            let file = Upload {
+                item,
+                source,
+                size,
+                name,
+                kind,
+                added_at: None,
+            };
+            replace(engine, io, file, id, now)
+        }),
         event => {
             let bridge = host.bridge();
             let (gate, slot) = host.engine_handle();
@@ -887,7 +990,21 @@ async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
             Err(Failure::code("failed"))
         }
         #[cfg(feature = "screens")]
-        Event::Comment { .. } => Err(Failure::code("failed")),
+        Event::Comment { .. } | Event::Replace { .. } => Err(Failure::code("failed")),
+        #[cfg(feature = "screens")]
+        Event::PutBack { now, item, id, old } => {
+            attachment_entry(engine, &item, &id).await?;
+            attachment_entry(engine, &item, &old).await?;
+            let at = iso_string(millis(now)).map_err(shown)?;
+            // The old one first: if the second write fails, both are there and none is lost.
+            set_attachment_deleted(engine, &item, &old, None, millis(now))
+                .await
+                .map_err(shown)?;
+            set_attachment_deleted(engine, &item, &id, Some(&at), millis(now))
+                .await
+                .map_err(shown)?;
+            Ok(Outcome::Restored)
+        }
         Event::Remove { now, item, id } => {
             attachment_entry(engine, &item, &id).await?;
             let at = iso_string(millis(now)).map_err(shown)?;
@@ -1108,6 +1225,31 @@ async fn attach(engine: Rc<Engine>, io: Io, file: Upload, now: i64) -> Result<Ou
         return Err(failure_of(&e));
     }
     Ok(Outcome::Attached { id })
+}
+
+/// `editAttached` (`edit-attached.ts`): [`attach`]es the edited `file` with the `addedAt` of
+/// `old`, then marks `old` removed. The edited one is in once this answers `Replaced`: if marking
+/// the old one fails, both show and none is lost.
+#[cfg(feature = "screens")]
+async fn replace(
+    engine: Rc<Engine>,
+    io: Io,
+    mut file: Upload,
+    old: String,
+    now: i64,
+) -> Result<Outcome, Failure> {
+    let item = file.item.clone();
+    let (_, entry) = attachment_entry(&engine, &item, &old).await?;
+    file.added_at = entry
+        .get("addedAt")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let at = iso_string(millis(now)).map_err(|e| failure_of(&e))?;
+    let Outcome::Attached { id } = attach(Rc::clone(&engine), io, file, now).await? else {
+        return Err(Failure::code("failed"));
+    };
+    let _ = set_attachment_deleted(&engine, &item, &old, Some(&at), millis(now)).await;
+    Ok(Outcome::Replaced { id })
 }
 
 /// The new file's id, its space, its key and the plaintext bytes counted.
