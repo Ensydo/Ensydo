@@ -10,7 +10,7 @@ struct ListTools: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var viewing = Launch.view
-  @State private var editing = false
+  @State private var editing = Launch.edit
   @State private var asking: MoveTarget?
   @State private var confirming = false
 
