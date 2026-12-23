@@ -1,0 +1,81 @@
+# The movements people see all day, each recorded: checking off and undoing, a section folded and
+# opened, a list's sheets, Browse to a list and back (list-drag has the drags). For what jumps, flashes
+# or comes late on the way: read the videos frame by frame.
+other add "Order the paint" --list Groceries --section "Bakery"
+wait 3000
+# Checked off and undone, then two checked off one after the other.
+aim "check:Water the plants"
+record start check-undo
+tap +0%,+0%
+wait 1500
+tap undo-toast-undo
+wait 2000
+record stop
+shot check-undone
+aim "check:Call the dentist"
+record start check-stay
+tap +0%,+0%
+wait 9000
+record stop
+shot checked
+# Browse to a list, and back.
+aim nav-browse
+record start browse-open
+tap +0%,+0%
+wait 1500
+back
+wait 1500
+tap +0%,+0%
+wait 1500
+record stop
+aim ~Groceries
+record start browse-list
+tap +0%,+0%
+wait 2000
+back
+wait 1500
+record stop
+shot after-back
+tap nav-browse
+wait 900
+tap ~Groceries
+wait 1500
+shot groceries
+# A section folded and opened.
+aim "Fridge"
+record start fold
+tap +0%,+0%
+wait 1500
+tap +0%,+0%
+wait 1500
+record stop
+# Checked off in a section, with rows below it.
+aim "check:Oat milk"
+record start check-section
+tap +0%,+0%
+wait 2500
+record stop
+shot section-checked
+# A list's sheets: View options, dragged away and closed with Back; a row held.
+aim view-options
+record start options
+tap +0%,+0%
+wait 1500
+back
+wait 1200
+tap +0%,+0%
+wait 1500
+swipe 50%,60% 50%,95%
+wait 1500
+record stop
+shot options-closed
+aim "row:Coffee beans"
+record start row-menu
+finger down +0%,+0%
+wait 800
+finger up
+wait 1200
+back
+wait 1500
+record stop
+shot row-menu-closed
