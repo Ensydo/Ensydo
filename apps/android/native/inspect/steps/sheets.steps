@@ -1,0 +1,156 @@
+# The bottom sheets' three looks (Settings > Developer, "Bottom sheets"), A to C: a task's menu,
+# its Priority page and Back's gesture to the menu, the menu closing, and its date's pages.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+tap dev-sheets-A
+wait 600
+tap nav-slot-0
+wait 1200
+tap "row:Team lunch"
+wait 1200
+tap detail-more
+wait 1200
+shot a-menu
+record start a-menu-pages
+tap menu-priority
+wait 1000
+back-start left 40
+wait 400
+back-end cancel
+wait 600
+back
+wait 1000
+back
+wait 1000
+record stop
+shot a-menu-closed
+tap when-chip
+wait 1200
+shot a-when
+record start a-when-pages
+tap tile-deadline
+wait 1200
+back
+wait 1000
+back
+wait 1000
+record stop
+shot a-when-closed
+back
+wait 1000
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+tap dev-sheets-B
+wait 600
+tap nav-slot-0
+wait 1200
+tap "row:Team lunch"
+wait 1200
+tap detail-more
+wait 1200
+shot b-menu
+record start b-menu-pages
+tap menu-priority
+wait 1000
+back-start left 40
+wait 400
+back-end cancel
+wait 600
+back
+wait 1000
+back
+wait 1000
+record stop
+shot b-menu-closed
+tap when-chip
+wait 1200
+shot b-when
+record start b-when-pages
+tap tile-deadline
+wait 1200
+back
+wait 1000
+back
+wait 1000
+record stop
+shot b-when-closed
+back
+wait 1000
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+tap dev-sheets-C
+wait 600
+tap nav-slot-0
+wait 1200
+tap "row:Team lunch"
+wait 1200
+tap detail-more
+wait 1200
+shot c-menu
+record start c-menu-pages
+tap menu-priority
+wait 1000
+back-start left 40
+wait 400
+back-end cancel
+wait 600
+back
+wait 1000
+back
+wait 1000
+record stop
+shot c-menu-closed
+tap when-chip
+wait 1200
+shot c-when
+record start c-when-pages
+tap tile-deadline
+wait 1200
+back
+wait 1000
+back
+wait 1000
+record stop
+shot c-when-closed
+back
+wait 1000
