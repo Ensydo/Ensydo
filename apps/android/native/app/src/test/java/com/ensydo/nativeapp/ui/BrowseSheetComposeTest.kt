@@ -4,6 +4,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -80,12 +83,22 @@ class BrowseSheetComposeTest : NotesComposeTest() {
         assertEquals(0, rule.onAllNodesWithText("Reminders").fetchSemanticsNodes().size)
     }
 
-    // @feature:settings.sidebar-counts
+    // @feature:settings.sidebar-counts @feature:lists.progress
     @Test
     fun aListShowsHowFarItIsOnlyWhenAsked() {
         app(ListProgress.parse(JSONObject("""{"screen":"listProgress","lists":{"groceries":40}}""")))
         rule.onNodeWithContentDescription("40% done").assertExists()
         rule.onAllNodesWithTag("list-progress", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    /** A list's row counts its tasks for today after the missed ones (the web's DueCount in the sidebar). */
+    // @feature:lists.progress
+    @Test
+    fun aListCountsItsTasksForToday() {
+        app()
+        rule.onNode(hasTestTag("browse-count-today") and hasText("4") and hasAnyAncestor(hasTestTag("list:work")), useUnmergedTree = true).assertExists()
+        rule.onNode(hasTestTag("browse-count-today") and hasText("2") and hasAnyAncestor(hasTestTag("list:groceries")), useUnmergedTree = true).assertExists()
+        rule.onAllNodes(hasTestTag("browse-count-today") and hasAnyAncestor(hasTestTag("list:home")), useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
