@@ -1167,7 +1167,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     private fun startLocal(userId: String) {
         val at = now()
-        driver?.send { event("sync", "open").put("now", at).put("userId", userId) }
+        driver?.let { openEngine(it, userId, at) }
         for (e in waitingActions) driver?.send { e }
         waitingActions.clear()
         driver?.send { event("lists", "ensureInbox").put("now", at) }
@@ -1180,7 +1180,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     private fun startSync(userId: String) {
         val at = now()
-        driver?.send { event("sync", "open").put("now", at).put("userId", userId) }
+        driver?.let { openEngine(it, userId, at) }
         // Reminder buttons tapped while it opened (they wait for the engine in the core).
         for (e in waitingActions) driver?.send { e }
         waitingActions.clear()
@@ -1407,6 +1407,15 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         d.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
         // The screens the app has open show on this core too.
         screens.attach(d)
+    }
+
+    /**
+     * The sync engine opens, and what asks the core for the account's records at once (the tips,
+     * the guide) starts after it: asked before, the core has no engine to answer with, and
+     * nothing asks again.
+     */
+    private fun openEngine(d: Driver, userId: String, at: Long) {
+        d.send { event("sync", "open").put("now", at).put("userId", userId) }
         Tips.attach(d::send)
         Guide.attach(d::send)
     }
@@ -2416,7 +2425,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             if (!screens.on(d)) startScreens(session, d)
             val at = now()
             // As a local start's, with the backup's records before the Inbox is made (`restoreLocal`).
-            d.send { event("sync", "open").put("now", at).put("userId", session.userId) }
+            openEngine(d, session.userId, at)
             flow = Flow.RestoreBackup(first = true)
             val key = restoreKey.orEmpty()
             restoreKey = null
