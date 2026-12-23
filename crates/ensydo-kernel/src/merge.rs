@@ -16,11 +16,13 @@
 //! without `t` gets `"t":""`.
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
+use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 use crate::diff3::{Block, diff3_merge};
-use crate::js::{canonical_ge, canonical_json, cmp_utf16, js_order};
+use crate::js::{ByValue, canonical_ge, canonical_json, cmp_utf16, distinct, js_order};
 
 /// JSON object.
 pub type Obj = Map<String, Value>;
@@ -431,15 +433,15 @@ pub fn old_profile_name(p: &Obj) -> Option<String> {
     (!same).then(|| profile.to_owned())
 }
 
+/// The times of a record's or an entry's values by name, in order.
+type Times = IndexMap<String, String>;
+
 /// `stamp`: values with their times in stamped form; `t` is the most common time (the newest of
 /// those), `ts` the others.
-fn stamp(fields: Obj, times: &[(String, String)], fallback: &str) -> Obj {
-    let mut counts: Vec<(&str, usize)> = Vec::new();
-    for (_, time) in times {
-        match counts.iter_mut().find(|(t, _)| *t == time.as_str()) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((time, 1)),
-        }
+fn stamp(fields: Obj, times: &Times, fallback: &str) -> Obj {
+    let mut counts: IndexMap<&str, usize> = IndexMap::new();
+    for time in times.values() {
+        *counts.entry(time).or_default() += 1;
     }
     let mut t = "";
     let mut most = 0;
@@ -482,18 +484,10 @@ fn with_stamped(p: &Obj, stamped: Obj) -> Obj {
     out
 }
 
-/// Fields that times are kept for, in order: a time-table insert that keeps a key's place.
-fn set_time(times: &mut Vec<(String, String)>, name: &str, time: String) {
-    match times.iter_mut().find(|(n, _)| n == name) {
-        Some((_, t)) => *t = time,
-        None => times.push((name.to_owned(), time)),
-    }
-}
-
 /// `normalizeStamped`: a record or entry in its stamped form, entries included.
 fn normalize_stamped(s: &Obj, strategies: Strategies) -> Result<Obj, MergeError> {
     let mut fields = Obj::new();
-    let mut times = Vec::new();
+    let mut times = Times::new();
     for (name, value) in fields_of(s)? {
         if is_entries(strategies, name) {
             let mut entries = Obj::new();
@@ -507,7 +501,7 @@ fn normalize_stamped(s: &Obj, strategies: Strategies) -> Result<Obj, MergeError>
             fields.insert(name.clone(), Value::Object(entries));
         } else {
             fields.insert(name.clone(), value.clone());
-            times.push((name.clone(), time_of(s, name)));
+            times.insert(name.clone(), time_of(s, name));
         }
     }
     Ok(stamp(fields, &times, t_of(s)))
@@ -709,17 +703,14 @@ fn set<'v>(a: &Timed<'v>, b: &Timed<'v>, base: Option<&Value>) -> Won<'v> {
 /// what the older took out, then what the older added.
 #[must_use]
 pub fn merge_set(older: &[Value], base: &[Value], newer: &[Value]) -> Vec<Value> {
-    let mut out: Vec<Value> = Vec::new();
-    let kept = newer
-        .iter()
-        .filter(|v| older.contains(v) || !base.contains(v));
-    let added = older.iter().filter(|v| !base.contains(v));
-    for v in kept.chain(added) {
-        if !out.contains(v) {
-            out.push(v.clone());
-        }
-    }
-    out
+    let (was, before): (BTreeSet<ByValue<'_>>, BTreeSet<ByValue<'_>>) = (
+        older.iter().map(ByValue).collect(),
+        base.iter().map(ByValue).collect(),
+    );
+    let new = |v: &&Value| !before.contains(&ByValue(v));
+    let kept = newer.iter().filter(|v| was.contains(&ByValue(v)) || new(v));
+    let added = older.iter().filter(new);
+    distinct(kept.chain(added)).into_iter().cloned().collect()
 }
 
 /// Whether `lww(a, b)` returns `a`.
@@ -769,7 +760,7 @@ fn merge_stamped(
 ) -> Result<Obj, MergeError> {
     let (fa, fb) = (fields_of(a)?, fields_of(b)?);
     let mut fields = Obj::new();
-    let mut times: Vec<(String, String)> = Vec::new();
+    let mut times = Times::new();
     let names = fa.keys().chain(fb.keys().filter(|k| !fa.contains_key(*k)));
     let empty = Obj::new();
     for name in names {
@@ -825,7 +816,7 @@ fn merge_stamped(
         if let Some(value) = value {
             fields.insert(name.clone(), value);
         }
-        set_time(&mut times, name, time);
+        times.insert(name.clone(), time);
     }
     let t = if gt(t_of(a), t_of(b)) {
         t_of(a)
@@ -944,7 +935,7 @@ fn verified_with_key(merged: Obj, a: &Obj, b: &Obj) -> Result<Obj, MergeError> {
     };
     let mut fields = fm.clone();
     // `times[name] = …` in TS: for `__proto__` that's the prototype setter, so its time is lost.
-    let mut times: Vec<(String, String)> = fields
+    let mut times: Times = fields
         .keys()
         .filter(|name| name.as_str() != "__proto__")
         .map(|name| (name.clone(), time_of(&merged, name)))
@@ -952,11 +943,11 @@ fn verified_with_key(merged: Obj, a: &Obj, b: &Obj) -> Result<Obj, MergeError> {
     match fields_of(from)?.get("verified") {
         None => {
             fields.shift_remove("verified");
-            times.retain(|(n, _)| n != "verified");
+            times.shift_remove("verified");
         }
         Some(v) => {
             fields.insert("verified".to_owned(), v.clone());
-            set_time(&mut times, "verified", time_of(from, "verified"));
+            times.insert("verified".to_owned(), time_of(from, "verified"));
         }
     }
     Ok(stamp(fields, &times, t_of(&merged)))
@@ -1029,15 +1020,9 @@ fn set_stamped(
     strategies: Strategies,
 ) -> Result<Obj, MergeError> {
     // TS takes an object: a name once, the last value, in the place of the first.
-    let mut unique: Vec<(&String, &Option<Value>)> = Vec::new();
-    for (name, value) in changes {
-        match unique.iter_mut().find(|(n, _)| *n == name) {
-            Some(slot) => slot.1 = value,
-            None => unique.push((name, value)),
-        }
-    }
+    let unique: IndexMap<&String, &Option<Value>> = changes.iter().map(|(n, v)| (n, v)).collect();
     let mut fields = fields_of(s)?.clone();
-    let mut changed: Vec<(String, String)> = Vec::new();
+    let mut changed = Times::new();
     // TS reads `fields[name]`: without an own `__proto__`, that's `Object.prototype`, as JSON `{}`.
     let prototype = Value::Object(Map::new());
     for (name, value) in unique {
@@ -1049,7 +1034,7 @@ fn set_stamped(
         }
         if !is_entries(strategies, name) {
             let time = next(&time_of(s, name));
-            set_time(&mut changed, name, time);
+            changed.insert(name.clone(), time);
         }
         match value {
             None => {
@@ -1060,14 +1045,14 @@ fn set_stamped(
             }
         }
     }
-    let times: Vec<(String, String)> = fields
+    let times: Times = fields
         .keys()
         .filter(|name| !is_entries(strategies, name))
         .map(|name| {
             let time = changed
-                .iter()
-                .find(|(n, _)| n == name)
-                .map_or_else(|| time_of(s, name), |(_, t)| t.clone());
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| time_of(s, name));
             (name.clone(), time)
         })
         .collect();

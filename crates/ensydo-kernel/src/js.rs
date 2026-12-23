@@ -7,6 +7,7 @@
 //! in numeric order: [`js_order`] does that to an object the kernel builds.
 
 use std::cmp::Ordering;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -36,6 +37,90 @@ pub fn cmp_text(a: Option<&str>, b: Option<&str>) -> Ordering {
 pub fn cmp_num(a: f64, b: f64) -> Ordering {
     a.partial_cmp(&b)
         .unwrap_or_else(|| a.is_nan().cmp(&b.is_nan()))
+}
+
+/// A JSON value in an order of its own, equal exactly where `==` is: for sets of values, whose
+/// lookups then don't walk a list.
+#[derive(Debug, Clone, Copy)]
+pub struct ByValue<'v>(pub &'v Value);
+
+impl PartialEq for ByValue<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for ByValue<'_> {}
+
+impl PartialOrd for ByValue<'_> {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for ByValue<'_> {
+    fn cmp(&self, other: &Self) -> Ordering {
+        let kind = |v: &Value| match v {
+            Value::Null => 0,
+            Value::Bool(_) => 1,
+            Value::Number(_) => 2,
+            Value::String(_) => 3,
+            Value::Array(_) => 4,
+            Value::Object(_) => 5,
+        };
+        match (self.0, other.0) {
+            (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
+            // `==` tells `1` from `1.0`.
+            (Value::Number(a), Value::Number(b)) => a
+                .is_f64()
+                .cmp(&b.is_f64())
+                .then_with(|| a.as_i64().cmp(&b.as_i64()))
+                .then_with(|| a.as_u64().cmp(&b.as_u64()))
+                .then_with(|| {
+                    cmp_num(
+                        a.as_f64().unwrap_or(f64::NAN),
+                        b.as_f64().unwrap_or(f64::NAN),
+                    )
+                }),
+            (Value::String(a), Value::String(b)) => a.cmp(b),
+            (Value::Array(a), Value::Array(b)) => a.iter().map(ByValue).cmp(b.iter().map(ByValue)),
+            // Whatever order their keys are in.
+            (Value::Object(a), Value::Object(b)) => {
+                fn by_key(o: &Map<String, Value>) -> BTreeMap<&str, ByValue<'_>> {
+                    o.iter().map(|(k, v)| (k.as_str(), ByValue(v))).collect()
+                }
+                a.len()
+                    .cmp(&b.len())
+                    .then_with(|| by_key(a).cmp(&by_key(b)))
+            }
+            (a, b) => kind(a).cmp(&kind(b)),
+        }
+    }
+}
+
+/// Up to how many distinct values [`distinct`] reads through them.
+const SHORT_LIST: usize = 16;
+
+/// The distinct values of a list (`[...new Set(values)]`, by value), in order.
+#[must_use]
+pub fn distinct<'v>(values: impl IntoIterator<Item = &'v Value>) -> Vec<&'v Value> {
+    let mut out: Vec<&Value> = Vec::new();
+    let mut seen = BTreeSet::new();
+    for v in values {
+        // A short list, as nearly all are, is quicker read through than kept as a set.
+        let new = if out.len() < SHORT_LIST {
+            !out.contains(&v)
+        } else {
+            if seen.is_empty() {
+                seen.extend(out.iter().map(|v| ByValue(v)));
+            }
+            seen.insert(ByValue(v))
+        };
+        if new {
+            out.push(v);
+        }
+    }
+    out
 }
 
 /// JS `String(n)` (`Number::toString(10)`, ECMA-262 6.1.6.1.20): the shortest digits that read
@@ -299,7 +384,22 @@ pub fn canonical_ge(a: &Value, b: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
+
+    #[test]
+    fn distinct_keeps_the_first_of_each_whatever_the_length() {
+        for n in [0, 1, SHORT_LIST - 1, SHORT_LIST, SHORT_LIST + 1, 100] {
+            let once: Vec<Value> = (0..n).map(|i| json!([i])).collect();
+            let twice: Vec<Value> = once
+                .iter()
+                .flat_map(|v| [v.clone(), once[0].clone()])
+                .collect();
+            assert_eq!(distinct(&twice), once.iter().collect::<Vec<_>>(), "{n}");
+        }
+        assert_eq!(distinct(&[json!(1), json!(1.0), json!(1)]).len(), 2);
+    }
 
     #[test]
     fn writes_numbers_as_js() {
