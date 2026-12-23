@@ -115,6 +115,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.lucide.Inbox
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.ensydo.nativeapp.screens.RouteScope
@@ -811,10 +812,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned, req.inbox)
                         } else {
                             // (In the app's scope: the task is added even if the card goes first.)
-                            scope.launch {
+                            scope.async {
                                 val settled = draft.copy(picks = picks.settled())
                                 vm.addWithFiles(stage) { vm.addTask(title, req.section, req.at, kept, settled, req.note, req.beside, req.pinned, req.inbox) }
-                            }.join()
+                            }.await()
                         }
                     },
                     // @feature:tasks.add-again

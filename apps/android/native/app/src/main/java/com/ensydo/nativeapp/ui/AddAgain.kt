@@ -24,8 +24,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 // Shift+Enter keeps adding (the web's NewTaskDraft `submit(again)`): a new task's title on a
 // hardware keyboard adds it, and the next card opens right below it once the core has added it.
 
-/** A new task's add with its title, the words kept as text and its draft (the card's `onSaveNew`). */
-typealias AddNew = (title: String, kept: List<String>, draft: NewTaskDraft) -> Unit
+/** A new task's add with its title, the words kept as text and its draft (the card's `onSaveNew`); [sent] runs once it's on its way, not when nothing was sent. */
+typealias AddNew = (title: String, kept: List<String>, draft: NewTaskDraft, sent: () -> Unit) -> Unit
 
 /**
  * A title's keys on a hardware keyboard (the web's `titleKeys`): Enter ([onSave], Ctrl+Enter too),
@@ -82,14 +82,14 @@ internal fun Modifier.enterKeys(
 internal class AddAgain {
     private var fired = false
 
-    /** [draft]: what's on the card once its notes have caught up (title, kept words, draft). */
-    fun fire(scope: CoroutineScope, add: AddNew?, close: () -> Unit, draft: suspend () -> Triple<String, List<String>, NewTaskDraft>?) {
+    /** [draft]: what's on the card once its notes have caught up (title, kept words, draft); [sent]: it's being added. */
+    fun fire(scope: CoroutineScope, add: AddNew?, close: () -> Unit, sent: () -> Unit, draft: suspend () -> Triple<String, List<String>, NewTaskDraft>?) {
         if (add == null) return close()
         if (fired) return
         fired = true
         scope.launch {
             val (title, kept, d) = draft() ?: return@launch close()
-            add(title, kept, d)
+            add(title, kept, d, sent)
         }
     }
 }
@@ -123,10 +123,10 @@ internal suspend fun nextCard(req: CardRequest, ends: AddEnds, send: () -> Boole
 // @feature:tasks.add-again
 internal fun AppViewModel.addAgain(ui: Chrome, req: CardRequest, inList: Boolean, scope: CoroutineScope, picks: DraftPicks?, filesKey: String? = null): AddNew? {
     if (req.note || req.at != null || req.inbox || !inList) return null
-    return { title, kept, draft ->
+    return { title, kept, draft, sent ->
         scope.launch {
             val d = draft.copy(picks = picks?.settled() ?: draft.picks)
-            val next = nextCard(req, addEnds) { addWithFiles(filesKey) { addTask(title, req.section, null, kept, d, beside = req.beside, pinned = req.pinned) } }
+            val next = nextCard(req, addEnds) { addWithFiles(filesKey) { addTask(title, req.section, null, kept, d, beside = req.beside, pinned = req.pinned) }.also { if (it) sent() } }
             // (Still this card: else it was closed or another opened meanwhile.)
             if (ui.card?.nonce == req.nonce) ui.card = next
         }
