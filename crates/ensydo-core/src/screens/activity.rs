@@ -93,6 +93,10 @@ pub struct Filters {
     /// Words in the task's (or list's) title.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub query: String,
+    /// One task's own history (its card's Activity): that task's events but its comments, which
+    /// its card shows itself.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub task: String,
 }
 
 impl Filters {
@@ -395,6 +399,11 @@ pub(super) fn build(view: &ViewData, cx: &Cx, rows: &Rows<'_>, i: &Inputs<'_>) -
                 .is_some_and(|key| f.lists.iter().any(|x| x.strip_prefix("area:") == Some(key)))
     };
     let matches = |e: &HistoryEvent| {
+        if !f.task.is_empty()
+            && (s(e, "item") != Some(f.task.as_str()) || s(e, "kind") == Some("comment"))
+        {
+            return false;
+        }
         if !f.people.is_empty() && !s(e, "by").is_some_and(|b| f.people.iter().any(|p| p == b)) {
             return false;
         }
