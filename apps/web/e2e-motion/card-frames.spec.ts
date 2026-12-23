@@ -119,6 +119,23 @@ interface Box {
   h: number;
 }
 
+/** Diagnostics only: what input the page got, and what the screen held after a step */
+const PROBE_ON = `(() => {
+  const w = window; w.probeLog = [];
+  const what = (t) => { const e = t && t.closest ? t.closest('[data-testid]') : null; return e ? e.getAttribute('data-testid') : (t && t.tagName) || '?'; };
+  for (const t of ['touchstart','touchend','touchcancel','pointerdown','pointerup','pointercancel','click','contextmenu'])
+    addEventListener(t, (e) => { const p = e.touches ? (e.changedTouches[0] || {}) : e; w.probeLog.push(t + '@' + Math.round(e.timeStamp) + '/' + Math.round(performance.now()) + ' ' + Math.round(p.clientX) + ',' + Math.round(p.clientY) + ' ' + what(e.target)); }, { capture: true, passive: true });
+  new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; for (const e of [n, ...n.querySelectorAll('[data-testid=hold-task],[data-testid=batch-bar],[data-float-card],[data-sheet]')]) if (e.matches('[data-testid=hold-task],[data-testid=batch-bar],[data-float-card],[data-sheet]')) w.probeLog.push('+' + (e.getAttribute('data-testid') || (e.hasAttribute('data-sheet') ? 'sheet' : 'card')) + '@' + Math.round(performance.now())); } }).observe(document.body, { childList: true, subtree: true });
+})()`;
+const PROBE_READ = `(() => {
+  const w = window; const log = w.probeLog.join(' | '); w.probeLog = [];
+  const q = (s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length);
+  const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+  const rows = q('main [data-testid=task]');
+  const sc = rows[0] && (() => { let e = rows[0]; while (e && !(e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible')) e = e.parentElement; return e; })();
+  return JSON.stringify({ log, inner: [innerWidth, innerHeight], cards: q('[data-float-card]').map(box), hold: q('[data-testid=hold-task]').length, batch: q('[data-testid=batch-bar]').length, sheets: q('[data-sheet]').length, html: { ...document.documentElement.dataset }, scroll: sc ? [Math.round(sc.scrollTop), sc.scrollHeight, sc.clientHeight] : null, rows: rows.length, first: box(rows[0]), last: box(rows.at(-1)), mark: box(document.querySelector('[data-new-task-mark]')) });
+})()`;
+
 test.use({ channel: 'chromium' });
 
 for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
@@ -139,6 +156,7 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
         ...(ANDROID ? {} : { init: touchOnlyPhone }),
       });
     });
+    await page.evaluate(PROBE_ON);
     const cdp = await stage.cdp();
     await cdp.send('DOM.enable');
     await cdp.send('LayerTree.enable');
@@ -168,6 +186,7 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
       const before = await boxOf(page, root);
       const rec = await record(page, cdp, gesture);
       const after = await boxOf(page, root);
+      console.log(`PROBE ${id} ${name} gesture=${JSON.stringify(gesture)} ${await page.evaluate(PROBE_READ)}`);
       for (const m of rec.missed) skipped.push(`${name} (its ${m})`);
       // A sheet coming or going isn't a change in it: the shade darkens as it rises.
       const box = root === SHEET ? before && after : (after ?? before);
