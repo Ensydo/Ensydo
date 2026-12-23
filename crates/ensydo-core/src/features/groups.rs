@@ -18,10 +18,12 @@
 //! Not yet as the web: without user discovery the web suggests the user's contacts under the
 //! address field; here the address is typed (a contact's is still found, as the web's `userFor`).
 
+use std::cell::RefCell;
+
 use ensydo_kernel::groups::{
     GroupsApi, complete_pending_group_invites, create_group, invite_pending_to_group,
-    invite_to_group, leave_group, open_group_name, owned_in_group, read_groups, rename_group,
-    withdraw_pending_from_group,
+    invite_to_group, keep_groups_in_step, leave_group, open_group_name, owned_in_group,
+    read_groups, rename_group, share_with_group, withdraw_pending_from_group,
 };
 use ensydo_kernel::protocol_groups::{
     GroupInfo, GroupInvited, GroupPerson, GroupSpace, GroupsResponse, PendingInvite,
@@ -154,6 +156,28 @@ pub enum Event {
         #[serde(default)]
         hand_over: Vec<String>,
     },
+    /// Shares a list or area with everyone in a group (the share sheet's Add, `shareWithGroup`):
+    /// syncs, notes it with the server, then invites the group's people not in it yet whose
+    /// key this user's devices take (the one they know, or a first one on first use; a changed
+    /// key isn't taken: that person is left out); syncs after.
+    Share {
+        /// The time.
+        now: i64,
+        /// The group.
+        group: String,
+        /// The list or area.
+        list: String,
+    },
+    /// The list's owner stops sharing it with a group (`unshareFromGroup`): who had it only
+    /// through the group leaves it; syncs after.
+    Unshare {
+        /// The time.
+        now: i64,
+        /// The group.
+        group: String,
+        /// The list or area.
+        list: String,
+    },
 }
 
 impl Event {
@@ -169,7 +193,9 @@ impl Event {
             | Self::MakeOwner { now, .. }
             | Self::End { now, .. }
             | Self::Owned { now, .. }
-            | Self::Leave { now, .. } => *now,
+            | Self::Leave { now, .. }
+            | Self::Share { now, .. }
+            | Self::Unshare { now, .. } => *now,
         }
     }
 
@@ -186,12 +212,18 @@ impl Event {
             Self::End { group, .. } => (CallKind::End, Some(group)),
             Self::Owned { group, .. } => (CallKind::Owned, Some(group)),
             Self::Leave { group, .. } => (CallKind::Leave, Some(group)),
+            Self::Share { group, .. } => (CallKind::Share, Some(group)),
+            Self::Unshare { group, .. } => (CallKind::Unshare, Some(group)),
         };
         Call {
             call,
             group: group.cloned(),
             ask: match self {
                 Self::Load { ask, .. } => *ask,
+                _ => None,
+            },
+            list: match self {
+                Self::Share { list, .. } | Self::Unshare { list, .. } => Some(list.clone()),
                 _ => None,
             },
         }
@@ -224,6 +256,10 @@ pub enum CallKind {
     Owned,
     /// [`Event::Leave`]
     Leave,
+    /// [`Event::Share`]
+    Share,
+    /// [`Event::Unshare`]
+    Unshare,
 }
 
 impl CallKind {
@@ -247,6 +283,9 @@ pub struct Call {
     /// [`Event::Load`]'s `ask`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<u32>,
+    /// The list or area it was about ([`Event::Share`], [`Event::Unshare`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<String>,
 }
 
 /// Someone in a group, or invited to it, as the server lists them (without their keys).
@@ -372,7 +411,8 @@ pub enum Outcome {
     /// Any other change went through.
     Done,
     /// It failed. Codes of its own: `not_open`, `no_such_group`, `empty_name`, `already_member`,
-    /// `group_full`, plus the server's (`email_unconfirmed`, `too_many_attempts`, …).
+    /// `group_full`, `no_such_list` ([`Event::Share`]), plus the server's (`email_unconfirmed`,
+    /// `too_many_attempts`, …).
     Failed(Failure),
 }
 
@@ -854,7 +894,114 @@ async fn run(s: &CoreSharer, event: Event) -> Result<Outcome, Failure> {
             sync_after(s).await;
             Ok(Outcome::Left { kept })
         }
+        Event::Share {
+            group: id, list, ..
+        } => {
+            let g = group(api, &id).await?;
+            let lists = lists_of(s).await?;
+            let list = lists
+                .iter()
+                .find(|l| l.id == list)
+                .ok_or_else(|| Failure::code("no_such_list"))?;
+            share_with_group(s, &server, &lists, list, &g)
+                .await
+                .map_err(|e| engine_failure(&e))?;
+            sync_after(s).await;
+            Ok(Outcome::Done)
+        }
+        Event::Unshare {
+            group: id, list, ..
+        } => {
+            let path = format!("/spaces/{}/groups/{}", enc(&list), enc(&id));
+            api.ok(Method::Delete, &path, None).await?;
+            sync_after(s).await;
+            Ok(Outcome::Done)
+        }
     }
+}
+
+/// The shares as the housekeeping's groups step last saw them ([`keep_in_step_when_changed`]):
+/// whose, the pull's shares tag with the user's spaces, and when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Seen {
+    me: String,
+    key: Option<String>,
+    at: i64,
+}
+
+/// Whether the groups step is due (the web's `syncGroups(sharesChanged)`, which runs when
+/// `receiveChangedShares` fetched the shares again, or before the groups were first fetched):
+/// never run for this user, no shares tag, another tag or other spaces, or an hour since
+/// (`SHARES_RECHECK_MS`).
+fn due(seen: Option<&Seen>, me: &str, key: Option<&str>, now: i64) -> bool {
+    match seen {
+        Some(seen) if seen.me == me && key.is_some() && seen.key.as_deref() == key => {
+            now.saturating_sub(seen.at) >= ensydo_kernel::account::SHARES_RECHECK_MS
+        }
+        _ => true,
+    }
+}
+
+/// [`keep_in_step`] when it's [`due`]; a run that worked is noted in `seen`, a failed one is
+/// tried again after the next sync. Returns how many invitations went out.
+pub(crate) async fn keep_in_step_when_changed(
+    s: &CoreSharer,
+    seen: &RefCell<Option<Seen>>,
+    now: i64,
+) -> u32 {
+    let key = match (s.engine.shares_tag().await, s.engine.spaces().await) {
+        (Ok(Some(tag)), Ok(spaces)) => {
+            let mut ids: Vec<String> = spaces.into_iter().map(|sp| sp.id).collect();
+            ids.sort();
+            Some(format!("{tag}|{}", ids.join(",")))
+        }
+        _ => None,
+    };
+    if !due(seen.borrow().as_ref(), &s.me, key.as_deref(), now) {
+        return 0;
+    }
+    match keep_in_step(s, now).await {
+        Ok(sent) => {
+            *seen.borrow_mut() = Some(Seen {
+                me: s.me.clone(),
+                key,
+                at: now,
+            });
+            sent
+        }
+        Err(_) => 0,
+    }
+}
+
+/// The groups' part of the sharing housekeeping after a sync (the web's `syncGroups`): the
+/// invitations by email that can go out now (`completePendingGroupInvites`), and the lists
+/// shared with a group kept in step with its people (`keepGroupsInStep`: someone who joined the
+/// group later is invited, by the list's owner, whoever shared it with the group or the group's
+/// owner). Returns how many invitations went out.
+///
+/// # Errors
+/// The server's (`GET /groups`), the engine's.
+pub(crate) async fn keep_in_step(s: &CoreSharer, now: i64) -> Result<u32, Failure> {
+    let groups = fetch(&s.api).await?;
+    if groups.is_empty() {
+        return Ok(0);
+    }
+    let server = Server(&s.api);
+    let lists = lists_of(s).await?;
+    let named: Vec<(GroupInfo, Option<String>)> = groups
+        .iter()
+        .map(|(g, _)| (g.clone(), name_of(&s.engine, g)))
+        .collect();
+    let mut sent = complete_pending_group_invites(s, &server, &lists, &named, ms(now)).await;
+    let groups = if sent > 0 {
+        fetch(&s.api).await?.into_iter().map(|(g, _)| g).collect()
+    } else {
+        named.into_iter().map(|(g, _)| g).collect::<Vec<_>>()
+    };
+    sent += keep_groups_in_step(s, &server, &lists, &groups)
+        .await
+        .map_err(|e| engine_failure(&e))?;
+    Ok(sent)
 }
 
 /// `GroupPage.svelte`'s `add` and `invite`, with `inviteToGroup`.
@@ -917,6 +1064,35 @@ async fn invite(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_groups_step_runs_again_only_when_the_shares_changed_or_an_hour_went_by() {
+        let seen = Seen {
+            me: "u1".into(),
+            key: Some("t1|a,b".into()),
+            at: 1_000,
+        };
+        assert!(due(None, "u1", Some("t1|a,b"), 1_000), "never run");
+        assert!(
+            !due(Some(&seen), "u1", Some("t1|a,b"), 2_000),
+            "nothing changed"
+        );
+        assert!(
+            due(Some(&seen), "u1", Some("t2|a,b"), 2_000),
+            "the shares changed"
+        );
+        assert!(
+            due(Some(&seen), "u1", Some("t1|a"), 2_000),
+            "the spaces changed"
+        );
+        assert!(
+            due(Some(&seen), "u2", Some("t1|a,b"), 2_000),
+            "another account"
+        );
+        assert!(due(Some(&seen), "u1", None, 2_000), "no tag yet");
+        let hour = ensydo_kernel::account::SHARES_RECHECK_MS;
+        assert!(due(Some(&seen), "u1", Some("t1|a,b"), 1_000 + hour));
+    }
 
     #[test]
     fn a_group_of_the_server_reads_with_its_people_spaces_and_pending() {
