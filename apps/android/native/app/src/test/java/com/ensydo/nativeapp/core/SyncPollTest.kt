@@ -169,6 +169,36 @@ class SyncPollTest {
         s.poll.stop()
     }
 
+    // Someone else writes task after task in a shared list: each push makes the server say "sync",
+    // but what comes while a pull runs is one more pull after it, not one each, and nothing more.
+    // @feature:share.live
+    @Test
+    fun aBurstOfSyncEventsWhileAPullRunsIsOneMorePull() = runTest {
+        var syncs = 0
+        var gate = CompletableDeferred<Unit>()
+        val poll = SyncPoll(this, {
+            syncs++
+            gate.await()
+            true
+        }, random = { 0.5 }, now = { testScheduler.currentTime + 1 })
+        poll.heard("ready")
+        runCurrent()
+        assertEquals(1, syncs)
+        repeat(5) { poll.heard("sync") }
+        runCurrent()
+        assertEquals("none while the first pull runs", 1, syncs)
+        val first = gate
+        gate = CompletableDeferred()
+        first.complete(Unit)
+        runCurrent()
+        assertEquals("the burst is one pull", 2, syncs)
+        gate.complete(Unit)
+        runCurrent()
+        after(STALE_MS - 1)
+        assertEquals("then nothing until the next event", 2, syncs)
+        poll.stop()
+    }
+
     @Test
     fun pollsWithAGrowingPauseWhileTheStreamIsDownAndStopsOnceItIsBack() = runTest {
         val s = Setup(this)
