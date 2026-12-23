@@ -1058,7 +1058,7 @@ fun TaskCardOverlay(
             geo.screenH = h
             val imeB = ime.getBottom(this).toFloat()
             val st = statusInsets.getTop(this).toFloat()
-            val bottomLimit = if (imeB > 0f) h - imeB - 8f * px else h - 14f * px
+            val bottomLimit = cardBottomLimit(h, imeB, px)
             val minTop = st + 6f * px
             val cw = (w - 2 * edge).roundToInt()
             geo.innerW = cw
@@ -1074,7 +1074,7 @@ fun TaskCardOverlay(
                 // The card's title line sits on the row's: the row's title centre is 22 below its
                 // top, the card's TITLE_MID below its own.
                 is CardOrigin.Row -> o.rect.top + (22f - TITLE_MID) * px
-                is CardOrigin.Plus -> if (imeB > 0f) bottomLimit - restH else h - (barTop.value + 12f) * px - restH
+                is CardOrigin.Plus -> min(h - (barTop.value + 12f) * px, bottomLimit) - restH
                 CardOrigin.None -> (h - restH) / 2.5f
             }
             val top = desiredTop.coerceIn(minTop, max(minTop, bottomLimit - restH))
@@ -1540,6 +1540,13 @@ internal fun rowBreaks(ride: Float): Float = 1f - ((ride - 0.2f) / 0.25f).coerce
 /** The content's height while the card grows ([m] 0 → 1): from its top down to the growing box's bottom edge. */
 internal fun contentHeight(card: Rect, full: Rect, contentTop: Float, m: Float): Float =
     lerpRect(card, full, m).bottom - contentTop
+
+/**
+ * The lowest the card's bottom edge may be: 14 dp over the window's, and 8 over the keyboard once that
+ * reaches it. The lower of the two at every step, so a card waits where it is for the keyboard to push
+ * it up (it used to drop to the bottom on the keyboard's first pixel).
+ */
+internal fun cardBottomLimit(h: Float, ime: Float, px: Float): Float = min(h - 14f * px, h - ime - 8f * px)
 
 /** Growing to full screen, pads both sides so what's inside keeps the card's width ([CardGeo.innerW]) and stays put. */
 private fun Modifier.sides(geo: CardGeo) = layout { measurable, cons ->
