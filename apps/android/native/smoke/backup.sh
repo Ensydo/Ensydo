@@ -194,7 +194,8 @@ id=$(task_id "Backup task with files") || { echo "no row for the task with files
 tap "task-$id"
 for f in backup-photo.png backup-notes.pdf backup-large.bin; do
   hide_keyboard
-  tap detail-attach
+  # The band's paperclip where it's chosen for the band, else ⋯ → Attach a file.
+  if has_re detail-attach; then tap detail-attach; else tap detail-more; tap menu-attach; fi
   tap attach-files
   picker_to
   tap_re "$f" 20
