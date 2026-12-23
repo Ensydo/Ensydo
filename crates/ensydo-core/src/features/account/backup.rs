@@ -10,6 +10,8 @@
 //! user has seen its key ([`LOCAL_RECOVERY`]), made with [`super::Event::LocalRecoveryKey`] and
 //! saved as an account's is ([`super::Event::SaveRecoveryKey`]).
 
+use std::collections::BTreeSet;
+
 use ensydo_kernel::account::{AccountApi as _, Meta as _, bind_local, is_bound};
 use ensydo_kernel::backup::{
     BackupSpace as ManifestSpace, MAX_MANIFEST_BYTES, MAX_RECORDS_BYTES, encode_records,
@@ -20,6 +22,7 @@ use ensydo_kernel::keys::{
 };
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::sync::engine::{BackupInfo, BackupRecord, BackupSpace, RestoreOptions};
+use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_types::keys::RecoverySlot;
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -28,6 +31,7 @@ use super::api::Failure;
 use super::recovery::{NewRecovery, is_master_key};
 use super::{Ctx, Outcome, Password, Sensitive, keep_master_key, key_failure, open_engine};
 use crate::boundary::{Answer, Bytes, Effect, TransferOp};
+use crate::features::sync::Engine;
 use crate::features::sync::host::Expects;
 
 /// The device meta key of a local profile's recovery slot, once its key was shown and typed in
@@ -229,12 +233,17 @@ pub(super) async fn open_backup(
 /// [`super::Event::RestoreBackup`]: a backup's records merged into this profile's data
 /// (`restoreInto`; after [`super::Event::OpenBackup`] the new profile's first data). Only a
 /// backup of these keys: one whose recovery key opens another master key is `other_keys`.
+/// `sync`: an account's, synced at once; a record new here that the server had deleted for good
+/// comes back `purged` and the engine keeps it in Drafts: counted there, not as restored
+/// (fYlVvK8D). A sync that fails (offline) leaves them for the next one, counted as restored.
 pub(super) async fn restore_backup(
     ctx: &Ctx,
     manifest: &str,
     records: &str,
     recovery_key: &Password,
+    sync: bool,
 ) -> Result<Outcome, Failure> {
+    let failed = |e| Failure::from_engine(&e);
     is_master_key(ctx, &[])?;
     let head = read_head(ctx, manifest, records).await?;
     let master_key = backup_key(&head.manifest, recovery_key)?;
@@ -256,17 +265,79 @@ pub(super) async fn restore_backup(
             ciphertext: r.ciphertext,
         })
         .collect();
+    // The backup's records not here yet: those the sync may find deleted for good.
+    let absent = if sync {
+        let ids: Vec<String> = list.iter().map(|r| r.id.clone()).collect();
+        missing(&engine, ids).await.map_err(failed)?
+    } else {
+        Vec::new()
+    };
     let res = engine
         .restore_backup(&list, &info, &RestoreOptions::default())
         .await
         .map_err(|e| Failure::from_engine(&e))?;
+    let (gone, in_drafts) = if sync {
+        purged_ones(ctx, &engine, absent).await.map_err(failed)?
+    } else {
+        (0, 0)
+    };
     Ok(Outcome::Restored {
-        restored: res.restored,
+        restored: res.restored.saturating_sub(gone),
+        in_drafts,
         unchanged: res.unchanged,
         skipped: res.skipped,
         spaces: res.spaces.into_iter().collect(),
         items: res.items.into_iter().collect(),
     })
+}
+
+/// Of `ids`, those not stored here.
+async fn missing(
+    engine: &Engine,
+    ids: Vec<String>,
+) -> Result<Vec<String>, ensydo_kernel::sync::engine::EngineError> {
+    let here = engine.storage.get_many(&ids).await?;
+    Ok(ids
+        .into_iter()
+        .zip(here)
+        .filter_map(|(id, r)| r.is_none().then_some(id))
+        .collect())
+}
+
+/// Syncs, and of the records the restore just made (`absent` before it, here now) returns how
+/// many the server's `purged` took away again, and how many of those the engine kept in Drafts.
+async fn purged_ones(
+    ctx: &Ctx,
+    engine: &Engine,
+    absent: Vec<String>,
+) -> Result<(usize, usize), ensydo_kernel::sync::engine::EngineError> {
+    let still: BTreeSet<String> = missing(engine, absent.clone()).await?.into_iter().collect();
+    let made: Vec<String> = absent
+        .into_iter()
+        .filter(|id| !still.contains(id))
+        .collect();
+    if made.is_empty() {
+        return Ok((0, 0));
+    }
+    if let Err(e) = engine.sync().await {
+        // Offline: what was restored stays, and goes out with the next sync.
+        ctx.api
+            .warnings
+            .borrow_mut()
+            .push(format!("sync: {}", Failure::from_engine(&e).code));
+        return Ok((0, 0));
+    }
+    let gone: BTreeSet<String> = missing(engine, made).await?.into_iter().collect();
+    if gone.is_empty() {
+        return Ok((0, 0));
+    }
+    let in_drafts = engine
+        .rescued()
+        .await?
+        .iter()
+        .filter(|k| gone.contains(&k.id) && k.context != Some(true))
+        .count();
+    Ok((gone.len(), in_drafts))
 }
 
 /// The manifest's user and spaces, as `restoreBackup` takes them.

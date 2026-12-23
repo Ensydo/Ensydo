@@ -423,6 +423,10 @@ pub enum Event {
         records: String,
         /// The backup's recovery key.
         recovery_key: Password,
+        /// An account's data: synced at once (`restoreFrom`'s `synced`), so what the server had
+        /// deleted for good is told apart ([`Outcome::Restored`]'s `in_drafts`).
+        #[serde(default)]
+        sync: bool,
     },
     /// What the server offers (`GET /api/auth/methods`, the web's `getAuthMethods`): open sign-up,
     /// sign-up by invitation only, password reset by email.
@@ -1369,8 +1373,11 @@ pub enum Outcome {
     /// [`Event::RestoreBackup`]: what it did.
     #[cfg(feature = "screens")]
     Restored {
-        /// Records that changed or came new.
+        /// Records that changed or came new (and stayed: not those the server had deleted for
+        /// good).
         restored: usize,
+        /// Records the server had deleted for good: kept in Drafts (`purged` at the sync).
+        in_drafts: usize,
         /// Records already here as in the backup.
         unchanged: usize,
         /// Records left out.
@@ -1845,8 +1852,9 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             manifest,
             records,
             recovery_key,
+            sync,
             ..
-        } => backup::restore_backup(ctx, &manifest, &records, &recovery_key).await,
+        } => backup::restore_backup(ctx, &manifest, &records, &recovery_key, sync).await,
         Event::Methods { .. } => {
             let json = ctx.api.ok(Method::Get, "/auth/methods", None).await?;
             let flag = |k: &str| json.get(k).and_then(Value::as_bool).unwrap_or(false);
