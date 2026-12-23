@@ -202,6 +202,7 @@ impl World {
             StorageOp::BySpace { .. }
             | StorageOp::All
             | StorageOp::Tagged { .. }
+            | StorageOp::HabitLogs { .. }
             | StorageOp::ListRecords
             | StorageOp::ChildrenOf { .. }
             | StorageOp::Dirty

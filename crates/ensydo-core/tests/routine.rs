@@ -60,6 +60,8 @@ struct World {
     members: BTreeMap<String, Value>,
     /// Records whose writes fail.
     failing: Vec<String>,
+    /// How often a whole space or the whole store was read.
+    whole_reads: usize,
     /// The whole server, for a routine's Share; none: only `members`.
     server: Option<Server>,
 }
@@ -132,6 +134,7 @@ impl World {
             sharing: Vec::new(),
             members: BTreeMap::new(),
             failing: Vec::new(),
+            whole_reads: 0,
             server: None,
         };
         w.event(Event::Sync(SyncEvent::Open {
@@ -188,12 +191,17 @@ impl World {
         let records = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
             records: self.records.values().filter(|r| f(r)).cloned().collect(),
         };
+        if matches!(op, StorageOp::All | StorageOp::BySpace { .. }) {
+            self.whole_reads += 1;
+        }
         match op {
             StorageOp::GetMany { ids } => Answer::Many {
                 records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
             },
             StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
-            StorageOp::All | StorageOp::Tagged { .. } => records(&|_| true),
+            StorageOp::All | StorageOp::Tagged { .. } | StorageOp::HabitLogs { .. } => {
+                records(&|_| true)
+            }
             StorageOp::Versions => Answer::Versions {
                 versions: self
                     .records
@@ -347,6 +355,17 @@ fn the_ring_checks_a_day_in_and_a_second_tap_out() {
     );
     assert_eq!(w.tap("h", TODAY, Tap::Ring), [written()]);
     assert_eq!(w.logged("h", TODAY).unwrap()["count"], json!(0));
+}
+
+#[test]
+fn a_check_in_reads_its_routine_not_the_whole_space() {
+    let mut w = World::new(&[("h", plain()), ("p", pages())]);
+    // The first write looks for records under old IDs, once per device.
+    assert_eq!(w.tap("p", TODAY, Tap::Ring), [written()]);
+    w.whole_reads = 0;
+    assert_eq!(w.tap("p", TODAY, Tap::Ring), [written()]);
+    assert_eq!(w.logged("p", TODAY).unwrap()["count"], json!(10));
+    assert_eq!(w.whole_reads, 0);
 }
 
 #[test]

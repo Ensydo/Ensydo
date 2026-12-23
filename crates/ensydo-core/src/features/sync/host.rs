@@ -362,6 +362,17 @@ impl StorageAdapter for HostStorage {
         })
         .await
     }
+    async fn habit_logs(
+        &self,
+        space_id: &str,
+        habit: &str,
+    ) -> Result<Vec<LocalRecord>, StorageError> {
+        self.records(StorageOp::HabitLogs {
+            space_id: space_id.to_owned(),
+            habit: habit.to_owned(),
+        })
+        .await
+    }
     async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError> {
         self.records(StorageOp::Dirty).await
     }

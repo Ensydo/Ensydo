@@ -256,7 +256,9 @@ impl World {
                 records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
             },
             StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
-            StorageOp::All | StorageOp::Tagged { .. } => records(&|_| true),
+            StorageOp::All | StorageOp::Tagged { .. } | StorageOp::HabitLogs { .. } => {
+                records(&|_| true)
+            }
             StorageOp::ListRecords => {
                 records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
             }
