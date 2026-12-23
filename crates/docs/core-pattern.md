@@ -728,6 +728,15 @@ add's parser for nothing).
   after its byte order mark), which the shell saves as UTF-8. Its every `Done`, a failed one too
   (`error`, no `exported`), names `export` (`json`|`csv`), so the shell knows the failure as the
   export's.
+  Templates go there too (FBi7xRUQ, `features/lists/templates.rs`, as `ListActions` does):
+  `saveTemplate` (`id`, `name` worded by the shell, and this device's `layout` and `view` for
+  the list, missing: its record's) writes the list's `listContent` (base today) with that look as
+  a template after the others, with the list's icon and the `templateSaved` toast whose Undo
+  removes it; `renameTemplate` (`id`, `name`, trimmed, an empty or unchanged one writing
+  nothing); `deleteTemplate` (`deletedAt`, purged after 30 days) with the `templateDeleted` toast
+  whose Undo brings it back. A template's Use is `create` with `template`. Settings › Templates
+  is the `templates` screen (`screens/templates.rs`): the live templates in order, each with its
+  icon (and `storedIcon`, for `create`), its content's colour and its top-level task count.
   Its `Done` (`call: lists`) names the records written and the list Create or Duplicate `made`,
   which the shell opens. The list's screen carries its `icon` and `color` for Edit list. A section heading's ⋯ goes there too (`renameSection` with
   `id` and `name`, trimmed, an empty or unchanged one writing nothing; `moveSection` with `id` and

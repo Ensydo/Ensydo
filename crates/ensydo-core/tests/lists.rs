@@ -1116,7 +1116,8 @@ fn duplicate_puts_a_copy_with_the_open_tasks_below_the_list_and_undo_trashes_it(
     let (made, ids, error) = done(&notes);
     assert_eq!(error, None);
     let id = made.unwrap();
-    assert_eq!(ids, vec![id.clone()]);
+    // The copy and its two tasks, which the screens read again.
+    assert!(ids.contains(&id) && ids.len() == 3, "{ids:?}");
     assert!(notes.contains(&SyncOp::PushSoon));
     let f = w.fields(&id);
     assert_eq!(f["name"], "Work (copy)");
@@ -2682,4 +2683,304 @@ fn a_notify_reads_as_json() {
             level: NotifyLevel::Off
         }
     );
+}
+
+// Templates (FBi7xRUQ): Save as template, rename, delete with Undo, as the web's
+// `saveTemplate`, `renameTemplate` and `deleteTemplate`; and a new list from one (`newList` with a
+// template) as Settings › Templates' Use makes it.
+
+/// A template in the personal space of `u1`.
+fn saved_template(id: &str, fields: &Value) -> LocalRecord {
+    let mut f = json!({ "name": id, "order": id, "icon": null, "deletedAt": null });
+    f.as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    LocalRecord {
+        id: id.into(),
+        space_id: "u1".into(),
+        key_id: "master".into(),
+        payload: json!({ "type": "template", "schema": 4, "t": "00000000100aadev1", "fields": f })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+/// The ids of the stored templates, live or not.
+fn templates_of(w: &World) -> Vec<String> {
+    w.records
+        .values()
+        .filter(|r| r.payload.as_ref().is_some_and(|p| p["type"] == "template"))
+        .map(|r| r.id.clone())
+        .collect()
+}
+
+// @feature:settings.templates
+#[test]
+fn save_as_template_keeps_the_look_sections_and_open_tasks_and_undo_removes_it() {
+    let mut w = world(&[
+        list(
+            "a1",
+            &json!({ "name": "Trip", "icon": "lucide:plane", "color": "blue" }),
+        ),
+        section("s1", "a1", "Pack", "a"),
+        item("t1", "a1", &json!({ "section": "s1" })),
+        item(
+            "t2",
+            "a1",
+            &json!({ "completedAt": "2026-12-01T00:00:00.000Z" }),
+        ),
+        saved_template("old", &json!({ "order": "a5" })),
+    ]);
+    let notes = w.lists(ListsEvent::SaveTemplate {
+        now: NOON,
+        id: "a1".into(),
+        name: "Trip".into(),
+        layout: Some(ensydo_core::screens::list::Layout::Board),
+        view: None,
+    });
+    let (made, ids, error) = done(&notes);
+    assert_eq!((made, error), (None, None));
+    assert_eq!(ids.len(), 1);
+    let id = ids[0].clone();
+    assert_eq!(w.records[&id].space_id, "u1");
+    let f = w.fields(&id);
+    assert_eq!(f["name"], "Trip");
+    assert_eq!(f["icon"], "lucide:plane");
+    assert!(f["order"].as_str().unwrap() > "a5");
+    let c = &f["content"];
+    assert_eq!(c["base"], "2026-12-16");
+    assert_eq!(c["color"], "blue");
+    // This device's layout over the record's.
+    assert_eq!(c["layout"], "board");
+    assert_eq!(c["sections"].as_array().unwrap().len(), 1);
+    // The open task only.
+    assert_eq!(c["tasks"].as_array().unwrap().len(), 1);
+    let u = undoable(&notes).unwrap();
+    assert_eq!(
+        serde_json::to_value(&u.toast).unwrap(),
+        json!({ "kind": "templateSaved", "name": "Trip" })
+    );
+    let (_, ids, error) = done(&undo(&mut w, &u));
+    assert_eq!((ids, error), (vec![id.clone()], None));
+    assert!(w.fields(&id)["deletedAt"].is_string());
+}
+
+// @feature:settings.templates
+#[test]
+fn a_saved_template_takes_the_records_layout_when_this_device_chose_none() {
+    let mut w = world(&[
+        list("a1", &json!({ "layout": "board" })),
+        list("a2", &json!({})),
+    ]);
+    for (list, layout) in [("a1", "board"), ("a2", "list")] {
+        let (_, ids, _) = done(&w.lists(ListsEvent::SaveTemplate {
+            now: NOON,
+            id: list.into(),
+            name: list.into(),
+            layout: None,
+            view: None,
+        }));
+        assert_eq!(w.fields(&ids[0])["content"]["layout"], layout);
+    }
+    // A list that isn't there fails and writes no template.
+    let notes = w.lists(ListsEvent::SaveTemplate {
+        now: NOON,
+        id: "nope".into(),
+        name: "x".into(),
+        layout: None,
+        view: None,
+    });
+    assert!(done(&notes).2.is_some());
+    assert!(undoable(&notes).is_none());
+    assert_eq!(templates_of(&w).len(), 2);
+}
+
+// @feature:settings.templates
+#[test]
+fn a_templates_rename_is_trimmed_and_an_empty_or_same_name_writes_nothing() {
+    let mut w = world(&[saved_template("x1", &json!({ "name": "Trip" }))]);
+    let (_, ids, error) = done(&w.lists(ListsEvent::RenameTemplate {
+        now: NOON,
+        id: "x1".into(),
+        name: "  Holiday ".into(),
+    }));
+    assert_eq!((ids, error), (vec!["x1".to_owned()], None));
+    assert_eq!(w.fields("x1")["name"], "Holiday");
+    for name in ["   ", "Holiday"] {
+        let (_, ids, error) = done(&w.lists(ListsEvent::RenameTemplate {
+            now: NOON,
+            id: "x1".into(),
+            name: name.into(),
+        }));
+        assert_eq!((ids.is_empty(), error), (true, None));
+    }
+}
+
+// @feature:settings.templates
+#[test]
+fn a_deleted_template_comes_back_with_undo() {
+    let mut w = world(&[saved_template("x1", &json!({ "name": "Trip" }))]);
+    let notes = w.lists(ListsEvent::DeleteTemplate {
+        now: NOON,
+        id: "x1".into(),
+    });
+    assert_eq!(done(&notes).1, vec!["x1".to_owned()]);
+    assert!(w.fields("x1")["deletedAt"].is_string());
+    let u = undoable(&notes).unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::TemplateDeleted {
+            name: "Trip".into()
+        }
+    );
+    undo(&mut w, &u);
+    assert!(w.fields("x1")["deletedAt"].is_null());
+}
+
+// @feature:settings.templates
+#[test]
+fn a_new_list_from_a_template_has_its_tasks_with_the_dates_moved_to_today() {
+    let content = json!({
+        "base": "2026-12-10", "color": "green", "tint": "green",
+        "sections": [{ "id": "s1", "name": "Pack", "order": "a" }],
+        "tasks": [
+            { "id": "t1", "fields": { "kind": "task", "title": "Passport", "order": "a",
+              "section": "s1", "start": { "date": "2026-12-12" } } },
+            { "id": "t2", "fields": { "kind": "task", "title": "Photo", "order": "b",
+              "parent": "t1" } },
+        ],
+    });
+    let mut w = world(&[
+        list("a1", &json!({})),
+        saved_template(
+            "x1",
+            &json!({ "name": "Trip", "icon": "lucide:plane", "content": content }),
+        ),
+    ]);
+    let notes = w.lists(ListsEvent::Create {
+        now: NOON,
+        name: String::new(),
+        icon: Some("lucide:plane".into()),
+        color: Some("green".into()),
+        board: false,
+        template: Some("x1".into()),
+        into: None,
+        for_routine: false,
+    });
+    let (made, ids, error) = done(&notes);
+    assert_eq!(error, None);
+    assert!(undoable(&notes).is_none());
+    let id = made.unwrap();
+    // The list, its section and its two tasks, which the screens read again.
+    assert!(ids.contains(&id) && ids.len() == 4, "{ids:?}");
+    let f = w.fields(&id);
+    assert_eq!(f["name"], "Trip");
+    assert_eq!(f["icon"], "lucide:plane");
+    assert_eq!(f["color"], "green");
+    assert_eq!(f["tint"], "green");
+    assert!(f["order"].as_str().unwrap() > "a1");
+    let items: Vec<Value> = w
+        .records
+        .values()
+        .filter(|r| r.space_id == id && r.payload.as_ref().unwrap()["type"] == "item")
+        .map(|r| r.payload.as_ref().unwrap()["fields"].clone())
+        .collect();
+    assert_eq!(items.len(), 2);
+    let passport = items.iter().find(|t| t["title"] == "Passport").unwrap();
+    // Saved on the 10th, used on the 16th: six days on.
+    assert_eq!(passport["start"]["date"], "2026-12-18");
+    assert!(passport["section"].is_string());
+    // The list's screen shows them.
+    let key = ScreenKey::List {
+        id: id.clone(),
+        look: ListLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    let shown = w.screen(&key).to_string();
+    assert!(
+        shown.contains("Passport") && shown.contains("Photo"),
+        "{shown}"
+    );
+
+    // A name given wins; a deleted template makes nothing.
+    let (made, _, _) = done(&w.lists(ListsEvent::Create {
+        now: NOON,
+        name: "Paris".into(),
+        icon: None,
+        color: None,
+        board: true,
+        template: Some("x1".into()),
+        into: None,
+        for_routine: false,
+    }));
+    let f = w.fields(&made.unwrap());
+    assert_eq!(
+        (f["name"].clone(), f["layout"].clone()),
+        (json!("Paris"), json!("board"))
+    );
+    w.lists(ListsEvent::DeleteTemplate {
+        now: NOON,
+        id: "x1".into(),
+    });
+    let (made, ids, error) = done(&w.lists(ListsEvent::Create {
+        now: NOON,
+        name: String::new(),
+        icon: None,
+        color: None,
+        board: false,
+        template: Some("x1".into()),
+        into: None,
+        for_routine: false,
+    }));
+    assert_eq!((made, ids.is_empty()), (None, true));
+    assert!(error.is_some());
+}
+
+// @feature:settings.templates
+#[test]
+fn settings_templates_lists_the_live_ones_in_order_with_their_top_level_tasks() {
+    let tasks = json!([
+        { "id": "t1", "fields": { "title": "a" } },
+        { "id": "t2", "fields": { "title": "b", "parent": "t1" } },
+        { "id": "t3", "fields": { "title": "c" } },
+    ]);
+    let mut w = world(&[
+        saved_template(
+            "x2",
+            &json!({ "name": "", "order": "b", "content": { "tasks": [] } }),
+        ),
+        saved_template(
+            "x1",
+            &json!({ "name": "Trip", "order": "a", "icon": "lucide:plane",
+                     "content": { "color": "blue", "tasks": tasks } }),
+        ),
+        saved_template(
+            "x3",
+            &json!({ "order": "c", "deletedAt": "2026-12-01T00:00:00.000Z" }),
+        ),
+    ]);
+    let key = ScreenKey::Templates;
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    assert_eq!(
+        w.screen(&key),
+        json!({ "screen": "templates", "templates": [
+            { "id": "x1", "name": "Trip", "icon": { "kind": "lucide", "name": "plane" },
+              "storedIcon": "lucide:plane", "color": "blue", "tasks": 2 },
+            { "id": "x2", "name": "", "icon": { "kind": "lucide", "name": "list" }, "tasks": 0 },
+        ] })
+    );
+    // A rename shows.
+    w.lists(ListsEvent::RenameTemplate {
+        now: NOON,
+        id: "x2".into(),
+        name: "Week".into(),
+    });
+    assert_eq!(w.screen(&key)["templates"][1]["name"], "Week");
 }
