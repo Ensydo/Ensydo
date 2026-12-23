@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.onboarding
 
+import androidx.annotation.VisibleForTesting
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,18 +27,35 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.HttpResponse
+import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -62,6 +83,7 @@ import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.TextSizes
+import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
 /** The start screen's taps. */
@@ -87,13 +109,15 @@ class StartActions(
  * ways with an account are offered (not over a local profile kept here: a log-in would replace its
  * key). [ways]: which ways with an account the server offers ([StartWays], the web's rule); null
  * while that isn't decided yet: their place is kept empty, so nothing moves when they appear.
+ * [kept]: a local profile is kept here (its tasks from before): Get started says Continue, as the
+ * web's does after leaving one. [playTick]: the icon's tick draws in ([StartMark], once a start).
  * [busy]: a start was tapped (a moment). [error]: why the last start didn't open.
  * Restore from backup, the quietest link at the foot, makes a local profile from a backup file
  * (with Get started; not over a profile kept here, whose Settings restore into it).
  */
 // @feature:onboarding.start-choice
 @Composable
-fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn) {
+fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false) {
     val c = LocalColors.current
     BoxWithConstraints(Modifier.fillMaxSize().background(c.background).testTag("start-screen")) {
         // The web's on phones: Engraving at 240 px, 64 px past the right edge and 40 px above the top.
@@ -116,7 +140,7 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                StartMark(Modifier.size(84.dp))
+                StartMark(Modifier.size(84.dp), playTick)
                 Spacer(Modifier.height(14.dp))
                 Txt("Ensydo", HERO_NAME, c.foreground, Modifier.semantics { heading() }, align = TextAlign.Center)
                 Spacer(Modifier.height(10.dp))
@@ -152,7 +176,7 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                 val button = Modifier.fillMaxWidth()
                 // @feature:onboarding.local-mode
                 if (local) {
-                    PrimaryButton(stringResource(R.string.start_get_started), "start-go", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onStart)
+                    PrimaryButton(stringResource(if (kept) R.string.start_continue else R.string.start_get_started), "start-go", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onStart)
                     // What Get started gives, in one line with a shield: free, all features, private here.
                     Row(
                         Modifier.padding(top = 8.dp).testTag("start-fine"),
@@ -270,20 +294,117 @@ private fun FootLink(text: String, tag: String, enabled: Boolean, onClick: () ->
 }
 
 /**
+ * The start screen's tick draws in once per start of the app, as the web's hero entrance plays
+ * once per cold start (AuthFrame's `heroPlayed`): never again when the screen comes back (a log-out).
+ */
+internal object StartTick {
+    private val played = AtomicBoolean(false)
+
+    /** Whether this showing of the start screen draws the tick in: only the first of the process. */
+    fun claim(): Boolean = !played.getAndSet(true)
+
+    /** A new process, for tests. */
+    @VisibleForTesting
+    internal fun reset() = played.set(false)
+
+    /** How much of the tick is drawn, 0 to 1, at the showing's start and on each frame it draws in (tests). */
+    @VisibleForTesting
+    @Volatile
+    internal var drawn: ((Float) -> Unit)? = null
+}
+
+/** The web StartMark's draw-tick: 280 ms from 380 ms in, `--ease-out` (its own values, not tokens there either). */
+private const val TICK_MS = 280
+private const val TICK_DELAY_MS = 380
+
+/** The launcher icon's parts: the cube without its tick, the tick, and the line a stroke follows to draw it. */
+private class MarkParts(val cube: ImageVector, val tick: Path, val mid: Path) {
+    val length = PathMeasure().apply { setPath(mid, false) }.length
+
+    companion object {
+        /** The favicon's units in the launcher icon's 108 (the tick's corners in both: 1.9582 ×, + (23.157, 15.325)). */
+        private const val K = 1.9582f
+
+        fun of(icon: ImageVector): MarkParts {
+            val root = icon.root
+            val paths = (0 until root.size).map { root[it] }.filterIsInstance<VectorPath>()
+            val cube = ImageVector.Builder(
+                defaultWidth = icon.defaultWidth,
+                defaultHeight = icon.defaultHeight,
+                viewportWidth = icon.viewportWidth,
+                viewportHeight = icon.viewportHeight,
+            ).apply {
+                // The tick is the icon's last path (assets/build.ts writes it last, in white).
+                for (p in paths.dropLast(1)) {
+                    addPath(p.pathData, p.pathFillType, p.name, p.fill, p.fillAlpha, p.stroke, p.strokeAlpha, p.strokeLineWidth, p.strokeLineCap, p.strokeLineJoin, p.strokeLineMiter)
+                }
+            }.build()
+            // The web's TICK_MID (lib/ensydo-tick.ts): M8.3,20.98 L15.75,27.09 L27.6,17.38.
+            fun x(v: Float) = v * K + 23.157f
+            fun y(v: Float) = v * K + 15.325f
+            val mid = Path().apply {
+                moveTo(x(8.3f), y(20.98f))
+                lineTo(x(15.75f), y(27.09f))
+                lineTo(x(27.6f), y(17.38f))
+            }
+            return MarkParts(cube, paths.last().pathData.toPath(), mid)
+        }
+    }
+}
+
+/**
  * The app's icon at [modifier]'s size (the web's StartMark, static/favicon.svg): the launcher's
- * foreground, drawn so its cube fills the box as the favicon's does. Its tick doesn't draw in yet:
- * the web plays that once with the hero's entrance, which this screen doesn't have.
+ * foreground, drawn so its cube fills the box as the favicon's does.
+ *
+ * Motion contract (the web's StartMark, docs/motion.md): with [play], the icon is there from the
+ * first frame, and only its white tick moves: it draws in along its middle line, from the short
+ * arm's end to the long arm's, from 380 ms over 280 ms with `--ease-out` (a stroke along the line
+ * masks it, as the web's mask does), then stays fully drawn. Nothing else moves and nothing
+ * resizes. [play] is decided once per showing ([StartTick]: the first of the process, never with
+ * reduced motion, as on the web); without it the tick is simply there. The fraction is read in
+ * the draw phase only: no recomposition while it draws.
  */
 @Composable
-private fun StartMark(modifier: Modifier) {
-    val icon = painterResource(R.drawable.ic_launcher_foreground_ensydo)
+private fun StartMark(modifier: Modifier, play: Boolean) {
+    val icon = ImageVector.vectorResource(R.drawable.ic_launcher_foreground_ensydo)
+    val parts = remember(icon) { MarkParts.of(icon) }
+    val cube = rememberVectorPainter(parts.cube)
+    val drawn = remember { Animatable(if (play) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        StartTick.drawn?.invoke(drawn.value)
+        if (drawn.value < 1f) drawn.animateTo(1f, tween(TICK_MS, TICK_DELAY_MS, Ease.Out)) { StartTick.drawn?.invoke(value) }
+    }
     Box(
         modifier.drawBehind {
             // The favicon's viewBox in the launcher icon's 108 units (assets/build.ts places the
             // cube at 1.96245 × + (23.09, 15.24)): from 26.05 on, 55.90 wide.
             val whole = size.width * (108f / 55.902f)
             val at = -whole * (26.05f / 108f)
-            translate(at, at) { with(icon) { draw(Size(whole, whole)) } }
+            translate(at, at) {
+                with(cube) { draw(Size(whole, whole)) }
+                val k = whole / 108f
+                val p = drawn.value
+                scale(k, k, pivot = Offset.Zero) {
+                    if (p >= 1f) {
+                        drawPath(parts.tick, Color.White)
+                    } else if (p > 0f) {
+                        val canvas = drawContext.canvas
+                        canvas.saveLayer(Rect(0f, 0f, 108f, 108f), Paint())
+                        val len = parts.length
+                        drawPath(
+                            parts.mid,
+                            Color.White,
+                            style = Stroke(
+                                width = 5.6f * 1.9582f,
+                                join = StrokeJoin.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(len, len), phase = len * (1f - p)),
+                            ),
+                        )
+                        drawPath(parts.tick, Color.White, blendMode = BlendMode.SrcIn)
+                        canvas.restore()
+                    }
+                }
+            }
         },
     )
 }
