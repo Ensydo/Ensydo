@@ -11,7 +11,7 @@ use ensydo_kernel::calendar::When;
 use ensydo_kernel::dates::add_days;
 use ensydo_kernel::habits::{week_of, weekday_of};
 use ensydo_kernel::js::{cmp_utf16, truthy};
-use ensydo_kernel::repeat::advance;
+use ensydo_kernel::repeat::{advance, dates_only};
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use ensydo_kernel::zone::Zone as _;
@@ -279,7 +279,7 @@ fn repeats_ahead(date: &str, rule: &Map<String, Value>, from: &str, to: &str) ->
         return Vec::new();
     }
     let mut out = Vec::new();
-    let mut at = (date.to_owned(), rule.clone());
+    let mut at = (date.to_owned(), dates_only(rule));
     for _ in 0..400 {
         let Ok(Some((next, rule))) = advance(&at.0, &at.1, &at.0) else {
             break;
