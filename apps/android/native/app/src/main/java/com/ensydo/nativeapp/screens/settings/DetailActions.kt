@@ -35,30 +35,25 @@ import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
-import com.ensydo.nativeapp.ui.lucide.History
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.Link2
 import com.ensydo.nativeapp.ui.lucide.ListChecks
-import com.ensydo.nativeapp.ui.lucide.ListTree
-import com.ensydo.nativeapp.ui.lucide.MessageSquarePlus
 import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.UserRound
+import com.ensydo.nativeapp.ui.CardQuick
 import com.ensydo.nativeapp.ui.tap
 
-/** A detail action's icon and name (detail-actions.ts `DETAIL_ACTIONS`), by the core's id; null for one this version doesn't know. */
+/** A detail action's icon and name (detail-actions.ts `DETAIL_ACTIONS`), by the core's id; null for one this app doesn't draw ([CardQuick.DRAWN]). */
 internal fun detailActionLook(id: String): Pair<List<String>, Int>? = when (id) {
     "due" -> LucidePaths.CalendarDays to R.string.`when`
     "deadline" -> LucidePaths.Hourglass to R.string.deadline
     "priority" -> LucidePaths.Flag to R.string.priority
     "assign" -> LucidePaths.UserRound to R.string.assign
     "tags" -> LucidePaths.Tag to R.string.add_tag
-    "subtask" -> LucidePaths.ListTree to R.string.add_subtask
     "checklist" -> LucidePaths.ListChecks to R.string.checklist
     "attach" -> LucidePaths.Paperclip to R.string.attach_file
-    "comment" -> LucidePaths.MessageSquarePlus to R.string.comment_add
-    "activity" -> LucidePaths.History to R.string.history_tab
     "follow" -> LucidePaths.Bell to R.string.follow_task
     "pin" -> LucidePaths.Pin to R.string.pin_task
     "link" -> LucidePaths.Link2 to R.string.copy_link
@@ -69,11 +64,14 @@ internal fun detailActionLook(id: String): Pair<List<String>, Int>? = when (id) 
 /**
  * Settings › Appearance › Buttons in task details (AppearancePage.svelte's `detail-actions`):
  * how many are shown, and a tap there lists every action with its switch. Synced: a switch is the
- * core's `settings` `detailAction` event; what's on is the core's `detailShown`.
+ * core's `settings` `detailAction` event; what's on is the core's `detailShown`. Only the actions
+ * this app's card draws ([CardQuick.DRAWN]) are listed and counted.
  */
 // @feature:tasks.detail-actions
 internal fun LazyListScope.detailActions(synced: SettingsModel?, onSwitch: (id: String, on: Boolean) -> Unit) {
-    if (synced == null || synced.detailOptions.isEmpty()) return
+    val options = synced?.detailOptions.orEmpty().filter { it in CardQuick.DRAWN }
+    if (synced == null || options.isEmpty()) return
+    val shown = synced.detailShown.count { it in CardQuick.DRAWN }
     item(key = "detail-actions", contentType = "group") {
         val c = LocalColors.current
         var open by rememberSaveable { mutableStateOf(false) }
@@ -94,11 +92,11 @@ internal fun LazyListScope.detailActions(synced: SettingsModel?, onSwitch: (id: 
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Txt(stringResource(R.string.settings_detail_actions_choose), Type.row, c.foreground, Modifier.weight(1f))
-                Txt(stringResource(R.string.settings_detail_actions_shown, synced.detailShown.size), Type.row, c.mutedForeground)
+                Txt(stringResource(R.string.settings_detail_actions_shown, shown), Type.row, c.mutedForeground)
                 Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp, modifier = Modifier.rotate(if (open) 180f else 0f))
             }
             if (open) {
-                for (id in synced.detailOptions) {
+                for (id in options) {
                     val (icon, name) = detailActionLook(id) ?: continue
                     DetailActionRow(icon, stringResource(name), id in synced.detailShown, id) { onSwitch(id, it) }
                 }

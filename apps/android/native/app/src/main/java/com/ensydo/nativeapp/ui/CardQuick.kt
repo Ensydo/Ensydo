@@ -43,6 +43,13 @@ data class CardQuick(val before: List<Pair<String, CardMenuEntry>>, val after: L
         )
         private val BEFORE = setOf("priority", "assign", "tags")
 
+        /**
+         * The detail actions this card draws, as its band's own buttons (When, deadline, checklist,
+         * attach) or as [CardQuick] buttons. Settings › Appearance offers only these: the web's
+         * subtask, comment and activity buttons aren't on this card yet.
+         */
+        val DRAWN = setOf("due", "deadline", "checklist", "attach") + ENTRY.keys
+
         /** [shown] drawn from [entries] (the first of each id); a done task's Pin isn't (as on the web). */
         fun of(shown: List<String>, entries: List<CardMenuEntry>, done: Boolean): CardQuick {
             val picked = shown.mapNotNull { id ->

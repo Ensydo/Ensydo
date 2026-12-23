@@ -6,7 +6,4 @@
     <string name="settings_detail_actions_desc">Werden als Symbole neben ⋯ unten in den Aufgabendetails gezeigt. Der Rest bleibt in ⋯. Auf allen deinen Geräten.</string>
     <string name="settings_detail_actions_choose">Buttons wählen</string>
     <string name="settings_detail_actions_shown">%1$d sichtbar</string>
-    <string name="add_subtask">Unteraufgabe hinzufügen</string>
-    <string name="comment_add">Kommentar schreiben</string>
-    <string name="history_tab">Aktivität</string>
 </resources>

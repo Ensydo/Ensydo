@@ -374,4 +374,27 @@ class SettingsComposeTest : NotesComposeTest() {
         // Nothing shown ahead of the core.
         rule.onNodeWithTag("detail-action-due").assertIsOn()
     }
+
+    /** What this app's card doesn't draw yet (subtask, comment, activity) isn't offered, nor counted. */
+    // @feature:tasks.detail-actions
+    @Test
+    fun onlyTheActionsThisCardDrawsAreOffered() {
+        rule.setContent {
+            EnsydoTheme {
+                SettingsContent(
+                    Appearance(),
+                    SettingsModel(detailOptions = listOf("due", "subtask", "comment", "activity", "pin"), detailShown = listOf("due", "subtask", "comment")),
+                    remember { Chrome() },
+                    store::update,
+                    page = "appearance",
+                )
+            }
+        }
+        scrollTo("detail-actions-toggle")
+        rule.onNodeWithText("1 shown").assertExists()
+        rule.onNodeWithTag("detail-actions-toggle").performClick()
+        scrollTo("detail-action-pin")
+        rule.onNodeWithTag("detail-action-due").assertExists()
+        for (id in listOf("subtask", "comment", "activity")) rule.onNodeWithTag("detail-action-$id").assertDoesNotExist()
+    }
 }
