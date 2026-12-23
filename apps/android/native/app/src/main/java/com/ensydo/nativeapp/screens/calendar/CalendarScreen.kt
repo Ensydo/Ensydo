@@ -633,9 +633,13 @@ private fun monthName(month: String): String {
 /** Lucide's calendar with today's date in it (the web's TodayIcon). */
 @Composable
 private fun TodayIcon(day: String, color: Color) {
+    // The date is part of the 24 dp icon: as large whatever the font scale, or it spills out of it.
+    val style = with(LocalDensity.current) {
+        Type.todayIcon.let { it.copy(fontSize = it.fontSize.value.dp.toSp(), lineHeight = it.lineHeight.value.dp.toSp()) }
+    }
     Box(Modifier.size(24.dp)) {
         Ico(LucidePaths.CalendarDays.take(4), color, 24.dp)
-        Txt(day, Type.todayIcon, color, Modifier.align(Alignment.TopCenter).offset(y = 9.8.dp), align = TextAlign.Center)
+        Txt(day, style, color, Modifier.align(Alignment.TopCenter).offset(y = 9.8.dp), align = TextAlign.Center)
     }
 }
 
@@ -732,8 +736,9 @@ private fun Day(day: MonthDay, column: Int, lines: Int, fit: Int, line: Color, m
 private fun DayNumber(day: MonthDay, modifier: Modifier) {
     val c = LocalColors.current
     Box(modifier.padding(top = 2.dp), contentAlignment = Alignment.TopCenter) {
+        // In sp, as the row it's in (DAY_HEAD): larger text makes the circle larger, never cut.
         Box(
-            Modifier.size(20.dp).then(if (day.today) Modifier.background(c.today, CircleShape) else Modifier),
+            Modifier.size(with(LocalDensity.current) { 20.sp.toDp() }).then(if (day.today) Modifier.background(c.today, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             val ink = when {
