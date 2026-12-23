@@ -3,9 +3,12 @@ package com.ensydo.nativeapp.feedback
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.syncNote
 import com.ensydo.nativeapp.ui.reportRows
+import java.io.FileNotFoundException
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,15 +31,33 @@ class CrashReportTest {
     // @feature:feedback.crash-report
     @Test
     fun theCrashIsNotedAsItsReportStartsFrom() {
-        val e = IllegalStateException("Can't open \"Buy milk\"")
+        val e = IndexOutOfBoundsException("Index 5 out of bounds for length 3")
         val d = Crashes.details(e, 1_000L)
         assertEquals("app", d.getString("place"))
-        assertEquals("java.lang.IllegalStateException", d.getString("name"))
-        assertEquals("Can't open \"Buy milk\"", d.getString("message"))
+        assertEquals("java.lang.IndexOutOfBoundsException", d.getString("name"))
+        assertEquals("Index 5 out of bounds for length 3", d.getString("message"))
+        assertEquals(false, d.getBoolean("cause"))
         assertEquals(1_000L, d.getLong("at"))
         val frames = d.getJSONArray("frames")
         assertTrue(frames.length() in 1..30)
         assertTrue(frames.getString(0).startsWith("at "))
+    }
+
+    // @feature:feedback.crash-report
+    @Test
+    fun contentInAMessageIsNeverKept() {
+        val json = JSONException("Value Call Dr Weber about results at title of type java.lang.String cannot be converted to JSONObject")
+        val unterminated = JSONException("Unterminated string at character 60 of [{\"title\":\"Call Dr Weber\",\"note\":\"results")
+        val file = FileNotFoundException("/data/user/0/com.ensydo.nativeapp/files/Tax return 2025.pdf: open failed: ENOENT")
+        val wrapped = RuntimeException(file)
+        val wrappedSafe = NullPointerException("Value Call Dr Weber").apply { initCause(json) }
+        for (e in listOf(json, unterminated, file, wrapped, wrappedSafe)) {
+            val d = Crashes.details(e, 1_000L)
+            assertEquals(e.javaClass.name, d.getString("name"))
+            assertEquals("", d.getString("message"))
+            for (word in listOf("Weber", "Tax return", "results")) assertFalse(d.toString().contains(word))
+        }
+        assertEquals(true, Crashes.details(wrapped, 1_000L).getBoolean("cause"))
     }
 
     // @feature:feedback.crash-report
