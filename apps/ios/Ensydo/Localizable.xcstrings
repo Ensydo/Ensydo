@@ -1051,6 +1051,16 @@
         }
       }
     },
+    "Checklist": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checkliste"
+          }
+        }
+      }
+    },
     "Clear": {
       "localizations": {
         "de": {
@@ -1187,6 +1197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Löschen"
+          }
+        }
+      }
+    },
+    "Description": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschreibung"
           }
         }
       }
@@ -1631,6 +1651,26 @@
         }
       }
     },
+    "List": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste"
+          }
+        }
+      }
+    },
+    "Lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen"
+          }
+        }
+      }
+    },
     "Log in": {
       "localizations": {
         "de": {
@@ -1841,6 +1881,16 @@
         }
       }
     },
+    "No tasks found.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Aufgaben gefunden."
+          }
+        }
+      }
+    },
     "No tasks or notes yet": {
       "localizations": {
         "de": {
@@ -1981,6 +2031,16 @@
         }
       }
     },
+    "Open": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Offen"
+          }
+        }
+      }
+    },
     "Overdue": {
       "localizations": {
         "de": {
@@ -2031,6 +2091,16 @@
         }
       }
     },
+    "Person": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Person"
+          }
+        }
+      }
+    },
     "Personal": {
       "localizations": {
         "de": {
@@ -2077,6 +2147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Priorität"
+          }
+        }
+      }
+    },
+    "Recent tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt geöffnete Aufgaben"
           }
         }
       }
@@ -2201,6 +2281,26 @@
         }
       }
     },
+    "Search": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suchen"
+          }
+        }
+      }
+    },
+    "Section %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschnitt %@"
+          }
+        }
+      }
+    },
     "Send comment": {
       "localizations": {
         "de": {
@@ -2261,6 +2361,16 @@
         }
       }
     },
+    "Someone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jemand"
+          }
+        }
+      }
+    },
     "Start anew": {
       "localizations": {
         "de": {
@@ -2277,6 +2387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Startzeit"
+          }
+        }
+      }
+    },
+    "Status": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
           }
         }
       }
@@ -2331,6 +2451,26 @@
         }
       }
     },
+    "Tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag"
+          }
+        }
+      }
+    },
+    "Tags": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tags"
+          }
+        }
+      }
+    },
     "Takes your tasks off this phone. They stay in your account.": {
       "localizations": {
         "de": {
@@ -2347,6 +2487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tippe auf +, um eine Aufgabe oder Notiz hinzuzufügen."
+          }
+        }
+      }
+    },
+    "Tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben"
           }
         }
       }
@@ -2777,6 +2927,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "in %lld Tagen"
+          }
+        }
+      }
+    },
+    "just now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "gerade eben"
           }
         }
       }
