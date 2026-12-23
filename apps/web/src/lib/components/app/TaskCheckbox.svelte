@@ -1,6 +1,7 @@
 <script lang="ts">
   import SlashIcon from '@lucide/svelte/icons/slash';
   import { cn } from '#lib/utils.js';
+  import { holdTimer } from '#lib/hold-timer.js';
 
   /**
    * The checkbox of a task row: looks and acts like ui/checkbox (bits-ui) but is a plain button,
@@ -35,12 +36,12 @@
     'text-muted-foreground inset-ring-muted-foreground/35! dark:inset-ring-muted-foreground/40!';
 
   const HOLD_MS = 450;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: (() => void) | undefined;
   let start: { x: number; y: number } | null = null;
   /** The long press went off: the click that ends it doesn't tick */
   let held = false;
   const stop = () => {
-    clearTimeout(timer);
+    timer?.();
     start = null;
   };
 </script>
@@ -107,7 +108,7 @@
       if (!onhold || checked || e.pointerType === 'mouse' || e.button !== 0) return;
       start = { x: e.clientX, y: e.clientY };
       const at = start;
-      timer = setTimeout(() => {
+      timer = holdTimer(() => {
         held = true;
         start = null;
         onhold(at);

@@ -7,6 +7,7 @@
   import { tapChange } from '#lib/routine-view.js';
   import type { Habit } from '#lib/tasks.js';
   import { cn } from '#lib/utils.js';
+  import { holdTimer } from '#lib/hold-timer.js';
 
   /**
    * Checks a habit off for today: a circle wherever habits show (a task's box is square, so habits
@@ -51,12 +52,12 @@
   let popping = $state(false);
 
   const HOLD_MS = 450;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: (() => void) | undefined;
   let start: { x: number; y: number } | null = null;
   /** The long press went off: the click that ends it doesn't tap */
   let held = false;
   const stop = () => {
-    clearTimeout(timer);
+    timer?.();
     start = null;
   };
 </script>
@@ -112,7 +113,7 @@
     held = false;
     if (!onhold || e.pointerType === 'mouse' || e.button !== 0) return;
     start = { x: e.clientX, y: e.clientY };
-    timer = setTimeout(() => {
+    timer = holdTimer(() => {
       held = true;
       start = null;
       onhold();

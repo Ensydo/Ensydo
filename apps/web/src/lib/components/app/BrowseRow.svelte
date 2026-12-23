@@ -9,6 +9,7 @@
   import { isRowTool } from '#lib/mobile-nav/browse-row.svelte.js';
   import ListIcon from './ListIcon.svelte';
   import { Button } from '#lib/components/ui/button/index.js';
+  import { holdTimer } from '#lib/hold-timer.js';
 
   /**
    * Browse's bottom row on phones (browse-row.svelte.ts): five cells, each right over one of the
@@ -53,8 +54,7 @@
     void menu.openMenu('cell');
   }
 
-  let held: { id: number; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null =
-    null;
+  let held: { id: number; x: number; y: number; timer: () => void } | null = null;
   /**
    * The hold opened the picker: the click that follows the finger's lift does nothing, wherever
    * it lands (a tap is hit-tested where the finger lifts: on the picker's item that opened there).
@@ -91,7 +91,7 @@
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
-      timer: setTimeout(() => {
+      timer: holdTimer(() => {
         if (held !== h) return;
         held = null;
         swallowLift(h.id);
@@ -106,7 +106,7 @@
     if (Math.hypot(e.clientX - held.x, e.clientY - held.y) >= DRAG_PX) up();
   }
   function up() {
-    if (held) clearTimeout(held.timer);
+    held?.timer();
     held = null;
   }
   function tap(i: number) {

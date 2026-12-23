@@ -16,6 +16,7 @@ import { noteAt, SPOT_GAP, TASK_SHARE } from './add-spots.js';
 import { demoDone, tappedAdd } from './add-demo.js';
 import { plusTapped } from './plus-tap.js';
 import { swallowTapClick } from './tap-click.js';
+import { holdTimer } from '#lib/hold-timer.js';
 
 /** Where a task dragged in with + goes: next to a task, or at the top of a section (`null`: of
  * a list with no tasks and no sections); in the calendar, the spot it shows (`calendarDrop`). */
@@ -75,14 +76,14 @@ export function addDrag(p: {
   /** After a hold: the menu that follows the rest of the press (`onhold`'s) */
   let slide: { id: number; to: HoldSlide } | null = null;
   /** Fires the hold, unless the press moves or ends first */
-  let holdTimer: ReturnType<typeof setTimeout> | undefined;
+  let cancelHold: (() => void) | undefined;
   const stopHold = () => {
-    clearTimeout(holdTimer);
-    holdTimer = undefined;
+    cancelHold?.();
+    cancelHold = undefined;
   };
   /** Held long enough: the press is over (nothing follows the finger), its kinds open. */
   function held() {
-    holdTimer = undefined;
+    cancelHold = undefined;
     if (!addStart || drag || !p.onhold) return;
     tick();
     addStep('+ held');
@@ -306,7 +307,7 @@ export function addDrag(p: {
     addStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     stopHold();
-    if (p.onhold) holdTimer = setTimeout(held, HOLD_MS);
+    if (p.onhold) cancelHold = holdTimer(held, HOLD_MS);
   }
   function addMove(e: PointerEvent) {
     if (slide?.id === e.pointerId) return slide.to.move(e);

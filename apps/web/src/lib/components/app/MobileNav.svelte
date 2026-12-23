@@ -62,6 +62,7 @@
   import { slowed } from '#lib/animation-speed.js';
   import { jumpMenu } from '#lib/jump-menu.svelte.js';
   import { fitBarLabels } from '#lib/mobile-nav/fit-labels.js';
+  import { holdTimer } from '#lib/hold-timer.js';
 
   /** What the bar's small parts do as they come and go: a straight fade in MOTION.fade */
   const fadeMotion = {
@@ -635,7 +636,7 @@
     x: number;
     y: number;
     mode: null | 'hold' | 'up' | 'recent' | 'moved';
-    timer: ReturnType<typeof setTimeout> | undefined;
+    timer: (() => void) | undefined;
   } | null = null;
   /** Go to slid left: the recent lists in the bar, the one under the finger lit */
   let recentOpen = $state(false);
@@ -818,7 +819,7 @@
     };
     // Search and Browse tick when pressed, as the bar's other buttons do.
     if (which === 'go' || which === 'browse') press();
-    b.timer = setTimeout(() => {
+    b.timer = holdTimer(() => {
       if (bp !== b || b.mode) return;
       b.mode = 'hold';
       // (Search is a place like the others, held its picker; its card has the list's sections)
@@ -842,7 +843,7 @@
     const dx = e.clientX - b.x;
     const dy = e.clientY - b.y;
     if (!b.mode && Math.hypot(dx, dy) >= DRAG_PX) {
-      clearTimeout(b.timer);
+      b.timer?.();
       if (b.which === 'go' && dx < 0 && Math.abs(dx) > Math.abs(dy)) {
         b.mode = 'recent';
         menu.closeMenu();
@@ -903,7 +904,7 @@
     const b = bp;
     if (!b || b.id !== e.pointerId) return;
     bp = null;
-    clearTimeout(b.timer);
+    b.timer?.();
     if (b.mode === 'recent') {
       const hot = recentHot;
       const picked = stripItems.find((x) => x.id === hot);
@@ -920,7 +921,7 @@
     if (!b.mode) tapBar(b.which, true);
   }
   function barCancel() {
-    if (bp) clearTimeout(bp.timer);
+    bp?.timer?.();
     bp = null;
     cancelAnimationFrame(scrollFrame);
     scrollFrame = 0;

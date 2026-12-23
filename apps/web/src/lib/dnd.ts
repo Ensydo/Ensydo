@@ -8,6 +8,7 @@ import type { Draggable } from '@dnd-kit/dom';
 import { configurator } from '@dnd-kit/abstract';
 import type { DragDropProvider } from '@dnd-kit/svelte';
 import type { ComponentProps } from 'svelte';
+import { unlessLate } from './hold-timer';
 
 /**
  * dnd-kit's pointer sensor, but a right-button press during a drag cancels it like Escape
@@ -62,6 +63,26 @@ function swallowContextMenu() {
   setTimeout(() => controller.abort(), 5000);
 }
 
+/** dnd-kit's hold before a drag, which a lift heard of late still makes a tap (`unlessLate`). */
+class HoldDelay extends PointerActivationConstraints.Delay {
+  #due = 0;
+  #cancel: (() => void) | undefined;
+
+  override onEvent(event: PointerEvent) {
+    if (event.type === 'pointerdown') this.#due = performance.now() + this.options.value;
+    super.onEvent(event);
+  }
+
+  override activate(event: PointerEvent) {
+    this.#cancel = unlessLate(this.#due, () => super.activate(event));
+  }
+
+  override abort() {
+    this.#cancel?.();
+    super.abort();
+  }
+}
+
 /**
  * Sensors for things dragged by the whole element, its button included (dnd-kit leaves buttons
  * alone by default): `button` is the selector of that button. Other controls inside still click.
@@ -77,7 +98,7 @@ export function wholeElementSensors(button: string) {
       activationConstraints: (event) =>
         event.pointerType === 'mouse'
           ? [new PointerActivationConstraints.Distance({ value: 5 })]
-          : [new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 })],
+          : [new HoldDelay({ value: 250, tolerance: 5 })],
       preventActivation: (event, source) => {
         const target = event.target;
         if (!(target instanceof Element) || target.closest(button)) return false;
@@ -146,7 +167,7 @@ export const checklistSensors = [
     activationConstraints: (event) =>
       event.pointerType === 'mouse'
         ? [new PointerActivationConstraints.Distance({ value: 5 })]
-        : [new PointerActivationConstraints.Delay({ value: CHECKLIST_HOLD_MS, tolerance: 5 })],
+        : [new HoldDelay({ value: CHECKLIST_HOLD_MS, tolerance: 5 })],
     preventActivation: (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return true;
