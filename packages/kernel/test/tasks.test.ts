@@ -227,6 +227,8 @@ describe('dates of a task', () => {
     expect(daysLeft('2026-10-29T12:00:00Z', 30, now)).toBe(30);
     expect(daysLeft('2026-10-20T13:00:00Z', 10, now)).toBe(2);
     expect(daysLeft('2026-09-01T00:00:00Z', 30, now)).toBe(0);
+    // Deleted just after `now` was read: never more days than it stays.
+    expect(daysLeft('2026-10-29T12:00:05Z', 30, now)).toBe(30);
   });
 });
 
