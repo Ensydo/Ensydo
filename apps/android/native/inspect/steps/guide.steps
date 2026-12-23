@@ -1,0 +1,93 @@
+# The guide on an empty account (VGdZPQAR), step by step, then again from Settings › Help and
+# skipped; and the tour: taken from Help, one of its lists, ended.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap logout
+wait 3000
+account new
+wait 5000
+shot guide-empty
+theme dark
+wait 2000
+shot guide-empty-dark
+theme light
+wait 2000
+tap new-task
+wait 1500
+shot guide-typing
+fill new-task-input "Call Anna tomorrow 5pm"
+wait 1000
+shot guide-typed
+tap new-task-save
+wait 2500
+shot guide-open
+tap "row:Call Anna"
+wait 2000
+shot guide-when
+tap guide-ok
+wait 1500
+shot guide-more
+tap guide-ok
+wait 1500
+# The next one shows once the card is closed.
+back
+wait 2500
+shot guide-finish
+tap guide-ok
+wait 1500
+shot guide-routines
+app stop
+app start
+wait 6000
+shot guide-after-restart
+tap guide-ok
+wait 1500
+shot guide-calendar
+tap nav-browse
+wait 2000
+shot guide-browse
+tap guide-ok
+wait 1500
+shot guide-done
+wait 6000
+# Again, and skipped.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-help
+wait 1200
+shot help
+tap settings-guide
+wait 2000
+shot guide-again
+tap guide-skip
+wait 1500
+shot guide-skipped
+wait 6000
+# The tour.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-help
+wait 1200
+tap settings-add-showcase
+wait 4000
+shot tour
+tap nav-browse
+wait 1000
+shot tour-lists
+tap nav-inbox
+wait 1000
+shot tour-inbox

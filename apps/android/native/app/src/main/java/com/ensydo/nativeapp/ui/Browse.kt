@@ -42,6 +42,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.tips.Tips
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -323,7 +325,7 @@ internal fun BrowseRow(
             Tips.slow("bar-slide")
             onClick()
         },
-        modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key).then(if (tag != null) Modifier.testTag(tag) else Modifier).semantics { selected = current },
+        modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key).then(if (tag != null) Modifier.testTag(tag) else Modifier).guideAnchor(tag?.takeIf { it == Guide.ROUTINES || it == Guide.CALENDAR }).semantics { selected = current },
         shape = RoundedCornerShape(EnsydoTokens.radius.item),
         fill = fill,
         pressed = if (lit) c.foreground else c.accent,

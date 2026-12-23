@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.tips.Tips
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
@@ -99,7 +100,7 @@ private fun BrowseTile(
             Tips.slow("bar-slide")
             onClick()
         },
-        modifier = modifier.heightIn(min = 86.dp).pickable(ui.picks, key).testTag(tag).semantics { selected = current },
+        modifier = modifier.heightIn(min = 86.dp).pickable(ui.picks, key).testTag(tag).guideAnchor(tag).semantics { selected = current },
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
         fill = when {
             lit -> c.foreground

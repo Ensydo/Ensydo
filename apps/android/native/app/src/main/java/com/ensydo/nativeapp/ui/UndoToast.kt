@@ -15,6 +15,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.UndoToast
+import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.screens.history.DRAFT_KEPT_CALL
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -105,6 +109,10 @@ fun undoText(t: UndoToast): String? {
         "devShown" -> "Developer is on: it's the last row in Settings"
         "devHidden" -> "Developer is hidden"
         "startDone" -> stringResource(R.string.start_all_done)
+        // @feature:onboarding.guide
+        "guideDone" -> stringResource(R.string.guide_done)
+        GUIDE_DONE_AWAY -> stringResource(R.string.guide_done_away)
+        "guideSkipped" -> stringResource(R.string.guide_skipped)
         "calendarRemoved" -> stringResource(R.string.calendars_removed)
         // @feature:views.url-links
         "linkCopied" -> stringResource(R.string.link_copied)
@@ -216,6 +224,7 @@ fun BoxScope.UndoHost(
     val text = toast?.let { undoText(it) }
     val action = stringResource(R.string.action_undo)
     val showLabel = stringResource(R.string.calendar_event_task_show)
+    val openLabel = stringResource(R.string.guide_done_go)
     val undo by rememberUpdatedState(onUndo)
     val show by rememberUpdatedState(onShow)
     val gone by rememberUpdatedState(onGone)
@@ -235,8 +244,8 @@ fun BoxScope.UndoHost(
             passed(time) { touched.value || hidden() || keyboard.getBottom(density) > 0 }
             host.currentSnackbarData?.dismiss()
         }
-        val shows = t.call == DRAFT_KEPT_CALL
-        val result = host.showSnackbar(text, if (shows) showLabel else action.takeUnless { t.note }, duration = SnackbarDuration.Indefinite)
+        val shows = t.call == DRAFT_KEPT_CALL || t.kind == GUIDE_DONE_AWAY
+        val result = host.showSnackbar(text, if (t.kind == GUIDE_DONE_AWAY) openLabel else if (shows) showLabel else action.takeUnless { t.note }, duration = SnackbarDuration.Indefinite)
         timer.cancel()
         when {
             result != SnackbarResult.ActionPerformed -> gone(t)
@@ -269,9 +278,12 @@ fun BoxScope.UndoHost(
         // (Its own: the toast is gone while it still fades.)
         val t = remember(data) { toast }
         val apart = t?.within?.apart == true
+        // The guide's bubble keeps clear of it.
+        DisposableEffect(Unit) { onDispose { Guide.toast = null } }
         // @feature:calendar.events
         val shows = t != null && !apart && t.task.isNotEmpty() && (t.kind == "taskMade" || t.to.isNotEmpty()) && elsewhere(t)
         Snackbar(
+            modifier = if (Guide.running) Modifier.onGloballyPositioned { Guide.toast = it.boundsInRoot() } else Modifier,
             // Two buttons beside the words leave them no room when one is this long.
             actionOnNewLine = apart,
             action = data.visuals.actionLabel?.let { label ->
@@ -292,7 +304,7 @@ fun BoxScope.UndoHost(
                             // Its own toast takes this one's place.
                             ToastButton({ onMakeTask(t) }, Modifier.testTag("undo-toast-make-task")) { Text(stringResource(R.string.undo_make_task)) }
                         }
-                        ToastButton(data::performAction, Modifier.testTag(if (t?.call == DRAFT_KEPT_CALL) "undo-toast-show" else "undo-toast-undo")) { Text(label) }
+                        ToastButton(data::performAction, Modifier.testTag(if (t?.call == DRAFT_KEPT_CALL || t?.kind == GUIDE_DONE_AWAY) "undo-toast-show" else "undo-toast-undo")) { Text(label) }
                     }
                 }
             },
@@ -309,6 +321,12 @@ private suspend fun passed(ms: Long, held: () -> Boolean) {
         if (!held()) left -= step
     }
 }
+
+/** The guide's toasts ([UndoToast.call]): a skipped one's Undo goes on with it. */
+const val GUIDE_CALL = "guide"
+
+/** The guide done away from the Inbox and Today: Open goes to the Inbox, where Get started is. */
+const val GUIDE_DONE_AWAY = "guideDoneAway"
 
 /** How long a toast with an Undo stays (feedback.svelte.ts `UNDO_MS`). */
 const val UNDO_MS = 6000L

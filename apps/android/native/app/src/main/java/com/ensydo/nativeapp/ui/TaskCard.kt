@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.GuideDrafting
+import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.state.ToggleableState
@@ -195,6 +198,8 @@ data class CardRequest(
     val selectTitle: Boolean = false,
     /** Open already, without a ride: the screen was built again around it (OpenCard.kt). */
     val still: Boolean = false,
+    /** What a new task's title starts with (an example on the empty Inbox). */
+    val text: String = "",
 )
 
 /** Right above ([before]) or below task [id] of the list on screen (the core's add `Place.beside`), or of [group] of the view on screen. */
@@ -560,7 +565,9 @@ fun TaskCardOverlay(
     // then, and takes it from new ones that arrive while it's open (the web's `hadUnread`).
     var hadUnread by remember(task?.id) { mutableStateOf(false) }
     LaunchedEffect(facts.unread) { if (facts.unread) hadUnread = true }
-    var title by remember { mutableStateOf(task?.title ?: "") }
+    var title by remember { mutableStateOf(task?.title ?: req.text) }
+    // @feature:onboarding.guide
+    if (isNew && !req.note) GuideDrafting(title) { title = it }
     val keep = remember { if (task == null && quickMarks != null) QuickKeep(quickMarks) else null }
     SideEffect { keep?.by = marksBy }
     // A new task's checklist, written on its card before it's added (the web's draft `lines`).
@@ -1532,6 +1539,7 @@ private fun CardContent(
                         .size(width = 40.dp, height = 44.dp)
                         .tap(onClick = onMore)
                         .testTag("detail-more")
+                        .guideAnchor(Guide.MORE)
                         .semantics { contentDescription = moreLabel },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1742,7 +1750,8 @@ private fun TitleField(
                 // A hardware keyboard's Enter saves as the keyboard's Done does; Shift+Enter in a new task's adds it and the next.
                 // Alt+Enter keeps the mark at the cursor as text.
                 .enterKeys(isNew, onSave, onSaveAgain, onTab, markAtCursor(marks, value.selection.min)?.let { m -> { keep?.keepAsText(title.substring(m.start, m.end)) } })
-                .testTag(if (isNew) "new-task-input" else "card-title"),
+                .testTag(if (isNew) "new-task-input" else "card-title")
+                .guideAnchor(if (isNew) Guide.TITLE else null),
             decorationBox = { inner ->
                 Box {
                     if (title.isEmpty()) Txt(stringResource(if (isNote) R.string.new_note else R.string.new_task), Type.cardTitle, c.mutedForeground)

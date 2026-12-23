@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The guided first steps (onboarding.guide), as the web words them (guide_*). -->
+<resources>
+    <string name="guide_empty_title">Add your first task</string>
+    <string name="guide_empty_desc">Type it the way you\'d say it, or try one:</string>
+    <string name="guide_example_1">Call Anna tomorrow 5pm</string>
+    <string name="guide_example_2">Water the plants every Sunday</string>
+    <string name="guide_example_3">Buy milk #shopping</string>
+    <string name="guide_empty_own">Or tap + and write your own.</string>
+    <string name="guide_welcome">Welcome! What\'s on your mind? Write it down here.</string>
+    <string name="guide_add">Write down what\'s on your mind here.</string>
+    <string name="guide_add_typing">Add a date too, if it has one.</string>
+    <string name="guide_open">Tap your task to open it.</string>
+    <string name="guide_when">Change its date, time, repeat or reminder here.</string>
+    <string name="guide_when_undated">Set a date here, and a time, repeat or reminder if you like.</string>
+    <string name="guide_more">More is in here: move it to a list, set a deadline or priority, or delete it.</string>
+    <string name="guide_finish">Done? Tick the circle.</string>
+    <string name="guide_finish_repeat">Done? Tick the circle. The next one shows on its day.</string>
+    <string name="guide_finish_later">Not yet</string>
+    <string name="guide_save_beside">Then save it with the button below on the right.</string>
+    <string name="guide_routines">Want to keep up a routine, like reading every day? Try Routines.</string>
+    <string name="guide_calendar">Or see your tasks on a calendar.</string>
+    <string name="guide_browse">Your lists, a calendar and more are all in Browse. Tap it to have a look.</string>
+    <string name="guide_skip">Skip</string>
+    <string name="guide_done">That\'s the basics. Get started has the rest.</string>
+    <string name="guide_done_away">That\'s the basics. Get started, in your Inbox, has the rest.</string>
+    <string name="guide_done_go">Open</string>
+    <string name="guide_skipped">Guide skipped. Settings › Help starts it again.</string>
+    <string name="guide_typed_undated">No date, so it stays here in the Inbox. Add one?</string>
+    <string name="guide_typed_dated">It has a date, so it shows in Today on that day.</string>
+    <string name="guide_typed_repeats">It repeats: once you tick it off, the next one shows.</string>
+    <string name="guide_try_1">tomorrow</string>
+    <string name="guide_try_2">fri 5pm</string>
+    <string name="guide_try_3">every day</string>
+    <string name="guide_lost">Your task is in %1$s.</string>
+    <string name="guide_show">Show it</string>
+    <string name="guide_where_tap">Your task is in %1$s. Tap here to see it.</string>
+    <string name="settings_guide">The guide</string>
+    <string name="settings_guide_desc">The first steps again, on a task of your own.</string>
+</resources>
