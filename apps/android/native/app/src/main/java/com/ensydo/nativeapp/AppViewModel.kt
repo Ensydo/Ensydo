@@ -129,6 +129,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
@@ -1638,7 +1641,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         data object BackupState : Flow
 
         /** A backup's entries written into [manifest] and [records] (`writeBackup`), then zipped into [uri]. */
-        data class WriteBackup(val uri: String, val manifest: String, val records: String) : Flow
+        data class WriteBackup(val uri: String, val manifest: String, val records: String, val files: Boolean) : Flow
 
         /** The start screen's restore: a new local profile [session] with the backup's keys (`openBackup`). */
         data class OpenBackup(val session: Session) : Flow
@@ -2343,8 +2346,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.backup.keyFor != null) state = state.copy(backup = state.backup.copy(keyFor = null))
     }
 
-    /** Settings › Your data shown: a local profile asks whether its recovery key is known (`backupState`). */
+    /** Settings › Your data shown: whether backups take the attachments along; a local profile asks whether its recovery key is known (`backupState`). */
     fun backupShown() {
+        val withFiles = prefs.getBoolean(BACKUP_FILES, true)
+        if (state.backup.withFiles != withFiles) state = state.copy(backup = state.backup.copy(withFiles = withFiles))
         if (state.session?.local != true) return
         accountFlow(Flow.BackupState, { it }) { at -> event("account", "backupState").put("now", at) }
     }
@@ -2375,22 +2380,31 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         state = state.copy(backup = b.copy(recoveryKnown = true, keyFor = null, askFile = b.keyFor == KeyFor.Download))
     }
 
+    /** Include attachments switched: kept on this device for its next backups (the web's `setBackupFiles`). */
+    // @feature:backup.include-attachments
+    fun setBackupFiles(on: Boolean) {
+        state = state.copy(backup = state.backup.copy(withFiles = on))
+        prefs.edit().putBoolean(BACKUP_FILES, on).apply()
+    }
+
     /** The save picker opened for the download the key was made for. */
     fun backupFileAsked() {
         if (state.backup.askFile) state = state.copy(backup = state.backup.copy(askFile = false))
     }
 
     /**
-     * Download: the core writes the backup's entries into two temporaries (`writeBackup`), which
-     * are zipped into [uri], the file the user picked (SAF), then deleted.
+     * Download: the core writes the backup's entries into two temporaries (`writeBackup`) and,
+     * with Include attachments, says which attachments go along (`backupFiles`: this device's
+     * sealed copies, downloaded first where it has none), which are zipped into [uri], the file
+     * the user picked (SAF); the temporaries are deleted.
      */
     // @feature:backup.download
     fun downloadBackup(uri: android.net.Uri) {
         val session = state.session ?: return
         if (state.backup.running || state.phase != Phase.Ready || driver == null) return
         val id = java.util.UUID.randomUUID().toString()
-        val f = Flow.WriteBackup(uri.toString(), "backup-$id.json", "backup-$id.msgpack")
-        state = state.copy(backup = state.backup.copy(running = true, failed = false, done = null, skipped = 0))
+        val f = Flow.WriteBackup(uri.toString(), "backup-$id.json", "backup-$id.msgpack", files = state.backup.withFiles)
+        state = state.copy(backup = state.backup.copy(running = true, failed = false, done = null, missing = 0, skipped = 0))
         accountFlow(f, { it }) { at ->
             event("account", "writeBackup").put("now", at).put("local", session.local).put("manifest", f.manifest).put("records", f.records)
         }
@@ -2402,11 +2416,25 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val manifest = File(dir, f.manifest)
         val records = File(dir, f.records)
         val uri = android.net.Uri.parse(f.uri)
+        val local = state.session?.local == true
         viewModelScope.launch {
-            val size = if (note !is AccountNote.BackupWritten) {
+            // @feature:backup.include-attachments
+            val attached = if (note is AccountNote.BackupWritten && f.files) {
+                val transfer = files.transferName()
+                filesFlow(transfer) { event("files", "backupFiles").put("now", now()).put("transfer", transfer).put("fetch", !local) }
+                    ?.takeIf { it.outcome == "backupFiles" }
+                    .also { if (it == null) Log.w(TAG, "backup: its attachments couldn't be listed") }
+            } else {
+                null
+            }
+            val written = if (note !is AccountNote.BackupWritten) {
                 Log.w(TAG, "backup: ${failure(note)}")
                 null
+            } else if (f.files && attached == null) {
+                null
             } else {
+                val kept = Transfers.keptOf(app)
+                val entries = attached?.backupFiles.orEmpty().map { it to File(kept, it.id + ".kept") }
                 withContext(Dispatchers.IO) {
                     // Zipped and checked here first: the picked file is written only with a complete backup.
                     var copying = false
@@ -2414,7 +2442,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         BackupZip.writeVia(File(dir, "backup-${f.manifest}.zip"), {
                             copying = true
                             app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no stream")
-                        }) { BackupZip.write(it, manifest, records, System.currentTimeMillis()) }
+                        }) { BackupZip.write(it, manifest, records, System.currentTimeMillis(), entries) }
                     }.onFailure {
                         Log.w(TAG, "backup file: ${it::class.simpleName}")
                         // Not half a backup where the user looks for one.
@@ -2423,13 +2451,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 }
             }
             // The picked file, still empty when the backup failed before it: not left where the user looks.
-            if (size == null) withContext(Dispatchers.IO) { dropIfEmpty(app, uri) }
+            if (written == null) withContext(Dispatchers.IO) { dropIfEmpty(app, uri) }
             withContext(Dispatchers.IO + NonCancellable) {
                 manifest.delete()
                 records.delete()
             }
+            val missing = (attached?.missing ?: 0) + (written?.missing ?: 0)
             val skipped = (note as? AccountNote.BackupWritten)?.skipped ?: 0
-            state = state.copy(backup = state.backup.copy(running = false, failed = size == null, done = size, skipped = skipped))
+            state = state.copy(backup = state.backup.copy(running = false, failed = written == null, done = written?.bytes, missing = missing, skipped = skipped))
         }
     }
 
@@ -2441,10 +2470,25 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /**
+     * Sends a files event for [transfer] and waits for its end (the core's `Done` for that
+     * transfer); null when no core took it.
+     */
+    private suspend fun filesFlow(transfer: String, event: () -> JSONObject): FilesNote.Done? = coroutineScope {
+        val d = driver ?: return@coroutineScope null
+        val end = async(start = CoroutineStart.UNDISPATCHED) { files.ended.first { it.transfer == transfer } }
+        if (!d.send(event)) {
+            end.cancel()
+            return@coroutineScope null
+        }
+        end.await()
+    }
+
     /** The restore's temporaries, in the transfers' directory (the core reads its entries from there). */
     private fun restoreFile(name: String) = File(Transfers.dirOf(getApplication()), name)
 
     private fun dropRestoreFiles() {
+        restoreEntries = emptyList()
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             for (n in listOf(RESTORE_ZIP, RESTORE_MANIFEST, RESTORE_RECORDS)) restoreFile(n).delete()
         }
@@ -2453,7 +2497,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Restore from a backup opens: [merge] into this profile (Your data), else a new local profile (the start screen). */
     // @feature:backup.restore
     fun restoreOpen(merge: Boolean) {
-        if (state.restore.busy) return
+        if (state.restore.busy || restoringFiles) return
         if (!merge && (state.phase != Phase.SignedOut || state.keptLocal || state.signingIn)) return
         if (merge && state.phase != Phase.Ready) return
         state = state.copy(restore = RestoreUi(open = true, merge = merge))
@@ -2474,7 +2518,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:backup.restore
     fun restorePicked(uri: android.net.Uri) {
         if (state.restore.busy || !state.restore.open) return
-        state = state.copy(restore = state.restore.copy(busy = true, error = null, result = null, createdAt = null, picked = false, filesLeft = 0))
+        state = state.copy(restore = state.restore.copy(busy = true, error = null, result = null, createdAt = null, picked = false))
         val app = getApplication<Application>()
         viewModelScope.launch {
             val read = withContext(Dispatchers.IO) {
@@ -2482,20 +2526,21 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 runCatching {
                     val input = app.contentResolver.openInputStream(uri) ?: throw java.io.IOException("gone")
                     input.use { BackupZip.copyIn(it, zip) }
-                    val files = BackupZip.read(zip, restoreFile(RESTORE_MANIFEST), restoreFile(RESTORE_RECORDS))
+                    BackupZip.read(zip, restoreFile(RESTORE_MANIFEST), restoreFile(RESTORE_RECORDS))
                     val manifest = try {
                         JSONObject(restoreFile(RESTORE_MANIFEST).readText())
                     } catch (e: org.json.JSONException) {
                         throw BackupZip.NotABackup("manifest")
                     }
-                    manifest.optString("createdAt") to files
-                }.also { zip.delete() }
+                    restoreEntries = BackupZip.files(zip)
+                    manifest.optString("createdAt")
+                }.onFailure { zip.delete() }
             }
             val r = state.restore
             if (!r.open) return@launch dropRestoreFiles()
             state = state.copy(
                 restore = read.fold(
-                    { (at, files) -> r.copy(busy = false, picked = true, createdAt = at, filesLeft = files) },
+                    { r.copy(busy = false, picked = true, createdAt = it) },
                     {
                         Log.w(TAG, "restore: the file ${it::class.simpleName}")
                         r.copy(busy = false, error = if (it is BackupZip.NotABackup) "not_a_backup" else "failed")
@@ -2584,6 +2629,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             waitingActions.clear()
             driver?.send { event("lists", "ensureInbox").put("now", at) }
         }
+        // @feature:backup.include-attachments
+        // The records are in: now the attachments, from the zip (the web's `restoreFrom`).
+        if (note is AccountNote.Restored && restoreEntries.isNotEmpty()) return restoreAttachments(first, note)
         // Kept while a merge can be tried again with another key.
         if (first || note is AccountNote.Restored) dropRestoreFiles()
         state = if (note is AccountNote.Restored) {
@@ -2597,6 +2645,73 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (!first && note is AccountNote.Restored && state.session?.local == false) poll().run()
     }
 
+    /** The picked backup's attachments (BackupZip.files), restored after its records. */
+    private var restoreEntries: List<BackupZip.FileEntry> = emptyList()
+
+    /** A restore's attachments are going in: no other restore starts meanwhile (they read the same zip). */
+    private var restoringFiles = false
+
+    /**
+     * A restore's attachments, one after the other (the web's `restoreFrom`): each unzipped into
+     * a temporary the core keeps for a restored task (`restoreBackupFile`, to the list it became)
+     * and, for an account, uploads, after a sync that got the records to the server (else they're
+     * only kept, and counted as not uploaded, as are the rest once one found no network). A
+     * merge's sheet stays busy until they're in and then says what didn't go up; a new local
+     * profile's go in behind the app, which is open already.
+     */
+    // @feature:backup.include-attachments
+    private fun restoreAttachments(first: Boolean, note: AccountNote.Restored) {
+        val entries = restoreEntries
+        val app = getApplication<Application>()
+        val zip = restoreFile(RESTORE_ZIP)
+        val account = state.session?.local == false
+        restoringFiles = true
+        if (first) state = state.copy(restore = RestoreUi())
+        viewModelScope.launch {
+            // An account's lists must be on the server before their files.
+            var reachable = account && syncOnce()
+            var failed = 0
+            for (e in entries) {
+                val transfer = files.transferName()
+                val sealed = File(Transfers.dirOf(app), "$transfer.sealed")
+                val out = withContext(Dispatchers.IO) { runCatching { BackupZip.extractFile(zip, e, sealed) } }
+                if (out.isFailure) {
+                    Log.w(TAG, "restore: an attachment ${out.exceptionOrNull()?.let { it::class.simpleName }}")
+                    withContext(Dispatchers.IO + NonCancellable) { sealed.delete() }
+                    failed++
+                    continue
+                }
+                val upload = reachable
+                val end = filesFlow(transfer) {
+                    event("files", "restoreBackupFile").put("now", now()).put("transfer", transfer)
+                        .put("space", e.space).put("id", e.id).put("item", e.item).put("upload", upload)
+                        .put("spaces", JSONObject(note.spaces)).put("items", JSONObject(note.items))
+                }
+                when {
+                    end == null -> {
+                        withContext(Dispatchers.IO + NonCancellable) { sealed.delete() }
+                        failed++
+                    }
+                    end.outcome == "backupFileRestored" -> if (end.kept && account && !end.uploaded) failed++
+                    else -> {
+                        failed++
+                        // The connection went: the rest isn't tried.
+                        if (end.code == "unreachable") reachable = false
+                    }
+                }
+            }
+            restoringFiles = false
+            dropRestoreFiles()
+            if (first) {
+                if (failed > 0) Log.w(TAG, "restore: $failed attachments not restored")
+                return@launch
+            }
+            val r = state.restore
+            state = state.copy(restore = RestoreUi(open = r.open, merge = true, result = note, filesFailed = failed))
+            if (account) poll().run()
+        }
+    }
+
     /** Your data's backup, wired to this view model. */
     fun backupActions() = com.ensydo.nativeapp.backup.BackupActions(
         onShown = ::backupShown,
@@ -2604,6 +2719,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         onFileAsked = ::backupFileAsked,
         onDownload = ::downloadBackup,
         onRestore = { restoreOpen(merge = true) },
+        onWithFiles = ::setBackupFiles,
         key = RecoveryKeyActionsVm(onNew = {}, onSave = ::saveRecoveryKey, onClose = ::recoveryKeyClosed),
     )
 
@@ -4820,6 +4936,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** A picked backup's copy and its unzipped entries (the transfers' directory: the core reads them there). */
         private const val RESTORE_ZIP = "restore-backup.zip"
+
+        /** Prefs: backups take the attachments along (on unless turned off). */
+        private const val BACKUP_FILES = "backupFiles"
         private const val RESTORE_MANIFEST = "restore-backup.json"
         private const val RESTORE_RECORDS = "restore-records.msgpack"
 

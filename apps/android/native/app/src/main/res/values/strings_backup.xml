@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Backups in Settings › Your data and restoring one (BackupSettings.svelte, RestoreBackup.svelte, StartScreen.svelte); words from apps/web/messages. This app's backups hold no attachments yet and restoring one leaves its attachments out: the words say so. -->
+<!-- Backups in Settings › Your data and restoring one (BackupSettings.svelte, RestoreBackup.svelte, StartScreen.svelte); words from apps/web/messages. -->
 <resources>
     <string name="settings_backup">Backup</string>
-    <string name="backup_desc">An encrypted copy of your tasks, lists and settings. Attachments aren\'t included yet: back up on the web to keep them. Only your recovery key opens it. Keep it somewhere safe: it brings your data to a new phone or account, even without a server.</string>
-    <string name="local_backup_needs_key">An encrypted copy of your tasks, as a file, without their attachments for now. It opens with a recovery key, which you note down once, before the first download.</string>
+    <string name="backup_desc">An encrypted copy of all your data, attachments included. Only your recovery key opens it. Keep it somewhere safe: it brings your data to a new phone or account, even without a server.</string>
+    <string name="local_backup_needs_key">An encrypted copy of your tasks, attachments included, as a file. It opens with a recovery key, which you note down once, before the first download.</string>
     <string name="local_backup_key_desc">This is your recovery key. Keep it somewhere safe, away from this device: without it, a backup can\'t be opened, and nobody can reset it.</string>
     <string name="local_backup_key_saved">I\'ve saved it</string>
     <string name="backup_row">Encrypted backup file</string>
@@ -16,8 +16,8 @@
     <string name="local_recovery_new_desc">Replaces the recovery key your backups open with. Backups made before still open with the old one only.</string>
     <string name="backup_restore">Restore from backup</string>
     <string name="backup_restore_title">Restore from a backup</string>
-    <string name="backup_restore_merge_desc">Adds what\'s in a backup to your data. Nothing here is replaced: where something changed since the backup, the newer change wins. Attachments aren\'t restored yet: restore on the web to get them back.</string>
-    <string name="local_restore_desc">Pick a backup file (ensydo-backup-….zip, from Settings › Backup &amp; export) and type its recovery key. Its tasks are set up on this device, without an account. Attachments aren\'t restored yet.</string>
+    <string name="backup_restore_merge_desc">Adds what\'s in a backup to your data. Nothing here is replaced: where something changed since the backup, the newer change wins.</string>
+    <string name="local_restore_desc">Pick a backup file (ensydo-backup-….zip, from Settings › Backup &amp; export) and type its recovery key. Its tasks are set up on this device, without an account.</string>
     <string name="backup_pick">Choose backup file</string>
     <string name="backup_file_info">Backup from %1$s</string>
     <string name="backup_restoring">Restoring…</string>
@@ -30,5 +30,8 @@
     <string name="backup_restored">Restored: %1$d new or newer than here.</string>
     <string name="backup_restored_skipped">Left out (unreadable, or lists you can\'t edit): %1$d.</string>
     <string name="backup_skipped">Left out because they couldn\'t be read: %1$d.</string>
-    <string name="backup_restored_no_files">The backup\'s attachments (%1$d) weren\'t restored: this app can\'t yet. Restore it on the web to get them back.</string>
+    <string name="backup_with_files">Include attachments</string>
+    <string name="backup_with_files_desc">Without them the backup is smaller, but restoring brings tasks back without their files.</string>
+    <string name="backup_missing">Attachments left out because they couldn\'t be fetched: %1$d.</string>
+    <string name="backup_restored_files_failed">Attachments that couldn\'t be uploaded: %1$d. Restore again once you\'re online.</string>
 </resources>

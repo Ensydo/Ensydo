@@ -105,7 +105,7 @@ export const FEATURES: Feature[] = [
   { id: 'backup.auto-folder', title: 'Daily automatic backups into a chosen folder, keep last two, Back up now', web: 'done', android: 'gap:fYlVvK8D' },
   { id: 'backup.download', title: 'Download an encrypted backup file', web: 'done', android: 'done' },
   { id: 'backup.export-json', title: 'Export all data as one JSON file', web: 'done', android: 'done' },
-  { id: 'backup.include-attachments', title: 'Choose whether backups include attachments', web: 'done', android: 'gap:fYlVvK8D' },
+  { id: 'backup.include-attachments', title: 'Choose whether backups include attachments', web: 'done', android: 'done' },
   { id: 'backup.local-setup', title: 'Turn on backups for local-only use with its recovery key', web: 'done', android: 'done' },
   { id: 'backup.move-server', title: 'Move between Ensydo\'s service and a self-hosted server via backup', web: 'done', android: 'gap:fYlVvK8D' },
   { id: 'backup.recovery-key', title: 'Show, copy, download or save the recovery key as text or PDF', web: 'done', android: 'done' },

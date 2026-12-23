@@ -199,7 +199,7 @@ class LargeTextTest : NotesComposeTest() {
     private fun showBackup() = show {
         val key = RecoveryKeyActionsVm(onNew = {}, onSave = {}, onClose = {})
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            BackupSection(BackupUi(recoveryKnown = true), NewRecoveryKeyState(), local = true, BackupActions({}, {}, {}, {}, {}, key))
+            BackupSection(BackupUi(recoveryKnown = true), NewRecoveryKeyState(), local = true, BackupActions({}, {}, {}, {}, {}, {}, key))
         }
     }
 

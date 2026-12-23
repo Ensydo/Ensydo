@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_backup">Sicherung</string>
-    <string name="backup_desc">Eine verschlüsselte Kopie deiner Aufgaben, Listen und Einstellungen. Anhänge sind noch nicht enthalten: Sichere im Web, um sie zu behalten. Nur dein Wiederherstellungsschlüssel öffnet sie. Bewahr sie gut auf: Damit bekommst du deine Daten auf ein neues Handy oder in ein neues Konto, auch ohne Server.</string>
-    <string name="local_backup_needs_key">Eine verschlüsselte Kopie deiner Aufgaben, als Datei, vorerst ohne ihre Anhänge. Sie öffnet sich mit einem Wiederherstellungsschlüssel, den du dir einmal notierst, vor dem ersten Download.</string>
+    <string name="backup_desc">Eine verschlüsselte Kopie all deiner Daten samt Anhängen. Nur dein Wiederherstellungsschlüssel öffnet sie. Bewahr sie gut auf: Damit bekommst du deine Daten auf ein neues Handy oder in ein neues Konto, auch ohne Server.</string>
+    <string name="local_backup_needs_key">Eine verschlüsselte Kopie deiner Aufgaben samt Anhängen, als Datei. Sie öffnet sich mit einem Wiederherstellungsschlüssel, den du dir einmal notierst, vor dem ersten Download.</string>
     <string name="local_backup_key_desc">Das ist dein Wiederherstellungsschlüssel. Bewahre ihn sicher auf, nicht auf diesem Gerät: Ohne ihn lässt sich eine Sicherung nicht öffnen, und niemand kann ihn zurücksetzen.</string>
     <string name="local_backup_key_saved">Ich habe ihn gespeichert</string>
     <string name="backup_row">Verschlüsselte Sicherungsdatei</string>
@@ -15,8 +15,8 @@
     <string name="local_recovery_new_desc">Ersetzt den Wiederherstellungsschlüssel, mit dem sich deine Sicherungen öffnen. Ältere Sicherungen öffnen sich weiter nur mit dem alten.</string>
     <string name="backup_restore">Aus Sicherung wiederherstellen</string>
     <string name="backup_restore_title">Aus einer Sicherung wiederherstellen</string>
-    <string name="backup_restore_merge_desc">Fügt den Inhalt einer Sicherung zu deinen Daten hinzu. Hier wird nichts ersetzt: Wo sich seit der Sicherung etwas geändert hat, gewinnt die neuere Änderung. Anhänge werden noch nicht wiederhergestellt: Stell die Sicherung im Web wieder her, um sie zurückzubekommen.</string>
-    <string name="local_restore_desc">Wähle eine Sicherungsdatei (ensydo-backup-….zip, aus Einstellungen › Sicherung &amp; Export) und gib ihren Wiederherstellungsschlüssel ein. Ihre Aufgaben werden auf diesem Gerät eingerichtet, ohne Konto. Anhänge werden noch nicht wiederhergestellt.</string>
+    <string name="backup_restore_merge_desc">Fügt den Inhalt einer Sicherung zu deinen Daten hinzu. Hier wird nichts ersetzt: Wo sich seit der Sicherung etwas geändert hat, gewinnt die neuere Änderung.</string>
+    <string name="local_restore_desc">Wähle eine Sicherungsdatei (ensydo-backup-….zip, aus Einstellungen › Sicherung &amp; Export) und gib ihren Wiederherstellungsschlüssel ein. Ihre Aufgaben werden auf diesem Gerät eingerichtet, ohne Konto.</string>
     <string name="backup_pick">Sicherungsdatei wählen</string>
     <string name="backup_file_info">Sicherung vom %1$s</string>
     <string name="backup_restoring">Wird wiederhergestellt …</string>
@@ -29,5 +29,8 @@
     <string name="backup_restored">Wiederhergestellt: %1$d neu oder neuer als hier.</string>
     <string name="backup_restored_skipped">Ausgelassen (nicht lesbar, oder Listen, die du nicht bearbeiten kannst): %1$d.</string>
     <string name="backup_skipped">Ausgelassen, weil sie nicht lesbar waren: %1$d.</string>
-    <string name="backup_restored_no_files">Die Anhänge der Sicherung (%1$d) wurden nicht wiederhergestellt: Diese App kann das noch nicht. Stell sie im Web wieder her, um sie zurückzubekommen.</string>
+    <string name="backup_with_files">Anhänge mitsichern</string>
+    <string name="backup_with_files_desc">Ohne sie ist die Sicherung kleiner, aber Aufgaben kommen beim Wiederherstellen ohne ihre Dateien zurück.</string>
+    <string name="backup_missing">Anhänge, die nicht geladen werden konnten und fehlen: %1$d.</string>
+    <string name="backup_restored_files_failed">Anhänge, die nicht hochgeladen werden konnten: %1$d. Stell die Sicherung noch einmal wieder her, sobald du online bist.</string>
 </resources>

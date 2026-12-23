@@ -15,14 +15,16 @@ import java.util.zip.ZipOutputStream
 /**
  * A backup's zip container, the shell's half (crates/ensydo-core/src/features/account/backup.rs:
  * the core writes and checks what goes in, the platform's zip library carries it):
- * `backup.json`, then `records.msgpack`, each stored, never compressed, as the web's
- * `writeBackup` writes them (packages/kernel/src/shell/backup.ts). No logic about what the
+ * `backup.json`, then `records.msgpack`, then each attachment's sealed file as
+ * `files/<space>/<id>/<item>`, each stored, never compressed, as the web's `writeBackup` writes
+ * them (packages/kernel/src/shell/backup.ts). No logic about what the
  * entries hold: that's the core's (`writeBackup`, `openBackup`, `restoreBackup`), which parses
  * and caps them again. Blocking: off the main thread.
  *
  * Reading is strict, as the web's `readBackup`: the central directory must end the file (no
  * comment, nothing after it, nothing before the first entry, no zip64), its first entry is the
- * manifest and its second the records, every entry is stored and under its cap.
+ * manifest and its second the records, every entry is stored and under its cap. Entries other
+ * than those and the attachments (`files/` and three UUIDs) are skipped.
  */
 object BackupZip {
     const val MANIFEST = "backup.json"
@@ -40,44 +42,72 @@ object BackupZip {
     /** Why a file isn't a backup this app reads (the web's `BackupFormatError`). */
     class NotABackup(message: String) : IOException(message)
 
-    /** Zips [manifest] and [records] into [out], stored, at [time] (ms); the zip's size in bytes. */
-    fun write(out: OutputStream, manifest: File, records: File, time: Long): Long {
+    /** An attachment in a backup: its zip entry `files/<space>/<id>/<item>`. */
+    data class FileEntry(val space: String, val id: String, val item: String) {
+        val name get() = "$FILES$space/$id/$item"
+    }
+
+    /** What [write] wrote: the zip's size in bytes, and the attachments in it and left out (gone before they were zipped). */
+    data class Written(val bytes: Long, val files: Int, val missing: Int)
+
+    /**
+     * Zips [manifest], [records] and the attachments [files] (each entry with its sealed file)
+     * into [out], stored, at [time] (ms). An attachment's file that's gone or can't be read by
+     * now is left out and counted (the web's `missing`).
+     */
+    fun write(out: OutputStream, manifest: File, records: File, time: Long, files: List<Pair<FileEntry, File>> = emptyList()): Written {
         val counted = Counting(out)
+        var zipped = 0
+        var missing = 0
         ZipOutputStream(counted).use { zip ->
-            for ((name, file) in listOf(MANIFEST to manifest, RECORDS to records)) {
-                val entry = ZipEntry(name).apply {
-                    method = ZipEntry.STORED
-                    size = file.length()
-                    compressedSize = file.length()
-                    crc = crcOf(file)
-                    this.time = time
+            for ((name, file) in listOf(MANIFEST to manifest, RECORDS to records)) put(zip, name, file, time)
+            for ((entry, file) in files) {
+                // Its CRC is read first: a file that can't be read is left out before its entry starts.
+                val crc = try {
+                    crcOf(file)
+                } catch (e: IOException) {
+                    missing++
+                    continue
                 }
-                zip.putNextEntry(entry)
-                file.inputStream().use { it.copyTo(zip) }
-                zip.closeEntry()
+                put(zip, entry.name, file, time, crc)
+                zipped++
             }
         }
-        return counted.count
+        return Written(counted.count, zipped, missing)
+    }
+
+    private fun put(zip: ZipOutputStream, name: String, file: File, time: Long, crc: Long = crcOf(file)) {
+        val size = file.length()
+        val entry = ZipEntry(name).apply {
+            method = ZipEntry.STORED
+            this.size = size
+            compressedSize = size
+            this.crc = crc
+            this.time = time
+        }
+        zip.putNextEntry(entry)
+        file.inputStream().use { copyCapped(it, zip, size) }
+        zip.closeEntry()
     }
 
     /**
      * A backup zipped by [write] into [temp] first, checked (it ends as a zip, its first entries the
      * manifest and the records, its size what was written), and only then copied into the file the
      * user picked, opened by [open]: a backup that fails before that never touches that file, so
-     * an earlier good one there stays. The zip's size; [temp] is deleted either way.
+     * an earlier good one there stays. What [write] wrote; [temp] is deleted either way.
      */
-    fun writeVia(temp: File, open: () -> OutputStream, write: (OutputStream) -> Long): Long {
+    fun writeVia(temp: File, open: () -> OutputStream, write: (OutputStream) -> Written): Written {
         try {
             temp.parentFile?.mkdirs()
-            val size = temp.outputStream().use(write)
-            if (temp.length() != size) throw IOException("short")
+            val written = temp.outputStream().use(write)
+            if (temp.length() != written.bytes) throw IOException("short")
             checkEnds(temp)
             ZipFile(temp).use { zip ->
                 val names = zip.entries().toList().take(2).map { it.name }
                 if (names != listOf(MANIFEST, RECORDS)) throw NotABackup("entries")
             }
             open().use { out -> temp.inputStream().use { it.copyTo(out, 64 * 1024) } }
-            return size
+            return written
         } finally {
             temp.delete()
         }
@@ -93,7 +123,7 @@ object BackupZip {
      * The backup in [zipFile]: its manifest into [manifest] and its records into [records].
      * Throws [NotABackup] for anything else: not a zip, data before or after it, an entry
      * compressed, the first two entries not the manifest and the records, an entry over its cap.
-     * Returns how many attachments (`files/…`) it holds, which this app doesn't restore yet.
+     * Returns how many attachments (`files/…`) it holds.
      */
     fun read(zipFile: File, manifest: File, records: File): Int {
         checkEnds(zipFile)
@@ -114,6 +144,32 @@ object BackupZip {
             return entries.drop(2).count { e -> e.name.startsWith("files/") }
         }
     }
+
+    /**
+     * The attachments in [zipFile], a backup [read] checked, in its order (the web's
+     * `parseFileName`: `files/` and three UUIDs, nothing else).
+     */
+    fun files(zipFile: File): List<FileEntry> = ZipFile(zipFile).use { zip -> zip.entries().toList().mapNotNull { fileEntry(it.name) } }
+
+    /** The attachment [entry] of [zipFile] into [to]: stored and under its cap, else [NotABackup]. */
+    fun extractFile(zipFile: File, entry: FileEntry, to: File) {
+        ZipFile(zipFile).use { zip ->
+            val e = zip.getEntry(entry.name) ?: throw NotABackup("no entry")
+            if (e.method != ZipEntry.STORED) throw NotABackup("compressed")
+            if (e.size < 0 || e.size > MAX_FILE_ENTRY_BYTES || e.compressedSize != e.size) throw NotABackup("too big")
+            extract(zip, e, to)
+        }
+    }
+
+    internal fun fileEntry(name: String): FileEntry? {
+        if (!name.startsWith(FILES)) return null
+        val parts = name.substring(FILES.length).split('/')
+        if (parts.size != 3 || !parts.all { UUID.matches(it) }) return null
+        return FileEntry(parts[0], parts[1], parts[2])
+    }
+
+    private const val FILES = "files/"
+    private val UUID = Regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
     private fun capOf(name: String) = when (name) {
         MANIFEST -> MAX_MANIFEST_BYTES
@@ -148,7 +204,7 @@ object BackupZip {
         if (to.length() != entry.size) throw NotABackup("short")
     }
 
-    /** Copies [input] into [out]; more than [cap] bytes is [NotABackup]. */
+    /** Copies [input] into [out]; more than [cap] bytes is [NotABackup] (a file that grew while it was zipped, too). */
     private fun copyCapped(input: InputStream, out: OutputStream, cap: Long) {
         var n = 0L
         val buf = ByteArray(64 * 1024)
