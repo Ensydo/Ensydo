@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::account::api::Api;
+use crate::features::sync::turns::Turns;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
 
@@ -173,7 +174,13 @@ pub fn ask_due(s: &mut Stored, today: &str) -> (bool, bool) {
 /// What this start knows besides the store (the web's `UsageStats` fields): when it last sent,
 /// whether it asked, and whether the server takes them (asked once a start).
 #[derive(Debug, Clone, Default)]
-pub struct Usage(Rc<RefCell<Started>>);
+pub struct Usage {
+    /// What this start knows.
+    started: Rc<RefCell<Started>>,
+    /// The flows' reads and writes of [`KEY`], one after another; never across a wait for the
+    /// server, so a choice made meanwhile isn't overwritten with what was read before it.
+    turns: Rc<Turns>,
+}
 
 /// [`Usage`]'s fields.
 #[derive(Debug, Default)]
@@ -206,13 +213,19 @@ pub fn update(
     );
     let api = Api::new(host.bridge());
     let usage = usage.clone();
+    let (_, slot) = host.engine_handle();
     host.run_task(now, fx, move |engine| async move {
         let ran = match engine {
             Some(engine) => {
                 let days = Days { today, oldest };
-                run(&engine, &api, &usage, &event, now, &days).await
+                let store = Store {
+                    engine: &engine,
+                    slot,
+                    turns: &usage.turns,
+                };
+                run(&store, &api, &usage, &event, now, &days).await
             }
-            None => Err("the engine isn't open".to_owned()),
+            None => Err(CLOSED.to_owned()),
         };
         let (call, error) = match ran {
             Ok((ask, choice)) => (Call::Usage { ask, choice }, None),
@@ -228,80 +241,131 @@ pub fn update(
     });
 }
 
+/// The error of a flow without an open engine (never opened, or stopped by a sign-out).
+const CLOSED: &str = "the engine isn't open";
+
 /// Today and the oldest day still sent, in the user's zone.
 struct Days {
     today: String,
     oldest: String,
 }
 
-/// The flow: whether to ask now, and the choice.
+/// [`KEY`] in the store of the engine a flow started on.
+struct Store<'a> {
+    engine: &'a Rc<Engine>,
+    /// The host's engine slot: a sign-out empties it (and then clears the meta), signing in
+    /// again puts another engine there.
+    slot: Rc<RefCell<Option<Rc<Engine>>>>,
+    turns: &'a Turns,
+}
+
+impl Store<'_> {
+    /// Reads [`KEY`] in its turn, lets `change` change it and writes it back when it changed:
+    /// what `change` returned and what's stored now. Nothing is written once the engine was
+    /// stopped (a sign-out): then it's an error.
+    async fn change<T>(
+        &self,
+        change: impl FnOnce(&mut Stored) -> T,
+    ) -> Result<(T, Stored), String> {
+        let turn = self.turns.turn();
+        turn.wait().await;
+        let storage = &self.engine.storage;
+        let value = storage.get_meta(KEY).await.map_err(|e| e.to_string())?;
+        // Checked after the last wait before the write: the write then goes to the store
+        // before a sign-out's clear.
+        let open = self
+            .slot
+            .borrow()
+            .as_ref()
+            .is_some_and(|e| Rc::ptr_eq(e, self.engine));
+        if !open {
+            return Err(CLOSED.to_owned());
+        }
+        let mut s = Stored::parse(value.as_deref());
+        let before = s.clone();
+        let out = change(&mut s);
+        if s != before {
+            let value = serde_json::to_string(&s).map_err(|e| e.to_string())?;
+            storage
+                .set_meta(KEY, &value)
+                .await
+                .map_err(|e| e.to_string())?;
+        }
+        Ok((out, s))
+    }
+}
+
+/// The flow: whether to ask now, and the choice. What it changes before asking the server is
+/// written first; what the answer changes is applied to the store as it is then, and only while
+/// it still holds the same choice and ID: a no said meanwhile stays a no.
 async fn run(
-    engine: &Rc<Engine>,
+    store: &Store<'_>,
     api: &Api,
     usage: &Usage,
     event: &Event,
     now: i64,
     days: &Days,
 ) -> Result<(bool, Option<bool>), String> {
-    let engine = engine.as_ref();
-    let stored = engine
-        .storage
-        .get_meta(KEY)
-        .await
-        .map_err(|e| e.to_string())?;
-    let mut s = Stored::parse(stored.as_deref());
-    let before = s.clone();
-    let mut ask = false;
     match event {
-        Event::Read { .. } => {}
+        Event::Read { .. } => Ok((false, store.change(|_| ()).await?.1.choice)),
         Event::Choose { yes, .. } => {
-            s.choose(*yes, || new_id(&mut ShellRandom(&engine.shell)));
-            usage.0.borrow_mut().asked = true;
-            if *yes {
-                s.note("active", &days.today, &days.oldest);
-                flush(api, usage, &mut s, now, days, true).await;
-            }
-        }
-        Event::Synced { .. } => match s.choice {
-            Some(true) => {
-                s.note("active", &days.today, &days.oldest);
-                flush(api, usage, &mut s, now, days, false).await;
-            }
-            Some(false) => {}
-            None => {
-                let asked = usage.0.borrow().asked;
-                let early = s.since.as_ref().is_some_and(|d| *d >= days.today);
-                if !asked && !early && takes(api, usage).await {
-                    let (due, _) = ask_due(&mut s, &days.today);
-                    if due {
-                        usage.0.borrow_mut().asked = true;
-                        ask = true;
+            usage.started.borrow_mut().asked = true;
+            let engine = store.engine;
+            let ((), s) = store
+                .change(|s| {
+                    s.choose(*yes, || new_id(&mut ShellRandom(&engine.shell)));
+                    if *yes {
+                        s.note("active", &days.today, &days.oldest);
                     }
+                })
+                .await?;
+            let s = if *yes {
+                flush(store, api, usage, s, now, days, true).await?
+            } else {
+                s
+            };
+            Ok((false, s.choice))
+        }
+        Event::Synced { .. } => {
+            let ((), s) = store
+                .change(|s| {
+                    s.note("active", &days.today, &days.oldest);
+                })
+                .await?;
+            match s.choice {
+                Some(true) => {
+                    let s = flush(store, api, usage, s, now, days, false).await?;
+                    Ok((false, s.choice))
+                }
+                Some(false) => Ok((false, s.choice)),
+                None => {
+                    let early = s.since.as_ref().is_some_and(|d| *d >= days.today);
+                    if usage.started.borrow().asked || early || !takes(api, usage).await {
+                        return Ok((false, None));
+                    }
+                    // Read again after the wait: answered meanwhile, it's not asked again.
+                    let (ask, s) = store
+                        .change(|s| {
+                            let mut started = usage.started.borrow_mut();
+                            if started.asked {
+                                return false;
+                            }
+                            let (due, _) = ask_due(s, &days.today);
+                            started.asked |= due;
+                            due
+                        })
+                        .await?;
+                    Ok((ask, s.choice))
                 }
             }
-        },
+        }
     }
-    save(engine, &before, &s).await?;
-    Ok((ask, s.choice))
-}
-
-/// Writes `s` when it differs from what was read.
-async fn save(engine: &Engine, before: &Stored, s: &Stored) -> Result<(), String> {
-    if s == before {
-        return Ok(());
-    }
-    let value = serde_json::to_string(s).map_err(|e| e.to_string())?;
-    engine
-        .storage
-        .set_meta(KEY, &value)
-        .await
-        .map_err(|e| e.to_string())
 }
 
 /// Whether the server takes them (`me.usageStats`), asked once a start; false while it can't
 /// say (offline: asked again at the next sync).
 async fn takes(api: &Api, usage: &Usage) -> bool {
-    if let Some(known) = usage.0.borrow().takes {
+    if let Some(known) = usage.started.borrow().takes {
         return known;
     }
     match api.fetch(Method::Get, "/me", None).await {
@@ -310,33 +374,51 @@ async fn takes(api: &Api, usage: &Usage) -> bool {
                 .get("usageStats")
                 .and_then(Value::as_bool)
                 .unwrap_or(false);
-            usage.0.borrow_mut().takes = Some(known);
+            usage.started.borrow_mut().takes = Some(known);
             known
         }
         _ => false,
     }
 }
 
-/// `flush`: what's unsent goes to `/api/usage` without the session, at most hourly unless
-/// `at_once`, and only to a server that takes them. Sent, or refused for good (a server that
-/// stopped taking them, a bad day): done either way; offline or too many: the next try.
-async fn flush(api: &Api, usage: &Usage, s: &mut Stored, now: i64, days: &Days, at_once: bool) {
-    let last = usage.0.borrow().flushed;
+/// `flush`: what's unsent in `s` goes to `/api/usage` without the session, at most hourly
+/// unless `at_once`, and only to a server that takes them. Sent, or refused for good (a server
+/// that stopped taking them, a bad day): done either way, in the store as it is then, while it
+/// still holds this yes and this ID; offline or too many: the next try. What's stored after.
+async fn flush(
+    store: &Store<'_>,
+    api: &Api,
+    usage: &Usage,
+    s: Stored,
+    now: i64,
+    days: &Days,
+    at_once: bool,
+) -> Result<Stored, String> {
+    let last = usage.started.borrow().flushed;
     if !at_once && last.is_some_and(|t| now.saturating_sub(t) < FLUSH_MS) {
-        return;
+        return Ok(s);
     }
     let Some(report) = s.pending(&days.oldest) else {
-        return;
+        return Ok(s);
     };
-    usage.0.borrow_mut().flushed = Some(now);
+    usage.started.borrow_mut().flushed = Some(now);
     if !takes(api, usage).await {
-        return;
+        return Ok(s);
     }
     let status = api.post_anonymous("/usage", &report).await;
-    if status.is_some_and(|st| (200..300).contains(&st) || ((400..500).contains(&st) && st != 429))
-    {
-        s.sent(&report, &days.today);
+    let done = status
+        .is_some_and(|st| (200..300).contains(&st) || ((400..500).contains(&st) && st != 429));
+    if !done {
+        return Ok(s);
     }
+    let ((), s) = store
+        .change(|now_stored| {
+            if now_stored.choice == s.choice && now_stored.device == s.device {
+                now_stored.sent(&report, &days.today);
+            }
+        })
+        .await?;
+    Ok(s)
 }
 
 #[cfg(test)]
