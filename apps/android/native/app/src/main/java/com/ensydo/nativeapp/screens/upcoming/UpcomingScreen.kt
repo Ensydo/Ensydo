@@ -157,7 +157,7 @@ fun UpcomingScreen(
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     // @feature:tags.filter
-    val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter)
+    val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter, vm::allTags)
     // @feature:keys.layout
     LayoutKeys(ui, vm::setLayout)
     Box(Modifier.fillMaxSize()) {

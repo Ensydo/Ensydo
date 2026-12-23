@@ -185,10 +185,19 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.read_rescued(fx);
             }
         }
-        Event::Window { key, from, to } => {
+        Event::Window {
+            key,
+            from,
+            to,
+            all_tags,
+        } => {
             // Kept for a screen not shown yet too: a shell sends it before `Show`, so the first
             // model it reads is already the window (not a whole long list).
-            let at = (from, to.max(from));
+            let at = window::Window {
+                from,
+                to: to.max(from),
+                all_tags,
+            };
             if s.windows.insert(key.clone(), at) != Some(at) && s.shown.contains_key(&key) {
                 fx.tell(Effect::Screens { changed: vec![key] });
             }

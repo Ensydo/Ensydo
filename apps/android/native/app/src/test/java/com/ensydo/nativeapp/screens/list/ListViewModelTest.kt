@@ -387,6 +387,25 @@ class ListViewModelTest {
         assertEquals(245 to 340, asked.getInt("from") to asked.getInt("to"))
     }
 
+    /** The Tags sheet open: every tag is asked for, also of the next key (a tag tapped), until it closes. */
+    // @feature:tags.filter
+    @Test
+    fun theOpenTagsSheetAsksForEveryTagAcrossLooks() {
+        val screens = Long()
+        val vm = ListViewModel(screens, "l", Mem(), Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        fun all() = screens.sent.filter { it.getString("event") == "window" }.map { it.getBoolean("allTags") }
+        vm.allTags(true)
+        vm.allTags(true)
+        assertEquals(listOf(false, true), all())
+        vm.setFilter { it.withTag("work", FilterPick.In) }
+        wait { if (all().size == 3) true else null }
+        vm.window(100, 115)
+        vm.allTags(false)
+        assertEquals(listOf(false, true, true, true, false), all())
+        assertEquals(windows(screens)[3], windows(screens)[4])
+    }
+
     @Test
     fun aWholeModelAsksForTheWindowAgain() {
         val screens = Fake()

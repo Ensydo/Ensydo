@@ -103,4 +103,8 @@ class ViewPageViewModel(
     /** The filter bar's Reset. */
     // @feature:tags.filter
     fun resetFilter() = screen.reset()
+
+    /** The Tags sheet opened or closed: the model has every tag only while it's open. */
+    // @feature:tags.filter
+    fun allTags(open: Boolean) = screen.allTags(open)
 }

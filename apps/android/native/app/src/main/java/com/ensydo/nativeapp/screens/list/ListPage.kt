@@ -242,6 +242,7 @@ fun ListPageScreen(
         onDrop = onDrop,
         filter = look?.filter ?: ListFilter(),
         onFilter = vm::setFilter,
+        onTags = vm::allTags,
         onDescribe = onDescribe,
         notesCore = notesCore,
         board = board,
@@ -311,6 +312,7 @@ fun ListContent(
     onDrop: ((id: String, slot: DropSlot) -> Unit)? = null,
     filter: ListFilter = ListFilter(),
     onFilter: ((ListFilter) -> ListFilter) -> Unit = {},
+    onTags: (Boolean) -> Unit = {},
     viewMoreOpen: Boolean = false,
     onDescribe: (String) -> Unit = {},
     notesCore: NotesCore = UniffiNotesCore(""),
@@ -583,7 +585,7 @@ fun ListContent(
                         androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start); PageFilterAbove(pageFilter) { ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask) } }
                     }
                     item(key = "filters", contentType = "filters") {
-                        FilterBar(model.chips, ChipTaps(filter, onCycleDone, onReset, onFilter))
+                        FilterBar(model.chips, ChipTaps(filter, onCycleDone, onReset, onFilter, onTags))
                     }
                     if (model.board) {
                         // A board fills the page under its header: its columns scroll on their own.

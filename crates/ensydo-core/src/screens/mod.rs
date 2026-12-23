@@ -201,6 +201,10 @@ pub enum Event {
         from: u32,
         /// After the last.
         to: u32,
+        /// Every tag its filter offers too (the Tags chip's sheet is open); else the first few
+        /// and the chosen ones ([`window::TAGS`]).
+        #[serde(default)]
+        all_tags: bool,
     },
     /// The shell no longer draws it.
     Hide {
@@ -942,7 +946,7 @@ pub struct Screens {
     /// What patching each shown list's model needs ([`list_patch`]), as of its model.
     tallies: BTreeMap<ScreenKey, list_patch::Tally>,
     /// The windows the shell draws of long screens ([`Event::Window`]).
-    windows: BTreeMap<ScreenKey, (u32, u32)>,
+    windows: BTreeMap<ScreenKey, window::Window>,
     /// How often a long screen was written out whole, without a window ([`Screens::whole_reads`]).
     whole_reads: std::cell::Cell<u64>,
     /// The server's address (`Event::Start`): which links in titles are to its tasks.
