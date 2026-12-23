@@ -20,7 +20,7 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
 - **Add a task, tick one**, written through the sync engine and pushed soon after; **Sync now** in
   the menu. Other devices' changes arrive live while the app is on screen (the server's event stream; polled only while it's down); a new device's first sync says it's getting the tasks in the pages' place, and a sync a server limit holds back (or refuses for an old version) says so in a banner under the page's title. A new task goes through the core's quick
   add, which reads the title's dates and tags and picks the task's order, like the web.
-- **The notes editor** (`notes/`, AhwwSInz, first version): `NotesEditor(markdown, onChange)` shows a
+- **The notes editor** (`notes/`, AhwwSInz): `NotesEditor(markdown, onChange)` shows a
   note's Markdown as the core's rows (`markdown_open`, `markdown_edit`: paragraphs, headings, lists,
   nested checklists, quotes, inline marks, code blocks and tables: a table is a grid of cells that
   are fields, scrolling sideways when wider than the note, and Tab and Shift+Tab move between its

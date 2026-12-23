@@ -376,6 +376,34 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         await { heard.lastOrNull()?.trimEnd() == "- a \n-  b" }
     }
 
+    // Tab moves the list item in and keeps its picture selected: a Backspace then deletes it.
+    // @feature:tasks.description
+    @Test
+    fun tabKeepsASelectedPictureSelected() {
+        show("- a\n- b ![p](https://x.com/p.png) c")
+        rule.onNodeWithTag("notes-row-1").performTextInputSelection(TextRange(3))
+        rule.onNodeWithTag("notes-row-1").performKeyInput { pressKey(Key.DirectionRight) }
+        await { !rule.onNodeWithTag("notes-row-1").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange].collapsed }
+        rule.onNodeWithTag("notes-row-1").performKeyInput { pressKey(Key.Tab) }
+        await { heard.lastOrNull()?.trimEnd() == "- a\n  - b ![p](https://x.com/p.png) c" }
+        rule.onNodeWithTag("notes-row-1").performKeyInput { pressKey(Key.Backspace) }
+        await { heard.lastOrNull()?.trimEnd() == "- a\n  - b  c" }
+    }
+
+    // What a browser puts on the clipboard, pasted by the keyboard app, comes in as its headings, lists
+    // and links.
+    // @feature:tasks.description
+    @Test
+    fun aPageCopiedInTheBrowserPastesFormatted() {
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.ClipboardManager::class.java)
+            .setPrimaryClip(android.content.ClipData.newHtmlText("page", "Trip pack", "<h2>Trip</h2><ul><li><b>pack</b></li><li><a href=\"https://x.com\">map</a></li></ul>"))
+        show("")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(1))
+        rule.onNodeWithTag("notes-row-0").performTextInput("Trip pack")
+        await { heard.lastOrNull()?.trimEnd() == "## Trip\n\n- **pack**\n- [map](https://x.com)" }
+    }
+
     // Ctrl+Z undoes the last step and Ctrl+Shift+Z or Ctrl+Y redoes it, as the web editor's UndoRedo does.
     // @feature:tasks.description
     @Test

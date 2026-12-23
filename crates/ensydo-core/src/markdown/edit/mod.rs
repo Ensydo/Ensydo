@@ -421,6 +421,16 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
             ed.anchor = ed.node_in;
             ed.node = true;
         }
+        // (In a table's cell Tab goes to the next one.)
+        Edit::Tab | Edit::ShiftTab if ed.node_in.is_some() && ed.cell_depth().is_none() => {
+            if matches!(edit, Edit::Tab) {
+                ed.tab();
+            } else {
+                ed.shift_tab();
+            }
+            ed.anchor = ed.node_in;
+            ed.node = true;
+        }
         Edit::Replace { from, to, text } => ed.replace(*from, *to, text),
         Edit::Enter => ed.enter(),
         Edit::ShiftEnter => ed.shift_enter(),
