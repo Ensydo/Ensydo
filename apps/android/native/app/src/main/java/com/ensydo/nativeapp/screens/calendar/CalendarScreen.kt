@@ -56,6 +56,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -188,8 +191,13 @@ fun CalendarScreen(
         placingIn = false
     }
     // @feature:keys.calendar
-    // D W M X A (1 to 5) its views, P Plan, J K and the arrows a page later or earlier (the web's).
-    CalendarKeysOn(keys, calendarKeys(switcher, planState, pickRange) { by -> scope.launch { pager.animateScrollToPage(pager.currentPage + by) } })
+    // D W M X A (1 to 5) its views, P Plan, J K and the arrows a page later or earlier, L what
+    // shows, T a new task on the page's day (the web's).
+    val asks = remember(range, anchor) { CalendarAsks() }
+    val addDay = {
+        asks.days["${range.tag}:$anchor:${pager.currentPage}"]?.let { (days, today) -> dayToAdd(days, today) }?.let { onAdd(CalendarSpot(it, null)) }
+    }
+    CalendarKeysOn(keys, calendarKeys(switcher, planState, pickRange, onLayers = { asks.layers++ }, onAddDay = { addDay() }) { by -> scope.launch { pager.animateScrollToPage(pager.currentPage + by) } })
     BackHandler(enabled = range != chosen) {
         peeking = false
         placingIn = false
@@ -223,6 +231,7 @@ fun CalendarScreen(
         plan = plan,
         planOf = { heldPlan(vm, planState.on || planState.sheet || planState.placing != null) },
         onPlanBar = onPlanBar,
+        asks = asks,
     ) }
 }
 
@@ -327,13 +336,17 @@ fun CalendarContent(
     planOf: @Composable () -> ScreenState<CalendarPlanModel>? = { null },
     /** Plan's bar came up (true) or went, the calendar with it: it lies where the + is. */
     onPlanBar: (Boolean) -> Unit = {},
+    /** The keys' L and T ([CalendarAsks]); null: no keys. */
+    asks: CalendarAsks? = null,
 ) {
     // The event whose details are open, and whether the layers' sheet is (kept across a rotation).
     var event by rememberSaveable { mutableStateOf<String?>(null) }
     var layers by rememberSaveable { mutableStateOf(false) }
+    // @feature:keys.calendar
+    if (asks != null) LaunchedEffect(asks.layers) { if (asks.layers > 0) layers = true }
     CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck, LocalRoutineTap provides onRoutine, LocalPlan provides plan, LocalMoveToDay provides onMoveDay) {
         Box(Modifier.fillMaxSize()) {
-            CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, switcher, statusInset) { layers = true }
+            CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, switcher, statusInset, asks) { layers = true }
             if (plan != null) {
                 // @feature:calendar.plan-mode
                 val barUp by rememberUpdatedState(onPlanBar)
@@ -424,6 +437,7 @@ private fun CalendarPages(
     onShow: (LayerChanges) -> Unit,
     switcher: ViewSwitcher?,
     statusInset: Boolean,
+    asks: CalendarAsks?,
     onLayers: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -517,6 +531,7 @@ private fun CalendarPages(
                 val state = monthOf(key)
                 if (state is ScreenState.Ready) {
                     LaunchedEffect(state.model.prev, state.model.next) { named(page, state.model.prev, state.model.next) }
+                    if (asks != null) SideEffect { asks.days["${range.tag}:$anchor:$page"] = state.model.weeks.flatMap { w -> w.days.map { it.date } } to state.model.today }
                     MonthGrid(
                         state.model,
                         { day ->
@@ -531,6 +546,7 @@ private fun CalendarPages(
                     val state = daysOf(key)
                     if (state is ScreenState.Ready) {
                         LaunchedEffect(state.model.prev, state.model.next) { named(page, state.model.prev, state.model.next) }
+                        if (asks != null) SideEffect { asks.days["${range.tag}:$anchor:$page"] = state.model.days.map { it.date } to state.model.today }
                         if (range == CalendarRange.Schedule) {
                             Schedule(state.model, nav + BAR_ROOM)
                         } else {
@@ -1011,9 +1027,30 @@ private fun CalendarPreview() {
 internal const val CALENDAR_CENTRE = CENTRE
 internal const val CALENDAR_PAGES = PAGES
 
-/** The calendar's keys ([KeyAct]'s Cal…): a view the host's switch offers ([switcher]), Plan, a page either way. */
+/**
+ * What the calendar's keys ask of its pages: L the layers' sheet ([layers] counts up), T the day
+ * shown ([days]: each page's days and today, by the pager's key, as the page was drawn).
+ */
 // @feature:keys.calendar
-internal fun calendarKeys(switcher: ViewSwitcher?, plan: PlanState, onRange: (CalendarRange) -> Unit, onStep: (Int) -> Unit) = object : CalendarKeys {
+@Stable
+class CalendarAsks {
+    var layers by mutableIntStateOf(0)
+    val days = HashMap<String, Pair<List<String>, String>>()
+}
+
+/** The day T adds a task on (the web's `addOnDay`): today if the page shows it, else its first day. */
+internal fun dayToAdd(days: List<String>, today: String): String? = if (today in days) today else days.firstOrNull()
+
+/** The calendar's keys ([KeyAct]'s Cal…): a view the host's switch offers ([switcher]), Plan, a page either way, the layers ([onLayers]), a new task on the day shown ([onAddDay]). */
+// @feature:keys.calendar
+internal fun calendarKeys(
+    switcher: ViewSwitcher?,
+    plan: PlanState,
+    onRange: (CalendarRange) -> Unit,
+    onLayers: () -> Unit = {},
+    onAddDay: () -> Unit = {},
+    onStep: (Int) -> Unit,
+) = object : CalendarKeys {
     fun rangeOf(act: KeyAct) = when (act) {
         KeyAct.CalDay -> CalendarRange.Day
         KeyAct.CalWeek -> CalendarRange.Week
@@ -1025,7 +1062,7 @@ internal fun calendarKeys(switcher: ViewSwitcher?, plan: PlanState, onRange: (Ca
 
     override fun can(act: KeyAct): Boolean {
         val range = rangeOf(act)
-        return if (range != null) switcher == null || range in switcher.views else act == KeyAct.CalPlan || act == KeyAct.CalEarlier || act == KeyAct.CalLater
+        return if (range != null) switcher == null || range in switcher.views else act in setOf(KeyAct.CalPlan, KeyAct.CalEarlier, KeyAct.CalLater, KeyAct.CalLayers, KeyAct.CalAdd)
     }
 
     override fun run(act: KeyAct) {
@@ -1035,6 +1072,8 @@ internal fun calendarKeys(switcher: ViewSwitcher?, plan: PlanState, onRange: (Ca
             act == KeyAct.CalPlan -> plan.on = !plan.on
             act == KeyAct.CalEarlier -> onStep(-1)
             act == KeyAct.CalLater -> onStep(1)
+            act == KeyAct.CalLayers -> onLayers()
+            act == KeyAct.CalAdd -> onAddDay()
         }
     }
 }

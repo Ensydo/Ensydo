@@ -141,7 +141,7 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = nu
         KeyAct.ListLayout, KeyAct.BoardLayout -> targets.layout != null
         // @feature:keys.calendar
         KeyAct.CalDay, KeyAct.CalWeek, KeyAct.CalMonth, KeyAct.CalDays, KeyAct.CalSchedule,
-        KeyAct.CalPlan, KeyAct.CalEarlier, KeyAct.CalLater,
+        KeyAct.CalPlan, KeyAct.CalEarlier, KeyAct.CalLater, KeyAct.CalLayers, KeyAct.CalAdd,
         -> targets.calendar?.can(act) == true
         // @feature:keys.task-menu-keys
         else -> act.menu != null && open != null
@@ -213,7 +213,7 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = nu
             KeyAct.ListLayout -> targets.layout?.invoke("list")
             KeyAct.BoardLayout -> targets.layout?.invoke("board")
             KeyAct.CalDay, KeyAct.CalWeek, KeyAct.CalMonth, KeyAct.CalDays, KeyAct.CalSchedule,
-            KeyAct.CalPlan, KeyAct.CalEarlier, KeyAct.CalLater,
+            KeyAct.CalPlan, KeyAct.CalEarlier, KeyAct.CalLater, KeyAct.CalLayers, KeyAct.CalAdd,
             -> targets.calendar?.run(act)
             else -> app.cardMenu(act.menu ?: return false)
         }
