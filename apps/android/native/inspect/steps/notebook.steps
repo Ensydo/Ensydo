@@ -1,0 +1,44 @@
+# A list shown as a notebook (notes.notebook): chosen in the view options, empty and with notes, + makes
+# one at once with its title selected; then the options and the notebook in German with large text.
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Empty list"
+wait 1500
+tap view-options
+wait 1000
+tap "Notebook"
+wait 1200
+shot options
+back
+wait 1000
+shot empty
+record start new-note
+tap new-task
+wait 2500
+record stop
+shot new-note
+type "Meeting with Mara"
+wait 800
+shot titled
+back
+wait 1200
+back
+wait 1200
+shot one-note
+other add "What the hall needs" --list "Empty list" --body "Primer first, two coats. Then the white from the cellar, if it is still good after the winter."
+wait 3000
+shot two
+theme dark
+wait 1500
+shot two-dark
+theme light
+wait 1000
+language de
+font 1.5
+wait 2500
+shot large-german
+tap view-options
+wait 1200
+shot options-german
