@@ -6,11 +6,13 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('#lib/app.svelte.js', () => ({ app: { profileOf: () => undefined } }));
 
 import MemberAvatar from './components/app/MemberAvatar.svelte';
+import { descriptionParts } from './event-text';
 import { linksToTitle } from './link-titles';
 import { titleParts } from './links';
 import { markdownLite } from './markdown-lite';
 import { markdownSchema } from './markdown-schema';
 import { notePreview } from './notes';
+import { descriptionHtml } from './routine-description-html';
 import { plainMarkdown } from './search-hits';
 
 /** What someone a list is shared with may have written. */
@@ -53,6 +55,9 @@ describe('content from someone else', () => {
       ' *a'.repeat(n / 3),
       '[a](b "'.repeat(n / 7),
       `# a${' '.repeat(n)}x`,
+      `a${' \n'.repeat(n / 2)}x`,
+      '![a'.repeat(n / 3),
+      'http://'.repeat(n / 7),
       `|${'a|'.repeat(1000)}\n|${'-|'.repeat(1000)}\n${'|\n'.repeat(1000)}`,
     ];
     for (const text of texts)
@@ -62,6 +67,8 @@ describe('content from someone else', () => {
         linksToTitle,
         plainMarkdown,
         (t: string) => notePreview(t),
+        (t: string) => descriptionParts(t, null),
+        (t: string) => descriptionHtml(t),
       ]) {
         const from = performance.now();
         read(text);
