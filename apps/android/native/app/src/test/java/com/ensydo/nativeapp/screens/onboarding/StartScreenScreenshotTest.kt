@@ -8,11 +8,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The start screen at the phone's 412 dp, light and dark. */
+/**
+ * The start screen at the phone's 412 dp, as the web's (apps/web e2e-screenshots: account/start):
+ * what everyone signed out sees (Sync my devices, Log in) light, dark and with a large font; and
+ * Get started behind its developer switch (VGdZPQAR), light and dark.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StartScreenScreenshotTest {
-    private fun capture(name: String, local: Boolean = true) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, local: Boolean = false) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme { StartScreen(busy = false, error = null, actions = StartActions({}, {}, {}), local = local) }
     }
 
@@ -26,9 +30,18 @@ class StartScreenScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("start-screen-dark")
 
-    // Get started behind its developer switch (VGdZPQAR): what everyone sees for now.
     // @feature:onboarding.start-choice
     @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun largeFont() = capture("start-screen-large")
+
+    // @feature:onboarding.local-mode
+    @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun accountsOnly() = capture("start-screen-accounts-light", local = false)
+    fun getStartedLight() = capture("start-screen-local-light", local = true)
+
+    // @feature:onboarding.local-mode
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun getStartedDark() = capture("start-screen-local-dark", local = true)
 }

@@ -3,34 +3,61 @@ package com.ensydo.nativeapp.screens.onboarding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Ok
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ShieldCheck
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.FontWeights
+import com.ensydo.nativeapp.ui.tokens.Radii
+import com.ensydo.nativeapp.ui.tokens.TextSizes
 
 /** The start screen's taps. */
 class StartActions(
@@ -43,30 +70,57 @@ class StartActions(
 )
 
 /**
- * The first start without an account (the web's StartScreen, the start lab's K2): one big Get
- * started sets the app up on this device only, a line under it says it's free, with every feature,
- * private here; the ways with an account are a row of quiet links, Sync my devices · Log in.
- * [busy]: Get started was tapped (a moment). [error]: why the last start didn't open.
- * [local]: Get started is offered (the developer switch, or a local profile kept here to open
- * again); [accounts]: the ways with an account are (not over a kept local profile: a log-in would
- * replace its key).
+ * The first screen without an account, the web's (StartScreen.svelte in AuthFrame's `hero`): the
+ * app's icon, its name large and bold and the tagline in ink on two lines, centred in the space
+ * above the buttons; the buttons at the bottom, in reach of a thumb; the mark blind-stamped into
+ * the top right corner, partly off the screen. [local]: Get started (this device only) is the big
+ * button, a line under it says it's free, with every feature, private here, and the ways with an
+ * account are a row of quiet links, Sync my devices · Log in; without it (behind the developer
+ * switch, VGdZPQAR) Sync my devices is the big button, Log in the link under it. [accounts]: the
+ * ways with an account are offered (not over a local profile kept here: a log-in would replace its
+ * key). [busy]: a start was tapped (a moment). [error]: why the last start didn't open.
+ * Restoring a backup, the web's quietest link at the foot, comes with backups (fYlVvK8D).
  */
 // @feature:onboarding.start-choice
 @Composable
 fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true) {
     val c = LocalColors.current
-    Box(
-        Modifier.fillMaxSize().background(c.background).safeDrawingPadding().testTag("start-screen"),
-        contentAlignment = Alignment.Center,
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(c.background).testTag("start-screen")) {
+        // The web's on phones: Engraving at 240 px, 64 px past the right edge and 40 px above the top.
+        Engraving(Modifier.align(Alignment.TopEnd).offset(x = 64.dp, y = (-40).dp).requiredSize(240.dp))
+        // A large font can need more than the screen: then it scrolls, as the web's page does.
         Column(
-            Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
+                .align(Alignment.TopCenter)
+                .widthIn(max = 416.dp)
+                .fillMaxWidth()
+                // AuthFrame on phones: the system bars' insets, at least 24 dp at the sides, 20 dp at the foot.
+                .windowInsetsPadding(WindowInsets.safeDrawing.union(WindowInsets(left = 24.dp, right = 24.dp, bottom = 20.dp))),
         ) {
-            Txt("Ensydo", Type.title, c.foreground)
-            Spacer(Modifier.height(6.dp))
-            Txt(stringResource(R.string.start_tagline), Type.body, c.mutedForeground, maxLines = 2)
-            Spacer(Modifier.height(28.dp))
+            // The frame's bar (Back on the other screens before the app): the hero starts below it.
+            Spacer(Modifier.height(56.dp))
+            Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                StartMark(Modifier.size(84.dp))
+                Spacer(Modifier.height(14.dp))
+                Txt("Ensydo", HERO_NAME, c.foreground, Modifier.semantics { heading() }, align = TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                // At most 25 characters wide, its lines balanced: "Clear your head." over "Ensydo keeps the list."
+                val line = with(LocalDensity.current) { (TextSizes.textLg * 15.28f).toDp() }
+                Txt(
+                    stringResource(R.string.start_tagline),
+                    HERO_LINE,
+                    c.foreground,
+                    Modifier.widthIn(max = line).testTag("start-tagline"),
+                    maxLines = 3,
+                    align = TextAlign.Center,
+                )
+            }
             // "device": the session kept here (a local profile's or an account's) or a new one
             // couldn't be read or written for now (the Keystore); Get started tries it again.
             val said = when (error) {
@@ -79,54 +133,116 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                     stringResource(said),
                     Type.xs,
                     c.destructive,
-                    Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("start-error"),
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp).testTag("start-error"),
                     maxLines = 3,
+                    align = TextAlign.Center,
                 )
             }
-            // @feature:onboarding.local-mode
-            if (local) {
-                PrimaryButton(stringResource(R.string.start_get_started), "start-go", enabled = !busy, onClick = actions.onStart)
-                // What Get started gives, in one line with a shield: free, all features, private here.
-                Row(
-                    Modifier.padding(horizontal = 16.dp).testTag("start-fine"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Ico(LucidePaths.ShieldCheck, c.mutedForeground, size = 14.dp)
-                    Txt(stringResource(R.string.start_caption), Type.xs, c.mutedForeground, maxLines = 2)
-                }
-                Spacer(Modifier.height(20.dp))
-            }
-            // Without Get started, Sync my devices is the one big button.
-            if (accounts && !local) {
-                PrimaryButton(stringResource(R.string.start_sync_link), "start-create", enabled = !busy, onClick = actions.onSync)
-                Spacer(Modifier.height(12.dp))
-            }
-            // The ways with an account as one row of quiet links.
-            if (accounts) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val link = Type.bodyMedium.copy(fontWeight = FontWeights.fontMedium, textAlign = TextAlign.Center)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val button = Modifier.fillMaxWidth()
+                // @feature:onboarding.local-mode
                 if (local) {
-                    Txt(
-                        stringResource(R.string.start_sync_link),
-                        link,
-                        c.foreground,
-                        Modifier.tap(enabled = !busy, onClick = actions.onSync).padding(8.dp).testTag("start-create"),
-                    )
-                    Txt("·", Type.body, c.mutedForeground)
+                    PrimaryButton(stringResource(R.string.start_get_started), "start-go", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onStart)
+                    // What Get started gives, in one line with a shield: free, all features, private here.
+                    Row(
+                        Modifier.padding(top = 8.dp).testTag("start-fine"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Ico(LucidePaths.ShieldCheck, c.mutedForeground, size = 14.dp)
+                        Txt(stringResource(R.string.start_caption), Type.xs, c.mutedForeground, maxLines = 2)
+                    }
+                } else if (accounts) {
+                    // Without Get started, Sync my devices is the one big button.
+                    PrimaryButton(stringResource(R.string.start_sync_link), "start-create", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onSync)
                 }
-                Txt(
-                    stringResource(R.string.action_login),
-                    link,
-                    c.foreground,
-                    Modifier.tap(enabled = !busy, onClick = actions.onLogin).padding(8.dp).testTag("start-login"),
-                )
+                // The ways with an account as one row of quiet links.
+                if (accounts) Row(
+                    Modifier.padding(top = 26.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (local) {
+                        QuietLink(stringResource(R.string.start_sync_link), "start-create", !busy, actions.onSync)
+                        Txt("·", Type.body, c.mutedForeground)
+                    }
+                    QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
+                }
             }
         }
     }
 }
 
-@Preview(widthDp = 412, heightDp = 800)
+/** The web's `text-3xl font-title title-xl` at `leading-[1.1]`. */
+private val HERO_NAME = Type.title.copy(fontSize = TextSizes.text3xl, lineHeight = 33.sp)
+
+/** The web's hero line: `text-lg leading-[1.45] font-[450] tracking-[-0.01em] text-balance`. */
+private val HERO_LINE = Type.body.copy(
+    fontSize = TextSizes.textLg,
+    lineHeight = 26.1.sp,
+    fontWeight = FontWeight(450),
+    letterSpacing = (-0.01).em,
+    lineBreak = LineBreak.Heading,
+)
+
+/** AuthButton: `rounded-md`, its words `text-base` (touch), semibold. */
+private val BUTTON = RoundedCornerShape(Radii.radiusMd)
+private val BUTTON_TEXT = Type.rowSemibold.copy(fontSize = TextSizes.textBase, lineHeight = 24.sp)
+
+/** QuietLink in the foreground and medium: as tall as a control (44 dp), only as wide as its words. */
+@Composable
+private fun QuietLink(text: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    val c = LocalColors.current
+    Box(Modifier.tap(enabled = enabled, onClick = onClick).heightIn(min = 44.dp).testTag(tag), contentAlignment = Alignment.Center) {
+        Txt(text, Type.bodyMedium, c.foreground, align = TextAlign.Center)
+    }
+}
+
+/**
+ * The app's icon at [modifier]'s size (the web's StartMark, static/favicon.svg): the launcher's
+ * foreground, drawn so its cube fills the box as the favicon's does. Its tick doesn't draw in yet:
+ * the web plays that once with the hero's entrance, which this screen doesn't have.
+ */
+@Composable
+private fun StartMark(modifier: Modifier) {
+    val icon = painterResource(R.drawable.ic_launcher_foreground_ensydo)
+    Box(
+        modifier.drawBehind {
+            // The favicon's viewBox in the launcher icon's 108 units (assets/build.ts places the
+            // cube at 1.96245 × + (23.09, 15.24)): from 26.05 on, 55.90 wide.
+            val whole = size.width * (108f / 55.902f)
+            val at = -whole * (26.05f / 108f)
+            translate(at, at) { with(icon) { draw(Size(whole, whole)) } }
+        },
+    )
+}
+
+/**
+ * The web's Engraving: the mark (its one-colour icon, the tick cut out) blind-stamped into the
+ * page, a shade into it, with a shadow on its top edge and a catch-light on its bottom edge.
+ * Decoration only: no semantics, no touch.
+ */
+@Composable
+private fun Engraving(modifier: Modifier) {
+    val c = LocalColors.current
+    val mono = painterResource(R.drawable.ic_launcher_monochrome_ensydo)
+    val face = Ok.mix(Color.Black, c.background, if (c.dark) 0.10f else 0.04f)
+    val lo = Color.Black.copy(alpha = if (c.dark) 0.35f else 0.11f)
+    val hi = if (c.dark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.9f)
+    Box(
+        modifier.drawBehind {
+            // The engraving's viewBox (1.226, 5.226, 29.048 wide) in the icon's 108 units.
+            val whole = size.width * (108f / 57.005f)
+            val at = -whole * (25.5f / 108f)
+            for ((dy, tint) in listOf(1.5.dp.toPx() to hi, -1.dp.toPx() to lo, 0f to face)) {
+                translate(at, at + dy) { with(mono) { draw(Size(whole, whole), colorFilter = ColorFilter.tint(tint)) } }
+            }
+        },
+    )
+}
+
+@Preview(widthDp = 412, heightDp = 915)
 @Composable
 private fun StartScreenPreview() {
-    EnsydoTheme { StartScreen(busy = false, error = null, actions = StartActions({}, {}, {})) }
+    EnsydoTheme { StartScreen(busy = false, error = null, actions = StartActions({}, {}, {}), local = false) }
 }
