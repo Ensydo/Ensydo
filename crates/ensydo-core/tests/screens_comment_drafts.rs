@@ -396,3 +396,69 @@ fn a_kept_card_carries_no_draft() {
     assert!(kept.contains("taskOneOne11"), "the card is kept");
     assert!(!kept.contains("Half a thought"), "{kept}");
 }
+
+/// Keeps `body` as `task`'s draft and answers its write with `answer`: whether it wrote.
+fn keep_answered(core: &mut Core, task: &str, body: &str, answer: Answer) -> bool {
+    let out = core.update(Event::Screens(screens::Event::CommentDraft {
+        task: task.into(),
+        body: body.into(),
+    }));
+    let Some((id, Some(value))) = meta_ask(&out, &format!("commentDraft:{task}")) else {
+        return false;
+    };
+    assert_eq!(value, body);
+    core.resolve(id, answer).unwrap();
+    true
+}
+
+// @feature:comments.draft
+#[test]
+fn a_draft_whose_write_failed_is_written_again_at_the_next_keep() {
+    let mut core = started(None);
+    let failed = || Answer::Failed {
+        message: "disk full".into(),
+    };
+    assert!(keep_answered(&mut core, "taskOneOne11", "Half", failed()));
+    // The same words: the store doesn't have them, so they're written again.
+    assert!(keep_answered(&mut core, "taskOneOne11", "Half", failed()));
+    assert!(keep_answered(
+        &mut core,
+        "taskOneOne11",
+        "Half",
+        Answer::Done
+    ));
+    // Stored now: the same words write nothing.
+    assert!(!keep_answered(
+        &mut core,
+        "taskOneOne11",
+        "Half",
+        Answer::Done
+    ));
+    // Another task's failure is its own.
+    assert!(keep_answered(&mut core, "taskTwoTwo22", "Other", failed()));
+    assert!(!keep_answered(
+        &mut core,
+        "taskOneOne11",
+        "Half",
+        Answer::Done
+    ));
+    // Only the last write's answer counts: an earlier one failing late doesn't undo a stored one.
+    let first = core.update(Event::Screens(screens::Event::CommentDraft {
+        task: "taskTwoTwo22".into(),
+        body: "Other words".into(),
+    }));
+    let (early, _) = meta_ask(&first, "commentDraft:taskTwoTwo22").unwrap();
+    assert!(keep_answered(
+        &mut core,
+        "taskTwoTwo22",
+        "Other",
+        Answer::Done
+    ));
+    core.resolve(early, failed()).unwrap();
+    assert!(!keep_answered(
+        &mut core,
+        "taskTwoTwo22",
+        "Other",
+        Answer::Done
+    ));
+}

@@ -810,8 +810,15 @@ pub enum Waiting {
         /// The task.
         task: String,
     },
-    /// The comments not sent, written ([`Event::CommentDraft`]).
-    CommentDraftKept,
+    /// A comment not sent, written ([`Event::CommentDraft`]).
+    CommentDraftKept {
+        /// Which start (or cleared store) it's for.
+        epoch: u32,
+        /// The task.
+        task: String,
+        /// Which of the task's writes.
+        write: u32,
+    },
     /// The spaces stored at the last pull ([`Screens::spaces`]).
     Spaces {
         /// Which start it's for.
