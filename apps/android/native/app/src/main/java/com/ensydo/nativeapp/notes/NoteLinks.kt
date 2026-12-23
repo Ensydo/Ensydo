@@ -42,6 +42,11 @@ class NoteLinkContext(
     val openTask: (String) -> Unit = {},
     val openUrl: (String) -> Unit = {},
     val openApp: (String) -> Unit = {},
+    /**
+     * A link to a task was opened (the task's id, the code of the comment it's to, if it is): its
+     * card shows that comment; a plain one lets go of a comment an earlier link asked for.
+     */
+    val aimAt: (task: String, code: String?) -> Unit = { _, _ -> },
 ) {
     /**
      * A tap on [link]: a link to a task this device has opens that task; the server's other links
@@ -52,18 +57,22 @@ class NoteLinkContext(
         val url = link.url
         val task = link.task?.let { tasks[it] }
         when {
-            task != null -> openTask(task.id)
+            task != null -> {
+                // @feature:comments.links
+                aimAt(task.id, link.comment)
+                openTask(task.id)
+            }
             url != null && link.app -> openApp(url)
             url != null && link.task == null -> openUrl(url)
         }
     }
 
     /** The same with another [openTask] and [openApp] (the card closes before it opens one). */
-    fun withOpen(task: (String) -> Unit, app: (String) -> Unit) = NoteLinkContext(tasks, untitled, task, openUrl, app)
+    fun withOpen(task: (String) -> Unit, app: (String) -> Unit) = NoteLinkContext(tasks, untitled, task, openUrl, app, aimAt)
 
     /** The same for other [tasks], a tap on one of them opening it with [open] (a list's description). */
     fun of(tasks: Map<String, LinkedTask>, open: (LinkedTask) -> Unit) =
-        NoteLinkContext(tasks, untitled, { id -> tasks.values.firstOrNull { it.id == id }?.let(open) }, openUrl, openApp)
+        NoteLinkContext(tasks, untitled, { id -> tasks.values.firstOrNull { it.id == id }?.let(open) }, openUrl, openApp, aimAt)
 
     companion object {
         val None = NoteLinkContext()

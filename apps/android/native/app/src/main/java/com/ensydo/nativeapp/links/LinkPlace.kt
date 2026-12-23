@@ -19,6 +19,8 @@ data class LinkPlace(
     val tag: String? = null,
     val section: String? = null,
     val task: String? = null,
+    /** The code of the task's comment the link points to (`#c-<code>`): the card shows it, lit. */
+    val comment: String? = null,
     val row: TaskRow? = null,
     /** A task or list this device doesn't have (the web's `link_no_access`). */
     val unknown: Boolean = false,
@@ -61,6 +63,7 @@ data class LinkPlace(
             tag = o.str("tag"),
             section = o.str("section"),
             task = o.str("task"),
+            comment = o.str("comment"),
             row = o.optJSONObject("row")?.let { TaskRow.parse(it) },
             unknown = o.optBoolean("unknown"),
             loading = o.optBoolean("loading"),

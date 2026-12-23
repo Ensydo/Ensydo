@@ -17,6 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.CardModel
@@ -74,7 +79,13 @@ class CardCommentsTest {
            ]}""".trimIndent(),
     )
 
-    private fun show(draft: String = "", facts: com.ensydo.nativeapp.CardFacts = com.ensydo.nativeapp.CardFacts(), subtasks: List<TaskRow> = emptyList()) = compose.setContent {
+    private fun show(
+        draft: String = "",
+        facts: com.ensydo.nativeapp.CardFacts = com.ensydo.nativeapp.CardFacts(),
+        subtasks: List<TaskRow> = emptyList(),
+        aim: com.ensydo.nativeapp.links.CommentAim? = null,
+        notesCore: NotesCore = core,
+    ) = compose.setContent {
         val comments = CardModel.parse(json).comments
         val actions = CommentActions(
             onDraft = { heard += "draft:$it" },
@@ -82,6 +93,8 @@ class CardCommentsTest {
             onEdit = { id, body -> heard += "edit:$id:$body" },
             onDelete = { heard += "delete:$it" },
             onRead = { heard += "read:$it" },
+            onCopyLink = { heard += "link:$it" },
+            onAimed = { heard += "aimed" },
         )
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -96,11 +109,11 @@ class CardCommentsTest {
                     facts = facts,
                     subtasks = subtasks,
                     subtaskProgress = com.ensydo.nativeapp.Progress(0, subtasks.size),
-                    notesCore = core,
+                    notesCore = notesCore,
                     onDone = {},
                     onCheckOff = {},
                     onUncheck = {},
-                    comments = { m -> CardCommentsSection("t1", comments, draft, actions, core, m) },
+                    comments = { m -> CardCommentsSection("t1", comments, draft, actions, notesCore, m, aim) },
                 )
             }
         }
@@ -116,7 +129,10 @@ class CardCommentsTest {
         assertEquals(Triple("Ann", true, false), Triple(ann.author.name, ann.unread, ann.own))
         assertEquals(com.ensydo.nativeapp.screens.search.Ago(2, com.ensydo.nativeapp.screens.search.Ago.Unit.Hour), ann.ago)
         assertTrue(mine.own && mine.edited && mine.ago == null)
-        assertEquals(CardComments(), CardModel.parse(org.json.JSONObject("""{"row":{"id":"t1","title":"","done":false},"body":""}""")).comments)
+        assertEquals(listOf("c1", "c2"), card.comments.map { it.code })
+        assertEquals(CardComments(loaded = true), CardModel.parse(org.json.JSONObject("""{"row":{"id":"t1","title":"","done":false},"body":""}""")).comments)
+        // The comment kept on the device, unsent.
+        assertEquals("Half a thought", CardModel.parse(org.json.JSONObject("""{"row":{"id":"t1","title":"","done":false},"body":"","draft":"Half a thought"}""")).comments.draft)
     }
 
     // @feature:comments.unread
@@ -178,6 +194,115 @@ class CardCommentsTest {
         compose.onNodeWithTag("comment-send").performClick()
         compose.waitForIdle()
         assertEquals("send:On my way", heard.last())
+    }
+
+    // @feature:comments.links
+    @Test
+    fun eachCommentsLinkButtonCopiesItsLinkAndSaysCopied() {
+        show()
+        compose.waitForIdle()
+        val button = compose.onNodeWithTag("comment-link-c1")
+        button.assertContentDescriptionEquals("Copy link to this comment").performClick()
+        compose.waitForIdle()
+        assertEquals("link:c1", heard.last())
+        button.assertContentDescriptionEquals("Copied")
+        // A moment later it offers to copy again.
+        compose.mainClock.advanceTimeBy(2_000)
+        button.assertContentDescriptionEquals("Copy link to this comment")
+    }
+
+    // @feature:comments.links
+    @Test
+    fun aLinkToACommentShowsThatComment() {
+        show(
+            subtasks = List(20) { TaskRow("s$it", "Subtask $it", done = false, listId = "l1") },
+            aim = com.ensydo.nativeapp.links.CommentAim("t1", "c2"),
+        )
+        compose.awaitNotes(2)
+        compose.await { "aimed" in heard }
+        compose.waitForIdle()
+        compose.onNodeWithTag("comment-c2").assertIsDisplayed()
+    }
+
+    // @feature:comments.links
+    @Test
+    fun aLinkToAnotherTasksCommentIsLeftForItsCard() {
+        show(aim = com.ensydo.nativeapp.links.CommentAim("t9", "c2"))
+        compose.waitForIdle()
+        assertTrue("aimed" !in heard)
+    }
+
+    // @feature:comments.draft
+    @Test
+    fun theFieldOpensWithTheDraftKeptForTheTask() {
+        show(draft = "Half a thought")
+        compose.awaitNotes(2)
+        // (The editor's line starts with its zero-width mark.)
+        compose.onNode(field and androidx.compose.ui.test.hasText("Half a thought", substring = true)).assertExists()
+    }
+
+    // @feature:comments.links
+    @Test
+    fun aCardClosedBeforeItShowedTheCommentLetsGoOfIt() {
+        var open by mutableStateOf(true)
+        val comments = CardModel.parse(json).comments
+        val actions = CommentActions({}, {}, { _, _ -> }, {}, {}, onAimed = { heard += "aimed" })
+        compose.setContent {
+            EnsydoTheme {
+                if (open) CardCommentsSection("t1", comments, "", actions, core, aim = com.ensydo.nativeapp.links.CommentAim("t1", "gone1"))
+            }
+        }
+        compose.waitForIdle()
+        assertTrue("aimed" !in heard)
+        open = false
+        compose.waitForIdle()
+        assertEquals(listOf("aimed"), heard)
+    }
+
+    /** A core whose edits wait for [gate]; [answered] counts the ones answered. */
+    private class SlowCore(val gate: java.util.concurrent.CountDownLatch, val fake: FakeNotesCore = FakeNotesCore()) : NotesCore by fake {
+        val answered = java.util.concurrent.atomic.AtomicInteger()
+        override fun edit(doc: String, caret: String, edit: String): String {
+            gate.await()
+            return fake.edit(doc, caret, edit).also { answered.incrementAndGet() }
+        }
+    }
+
+    // @feature:comments.draft
+    @Test
+    fun aChangeTheFieldReportsAfterItWasSentIsntKept() {
+        val slow = SlowCore(java.util.concurrent.CountDownLatch(1))
+        show(draft = "On my way", notesCore = slow)
+        compose.awaitNotes(2)
+        compose.onNode(field).performTextInput("!")
+        // Sent while the core is still on the last key typed.
+        compose.onNodeWithTag("comment-send").performClick()
+        compose.waitForIdle()
+        assertEquals("send:On my way", heard.last())
+        slow.gate.countDown()
+        compose.await { slow.answered.get() == 1 }
+        Thread.sleep(50)
+        compose.waitForIdle()
+        assertEquals("send:On my way", heard.last())
+    }
+
+    // @feature:comments.draft
+    @Test
+    fun aFieldTypedInBeforeTheCardIsInStaysUnderTheFingers() {
+        var comments by mutableStateOf(CardComments())
+        val actions = CommentActions({ heard += "draft:$it" }, {}, { _, _ -> }, {}, {})
+        val typing = FakeNotesCore()
+        compose.setContent {
+            EnsydoTheme { CardCommentsSection("t1", comments, "", actions, typing) }
+        }
+        compose.await { compose.onAllNodes(field).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(field).performTextInput("!")
+        compose.await { "draft:md1" in heard }
+        compose.onNode(field and isFocused()).assertExists()
+        // The core's card comes in: the field typed in isn't made again.
+        comments = CardModel.parse(json).comments
+        compose.waitForIdle()
+        compose.onNode(field and isFocused()).assertExists()
     }
 
     @Test

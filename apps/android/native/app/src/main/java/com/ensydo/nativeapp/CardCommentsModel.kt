@@ -23,6 +23,8 @@ data class CardComment(
     val unread: Boolean,
     /** Its author's name (empty: "Someone") and avatar. */
     val author: CardAssignee,
+    /** The code in a link to it: the task's link with `#c-<code>` after it. */
+    val code: String = "",
 ) {
     companion object {
         fun parse(j: JSONObject): CardComment = CardComment(
@@ -33,17 +35,29 @@ data class CardComment(
             own = j.optBoolean("own"),
             unread = j.optBoolean("unread"),
             author = CardAssignee.of(j.text("author").orEmpty(), j.optString("name"), j.optBoolean("own"), j.getJSONObject("avatar")),
+            code = j.optString("code"),
         )
     }
 }
 
-/** A task's comments, oldest first, and up to when they're read once shown (the card's `readUpTo`). */
+/**
+ * A task's comments, oldest first, up to when they're read once shown (the card's `readUpTo`), and
+ * the comment written on it and not sent, kept on this device (the card's `draft`). [loaded]: from
+ * the core's card (not the empty stand-in while it's read).
+ */
 @Immutable
-data class CardComments(val comments: List<CardComment> = emptyList(), val readUpTo: String? = null) {
+data class CardComments(
+    val comments: List<CardComment> = emptyList(),
+    val readUpTo: String? = null,
+    val draft: String = "",
+    val loaded: Boolean = false,
+) {
     companion object {
         fun parse(card: JSONObject) = CardComments(
             card.optJSONArray("comments")?.let { a -> List(a.length()) { CardComment.parse(a.getJSONObject(it)) } } ?: emptyList(),
             card.text("readUpTo"),
+            card.optString("draft"),
+            loaded = true,
         )
     }
 }

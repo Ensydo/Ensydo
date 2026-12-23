@@ -1473,6 +1473,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         twoStepSettings.reset()
         passkeySettings.reset()
         recoveryCheckAsked = false
+        // The comment typed a moment ago isn't written into the store being cleared.
+        draftQueue.drop()
         closeDriver(
             then = if (!local) null else {
                 {
@@ -1948,6 +1950,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         screens.attach(null)
         // The account's opened files go with it: nothing of it stays on screen or on disk.
         viewer.reset()
+        // The comment typed a moment ago reaches the core's store first (a log-out dropped it:
+        // [forgetHere]); the ones typed go from the screen.
+        draftQueue.flush()
+        _commentDrafts.value = emptyMap()
         // An open editor goes too: its draft names the account's lists, tags and people.
         routineEditor.close()
         filterEditor.close()
@@ -3193,13 +3199,24 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
-    /** The comments not sent yet, per task id: the shell's, as the web keeps them per device (`comment-drafts.ts`). */
+    /**
+     * The comments typed and not sent since the app started, per task id ("": none any more), drawn
+     * at once; a task not here opens with what the core kept on the device (the card's `draft`, the
+     * web's `comment-drafts.ts`).
+     */
     private val _commentDrafts = MutableStateFlow<Map<String, String>>(emptyMap())
     val commentDrafts: StateFlow<Map<String, String>> = _commentDrafts.asStateFlow()
 
-    /** Keeps task [taskId]'s unsent comment; empty drops it. */
-    fun keepCommentDraft(taskId: String, body: String) {
-        _commentDrafts.update { if (body.isBlank()) it - taskId else it + (taskId to body) }
+    /** The last draft typed, kept by the core a moment after the typing stops. */
+    private val draftQueue = CommentDraftQueue(viewModelScope) { task, body ->
+        driver?.send { event("screens", "commentDraft").put("task", task).put("body", body) }
+    }
+
+    /** Keeps task [taskId]'s unsent comment (the screens' `commentDraft`); blank drops it. */
+    // @feature:comments.draft
+    fun keepCommentDraft(taskId: String, body: String, now: Boolean = false) {
+        _commentDrafts.update { it + (taskId to if (body.isBlank()) "" else body) }
+        draftQueue.keep(taskId, body, now)
     }
 
     /** Sends a comment on task [taskId] (the core's `comments.add`; it trims it) and drops its draft. */
@@ -3207,8 +3224,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun addComment(taskId: String, body: String) {
         if (unlockedAs == null || body.isBlank()) return
         val at = now()
-        keepCommentDraft(taskId, "")
+        keepCommentDraft(taskId, "", now = true)
         driver?.send { event("comments", "add").put("now", at).put("taskId", taskId).put("body", body) }
+    }
+
+    /** Copies the link to comment [code] of task [task] in list [list]: the task's link with `#c-<code>` (the web's `commentHash`). */
+    // @feature:comments.links
+    fun copyCommentLink(list: String, task: String, code: String) {
+        val server = linkServer(state.session)
+        viewModelScope.launch {
+            val url = links.share(list, task, server) ?: return@launch
+            putOnClipboard(getApplication(), "$url#c-$code")
+        }
     }
 
     /** Saves the user's own comment [id] as [body] (`comments.edit`). */

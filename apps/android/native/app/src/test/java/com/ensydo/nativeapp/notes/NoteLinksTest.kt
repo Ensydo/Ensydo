@@ -90,6 +90,33 @@ class NoteLinkParseTest {
         assertEquals(listOf("app:https://a.b/l/L1st0000", "app:https://a.b/t/Unkn0wn1", "task:task-1"), opened)
     }
 
+    // A link to one of a task's comments opens the task and asks its card for the comment.
+    // @feature:comments.links
+    @Test
+    fun aLinkToACommentOpensItsTaskAtTheComment() {
+        val opened = mutableListOf<String>()
+        val ctx = NoteLinkContext(tasks, openTask = { opened += "task:$it" }, aimAt = { t, c -> opened += "aim:$t:$c" })
+        ctx.open(link(0, 1, "https://a.b/t/Tr1pPl4n#c-C0mment1", "Tr1pPl4n").copy(app = true, comment = "C0mment1"))
+        // Its card's links (opened through the card's own) still ask for it.
+        ctx.withOpen({ opened += "card:$it" }, {}).open(link(0, 1, "https://a.b/t/D0neT4sk#c-C2", "D0neT4sk").copy(comment = "C2"))
+        assertEquals(listOf("aim:task-1:C0mment1", "task:task-1", "aim:task-2:C2", "card:task-2"), opened)
+        // A plain link to a task lets go of the comment asked for before.
+        opened.clear()
+        ctx.open(link(0, 1, "https://a.b/t/Tr1pPl4n", "Tr1pPl4n").copy(app = true))
+        assertEquals(listOf("aim:task-1:null", "task:task-1"), opened)
+        // Read from the core's row.
+        val json = JSONObject().put("doc", JSONObject()).put(
+            "rows",
+            JSONArray().put(
+                JSONObject()
+                    .put("path", JSONArray(listOf(0))).put("kind", "paragraph").put("level", 0).put("depth", 0).put("quote", 0)
+                    .put("marker", JSONObject().put("type", "none")).put("text", "abc").put("spans", JSONArray())
+                    .put("links", JSONArray().put(JSONObject().put("from", 0).put("to", 3).put("href", "h").put("url", "https://a.b/t/c#c-Cc").put("task", "c").put("bare", true).put("app", true).put("comment", "Cc"))),
+            ),
+        )
+        assertEquals("Cc", NotesModel.parseOpen(json.toString(), "").rows.single().links.single().comment)
+    }
+
     @Test
     fun aChipSaysTheTitleOrTheCodeOrUntitled() {
         val ctx = NoteLinkContext(tasks + ("Blank123" to LinkedTask("Blank123", "t3", "", false)), untitled = "Untitled")

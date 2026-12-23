@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.links
 
+import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Nav
@@ -33,6 +34,25 @@ class LinkOpener(
         _card.value = null
     }
 
+    private val _aim = MutableStateFlow<CommentAim?>(null)
+
+    /** The comment a link asked for (`#c-<code>`), until its card has shown it ([aimed]). */
+    // @feature:comments.links
+    val aim: StateFlow<CommentAim?> = _aim.asStateFlow()
+
+    /**
+     * A link to task [task] was opened (in the app, or from outside): to its comment [code], or
+     * (none) to the task, and a comment an earlier link asked for isn't any more.
+     */
+    fun aimAt(task: String, code: String?) {
+        _aim.value = code?.let { CommentAim(task, it) }
+    }
+
+    /** The comment asked for was shown, or won't come: not asked for again. */
+    fun aimed() {
+        _aim.value = null
+    }
+
     /**
      * Where [url] leads, read off the main thread; null without a core, or when the records
      * weren't read in time (a start that takes that long: the link is dropped, as on the web
@@ -62,6 +82,8 @@ class LinkOpener(
         val routes = place.routes()
         if (routes.isEmpty() && place.row == null) return false
         nav.open(routes, fresh)
+        val task = place.task
+        _aim.value = if (task != null && place.comment != null) CommentAim(task, place.comment) else null
         place.row?.let { _card.value = it }
         return true
     }
@@ -83,3 +105,7 @@ class LinkOpener(
         const val LOAD_WAIT_MS = 50L
     }
 }
+
+/** A comment a link asked for: comment [code] (the link's `#c-<code>`) of task [task] (its id). */
+@Immutable
+data class CommentAim(val task: String, val code: String)
