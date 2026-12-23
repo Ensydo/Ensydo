@@ -111,6 +111,7 @@ fun RoutineMonth(
                 Type.xs,
                 c.mutedForeground,
                 Modifier.padding(top = 2.dp),
+                maxLines = Int.MAX_VALUE,
             )
         }
     }

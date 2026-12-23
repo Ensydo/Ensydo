@@ -102,7 +102,7 @@ internal fun ColumnScope.ForgotBody(state: UiState, onSend: (String) -> Unit, on
     SheetTitle(stringResource(R.string.login_forgot_title))
     Sub(stringResource(R.string.login_forgot_text))
     Note("forgot-warning") {
-        Txt(stringResource(R.string.login_forgot_warning_title), Type.bodyMedium, c.foreground)
+        Txt(stringResource(R.string.login_forgot_warning_title), Type.bodyMedium, c.foreground, maxLines = Int.MAX_VALUE)
         Txt(stringResource(R.string.login_forgot_warning), Type.body, c.mutedForeground, maxLines = 6)
     }
     SheetField(stringResource(R.string.login_email), email, { email = it.trim() }, "forgot-email", EmailKind, KeyboardType.Email, ImeAction.Done)
@@ -128,6 +128,7 @@ internal fun ColumnScope.ForgotSentBody(state: UiState, onAgain: () -> Unit, onB
             Type.xs,
             c.mutedForeground,
             Modifier.align(Alignment.CenterHorizontally).padding(8.dp).testTag("forgot-resend"),
+            maxLines = Int.MAX_VALUE,
         )
     } else {
         // Only "Send it again" is the link (the web's QuietLink inside the line).
