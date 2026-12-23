@@ -17,13 +17,21 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -84,14 +92,13 @@ internal const val FAST_DP_MS = 0.5f
  * has it: from the touch with [holdOnTouch] (the crash card's), else once it's being swiped.
  *
  * Android's ways around it: only a finger on the card swipes it, and not from inside the system's
- * gesture insets at the screen's edges, which are the back gesture's (Ij4MOvRG); TalkBack offers
- * [dismissLabel] as a custom action that does what a swipe does.
+ * gesture insets at the screen's edges, which are the back gesture's (Ij4MOvRG); for TalkBack, the
+ * part of the card it stops at takes [dismissAction].
  */
 @Composable
 fun Modifier.swipeAway(
     state: SwipeAwayState,
     off: SwipeOff,
-    dismissLabel: String,
     onHold: (Boolean) -> Unit,
     onDismiss: () -> Unit,
     holdOnTouch: Boolean = false,
@@ -120,14 +127,6 @@ fun Modifier.swipeAway(
             translationX = state.x.value
             translationY = state.y.value
             alpha = state.opacity
-        }
-        .semantics {
-            customActions = listOf(
-                CustomAccessibilityAction(dismissLabel) {
-                    dismiss()
-                    true
-                },
-            )
         }
         .pointerInput(state) {
             val slop = viewConfiguration.touchSlop
@@ -201,6 +200,47 @@ fun Modifier.swipeAway(
                 }
             }
         }
+}
+
+/**
+ * What a swipe does, among TalkBack's actions under [label]: for a node it stops at (one that's
+ * clicked, or with its words merged), as it offers no others' actions.
+ */
+fun Modifier.dismissAction(label: String, onDismiss: () -> Unit): Modifier = semantics {
+    customActions = listOf(
+        CustomAccessibilityAction(label) {
+            onDismiss()
+            true
+        },
+    )
+}
+
+/**
+ * Tells [onTap] of a finger that comes down anywhere outside this node's [bounds] (in the window),
+ * and leaves the touch to what's below. Not a mouse's click.
+ */
+internal fun Modifier.touchOutside(bounds: () -> Rect, onTap: () -> Unit): Modifier = this then TouchOutside(bounds, onTap)
+
+private data class TouchOutside(val bounds: () -> Rect, val onTap: () -> Unit) : ModifierNodeElement<TouchOutsideNode>() {
+    override fun create() = TouchOutsideNode(bounds, onTap)
+    override fun update(node: TouchOutsideNode) {
+        node.bounds = bounds
+        node.onTap = onTap
+    }
+}
+
+private class TouchOutsideNode(var bounds: () -> Rect, var onTap: () -> Unit) : Modifier.Node(), PointerInputModifierNode {
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        if (pass != PointerEventPass.Initial || pointerEvent.type != PointerEventType.Press) return
+        val down = pointerEvent.changes.firstOrNull { it.changedToDownIgnoreConsumed() } ?: return
+        if (down.type == PointerType.Mouse) return
+        if (!this.bounds().contains(requireLayoutCoordinates().localToWindow(down.position))) onTap()
+    }
+
+    override fun onCancelPointerInput() = Unit
+
+    /** What's under it gets the touch as well. */
+    override fun sharePointerInputWithSiblings() = true
 }
 
 /** On from where it was let go, out of sight that way, at about the speed it went. */

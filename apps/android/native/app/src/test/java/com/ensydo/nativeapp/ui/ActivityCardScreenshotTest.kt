@@ -30,7 +30,7 @@ class ActivityCardScreenshotTest {
                 ) {
                     OthersActivityCard(ActivityFixtures.comment, onOpen = {}, onClose = {})
                     OthersActivityCard(ActivityFixtures.summed, onOpen = {}, onClose = {})
-                    OwnCapsule(ActivityFixtures.own, onOpen = {})
+                    OwnCapsule(ActivityFixtures.own, onOpen = {}, onClose = {})
                     OwnActivityCard(ActivityFixtures.own, onOpen = {}, onClose = {})
                 }
             }

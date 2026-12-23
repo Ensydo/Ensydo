@@ -41,8 +41,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -75,14 +78,15 @@ import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.MotionDurations
 import com.ensydo.nativeapp.ui.tokens.MotionEasings
 import com.ensydo.nativeapp.ui.tokens.Radii
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** How long the card stays when nothing holds it (activity-card.svelte.ts `ACTIVITY_MS`). */
 const val ACTIVITY_CARD_MS = 8000L
 
-/** A hold stops its time this long at most (`HOLD_MAX_MS`): a finger left on it lets it go. */
-private const val HOLD_MAX_MS = 30_000L
+/** All its holds together stop its time this long at most (`HOLD_MAX_MS`), then it runs on under them. */
+internal const val HOLD_MAX_MS = 30_000L
 
 private val RIM = 8.dp
 private val CAPSULE_H = 48.dp
@@ -107,10 +111,11 @@ sealed interface ActivityShown {
  * others just did in shared lists ([others]), or what the user just changed on another device
  * ([own]), which comes as a capsule and opens into the card when tapped (bJcSv1Do). A tap on the
  * card opens the task, or the list when there are several ([open]: a task id, else a list id).
- * It goes when its time runs out ([ACTIVITY_CARD_MS]; a finger on it holds it, 30 s at most),
- * it's swiped away (up or sideways) or closed with its ×: [othersGone], [ownGone].
+ * It goes when its time runs out ([ACTIVITY_CARD_MS]), it's swiped away (up or sideways), closed
+ * with its ×, or a finger taps outside it (which goes on to what it tapped): [othersGone],
+ * [ownGone]. A finger swiping it holds its time, 30 s at most; one resting on it doesn't (ozBp23XH).
  */
-// @feature:updates.shared-notices @feature:updates.own-devices
+// @feature:updates.shared-notices @feature:updates.own-devices @feature:updates.card-swipe-away
 @Composable
 fun BoxScope.ActivityCardHost(
     others: OthersCard?,
@@ -142,22 +147,37 @@ fun BoxScope.ActivityCardHost(
     LaunchedEffect(now?.key) {
         if (now == null) return@LaunchedEffect
         var left = total
+        var heldFor = 0L
+        var spent = false
         while (true) {
-            withTimeoutOrNull(HOLD_MAX_MS) { snapshotFlow { holds.isEmpty() }.first { it } }
+            if (!spent) {
+                val from = System.nanoTime()
+                val free = withTimeoutOrNull(HOLD_MAX_MS - heldFor) { snapshotFlow { holds.isEmpty() }.first { it } }
+                heldFor += (System.nanoTime() - from) / 1_000_000
+                spent = free == null || heldFor >= HOLD_MAX_MS
+            }
+            if (spent) {
+                delay(left.coerceAtLeast(0L))
+                break
+            }
             val from = System.nanoTime()
             val heldAgain = withTimeoutOrNull(left.coerceAtLeast(0L)) { snapshotFlow { holds.isNotEmpty() }.first { it } }
             left -= (System.nanoTime() - from) / 1_000_000
-            if (heldAgain == null) break
+            if (heldAgain == null && holds.isEmpty()) break
         }
         gone()
     }
     val keep = Easing { if (it < 1f) 0f else 1f }
+    var place by remember { mutableStateOf(Rect.Zero) }
+    // (There while no card is too: removed under the finger, it would cancel the tap it goes on to.)
+    Box(Modifier.matchParentSize().touchOutside({ place }) { if (now != null) gone() }.testTag("activity-outside"))
     AnimatedVisibility(
         visible = now != null,
         modifier = Modifier
             .align(Alignment.TopCenter)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 10.dp, end = 10.dp, top = 8.dp),
+            .padding(start = 10.dp, end = 10.dp, top = 8.dp)
+            .onGloballyPositioned { place = it.boundsInWindow() },
         enter = fadeIn(motion.tween(MotionDurations.pop, easing = MotionEasings.easeOut)) +
             scaleIn(motion.tween(MotionDurations.pop, easing = MotionEasings.easeOut), initialScale = 0.92f, transformOrigin = TransformOrigin(0.5f, 0f)),
         exit = if (swipe.flung) {
@@ -170,10 +190,8 @@ fun BoxScope.ActivityCardHost(
         val swiped = Modifier.swipeAway(
             swipe,
             SwipeOff.Up,
-            dismissLabel = stringResource(R.string.notice_close),
-            onHold = { on -> hold(holds, "touch", on) },
+            onHold = { on -> hold(holds, "swipe", on) },
             onDismiss = { gone() },
-            holdOnTouch = true,
         )
         when (shown) {
             is ActivityShown.Others -> OthersActivityCard(shown.card, onOpen = {
@@ -182,7 +200,7 @@ fun BoxScope.ActivityCardHost(
                 if (one != null) open(one.taskId, one.listId) else open(null, shown.card.summary?.listId)
             }, onClose = { gone() }, modifier = swiped)
             is ActivityShown.Own -> if (!opened) {
-                OwnCapsule(shown.card, onOpen = { opened = true }, modifier = swiped)
+                OwnCapsule(shown.card, onOpen = { opened = true }, onClose = { gone() }, modifier = swiped)
             } else {
                 OwnActivityCard(shown.card, onOpen = {
                     gone()
@@ -227,7 +245,7 @@ private fun Modifier.island(shape: Shape, corner: androidx.compose.ui.unit.Dp): 
 
 /** The own card closed: one line, the device's icon and its title, opening into [OwnActivityCard]. */
 @Composable
-fun OwnCapsule(card: OwnCard, onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun OwnCapsule(card: OwnCard, onOpen: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     val c = LocalColors.current
     val title = NoticeWords.ownTitle(LocalContext.current.resources, card)
     Row(
@@ -236,6 +254,7 @@ fun OwnCapsule(card: OwnCard, onOpen: () -> Unit, modifier: Modifier = Modifier)
             .heightIn(min = CAPSULE_H)
             .island(CircleShape, CAPSULE_H)
             .clickable(onClickLabel = title, onClick = onOpen)
+            .dismissAction(stringResource(R.string.notice_close), onClose)
             .padding(start = 8.dp, end = 16.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("activity-capsule"),
@@ -278,6 +297,7 @@ private fun ActivityFrame(
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onOpen)
+                .dismissAction(close, onClose)
                 .padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 48.dp)
                 .testTag("activity-open"),
             horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -1,17 +1,24 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
@@ -25,17 +32,20 @@ import org.junit.Test
  * says who did what and opens the task; several are one card that opens their list; the own card
  * comes as a capsule and opens into its lines; each goes by its time, its × or a swipe.
  */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class ActivityCardTest : NotesComposeTest() {
     private var others by mutableStateOf<OthersCard?>(null)
     private var own by mutableStateOf<OwnCard?>(null)
     private val opened = mutableListOf<Pair<String?, String?>>()
     private var othersGone = 0
     private var ownGone = 0
+    private var below = 0
 
     private fun show() = rule.setContent {
         EnsydoTheme {
             CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
                 Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().clickable { below++ }.testTag("below"))
                     ActivityCardHost(
                         others,
                         own,
@@ -141,5 +151,89 @@ class ActivityCardTest : NotesComposeTest() {
         tap("activity-close")
         rule.waitForIdle()
         assertEquals(1, count("activity-capsule"))
+    }
+
+    private val card get() = rule.onNode(hasTestTag("activity-card") and inSight)
+
+    /** (The paused clock doesn't run the main looper, which tells snapshots' observers.) */
+    private fun later(ms: Long) {
+        Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeBy(ms)
+    }
+
+    // @feature:updates.card-swipe-away
+    @Test
+    fun aSwipeUpOrSidewaysTakesItAway() {
+        others = ActivityFixtures.comment
+        show()
+        card.performTouchInput { swipeUp(startY = bottom - 4f, endY = top - 200f, durationMillis = 120) }
+        rule.waitForIdle()
+        assertEquals(1, othersGone)
+        others = ActivityFixtures.summed
+        rule.waitForIdle()
+        card.performTouchInput { swipeLeft(startX = centerX + 100f, endX = left - 200f, durationMillis = 120) }
+        rule.waitForIdle()
+        assertEquals(2, othersGone)
+        assertEquals(emptyList<Pair<String?, String?>>(), opened)
+        assertEquals(0, below)
+    }
+
+    // @feature:updates.card-swipe-away
+    @Test
+    fun aFingerRestingOnItDoesntHoldItsTime() {
+        rule.mainClock.autoAdvance = false
+        others = ActivityFixtures.comment
+        show()
+        rule.mainClock.advanceTimeBy(100)
+        card.performTouchInput { down(center) }
+        later(ACTIVITY_CARD_MS + 500)
+        assertEquals(1, othersGone)
+    }
+
+    // @feature:updates.card-swipe-away
+    @Test
+    fun aFingerSwipingItHoldsItsTimeThirtySecondsAtMost() {
+        rule.mainClock.autoAdvance = false
+        others = ActivityFixtures.comment
+        show()
+        rule.mainClock.advanceTimeBy(100)
+        card.performTouchInput {
+            down(center)
+            moveBy(Offset(40f, 0f))
+        }
+        later(ACTIVITY_CARD_MS + 2000)
+        assertEquals(0, othersGone)
+        later(HOLD_MAX_MS)
+        assertEquals(1, othersGone)
+    }
+
+    // @feature:updates.card-swipe-away
+    @Test
+    fun aTapOutsideClosesItAndDoesWhatItTaps() {
+        others = ActivityFixtures.comment
+        show()
+        rule.onNode(hasTestTag("below")).performTouchInput { click(bottomCenter - Offset(0f, 20f)) }
+        rule.waitForIdle()
+        assertEquals(1, othersGone)
+        assertEquals(1, below)
+        // With no card there, a tap is only a tap.
+        rule.onNode(hasTestTag("below")).performTouchInput { click(bottomCenter - Offset(0f, 20f)) }
+        assertEquals(1, othersGone)
+        assertEquals(2, below)
+    }
+
+    // @feature:updates.card-swipe-away
+    @Test
+    fun talkBackClosesItFromWhereItStops() {
+        others = ActivityFixtures.comment
+        show()
+        rule.onNode(hasTestTag("activity-open") and inSight).performCustomAccessibilityActionWithLabel("Close")
+        rule.waitForIdle()
+        assertEquals(1, othersGone)
+        own = ActivityFixtures.own
+        rule.waitForIdle()
+        rule.onNode(hasTestTag("activity-capsule") and inSight).performCustomAccessibilityActionWithLabel("Close")
+        rule.waitForIdle()
+        assertEquals(1, ownGone)
     }
 }

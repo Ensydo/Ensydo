@@ -384,7 +384,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.unsaved-drafts', title: 'Changes to a task deleted or moved away elsewhere are kept under Drafts', web: 'done', android: 'done' },
   { id: 'tasks.voice-add', title: 'Speak a new task with the microphone button', web: 'done', android: 'done' },
   { id: 'tasks.wont-do', title: 'Close a task as Won\'t do without counting it as done; reopen it', web: 'done', android: 'done' },
-  { id: 'updates.card-swipe-away', title: 'Swipe away the activity and crash cards', web: 'done', android: 'partial:Ij4MOvRG' },
+  { id: 'updates.card-swipe-away', title: 'Swipe away the activity and crash cards', web: 'done', android: 'done' },
   { id: 'updates.for-you', title: 'Updates: For you and All activity, missed reminders, Seen up to here', web: 'done', android: 'done' },
   { id: 'updates.own-devices', title: 'A card says what changed from my other devices', web: 'done', android: 'done' },
   { id: 'updates.shared-notices', title: 'Notices of assigned, comments, completed or all activity in shared lists', web: 'done', android: 'done' },

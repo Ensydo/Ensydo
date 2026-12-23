@@ -119,7 +119,6 @@ fun BoxScope.CrashCardHost(crash: Long?, onGone: () -> Unit) {
             modifier = Modifier.swipeAway(
                 swipe,
                 SwipeOff.Up,
-                dismissLabel = stringResource(R.string.notice_close),
                 onHold = { on -> hold(holds, "touch", on) },
                 onDismiss = { gone() },
                 holdOnTouch = true,
@@ -147,7 +146,9 @@ fun CrashCard(onClose: () -> Unit, modifier: Modifier = Modifier) {
             .drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, size.height / 2f) }
             .background(c.island, CircleShape)
             .padding(RIM)
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            // One stop for TalkBack: its words, and Close among its actions.
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .dismissAction(close, onClose)
             .testTag("crash-toast"),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
