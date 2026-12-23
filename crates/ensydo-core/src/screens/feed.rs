@@ -234,7 +234,7 @@ pub struct LineWhen {
     /// Today's: how long ago.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ago: Option<Ago>,
-    /// Today's, under a minute ago.
+    /// It happened today: the line says how long ago ([`LineWhen::ago`]; none: just now).
     pub today: bool,
     /// Its local time (`HH:MM`).
     pub time: String,

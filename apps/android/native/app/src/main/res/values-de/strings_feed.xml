@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The activity feed's cards (Updates › For you, the Activity page): the web's history_ messages. -->
+<resources>
+    <string name="history_via_mcp">über KI-App</string>
+    <string name="history_created">Erstellt</string>
+    <string name="history_completed">Erledigt</string>
+    <string name="history_cancelled">Verworfen</string>
+    <string name="history_reopened">Wieder geöffnet</string>
+    <string name="history_deleted">In den Papierkorb gelegt</string>
+    <string name="history_restored">Aus dem Papierkorb geholt</string>
+    <string name="history_list_created">Liste erstellt</string>
+    <string name="history_list_deleted">Liste in den Papierkorb gelegt</string>
+    <string name="history_list_restored">Liste aus dem Papierkorb geholt</string>
+    <string name="history_list_archived">Liste archiviert</string>
+    <string name="history_list_unarchived">Liste aus dem Archiv geholt</string>
+    <string name="history_list_renamed">Liste umbenannt</string>
+    <string name="history_area_created">Bereich erstellt</string>
+    <string name="history_area_deleted">Bereich in den Papierkorb gelegt</string>
+    <string name="history_area_restored">Bereich aus dem Papierkorb geholt</string>
+    <string name="history_area_archived">Bereich archiviert</string>
+    <string name="history_area_unarchived">Bereich aus dem Archiv geholt</string>
+    <string name="history_area_renamed">Bereich umbenannt</string>
+    <string name="history_moved_from">Aus %1$s hierher verschoben</string>
+    <string name="history_moved_to">Nach %1$s verschoben</string>
+    <string name="history_assigned">%1$s zugewiesen</string>
+    <string name="history_assigned_you">Dir zugewiesen</string>
+    <string name="history_unassigned">Zuweisung entfernt</string>
+    <string name="history_commented">Kommentiert</string>
+    <string name="history_renamed">Umbenannt</string>
+    <string name="history_set_body">Beschreibung bearbeitet</string>
+    <string name="history_set_due">Datum geändert</string>
+    <string name="history_set_deadline">Frist geändert</string>
+    <string name="history_set_priority">Priorität geändert</string>
+    <string name="history_set_tags">Tags geändert</string>
+    <string name="history_set_repeat">Wiederholung geändert</string>
+    <string name="history_set_section">Abschnitt geändert</string>
+    <string name="history_section_moved">Verschoben von %1$s → %2$s</string>
+    <string name="history_section_gone">gelöschter Abschnitt</string>
+    <string name="history_set_parent">Übergeordnete Aufgabe geändert</string>
+    <string name="history_to_note">In eine Notiz umgewandelt</string>
+    <string name="history_to_task">In eine Aufgabe umgewandelt</string>
+    <string name="history_to_someday">Auf Irgendwann verschoben</string>
+    <string name="history_from_someday">Aus Irgendwann geholt</string>
+    <string name="history_set_checklist">Checkliste geändert</string>
+    <string name="history_set_attachments">Anhänge geändert</string>
+    <string name="history_changed">Geändert</string>
+    <string name="history_none">keins</string>
+    <string name="history_another_list">eine andere Liste</string>
+    <string name="history_gone_task">Eine gelöschte Aufgabe</string>
+    <string name="history_gone_list">Eine gelöschte Liste</string>
+    <string name="history_show_more">Mehr zeigen</string>
+    <plurals name="history_more_changes">
+        <item quantity="one">1 weitere Änderung</item>
+        <item quantity="other">%1$d weitere Änderungen</item>
+    </plurals>
+</resources>

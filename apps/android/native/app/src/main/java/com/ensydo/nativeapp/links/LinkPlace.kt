@@ -29,7 +29,7 @@ data class LinkPlace(
 ) {
     /**
      * The routes it opens, in the order they go on the stack (Settings' section over Settings);
-     * empty for a view the app has no page for (Assigned, Updates' and History's tabs): a
+     * empty for a view the app has no page for (Assigned, Activity, History's tabs): a
      * task in one opens over what's shown.
      */
     fun routes(): List<Route> = when (view) {
@@ -44,6 +44,7 @@ data class LinkPlace(
         "habits" -> listOf(Route.Routines)
         "calendar" -> listOf(Route.Calendar)
         "reminders" -> listOf(Route.Reminders)
+        "updates" -> listOf(Route.Updates)
         "archive" -> listOf(Route.Archive)
         "trash" -> listOf(Route.Trash)
         "tag" -> listOfNotNull(tag?.let(Route::Tag))

@@ -81,6 +81,15 @@ sealed interface Route {
         override val tag = "route-reminders"
     }
 
+    /**
+     * Updates › For you (opened from Browse's bell, as the web's Updates tool): missed reminders and
+     * what others did in shared lists. Its core key carries when it opened (screens/updates `updatesKey`); Reminders is its
+     * other tab.
+     */
+    data object Updates : Top {
+        override val tag = "route-updates"
+    }
+
     /** The archived lists (opened from Browse, as the web's Archive tool). */
     data object Archive : Bin {
         override val coreKey = """{"screen":"archive"}"""
