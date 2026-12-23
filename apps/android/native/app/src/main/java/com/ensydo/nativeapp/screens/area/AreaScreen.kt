@@ -118,6 +118,7 @@ private fun rememberAreaRoutineTaps(
         } else {
             RoutineTaps(
                 check = { r -> if (today.isNotEmpty()) layer.checkin(r.id, today, Taps.ring()) },
+                skip = { r -> if (today.isNotEmpty()) layer.checkin(r.id, today, Taps.skip()) },
                 open = { open(it) },
                 join = { layer.join(it) },
                 screens = layer.screens,
