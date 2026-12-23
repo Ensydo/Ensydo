@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.json.JSONObject
@@ -32,12 +34,12 @@ class BrowseSheetComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private lateinit var sheet: BarCardState
 
-    private fun app(progress: ListProgress? = null) = rule.setContent {
+    private fun app(progress: ListProgress? = null, state: UiState = BrowseSheetScreenshotTest.SAMPLE) = rule.setContent {
         EnsydoTheme {
             val scope = rememberCoroutineScope()
             val cards = remember { BarCardState(scope).apply { browseH = 3000f }.also { sheet = it } }
             BrowseCard(
-                BrowseSheetScreenshotTest.SAMPLE,
+                state,
                 remember { Chrome() },
                 cards,
                 Place.Inbox,
@@ -50,6 +52,22 @@ class BrowseSheetComposeTest : NotesComposeTest() {
                 progress = progress,
             )
         }
+    }
+
+    // An account's many lists are drawn as they come into sight (OvkL21nz): the sheet opens as fast with 200.
+    // @feature:views.sidebar
+    @Test
+    fun manyListsAreDrawnAsTheyComeIntoSight() {
+        val browse = BrowseSheetScreenshotTest.SAMPLE.browse!!
+        val many = (0 until 200).map { browse.areas.first().lists.first().copy(id = "many$it", name = "List $it") }
+        app(state = BrowseSheetScreenshotTest.SAMPLE.copy(browse = browse.copy(areas = listOf(browse.areas.first().copy(lists = many)))))
+        rule.waitForIdle()
+        val drawn = (0 until 200).count { count("list:many$it") > 0 }
+        assertTrue("$drawn rows drawn", drawn in 1..60)
+        rule.onNodeWithTag("browse-rows").performScrollToNode(hasTestTag("list:many199"))
+        rule.onNodeWithTag("list:many199").performClick()
+        rule.waitForIdle()
+        assertEquals("list:many199", opened.last())
     }
 
     // @feature:search.search

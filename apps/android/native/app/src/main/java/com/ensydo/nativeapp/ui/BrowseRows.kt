@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
@@ -26,6 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.core.BrowseArea
+import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.nav.Route
@@ -90,8 +94,15 @@ typealias BrowseRows = @Composable BrowseRowsScope.() -> Unit
  */
 internal val browseHeadRows: List<BrowseRows> by lazy { listOf(routinesRow, calendarRow) }
 
-/** Browse's rows on the sheet, top to bottom: each feature's rows are one entry, defined below. */
-internal val browseRows: List<BrowseRows> by lazy { listOf({ InvitationRows() }, inboxRow, smartRows, viewRows, filterRows, areaRows, toolRows) }
+/** Browse's rows on the sheet, top to bottom: each feature's rows are one item, defined below; an account's many lists are one each. */
+internal fun LazyListScope.browseRows(rows: BrowseRowsScope) {
+    for ((n, few) in fewRows.withIndex()) item("few:$n") { rows.few() }
+    areaRows(rows)
+    item("tools") { rows.toolRows() }
+}
+
+/** What stands over the lists. */
+private val fewRows: List<BrowseRows> by lazy { listOf({ InvitationRows() }, inboxRow, smartRows, viewRows, filterRows) }
 
 /** Routines. */
 private val routinesRow: BrowseRows = {
@@ -215,69 +226,80 @@ private val filterRows: BrowseRows = {
 }
 
 /** The lists, under their areas' headings. */
-private val areaRows: BrowseRows = {
-    val c = LocalColors.current
+private fun LazyListScope.areaRows(rows: BrowseRowsScope) {
+    val browse = rows.browse ?: return
     // A gap between the views and the lists (no line: Browse's parts are set apart by space).
-    Spacer(Modifier.height(6.dp))
-    for (area in browse?.areas.orEmpty()) {
+    item("lists") { Spacer(Modifier.height(6.dp)) }
+    browse.areas.forEachIndexed { n, area ->
         // An area of the user's shows with no lists yet (a new one), for its ⋯.
-        if (area.lists.isEmpty() && (area.id == null || browse?.headings != true)) continue
-        if (browse?.headings == true) {
-            val heading = area.name?.ifEmpty { stringResource(R.string.untitled) }
-                ?: stringResource(if (area.shared) R.string.area_shared_with_you else R.string.area_default)
-            val id = area.id
-            if (id != null) {
-                // An area's heading opens its page (its lists' tasks), its ⋯ its menu;
-                // "Shared with you" and the unnamed "Personal" have neither.
-                // @feature:areas.page
-                // @feature:areas.manage
-                FavouriteHold(favourites, id) { hold ->
-                    AreaHeading(
-                        heading,
-                        id,
-                        current = id == openArea,
-                        onOpen = { onOpenArea(id) },
-                        onMenu = areas?.let { menus ->
-                            {
-                                ui.barCard = null
-                                menus.open = id
-                            }
-                        },
-                        icon = area.icon,
-                        color = area.color,
-                        legacy = area.legacy,
-                        onHold = hold,
-                    )
-                }
-            } else if (area.shared) {
-                SharedWithYouHeading(heading)
-            } else {
-                Txt(heading, Type.rowSemibold, c.foreground, Modifier.padding(start = BrowseEdge.START, top = 14.dp, bottom = 4.dp))
-            }
-        } else {
-            Spacer(Modifier.height(8.dp))
+        if (area.lists.isEmpty() && (area.id == null || !browse.headings)) return@forEachIndexed
+        val key = area.id ?: "group:$n"
+        item("area:$key", "area") {
+            if (browse.headings) rows.areaRow(area) else Spacer(Modifier.height(8.dp))
         }
-        for (list in area.lists) {
-            // @feature:settings.sidebar-counts
-            val percent = progress?.lists?.get(list.id)
-            FavouriteHold(favourites, list.id) { hold ->
-                BrowseRow(
-                    ui,
-                    "list:${list.id}",
-                    list.name,
-                    { mono -> ListMark(false, list.color, list.icon, mono = mono) },
-                    list.late,
-                    open == list.id,
-                    today = list.today,
-                    tag = "list:${list.id}",
-                    onHold = hold,
-                    // Its icon starts where its area's name does.
-                    indent = if (browse?.headings == true) BrowseEdge.STEP else 0.dp,
-                    end = percent?.let { p -> { mono -> ListPie(p, mono ?: list.color?.let(c::tint) ?: c.mutedForeground) } },
-                ) {
-                    onOpenList(list.id)
-                }
-            }
+        items(area.lists, { "list:$key:${it.id}" }, { "list" }) { rows.listRow(it) }
+    }
+}
+
+/** An area's heading. */
+@Composable
+private fun BrowseRowsScope.areaRow(area: BrowseArea) {
+    val c = LocalColors.current
+    val heading = area.name?.ifEmpty { stringResource(R.string.untitled) }
+        ?: stringResource(if (area.shared) R.string.area_shared_with_you else R.string.area_default)
+    val id = area.id
+    if (id != null) {
+        // An area's heading opens its page (its lists' tasks), its ⋯ its menu;
+        // "Shared with you" and the unnamed "Personal" have neither.
+        // @feature:areas.page
+        // @feature:areas.manage
+        FavouriteHold(favourites, id) { hold ->
+            AreaHeading(
+                heading,
+                id,
+                current = id == openArea,
+                onOpen = { onOpenArea(id) },
+                onMenu = areas?.let { menus ->
+                    {
+                        ui.barCard = null
+                        menus.open = id
+                    }
+                },
+                icon = area.icon,
+                color = area.color,
+                legacy = area.legacy,
+                onHold = hold,
+            )
+        }
+    } else if (area.shared) {
+        SharedWithYouHeading(heading)
+    } else {
+        Txt(heading, Type.rowSemibold, c.foreground, Modifier.padding(start = BrowseEdge.START, top = 14.dp, bottom = 4.dp))
+    }
+}
+
+/** A list. */
+@Composable
+private fun BrowseRowsScope.listRow(list: BrowsePlace) {
+    val c = LocalColors.current
+    // @feature:settings.sidebar-counts
+    val percent = progress?.lists?.get(list.id)
+    FavouriteHold(favourites, list.id) { hold ->
+        BrowseRow(
+            ui,
+            "list:${list.id}",
+            list.name,
+            { mono -> ListMark(false, list.color, list.icon, mono = mono) },
+            list.late,
+            open == list.id,
+            today = list.today,
+            tag = "list:${list.id}",
+            onHold = hold,
+            // Its icon starts where its area's name does.
+            indent = if (browse?.headings == true) BrowseEdge.STEP else 0.dp,
+            end = percent?.let { p -> { mono -> ListPie(p, mono ?: list.color?.let(c::tint) ?: c.mutedForeground) } },
+        ) {
+            onOpenList(list.id)
         }
     }
 }
