@@ -522,6 +522,7 @@ mod tests {
             icon: ListIcon::of(None, false),
             icon_stored: None,
             color: None,
+            marked: false,
             sections: Vec::new(),
             reach: browse::Reach::Own,
             asks: Vec::new(),

@@ -51,6 +51,10 @@ pub struct Place {
     pub icon_stored: Option<String>,
     /// Its colour as stored (`blue`, `hue:200`, `hue:200:soft`), `None` for none.
     pub color: Option<String>,
+    /// Its tasks show its colour in views that mix lists (a `tint` stored, YAFjltcK): Edit
+    /// list's switch starts from it (the web's ListEditor `marked`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub marked: bool,
     /// Its sections in their order, for Move to's second step (`MoveToMenu.svelte`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<Section>,
@@ -423,6 +427,7 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
             icon: ListIcon::of(stored("icon").as_deref(), view.inbox.as_deref() == Some(id)),
             icon_stored: stored("icon"),
             color: stored("color"),
+            marked: stored("tint").is_some(),
             sections: fields.map(sections_of).unwrap_or_default(),
             reach: Reach::Own,
             asks: Vec::new(),

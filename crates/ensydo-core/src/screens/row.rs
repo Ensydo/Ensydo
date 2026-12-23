@@ -203,6 +203,11 @@ pub struct TaskRow {
     /// isn't known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list_mark: Option<ListMark>,
+    /// Its list's colour on the row, where the list asks for it (its `tint`, Edit list's "Show the
+    /// list colour on its tasks"): `TaskRow.svelte`'s `list-tint` bar, which the web draws in
+    /// views that mix lists (`model.svelte.ts` `tintOf`); `None` for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tint: Option<String>,
     /// The area its list is in, said before the list's name where it isn't obvious which one
     /// ("Personal › Groceries", `areas.svelte.ts` `areaLabel`): `None` while there's one place
     /// for lists, for the Inbox, or where the screen doesn't give it.
@@ -248,8 +253,8 @@ pub struct RowArea {
 /// area labels need all of them, `listLabels`), not row by row.
 #[derive(Debug, Default)]
 pub(super) struct Looks {
-    /// Each list's mark and area, by its id.
-    lists: BTreeMap<String, (ListMark, Option<RowArea>)>,
+    /// Each list's mark, area and tint, by its id.
+    lists: BTreeMap<String, (ListMark, Option<RowArea>, Option<String>)>,
     /// Each section's name by its id, over the shown lists (`model.svelte.ts` `sectionNames`:
     /// a repeated id keeps the last).
     sections: BTreeMap<String, String>,
@@ -303,7 +308,14 @@ pub(super) fn looks_of(view: &ViewData, spaces: &[SpaceInfo]) -> Looks {
                     list_name: Some(label.name.clone()).filter(|n| !n.is_empty() && *n != own),
                 })
             });
-            (id.clone(), (ListMark::of(view, id), area))
+            let tint = view
+                .all_lists
+                .get(id)
+                .and_then(|l| l.fields.get("tint"))
+                .and_then(Value::as_str)
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned);
+            (id.clone(), (ListMark::of(view, id), area, tint))
         })
         .collect();
     let mut sections = BTreeMap::new();
@@ -318,9 +330,10 @@ pub(super) fn looks_of(view: &ViewData, spaces: &[SpaceInfo]) -> Looks {
 /// Gives `row` (of task `t`) its list's look and area from `looks`, and with `sections` its
 /// section's name (`sectionNameOf`: none for a pinned task).
 fn dress(row: &mut TaskRow, t: &Obj, looks: &Looks, sections: bool) {
-    if let Some((mark, area)) = looks.lists.get(&row.list_id) {
+    if let Some((mark, area, tint)) = looks.lists.get(&row.list_id) {
         row.list_mark = Some(mark.clone());
         row.area.clone_from(area);
+        row.tint.clone_from(tint);
     }
     if sections && !truthy(t.get("pinnedAt")) {
         row.section_name = row
@@ -539,6 +552,7 @@ pub fn task_row_on(
         id,
         list_id,
         list_mark: None,
+        tint: None,
         area: None,
         section_name: None,
     }
@@ -1054,6 +1068,30 @@ mod looks_tests {
         assert_eq!(json["sectionName"], json!("Errands"));
         // And back.
         assert_eq!(serde_json::from_value::<TaskRow>(json).unwrap(), r);
+    }
+
+    #[test]
+    fn a_row_carries_its_lists_tint_only_where_the_list_asks_for_it() {
+        // Groceries shows its colour on its tasks (Edit list's switch, YAFjltcK); Gym doesn't.
+        let mut r = records();
+        r[3] = list_rec(
+            "groceries",
+            "c0",
+            &json!({
+                "name": "Groceries", "parent": "home", "icon": "lucide:carrot",
+                "color": "green", "tint": "green"
+            }),
+        );
+        let v = view_of(r);
+        let tinted = row(&v, &[], "t1");
+        assert_eq!(tinted.tint.as_deref(), Some("green"));
+        assert_eq!(
+            serde_json::to_value(&tinted).unwrap()["tint"],
+            json!("green")
+        );
+        let plain = row(&v, &[], "t6");
+        assert_eq!(plain.tint, None);
+        assert!(serde_json::to_value(&plain).unwrap().get("tint").is_none());
     }
 
     #[test]
