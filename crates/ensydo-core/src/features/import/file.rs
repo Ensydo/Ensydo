@@ -171,19 +171,24 @@ fn names_here(view: &ViewData) -> NamesHere {
 fn conflicts(lists: &[ImportList], view: &ViewData) -> Vec<FileClash> {
     let here = names_here(view);
     let mut out: Vec<FileClash> = Vec::new();
+    // Each clash's place in `out`, by key: a file with many names stays linear.
+    let mut at: BTreeMap<String, usize> = BTreeMap::new();
     let mut add = |key: String, name: &str, kind: ClashKind, i: usize| {
-        match out.iter_mut().find(|c| c.key == key) {
+        match at.get(&key).and_then(|&n| out.get_mut(n)) {
             // The last spelling found names it (a Map's set).
             Some(c) => {
                 name.clone_into(&mut c.name);
                 c.lists.push(i);
             }
-            None => out.push(FileClash {
-                key,
-                name: name.to_owned(),
-                kind,
-                lists: vec![i],
-            }),
+            None => {
+                at.insert(key.clone(), out.len());
+                out.push(FileClash {
+                    key,
+                    name: name.to_owned(),
+                    kind,
+                    lists: vec![i],
+                });
+            }
         }
     };
     for (i, l) in lists.iter().enumerate() {
@@ -286,9 +291,11 @@ pub(super) fn file_plan(
     personal_name: String,
 ) -> FilePlan {
     let here = names_here(view);
+    let merge: BTreeSet<&String> = merge.iter().collect();
     let mut folders: Vec<(String, Option<String>)> = Vec::new();
+    let mut seen: BTreeSet<&String> = BTreeSet::new();
     for folder in lists.iter().filter_map(|l| l.folder.as_ref()) {
-        if folders.iter().any(|(f, _)| f == folder) {
+        if !seen.insert(folder) {
             continue;
         }
         let there = merge
@@ -340,15 +347,12 @@ pub(super) async fn import_file(
             .map_err(err)?;
     }
     let mut areas: BTreeMap<String, String> = BTreeMap::new();
-    let archived_folders: BTreeSet<&String> = plan
-        .folders
+    // The folders with a live list: the others hold only archived ones.
+    let live_folders: BTreeSet<&String> = plan
+        .lists
         .iter()
-        .map(|(f, _)| f)
-        .filter(|f| {
-            plan.lists
-                .iter()
-                .all(|(l, _)| l.folder.as_ref() != Some(*f) || l.archived)
-        })
+        .filter(|(l, _)| !l.archived)
+        .filter_map(|(l, _)| l.folder.as_ref())
         .collect();
     for (folder, there) in &plan.folders {
         let id = match there {
@@ -367,7 +371,7 @@ pub(super) async fn import_file(
                     .map_err(err)?;
                 last = Some(order);
                 // A new folder whose lists are all archived goes to the archive with them.
-                if archived_folders.contains(folder) {
+                if !live_folders.contains(folder) {
                     archive(engine, &id, &archived_at).await?;
                 }
                 id
