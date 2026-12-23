@@ -330,9 +330,9 @@ private fun LazyListScope.view(
     for (part in model.parts) {
         val h = part.head
         if (h != null) {
-            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups).height(groups?.look?.between ?: SECTION_GAP)) }
+            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide().height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide(groups)) {
+                Box(groupGlide()) {
                     GroupHead(groups, part.key, alone = part.rows.isEmpty()) { PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key)) }
                 }
             }

@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Spacer
@@ -241,20 +244,46 @@ fun Grounded(groups: PageGroups?, group: String, place: GroupPlace, key: Any = g
 fun GroupHead(groups: PageGroups?, group: String, alone: Boolean, key: Any = group, moved: State<Map<Any, GroupPlace>> = noPlaces, content: @Composable () -> Unit) =
     Grounded(groups?.takeIf { it.look.headed }, group, headPlace(alone), key, moved, content)
 
-/** In a group, every item glides to its new place, so sections move as one when another folds, not their rows alone. */
+/** Every item glides to its new place, so sections move as one when another folds, not their rows alone. [unfolded]: it's in a group just opened ([rememberUnfolded]). */
 @Composable
-fun LazyItemScope.groupGlide(groups: PageGroups?, landing: Boolean = false): Modifier =
-    if (groups == null) Modifier else Modifier.animateItem(fadeInSpec = null, placementSpec = if (landing) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null)
+fun LazyItemScope.groupGlide(landing: Boolean = false, unfolded: Boolean = false): Modifier =
+    Modifier.animateItem(fadeInSpec = if (unfolded) oncePlaced() else null, placementSpec = if (landing) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null)
 
 /** A row that leaves its group (ticked off, folded away) fades where it was while the others close up; it just goes in the plain list. */
 @Composable
 fun rowLeaves(groups: PageGroups?, landing: Boolean = false): FiniteAnimationSpec<Float>? =
     if (groups == null || landing) null else LocalMotion.current.tween(EnsydoTokens.duration.fade, easing = Ease.CssEaseOut)
 
-/** The row of the task just added shows once the rows below it have made room, not on top of them; every other row is there at once. */
+/** The row of the task just added, and those of a group just [unfolded], show once what's below has made room, not on top of it; every other row is there at once. */
 @Composable
-fun rowArrives(ui: Chrome, id: String): FiniteAnimationSpec<Float>? =
-    if (ui.newestAdded() != id) null else LocalMotion.current.tween(EnsydoTokens.duration.fade, delayMillis = EnsydoTokens.duration.move - EnsydoTokens.duration.fade, easing = Ease.CssEaseOut)
+fun rowArrives(ui: Chrome, id: String, unfolded: Boolean = false): FiniteAnimationSpec<Float>? =
+    if (unfolded || ui.newestAdded() == id) oncePlaced() else null
+
+/** Fades in as the items below come to rest. */
+@Composable
+private fun oncePlaced(): FiniteAnimationSpec<Float> =
+    LocalMotion.current.tween(EnsydoTokens.duration.fade, delayMillis = EnsydoTokens.duration.move - EnsydoTokens.duration.fade, easing = Ease.CssEaseOut)
+
+/** Which of the [folded] groups were just opened, while their rows come in. */
+@Composable
+fun rememberUnfolded(folded: Set<String>): Set<String> {
+    val last = remember { arrayOf(folded) }
+    var opened by remember { mutableStateOf(emptySet<String>()) }
+    if (folded != last[0]) {
+        opened = last[0] - folded
+        last[0] = folded
+    }
+    LaunchedEffect(folded) {
+        // Not tied to the animations: rows a sync adds later are there at once.
+        delay(2L * EnsydoTokens.duration.move)
+        opened = emptySet()
+    }
+    return opened
+}
+
+/** [rememberUnfolded] for one block. */
+@Composable
+fun rememberUnfolded(folded: Boolean): Boolean = rememberUnfolded(if (folded) setOf("") else emptySet()).isNotEmpty()
 
 /** The room for a row not read yet, on its group's ground: a one-line task's [height] in the plain list. */
 @Composable
