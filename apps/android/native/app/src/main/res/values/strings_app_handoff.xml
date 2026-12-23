@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- account.app-handoff: the sign-in's "Continue with the browser" (the web's login_browser, login_way_browser). -->
+<resources>
+    <string name="login_browser">Continue with the browser</string>
+    <string name="login_browser_hint">Logged in on this phone\'s browser? One tap there</string>
+    <string name="login_browser_no_key">The browser didn\'t hand over the key to your data. Log in with your password or a passkey instead.</string>
+    <string name="login_browser_expired">That sign-in expired. Try again.</string>
+    <string name="login_browser_signed_in">Signed in as %1$s</string>
+</resources>

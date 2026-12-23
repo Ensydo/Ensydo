@@ -493,6 +493,15 @@ pub fn reset_link(url: &str) -> Option<ResetLink> {
     })
 }
 
+/// Whether a link the app was opened with is a browser sign-in's redirect back into it
+/// (`ensydo_core::features::account::handoff`), for `{"feature":"account","event":"finishHandoff"}`.
+/// Pure and quick.
+#[uniffi::export]
+#[must_use]
+pub fn login_redirect(url: &str) -> bool {
+    ensydo_core::features::account::handoff::login_redirect(url)
+}
+
 /// A link to add a device with (`<server>/link#<id>.<key hash>.<secret>`), for
 /// `{"feature":"account","event":"approveLink"}`. The generated class's `toString` shows the
 /// secret: never log it (the app keeps it in `LinkAsk`, whose `toString` leaves it out).
