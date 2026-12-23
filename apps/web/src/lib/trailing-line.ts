@@ -1,4 +1,5 @@
 import { Extension } from '@tiptap/core';
+import type { Node } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
@@ -12,18 +13,27 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
  */
 export const trailingLineKey = new PluginKey('trailingLine');
 
-/** The doc's last child, when it's that line and the cursor isn't in it: where it starts */
-export function hiddenTrailingLine(state: EditorState): number | null {
-  const { doc, selection } = state;
+/** The doc's last child, when it's that line: where it starts */
+function trailingLine(doc: Node): number | null {
   const last = doc.lastChild;
   if (doc.childCount < 2 || !last || last.type.name !== 'paragraph' || last.content.size)
     return null;
   const before = doc.child(doc.childCount - 2);
   // After a paragraph or heading an empty last line is the writer's own (it's in the Markdown).
   if (before.isTextblock && before.type.name !== 'codeBlock') return null;
-  const at = doc.content.size - last.nodeSize;
-  if (selection.to > at) return null;
-  return at;
+  return doc.content.size - last.nodeSize;
+}
+
+/** The same, when the cursor isn't in it */
+export function hiddenTrailingLine({ doc, selection }: EditorState): number | null {
+  const at = trailingLine(doc);
+  return at === null || selection.to > at ? null : at;
+}
+
+/** The doc without that line, as it's written: the line comes with the first click, no edit */
+export function withoutTrailingLine(doc: Node): Node {
+  const at = trailingLine(doc);
+  return at === null ? doc : doc.cut(0, at);
 }
 
 export const TrailingLine = Extension.create({
