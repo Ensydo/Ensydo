@@ -505,8 +505,6 @@ fun TaskCardOverlay(
     onSubtaskCheck: (Task, Boolean) -> Unit = { _, _ -> },
     /** A subtask's title: its own card. */
     onOpenSubtask: (Task) -> Unit = {},
-    /** "Add a subtask" under its subtasks, which ⋯ → Subtask opens (AddSubtask.kt); none: not offered. */
-    subtaskAdd: SubtaskAdd? = null,
     /** Its checklist from the core's task card. */
     checklist: CardChecklist = CardChecklist(),
     /** A tap on the checklist or the band's toggle: the core's `checklist` event. */
@@ -696,7 +694,9 @@ fun TaskCardOverlay(
     val keyed = rememberCardKey(true)
     var wontDoAsking by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
-    val asked = remember { CardAsked() }
+    // @feature:tasks.subtasks
+    val subtaskAdd = rememberSubtaskAdd(task, LocalAddSubtask.current)
+    val asked = remember(subtaskAdd) { CardAsked(subtaskAdd) }
     val order = menuOrder().takeIf { task != null }
     val canPriority = if (task == null) onDraftPriority != null else onPriority != null
     // @feature:tasks.priority
@@ -746,6 +746,7 @@ fun TaskCardOverlay(
         if (onUnnest != null && task.parent != null) {
             add(CardMenuEntry("unnest", stringResource(R.string.unnest_task), LucidePaths.ListIndentDecrease) { onUnnest(task) })
         }
+        if (order == null && keyed.value == null && subtaskAdd != null) add(subtaskMenuEntry(subtaskAdd))
         addAll(moreEntries)
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
@@ -970,7 +971,6 @@ fun TaskCardOverlay(
                     onSubtaskCheck = onSubtaskCheck,
                     // Through the close, so its title and notes are saved first (the web's edit.flush()).
                     onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
-                    subtaskAdd = if (isNew || task?.kind == "note") null else subtaskAdd,
                     checklist = if (isNew) draftChecklist(draftMode, draftOpen, draftDone) else checklist,
                     attachButton = if (isNew) null else attachButton,
                     attachments = if (isNew) null else attachments,
@@ -1163,7 +1163,6 @@ private fun CardContent(
     subtaskProgress: Progress?,
     onSubtaskCheck: (Task, Boolean) -> Unit,
     onOpenSubtask: (Task) -> Unit,
-    subtaskAdd: SubtaskAdd?,
     checklist: CardChecklist,
     onChecklist: (ChecklistTap) -> Unit,
     attachButton: (@Composable () -> Unit)?,
@@ -1346,7 +1345,7 @@ private fun CardContent(
                         onFocused = { focusChecklist = false },
                     )
                     // Its subtasks, 16 under the notes (the web's mt-4).
-                    CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp), subtaskAdd)
+                    CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp), asked.subtaskAdd)
                     // Its files, 16 under the subtasks (the web's TaskAttachments after them).
                     attachments?.invoke(bodyAlpha.padding(top = 16.dp))
                     // Its comments, 24 under the rest (the web's mt-6).
@@ -1475,7 +1474,8 @@ private fun CardContent(
 
 /** What ⋯ asks of the card itself, counted: its checklist's toggle, its comment field, its Move to. */
 @Stable
-private class CardAsked {
+/** [subtaskAdd]: the card's "Add a subtask", which ⋯ → Subtask opens (AddSubtask.kt); none: not offered. */
+private class CardAsked(val subtaskAdd: SubtaskAdd? = null) {
     var checklist by mutableIntStateOf(0)
     var comment by mutableIntStateOf(0)
     var move by mutableIntStateOf(0)
