@@ -424,6 +424,18 @@ fn a_big_pull_updates_the_screens_part_by_part_while_it_is_applied() {
                 matches!(s.core.screen(&task), Some(Screen::Task(_))),
                 "the task the last part wrote is there"
             );
+            // A card shown asks for its comment not sent (once): answered at once.
+            let draft = format!("commentDraft:r{:04}", (part - 1) * MODIFY_PART - 1);
+            let drafts: Vec<RequestId> = s
+                .open
+                .iter()
+                .filter(|r| matches!(&r.effect, Effect::Storage(StorageOp::GetMeta { key }) if *key == draft))
+                .filter_map(|r| r.id)
+                .collect();
+            assert_eq!(drafts.len(), 1, "part {part}");
+            for id in drafts {
+                s.answer(id);
+            }
             s.update(Event::Screens(screens::Event::Hide { key: task }));
             between += 1;
         }

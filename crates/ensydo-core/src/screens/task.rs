@@ -285,6 +285,10 @@ pub struct TaskCard {
     pub subtask_progress: Option<Progress>,
     /// Its comments, oldest first.
     pub comments: Vec<Comment>,
+    /// The comment written on it and not sent, kept on this device (`comment-drafts.ts`): the
+    /// field opens with it. Empty: none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub draft: String,
     /// The newest unread comment's `createdAt`; none when nothing is unread. While there is one,
     /// the shell marks the comments read (`comments` `markRead` with it as `at`) once the card
     /// has opened.
@@ -1194,6 +1198,7 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
                 })
             })
             .collect(),
+        draft: String::new(),
         attachments: objects(t, "attachments")
             .filter_map(|a| {
                 let name = text(a, "name").unwrap_or_default();

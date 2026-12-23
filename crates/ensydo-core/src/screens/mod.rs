@@ -42,6 +42,7 @@ pub mod calendar_rings;
 pub mod calendars;
 pub mod colors;
 pub mod commands;
+mod comment_drafts;
 mod cx;
 pub mod delete_account;
 pub mod draft_card;
@@ -232,6 +233,14 @@ pub enum Event {
         /// The task's id.
         #[serde(default)]
         id: Option<String>,
+    },
+    /// The comment written on task `task`'s card and not sent, as typed (Markdown): kept on this
+    /// device until it's sent or emptied ([`comment_drafts`]; blank: none). Its card isn't told.
+    CommentDraft {
+        /// The task.
+        task: String,
+        /// What's written.
+        body: String,
     },
 }
 
@@ -774,6 +783,15 @@ pub enum Waiting {
     },
     /// The shown screens kept ([`Event::Keep`]).
     Keep,
+    /// A task's comment not sent ([`comment_drafts`]), read when its card is first shown.
+    CommentDraft {
+        /// Which start (or cleared store) it's for.
+        epoch: u32,
+        /// The task.
+        task: String,
+    },
+    /// The comments not sent, written ([`Event::CommentDraft`]).
+    CommentDraftKept,
     /// The spaces stored at the last pull ([`Screens::spaces`]).
     Spaces {
         /// Which start it's for.
@@ -832,6 +850,8 @@ pub struct Screens {
     zone: String,
     /// The models kept from the last run ([`kept`]), shown until every record is read.
     kept: BTreeMap<ScreenKey, Screen>,
+    /// The comments not sent, by task ([`comment_drafts`]): a task card's `draft`.
+    comment_drafts: comment_drafts::Drafts,
     /// The long screens' rows, kept between computes ([`row::RowCache`]).
     rows: std::cell::RefCell<row::RowCache>,
     /// Every tag in use with its colour ([`settings::tag_rows`]), for the tag sheet: worked out
@@ -1248,7 +1268,10 @@ impl Screens {
                 };
                 #[cfg(not(feature = "markdown"))]
                 let card = task::build(v, cx, id);
-                card.map_or(Screen::Missing, |t| Screen::Task(Box::new(t)))
+                card.map_or(Screen::Missing, |t| {
+                    let draft = self.comment_drafts.of(id);
+                    Screen::Task(Box::new(task::TaskCard { draft, ..t }))
+                })
             }
             ScreenKey::Upcoming { look } => {
                 let picks = self.picks(&Picker::Upcoming, v, cx);
