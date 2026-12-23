@@ -3211,6 +3211,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * task as stored (the core works out every order). A deleted line's toast offers Undo, the
      * core's `restore`, as on the web.
      */
+    /**
+     * "Add a subtask" on task [parent]'s card: the core's `add` `subtask` event reads [text], puts
+     * the new task after the open subtasks and writes it here (pushed with the next sync).
+     */
+    fun addSubtask(parent: String, text: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("add", "subtask").put("now", at).put("parent", parent).put("text", text) }
+    }
+
     fun checklist(id: String, tap: ChecklistTap) {
         if (unlockedAs == null) return
         val at = now()
