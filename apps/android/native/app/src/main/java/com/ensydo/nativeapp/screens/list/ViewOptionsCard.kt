@@ -39,6 +39,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Choice
+import com.ensydo.nativeapp.ui.Choices
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LARGE_FONT
@@ -56,6 +57,7 @@ import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.FolderTree
+import com.ensydo.nativeapp.ui.lucide.GalleryVertical
 import com.ensydo.nativeapp.ui.lucide.GripVertical
 import com.ensydo.nativeapp.ui.lucide.History
 import com.ensydo.nativeapp.ui.lucide.Minus
@@ -122,6 +124,10 @@ internal fun ViewOptionsCard(
                     ) { onLayout(it) }
                 }
             }
+            if (board) {
+                // @feature:board.cards
+                OptionSwitch(stringResource(R.string.board_cards), LucidePaths.GalleryVertical, "view-cards", o.view.cards == true) { onView(o.view.copy(cards = it)) }
+            }
             Field(stringResource(R.string.view_sort)) {
                 val sorts: @Composable (Modifier) -> Unit = { room ->
                     // @feature:views.sort-group
@@ -187,7 +193,7 @@ internal fun ViewOptionsCard(
                         label = { if (it == "0") all else it },
                     ) { onView(o.view.copy(lines = it.toInt())) }
                 }
-                if (!smart) DescriptionSwitch(o.notes) { onView(o.view.copy(notes = it)) }
+                if (!smart) OptionSwitch(stringResource(R.string.view_description), LucidePaths.TextAlignStart, "view-description", o.notes) { onView(o.view.copy(notes = it)) }
                 // (A smart view's board has no Completed column: its completed tasks are in its columns, Sk7dTdLv.)
                 if (board && offersDone && !smart) {
                     // @feature:board.completed-column
@@ -204,6 +210,7 @@ internal fun ViewOptionsCard(
                     }
                 }
                 if (board) {
+                    CardShows(o.view.card ?: ViewConfig.CARD_PARTS) { onView(o.view.copy(card = it)) }
                     if (columnWidth != null && onColumnWidth != null) ColumnWidth(columnWidth, onColumnWidthDrag, onColumnWidth)
                 }
             }
@@ -258,6 +265,29 @@ private fun ColumnWidth(width: Int, onDrag: (Int) -> Unit, onWidth: (Int) -> Uni
 
 /** The slider's step, as the web's. */
 private const val COLUMN_WIDTH_STEP = 8
+
+/** What a board's tasks show below their title, each part on or off (the web's View options › Cards show). */
+// @feature:views.options
+@Composable
+private fun CardShows(on: List<String>, onChange: (List<String>) -> Unit) {
+    Field(stringResource(R.string.card_shows)) {
+        Choices(
+            // (A task's row shows nobody yet, so People isn't offered; what the web chose for it stays.)
+            options = ViewConfig.CARD_PARTS - "people",
+            on = on,
+            tag = "view-card-shows",
+            label = {
+                stringResource(
+                    when (it) {
+                        "date" -> R.string.card_date
+                        "tags" -> R.string.tags
+                        else -> R.string.card_counts
+                    },
+                )
+            },
+        ) { part -> onChange(ViewConfig.CARD_PARTS.filter { if (it == part) it !in on else it in on }) }
+    }
+}
 
 /** A small label over its control (the web's `text-xs font-medium` in the muted colour). */
 @Composable
@@ -358,11 +388,10 @@ private fun MoreToggle(open: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Rows show their description's start: a stock Material 3 switch. */
+/** An option that's on or off: its icon, its name and a stock Material 3 switch; the whole row taps. */
 @Composable
-private fun DescriptionSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+private fun OptionSwitch(label: String, icon: List<String>, tag: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val c = LocalColors.current
-    val label = stringResource(R.string.view_description)
     PressBox(
         onClick = { onChange(!on) },
         modifier = Modifier.fillMaxWidth().height(FIELD_HEIGHT),
@@ -370,9 +399,9 @@ private fun DescriptionSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(LucidePaths.TextAlignStart, c.mutedForeground, 16.dp)
+            Ico(icon, c.mutedForeground, 16.dp)
             Txt(label, Type.row, c.foreground, Modifier.weight(1f))
-            Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.semantics { contentDescription = label }.testTag("view-description"))
+            Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.semantics { contentDescription = label }.testTag(tag))
         }
     }
 }
@@ -446,6 +475,7 @@ private fun changeLabel(change: String): String? = when (change) {
     "titleLines" -> stringResource(R.string.view_title_lines)
     "description" -> stringResource(R.string.view_description)
     "boardDone" -> stringResource(R.string.board_done)
+    "cardShows" -> stringResource(R.string.card_shows)
     "cards" -> stringResource(R.string.board_cards)
     "columnWidth" -> stringResource(R.string.board_column_width)
     else -> null

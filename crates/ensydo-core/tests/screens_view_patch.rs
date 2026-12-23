@@ -88,6 +88,7 @@ fn keys() -> Vec<ScreenKey> {
             lines: None,
             notes: None,
             cards: None,
+            card: None,
             overdue: None,
         }),
         ..ListLook::default()

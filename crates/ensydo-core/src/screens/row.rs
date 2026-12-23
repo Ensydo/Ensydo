@@ -20,6 +20,7 @@ use ensydo_kernel::areas::{
 };
 use ensydo_types::protocol::{SpaceInfo, SpaceRole};
 
+use super::arrange::{CardPart, CardParts};
 use super::browse::listed_lists;
 use super::list::sections_of;
 use super::members::auto_tag_color;
@@ -406,8 +407,8 @@ pub fn list_name(view: &ViewData, list_id: &str) -> String {
         .to_owned()
 }
 
-/// The progress of `t`: its subtasks (not in the trash) and checklist lines.
-fn progress(view: &ViewData, t: &Obj, id: &str) -> Option<Progress> {
+/// The progress of task `id`'s subtasks (not in the trash) alone.
+fn subtasks_progress(view: &ViewData, id: &str) -> (u32, u32) {
     let (mut done, mut total) = (0_u32, 0_u32);
     for sub in view.subtasks.get(id).into_iter().flatten() {
         if let Some(s) = view.tasks.get(sub) {
@@ -415,6 +416,40 @@ fn progress(view: &ViewData, t: &Obj, id: &str) -> Option<Progress> {
             done = done.saturating_add(u32::from(truthy(s.get("completedAt"))));
         }
     }
+    (done, total)
+}
+
+/// `row` as a board's card shows it, with only the `parts` below its title (`TaskRow.svelte`'s
+/// `has(part)`): what's off is as if the task had none. The subtasks' count always shows.
+pub(super) fn on_card(view: &ViewData, row: Row, parts: Option<CardParts>) -> Row {
+    let Some(parts) = parts.filter(|p| *p != CardParts::all()) else {
+        return row;
+    };
+    let mut r = Arc::unwrap_or_clone(row);
+    if !parts.has(CardPart::Date) {
+        r.when = None;
+    }
+    if !parts.has(CardPart::Tags) {
+        r.tags = Vec::new();
+        r.tag_color = None;
+    }
+    if !parts.has(CardPart::People) {
+        r.assignee = None;
+    }
+    if !parts.has(CardPart::Counts) {
+        let (done, total) = subtasks_progress(view, &r.id);
+        r.progress = (total > 0).then_some(Progress { done, total });
+        r.comments = 0;
+        r.unread = 0;
+        r.attachments = 0;
+        r.has_notes = false;
+    }
+    Arc::new(r)
+}
+
+/// The progress of `t`: its subtasks and checklist lines.
+fn progress(view: &ViewData, t: &Obj, id: &str) -> Option<Progress> {
+    let (mut done, mut total) = subtasks_progress(view, id);
     for line in t
         .get("checklist")
         .and_then(Value::as_array)

@@ -320,6 +320,23 @@ fn a_record_view_gives_its_title_lines_description_and_cards() {
     ))
     .unwrap();
     assert_eq!((c.lines, c.notes, c.cards), (None, None, None));
+    // What the cards show: kept in the menu's order, none chosen as well; a part this version
+    // doesn't know leaves it unset.
+    let card = |c: Value| {
+        let v = json!({ "group": "due", "sort": "title", "dir": "asc", "card": c });
+        let of_record = ViewConfig::of_record(Some(&v)).unwrap();
+        assert_eq!(config(v), of_record);
+        serde_json::to_value(of_record)
+            .unwrap()
+            .get("card")
+            .cloned()
+    };
+    assert_eq!(
+        card(json!(["counts", "date"])),
+        Some(json!(["date", "counts"]))
+    );
+    assert_eq!(card(json!([])), Some(json!([])));
+    assert_eq!(card(json!(["date", "weather"])), None);
     // The look keeps them in the key, and leaves out what's unset.
     let c = config(json!({ "group": "section", "sort": "manual", "dir": "asc", "lines": 3 }));
     assert_eq!(
@@ -424,9 +441,21 @@ fn what_changed_against_the_defaults_is_named_in_view_options_order() {
         view_changes(&with("cards", json!(true)), &d),
         [ViewChange::Cards]
     );
+    // Unset card parts are all of them, in any order.
+    assert_eq!(
+        view_changes(
+            &with("card", json!(["counts", "date", "people", "tags"])),
+            &d
+        ),
+        []
+    );
+    assert_eq!(
+        view_changes(&with("card", json!([])), &d),
+        [ViewChange::CardShows]
+    );
     let all = config(json!({
         "group": "due", "sort": "title", "dir": "asc", "lines": 1, "notes": true,
-        "done": "hidden", "cards": true
+        "done": "hidden", "cards": true, "card": ["date"]
     }));
     assert_eq!(
         view_changes(&all, &d),
@@ -436,6 +465,7 @@ fn what_changed_against_the_defaults_is_named_in_view_options_order() {
             ViewChange::TitleLines,
             ViewChange::Description,
             ViewChange::BoardDone,
+            ViewChange::CardShows,
             ViewChange::Cards
         ]
     );
@@ -447,6 +477,7 @@ fn what_changed_against_the_defaults_is_named_in_view_options_order() {
             "titleLines",
             "description",
             "boardDone",
+            "cardShows",
             "cards"
         ])
     );

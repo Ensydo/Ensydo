@@ -62,6 +62,7 @@ impl ViewKind {
                 lines: None,
                 notes: None,
                 cards: None,
+                card: None,
                 overdue: None,
             },
             Self::Assigned => ViewConfig {
@@ -72,6 +73,7 @@ impl ViewKind {
                 lines: None,
                 notes: None,
                 cards: None,
+                card: None,
                 overdue: None,
             },
             Self::Filter { .. } | Self::Tag { .. } => ViewConfig {
@@ -82,6 +84,7 @@ impl ViewKind {
                 lines: None,
                 notes: None,
                 cards: None,
+                card: None,
                 overdue: None,
             },
         }

@@ -10,8 +10,8 @@ use serde_json::Value;
 
 use super::Cx;
 use super::arrange::{
-    Dir, DoneColumn, GroupKey, Grouping, LIST_GROUPINGS, SORTINGS, Sorting, ViewConfig, arrange,
-    sort_tasks,
+    CardParts, Dir, DoneColumn, GroupKey, Grouping, LIST_GROUPINGS, SORTINGS, Sorting, ViewConfig,
+    arrange, sort_tasks,
 };
 use super::browse::ListIcon;
 use super::list_chips::Chips;
@@ -182,17 +182,19 @@ pub enum ViewChange {
     Description,
     /// Where a board shows its completed tasks.
     BoardDone,
+    /// What a board's tasks show below their title.
+    CardShows,
     /// Whether a board's tasks are cards.
     Cards,
     /// A board's column width (its own, unlike this device's).
     ColumnWidth,
 }
 
-/// What `config` chose unlike `defaults` (`model.svelte.ts` `changed`, without the width, the
-/// alignment and the cards' parts, which a phone doesn't have, and the column width, which
+/// What `config` chose unlike `defaults` (`model.svelte.ts` `changed`, without the width and
+/// the alignment, which a phone doesn't have, and the column width, which
 /// [`ListOptions::of_list`] adds from the look): sort counts
 /// when it differs or, unless manual, its direction does; unset lines are 2, unset
-/// descriptions and cards off, an unset Completed column shown.
+/// descriptions and cards off, an unset Completed column shown, unset card parts all.
 #[must_use]
 pub fn view_changes(config: &ViewConfig, defaults: &ViewConfig) -> Vec<ViewChange> {
     let (c, d) = (config, defaults);
@@ -213,6 +215,10 @@ pub fn view_changes(config: &ViewConfig, defaults: &ViewConfig) -> Vec<ViewChang
         (
             c.done.unwrap_or(DoneColumn::Column) != d.done.unwrap_or(DoneColumn::Column),
             ViewChange::BoardDone,
+        ),
+        (
+            c.card.unwrap_or_else(CardParts::all) != d.card.unwrap_or_else(CardParts::all),
+            ViewChange::CardShows,
         ),
         (
             c.cards.unwrap_or(false) != d.cards.unwrap_or(false),

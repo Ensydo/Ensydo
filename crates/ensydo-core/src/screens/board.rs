@@ -20,7 +20,7 @@ use super::arrange::{
     sort_tasks,
 };
 use super::list::{DoneMode, ListLook, ListOptions, ListRow, Section, blocks, sections_of, text};
-use super::row::{Row, Rows};
+use super::row::{Row, Rows, on_card};
 
 /// Which column.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -179,7 +179,7 @@ pub(super) fn build_with(
         );
     }
     // A board's cards don't name their section (`BoardView.svelte`).
-    let row = |t: &Obj| rows.row_bare(t);
+    let row = |t: &Obj| on_card(view, rows.row_bare(t), config.card);
     let to_row = |r: tasks::ListRow| -> Option<ListRow> {
         Some(ListRow {
             section: r.section,

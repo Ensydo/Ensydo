@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -57,5 +60,39 @@ class ViewOptionsLayoutComposeTest : NotesComposeTest() {
         rule.onAllNodes(hasText("List") and inSight)[0].performClick()
         rule.waitForIdle()
         assertEquals(listOf("notebook", "list"), asked)
+    }
+
+    // A board's tasks as cards, and what they show below their title: each part on its own.
+    // @feature:board.cards @feature:views.options
+    @Test
+    fun aBoardChoosesItsCardsAndWhatTheyShow() {
+        val views = mutableListOf<ViewConfig>()
+        rule.setContent {
+            EnsydoTheme {
+                var o by remember { mutableStateOf(sampleFiltersList.options) }
+                ViewOptionsCard(o, { views += it; o = o.copy(view = it) }, {}, {}, moreOpen = true, board = true)
+            }
+        }
+        rule.onAllNodes(hasTestTag("view-cards") and inSight)[0].performClick()
+        rule.waitForIdle()
+        assertEquals(true, views.last().cards)
+        rule.onNodeWithTag("view-card-shows-date").assertIsOn().performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("tags", "people", "counts"), views.last().card)
+        rule.onNodeWithTag("view-card-shows-date").assertIsOff()
+        rule.onNodeWithTag("view-card-shows-counts").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("view-card-shows-date").performClick()
+        rule.waitForIdle()
+        // In the menu's order, whatever was tapped first.
+        assertEquals(listOf("date", "tags", "people"), views.last().card)
+    }
+
+    // A list has no cards to choose.
+    @Test
+    fun aListOffersNoCards() {
+        rule.setContent { EnsydoTheme { ViewOptionsCard(sampleFiltersList.options, {}, {}, {}, moreOpen = true) } }
+        rule.onNodeWithTag("view-cards").assertDoesNotExist()
+        rule.onNodeWithTag("view-card-shows").assertDoesNotExist()
     }
 }

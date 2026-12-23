@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.list
 
 import androidx.compose.runtime.Immutable
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -8,8 +9,8 @@ import org.json.JSONObject
  * the wire names (`section`, `due`, `asc`, ...), kept as the core spells them. [lines] (a title's
  * lines, 0 for all), [notes] (the description under the title) and [cards] (a board's) are left
  * out of the JSON while unset, so the core's fallbacks apply. [done] (a board's Completed column)
- * is kept as the core wrote it and written back untouched: the phone has no board yet, but a
- * choice made here mustn't drop one made on the web. [overdue] is Today's Overdue place (`top`,
+ * is kept as the core wrote it. [card]: what a board's tasks show below their title (`date`,
+ * `tags`, `people`, `counts`; unset: all). [overdue] is Today's Overdue place (`top`,
  * `bottom`; unset: under the routines), left out while unset.
  */
 @Immutable
@@ -20,6 +21,7 @@ data class ViewConfig(
     val lines: Int? = null,
     val notes: Boolean? = null,
     val cards: Boolean? = null,
+    val card: List<String>? = null,
     val done: String? = null,
     val overdue: String? = null,
 ) {
@@ -27,6 +29,7 @@ data class ViewConfig(
         lines?.let { o.put("lines", it) }
         notes?.let { o.put("notes", it) }
         cards?.let { o.put("cards", it) }
+        card?.let { o.put("card", JSONArray(it)) }
         done?.let { o.put("done", it) }
         overdue?.let { o.put("overdue", it) }
     }
@@ -35,6 +38,8 @@ data class ViewConfig(
         private val GROUPS = setOf("none", "section", "due", "priority", "tag", "list", "changed")
         private val SORTS = setOf("manual", "due", "priority", "title", "changed")
         private val DIRS = setOf("asc", "desc")
+        /** What a board's tasks can show below their title, in the menu's order (the core's `CardPart`). */
+        val CARD_PARTS = listOf("date", "tags", "people", "counts")
         private val OVERDUE = setOf("top", "bottom")
 
         /**
@@ -55,6 +60,7 @@ data class ViewConfig(
                 lines = (o.opt("lines") as? Int)?.takeIf { it in 0..255 },
                 notes = o.opt("notes") as? Boolean,
                 cards = o.opt("cards") as? Boolean,
+                card = (o.opt("card") as? JSONArray)?.let { a -> List(a.length()) { a.opt(it) as? String ?: "" } }?.takeIf { CARD_PARTS.containsAll(it) },
                 done = o.opt("done") as? String,
                 overdue = (o.opt("overdue") as? String)?.takeIf { it in OVERDUE },
             )

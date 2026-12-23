@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MultiChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonColors
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -54,6 +55,30 @@ internal fun Choice(
                 colors = segmentColors(),
                 contentPadding = padding,
             ) { Txt(label(o), style, if (o == on) c.foreground else c.mutedForeground) }
+        }
+    }
+}
+
+/** Several of a few, each on or off (stock M3's multi-choice segments), looking as a [Choice]: `tag-<option>` each. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun Choices(options: List<String>, on: Collection<String>, tag: String, label: @Composable (String) -> String, onToggle: (String) -> Unit) {
+    val c = LocalColors.current
+    val labels = options.map { label(it) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val (words, pad) = fitWords(labels, Type.row, (maxWidth - SEGMENT_INSET * 2) / options.size)
+        MultiChoiceSegmentedButtonRow(Modifier.fillMaxWidth().segmentTrack().testTag(tag)) {
+            options.forEachIndexed { i, o ->
+                SegmentedButton(
+                    checked = o in on,
+                    onCheckedChange = { onToggle(o) },
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("$tag-$o"),
+                    icon = {},
+                    colors = segmentColors(),
+                    contentPadding = PaddingValues(horizontal = pad, vertical = 8.dp),
+                ) { Txt(labels[i], words, if (o in on) c.foreground else c.mutedForeground) }
+            }
         }
     }
 }

@@ -220,6 +220,7 @@ pub const UPCOMING_CONFIG: ViewConfig = ViewConfig {
     lines: None,
     notes: None,
     cards: None,
+    card: None,
     overdue: None,
 };
 

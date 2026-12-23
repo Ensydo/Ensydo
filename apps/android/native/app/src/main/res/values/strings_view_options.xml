@@ -11,4 +11,7 @@
     <string name="view_use_for_new">Use for new lists</string>
     <string name="board_done">Completed</string>
     <string name="board_cards">Cards</string>
+    <string name="card_shows">Cards show</string>
+    <string name="card_date">Date</string>
+    <string name="card_counts">Counts</string>
 </resources>

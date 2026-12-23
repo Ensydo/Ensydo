@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.list
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,16 +82,19 @@ class ListLookTest {
     // @feature:views.options
     @Test
     fun titleLinesDescriptionAndCardsRoundTripAndAreLeftOutWhileUnset() {
-        val v = ViewConfig("section", "manual", "asc", lines = 0, notes = true, cards = false)
+        val v = ViewConfig("section", "manual", "asc", lines = 0, notes = true, cards = false, card = listOf("tags", "counts"))
         assertEquals(v, ViewConfig.fromJson(JSONObject(v.toJson().toString())))
         val bare = ViewConfig("section", "manual", "asc").toJson()
         assertFalse(bare.has("lines"))
         assertFalse(bare.has("notes"))
         assertFalse(bare.has("cards"))
+        assertFalse(bare.has("card"))
+        // None of them is a choice too, not unset.
+        assertEquals(emptyList<String>(), ViewConfig.fromJson(bare.put("card", JSONArray()))!!.card)
         // Of a shape the core doesn't know: unset, as the core reads it.
         assertEquals(
             ViewConfig("section", "manual", "asc"),
-            ViewConfig.fromJson(JSONObject("""{"group":"section","sort":"manual","dir":"asc","lines":"two","notes":1,"cards":"maybe"}""")),
+            ViewConfig.fromJson(JSONObject("""{"group":"section","sort":"manual","dir":"asc","lines":"two","notes":1,"cards":"maybe","card":["date","weather"]}""")),
         )
     }
 

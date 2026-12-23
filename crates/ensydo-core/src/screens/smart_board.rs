@@ -18,12 +18,12 @@ use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 
 use super::Cx;
-use super::arrange::{GroupKey, Grouping, SORTINGS, ViewConfig, arrange};
+use super::arrange::{CardParts, GroupKey, Grouping, SORTINGS, ViewConfig, arrange};
 use super::board::{BoardColumn, ColumnKey};
 use super::calendars::{TodayEvents, UpcomingEvents};
 use super::list::{DoneMode, ListLook, ListOptions, ListRow};
 use super::routines::RoutineRow;
-use super::row::{Rows, list_name};
+use super::row::{Rows, list_name, on_card};
 use super::settings::TagColor;
 use super::today::{self, TodayPicks};
 use super::upcoming;
@@ -221,7 +221,7 @@ pub(super) fn build_from(
             };
             let mut rows_of = Vec::new();
             for t in &tasks {
-                card(view, rows, t, on, show_done, &mut rows_of);
+                card(view, rows, t, (on, config.card), show_done, &mut rows_of);
             }
             // Pinned and Overdue take no drop (the web's `REFUSES_DROPS`).
             let drops = !matches!(
@@ -276,12 +276,13 @@ const MAX_DEPTH: u32 = 16;
 
 /// Task `t`'s card into `out`: its row, then its subtasks' under it (`SubtaskRows.svelte`, each
 /// one's own under it), in the view's order (open ones first); completed ones only while
-/// `show_done` (`doneSubtasksShown`). `on`: Today's day, its rows as Today's.
+/// `show_done` (`doneSubtasksShown`). `on`: Today's day, its rows as Today's;
+/// `parts`: what the cards show ([`on_card`]).
 fn card(
     view: &ViewData,
     rows: &Rows<'_>,
     t: &Obj,
-    on: Option<&str>,
+    (on, parts): (Option<&str>, Option<CardParts>),
     show_done: bool,
     out: &mut Vec<ListRow>,
 ) {
@@ -290,7 +291,7 @@ fn card(
         rows: &Rows<'_>,
         id: &str,
         depth: u32,
-        on: Option<&str>,
+        (on, parts): (Option<&str>, Option<CardParts>),
         show_done: bool,
         out: &mut Vec<ListRow>,
     ) {
@@ -309,11 +310,19 @@ fn card(
                 pinned: truthy(k.get("pinnedAt")),
                 depth,
                 apart: None,
-                task: rows.row_on(k, on),
+                task: on_card(view, rows.row_on(k, on), parts),
                 plus: false,
                 description: None,
             });
-            under(view, rows, kid, depth.saturating_add(1), on, show_done, out);
+            under(
+                view,
+                rows,
+                kid,
+                depth.saturating_add(1),
+                (on, parts),
+                show_done,
+                out,
+            );
         }
     }
     out.push(ListRow {
@@ -321,12 +330,12 @@ fn card(
         pinned: truthy(t.get("pinnedAt")),
         depth: 0,
         apart: None,
-        task: rows.row_on(t, on),
+        task: on_card(view, rows.row_on(t, on), parts),
         plus: false,
         description: None,
     });
     if let Some(id) = t.get("id").and_then(serde_json::Value::as_str) {
-        under(view, rows, id, 1, on, show_done, out);
+        under(view, rows, id, 1, (on, parts), show_done, out);
     }
 }
 

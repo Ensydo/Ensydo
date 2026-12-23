@@ -88,6 +88,61 @@ pub enum OverduePlace {
     Bottom,
 }
 
+/// A part of what a board's cards show below their title (`ViewConfig['card']`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CardPart {
+    /// Its date.
+    Date,
+    /// Its tags.
+    Tags,
+    /// Who it's assigned to.
+    People,
+    /// The checklist's count and the marks of comments, attachments and a description (the
+    /// subtasks' count always shows).
+    Counts,
+}
+
+impl CardPart {
+    /// Every part, in the menu's order.
+    pub const ALL: [Self; 4] = [Self::Date, Self::Tags, Self::People, Self::Counts];
+
+    const fn bit(self) -> u8 {
+        1 << self as u8
+    }
+}
+
+/// Which [`CardPart`]s a board's cards show: an array in JSON, in the menu's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(from = "Vec<CardPart>", into = "Vec<CardPart>")]
+pub struct CardParts(u8);
+
+impl CardParts {
+    /// Whether `part` shows.
+    #[must_use]
+    pub const fn has(self, part: CardPart) -> bool {
+        self.0 & part.bit() != 0
+    }
+
+    /// Every part: a view that chose none.
+    #[must_use]
+    pub fn all() -> Self {
+        CardPart::ALL.to_vec().into()
+    }
+}
+
+impl From<Vec<CardPart>> for CardParts {
+    fn from(parts: Vec<CardPart>) -> Self {
+        Self(parts.into_iter().fold(0, |set, p| set | p.bit()))
+    }
+}
+
+impl From<CardParts> for Vec<CardPart> {
+    fn from(set: CardParts) -> Self {
+        CardPart::ALL.into_iter().filter(|p| set.has(*p)).collect()
+    }
+}
+
 /// A view's grouping and sorting (`arrange.ts` `ViewConfig`; what a list record's `view` keeps).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,6 +182,13 @@ pub struct ViewConfig {
         deserialize_with = "lenient"
     )]
     pub cards: Option<bool>,
+    /// What a board's tasks show below their title (all when unset).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub card: Option<CardParts>,
     /// Today only: where its Overdue group goes (under the routines when unset).
     #[serde(
         default,
@@ -155,6 +217,7 @@ impl ViewConfig {
         lines: None,
         notes: None,
         cards: None,
+        card: None,
         overdue: None,
     };
 
@@ -176,6 +239,7 @@ impl ViewConfig {
             lines: pick(o, "lines"),
             notes: pick(o, "notes"),
             cards: pick(o, "cards"),
+            card: pick(o, "card"),
             overdue: pick(o, "overdue"),
         })
     }
@@ -676,6 +740,7 @@ mod tests {
                 lines: Some(3),
                 notes: Some(true),
                 cards: None,
+                card: None,
                 overdue: None,
             })
         );

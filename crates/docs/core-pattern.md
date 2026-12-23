@@ -352,13 +352,14 @@ add's parser for nothing).
   changes; on their own they filter nothing. Today, Upcoming and the views take the look's `filter`
   too. A filtered list or view is laid out again on each change.
   The look's `view` also keeps the title lines (`lines`, 0 for all, 2 unset), the description
-  (`notes`) and a board's cards (`cards`). The model's `options` say all of it as it applies
+  (`notes`), a board's cards (`cards`) and what they show (`card`: `date`, `tags`, `people`,
+  `counts`, all when unset; the rows of a board come without what's off). The model's `options` say all of it as it applies
   (`lines` with the `lineChoices` offered, `notes`, `dirApplies` when the sort has a direction
   to choose, and `view`, which Use for new lists keeps as the look's `defaultView`),
   what Reset sets the look's `view` to (`reset`: the device's defaults when the list record has
   a `view` of its own, else absent, the look's `view` cleared), and `changed`, what differs
   from the device's defaults in View options' order (`sort`, `group`, `titleLines`,
-  `description`, `boardDone`, `cards`; empty: Same as your defaults). With `notes` on, a row
+  `description`, `boardDone`, `cardShows`, `cards`; empty: Same as your defaults). With `notes` on, a row
   whose task has a description carries it in one line (`description`, `descriptionLine`);
   a board's rows don't carry it yet (there's no native board).
 - `view` keys Anytime, Someday, a saved filter (`{"screen":"view","view":{"kind":"filter","id":…}}`)
