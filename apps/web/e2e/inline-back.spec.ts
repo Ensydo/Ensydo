@@ -224,3 +224,73 @@ test('phone: a task tapped right after Back, before the router has landed it, ge
   await expect(heading).toHaveText('Inbox');
   await ctx.close();
 });
+
+/** When, after a task began to close, the next tap comes: before SvelteKit has read the new URL. */
+const TAPS = ['in the popstate', 'just after it', 'before it'] as const;
+
+// @feature:views.url-links
+test('phone: a task tapped while the last one still closes from its button stays open, Back only closes it (K81hM8VB)', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+  const a = await ctx.newPage();
+  await a.addInitScript(() => localStorage.setItem('ensydo:phone-details', '"inline"'));
+  await setUp(a, `e2e-inline-close-tap-${Date.now()}`);
+  await a.setViewportSize({ width: 390, height: 844 });
+  await inNewList(a, 'Errands');
+  for (const title of ['Buy stamps', 'Post the letter']) {
+    await a.getByRole('button', { name: 'Add a task' }).click();
+    const draft = a.getByTestId('new-task-card');
+    await draft.getByLabel('Title').fill(title);
+    await draft.getByTestId('detail-save').tap();
+    await expect(draft).toHaveCount(0);
+  }
+  await phoneView(a, 'Inbox');
+  await phoneView(a, 'Errands');
+  const heading = a.getByRole('heading', { level: 1 });
+  await expect(heading).toHaveText('Errands');
+  await a.waitForTimeout(600);
+  const list = a.url();
+  const card = a.getByTestId('inline-detail');
+
+  for (const next of ['Post the letter', 'Buy stamps'])
+    for (const when of TAPS) {
+      const what = `"${next}" ${when}`;
+      await tasks(a).filter({ hasText: 'Buy stamps' }).getByTestId('task-title').tap();
+      await expect(card).toBeVisible();
+      await expect(a).toHaveURL(/\/t\//);
+      await a.waitForTimeout(600);
+      // The tap in the page itself: Playwright's own would come long after.
+      await a.evaluate(
+        ([next, when]) => {
+          const tap = () =>
+            [...document.querySelectorAll<HTMLElement>('[data-testid="task-title"]')]
+              .find((t) => t.textContent!.includes(next))!
+              .click();
+          if (when !== 'before it')
+            addEventListener(
+              'popstate',
+              () => (when === 'in the popstate' ? tap() : setTimeout(tap)),
+              { once: true },
+            );
+          document
+            .querySelector<HTMLElement>(
+              '[data-testid="inline-detail"] [data-testid="detail-save"]',
+            )!
+            .click();
+          if (when === 'before it') setTimeout(tap);
+        },
+        [next, when] as const,
+      );
+      await a.waitForTimeout(1200);
+      await expect.soft(card, `${what}: open`).toHaveCount(1);
+      await expect(card.getByLabel('Title'), what).toHaveValue(next);
+      await expect(a, `${what}: its URL`).toHaveURL(/\/t\//);
+      await a.goBack();
+      await expect.soft(card, `${what}: Back closes it`).toHaveCount(0);
+      await expect(heading, `${what}: Back stays in the list`).toHaveText('Errands');
+      await expect(a).toHaveURL(list);
+      await a.waitForTimeout(600);
+    }
+  await ctx.close();
+});
