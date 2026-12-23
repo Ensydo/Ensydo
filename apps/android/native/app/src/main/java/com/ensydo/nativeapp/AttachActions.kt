@@ -161,6 +161,15 @@ class AttachActions(
         }
     }
 
+    /**
+     * Signed out: the photos and scans kept on this device go (their task was the signed-out
+     * account's), and so does a capture under way; the cards offer none of them any more.
+     */
+    fun forget() {
+        files.kept.value.forEach { files.unkeep(it.path) }
+        scope.launch(io) { taken.forget() }
+    }
+
     // @feature:attachments.camera-scan
     /** Tries the kept file at [path] again ([FilesHub.kept]); once it's attached, it's deleted. A second tap while it uploads does nothing. */
     fun retry(path: String, now: Long) {
