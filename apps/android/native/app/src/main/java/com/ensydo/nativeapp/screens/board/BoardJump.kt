@@ -53,8 +53,7 @@ import kotlinx.coroutines.launch
 fun jumpSpot(): Modifier {
     val shape = LocalBarShape.current
     return Modifier.padding(
-        // (With the + beside the pill there's none to keep left of.)
-        end = Bar.edge(shape) + if (shape == BarShape.Above) Bar.plus(shape) + 12.dp else 0.dp,
+        end = Bar.edge(shape) + Bar.plus(shape) + 12.dp,
         bottom = Bar.bottom() + Bar.height(shape) + Bar.plusLift,
     )
 }

@@ -279,6 +279,9 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
         ShadowLayer(8.dp, 24.dp, Ok.mix(primary, Color.Black, 0.6f).copy(alpha = 0.308f)),
     )
 
+    /** The +'s in the new navigation: it ends in the gap above the bar ([Bar.plusLift]), so none of it falls on the bar. */
+    val shadowPlusShort = listOf(shadowPlus[0], shadowPlus[1].copy(dy = 3.dp, blur = 8.dp))
+
     /** What reads on [fill]: white, or on a light fill (less than 3:1 with white) a near-black. */
     fun inkOn(fill: Color): Color = if (1.05f / (fill.luminance() + 0.05f) >= 3f) Color.White else DARK_INK
 
