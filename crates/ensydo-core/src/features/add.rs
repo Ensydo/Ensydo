@@ -155,6 +155,8 @@ pub enum AddedFrom {
     Today,
     /// Upcoming: the Inbox, starting tomorrow.
     Upcoming,
+    /// Anytime: the Inbox, no date.
+    Anytime,
     /// Someday: the Inbox, put off to Someday unless a date is typed (`addTask`'s `someday`).
     Someday,
     /// The Notes view: the Inbox, as a note (`addTask`'s `current === 'notes'`).
@@ -182,8 +184,85 @@ pub enum AddedFrom {
         #[serde(default)]
         minute: Option<i64>,
     },
-    /// Any other screen (Anytime, Browse, search…): the Inbox, no date. (The page filter is
+    /// An area's page: the Inbox, or the list of the task it's written beside ([`Self::Group`]).
+    Area,
+    /// Written in a group of a view (+ dragged there; the web's `dropPlace`): as on the view, and
+    /// what makes the task belong to that group ([`AddGroup`]), over the view's default.
+    Group {
+        /// The screen: any of the others.
+        view: Box<AddedFrom>,
+        /// The group.
+        group: AddGroup,
+        /// Right above or below this task of it, where both are in the same list; the view's
+        /// sorting says the rest.
+        #[serde(default)]
+        beside: Option<Beside>,
+    },
+    /// Any other screen (Browse, search…): the Inbox, no date. (The page filter is
     /// on top of a screen, not one: [`Event::Add`]'s `filter`.)
+    Other,
+}
+
+impl AddedFrom {
+    /// The screen, whatever group of it.
+    #[must_use]
+    pub fn screen(&self) -> &Self {
+        match self {
+            Self::Group { view, .. } => view.screen(),
+            _ => self,
+        }
+    }
+
+    /// The group it's written in, and the task beside.
+    fn group(&self) -> (Option<&AddGroup>, Option<&Beside>) {
+        match self {
+            Self::Group { group, beside, .. } => (Some(group), beside.as_ref()),
+            _ => (None, None),
+        }
+    }
+}
+
+/// A group of a view a new task is written in: the rows' [`GroupKey`](crate::screens::arrange::GroupKey)
+/// or Today's own parts, as far as they give it something.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AddGroup {
+    /// Pinned: added pinned, whatever list it goes to.
+    Pinned,
+    /// Overdue: today (never a date in the past).
+    Overdue,
+    /// Today's This Evening.
+    Evening,
+    /// A day: that date.
+    Day {
+        /// `YYYY-MM-DD`.
+        date: String,
+    },
+    /// Further than the week: a week from today.
+    Later,
+    /// Without a date.
+    NoDate,
+    /// A list's: that list.
+    List {
+        /// Its id.
+        id: String,
+    },
+    /// A priority's.
+    Priority {
+        /// Which.
+        priority: u8,
+    },
+    /// A tag's.
+    Tag {
+        /// The tag.
+        tag: String,
+    },
+    /// Any other: nothing more than the view gives.
+    #[serde(other)]
     Other,
 }
 
@@ -318,6 +397,8 @@ pub fn plan(
     notebooks: &[String],
     filter: Option<&Filter>,
 ) -> Result<Plan, NotAdded> {
+    let (group, near) = from.group();
+    let from = from.screen();
     let lists = targets(view);
     #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
     let now = input.now as f64;
@@ -330,8 +411,15 @@ pub fn plan(
     };
     let today = cx.tz.local_date(now);
     // MainApp.svelte: `listId={shell.quickList ?? nav.list?.id ?? data.view.inbox?.id ?? ''}`.
-    let asked = match from {
-        AddedFrom::List { id, .. } => Some(id.clone()),
+    // `dropPlace`: grouped by list, the group's; on an area's page, the list of the task beside.
+    let asked = match (from, group, near) {
+        (_, Some(AddGroup::List { id }), _) | (AddedFrom::List { id, .. }, ..) => Some(id.clone()),
+        (AddedFrom::Area, _, Some(b)) => view
+            .tasks
+            .get(&b.id)
+            .and_then(|t| t.get("listId"))
+            .and_then(Value::as_str)
+            .map(str::to_owned),
         _ => view.inbox.clone(),
     };
     // `blank()`: the list, if a task can go there, else the Inbox.
@@ -354,7 +442,29 @@ pub fn plan(
         _ => first_section(view, &draft_list),
     };
     // `model.defaultStart`.
-    let default_due = match from {
+    let day = |date: String| Some(json!({ "date": date, "time": null }));
+    let in_group = match group {
+        Some(AddGroup::Overdue | AddGroup::Evening) => Some(day(today.clone())),
+        Some(AddGroup::Day { date }) => Some(day(date.clone())),
+        Some(AddGroup::Later) => Some(day(add_days(&today, 7.0))),
+        Some(AddGroup::NoDate) => Some(None),
+        _ => None,
+    };
+    // Someday shows no task that starts, Anytime none that starts later: by date they group those
+    // by deadline, so that's what a new one gets there.
+    let by_deadline = match (from, &in_group) {
+        (AddedFrom::Someday, Some(_)) => true,
+        (AddedFrom::Anytime, Some(Some(d))) => {
+            d.get("date").and_then(Value::as_str) > Some(today.as_str())
+        }
+        _ => false,
+    };
+    let (in_group, group_deadline) = if by_deadline {
+        (Some(None), in_group.flatten())
+    } else {
+        (in_group, None)
+    };
+    let default_due = in_group.unwrap_or_else(|| match from {
         AddedFrom::Today => Some(json!({ "date": today, "time": null })),
         AddedFrom::Upcoming => Some(json!({ "date": add_days(&today, 1.0), "time": null })),
         AddedFrom::Calendar { date, minute } => Some(json!({
@@ -362,7 +472,7 @@ pub fn plan(
             "time": minute.map(|m| calendar::hhmm(calendar::new_at(m))),
         })),
         _ => None,
-    };
+    });
     let text = &input.text;
     let ignored = &input.ignored;
     let read = |note: bool| {
@@ -412,8 +522,18 @@ pub fn plan(
         .and_then(|q| q.repeat.as_ref())
         .and_then(|r| serde_json::to_value(r).ok())
         .unwrap_or(Value::Null);
-    let evening = parsed.as_ref().is_some_and(|q| q.evening);
-    let deadline = if has_rest { due(deadline) } else { Value::Null };
+    // (A date typed takes it out of This Evening.)
+    let evening = parsed.as_ref().is_some_and(|q| q.evening)
+        || group == Some(&AddGroup::Evening) && parsed.as_ref().is_none_or(|q| q.when.is_none());
+    let priority = match group {
+        Some(AddGroup::Priority { priority: p }) if priority == 0 => *p,
+        _ => priority,
+    };
+    let deadline = deadline
+        .filter(|_| has_rest)
+        .map(|d| due(Some(d)))
+        .or(group_deadline)
+        .unwrap_or(Value::Null);
     let mut tags: Vec<String> = Vec::new();
     if has_rest {
         for t in mark_tags {
@@ -450,7 +570,18 @@ pub fn plan(
     values.insert("section".into(), section.map_or(Value::Null, Value::String));
     values.insert("assignee".into(), Value::Null);
     // `addTask`: the tag's view adds its tag.
+    // (Grouped by tag, a task is in its first one's group, so the group's goes first; it's
+    // already on the view's page when it's one of its subtags.)
+    let mut inside = false;
+    if let Some(AddGroup::Tag { tag }) = group {
+        let key = tag_key(tag);
+        tags.retain(|t| tag_key(t) != key);
+        tags.insert(0, tag.clone());
+        values.insert("tags".into(), json!(tags));
+        inside = matches!(from, AddedFrom::Tag { tag: v } if key.starts_with(&format!("{}/", tag_key(v))));
+    }
     if let AddedFrom::Tag { tag } = from
+        && !inside
         && let Some(with) = with_tag(&tags, tag)
     {
         tags = with;
@@ -480,7 +611,7 @@ pub fn plan(
         AddedFrom::List {
             place: Some(place), ..
         } if goes == draft_list => (place.beside.as_deref().cloned(), place.pinned),
-        _ => (None, false),
+        _ => (near.filter(|_| goes == draft_list).cloned(), false),
     };
     Ok(Plan {
         list_id: goes,
@@ -488,7 +619,7 @@ pub fn plan(
         note,
         someday,
         beside,
-        pinned,
+        pinned: pinned || group == Some(&AddGroup::Pinned),
     })
 }
 

@@ -82,5 +82,17 @@ class PlusDropTest {
         assertEquals(PlusSpot.Pinned, plusSpotOf(PartHead.Pinned, folded = true))
         assertNull(plusSpotOf(PartHead.Completed))
         assertNull(plusSpotOf(null))
+        val group = PlusGroup("later")
+        assertEquals(group, cardAt(next("a", false), groups = mapOf("a" to group)).beside?.group)
+    }
+
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun theHeadingSaysTheGroup() {
+        assertEquals(PlusGroup("all"), plusGroupOf(null))
+        assertEquals(PlusGroup("pinned"), plusGroupOf(PartHead.Pinned))
+        assertEquals(PlusGroup("list", listId = "l1"), plusGroupOf(PartHead.Group("list", null, 0, 0, null, "Work", "l1")))
+        assertNull(plusGroupOf(PartHead.Completed))
+        assertNull(plusGroupOf(PartHead.Group("earlier", null, 0, 0, null, null)))
     }
 }

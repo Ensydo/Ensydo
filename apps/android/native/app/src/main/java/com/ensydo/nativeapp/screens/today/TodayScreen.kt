@@ -569,6 +569,7 @@ private fun LazyListScope.group(
                         onCheck = onCheck,
                         // Each row says its list, unless the group's heading names it (SmartView.svelte).
                         showList = showList || group.section == TodaySection.Done,
+                        plusGroup = group.plus,
                         lines = lines,
                     )
                 }

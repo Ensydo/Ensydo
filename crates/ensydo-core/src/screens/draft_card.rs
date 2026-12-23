@@ -97,8 +97,8 @@ pub struct DraftCard {
     pub picks: Obj,
     /// The card, as a task's ([`super::task::build`]): its chips and the When picker's model.
     pub card: TaskCard,
-    /// The list the title sends it to (a `~list` mark: `NewTaskDraft.svelte`'s `goesTo`), where
-    /// that isn't the card's list; none: the card's.
+    /// The list the title (a `~list` mark: `NewTaskDraft.svelte`'s `goesTo`) or the view's group
+    /// it's written in sends it to, where that isn't the card's list; none: the card's.
     pub goes: Option<String>,
     /// It's a note (`NewTaskDraft.svelte`'s `kind`): it started as one (the title's `note`, the
     /// Notes view), or the title sends it into a notebook. Its title's words stay words (no dates
@@ -192,7 +192,7 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
 /// blank title gives only the screen's (Today's date, Someday).
 fn from_title(view: &ViewData, cx: &Cx, t: Title) -> (Obj, Option<String>, bool) {
     let mut input = t.input;
-    let started = input.note || t.from == AddedFrom::Notes;
+    let started = input.note || *t.from.screen() == AddedFrom::Notes;
     let blank = input.text.trim().is_empty();
     if blank {
         input.text = "-".into();
@@ -200,7 +200,9 @@ fn from_title(view: &ViewData, cx: &Cx, t: Title) -> (Obj, Option<String>, bool)
     let Ok(plan) = plan(view, cx, &input, &t.from, &t.notebooks, None) else {
         return (Obj::new(), None, started);
     };
-    let goes = (!blank).then(|| plan.list_id.clone());
+    // (In a group of a view, its list before anything is typed.)
+    let grouped = matches!(t.from, AddedFrom::Group { .. });
+    let goes = (!blank || grouped).then(|| plan.list_id.clone());
     let note = started || goes.as_ref().is_some_and(|g| t.notebooks.contains(g));
     let mut base: Obj = plan
         .values

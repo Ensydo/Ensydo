@@ -58,7 +58,7 @@ class ViewPageModelTest {
         val model = ViewPageModel.parse(json)
         assertEquals(listOf("pinned", "list:w", "done"), model.parts.map { it.key })
         assertEquals(PartHead.Pinned, model.parts[0].head)
-        assertEquals(PartHead.Group("list", null, 0, 0, null, "Work"), model.parts[1].head)
+        assertEquals(PartHead.Group("list", null, 0, 0, null, "Work", "w"), model.parts[1].head)
         assertEquals(PartHead.Completed, model.parts[2].head)
         assertEquals(listOf("d"), model.parts[2].rows.map { it.task.id })
         assertEquals(1, model.parts[2].open)

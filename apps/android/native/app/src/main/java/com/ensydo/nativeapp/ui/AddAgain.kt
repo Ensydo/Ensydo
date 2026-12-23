@@ -75,7 +75,7 @@ internal suspend fun nextCard(req: CardRequest, ends: AddEnds, send: () -> Boole
     }
     val id = withTimeoutOrNull(ADD_AGAIN_WAIT_MS) { added.await() }
     added.cancel()
-    id?.let { CardRequest(null, CardOrigin.None, section = req.section, beside = Beside(it, before = false), pinned = req.pinned) }
+    id?.let { CardRequest(null, CardOrigin.None, section = req.section, beside = Beside(it, before = false, group = req.beside?.group), pinned = req.pinned) }
 }
 
 /**

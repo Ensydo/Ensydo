@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.area
 
 import android.content.res.Configuration
+import com.ensydo.nativeapp.ui.PlusGroup
 import com.ensydo.nativeapp.ui.LocalMotion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -337,6 +338,9 @@ private fun LazyListScope.area(
                     onOpen = { onOpenTask(row.task) },
                     onCheck = onCheck,
                     description = row.description,
+                    // Into its list, beside it (a subtask: below its task's).
+                    plusGroup = PlusGroup("all").takeIf { row.depth == 0 && part.id != AreaModel.DONE },
+                    sub = row.depth > 0,
                     // Subtasks sit under their parent, indented.
                     modifier = Modifier.padding(start = INDENT * row.depth),
                 )
