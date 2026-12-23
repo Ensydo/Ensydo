@@ -82,12 +82,15 @@ class CommentFiles(
     // @feature:comments.add
     /** [files] were picked for [task]'s comment ([problem]: why some weren't taken, the core's code, which it says). Not while it's sending. */
     fun add(task: String, files: List<PickedFile>, problem: String? = null) {
-        var refused = false
+        var refused = emptyList<PickedFile>()
         change(task) { s ->
-            refused = s.sending
-            if (s.sending) s else s.copy(files = s.files + files, problem = problem)
+            // A photo or scan it holds already (the camera's result and the start's sweep both find it): once.
+            val held = s.files.mapNotNullTo(HashSet()) { it.path }
+            val new = files.filter { it.path == null || it.path !in held }
+            refused = if (s.sending) new else emptyList()
+            if (s.sending) s else s.copy(files = s.files + new, problem = problem)
         }
-        if (refused) gone(files)
+        if (refused.isNotEmpty()) gone(refused)
     }
 
     /** Takes the picked file [uri] off [task]'s comment. Not while it's sending. */
