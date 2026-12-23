@@ -107,7 +107,7 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
      the strip) */
   html[data-islands][data-islands-centred]:not([data-glass-phone])
     [data-slot='sidebar'][data-state='collapsed']
-    [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]) {
+    [data-probe='sidebar'][data-slot='sidebar-container']:not([data-peek]) {
     translate: 0 0 !important;
   }
   /* The list starts right at the sidebar's edge (the sheet's, below) */
@@ -356,18 +356,18 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
      (`data-side-panel`: MainApp's, not `:has()` on the inset: Chrome then looked through the whole
      list for every row that came or went, TvcCSzE8.) */
   html[data-islands][data-islands-centred]:not([data-glass-phone])
-    [data-slot='sidebar-inset'][data-side-panel]::before,
+    [data-side-panel][data-slot='sidebar-inset']::before,
   html[data-islands][data-islands-centred]:not([data-glass-phone])
-    [data-slot='sidebar-inset'][data-side-panel]
+    [data-side-panel][data-slot='sidebar-inset']
     > [data-list-pane] {
     --rd-sheet-r: calc(var(--ic-panel, calc(100% + var(--island-inset))) - var(--island-inset));
   }
   /* A board: the panel is --detail-w wide at the right end, and the sheet follows once a task
      holds it. Closed, the sheet is whole again. */
   html[data-islands]:not([data-islands-centred]):not([data-glass-phone])
-    [data-slot='sidebar-inset'][data-board-panel]::before,
+    [data-board-panel][data-slot='sidebar-inset']::before,
   html[data-islands]:not([data-islands-centred]):not([data-glass-phone])
-    [data-slot='sidebar-inset'][data-board-panel]
+    [data-board-panel][data-slot='sidebar-inset']
     > [data-list-pane] {
     --rd-sheet-r: calc(100% - var(--detail-w) - var(--island-inset));
     --rd-pane-r: calc(var(--detail-w) + var(--island-inset));
@@ -375,7 +375,7 @@ html.dark:is([data-dark-bg='graphite'], [data-dark-bg='charcoal']) {
   /* The calendar: the same, but nothing of it runs on under the panel (its pane ends where its
      sheet does, ListColumn), so nothing is cut (EZlaoHxc) */
   html[data-islands]:not([data-islands-centred]):not([data-glass-phone])
-    [data-slot='sidebar-inset'][data-calendar-panel]::before {
+    [data-calendar-panel][data-slot='sidebar-inset']::before {
     --rd-sheet-r: calc(100% - var(--detail-w) - var(--island-inset));
   }
   html:not([data-glass-phone]) [data-slot='sidebar-inset']::before {

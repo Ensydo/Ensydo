@@ -321,16 +321,45 @@ html[data-islands] [data-float-card]:not([data-morphing]) [data-detail-foot] {
    the window's left, the panel just right of it (--ic-island from the window's left, --ic-panel from the inset's). The sidebar keeps
    its room in the flow, so the app's pane keeps its width and the task panel its own (resizable)
    width. The list's pane spans on to the window's right edge (or the panel's left) so its
-   scrollbar is there; the column's place is its padding (--gs, --ge). */
+   scrollbar is there; the column's place is its padding (--gs, --ge).
+   (`data-probe` before `data-slot` here: when a flag on the root comes or goes, Chrome restyles
+   everything with a selector's first attribute, and every row's checkbox has a `data-slot`.) */
+/* Read only by the pane it's set on: not inherited, or a change restyles every row */
+@property --ic-end {
+  syntax: '*';
+  inherits: false;
+}
+/* The task panel's width and place, on the inset: read by the inset's sheet, the list's pane and the
+   panel, which take them over. Inherited, every row was styled again when a list came after a board
+   (kqIAHkga). */
+@property --detail-w {
+  syntax: '*';
+  inherits: false;
+}
+@property --ic-panel {
+  syntax: '*';
+  inherits: false;
+}
+@property --ic-panel-end {
+  syntax: '*';
+  inherits: false;
+}
+[data-slot='sidebar-inset']::before,
+[data-slot='sidebar-inset'] > [data-list-pane],
+[data-slot='sidebar-inset'] > [data-detail-panel] {
+  --detail-w: inherit;
+  --ic-panel: inherit;
+  --ic-panel-end: inherit;
+}
 html[data-islands][data-islands-centred]:not([data-glass-phone])
-  [data-slot='sidebar-container'][data-probe='sidebar'] {
+  [data-probe='sidebar'][data-slot='sidebar-container'] {
   /* (Moved by its translate, on top of the fold's own slide: one transition runs both, the app's,
      which is !important in its layer. A margin jumped while the slide ran.) */
   translate: calc(var(--ic-island) - var(--island-inset)) 0 !important;
 }
 html[data-islands][data-islands-centred]:not([data-glass-phone])
   [data-state='collapsed']
-  [data-slot='sidebar-container'][data-probe='sidebar']:not([data-peek]) {
+  [data-probe='sidebar'][data-slot='sidebar-container']:not([data-peek]) {
   translate: calc(var(--ic-island) - var(--island-inset) - var(--sidebar-width)) 0 !important;
 }
 html[data-islands][data-islands-centred]:not([data-glass-phone]) [data-sidebar-handle] {
@@ -350,13 +379,12 @@ html[data-islands][data-islands-centred]:not([data-glass-phone]) [data-sidebar-h
    zCKn9V13. Only the panel's snap and the fold glide.) */
 html[data-islands-instant]:not([data-glass-phone])
   :is(
-    [data-slot='sidebar-container'][data-probe='sidebar'],
-    [data-slot='sidebar-container'][data-probe='sidebar'] > [data-slot='sidebar-inner'],
-    [data-sidebar-handle],
-    [data-testid='sidebar-peek-zone']
+    [data-probe='sidebar'][data-slot='sidebar-container'],
+    [data-probe='sidebar'][data-slot='sidebar-container'] > [data-sidebar='sidebar'],
+    [data-sidebar-handle]
   ),
 html[data-islands-instant]:not([data-glass-phone])
-  [data-slot='sidebar-container'][data-probe='sidebar']::before {
+  [data-probe='sidebar'][data-slot='sidebar-container']::before {
   transition: none !important;
 }
 
@@ -365,7 +393,7 @@ html[data-islands][data-islands-centred]:not([data-glass-phone]) [data-list-pane
 }
 /* Beside a list: at the layout's place for it (--ic-panel, from the inset's left), else just past
    the window's edge (DetailCard slides it in and out on the motion runtime, with the sheet). */
-html[data-islands][data-islands-centred]:not([data-glass-phone]) [data-testid='detail-panel'] {
+html[data-islands][data-islands-centred]:not([data-glass-phone]) [data-detail-panel] {
   left: var(--ic-panel, calc(100% + var(--island-inset))) !important;
   right: auto !important;
 }
