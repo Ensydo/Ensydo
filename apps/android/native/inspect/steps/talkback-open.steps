@@ -1,0 +1,43 @@
+# A long note in a new task on a small phone (`--font 2.0`: what's written stays in sight), then what
+# TalkBack does as a card opens and closes (46nos1xj): its focus goes to the opened card, and back.
+tap "Skip"
+wait 1500
+app stop
+screen 360x640
+app start
+wait 6000
+tap new-task
+wait 1300
+type "Proofread the footer tomorrow 5pm !high"
+wait 1200
+# (Tab goes from the title into the note.)
+key TAB
+wait 800
+type "First line of a note that goes on for several lines, to see whether what is written stays in sight"
+# (Typing goes on arriving after the step is done.)
+wait 8000
+shot note-typed
+app stop
+screen phone
+app start
+wait 6000
+shot list
+talkback on
+talkback find 50%,30%
+shot found
+talkback activate
+wait 2500
+shot open
+talkback next
+wait 1200
+shot next-1
+talkback next
+wait 1200
+shot next-2
+talkback next
+wait 1200
+shot next-3
+back
+wait 2000
+shot closed
+talkback off
