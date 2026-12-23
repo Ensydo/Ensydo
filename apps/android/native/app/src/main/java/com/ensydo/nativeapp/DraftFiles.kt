@@ -77,6 +77,9 @@ class DraftFiles {
     fun close(key: String, how: Closed): List<DraftFile> =
         held.getAndUpdate { all -> if (key in all.open) Cards(all.open - key, all.closed + (key to how)) else all }.open[key].orEmpty()
 
+    /** File [id] on the card of [key] now; null when it isn't there. */
+    fun file(key: String, id: String): DraftFile? = held.value.open[key]?.firstOrNull { it.id == id }
+
     /** The ids of the files on the card of [key] now. */
     fun ids(key: String): List<String> = held.value.open[key].orEmpty().map { it.id }
 
