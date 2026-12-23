@@ -99,6 +99,7 @@ fun undoText(t: UndoToast): String? {
         "tagRemoved" -> pluralStringResource(R.plurals.toast_tag_removed, t.count, t.count)
         // A list's Export that failed (the core's or the file's), the web's warning.
         "exportFailed" -> stringResource(R.string.export_failed)
+        "attachFailed" -> attachFailedWord(t.code)?.let { stringResource(it) }
         "startHidden" -> stringResource(R.string.start_hidden)
         // English only, as Developer is.
         "devShown" -> "Developer is on: it's the last row in Settings"

@@ -11,6 +11,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ensydo.nativeapp.CardFiles
 import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.KeptDraft
 import com.ensydo.nativeapp.KeptDrafts
@@ -69,6 +70,8 @@ class KeptDraftCard(
     private val picks: DraftPicks?,
     /** It starts with something of its own (the notification's Speak): the kept one isn't taken (the web's `ownStart`). */
     private var ownStart: Boolean = false,
+    /** Its files: kept with it, and taken over on a restore. */
+    internal val files: CardFiles? = null,
 ) {
     /** The account it was opened for: signed out since, nothing more is kept or saved. */
     private val account = store.account
@@ -83,6 +86,9 @@ class KeptDraftCard(
 
     /** The restored one's picks once the core has answered them: another answer after is a pick. */
     private var restoredPicks: String? = null
+
+    /** The restored one's files: others after are the user's. */
+    private var restoredFiles: List<String> = emptyList()
 
     /** Saved on the device at least once: the file holds this one until it's done with. */
     private var saved = false
@@ -104,9 +110,11 @@ class KeptDraftCard(
     /** Takes the one kept, if there is one and nothing's written here yet; whether it did. */
     internal fun restore(): Boolean {
         val k = store.value.value ?: return false
-        if (ended || ownStart || restored || written.hasContent) return false
+        if (ended || ownStart || restored || written.hasContent || !files?.ids().isNullOrEmpty()) return false
         fields?.fill(k)
         picks?.restore(k.picks)
+        k.files?.let { files?.take(it) }
+        restoredFiles = files?.ids().orEmpty()
         // Written for another list: its assignee isn't one here.
         if (k.list != list) picks?.assign(null)
         restored = true
@@ -131,6 +139,11 @@ class KeptDraftCard(
         if (p != r) restoredAs = null
     }
 
+    /** Its files changed: the chip goes once they're not the restored one's. */
+    internal fun attached() {
+        if (files?.ids().orEmpty() != restoredFiles) restoredAs = null
+    }
+
     /** Saves what's written on the device as it is now: the app killed in the background mustn't lose it. */
     internal fun save() {
         if (ended) return
@@ -151,6 +164,8 @@ class KeptDraftCard(
         if (ended) return
         ended = true
         val d = withPicks(written)
+        // Kept, its files stay where they are for the next card, with what still comes for them.
+        if (!d.hasContent) files?.letGo()
         if (d.hasContent || restored) store.keep(d, account) else if (saved) store.release(account)
     }
 
@@ -169,10 +184,11 @@ class KeptDraftCard(
         restoredAs = null
         restoredPicks = null
         fields?.fill(null)
+        files?.clear()
         picks?.restore("{}")
     }
 
-    private fun withPicks(d: KeptDraft) = d.copy(picks = picks?.picks ?: "{}", list = list)
+    private fun withPicks(d: KeptDraft) = d.copy(picks = picks?.picks ?: "{}", list = list, files = files?.key, hasFiles = !files?.ids().isNullOrEmpty())
 }
 
 /**
@@ -210,6 +226,7 @@ internal fun KeptDraftEffects(kept: KeptDraftCard?, fields: KeptFields) {
             kept.save()
         }
     }
+    LaunchedEffect(kept) { kept.files?.changes?.collect { kept.attached() } }
     // The app goes to the background: saved at once, it may be killed there before the pause is over.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(kept, lifecycle) {
