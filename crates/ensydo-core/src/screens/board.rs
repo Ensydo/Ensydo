@@ -93,6 +93,25 @@ pub struct BoardScreen {
     pub routines: Vec<super::routines::RoutineRow>,
 }
 
+/// List `id`'s routines as its board's first column (`ListHabits.svelte` `column`): none while
+/// `look`'s filter Types hides them.
+pub(super) fn routines_column(
+    view: &ViewData,
+    cx: &Cx,
+    id: &str,
+    look: &ListLook,
+) -> Vec<super::routines::RoutineRow> {
+    let hides = look
+        .filter
+        .as_ref()
+        .is_some_and(|f| f.hidden_kinds.contains("habit"));
+    if hides {
+        Vec::new()
+    } else {
+        super::routines::list_routines(view, cx, id)
+    }
+}
+
 /// The board of list `id` as `look` shows it, `None` when there's no such list.
 ///
 /// The open tasks (with the completed subtasks of open parents while the Completed chip is on)
@@ -295,17 +314,8 @@ pub(super) fn build_with(
             })
             .collect()
     };
-    let hides_routines = look
-        .filter
-        .as_ref()
-        .is_some_and(|f| f.hidden_kinds.contains("habit"));
-    let routines = if hides_routines {
-        Vec::new()
-    } else {
-        super::routines::list_routines(view, cx, id)
-    };
     Some(BoardScreen {
-        routines,
+        routines: routines_column(view, cx, id, look),
         id: id.to_owned(),
         name: text(f, "name").unwrap_or_default(),
         options: ListOptions {
