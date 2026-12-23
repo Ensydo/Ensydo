@@ -34,6 +34,8 @@ fun RouteScope.updatesRoutes() {
                 ),
                 onTab = { tab -> vm.nav.swap(tab.route) },
                 onMore = model::more,
+                // @feature:updates.for-you
+                onActivity = { vm.nav.go(Route.Activity) },
             )
         }
         UpdatesScreen(model, ui, active = !below, actions)

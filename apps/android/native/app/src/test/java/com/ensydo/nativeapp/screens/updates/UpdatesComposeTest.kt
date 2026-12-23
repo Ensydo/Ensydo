@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasTestTag
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
@@ -48,6 +49,7 @@ class UpdatesComposeTest : NotesComposeTest() {
     private val core = Fake(MODEL)
     private val tabs = CopyOnWriteArrayList<UpdatesTab>()
     private var shown by mutableStateOf(true)
+    private var activity = 0
 
     private fun show() {
         val vm = UpdatesViewModel(core)
@@ -59,7 +61,7 @@ class UpdatesComposeTest : NotesComposeTest() {
                             vm,
                             remember { Chrome() },
                             active = true,
-                            UpdatesActions(onTab = { tabs.add(it) }, onMore = vm::more),
+                            UpdatesActions(onTab = { tabs.add(it) }, onMore = vm::more, onActivity = { activity++ }),
                         )
                     }
                 }
@@ -111,6 +113,15 @@ class UpdatesComposeTest : NotesComposeTest() {
         show()
         rule.onNodeWithTag("updates-tabs-reminders").performClick()
         await { tabs.lastOrNull() == UpdatesTab.Reminders }
+    }
+
+    // @feature:updates.for-you
+    @Test
+    fun allActivityOpensTheActivityPage() {
+        show()
+        rule.onNodeWithTag(Route.Updates.tag).performScrollToNode(hasTestTag("for-you-all-activity"))
+        rule.onNode(hasTestTag("for-you-all-activity") and inSight).performClick()
+        await { activity == 1 }
     }
 
     private companion object {

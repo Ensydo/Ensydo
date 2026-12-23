@@ -382,7 +382,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.voice-add', title: 'Speak a new task with the microphone button', web: 'done', android: 'done' },
   { id: 'tasks.wont-do', title: 'Close a task as Won\'t do without counting it as done; reopen it', web: 'done', android: 'done' },
   { id: 'updates.card-swipe-away', title: 'Swipe away the activity and crash cards', web: 'done', android: 'partial:Ij4MOvRG' },
-  { id: 'updates.for-you', title: 'Updates: For you and All activity, missed reminders, Seen up to here', web: 'done', android: 'partial:mRBdsDZS' },
+  { id: 'updates.for-you', title: 'Updates: For you and All activity, missed reminders, Seen up to here', web: 'done', android: 'done' },
   { id: 'updates.own-devices', title: 'A card says what changed from my other devices', web: 'done', android: 'done' },
   { id: 'updates.shared-notices', title: 'Notices of assigned, comments, completed or all activity in shared lists', web: 'done', android: 'done' },
   { id: 'views.anytime', title: 'Anytime: every task without a date', web: 'done', android: 'done' },
