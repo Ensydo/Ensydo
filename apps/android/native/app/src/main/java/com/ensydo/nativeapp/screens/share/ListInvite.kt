@@ -348,6 +348,7 @@ fun ColumnScope.ListShareSheet(
         Column(scroll, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // What's typed stays while a person's details show.
             saved.SaveableStateProvider("invite") { ListInvite(invite, server, onDone, area = area, showSent = false) }
+            ShareAgents(screens, listId, invite, state.people)
             SharePeopleContent(state, onDetails = people::details, onAsk = people::ask, onRemove = people::remove, onWithdraw = people::withdraw)
         }
     }
