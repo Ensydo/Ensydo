@@ -6,6 +6,7 @@
 //! An event is a JSON object (`HistoryEvent`) with TS's keys in TS's order, so it reaches JS as
 //! the TS one does.
 
+use crate::sorted::CollectSorted as _;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -471,10 +472,10 @@ impl HistoryIndex {
             .iter()
             .chain(&fresh)
             .map(|e| item_of(e).to_owned())
-            .collect();
+            .collect_set();
         fresh.sort_by(newest_first);
         // Each record's events have keys of their own, so the stale ones go by key.
-        let gone: BTreeSet<&str> = stale.iter().map(key_of).collect();
+        let gone: BTreeSet<&str> = stale.iter().map(key_of).collect_set();
         let kept: Vec<HistoryEvent> = std::mem::take(&mut self.events)
             .into_iter()
             .filter(|e| !gone.contains(key_of(e)))

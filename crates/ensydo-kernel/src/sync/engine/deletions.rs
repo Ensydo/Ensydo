@@ -2,6 +2,7 @@
 //! lists, the drafts kept from purges ([`Rescued`]), the deletion logs, and sending the
 //! deletions to the server.
 
+use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_types::protocol::{
@@ -100,7 +101,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .purged_here
             .extend(records.iter().map(|r| r.id.clone()));
         // As copied, not as now: a sync may have merged in more since, which the copy doesn't have.
-        let going: BTreeSet<&String> = ids.iter().collect();
+        let going: BTreeSet<&String> = ids.iter().collect_set();
         let moved: IndexMap<String, &LocalRecord> = copied
             .iter()
             .filter(|r| going.contains(&r.id))
@@ -135,7 +136,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     })
                 })
                 .collect();
-            let base_ids: BTreeSet<&str> = bases.iter().map(|b| b.id.as_str()).collect();
+            let base_ids: BTreeSet<&str> = bases.iter().map(|b| b.id.as_str()).collect_set();
             if !bases.is_empty() {
                 self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
                     let mut next: Vec<MoveBase> = list
@@ -149,7 +150,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
         }
         self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
-            let mut queued: BTreeSet<String> = queue.iter().map(|q| q.purge.id.clone()).collect();
+            let mut queued: BTreeSet<String> =
+                queue.iter().map(|q| q.purge.id.clone()).collect_set();
             for r in &records {
                 // Queued even if never pushed: a push may be on its way right now.
                 if queued.insert(r.id.clone()) {
@@ -241,7 +243,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 if k.local == Some(true) { "local" } else { "" }
             )
         };
-        let keys: BTreeSet<String> = kept.iter().map(key).collect();
+        let keys: BTreeSet<String> = kept.iter().map(key).collect_set();
         {
             let mut st = self.st();
             for id in rescued_ids(&kept) {
@@ -372,7 +374,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// is kept (Rescued), as with a purge (70gVtpZq).
     pub(crate) async fn drop_space(&self, space_id: &str, keep: bool) -> Result<()> {
         let records = self.storage.by_space(space_id).await?;
-        let going: BTreeSet<String> = records.iter().map(|r| r.id.clone()).collect();
+        let going: BTreeSet<String> = records.iter().map(|r| r.id.clone()).collect_set();
         self.remove_keeping(records, async |now: &[LocalRecord]| {
             if keep {
                 self.keep_changed(now, &going).await
@@ -414,7 +416,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             records.push(cur);
         }
-        let going: BTreeSet<String> = had.iter().map(|h| h.id.clone()).collect();
+        let going: BTreeSet<String> = had.iter().map(|h| h.id.clone()).collect_set();
         self.remove_keeping(records, async |now: &[LocalRecord]| {
             self.keep_changed(now, &going).await
         })
@@ -570,7 +572,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         let at = ms(self.wall());
         let since = at - DELETION_LOG_MS;
-        let ids: BTreeSet<&str> = entries.iter().map(&id_of).collect();
+        let ids: BTreeSet<&str> = entries.iter().map(&id_of).collect_set();
         self.update_queue::<Logged<E>>(key, |log| {
             let mut next: Vec<Logged<E>> = log
                 .into_iter()
@@ -723,7 +725,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .iter()
                 .filter(|p| !again.contains_key(p.id.as_str()))
                 .map(|p| p.id.as_str())
-                .collect();
+                .collect_set();
             {
                 let mut st = self.st();
                 for id in &sent_purges {
@@ -750,8 +752,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     .collect()
             })
             .await?;
-            let refused: BTreeSet<&str> =
-                res.refused.iter().flatten().map(String::as_str).collect();
+            let refused: BTreeSet<&str> = res
+                .refused
+                .iter()
+                .flatten()
+                .map(String::as_str)
+                .collect_set();
             let logged: Vec<Purge> = purges
                 .iter()
                 .filter(|p| {
@@ -879,7 +885,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     pub(crate) async fn drop_deleted(&self, res: &PushResponse, asked: &[String]) -> Result<()> {
         let had = self.drop_purged(&res.purged).await?;
         self.log_purges(&had).await?;
-        let listed: BTreeSet<String> = self.spaces().await?.into_iter().map(|s| s.id).collect();
+        let listed: BTreeSet<String> = self.spaces().await?.into_iter().map(|s| s.id).collect_set();
         for id in &res.deleted_spaces {
             let own = asked.contains(id);
             self.drop_space(id, !own).await?;

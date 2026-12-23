@@ -2,6 +2,7 @@
 //! new list from it, duplicating. `today` (`localDate()` in the TS) is handed in: the kernel has
 //! no zone of its own. Tests: `sync/engine.test.ts` on the shim.
 
+use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
@@ -175,7 +176,7 @@ fn content_of(records: &[LocalRecord], list_id: &str, today: &str) -> Result<Obj
     let known: BTreeSet<&str> = sections
         .iter()
         .filter_map(|s| s.get("id").and_then(Value::as_str))
-        .collect();
+        .collect_set();
     let open: Vec<(&str, &Obj)> = records
         .iter()
         .filter_map(|r| {
@@ -183,7 +184,7 @@ fn content_of(records: &[LocalRecord], list_id: &str, today: &str) -> Result<Obj
             (!truthy(f.get("completedAt"))).then_some((r.id.as_str(), f))
         })
         .collect();
-    let kept: BTreeSet<&str> = open.iter().map(|(id, _)| *id).collect();
+    let kept: BTreeSet<&str> = open.iter().map(|(id, _)| *id).collect_set();
     // Parents as the list shows them (task-tree.ts): a loop of parents is cut where it shows cut.
     let tree: BTreeMap<&str, Node<'_>> = records
         .iter()
@@ -200,7 +201,7 @@ fn content_of(records: &[LocalRecord], list_id: &str, today: &str) -> Result<Obj
                 },
             ))
         })
-        .collect();
+        .collect_map();
     let lookup = |id: &str| tree.get(id);
     let tasks: Vec<Value> = open
         .iter()
@@ -310,7 +311,7 @@ pub async fn create_list_from<St: StorageAdapter, T: Transport, Sh: Shell>(
             (id, f.unwrap_or_default())
         })
         .collect();
-    let ids: BTreeSet<&str> = tasks.iter().map(|(id, _)| *id).collect();
+    let ids: BTreeSet<&str> = tasks.iter().map(|(id, _)| *id).collect_set();
     // Parents first: a task waits until its parent (if it's in the content) has been made.
     let mut pending = tasks.clone();
     while !pending.is_empty() {
@@ -380,7 +381,7 @@ pub async fn duplicate_list<St: StorageAdapter, T: Transport, Sh: Shell>(
         .iter()
         .filter(|r| live_of(r, "item").is_some())
         .map(|r| r.id.as_str())
-        .collect();
+        .collect_set();
     let copied = content
         .get("tasks")
         .and_then(Value::as_array)

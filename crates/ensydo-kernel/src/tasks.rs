@@ -3,6 +3,7 @@
 //! are indexes into what was handed in, so the shell hands back its own objects; keeping the
 //! same array while nothing changed (`Picks`, `allTags`) is the shell's.
 
+use crate::sorted::CollectSorted as _;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -147,7 +148,7 @@ pub fn subtasks_away(
     kids: &[&Obj],
     sections: &[&str],
 ) -> Vec<(Option<usize>, usize)> {
-    let known: BTreeSet<&str> = sections.iter().copied().collect();
+    let known: BTreeSet<&str> = sections.iter().copied().collect_set();
     let mut counts: BTreeMap<Option<&str>, usize> = BTreeMap::new();
     for k in kids {
         if is_apart(k, Some(parent), &known) {

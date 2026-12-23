@@ -4,6 +4,7 @@
 //! every device and running it again changes nothing more. Tests:
 //! `repo/subtask-sections.test.ts` on the shim.
 
+use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use indexmap::IndexMap;
@@ -168,7 +169,7 @@ pub async fn align_subtask_sections<St: StorageAdapter, T: Transport, Sh: Shell>
         .await?
         .into_iter()
         .map(|s| (s.id, s.role))
-        .collect();
+        .collect_map();
     let mut known: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut tasks: IndexMap<String, Stored<'_>> = IndexMap::new();
     for r in records {
@@ -202,7 +203,7 @@ pub async fn align_subtask_sections<St: StorageAdapter, T: Transport, Sh: Shell>
         before: &before,
         changes: IndexMap::new(),
     };
-    let under: BTreeSet<&str> = kids.values().flatten().map(|k| k.id()).collect();
+    let under: BTreeSet<&str> = kids.values().flatten().map(|k| k.id()).collect_set();
     for t in tasks.values() {
         if !under.contains(t.id()) && !t.deleted() {
             walk.walk(t, t.raw(), None);

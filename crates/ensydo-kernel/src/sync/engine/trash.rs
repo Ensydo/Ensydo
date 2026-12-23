@@ -2,6 +2,7 @@
 //! (`trash_mark.rs`, 5iguuKMi): what the engine does around them beyond the push itself. TS's
 //! `TrashContext` is the engine itself here (storage, personal space, `roles()`, `touch`).
 
+use crate::sorted::CollectSorted as _;
 use std::collections::BTreeMap;
 
 use ensydo_types::protocol::SpaceRole;
@@ -39,7 +40,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .await?
             .into_iter()
             .map(|s| (s.id, s.role))
-            .collect())
+            .collect_map())
     }
 
     fn may(&self, roles: &BTreeMap<String, SpaceRole>, id: &str, space_id: &str) -> bool {
@@ -101,7 +102,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let roles = self.markable().await?;
         let records = self.storage.all().await?;
         let by_id: BTreeMap<&str, &LocalRecord> =
-            records.iter().map(|r| (r.id.as_str(), r)).collect();
+            records.iter().map(|r| (r.id.as_str(), r)).collect_map();
         let due: Vec<String> = records
             .iter()
             .filter(|r| {
@@ -152,7 +153,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         let roles = self.markable().await?;
         let came: BTreeMap<&str, &(Received, bool)> =
-            received.iter().map(|x| (x.0.id.as_str(), x)).collect();
+            received.iter().map(|x| (x.0.id.as_str(), x)).collect_map();
         let mut wrong: Vec<String> = Vec::new();
         for (x, trashed) in received {
             if !self.may(&roles, &x.id, &x.space_id) {

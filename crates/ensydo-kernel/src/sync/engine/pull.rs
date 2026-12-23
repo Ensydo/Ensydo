@@ -1,6 +1,7 @@
 //! Port of the sync loop of the TS core's `sync/engine.ts`: `sync`, `pull`, restarting after
 //! a server restore, and the file checks.
 
+use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -279,7 +280,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let mut spaces: Vec<String>;
         let mut started_over = false;
         // The highest cursor seen per space: a page that says there's more moves one on.
-        let mut reached: BTreeMap<String, u64> = cursors.0.iter().cloned().collect();
+        let mut reached: BTreeMap<String, u64> = cursors.0.iter().cloned().collect_map();
         loop {
             let page = self.transport().pull(&cursors.0, epoch.as_deref()).await?;
             if page.trash == Some(true) {
@@ -352,7 +353,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     .into_iter()
                     .filter(|s| s.role == SpaceRole::Owner)
                     .map(|s| s.id)
-                    .collect();
+                    .collect_set();
                 for id in &gone {
                     self.drop_space(id, true).await?;
                 }
@@ -415,7 +416,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// drop as gone (none).
     async fn restart(&self, listed: &[SpaceInfo], new_epoch: bool) -> Result<Vec<String>> {
         let before = self.spaces().await?;
-        let now: BTreeSet<&str> = listed.iter().map(|s| s.id.as_str()).collect();
+        let now: BTreeSet<&str> = listed.iter().map(|s| s.id.as_str()).collect_set();
         // What was changed in them here and never synced is kept (Rescued), as with any drop the
         // server's word makes.
         for s in &before {
@@ -471,7 +472,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         // leaves it out and the next push deletes it once more (refused ones are just dropped).
         let purges = self.deletion_log::<Purge>(meta::PURGE_LOG).await?;
         self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
-            let queued: BTreeSet<String> = queue.iter().map(|p| p.purge.id.clone()).collect();
+            let queued: BTreeSet<String> = queue.iter().map(|p| p.purge.id.clone()).collect_set();
             queue.extend(
                 purges
                     .iter()
@@ -620,7 +621,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if checks.is_empty() {
             return Ok(());
         }
-        let ids: BTreeSet<&str> = checks.iter().map(|c| c.file.id.as_str()).collect();
+        let ids: BTreeSet<&str> = checks.iter().map(|c| c.file.id.as_str()).collect_set();
         self.update_queue::<FileCheck>(meta::FILES_TO_CHECK, |queue| {
             let mut next: Vec<FileCheck> = queue
                 .into_iter()

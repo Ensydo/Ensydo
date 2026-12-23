@@ -7,6 +7,7 @@
 //! The flows that invite to lists take nesting.ts' [`Sharer`]. Tests: `groups.test.ts` on the
 //! shim, and unit tests of the sealed name's JSON as TS writes and reads it.
 
+use crate::sorted::CollectSorted as _;
 use core::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -506,7 +507,7 @@ async fn roles_of<S: Sharer>(s: &S) -> Result<impl Fn(&str) -> SpaceRole> {
         .await?
         .into_iter()
         .map(|sp| (sp.id, sp.role))
-        .collect();
+        .collect_map();
     Ok(move |id: &str| roles.get(id).copied().unwrap_or(SpaceRole::Owner))
 }
 
@@ -585,7 +586,7 @@ async fn invite_missing<S: Sharer>(
     people: &[String],
     first_use: bool,
 ) -> Result<u32> {
-    let mut linked: BTreeSet<String> = group.spaces.iter().map(|sp| sp.id.clone()).collect();
+    let mut linked: BTreeSet<String> = group.spaces.iter().map(|sp| sp.id.clone()).collect_set();
     linked.insert(list.id.clone());
     let tagged = ForGroup {
         s,
