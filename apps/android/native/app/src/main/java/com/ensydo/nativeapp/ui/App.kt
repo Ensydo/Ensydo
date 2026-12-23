@@ -839,7 +839,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         .takeUnless { req.task?.kind == "note" && ui.listShown?.let { it.notebook && it.id == req.task.listId } == true },
                     onDuplicate = { task -> BatchEvents.duplicate(vm.screens, listOf(task.id)) },
                     // @feature:views.url-links
-                    moreEntries = listOfNotNull(subtaskAdd?.let { subtaskMenuEntry(it) }) + req.task?.let { task -> listOf(copyLinkEntry { vm.copyLink(cardList.orEmpty(), task.id) }) }.orEmpty() +
+                    moreEntries = listOfNotNull(subtaskAdd?.takeIf { menuOrder() == null }?.let { subtaskMenuEntry(it) }) + req.task?.let { task -> listOf(copyLinkEntry { vm.copyLink(cardList.orEmpty(), task.id) }) }.orEmpty() +
                         cardActionEntries(vm, req.task, card, canFollow = cardPeople?.takeIf { it.list == cardList }?.canFollow == true),
                     onUnnest = { task -> BatchEvents.unnest(vm.screens, listOf(task.id)) },
                     subtasks = card?.subtasks.orEmpty(),
