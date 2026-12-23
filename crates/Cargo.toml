@@ -255,6 +255,19 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# The records' cipher at full speed: every record goes through it at a start. For size, its rounds
+# are calls: 20,000 records took a quarter longer to open, for 1 KB less (zQK6zDIE).
+[profile.release.package.chacha20]
+opt-level = 3
+[profile.release.package.poly1305]
+opt-level = 3
+[profile.release.package.chacha20poly1305]
+opt-level = 3
+[profile.release.package.cipher]
+opt-level = 3
+[profile.release.package.universal-hash]
+opt-level = 3
+
 # Debug builds (tests, clippy's builds, dev tools) keep line numbers for backtraces but no full
 # debug info: a cold `cargo test --workspace --no-run` takes ~25% less time, a rebuild after a
 # change ~40% less, and target/ is 11 GB instead of 26 (one test binary per tests/*.rs, each
