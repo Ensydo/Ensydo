@@ -19,7 +19,10 @@ function check(what: string, ok: boolean, detail = '') {
   log(`${ok ? 'PASS' : 'FAIL'} ${what}${detail ? `: ${detail}` : ''}`);
 }
 const shot = (n: string) =>
-  writeFileSync(`${OUT}/${n}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 }));
+  writeFileSync(
+    `${OUT}/${n}.png`,
+    execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 }),
+  );
 
 /** name -> checksum of every file in the folder */
 function files(): Map<string, string> {
@@ -51,7 +54,7 @@ async function tapText(words: string[], tries = 20): Promise<boolean> {
         const text = /text="([^"]*)"/.exec(m[0])?.[1] ?? '';
         const b = /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(m[0]);
         if (!b || text.toLowerCase() !== w.toLowerCase()) continue;
-        sh(`input tap ${(+b[1]! + +b[3]!) / 2 | 0} ${(+b[2]! + +b[4]!) / 2 | 0}`);
+        sh(`input tap ${((+b[1]! + +b[3]!) / 2) | 0} ${((+b[2]! + +b[4]!) / 2) | 0}`);
         return true;
       }
     await sleep(1000);
@@ -71,7 +74,14 @@ async function open(): Promise<Page> {
       const page = await (await device!.webView({ pkg: PKG }, { timeout: 60_000 })).page();
       await page.evaluate(() => document.readyState);
       await sleep(4000);
-      await page.evaluate(() => document.readyState);
+      // The emulator's web view is older than the new version wants; it lasts for this start (sessionStorage).
+      const anyway = page.locator('a.open');
+      if (await anyway.isVisible()) {
+        await anyway.click();
+        await sleep(8000);
+      }
+      if (await anyway.isVisible()) throw new Error('still the page about an old web view');
+      log(`open: ${await page.evaluate(() => location.pathname)}`);
       return page;
     } catch (e) {
       if (i === 5) throw e;
@@ -111,7 +121,10 @@ async function done(page: Page) {
 async function backUp(page: Page) {
   await page.getByRole('button', { name: 'Back up now' }).click();
   // The last run's line goes when a new one starts.
-  await page.getByTestId('backup-done').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  await page
+    .getByTestId('backup-done')
+    .waitFor({ state: 'detached', timeout: 5000 })
+    .catch(() => {});
   await done(page);
 }
 function install(apk: string) {
@@ -137,7 +150,10 @@ async function main() {
   await backUp(page);
   const old = files();
   log(`0.709.0 after three backups: ${show(old)}`);
-  check("control: 0.709.0 deletes another phone's file (the bug is there)", !old.has('ensydo-backup-2025-01-01-0800.zip'));
+  check(
+    "control: 0.709.0 deletes another phone's file (the bug is there)",
+    !old.has('ensydo-backup-2025-01-01-0800.zip'),
+  );
   check('0.709.0 keeps its last two', old.size === 2, String(old.size));
 
   // 2. More that isn't this app's: another phone's, an older one's, and a file of another name.
@@ -153,7 +169,11 @@ async function main() {
   check('updated', version() === 'new', version());
   page = await open();
   await sleep(15_000);
-  check('the update and its first start delete nothing', !lost(before, files()).length, show(files()));
+  check(
+    'the update and its first start delete nothing',
+    !lost(before, files()).length,
+    show(files()),
+  );
   await backupPage(page);
   await page.getByRole('button', { name: 'Back up now' }).waitFor({ timeout: 30_000 });
   shot('updated');
@@ -163,10 +183,21 @@ async function main() {
     await backUp(page);
     const now = files();
     runs.push(added(before, now));
-    check(`new version, backup ${i}: everything from before stays`, !lost(before, now).length, `lost: ${lost(before, now).join(', ') || 'none'}; its own: ${runs.at(-1)!.join(', ')}`);
+    check(
+      `new version, backup ${i}: everything from before stays`,
+      !lost(before, now).length,
+      `lost: ${lost(before, now).join(', ') || 'none'}; its own: ${runs.at(-1)!.join(', ')}`,
+    );
   }
-  check('its own old ones are tidied up: two left after four', runs[3]!.length === 2, runs.map((r) => r.length).join(', '));
-  check('the two left are the newest', runs[3]!.includes(runs[2]!.at(-1)!) && runs[3]!.at(-1)! > runs[2]!.at(-1)!);
+  check(
+    'its own old ones are tidied up: two left after four',
+    runs[3]!.length === 2,
+    runs.map((r) => r.length).join(', '),
+  );
+  check(
+    'the two left are the newest',
+    runs[3]!.includes(runs[2]!.at(-1)!) && runs[3]!.at(-1)! > runs[2]!.at(-1)!,
+  );
 
   // 4. A cold start between backups keeps the count.
   sh(`am force-stop ${PKG}`);
@@ -175,7 +206,11 @@ async function main() {
   await backupPage(page);
   await minute();
   await backUp(page);
-  check('after a restart: still two of its own, the rest untouched', added(before, files()).length === 2 && !lost(before, files()).length, show(files()));
+  check(
+    'after a restart: still two of its own, the rest untouched',
+    added(before, files()).length === 2 && !lost(before, files()).length,
+    show(files()),
+  );
 
   // 5. A second phone: a fresh install that picks the same folder.
   const first = files();
@@ -192,8 +227,16 @@ async function main() {
   const second = files();
   log(`the second phone after four backups: ${show(second)}`);
   shot('second');
-  check("the first phone's files stay", !lost(first, second).length, `lost: ${lost(first, second).join(', ') || 'none'}`);
-  check('the second phone keeps two of its own', added(first, second).length === 2, added(first, second).join(', '));
+  check(
+    "the first phone's files stay",
+    !lost(first, second).length,
+    `lost: ${lost(first, second).join(', ') || 'none'}`,
+  );
+  check(
+    'the second phone keeps two of its own',
+    added(first, second).length === 2,
+    added(first, second).join(', '),
+  );
 
   // 6. The newest is a whole backup.
   const newest = added(first, second).at(-1)!;
