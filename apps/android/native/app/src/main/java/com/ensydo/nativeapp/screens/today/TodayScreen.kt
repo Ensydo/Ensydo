@@ -1,8 +1,6 @@
 package com.ensydo.nativeapp.screens.today
 
 import com.ensydo.nativeapp.screens.smart.ColumnDrop
-import com.ensydo.nativeapp.ui.devOn
-import com.ensydo.nativeapp.ui.DevSwitches
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.graphicsLayer
@@ -177,9 +175,6 @@ fun TodayScreen(
     // Today as a board (View options' Layout, Sk7dTdLv): the core's columns in place of the day's list.
     // @feature:views.smart-board
     val boardState by vm.board.collectAsState()
-    // (Behind the developer switch while it's made: off, a look kept as a board is the list.)
-    val boardOn = devOn(DevSwitches.SmartBoard)
-    LaunchedEffect(vm, boardOn) { vm.allowBoard(boardOn) }
     val asBoard = vm.showsBoard.collectAsState().value
     val today = (if (asBoard) (boardState as? ScreenState.Ready)?.model?.today else (state as? ScreenState.Ready)?.model?.date).orEmpty()
     val taps = remember(routines, today, ui) {
@@ -242,7 +237,7 @@ fun TodayScreen(
             vm::setView,
             overdue = true,
             board = asBoard,
-            onLayout = if (boardOn) vm::setLayout else null,
+            onLayout = vm::setLayout,
             columnWidth = columnWidth,
             onColumnWidth = vm::setColumnWidth,
             onColumnWidthDrag = vm::dragColumnWidth,

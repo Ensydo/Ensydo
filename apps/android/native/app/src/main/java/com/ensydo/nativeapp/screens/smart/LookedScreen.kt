@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.Flow
@@ -44,8 +44,7 @@ class KeptLook(val store: SmartLookStore, val view: SmartView)
  * With [boardOf], the view can be a board (View options' Layout, Sk7dTdLv): while the look says
  * `board`, the board's key ([boardOf]) is watched in place of the view's and its model is
  * [board]'s; [state] keeps the view's last model meanwhile. A board is read whole (no window).
- * Only while [allowBoard] says so (the developer switch, DevSwitches.SmartBoard): else a look
- * kept as a board is the list's. [showsBoard] says which is shown.
+ * [showsBoard] says which is shown.
  */
 class LookedScreen<T : Any>(
     private val scope: CoroutineScope,
@@ -77,18 +76,10 @@ class LookedScreen<T : Any>(
     /** The view as a board, while the look shows it as one ([boardOf]). */
     val board: StateFlow<ScreenState<SmartBoardModel>> = _board.asStateFlow()
 
-    /** Boards are offered (the developer switch); off: a look kept as a board shows the list. */
-    private val boardOn = MutableStateFlow(false)
-
     private val _showsBoard = MutableStateFlow(false)
 
     /** The board's shown, not the list ([board], not [state]). */
     val showsBoard: StateFlow<Boolean> = _showsBoard.asStateFlow()
-
-    /** Whether boards are offered (DevSwitches.SmartBoard); from the screen, as the switch is. */
-    fun allowBoard(on: Boolean) {
-        boardOn.value = on
-    }
 
     /** What's typed in the page filter, kept apart so a keystroke before the look is read isn't lost. */
     @Volatile private var typed = ""
@@ -105,7 +96,7 @@ class LookedScreen<T : Any>(
         // @feature:views.page-filter
         scope.launch(this.io) { tasksAdded.collect(::keepAdded) }
         scope.launch(Dispatchers.Default) {
-            combine(_look.filterNotNull(), boardOn, ::keyFor).distinctUntilChanged().collectLatest { (key, isBoard) ->
+            _look.filterNotNull().map(::keyFor).distinctUntilChanged().collectLatest { (key, isBoard) ->
                 _showsBoard.value = isBoard
                 if (isBoard) {
                     watchBoard(key)
@@ -128,11 +119,11 @@ class LookedScreen<T : Any>(
         }
     }
 
-    /** The key [look] shows: the board's while it's a board and boards are [on] (true), else the view's. */
-    private fun keyFor(look: ListLook, on: Boolean): Pair<String, Boolean> {
+    /** The key [look] shows: the board's while it's a board (true), else the view's. */
+    private fun keyFor(look: ListLook): Pair<String, Boolean> {
         val board = boardOf
         // (The column width is the board's: the list's key goes without it.)
-        return if (board != null && on && look.layout == "board") {
+        return if (board != null && look.layout == "board") {
             board(look) to true
         } else {
             keyOf(look.copy(columnWidth = null, defaultColumnWidth = null)) to false
