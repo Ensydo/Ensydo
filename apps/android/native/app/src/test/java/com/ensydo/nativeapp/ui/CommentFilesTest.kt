@@ -345,7 +345,8 @@ class CommentFilesTest : NotesComposeTest() {
     @Test
     fun screenshot() {
         show(CommentFilesState(listOf(a, b), transfer = "t1", done = 2_000, total = 8_000), draft = "Look")
-        await { count("comment-composer") == 1 }
+        // The comments' words come from the core a moment after their rows.
+        await { count("comment-composer") == 1 && listOf("The tickets", "Look").all { rule.onAllNodes(hasText(it, substring = true)).fetchSemanticsNodes().isNotEmpty() } }
         captureScreenRoboImage("screenshots/task-card-comment-files-light.png")
     }
 }
