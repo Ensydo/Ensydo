@@ -1,8 +1,10 @@
 package com.ensydo.nativeapp.screens.list
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -25,8 +27,8 @@ import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Place
 import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.listHead
 import com.ensydo.nativeapp.ui.lucide.Inbox
-import com.ensydo.nativeapp.ui.pageHead
 
 /** The Inbox and list routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.listRoutes() {
@@ -39,7 +41,10 @@ fun RouteScope.listRoutes() {
 private fun RouteScope.ListRoute(route: Route) {
     // The list's id: the route's, or the Inbox's once the core's Browse named it.
     val listId = if (route is Route.List) route.id else state.inboxId
-    val head = if (route is Route.List) pageHead(state, Place.Inbox) else PageHead(stringResource(R.string.list_inbox), LucidePaths.Inbox, LocalColors.current.info)
+    val head = if (route is Route.List && route.id != state.inboxId) state.browse?.place(route.id).let { listHead(it?.name ?: "List", it?.icon, it?.color) } else PageHead(stringResource(R.string.list_inbox), LucidePaths.Inbox, LocalColors.current.info)
+    // One per list, in the route's own saved state: a list under another view keeps its place, and
+    // another account's Inbox opens at its top.
+    val listState = rememberSaveable(listId, saver = LazyListState.Saver) { LazyListState() }
     if (state.phase != Phase.Ready) {
         ListScreen(
             state = state,
@@ -63,6 +68,7 @@ private fun RouteScope.ListRoute(route: Route) {
             listState = listState,
             onOpenTask = onOpenTask,
             onCheck = onCheck,
+            below = below,
             onPainted = if (below) ({}) else vm::pagePainted,
             onDrop = { id, slot -> vm.dropTask(id, listId, slot) },
             onDescribe = { md -> vm.setListDescription(listId, md) },
@@ -70,6 +76,8 @@ private fun RouteScope.ListRoute(route: Route) {
             // @feature:habits.in-list
             routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
             local = state.session == null,
+            // Deleted elsewhere: the view before shows, or the Inbox.
+            onMissing = { if (route is Route.List) vm.nav.leave(route) },
         )
     }
 }

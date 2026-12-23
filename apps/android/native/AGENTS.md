@@ -62,8 +62,11 @@ every screen is a core screen (`ScreenKey`: Today, List, Task, Search, …), sho
   reaches the watchers of that key, `read(key)` gets the published model. A test or preview
   passes a fake `ScreenSource`.
 - `nav/`: `Route` is every screen (its `coreKey` is the core's screen key), `Nav` the back stack
-  (in `AppViewModel`, so a rotation keeps it). A top-level route starts a new stack; others go on
-  top; back pops. `WithRouteOwners` scopes `viewModel { … }` to the route's place on the stack:
+  (in `AppViewModel`, so a rotation keeps it; `RouteCode` keeps it in the saved state over the end
+  of the process: a new route needs its word there). Back returns to the view before, as on the web:
+  a place of the bar starts a new stack (`Nav.pick`, `start`), so back leaves the app from there;
+  any other goes on top (`go`), a view already on the stack moving up, at most `MAX_VIEWS` of them.
+  What the bar and Browse light is `stack.shown()`, the topmost view of its own. `WithRouteOwners` scopes `viewModel { … }` to the route's place on the stack:
   leaving it clears the view model, and with it the screen's watch.
 - `screens/`: one package per screen: its model, view model, composable. `ScreenViewModel` is
   the base; `today/` is the reference; `Stubs.kt` holds the stubs (a top-level screen not built

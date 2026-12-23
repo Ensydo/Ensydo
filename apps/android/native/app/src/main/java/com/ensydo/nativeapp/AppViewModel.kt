@@ -11,10 +11,12 @@ import androidx.core.content.FileProvider
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Network
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.screens.routines.ShareAsks
 import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
@@ -58,6 +60,8 @@ import com.ensydo.nativeapp.links.linkServer
 import com.ensydo.nativeapp.links.putOnClipboard
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.nav.RouteCode
+import com.ensydo.nativeapp.nav.listRoute
 import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.ui.account.AccountSettingsState
 import com.ensydo.nativeapp.ui.account.DeviceRow
@@ -311,7 +315,9 @@ data class ExportAsk(val name: String, val kind: String, val asked: Boolean = fa
  * drawn, the core unlocks from its device copy, and only then does the sync engine open and sync
  * in the background (AGENTS.md, "The app always works offline").
  */
-class AppViewModel(app: Application) : AndroidViewModel(app) {
+class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel(app) {
+    constructor(app: Application) : this(app, SavedStateHandle())
+
     /** Settings › Account › Two-factor authentication: its flows run as the section's others ([accountFlow]). */
     // @feature:account.two-step
     val twoStepSettings = TwoStepFlows { action, started, event -> accountFlow(Flow.TwoStep(action), { started(); it }, event) }
@@ -379,7 +385,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // A Duplicate's Undo trashes the copy: the original shows again, as on the web.
         if (t.show.isNotEmpty()) {
             open(t.show)
-            nav.go(Route.List(t.show))
+            nav.returnTo(listRoute(t.show, state.inboxId), gone = copied?.takeIf { it.first == t.undo }?.let { Route.List(it.second) })
         }
     }
 
@@ -389,6 +395,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         undo(t)
         return true
     }
+
+    /** The last copy a Duplicate opened, with its toast's undo id. */
+    private var copied: Pair<Long, String>? = null
 
     /** The Undo sent and not answered yet: put back on screen if it fails. */
     @Volatile
@@ -549,7 +558,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     /** Where the app is: the back stack. */
-    val nav = Nav()
+    val nav = Nav(RouteCode.stack(saved.get<Bundle>(NAV)?.getStringArrayList(NAV)))
+
+    init {
+        // Asked for when the app goes to the background; back after Android ended the process.
+        saved.setSavedStateProvider(NAV) { Bundle().apply { putStringArrayList(NAV, ArrayList(nav.stack.value.map(RouteCode::of))) } }
+    }
 
     /** Links to views and tasks: where one leads, and a list's or task's to share. */
     // @feature:views.url-links
@@ -1704,6 +1718,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         note.made?.let { made ->
                             val of = note.toast.show
                             if (of.isNotEmpty()) withContext(Dispatchers.IO) { listStore.saveLook(made, listStore.look(of)) }
+                            copied = note.toast.undo to made
                             open(made)
                             nav.go(Route.List(made))
                         }
@@ -2388,7 +2403,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         state = state.copy(recoveryKey = null)
     }
 
-    /** The shown list page has its first content: what the cold-start metric waits for. */
+    /** The shown list page has its first content, or another view is on screen (kept from before, or a link's): what the cold-start metric waits for. */
     fun pagePainted() {
         if (state.pagePainted) return
         state = state.copy(pagePainted = true)
@@ -2444,7 +2459,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addedFrom(section: String? = null, spot: CalendarSpot? = null, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false): AddFrom {
         if (inbox) return AddFrom { JSONObject().put("from", "other") }
         val route = nav.current
-        val space = if (route == Route.Inbox || route is Route.List) state.spaceId else null
+        // (The list on screen: the open one, `spaceId`, follows a frame after Back.)
+        val space = if (route is Route.List) route.id else if (route == Route.Inbox) state.inboxId ?: state.spaceId else null
         return AddFrom { addedFromJson(route, space, section, spot, beside, pinned) }
     }
 
@@ -2760,14 +2776,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val at = now()
         driver?.send { event("lists", "trash").put("now", at).put("id", id).put("withLists", withLists) }
         state.inboxId?.let { open(it) }
-        nav.go(Route.Inbox)
+        nav.start(Route.Inbox)
     }
 
     /** The user left a shared list or area (its Share sheet's Leave): a sync takes it away, the Inbox shows, as on the web. */
     fun leftList() {
         sync()
         state.inboxId?.let { open(it) }
-        nav.go(Route.Inbox)
+        nav.start(Route.Inbox)
     }
 
     /** A bin's restore button: out of the Archive, or back from the Trash with its tasks. */
@@ -2984,6 +3000,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         private const val TAG = "Ensydo"
+
+        /** The back stack in the saved state. */
+        private const val NAV = "nav"
 
         /** How long a capture's result waits for the core after a new start (then it's kept, with Try again). */
         private const val START_WAIT = 60_000L

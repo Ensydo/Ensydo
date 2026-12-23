@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.bar.BarChoice
@@ -140,9 +141,31 @@ class BarPlacesComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("nav-slot-3").assert(named("Routines"))
         assertEquals(listOf("garden"), opened.map { it.value })
         assertEquals(Route.List("garden"), barRoute(opened.single()))
-        // Its page lights it (the place the stack's first route shows).
+        // Its page lights it (the place the view on screen is).
         assertEquals("garden", shownPlace(Route.List("garden"), "in"))
         assertEquals("inbox", shownPlace(Route.List("in"), "in"))
+    }
+
+    // @feature:views.phone-bar
+    // @feature:views.url-links
+    @Test
+    fun aPlaceOfTheBarStartsTheStackAndAnyOtherViewGoesOnTop() {
+        val bar = listOf(BarChoice("inbox", ChoiceKind.Inbox), BarChoice("today", ChoiceKind.View), BarChoice("garden", ChoiceKind.List))
+        val nav = Nav(Route.Today)
+        nav.pick(Route.List("shed"), bar, "in")
+        nav.pick(Route.Calendar, bar, "in")
+        nav.pick(Route.Upcoming, bar, "in")
+        assertEquals(listOf(Route.Today, Route.List("shed"), Route.Calendar, Route.Upcoming), nav.stack.value)
+        nav.pick(Route.List("garden"), bar, "in")
+        assertEquals(listOf<Route>(Route.List("garden")), nav.stack.value)
+        nav.pick(Route.Area("a1"), bar, "in")
+        // The Inbox's list is the Inbox.
+        nav.pick(Route.List("in"), bar, "in")
+        assertEquals(listOf<Route>(Route.Inbox), nav.stack.value)
+        // Not in this bar: on top as any other.
+        nav.start(Route.Today)
+        nav.pick(Route.Inbox, bar.drop(1), "in")
+        assertEquals(listOf(Route.Today, Route.Inbox), nav.stack.value)
     }
 
     // TalkBack says which place is shown, not only the lit capsule.

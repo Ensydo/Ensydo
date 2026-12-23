@@ -29,19 +29,18 @@ fun RouteScope.areaRoutes() {
             // The list goes on top of the area, so back returns to it.
             onOpenList = { id ->
                 if (state.spaceId != id) vm.open(id)
-                vm.nav.push(Route.List(id))
+                vm.nav.go(Route.List(id))
             },
             onOpenTask = onOpenTask,
             onCheck = onCheck,
             // @feature:areas.page
             onDrop = { id, slot -> vm.dropTask(id, route.id, slot) },
-            // Gone while open: the Inbox shows, as after a list's Delete.
+            // Gone while open: the view before shows, or the Inbox.
             below = below,
             routines = viewModel { RoutineLayerViewModel(vm.screens, vm.shareAsks) },
             local = state.session == null,
             onMissing = {
-                state.inboxId?.let { if (state.spaceId != it) vm.open(it) }
-                vm.nav.go(Route.Inbox)
+                vm.nav.leave(route)
             },
         )
     }

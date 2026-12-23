@@ -1,13 +1,12 @@
 package com.ensydo.nativeapp.nav
 
 import androidx.compose.runtime.Immutable
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.smart.lookKey
 import org.json.JSONObject
+
+/** The page of list [id]: the Inbox's own when it's the Inbox's list ([inboxId]). */
+fun listRoute(id: String, inboxId: String?): Route.Top = if (id == inboxId) Route.Inbox else Route.List(id)
 
 /**
  * Where the app is: one value per screen. The top-level ones are the nav bar's and Settings';
@@ -125,7 +124,7 @@ sealed interface Route {
         override val tag = "route-calendars"
     }
 
-    /** A list (a space); opened from Browse, it starts a new stack like the nav bar's places. */
+    /** A list (a space); opened from Browse, search or an area's page it goes on top, so back returns to that view. */
     data class List(val id: String) : Top {
         override val coreKey get() = """{"screen":"list","id":"$id"}"""
         override val tag = "route-list"
@@ -145,8 +144,8 @@ sealed interface Route {
     }
 
     /**
-     * An area's page: its lists' open tasks, a part per list. Opened from Browse, it starts a new
-     * stack; a list opened from it goes on top ([Nav.push]), so back returns to the area.
+     * An area's page: its lists' open tasks, a part per list. A list opened from it goes on top,
+     * so back returns to the area.
      */
     data class Area(val id: String) : Top {
         override val coreKey get() = """{"screen":"area","id":"$id"}"""
@@ -188,50 +187,9 @@ sealed interface Route {
     }
 
     /**
-     * The nav bar's places and Settings: opening one starts a new stack. A type rather than a list
-     * of the objects, which a companion would build while they're still initialising (nulls).
+     * A view of its own (a place of the nav bar, a list, a tool, Settings), which the bar lights;
+     * the others belong to the one below them ([shown]). A type rather than a list of the objects,
+     * which a companion would build while they're still initialising (nulls).
      */
     sealed interface Top : Route
-}
-
-/**
- * The back stack. Opening a top-level route replaces the stack; any other goes on top; back pops
- * it. A plain stack, held by the app's view model, so a rotation keeps it.
- */
-class Nav(start: Route = Route.Inbox) {
-    private val _stack = MutableStateFlow(listOf(start))
-    val stack: StateFlow<List<Route>> = _stack.asStateFlow()
-
-    val current: Route get() = _stack.value.last()
-
-    fun go(route: Route) {
-        _stack.update { s ->
-            when {
-                route is Route.Top -> listOf(route)
-                s.last() == route -> s
-                else -> s + route
-            }
-        }
-    }
-
-    /** Puts [route] on top, a top-level one too (a list opened from an area's page: back returns to it). */
-    fun push(route: Route) {
-        _stack.update { s -> if (s.last() == route) s else s + route }
-    }
-
-    /**
-     * A link's [routes] (views.url-links): on top of where the user is, so back returns there; with
-     * [fresh] (the app was opened with the link) in place of the stack, so back leaves the app.
-     */
-    fun open(routes: List<Route>, fresh: Boolean) {
-        if (routes.isEmpty()) return
-        _stack.update { s -> if (fresh) routes else if (s.takeLast(routes.size) == routes) s else s + routes }
-    }
-
-    /** Pops the top; false when there's nothing under it (the system's back leaves the app then). */
-    fun back(): Boolean {
-        if (_stack.value.size <= 1) return false
-        _stack.update { it.dropLast(1) }
-        return true
-    }
 }

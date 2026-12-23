@@ -24,7 +24,7 @@ import com.ensydo.nativeapp.nav.WithRouteOwners
 @Composable
 fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, page: @Composable (route: Route, ui: Chrome, below: Boolean) -> Unit) {
     val route = stack.last()
-    // One per place on the stack (a page can be on it twice): the next one is at rest.
+    // One per place on the stack: the next one is at rest.
     val peek = key(route, stack.size) { rememberBackPeek() }
     val leaving by remember(peek) { derivedStateOf { peek.gone > 0f } }
     val under = if (peek.out) stack.getOrNull(stack.size - 2) else null
