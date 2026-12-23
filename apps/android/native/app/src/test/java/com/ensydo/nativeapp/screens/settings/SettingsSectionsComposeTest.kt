@@ -11,6 +11,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextEquals
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -242,6 +244,26 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         core.answerNow()
         await { count("settings-search-none") == 1 }
         assertEquals(0, count("settings-section-appearance"))
+    }
+
+    /** Emptied by the X or by deleting, it can be typed in at once: it keeps the focus and the keyboard. */
+    // @feature:settings.sections-nav
+    @Test
+    fun theSearchKeepsTheFocusWhenItIsEmptied() {
+        home()
+        val field = rule.onNodeWithTag("settings-search")
+        field.performClick()
+        field.performTextInput("qwxz")
+        await { count("settings-search-none") == 1 }
+        field.assertIsFocused()
+        field.performTextClearance()
+        await { count("settings-group-top") == 1 }
+        field.assertIsFocused()
+        field.performTextInput("qwxz")
+        await { count("settings-search-none") == 1 }
+        rule.onNodeWithTag("settings-search-clear").performClick()
+        await { count("settings-group-top") == 1 }
+        field.assertIsFocused()
     }
 
     // @feature:settings.sections-nav
