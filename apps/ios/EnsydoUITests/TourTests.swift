@@ -142,6 +142,13 @@ nonisolated final class TourTests: XCTestCase {
     home.buttons["Done"].tap()
     look(2)
     app.activate()
-    see(app.buttons["Reopen Call Grandma"], "the task under Done today")
+    app.buttons["view options"].tap()
+    let completed = app.switches["Show completed"]
+    see(completed, "the view options")
+    // Its switch: a tap in the middle of the row doesn't turn it.
+    completed.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+    look(1)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
+    see(app.buttons["Reopen Call Grandma"], "the task under Completed")
   }
 }
