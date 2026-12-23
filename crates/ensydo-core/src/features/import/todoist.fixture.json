@@ -95,10 +95,7 @@
       "deadline": {
         "date": "2026-11-07"
       },
-      "labels": [
-        "Food",
-        "Shopping"
-      ],
+      "labels": ["Food", "Shopping"],
       "child_order": 1,
       "checked": false,
       "is_deleted": false,
