@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
@@ -142,13 +144,21 @@ internal class PlusRoom {
 internal fun rememberPlusRoom(ui: Chrome, listState: LazyListState): PlusRoom {
     val room = remember(ui) { PlusRoom() }
     val spec = LocalMotion.current.tween<Float>(EnsydoTokens.duration.move, easing = Ease.Out)
-    val px = LocalDensity.current.density
     LaunchedEffect(room, spec) {
         snapshotFlow { ui.plus.drop?.spot }.collectLatest { if (it != null || room.open) room.to(it, spec) }
     }
+    PlusScrolls(ui, listState)
+    return room
+}
+
+/** Scrolls [state] while + is near its edges and [over] it. */
+@Composable
+internal fun PlusScrolls(ui: Chrome, state: ScrollableState, over: () -> Boolean = { true }) {
+    val px = LocalDensity.current.density
+    val isOver by rememberUpdatedState(over)
     // Frames are asked for only while the finger is near an edge.
-    LaunchedEffect(ui, listState, px) {
-        val edge = derivedStateOf { ui.plusScroll() != 0f }
+    LaunchedEffect(ui, state, px) {
+        val edge = derivedStateOf { ui.plusScroll() != 0f && isOver() }
         snapshotFlow { edge.value }.collectLatest { on ->
             var last = 0L
             while (on) {
@@ -159,11 +169,10 @@ internal fun rememberPlusRoom(ui: Chrome, listState: LazyListState): PlusRoom {
                 if (seconds == 0f) continue
                 // (Where the last frame's scroll put the rows.)
                 ui.plusAim()
-                if (listState.scrollBy(ui.plusScroll() * SCROLL_DP * px * seconds) == 0f) break
+                if (state.scrollBy(ui.plusScroll() * SCROLL_DP * px * seconds) == 0f) break
             }
         }
     }
-    return room
 }
 
 /** The list's fastest scroll under +, dp a second. */

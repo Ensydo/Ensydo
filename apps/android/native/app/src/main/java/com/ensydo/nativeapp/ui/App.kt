@@ -467,7 +467,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
             CompositionLocalProvider(
-                LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch,
+                LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch, LocalPlusHost provides pageUi,
                 LocalNoteLinks provides noteLinks,
                 LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
                 LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, vm::closeSyncNotice) },
