@@ -1,6 +1,7 @@
 //! Settings › Two-step sign-in and "Confirm it's you" without a server: the requests the core
 //! makes and the outcomes it gives for the server's answers (the real server's in
 //! `ensydo-sync-e2e`'s `two_step_settings`).
+#![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
     clippy::panic,

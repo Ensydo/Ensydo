@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::{canonical_combining_class, compose, decompose_canonical};
 
 use crate::quickadd::text::{is_space, trim};
 
@@ -24,7 +24,49 @@ pub type Collate<'a> = &'a dyn Fn(&str, &str) -> Ordering;
 /// (`normalize('NFC').toLowerCase()`).
 #[must_use]
 pub fn tag_key(tag: &str) -> String {
-    tag.nfc().collect::<String>().to_lowercase()
+    nfc(tag).to_lowercase()
+}
+
+/// `s.normalize('NFC')`, from the crate's per-character tables (UAX #15: decompose, order the
+/// marks, compose). Not its `.nfc()`: that iterator picks canonical or compatible while running,
+/// so whatever compares tags would link the compatibility tables too.
+fn nfc(s: &str) -> String {
+    if s.is_ascii() {
+        return s.to_owned();
+    }
+    // Each character with its combining class, a run of marks sorted by it.
+    let mut parts: Vec<(char, u8)> = Vec::with_capacity(s.len());
+    for c in s.chars() {
+        decompose_canonical(c, |d| parts.push((d, canonical_combining_class(d))));
+    }
+    for run in parts.chunk_by_mut(|a, b| a.1 != 0 && b.1 != 0) {
+        // Stable: marks of one class keep their order. Sorted, not inserted one by one: a stored
+        // tag comes from other people's devices too, and can be long.
+        run.sort_by_key(|&(_, class)| class);
+    }
+    let mut out: Vec<char> = Vec::with_capacity(parts.len());
+    // Where the last starter is in `out`, and the class of what was kept after it.
+    let mut starter: Option<usize> = None;
+    let mut last = 0;
+    for (c, class) in parts {
+        if let Some(at) = starter {
+            // Nothing between the two, or only marks of a lower class.
+            let free = at + 1 == out.len() || last < class;
+            if free
+                && let Some(base) = out.get_mut(at)
+                && let Some(joined) = compose(*base, c)
+            {
+                *base = joined;
+                continue;
+            }
+        }
+        if class == 0 {
+            starter = Some(out.len());
+        }
+        last = class;
+        out.push(c);
+    }
+    out.into_iter().collect()
 }
 
 /// The byte offset of the last `/`, as `lastIndexOf('/')`.
@@ -351,6 +393,7 @@ pub fn filter_tags(task_tags: &[Vec<String>], collate: Collate<'_>) -> Vec<(Stri
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use unicode_normalization::UnicodeNormalization as _;
 
     use super::*;
 
@@ -362,6 +405,59 @@ mod tests {
     fn a_pair_cut_at_the_limit_is_dropped() {
         let long = format!("{}\u{1F600}", "a".repeat(63));
         assert_eq!(clean_tag_name(&long), "a".repeat(63));
+    }
+
+    /// Every character alone, after a letter with a mark, and before one.
+    #[test]
+    fn nfc_is_the_crates_for_every_character() {
+        for c in '\0'..=char::MAX {
+            for s in [
+                format!("{c}"),
+                format!("e{c}\u{301}"),
+                format!("e\u{323}{c}\u{327}x"),
+                format!("\u{1100}{c}\u{11A8}"),
+            ] {
+                assert_eq!(nfc(&s), s.nfc().collect::<String>(), "{s:?}");
+            }
+        }
+    }
+
+    /// Two long runs of marks out of order: sorted, not moved one by one (seconds, quadratic).
+    #[test]
+    fn nfc_takes_a_long_run_of_marks() {
+        let s = "\u{301}".repeat(200_000) + &"\u{323}".repeat(200_000);
+        assert_eq!(nfc(&s), s.nfc().collect::<String>());
+    }
+
+    /// Letters, marks, Hangul and anything else in any order (a fixed sequence, so a failure
+    /// repeats).
+    #[test]
+    fn nfc_is_the_crates_in_any_order() {
+        const RANGES: [(u32, u32); 7] = [
+            (0x41, 0x7A),
+            (0x300, 0x36F),
+            (0x300, 0x36F),
+            (0x1100, 0x11FF),
+            (0xAC00, 0xAC40),
+            (0x590, 0xDFF),
+            (0, 0x10_FFFF),
+        ];
+        let mut seed: u64 = 1;
+        let mut next = |below: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            u32::try_from(seed % u64::from(below)).unwrap_or_default()
+        };
+        for _ in 0..200_000 {
+            let s: String = (0..=next(12))
+                .filter_map(|_| {
+                    let (from, to) = *RANGES.get(next(7) as usize)?;
+                    char::from_u32(from + next(to - from + 1))
+                })
+                .collect();
+            assert_eq!(nfc(&s), s.nfc().collect::<String>(), "{s:?}");
+        }
     }
 
     #[test]

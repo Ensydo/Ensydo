@@ -229,6 +229,7 @@ impl Api {
     ///
     /// # Errors
     /// The shell's code (`cancelled`, `none`, `exists`, `failed`).
+    #[cfg(feature = "screens")]
     pub async fn passkey(
         &self,
         op: crate::features::account::passkeys::PasskeyOp,

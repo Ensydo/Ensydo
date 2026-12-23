@@ -25,7 +25,9 @@ use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
 use super::api::{Api, Failure};
-use super::{Ctx, Outcome, Password, Sensitive, check_reset, keep_master_key, reset_failure};
+use super::{
+    Ctx, Outcome, Password, ResetKey, Sensitive, check_reset, keep_master_key, reset_failure,
+};
 
 /// What a flow asks of the platform's passkeys ([`crate::Effect::Passkey`]): WebAuthn's
 /// `navigator.credentials.create()` or `.get()`, with options as WebAuthn's JSON
@@ -73,14 +75,6 @@ pub struct PasskeyInfo {
     /// The master key sealed with its PRF output; none: it only signs in.
     #[serde(default)]
     pub key: Option<PasskeySlot>,
-}
-
-/// A passkey opened the data during a password reset ([`super::Event::ResetPasskey`]): kept
-/// until [`super::Event::ResetPassword`] with the same link takes it. Never in `Debug`.
-pub(super) struct ResetKey {
-    pub(super) token: Zeroizing<String>,
-    pub(super) passkey: String,
-    pub(super) master_key: Zeroizing<Vec<u8>>,
 }
 
 /// The PRF extension's inputs (`prfBothJson`): Ensydo's, and with `both` todo's as `second`, so
