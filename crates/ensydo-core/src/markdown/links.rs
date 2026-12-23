@@ -29,6 +29,10 @@ pub struct LinkRun {
     /// It points to one of this server's tasks or lists (the web's `appPath`): the app opens it
     /// itself, not the browser.
     pub app: bool,
+    /// The code of the comment a task link points to (`#c-<code>` after it, the web's
+    /// `commentCodeIn`): opened, the task's comments show that one, lit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
 }
 
 /// The origins the app's own links have (the server's), as the URL standard writes them.
@@ -93,6 +97,14 @@ fn app_path(path: &str) -> Option<(char, &str)> {
 /// The code of the task a path (`/t/<code>`, with anything in front) points to.
 fn task_in(path: &str) -> Option<&str> {
     app_path(path).and_then(|(kind, code)| (kind == 't').then_some(code))
+}
+
+/// `commentCodeIn`: the comment code in a link's fragment (`#c-<code>`, letters and digits).
+#[must_use]
+pub fn comment_code(href: &str) -> Option<&str> {
+    let (_, fragment) = href.split_once('#')?;
+    let code = fragment.strip_prefix("c-")?;
+    (!code.is_empty() && code.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(code)
 }
 
 /// `bareLink`'s `strip`: trimmed, without `http://` or `https://` in front and one `/` behind.
@@ -371,6 +383,19 @@ mod tests {
             titled("Mail mailto:a@b.de"),
             vec![l(5, 18, "mailto:a@b.de", "mailto:a@b.de")]
         );
+    }
+
+    #[test]
+    fn a_comment_in_a_links_fragment() {
+        assert_eq!(
+            comment_code("https://app.ensydo.com/t/abc#c-Xy12"),
+            Some("Xy12")
+        );
+        assert_eq!(comment_code("/t/abc#c-Xy12"), Some("Xy12"));
+        assert_eq!(comment_code("https://app.ensydo.com/t/abc"), None);
+        assert_eq!(comment_code("https://app.ensydo.com/t/abc#c-"), None);
+        assert_eq!(comment_code("https://app.ensydo.com/t/abc#c-x/y"), None);
+        assert_eq!(comment_code("https://app.ensydo.com/t/abc#top"), None);
     }
 
     fn task(href: &str, text: &str) -> Option<String> {
