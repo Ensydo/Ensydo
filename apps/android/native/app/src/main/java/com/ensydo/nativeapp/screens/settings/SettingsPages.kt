@@ -49,6 +49,8 @@ class SettingsPageArgs(
     val safetyCode: (@Composable () -> Unit)? = null,
     /** On this phone: how updates from other devices arrive, picked ("auto", "off", a distributor). */
     val onWake: (String) -> Unit = {},
+    /** Your data's backup (backup/BackupSettings.kt); null: none here (a preview). */
+    val backup: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */

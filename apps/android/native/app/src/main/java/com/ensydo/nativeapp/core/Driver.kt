@@ -209,6 +209,21 @@ sealed interface AccountNote {
     @Immutable
     data class RecoveryCheck(val due: Boolean) : AccountNote
 
+    /** `backupState`: whether this local profile's recovery key is known (its backups need it). */
+    @Immutable
+    data class BackupState(val recoveryKnown: Boolean) : AccountNote
+
+    /** `writeBackup`: the backup's entries are in the files asked for. */
+    @Immutable
+    data class BackupWritten(val records: Int, val skipped: Int) : AccountNote
+
+    /** `openBackup`: a new local profile with the backup's keys; its records come next (`restoreBackup`). */
+    data object BackupOpened : AccountNote
+
+    /** `restoreBackup`: what it did. */
+    @Immutable
+    data class Restored(val restored: Int, val unchanged: Int, val skipped: Int) : AccountNote
+
     /** `emailStatus`: whether the account's address is confirmed. */
     @Immutable
     data class EmailStatus(val verified: Boolean) : AccountNote
@@ -916,6 +931,10 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     "recoveryKeySaved" -> AccountNote.RecoveryKeySaved
     "recoveryKeyChecked" -> AccountNote.RecoveryKeyChecked(result.getBoolean("right"))
     "recoveryCheck" -> AccountNote.RecoveryCheck(result.getBoolean("due"))
+    "backupState" -> AccountNote.BackupState(result.getBoolean("recoveryKnown"))
+    "backupWritten" -> AccountNote.BackupWritten(result.getInt("records"), result.getInt("skipped"))
+    "backupOpened" -> AccountNote.BackupOpened
+    "restored" -> AccountNote.Restored(result.getInt("restored"), result.getInt("unchanged"), result.getInt("skipped"))
     "emailStatus" -> AccountNote.EmailStatus(result.getBoolean("verified"))
     "emailConfirmed" -> AccountNote.EmailConfirmed
     "reminderEmails" -> AccountNote.ReminderEmails(com.ensydo.nativeapp.screens.settings.ReminderEmails.parse(result))

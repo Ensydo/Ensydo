@@ -86,6 +86,11 @@ import com.ensydo.nativeapp.ui.account.PasskeyAction
 import com.ensydo.nativeapp.ui.account.PasskeyEnd
 import com.ensydo.nativeapp.ui.account.PasskeyFlows
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
+import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
+import com.ensydo.nativeapp.backup.BackupUi
+import com.ensydo.nativeapp.backup.BackupZip
+import com.ensydo.nativeapp.backup.KeyFor
+import com.ensydo.nativeapp.backup.RestoreUi
 import com.ensydo.nativeapp.ui.account.RecoveryCheckActions
 import com.ensydo.nativeapp.ui.account.RecoveryCheckState
 import com.ensydo.nativeapp.reminders.AlarmsModel
@@ -224,6 +229,10 @@ data class UiState(
     val accountSettings: AccountSettingsState = AccountSettingsState(),
     /** The recovery key check: its offer and its dialog. */
     val recoveryCheck: RecoveryCheckState = RecoveryCheckState(),
+    /** Settings › Your data's backup: the local profile's key known, a download under way, how the last one ended. */
+    val backup: BackupUi = BackupUi(),
+    /** Restoring a backup: the start screen's (a new local profile) or Your data's (merged in). */
+    val restore: RestoreUi = RestoreUi(),
 ) {
     /** The open list's tasks are on screen as stored: what the cold-start metric waits for. */
     val listPainted: Boolean get() = phase == Phase.Ready && pagePainted
@@ -1308,6 +1317,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** The recovery key check's schedule (`recoveryCheckDue`, `recoveryCheckLater`). */
         data object RecoveryCheck : Flow
 
+        /** Settings › Your data: whether the local profile's recovery key is known (`backupState`). */
+        data object BackupState : Flow
+
+        /** A backup's entries written into [manifest] and [records] (`writeBackup`), then zipped into [uri]. */
+        data class WriteBackup(val uri: String, val manifest: String, val records: String) : Flow
+
+        /** The start screen's restore: a new local profile [session] with the backup's keys (`openBackup`). */
+        data class OpenBackup(val session: Session) : Flow
+
+        /** A backup's records merged in (`restoreBackup`); [first]: the new profile's first data, after [OpenBackup]. */
+        data class RestoreBackup(val first: Boolean) : Flow
+
         /** Settings › Account: deleting the account (`deleteAccount`). */
         data object DeleteAccount : Flow
 
@@ -1372,6 +1393,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             Flow.SaveRecoveryKey -> recoveryKeySaved(note)
             Flow.CheckRecoveryKey -> recoveryKeyChecked(note)
             Flow.RecoveryCheck -> recoveryCheckDue(note)
+            Flow.BackupState -> backupStateRead(note)
+            is Flow.WriteBackup -> backupWritten(f, note)
+            is Flow.OpenBackup -> backupOpened(f.session, note)
+            is Flow.RestoreBackup -> backupRestored(f.first, note)
             Flow.DeleteAccount -> accountDeleted(note)
             is Flow.TwoStep -> twoStepSettings.done(f.action, note)
             is Flow.Passkey -> passkeySettings.done(f.action, note)
@@ -1947,7 +1972,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
-    private fun recoveryKeySaved(note: AccountNote) = account {
+    private fun recoveryKeySaved(note: AccountNote) {
+        recoveryKeySavedHere(note)
+        if (note is AccountNote.RecoveryKeySaved) localKeySaved()
+    }
+
+    private fun recoveryKeySavedHere(note: AccountNote) = account {
         when {
             note is AccountNote.RecoveryKeySaved -> NewRecoveryKeyState(saved = true).let { r -> it.copy(recovery = r) }
             // The blob changed elsewhere: this key is gone, the form starts over.
@@ -1957,7 +1987,263 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /** The new key's form closed: the key leaves memory. */
-    fun recoveryKeyClosed() = account { if (it.recovery.busy) it else it.copy(recovery = NewRecoveryKeyState()) }
+    fun recoveryKeyClosed() {
+        if (state.accountSettings.recovery.busy) return
+        account { it.copy(recovery = NewRecoveryKeyState()) }
+        if (state.backup.keyFor != null) state = state.copy(backup = state.backup.copy(keyFor = null))
+    }
+
+    /** Settings › Your data shown: a local profile asks whether its recovery key is known (`backupState`). */
+    fun backupShown() {
+        if (state.session?.local != true) return
+        accountFlow(Flow.BackupState, { it }) { at -> event("account", "backupState").put("now", at) }
+    }
+
+    private fun backupStateRead(note: AccountNote) {
+        if (note is AccountNote.BackupState) state = state.copy(backup = state.backup.copy(recoveryKnown = note.recoveryKnown))
+        else Log.w(TAG, "backup state: ${failure(note)}")
+    }
+
+    /**
+     * A local profile's new recovery key (`localRecoveryKey`), shown in the new key's form: before
+     * its first download ([KeyFor.Download], which then asks where to save it), or replacing the one
+     * its backups open with ([KeyFor.Replace]).
+     */
+    // @feature:backup.local-setup
+    fun localRecoveryKey(forWhat: KeyFor) {
+        if (state.session?.local != true || state.accountSettings.recovery.busy) return
+        state = state.copy(backup = state.backup.copy(keyFor = forWhat, failed = false, done = null))
+        accountFlow(Flow.NewRecoveryKey, { it.copy(recovery = NewRecoveryKeyState(busy = true)) }) { at ->
+            event("account", "localRecoveryKey").put("now", at)
+        }
+    }
+
+    /** A local profile's key was typed in again and kept: its backups can be made, the first download goes on. */
+    private fun localKeySaved() {
+        if (state.session?.local != true) return
+        val b = state.backup
+        state = state.copy(backup = b.copy(recoveryKnown = true, keyFor = null, askFile = b.keyFor == KeyFor.Download))
+    }
+
+    /** The save picker opened for the download the key was made for. */
+    fun backupFileAsked() {
+        if (state.backup.askFile) state = state.copy(backup = state.backup.copy(askFile = false))
+    }
+
+    /**
+     * Download: the core writes the backup's entries into two temporaries (`writeBackup`), which
+     * are zipped into [uri], the file the user picked (SAF), then deleted.
+     */
+    // @feature:backup.download
+    fun downloadBackup(uri: android.net.Uri) {
+        val session = state.session ?: return
+        if (state.backup.running || state.phase != Phase.Ready || driver == null) return
+        val id = java.util.UUID.randomUUID().toString()
+        val f = Flow.WriteBackup(uri.toString(), "backup-$id.json", "backup-$id.msgpack")
+        state = state.copy(backup = state.backup.copy(running = true, failed = false, done = null))
+        accountFlow(f, { it }) { at ->
+            event("account", "writeBackup").put("now", at).put("local", session.local).put("manifest", f.manifest).put("records", f.records)
+        }
+    }
+
+    private fun backupWritten(f: Flow.WriteBackup, note: AccountNote) {
+        val app = getApplication<Application>()
+        val dir = Transfers.dirOf(app)
+        val manifest = File(dir, f.manifest)
+        val records = File(dir, f.records)
+        val uri = android.net.Uri.parse(f.uri)
+        viewModelScope.launch {
+            val size = if (note !is AccountNote.BackupWritten) {
+                Log.w(TAG, "backup: ${failure(note)}")
+                null
+            } else {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val out = app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no stream")
+                        out.use { BackupZip.write(it, manifest, records, System.currentTimeMillis()) }
+                    }.onFailure {
+                        Log.w(TAG, "backup file: ${it::class.simpleName}")
+                        // Not half a backup where the user looks for one.
+                        runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri) }
+                    }.getOrNull()
+                }
+            }
+            withContext(Dispatchers.IO + NonCancellable) {
+                manifest.delete()
+                records.delete()
+            }
+            state = state.copy(backup = state.backup.copy(running = false, failed = size == null, done = size))
+        }
+    }
+
+    /** The restore's temporaries, in the transfers' directory (the core reads its entries from there). */
+    private fun restoreFile(name: String) = File(Transfers.dirOf(getApplication()), name)
+
+    private fun dropRestoreFiles() {
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            for (n in listOf(RESTORE_ZIP, RESTORE_MANIFEST, RESTORE_RECORDS)) restoreFile(n).delete()
+        }
+    }
+
+    /** Restore from a backup opens: [merge] into this profile (Your data), else a new local profile (the start screen). */
+    // @feature:backup.restore
+    fun restoreOpen(merge: Boolean) {
+        if (state.restore.busy) return
+        if (!merge && (state.phase != Phase.SignedOut || state.keptLocal || state.signingIn)) return
+        if (merge && state.phase != Phase.Ready) return
+        state = state.copy(restore = RestoreUi(open = true, merge = merge))
+    }
+
+    /** Its sheet closed: what was picked goes. */
+    fun restoreClose() {
+        if (state.restore.busy) return
+        state = state.copy(restore = RestoreUi())
+        dropRestoreFiles()
+    }
+
+    /**
+     * A backup file picked (SAF): copied here, its zip checked and its manifest and records
+     * unzipped (BackupZip, strict); the core checks what they hold when it restores them. The
+     * manifest's date is read to say which backup it is.
+     */
+    // @feature:backup.restore
+    fun restorePicked(uri: android.net.Uri) {
+        if (state.restore.busy || !state.restore.open) return
+        state = state.copy(restore = state.restore.copy(busy = true, error = null, result = null, createdAt = null, picked = false))
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            val read = withContext(Dispatchers.IO) {
+                val zip = restoreFile(RESTORE_ZIP)
+                runCatching {
+                    val input = app.contentResolver.openInputStream(uri) ?: throw java.io.IOException("gone")
+                    input.use { BackupZip.copyIn(it, zip) }
+                    BackupZip.read(zip, restoreFile(RESTORE_MANIFEST), restoreFile(RESTORE_RECORDS))
+                    val manifest = try {
+                        JSONObject(restoreFile(RESTORE_MANIFEST).readText())
+                    } catch (e: org.json.JSONException) {
+                        throw BackupZip.NotABackup("manifest")
+                    }
+                    manifest.optString("createdAt")
+                }.also { zip.delete() }
+            }
+            val r = state.restore
+            if (!r.open) return@launch dropRestoreFiles()
+            state = state.copy(
+                restore = read.fold(
+                    { r.copy(busy = false, picked = true, createdAt = it) },
+                    {
+                        Log.w(TAG, "restore: the file ${it::class.simpleName}")
+                        r.copy(busy = false, error = if (it is BackupZip.NotABackup) "not_a_backup" else "failed")
+                    },
+                ),
+            )
+        }
+    }
+
+    /** Restore with the backup's recovery key: merged into this profile, or a new local profile made from it. */
+    // @feature:backup.restore
+    fun restoreRun(recoveryKey: String) {
+        val r = state.restore
+        if (r.busy || !r.picked || recoveryKey.isBlank()) return
+        val key = recoveryKey.trim()
+        if (r.merge) {
+            if (state.phase != Phase.Ready) return
+            state = state.copy(restore = r.copy(busy = true, error = null, result = null))
+            accountFlow(Flow.RestoreBackup(first = false), { it }) { at -> restoreEvent(at, key) }
+            return
+        }
+        if (state.phase != Phase.SignedOut || state.keptLocal || state.signingIn || flow != null) return
+        state = state.copy(signingIn = true, signInError = null, restore = r.copy(busy = true, error = null))
+        restoreKey = key
+        viewModelScope.launch {
+            closeDriver()
+            // Kept only once the backup opened: a wrong key leaves nothing behind.
+            val session = Session.local()
+            val d = openCore(session.server, null) ?: run {
+                restoreKey = null
+                state = state.copy(signingIn = false, restore = state.restore.copy(busy = false, error = "failed"))
+                return@launch
+            }
+            flow = Flow.OpenBackup(session)
+            val at = now()
+            d.send {
+                event("account", "openBackup").put("now", at).put("userId", session.userId)
+                    .put("manifest", RESTORE_MANIFEST).put("records", RESTORE_RECORDS).put("recoveryKey", key)
+            }
+        }
+    }
+
+    /** The start screen's restore: the recovery key from `openBackup` to `restoreBackup`, in memory only, then gone. */
+    private var restoreKey: String? = null
+
+    private fun restoreEvent(at: Long, key: String) = event("account", "restoreBackup").put("now", at)
+        .put("manifest", RESTORE_MANIFEST).put("records", RESTORE_RECORDS).put("recoveryKey", key)
+
+    /** The backup opened as a new local profile: it's kept, the app opens on it, and its records go in. */
+    private fun backupOpened(session: Session, note: AccountNote) {
+        if (note !is AccountNote.BackupOpened) {
+            restoreKey = null
+            closeDriver()
+            state = state.copy(signingIn = false, restore = state.restore.copy(busy = false, error = failure(note)))
+            return
+        }
+        viewModelScope.launch {
+            val saved = withContext(Dispatchers.IO) { runCatching { keys.save(session) } }
+            val d = driver
+            if (saved.isFailure || d == null) {
+                Log.w(TAG, "the restored profile couldn't be kept: ${saved.exceptionOrNull()?.let { it::class.simpleName }}")
+                restoreKey = null
+                closeDriver()
+                state = state.copy(signingIn = false, signInError = "device", restore = state.restore.copy(busy = false, error = "failed"))
+                return@launch
+            }
+            unlockedAs = session
+            state = state.copy(phase = Phase.Ready, session = session, spaceId = session.userId, signingIn = false, keptLocal = false)
+            if (!screens.on(d)) startScreens(session, d)
+            val at = now()
+            // As a local start's, with the backup's records before the Inbox is made (`restoreLocal`).
+            d.send { event("sync", "open").put("now", at).put("userId", session.userId) }
+            flow = Flow.RestoreBackup(first = true)
+            val key = restoreKey.orEmpty()
+            restoreKey = null
+            d.send { restoreEvent(at, key) }
+        }
+    }
+
+    private fun backupRestored(first: Boolean, note: AccountNote) {
+        val r = state.restore
+        if (first) {
+            // The Inbox now (the backup's, or a new one), and the taps that waited.
+            val at = now()
+            for (e in waitingActions) driver?.send { e }
+            waitingActions.clear()
+            driver?.send { event("lists", "ensureInbox").put("now", at) }
+        }
+        // Kept while a merge can be tried again with another key.
+        if (first || note is AccountNote.Restored) dropRestoreFiles()
+        state = if (note is AccountNote.Restored) {
+            // The first restore's sheet closes on the new profile; a merge says what it did.
+            state.copy(restore = if (first) RestoreUi() else RestoreUi(open = r.open, merge = true, result = note))
+        } else {
+            Log.w(TAG, "restore: ${failure(note)}")
+            state.copy(restore = r.copy(busy = false, picked = r.picked && !first, error = failure(note)))
+        }
+        // An account's merged records go to the server with the next sync.
+        if (!first && note is AccountNote.Restored && state.session?.local == false) poll().run()
+    }
+
+    /** Your data's backup, wired to this view model. */
+    fun backupActions() = com.ensydo.nativeapp.backup.BackupActions(
+        onShown = ::backupShown,
+        onNewKey = ::localRecoveryKey,
+        onFileAsked = ::backupFileAsked,
+        onDownload = ::downloadBackup,
+        onRestore = { restoreOpen(merge = true) },
+        key = RecoveryKeyActionsVm(onNew = {}, onSave = ::saveRecoveryKey, onClose = ::recoveryKeyClosed),
+    )
+
+    /** The restore sheet, wired to this view model. */
+    fun restoreActions() = com.ensydo.nativeapp.backup.RestoreActions(::restorePicked, ::restoreRun, ::restoreClose)
 
     /** Once a start, after the first sync: whether the recovery key check asks now (`showRecoveryCheck`). */
     private var recoveryCheckAsked = false
@@ -3910,6 +4196,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** Seconds before a reset link may be sent again (the web's LoginScreen). */
         private const val RESEND_S = 60
         private const val INBOX = ColdStart.INBOX
+
+        /** A picked backup's copy and its unzipped entries (the transfers' directory: the core reads them there). */
+        private const val RESTORE_ZIP = "restore-backup.zip"
+        private const val RESTORE_MANIFEST = "restore-backup.json"
+        private const val RESTORE_RECORDS = "restore-records.msgpack"
 
         /** Failures of the second step after which the code may be typed again. */
         private val CODE_AGAIN = setOf("wrong_code", "unreachable")

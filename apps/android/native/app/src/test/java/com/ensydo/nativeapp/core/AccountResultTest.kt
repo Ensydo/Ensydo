@@ -93,4 +93,15 @@ class AccountResultTest {
         assertEquals(AccountNote.RecoveryKeyChecked(right = false), read("""{"outcome":"recoveryKeyChecked","right":false}"""))
         assertEquals(AccountNote.RecoveryCheck(due = true), read("""{"outcome":"recoveryCheck","due":true}"""))
     }
+
+    // @feature:backup.local-setup
+    // @feature:backup.download
+    // @feature:backup.restore
+    @Test
+    fun theBackupsOutcomes() {
+        assertEquals(AccountNote.BackupState(recoveryKnown = false), read("""{"outcome":"backupState","recoveryKnown":false}"""))
+        assertEquals(AccountNote.BackupWritten(records = 12, skipped = 1), read("""{"outcome":"backupWritten","records":12,"skipped":1}"""))
+        assertEquals(AccountNote.BackupOpened, read("""{"outcome":"backupOpened"}"""))
+        assertEquals(AccountNote.Restored(restored = 3, unchanged = 2, skipped = 0), read("""{"outcome":"restored","restored":3,"unchanged":2,"skipped":0}"""))
+    }
 }

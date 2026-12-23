@@ -67,6 +67,7 @@ import com.ensydo.nativeapp.CommentFilesState
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.tickAtDayEnd
+import com.ensydo.nativeapp.backup.RestoreBackupSheet
 import com.ensydo.nativeapp.screens.onboarding.StartActions
 import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
 import com.ensydo.nativeapp.screens.onboarding.StartHost
@@ -1167,10 +1168,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             vm.toSignIn()
                             ui.sheet = SheetKind.SignIn
                         },
+                        onRestore = { vm.restoreOpen(merge = false) },
                     )
                 },
             )
         }
+        // @feature:backup.restore
+        RestoreBackupSheet(state.restore, remember(vm) { vm.restoreActions() })
 
         // The account menu (Browse's head opens it).
         // @feature:account.menu

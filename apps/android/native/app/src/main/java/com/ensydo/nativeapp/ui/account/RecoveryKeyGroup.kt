@@ -141,12 +141,20 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
 /**
  * The new key's form (KeySettings.svelte, RecoveryKeyForm.svelte): the current password first;
  * then the key with ways to keep it and "I saved it"; then, the key out of sight, typed in again
- * before it replaces the old one.
+ * before it replaces the old one. [desc] and [save]: a local profile's words (Settings › Your data's
+ * backup, whose key is made without a password), else an account's.
  */
 // @feature:backup.recovery-key-new
 // @feature:backup.recovery-key
 @Composable
-internal fun ColumnScope.NewRecoveryKeyBody(state: NewRecoveryKeyState, email: String, actions: RecoveryKeyActionsVm, onCancel: () -> Unit) {
+internal fun ColumnScope.NewRecoveryKeyBody(
+    state: NewRecoveryKeyState,
+    email: String,
+    actions: RecoveryKeyActionsVm,
+    desc: String? = null,
+    save: String? = null,
+    onCancel: () -> Unit,
+) {
     val c = LocalColors.current
     // Secrets stay in memory only: never in the saved state a rotation or process death writes.
     var current by remember { mutableStateOf("") }
@@ -177,7 +185,7 @@ internal fun ColumnScope.NewRecoveryKeyBody(state: NewRecoveryKeyState, email: S
         }
         !confirming -> {
             SheetTitle(stringResource(R.string.rk_title))
-            Txt(stringResource(R.string.keys_recovery_new_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 6)
+            Txt(desc ?: stringResource(R.string.keys_recovery_new_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 6)
             KeyBox(key)
             RecoveryKeyActions(key, email, onError = { fileError = it })
             fileError?.let { FormLine(it, "rk-file-error") }
@@ -201,7 +209,7 @@ internal fun ColumnScope.NewRecoveryKeyBody(state: NewRecoveryKeyState, email: S
             )
             state.error?.let { FormLine(newKeyMessage(it), "rk-confirm-error") }
             PrimaryButton(
-                stringResource(if (state.busy) R.string.status_saving else R.string.keys_recovery_save),
+                if (state.busy) stringResource(R.string.status_saving) else save ?: stringResource(R.string.keys_recovery_save),
                 "rk-save",
                 enabled = !state.busy && typed.isNotBlank(),
             ) { actions.onSave(typed) }

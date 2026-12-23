@@ -132,15 +132,18 @@ private fun ColumnScope.Formats(synced: SettingsModel, onSync: (String, Any) -> 
 }
 
 /** Settings › Your data. */
-internal val dataPage: SettingsPage = { a -> data(a.onDeleteLocal) }
+internal val dataPage: SettingsPage = { a ->
+    a.backup?.let { backup -> item(key = "backup", contentType = "section") { backup() } }
+    data(a.onDeleteLocal)
+}
 
 /**
  * Settings › Your data (DataPage.svelte): Delete everything, one row whose button asks first (stock
  * M3 dialog), then deletes this device's tasks, lists and settings ([onDelete]: a local profile's
  * store, key and profile go at once, `AppViewModel.deleteEverything`; signed in, the core's
  * sign-out, which syncs first, asks again with the count when changes haven't reached the server,
- * and clears the store).
- * Backup and export aren't in this app yet.
+ * and clears the store). The backup comes first ([SettingsPageArgs.backup]); export isn't in this
+ * app yet.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 internal fun LazyListScope.data(onDelete: () -> Unit) {

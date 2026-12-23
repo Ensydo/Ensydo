@@ -67,6 +67,8 @@ class StartActions(
     val onSync: () -> Unit,
     /** Log in to an account another device set up. */
     val onLogin: () -> Unit,
+    /** Restore from backup: a local profile made from a backup file (backup.restore). */
+    val onRestore: () -> Unit = {},
 )
 
 /**
@@ -79,7 +81,8 @@ class StartActions(
  * switch, VGdZPQAR) Sync my devices is the big button, Log in the link under it. [accounts]: the
  * ways with an account are offered (not over a local profile kept here: a log-in would replace its
  * key). [busy]: a start was tapped (a moment). [error]: why the last start didn't open.
- * Restoring a backup, the web's quietest link at the foot, comes with backups (fYlVvK8D).
+ * Restore from backup, the quietest link at the foot, makes a local profile from a backup file
+ * (with Get started; not over a profile kept here, whose Settings restore into it).
  */
 // @feature:onboarding.start-choice
 @Composable
@@ -168,6 +171,10 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                     }
                     QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
                 }
+                // @feature:backup.restore
+                if (local && accounts) Box(Modifier.padding(top = 8.dp)) {
+                    FootLink(stringResource(R.string.backup_restore), "start-restore", !busy, actions.onRestore)
+                }
             }
         }
     }
@@ -195,6 +202,15 @@ private fun QuietLink(text: String, tag: String, enabled: Boolean, onClick: () -
     val c = LocalColors.current
     Box(Modifier.tap(enabled = enabled, onClick = onClick).heightIn(min = 44.dp).testTag(tag), contentAlignment = Alignment.Center) {
         Txt(text, Type.bodyMedium, c.foreground, align = TextAlign.Center)
+    }
+}
+
+/** The web's footer QuietLink: muted, as tall as a control. */
+@Composable
+private fun FootLink(text: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    val c = LocalColors.current
+    Box(Modifier.tap(enabled = enabled, onClick = onClick).heightIn(min = 44.dp).testTag(tag), contentAlignment = Alignment.Center) {
+        Txt(text, Type.body, c.mutedForeground, align = TextAlign.Center)
     }
 }
 
