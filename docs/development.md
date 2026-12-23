@@ -343,4 +343,15 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   right below was text, and a quote right below the last item went into it. The Rust port
   (`crates/ensydo-core/src/markdown/parse/lists.rs`) reads them the same way. Drop it if upstream's
   `ordered-list/utils.ts` does all of it (3.35.3 doesn't).
+  Its numbered lists and checklists also ask the lexer before they read a list inside a list
+  (`nested`), so `markdown-parser.ts` can stop at the depth where every other block stops, and they
+  never pass a whole list as a call's arguments (a long item threw).
+- **`@tiptap/core@3.34.0`** and **`@tiptap/markdown@3.34.0`** keep reading Markdown in time with
+  its length: a checklist looks for the next line with text once, not at each empty line, and the
+  empty lines after a block are found without trying from every one of them. `@tiptap/markdown`
+  also hands the lexer's `nested` on (above), looks for an HTML tag's end only when there is one,
+  makes the schema HTML is read with once instead of for every tag, joins neighbouring texts in one
+  pass, finds the spaces at the end of marked text without trying from every one, and never passes
+  a whole list as a call's arguments (the stack holds only so many). `markdown-parser.test.ts`
+  fails without them.
 - **`playwright-core`**: see e2e tests above.

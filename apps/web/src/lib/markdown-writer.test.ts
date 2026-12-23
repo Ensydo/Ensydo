@@ -5,12 +5,13 @@ import { MarkdownManager } from '@tiptap/markdown';
 import { Fragment, type Node } from '@tiptap/pm/model';
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
+import { markdownParser } from './markdown-parser.js';
 import { markdownSchema } from './markdown-schema.js';
 import { markdownWriter } from './markdown-writer.js';
 import { SafeCodeBlock } from './safe-markdown.js';
 
 const extensions = [...markdownSchema({ readonly: false }), SafeCodeBlock];
-const manager = new MarkdownManager({ extensions });
+const manager = new MarkdownManager({ extensions, marked: markdownParser() as never });
 const schema = getSchema(extensions);
 const read = (md: string) => schema.nodeFromJSON(manager.parse(md));
 const tiptap = (doc: Node) => manager.serialize(doc.toJSON());

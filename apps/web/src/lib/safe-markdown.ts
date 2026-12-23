@@ -56,7 +56,7 @@ export const SafeCodeBlock = CodeBlock.extend({
     // Code with a fence in it needs a longer one around it: it ended there (EAlziNGt).
     const runs = node.content?.flatMap((text) => text.text?.match(/^[ \t]*`{3,}/gm) ?? []) ?? [];
     if (!runs.length) return out;
-    const fence = '`'.repeat(Math.max(...runs.map((run) => run.trim().length)) + 1);
+    const fence = '`'.repeat(runs.reduce((most, run) => Math.max(most, run.trim().length), 0) + 1);
     return fence + out.slice(3, -3) + fence;
   },
   renderHTML({ node, HTMLAttributes }) {

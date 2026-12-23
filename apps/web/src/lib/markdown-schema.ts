@@ -18,7 +18,8 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Markdown } from '@tiptap/markdown';
 import { noteBlocks } from './markdown-source.js';
-import { Marked, type marked } from 'marked';
+import type { marked } from 'marked';
+import { markdownParser } from './markdown-parser.js';
 import { safeHref } from './links.js';
 import { SafeLink } from './safe-markdown.js';
 
@@ -283,10 +284,16 @@ const MarkdownHeading = Heading.extend({
   },
 });
 
-/** A table written without the empty line Tiptap's puts before and after it (between blocks there's one already) */
+/**
+ * A table written without the empty line Tiptap's puts before and after it (between blocks there's
+ * one already). It gets the cells' texts with their spaces in a row made one, which it does too,
+ * but only after a search for line ends that tried from every one of them.
+ */
 const MarkdownTable = Table.extend({
   renderMarkdown(node, helpers, context) {
-    return (this.parent?.(node, helpers, context) ?? '').trim();
+    const renderChildren: typeof helpers.renderChildren = (...of) =>
+      helpers.renderChildren(...of).replace(/[ \t]{2,}/g, ' ');
+    return (this.parent?.(node, { ...helpers, renderChildren }, context) ?? '').trim();
   },
 });
 
@@ -489,7 +496,7 @@ export const ownMarkdown = () =>
       // (Nothing in it: ProseMirror makes the empty line it needs.)
       if (read.content?.length) options.content = read;
     },
-  }).configure({ marked: new Marked() as unknown as typeof marked });
+  }).configure({ marked: markdownParser() as unknown as typeof marked });
 
 /** The schema of a description's Markdown; `codeBlock` is the caller's (shown, or drawn). */
 export function markdownSchema({ readonly }: { readonly: boolean }): AnyExtension[] {
