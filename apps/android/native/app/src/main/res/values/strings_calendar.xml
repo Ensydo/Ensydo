@@ -58,4 +58,6 @@
     <string name="show_status_hide_all">Hide all</string>
     <!-- What TalkBack says for a repeat's arrows (the web's calendar_repeats). -->
     <string name="calendar_repeats">Repeats; not a task yet</string>
+    <!-- TalkBack: a tap on a day's empty all-day room adds a task that day. -->
+    <string name="calendar_all_day_add">Add a task on %1$s</string>
 </resources>

@@ -77,10 +77,12 @@ internal class Lift {
 
 /**
  * A task's chip that's held and dragged on [lift]: [aim] on each move and [drop] when let go,
- * with the finger in the overlay box's coordinates. Faded while it's held.
+ * with the chip that was lifted (not whatever sits in this place by then) and the finger in the
+ * overlay box's coordinates. Held and let go without moving, nothing is dropped (the web's
+ * `moved`): no write for a hold. Faded while it's held.
  */
 @Composable
-internal fun Modifier.lifts(item: MonthItem, lift: Lift, aim: (Offset) -> Unit, drop: (Offset) -> Unit): Modifier {
+internal fun Modifier.lifts(item: MonthItem, lift: Lift, aim: (Offset) -> Unit, drop: (MonthItem, Offset) -> Unit): Modifier {
     val haptic = LocalHapticFeedback.current
     val onAim by rememberUpdatedState(aim)
     val onDrop by rememberUpdatedState(drop)
@@ -97,7 +99,8 @@ internal fun Modifier.lifts(item: MonthItem, lift: Lift, aim: (Offset) -> Unit, 
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 },
                 onDragEnd = {
-                    if (lift.item != null) onDrop(lift.finger)
+                    val held = lift.item
+                    if (held != null && lift.travel.getDistance() > viewConfiguration.touchSlop) onDrop(held, lift.finger)
                     lift.drop()
                 },
                 onDragCancel = { lift.drop() },
