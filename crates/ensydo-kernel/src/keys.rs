@@ -142,9 +142,6 @@ const AAD_PASSPHRASE: &[u8] = b"ensydo key blob v2 passphrase";
 const AAD_RECOVERY: &[u8] = b"ensydo key blob v2 recovery";
 const AAD_LOGIN: &[u8] = b"ensydo key blob v2 login";
 
-/// `SLOT_LABELS`: what a slot sealed with Ensydo's labels says.
-pub const SLOT_LABELS: u64 = 2;
-
 /// `oldSlot`: whether a slot was sealed with todo's labels (no `labels: 2`).
 #[must_use]
 pub fn old_slot(labels: Option<Num<2>>) -> bool {

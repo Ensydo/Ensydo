@@ -595,13 +595,7 @@ fn key_epoch_of(f: &Obj) -> f64 {
 
 /// JS truthiness of a field.
 fn truthy(f: &Obj, name: &str) -> bool {
-    f.get(name).is_some_and(|v| match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    })
+    crate::js::truthy(f.get(name))
 }
 
 /// The people a list's member records name. Read before the server is asked who is in the list
