@@ -41,6 +41,8 @@ class SettingsPageArgs(
     val onEmails: (Boolean) -> Unit = {},
     /** Saves the user's name (Settings › Profile); null: no account to keep it in. */
     val onProfileName: ((String) -> Unit)? = null,
+    /** The quick-add notification switched on or off. */
+    val onQuickAdd: (Boolean) -> Unit = {},
 )
 
 /** A Settings page's rows, added to the page's list. */

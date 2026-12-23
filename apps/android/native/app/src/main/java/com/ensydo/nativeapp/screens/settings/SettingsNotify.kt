@@ -27,7 +27,7 @@ import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import org.json.JSONObject
 
 /** Settings › Notifications. */
-internal val notificationsPage: SettingsPage = { a -> notifications(a.synced, a.device, a.onSync, a.onSyncAll, a.onDevice, a.onTest, a.onFix, a.onTestLater, a.emails, a.onEmails) }
+internal val notificationsPage: SettingsPage = { a -> notifications(a.synced, a.device, a.onSync, a.onSyncAll, a.onDevice, a.onTest, a.onFix, a.onTestLater, a.emails, a.onEmails, a.onQuickAdd) }
 
 /**
  * Settings › Notifications (NotificationsPage.svelte): Reminders, with this device's
@@ -46,6 +46,7 @@ internal fun LazyListScope.notifications(
     onTestLater: () -> Unit = {},
     emails: ReminderEmails? = null,
     onEmails: (Boolean) -> Unit = {},
+    onQuickAdd: (Boolean) -> Unit = {},
 ) {
     item(key = "reminders", contentType = "group") {
         val c = LocalColors.current
@@ -68,6 +69,10 @@ internal fun LazyListScope.notifications(
                         Txt(stringResource(R.string.settings_notifications_test), Type.rowMedium, c.primaryText)
                     }
                 }
+            }
+            device.quickAdd?.let { on ->
+                // @feature:capture.quick-add-notification
+                SwitchRow(stringResource(R.string.settings_quick_add_notification), on, "settings-quick-add-notification", stringResource(R.string.settings_quick_add_notification_desc), onToggle = onQuickAdd)
             }
             val emailed = emails?.takeIf { it.available }
             if (emailed != null) {

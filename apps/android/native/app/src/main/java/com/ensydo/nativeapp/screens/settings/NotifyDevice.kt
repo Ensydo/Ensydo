@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.reminders.DeviceHealth
 import com.ensydo.nativeapp.reminders.Health
 import com.ensydo.nativeapp.reminders.HealthFix
@@ -33,6 +34,8 @@ data class DeviceNotify(
     val health: DeviceHealth? = null,
     /** The test reminder was asked for: it comes in a minute. */
     val testSent: Boolean = false,
+    /** The quick-add notification is on (capture.quick-add-notification); null until read. */
+    val quickAdd: Boolean? = null,
 )
 
 /**
@@ -53,7 +56,8 @@ class NotifyDevice(private val app: Application) : AndroidViewModel(app) {
             val health = runCatching { Health.read(app) }.getOrNull()
             // The same answer as On this phone's: allowed, and neither reminders' channel off.
             val on = health?.notifications ?: runCatching { NotifyAsk.allowed(app) }.getOrDefault(false)
-            _state.update { it.copy(allowed = on, asks = asks, testFailed = it.testFailed && !on, health = health) }
+            val quickAdd = runCatching { QuickAddNotice.on(app) }.getOrNull()
+            _state.update { it.copy(allowed = on, asks = asks, testFailed = it.testFailed && !on, health = health, quickAdd = quickAdd) }
         }
     }
 
@@ -75,6 +79,13 @@ class NotifyDevice(private val app: Application) : AndroidViewModel(app) {
             val health = if (sent) null else runCatching { Health.read(app) }.getOrNull()
             _state.update { it.copy(testSent = sent, testFailed = !sent, allowed = allowed, health = health ?: it.health) }
         }
+    }
+
+    /** Settings' switch for the quick-add notification. */
+    // @feature:capture.quick-add-notification
+    fun quickAdd(on: Boolean) {
+        _state.update { it.copy(quickAdd = on) }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { QuickAddNotice.set(app, on) } }
     }
 
     /** The system's page that fixes [what]. */

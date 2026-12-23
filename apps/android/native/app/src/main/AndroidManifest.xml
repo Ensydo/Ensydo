@@ -134,6 +134,13 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+        <!-- The quick-add notification's reply and swipe, and showing it again after a restart (capture/QuickAddNotice.kt). -->
+        <receiver android:name=".capture.QuickAddReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- An opened attachment the app doesn't show itself goes to another app (ACTION_VIEW), as a
              content: URI with a one-off read grant, and the camera app writes a photo to attach
              into transfers/taken/ (TakePicture); only the cache's transfers/ is shared. -->

@@ -83,10 +83,22 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
                     device = notify,
                     onDevice = { device++ },
                     onTest = { tests++ },
+                    onQuickAdd = { quickAdd += it },
                     page = page,
                 )
             }
         }
+    }
+
+    private val quickAdd = mutableListOf<Boolean>()
+
+    // @feature:capture.quick-add-notification
+    @Test
+    fun theQuickAddNotificationIsASwitch() {
+        show(notify = DeviceNotify(allowed = true, quickAdd = true))
+        scrollTo("settings-quick-add-notification")
+        rule.onNodeWithTag("settings-quick-add-notification").assertIsOn().performClick()
+        assertEquals(listOf(false), quickAdd)
     }
 
     private fun scrollTo(tag: String) {
@@ -194,7 +206,7 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
         val device = NotifyDevice(app)
         device.refresh()
         await { device.state.value.allowed != null }
-        assertEquals(DeviceNotify(allowed = true, asks = true), device.state.value.copy(health = null))
+        assertEquals(DeviceNotify(allowed = true, asks = true, quickAdd = true), device.state.value.copy(health = null))
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
         device.refresh()

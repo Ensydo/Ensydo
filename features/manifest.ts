@@ -137,7 +137,7 @@ export const FEATURES: Feature[] = [
   { id: 'capture.desktop-background', title: 'Desktop app keeps running in the tray, starts at login', web: 'done', android: 'n/a:desktop app only' },
   { id: 'capture.desktop-quick-add', title: 'Quick add window from any app', web: 'done', android: 'n/a:desktop app only' },
   { id: 'capture.extension', title: 'Browser extension saves the current page as a task', web: 'done', android: 'n/a:browser extension' },
-  { id: 'capture.quick-add-notification', title: 'Silent notification to add a task without opening the app (Android)', web: 'done', android: 'gap:YAFjltcK' },
+  { id: 'capture.quick-add-notification', title: 'Silent notification to add a task without opening the app (Android)', web: 'done', android: 'partial:YAFjltcK' },
   { id: 'capture.share-target', title: 'Share text, links or pictures from another app into Ensydo to save them as a task', web: 'done', android: 'done' },
   { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'partial:mRBdsDZS' },
   { id: 'comments.draft', title: 'An unsent comment is kept per task', web: 'done', android: 'partial:mRBdsDZS' },
