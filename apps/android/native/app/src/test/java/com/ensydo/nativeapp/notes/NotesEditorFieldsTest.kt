@@ -82,6 +82,21 @@ class NotesEditorFieldsTest : NotesComposeTest() {
         assertEquals(androidx.compose.ui.text.TextRange(1, len + 1), sel)
     }
 
+    // Tab in a task's title: the description's last line takes the focus, its caret at its end (the web's `focus('end')`).
+    // @feature:keys.title-fields
+    @Test
+    fun focusEndPutsTheCaretAtTheLastLinesEnd() {
+        val row = { i: Int, text: String -> NoteRow(listOf(i), RowKind.Paragraph, 0, 0, NoteMarker.None, 0, null, text, emptyList()) }
+        val model = NotesModel(listOf(row(0, "first"), row(1, "last line")), null, "{}", "", 0)
+        val end = androidx.compose.runtime.mutableIntStateOf(0)
+        rule.setContent { EnsydoTheme { NotesEditorContent(model, { true }, { _, _, _ -> }, focusEnd = end.intValue) } }
+        await { count("notes-row-1") > 0 }
+        end.intValue = 1
+        await { runCatching { rule.onNodeWithTag("notes-row-1").assertIsFocused() }.isSuccess }
+        val sel = rule.onNodeWithTag("notes-row-1").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.TextSelectionRange]
+        assertEquals(androidx.compose.ui.text.TextRange("last line".length + 1), sel)
+    }
+
     private fun cellRow(path: List<Int>, text: String, col: Int, quote: Int = 0) = NoteRow(
         path, RowKind.TableCell, 0, 0, NoteMarker.None, 0,
         NoteCellPlace(listOf(0), 0, col, 1, 2, null, quote, 0), text, emptyList(),
