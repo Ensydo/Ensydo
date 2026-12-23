@@ -188,7 +188,8 @@ private val viewRows: BrowseRows = {
     // Assigned to me also while the core offers it (something is assigned to me), with its late count.
     for (kind in Route.ViewKind.entries) {
         val offered = browse?.smart?.firstOrNull { it.view == kind.key }
-        if (view?.kind != kind && offered == null) continue
+        // @feature:notes.view (Notes always, the web's default: Settings' switch is settings.notes-view's)
+        if (view?.kind != kind && offered == null && kind != Route.ViewKind.Notes) continue
         val head = viewHead(kind)
         BrowseRow(
             ui,

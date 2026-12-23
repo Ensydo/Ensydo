@@ -110,6 +110,8 @@ fun TaskRow(
     depth: Int = 0,
     lines: Int = 2,
     description: String? = null,
+    /** The [description]'s lines at most (a note's preview in the Notes view: 3, each on a line of its own). */
+    descriptionLines: Int = 1,
     plus: Boolean = false,
     /** The group of its view + dragged beside it adds in (null: none, but for [plus]). */
     plusGroup: PlusGroup? = null,
@@ -300,7 +302,7 @@ fun TaskRow(
                     },
                 )
             }
-            RowBody(task, showList, lines, description, Modifier.weight(1f))
+            RowBody(task, showList, lines, description, Modifier.weight(1f), descriptionLines)
             // Once a task is selected, every row has a round box at its end that picks or lets go
             // of it, besides a tap on the row and the swipe (the web's `pickBox`, 1FFmtIB2).
             val selection = LocalRowSelection.current
@@ -353,7 +355,7 @@ private fun PickBox(picked: Boolean, modifier: Modifier = Modifier) {
 
 /** The title and the details, placed as `lib/details-place.ts` places them. */
 @Composable
-private fun RowBody(task: Task, showList: Boolean, lines: Int, description: String?, modifier: Modifier) {
+private fun RowBody(task: Task, showList: Boolean, lines: Int, description: String?, modifier: Modifier, descriptionLines: Int = 1) {
     val c = LocalColors.current
     val words = currentRowWords()
     val described = description != null
@@ -387,7 +389,7 @@ private fun RowBody(task: Task, showList: Boolean, lines: Int, description: Stri
             )
             if (items.isNotEmpty()) RowDetails(items)
             if (description != null) {
-                Txt(description, Type.meta, c.mutedForeground, Modifier.padding(top = 2.dp).testTag("task-description"))
+                Txt(description, Type.meta, c.mutedForeground, Modifier.padding(top = 2.dp).testTag("task-description"), maxLines = descriptionLines)
             }
         },
     ) { measurables, constraints ->

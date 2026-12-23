@@ -18,7 +18,14 @@ fun RouteScope.viewRoutes() {
     // @feature:views.anytime
     // @feature:views.someday
     on<Route.View> { route ->
-        ViewPageScreen(
+        // @feature:notes.view
+        if (route.kind == Route.ViewKind.Notes) {
+            val context = LocalContext.current
+            val notesVm = viewModel {
+                ViewPageViewModel(vm.screens, route::keyOf, KeptLook(PrefsSmartLookStore(context), SmartView.Notes), tasksAdded = vm.addEnds.added, parse = ::notesModel)
+            }
+            NotesViewScreen(notesVm, vm.screens, route.tag, ui, onOpenTask, onCheck)
+        } else ViewPageScreen(
             // Its look (View options, the Completed chip) is kept on this device (4jaNp1Lu).
             vm = LocalContext.current.let { context ->
                 viewModel {

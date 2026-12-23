@@ -217,7 +217,7 @@ export const FEATURES: Feature[] = [
   { id: 'notes.add', title: 'Add a note (an item without checkbox or dates) with N or note:', web: 'done', android: 'done' },
   { id: 'notes.list-description', title: 'Write a description for a list or saved filter', web: 'done', android: 'done' },
   { id: 'notes.notebook', title: 'Notebook layout: each note is a page with its own tasks', web: 'done', android: 'gap:mRBdsDZS' },
-  { id: 'notes.view', title: 'Notes view collecting all notes, group by list', web: 'done', android: 'gap:mRBdsDZS' },
+  { id: 'notes.view', title: 'Notes view collecting all notes, group by list', web: 'done', android: 'done' },
   { id: 'offline.queue', title: 'Edits made offline sync later without loss', web: 'done', android: 'done' },
   { id: 'offline.sealed-data', title: 'Local data is sealed at rest on the device', web: 'done', android: 'done' },
   { id: 'offline.use', title: 'Use everything offline, with cold starts opening unlocked', web: 'done', android: 'done' },

@@ -57,6 +57,9 @@ class Chrome {
 
     /** A note can be added there too (not in Today or Upcoming). */
     var plusNotes = true
+
+    /** A task can be added there too (not in the Notes view, which makes notes alone). */
+    var plusTasks = true
     var onPlusDrop: (PlusDrop?) -> Unit = {}
 
     /** + held's Ask: what it will be, until Settings › Assist. */

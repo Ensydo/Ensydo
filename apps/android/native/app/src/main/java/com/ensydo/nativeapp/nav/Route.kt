@@ -157,15 +157,18 @@ sealed interface Route {
     }
 
     /**
-     * A view that collects tasks from every list (the core's `ViewKind`): Anytime or Someday,
-     * opened from Browse as a place of its own.
+     * A view that collects tasks from every list (the core's `ViewKind`): Anytime or Someday, or
+     * every note (Notes), opened from Browse as a place of its own.
      */
     data class View(val kind: ViewKind) : Top {
-        override val coreKey get() = """{"screen":"view","view":{"kind":"${kind.key}"}}"""
+        override val coreKey get() = if (kind == ViewKind.Notes) """{"screen":"notes"}""" else """{"screen":"view","view":{"kind":"${kind.key}"}}"""
         override val tag get() = "route-${kind.key}"
 
-        /** The core's key for the view shown as [look] (the look omitted while empty). */
-        fun keyOf(look: ListLook): String = lookKey(JSONObject().put("screen", "view").put("view", JSONObject().put("kind", kind.key)), look)
+        /** The core's key for the view shown as [look] (the look omitted while empty); Notes is a screen of its own (`ScreenKey::Notes`). */
+        fun keyOf(look: ListLook): String = lookKey(
+            if (kind == ViewKind.Notes) JSONObject().put("screen", "notes") else JSONObject().put("screen", "view").put("view", JSONObject().put("kind", kind.key)),
+            look,
+        )
     }
 
     /**
@@ -177,8 +180,8 @@ sealed interface Route {
         override val tag = "route-filter"
     }
 
-    /** The views [View] opens, by the core's `kind`. */
-    enum class ViewKind(val key: String) { Anytime("anytime"), Someday("someday"), Assigned("assigned") }
+    /** The views [View] opens, by the core's `kind` (Notes: the core's Notes screen, the web's `notes` view), in Browse's order. */
+    enum class ViewKind(val key: String) { Notes("notes"), Anytime("anytime"), Someday("someday"), Assigned("assigned") }
 
     /** A task's card, full screen (the notes editor's home). */
     data class Card(val taskId: String) : Route {

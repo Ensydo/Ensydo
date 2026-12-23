@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Notes view (the web's messages of the same name). -->
+<resources>
+    <string name="view_notes">Notizen</string>
+    <string name="view_notes_subtitle">Alle deine Notizen an einem Ort</string>
+    <string name="notes_week">Diese Woche</string>
+    <string name="notes_earlier">Früher</string>
+    <string name="empty_notes_view">Hier erscheinen die Notizen aus all deinen Listen.</string>
+</resources>
