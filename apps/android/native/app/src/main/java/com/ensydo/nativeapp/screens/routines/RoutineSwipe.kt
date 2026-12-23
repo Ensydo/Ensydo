@@ -19,7 +19,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -36,6 +39,7 @@ import com.ensydo.nativeapp.ui.SwipeActions
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.rememberHaptics
+import kotlin.math.abs
 import kotlin.math.min
 
 /*
@@ -124,7 +128,8 @@ internal fun RoutineSwipeBox(actions: SwipeActions?, modifier: Modifier, content
         }
     }
     val fill = LocalRowGround.current?.tint?.fill ?: c.background
-    val shape = RoundedCornerShape(EnsydoTokens.radius.row)
+    val corner = EnsydoTokens.radius.row
+    val shape = RoundedCornerShape(corner)
     SwipeToDismissBox(
         state = state,
         modifier = modifier.pointerInput(touch) {
@@ -147,7 +152,14 @@ internal fun RoutineSwipeBox(actions: SwipeActions?, modifier: Modifier, content
                 // Not armed yet, the colour is 60 % over the page; the label stays whole and readable on it.
                 val bg = if (armed) action.color else action.color.copy(alpha = 0.6f).compositeOver(c.background)
                 Box(
-                    Modifier.fillMaxSize().background(bg, shape).padding(horizontal = 16.dp),
+                    // Only as far as the row has left it (and its round corner): drawn right across, the
+                    // colour would show as a fringe at the far corners, where the row's frame cuts them.
+                    Modifier.fillMaxSize().drawBehind {
+                        val bare = min(size.width, abs(state.requireOffset()) + corner.toPx())
+                        clipRect(left = if (right) 0f else size.width - bare, right = if (right) bare else size.width) {
+                            drawRoundRect(bg, cornerRadius = CornerRadius(corner.toPx()))
+                        }
+                    }.padding(horizontal = 16.dp),
                     contentAlignment = if (right) Alignment.CenterStart else Alignment.CenterEnd,
                 ) { Txt(action.label, Type.bodyMedium, c.inkOn(bg)) }
             }
