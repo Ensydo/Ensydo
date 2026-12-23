@@ -32,10 +32,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.ui.lucide.ListTree
 import com.ensydo.nativeapp.ui.lucide.Plus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
 
 /**
  * "Add a subtask" on task [taskId]'s card (the web's TaskDetailContent.svelte field and
@@ -63,10 +65,16 @@ class SubtaskAdd(val taskId: String, private val send: (parent: String, text: St
     }
 }
 
-/** The card's [SubtaskAdd] for task [taskId] (none on a new task's card), sending through [send]. */
+/** The card's [SubtaskAdd] for [task], sending through [send]: none on a new task's card or a note's (the web's `!note`), so ⋯ offers no Subtask there. */
 @Composable
-fun rememberSubtaskAdd(taskId: String?, send: (parent: String, text: String) -> Unit): SubtaskAdd? =
-    if (taskId == null) null else remember(taskId) { SubtaskAdd(taskId, send) }
+fun rememberSubtaskAdd(task: TaskRow?, send: (parent: String, text: String) -> Unit): SubtaskAdd? {
+    val id = task?.takeIf { it.kind != "note" }?.id ?: return null
+    return remember(id) { SubtaskAdd(id, send) }
+}
+
+/** The core's `add` `subtask` event for [text] typed under task [parent] at [now] (ms). */
+fun subtaskEvent(parent: String, text: String, now: Long): JSONObject =
+    JSONObject().put("feature", "add").put("event", "subtask").put("now", now).put("parent", parent).put("text", text)
 
 /** The ⋯ sheet's Subtask (the web's TaskMenuBody `menu-subtask` tile): the card stays open on the field. */
 @Composable
@@ -97,14 +105,16 @@ internal fun SubtaskAddField(add: SubtaskAdd, hasSubtasks: Boolean) {
         keyboard?.show()
         add.focus = false
     }
-    fun addTyped() {
+    /** Sends what's typed and empties the field; what it sent. */
+    fun addTyped(): String {
         val text = typed
         typed = ""
         add.add(text)
+        return text
     }
-    // As far in as the rows' titles: the + in the boxes' place (SubtaskRow's 26), 32 high (the web's h-8).
-    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(width = 26.dp, height = 32.dp), contentAlignment = Alignment.CenterStart) {
+    // As far in as the rows' titles: the + in the boxes' place (SubtaskRow's 26), 36 high as the checklist's add field.
+    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 26.dp, height = 36.dp), contentAlignment = Alignment.CenterStart) {
             Ico(LucidePaths.Plus, c.primaryText, 16.dp)
         }
         BasicTextField(
@@ -117,13 +127,12 @@ internal fun SubtaskAddField(add: SubtaskAdd, hasSubtasks: Boolean) {
             keyboardActions = KeyboardActions(onNext = { addTyped() }),
             modifier = Modifier
                 .weight(1f)
-                .padding(vertical = 6.dp)
+                .padding(vertical = 8.dp)
                 .focusRequester(requester)
                 .onFocusChanged {
-                    if (focused && !it.isFocused) {
-                        addTyped()
-                        if (!hasSubtasks) add.open = false
-                    }
+                    // Left: what's typed is added; left empty on a task without subtasks, the field
+                    // closes (with something sent it stays, as the new subtask's section comes).
+                    if (focused && !it.isFocused && addTyped().isBlank() && !hasSubtasks) add.open = false
                     focused = it.isFocused
                 }
                 .onEnterKey { addTyped() }
