@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -146,6 +147,9 @@ fun TaskRow(
     val tick = remember { Animatable(if (task.done) 1f else 0f) }
     val flash = remember { Animatable(0f) }
     var checking by remember { mutableStateOf(false) }
+    // Ticked off, as it was then: the core's next word on it says how it is.
+    var sent by remember { mutableStateOf<Task?>(null) }
+    val latest by rememberUpdatedState(task)
     val pickLabel = stringResource(R.string.swipe_select)
     val noteLabel = stringResource(R.string.note)
     val checkLabel = stringResource(if (task.done) R.string.mark_not_done else R.string.mark_done)
@@ -178,18 +182,24 @@ fun TaskRow(
                 haptics.confirm()
             }
         }
+        sent = latest
         onCheck(task, true)
         wash.snapTo(0f)
     }
 
     // The task changed underneath (unticked, or ticked elsewhere): the box follows.
-    LaunchedEffect(task.done) {
+    // A repeating one is never done here: it moves to its next date, and can be ticked again (1SXsBHPp).
+    LaunchedEffect(task.done, task.takeIf { sent != null }) {
         if (!task.done) {
+            // Nothing new yet; after a while the change didn't come through.
+            if (sent == task) delay(UNANSWERED_MS)
+            sent = null
             checking = false
             wash.snapTo(0f)
             tick.snapTo(0f)
-        } else if (!checking) {
-            tick.snapTo(1f)
+        } else {
+            sent = null
+            if (!checking) tick.snapTo(1f)
         }
     }
     // Only this row's own: another row's check-off or flash doesn't recompose it.
@@ -679,3 +689,6 @@ private fun ProgressRing(done: Int, total: Int, color: Color, size: Dp) {
         }
     }
 }
+
+/** How long a row stays ticked without word from the core: long, as ticked again while the first still waits, a repeating task would skip a date. */
+private const val UNANSWERED_MS = 10_000L
