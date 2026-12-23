@@ -2535,3 +2535,118 @@ mod comment_files {
         assert!(card.attachments.is_empty());
     }
 }
+
+/// The edited `data` in the place of attachment `id`, as transfer `t2`.
+#[cfg(feature = "screens")]
+fn replace(w: &mut World, id: &str, data: &[u8]) {
+    w.disk.insert(SRC.into(), data.to_vec());
+    w.files.clear();
+    w.files_event(FilesEvent::Replace {
+        now: w.now + 60_000,
+        item: TASK.into(),
+        id: id.into(),
+        transfer: "t2".into(),
+        source: FileSource(SRC.into()),
+        size: data.len() as u64,
+        name: FileName("edited.png".into()),
+        kind: "image/png".into(),
+    });
+}
+
+#[cfg(feature = "screens")]
+#[test]
+fn an_edited_picture_takes_the_old_ones_place_and_can_be_put_back() {
+    let mut w = World::with_task();
+    let old = stored(&mut w, b"pixels");
+    let pushes = w.pushes;
+    replace(&mut w, &old, b"edited pixels");
+    // Nothing changes until it's up.
+    assert_eq!(w.entry(&old)["deletedAt"], Value::Null);
+    w.upload(200, b"");
+    let [(call, outcome)] = w.files.as_slice() else {
+        panic!("one Done: {:?}", w.files)
+    };
+    let done = FilesOp::Done {
+        call: call.clone(),
+        result: outcome.clone(),
+    };
+    assert_eq!(done.wrote(), [TASK]);
+    assert_eq!(
+        serde_json::to_value(call).unwrap(),
+        json!({"call":"replace","item":TASK,"id":old,"transfer":"t2"})
+    );
+    let Outcome::Replaced { id } = outcome.clone() else {
+        panic!("{outcome:?}")
+    };
+    assert_eq!(w.entry(&id)["addedAt"], w.entry(&old)["addedAt"]);
+    assert_eq!(w.entry(&id)["name"], "edited.png");
+    assert_eq!(w.entry(&id)["size"], 13);
+    assert!(w.entry(&old)["deletedAt"].is_string());
+    assert_eq!(w.pushes, pushes + 1);
+    assert!(w.temps().is_empty());
+
+    w.files.clear();
+    w.files_event(FilesEvent::PutBack {
+        now: w.now + 120_000,
+        item: TASK.into(),
+        id: id.clone(),
+        old: old.clone(),
+    });
+    assert_eq!(w.files[0].1, Outcome::Restored);
+    assert_eq!(w.entry(&old)["deletedAt"], Value::Null);
+    assert!(w.entry(&id)["deletedAt"].is_string());
+    assert_eq!(w.pushes, pushes + 2);
+}
+
+#[cfg(feature = "screens")]
+#[test]
+fn an_edited_picture_that_doesnt_go_up_leaves_the_old_one() {
+    let mut w = World::with_task();
+    let old = stored(&mut w, b"pixels");
+    let before = w.records[TASK].payload.clone();
+    replace(&mut w, &old, b"edited");
+    w.upload(413, br#"{"error":"file_too_large"}"#);
+    assert_eq!(failed(&w.files[0].1).code, "file_too_large");
+    assert_eq!(w.records[TASK].payload, before);
+    // Cancelled on its way: as well.
+    replace(&mut w, &old, b"edited");
+    w.cancel("t2");
+    w.upload(200, b"");
+    w.expect_delete();
+    assert_eq!(failed(w.flow_outcome()).code, "cancelled");
+    assert_eq!(w.records[TASK].payload, before);
+    // One the task doesn't have: nothing is read or sent.
+    replace(&mut w, "gone", b"edited");
+    assert_eq!(failed(w.flow_outcome()).code, "not_found");
+    assert!(w.open.is_empty());
+    w.files.clear();
+    w.files_event(FilesEvent::PutBack {
+        now: w.now,
+        item: TASK.into(),
+        id: "gone".into(),
+        old: old.clone(),
+    });
+    assert_eq!(failed(&w.files[0].1).code, "not_found");
+    assert_eq!(w.records[TASK].payload, before);
+}
+
+#[cfg(feature = "screens")]
+#[test]
+fn replace_and_put_back_json_shapes() {
+    let event: Event = serde_json::from_value(json!({
+        "feature": "files", "event": "replace", "now": 5, "item": "t", "id": "a",
+        "transfer": "x", "source": "doc-1", "size": 3, "name": "a.png", "kind": "image/png"
+    }))
+    .unwrap();
+    assert!(!format!("{event:?}").contains("a.png"), "{event:?}");
+    assert!(!format!("{event:?}").contains("doc-1"), "{event:?}");
+    let back: Event = serde_json::from_value(
+        json!({"feature":"files","event":"putBack","now":1,"item":"t","id":"b","old":"a"}),
+    )
+    .unwrap();
+    assert!(matches!(back, Event::Files(FilesEvent::PutBack { old, .. }) if old == "a"));
+    assert_eq!(
+        serde_json::to_value(Outcome::Replaced { id: "b".into() }).unwrap(),
+        json!({"outcome":"replaced","id":"b"})
+    );
+}
