@@ -1,0 +1,26 @@
+# The phone turned with a card open: the card stays, with what was typed in it.
+tap "row:Call the dentist"
+wait 1200
+tap card-title
+wait 600
+type " again"
+wait 600
+turn side
+wait 4000
+shot turned-open-card
+turn upright
+wait 4000
+shot upright-open-card
+back
+wait 900
+shot closed-again
+tap new-task
+wait 1500
+type "A new one"
+wait 600
+turn side
+wait 4000
+shot turned-new-open
+turn upright
+wait 4000
+shot upright-new-open
