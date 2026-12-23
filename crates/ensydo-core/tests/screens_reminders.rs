@@ -219,6 +219,67 @@ fn the_alarms_are_the_webs() {
     );
 }
 
+#[test]
+fn a_date_that_cant_be_read_leaves_every_other_reminder() {
+    let fx = fixture();
+    let sound = records(&fx);
+    let me = fx["me"].as_str().unwrap();
+    let record = |id: &str, kind: &str, fields: Value| Record {
+        id: id.into(),
+        space_id: me.into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "1", "fields": fields })
+            .as_object()
+            .cloned(),
+    };
+    let mut with = sound.clone();
+    with.push(record(
+        "unreadable-task",
+        "item",
+        json!({ "title": "x", "order": "a0", "start": { "date": "x", "time": "09:00" },
+            "reminders": [0], "repeat": { "freq": "daily", "interval": 1 } }),
+    ));
+    with.push(record(
+        "unreadable-habit",
+        "habit",
+        json!({ "name": "x", "order": "a0", "startDate": "!", "goal": { "per": "day", "count": 1 } }),
+    ));
+    let prefs = json!({ "habit": "unreadable-habit", "reminders": ["09:00"] });
+    with.push(record("prefs", "habitPrefs", prefs));
+    // What the alarms and the tool show of the other records.
+    let shown = |records: &[Record], case: &Value| {
+        let (v, cx) = (view(&fx, records), cx(&fx, case));
+        let all: Vec<HabitRecord<'_>> = records
+            .iter()
+            .map(|r| HabitRecord {
+                id: &r.id,
+                space_id: &r.space_id,
+                payload: r.payload.as_ref(),
+            })
+            .collect();
+        let watched = std::collections::BTreeSet::new();
+        let alarms = alarms::build(&all, &all, &watched, &v, &cx, &|_, _| Vec::new());
+        let tool = build(&all, &v, &cx, &[]);
+        let other = |id: &str| !id.starts_with("unreadable");
+        let alarms: Vec<_> = alarms
+            .reminders
+            .into_iter()
+            .filter(|a| other(&a.id))
+            .collect();
+        let coming: Vec<Value> = tool
+            .coming
+            .iter()
+            .filter(|r| other(&r.id))
+            .map(row)
+            .collect();
+        (alarms, coming)
+    };
+    for case in fx["cases"].as_array().unwrap() {
+        let before = shown(&sound, case);
+        assert!(!before.0.is_empty() && !before.1.is_empty());
+        assert_eq!(shown(&with, case), before);
+    }
+}
+
 /// The choices as the web's fixture has them.
 fn choices(c: &task::ReminderChoices) -> Value {
     json!({ "chips": c.chips, "tonight": c.tonight, "full": c.full })

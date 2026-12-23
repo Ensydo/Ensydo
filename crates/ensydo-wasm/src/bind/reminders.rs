@@ -388,7 +388,6 @@ pub fn occurrences(
         number_or(max, 10.0),
         &JsZone,
     )
-    .map_err(|e| error(&e))?
     .iter()
     .map(|(occ, fires)| {
         object(&[
