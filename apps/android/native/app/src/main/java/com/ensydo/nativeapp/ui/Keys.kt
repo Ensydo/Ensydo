@@ -25,6 +25,12 @@ enum class KeyAct {
     // Anywhere (keys.global, keys.search-palette, keys.shortcuts-dialog)
     Search, Palette, Settings, Undo, Close, Help,
 
+    // A page of tasks (keys.layout)
+    Filter, ListLayout, BoardLayout,
+
+    // The calendar (keys.calendar): its views, Plan, a page earlier or later
+    CalDay, CalWeek, CalMonth, CalDays, CalSchedule, CalPlan, CalEarlier, CalLater,
+
     // The open task (keys.complete-date-priority)
     Move,
 }
@@ -65,7 +71,7 @@ data class KeyGroup(@StringRes val title: Int, val rows: List<KeyRow>)
 object KeyMap {
     private fun typed(c: Char, act: KeyAct, where: KeyWhere = KeyWhere.Anywhere) = KeyBinding(Chord.Typed(c), act, where)
     private fun ctrl(code: Int, act: KeyAct) = KeyBinding(Chord.Ctrl(code), act)
-    private fun code(code: Int, act: KeyAct) = KeyBinding(Chord.Code(code), act)
+    private fun code(code: Int, act: KeyAct, where: KeyWhere = KeyWhere.Anywhere) = KeyBinding(Chord.Code(code), act, where)
 
     /** Every key, one line each. */
     val bindings: List<KeyBinding> = listOf(
@@ -79,6 +85,27 @@ object KeyMap {
         code(KeyEvent.KEYCODE_ESCAPE, KeyAct.Close),
         // @feature:keys.shortcuts-dialog
         typed('?', KeyAct.Help),
+        // @feature:keys.layout
+        typed('f', KeyAct.Filter),
+        typed('l', KeyAct.ListLayout),
+        typed('b', KeyAct.BoardLayout),
+        // @feature:keys.calendar
+        // (X is the web's 4 days: the app's run of days is 3.)
+        typed('d', KeyAct.CalDay, KeyWhere.Calendar),
+        typed('w', KeyAct.CalWeek, KeyWhere.Calendar),
+        typed('m', KeyAct.CalMonth, KeyWhere.Calendar),
+        typed('x', KeyAct.CalDays, KeyWhere.Calendar),
+        typed('a', KeyAct.CalSchedule, KeyWhere.Calendar),
+        typed('1', KeyAct.CalDay, KeyWhere.Calendar),
+        typed('2', KeyAct.CalWeek, KeyWhere.Calendar),
+        typed('3', KeyAct.CalMonth, KeyWhere.Calendar),
+        typed('4', KeyAct.CalDays, KeyWhere.Calendar),
+        typed('5', KeyAct.CalSchedule, KeyWhere.Calendar),
+        typed('p', KeyAct.CalPlan, KeyWhere.Calendar),
+        typed('j', KeyAct.CalLater, KeyWhere.Calendar),
+        typed('k', KeyAct.CalEarlier, KeyWhere.Calendar),
+        code(KeyEvent.KEYCODE_DPAD_RIGHT, KeyAct.CalLater, KeyWhere.Calendar),
+        code(KeyEvent.KEYCODE_DPAD_LEFT, KeyAct.CalEarlier, KeyWhere.Calendar),
         // @feature:keys.complete-date-priority
         typed('m', KeyAct.Move),
     )
@@ -90,6 +117,9 @@ object KeyMap {
         KeyGroup(
             R.string.shortcuts_general,
             listOf(
+                KeyRow(R.string.shortcut_filter, listOf("F")),
+                KeyRow(R.string.shortcut_list_view, listOf("L")),
+                KeyRow(R.string.shortcut_board_view, listOf("B")),
                 KeyRow(R.string.shortcut_search, listOf("/")),
                 KeyRow(R.string.shortcut_search, listOf(CTRL, "K")),
                 KeyRow(R.string.shortcut_commands, listOf(CTRL, "K", ">")),

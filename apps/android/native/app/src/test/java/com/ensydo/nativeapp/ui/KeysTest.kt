@@ -63,13 +63,42 @@ class KeysTest {
         val groups = KeyMap.systemGroups(ApplicationProvider.getApplicationContext())
         assertEquals(KeyMap.overview.size, groups.size)
         assertEquals("Anywhere", groups[0].label)
-        val search = groups[0].items.first()
-        assertEquals("Search", search.label)
+        val search = groups[0].items.first { it.label == "Search" }
         assertEquals(KeyEvent.KEYCODE_SLASH, search.keycode)
         val settings = groups[0].items.first { it.label == "Open Settings" }
         assertEquals(KeyEvent.KEYCODE_COMMA, settings.keycode)
         assertEquals(KeyEvent.META_CTRL_ON, settings.modifiers)
         // Every row the system can show is there (Ctrl+K > isn't one).
         assertTrue(groups.sumOf { it.items.size } >= KeyMap.overview.sumOf { it.rows.size } - 1)
+    }
+
+    // @feature:keys.layout
+    @Test
+    fun lBAndFOnAPage() {
+        assertEquals(KeyAct.ListLayout, act(KeyEvent.KEYCODE_L))
+        assertEquals(KeyAct.BoardLayout, act(KeyEvent.KEYCODE_B))
+        assertEquals(KeyAct.Filter, act(KeyEvent.KEYCODE_F))
+        // With a task open too, as on the web; not where the page has no layout.
+        assertEquals(KeyAct.ListLayout, act(KeyEvent.KEYCODE_L, taskOpen = true))
+        assertNull(act(KeyEvent.KEYCODE_B, can = { it != KeyAct.BoardLayout }))
+    }
+
+    // @feature:keys.calendar
+    @Test
+    fun theCalendarTakesItsLettersFirst() {
+        val cal = listOf(
+            KeyEvent.KEYCODE_D to KeyAct.CalDay, KeyEvent.KEYCODE_W to KeyAct.CalWeek, KeyEvent.KEYCODE_M to KeyAct.CalMonth,
+            KeyEvent.KEYCODE_X to KeyAct.CalDays, KeyEvent.KEYCODE_A to KeyAct.CalSchedule,
+            KeyEvent.KEYCODE_1 to KeyAct.CalDay, KeyEvent.KEYCODE_2 to KeyAct.CalWeek, KeyEvent.KEYCODE_3 to KeyAct.CalMonth,
+            KeyEvent.KEYCODE_4 to KeyAct.CalDays, KeyEvent.KEYCODE_5 to KeyAct.CalSchedule,
+            KeyEvent.KEYCODE_P to KeyAct.CalPlan, KeyEvent.KEYCODE_J to KeyAct.CalLater, KeyEvent.KEYCODE_K to KeyAct.CalEarlier,
+            KeyEvent.KEYCODE_DPAD_RIGHT to KeyAct.CalLater, KeyEvent.KEYCODE_DPAD_LEFT to KeyAct.CalEarlier,
+        )
+        for ((code, want) in cal) assertEquals(want, act(code, calendar = true))
+        // M is the month's there; elsewhere (and with a task open) it's Move to.
+        assertEquals(KeyAct.Move, act(KeyEvent.KEYCODE_M))
+        assertEquals(KeyAct.Move, act(KeyEvent.KEYCODE_M, calendar = true, taskOpen = true))
+        // Shift isn't the calendar's.
+        assertNull(act(KeyEvent.KEYCODE_D, KeyEvent.META_SHIFT_ON, calendar = true))
     }
 }

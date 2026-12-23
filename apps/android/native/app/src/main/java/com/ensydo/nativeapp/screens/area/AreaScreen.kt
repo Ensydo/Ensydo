@@ -43,6 +43,7 @@ import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.listHead
 import com.ensydo.nativeapp.ui.pageInset
+import com.ensydo.nativeapp.ui.LayoutKeys
 
 /**
  * An area's page: in the List layout its list page ([ListPageScreen] over the core's list screen
@@ -84,6 +85,8 @@ fun AreaScreen(
         return
     }
     val boardState by board.board.collectAsState()
+    // @feature:keys.layout
+    LayoutKeys(ui, list::setLayout)
     val width by list.columnWidth.collectAsState()
     // A routine's details over the page while one is open (its id).
     var routineOpen by rememberSaveable { mutableStateOf<String?>(null) }

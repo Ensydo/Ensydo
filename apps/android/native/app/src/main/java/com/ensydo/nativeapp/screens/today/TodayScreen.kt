@@ -143,6 +143,7 @@ import com.ensydo.nativeapp.ui.LocalListDrop
 import com.ensydo.nativeapp.ui.LocalRowDrag
 import com.ensydo.nativeapp.ui.RowDrag
 import com.ensydo.nativeapp.ui.rememberHaptics
+import com.ensydo.nativeapp.ui.LayoutKeys
 import androidx.compose.ui.geometry.Offset
 
 /**
@@ -203,6 +204,8 @@ fun TodayScreen(
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
+    // @feature:keys.layout
+    LayoutKeys(ui, vm::setLayout)
     // @feature:board.column-width
     val columnWidth by vm.columnWidth.collectAsState()
     Box(Modifier.fillMaxSize()) {
