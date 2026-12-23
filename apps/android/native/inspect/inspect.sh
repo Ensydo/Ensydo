@@ -379,7 +379,12 @@ step() {
     key) device input keyevent "KEYCODE_$1" ;;
     # adb's `input text` takes plain characters only; titles with others come from `other add`.
     type) device "input text '${1// /%s}'" ;;
-    fill) fill "$1" "$2" ;;
+    fill)
+      local v=$2
+      if [ "$v" = ACCOUNTKEY ]; then
+        v=$(cat "$(find "$OUT/cli-home" -maxdepth 2 -name recovery-key | head -1)") && [ -n "$v" ] || return 1
+      fi
+      fill "$1" "${v//[[:space:]]/}" ;;
     see) locate "~$1" "${2:-30}" ;;
     wait) sleep "$(seconds "$1")" ;;
     shot) look "$1" ;;
