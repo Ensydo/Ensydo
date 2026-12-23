@@ -8,8 +8,9 @@
 //!
 //! The columns are the view's groups as its list layout arranges them, in that order; a card is
 //! a task with its subtasks under it. There's no Completed column: shown, completed tasks are in
-//! the columns. What the shell keeps (the column width, dragging, the day's events above the
-//! columns) isn't here.
+//! the columns. The day's (Today's) or the week's (Upcoming's) events above
+//! the columns are filled in by the screens' state, as Today's and Upcoming's own. What the shell
+//! keeps (the column width, dragging) isn't here.
 
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::tasks::{Obj, newest_done};
@@ -17,6 +18,7 @@ use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 
 use super::Cx;
+use super::calendars::{TodayEvents, UpcomingEvents};
 use super::arrange::{GroupKey, Grouping, SORTINGS, ViewConfig, arrange};
 use super::board::{BoardColumn, ColumnKey};
 use super::list::{DoneMode, ListLook, ListOptions, ListRow};
@@ -82,6 +84,14 @@ pub struct SmartBoard {
     /// Today's routines due today, those still to do first: the board's first column. Empty for
     /// the other views.
     pub routines: Vec<RoutineRow>,
+    /// Today's: the calendars' events of the day, above the columns (`ScheduleBlock` with
+    /// `days={1}`), as Today's list has them; filled in by the screens' state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_events: Option<TodayEvents>,
+    /// Upcoming's: the calendars' events of the week by day, above the columns (`ScheduleBlock`
+    /// with `days={7}`); filled in by the screens' state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub week_events: Option<UpcomingEvents>,
 }
 
 /// What the board shows of the view: the tasks it picked, open and completed, by id in their
@@ -238,6 +248,8 @@ pub(super) fn build_from(
         done_count: u32::try_from(done.len()).unwrap_or(u32::MAX),
         offers_done,
         routines,
+        day_events: None,
+        week_events: None,
     })
 }
 

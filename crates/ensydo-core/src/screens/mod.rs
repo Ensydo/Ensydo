@@ -1135,7 +1135,18 @@ impl Screens {
                         )
                     }
                 };
-                board.map_or(Screen::Missing, |b| Screen::SmartBoard(Box::new(b)))
+                board.map_or(Screen::Missing, |mut b| {
+                    match of {
+                        smart_board::SmartOf::Today => {
+                            b.day_events = Some(calendars::today(&self.calendars, v, cx));
+                        }
+                        smart_board::SmartOf::Upcoming => {
+                            b.week_events = Some(calendars::upcoming(&self.calendars, v, cx));
+                        }
+                        smart_board::SmartOf::View { .. } => {}
+                    }
+                    Screen::SmartBoard(Box::new(b))
+                })
             }
             ScreenKey::Search { query, opened } => {
                 Screen::Search(Box::new(search::build_from(&rows, v, cx, query, opened)))
