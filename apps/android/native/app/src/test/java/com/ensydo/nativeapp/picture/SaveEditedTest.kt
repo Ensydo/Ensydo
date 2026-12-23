@@ -251,4 +251,55 @@ class SaveEditedTest {
         assertFalse(viewer.editable(show(removable = false)))
         assertNotNull(edit(show("image/jpeg")))
     }
+
+    // @feature:comments.add
+    /** A picture on the user's own comment (the web's `onedit`): edited in place on the comment, with Undo, and kept on failure. */
+    @Test
+    fun aPictureOnOnesOwnCommentIsEditedInPlace() {
+        viewer.open("c2", CardAttachment("a1", "Shot.png", "image", "media", "PNG", "kb", "1"), removable = false, editable = true)
+        viewer.ended(FilesNote.Done("open", "c2", "t1", "a1", "opened", null, "t1.plain", "Shot.png", "image/png", 12))
+        val v = viewer.shown.value as Viewing.Image
+        assertTrue(viewer.editable(v))
+        edit(v).rotate()
+        val e = viewer.saveEdits()!!
+        actions.attachEdited(e.of, e.doc, 1000, e.done)
+        val attach = sent.last()
+        assertEquals("replace", attach.getString("event"))
+        assertEquals("c2", attach.getString("item"))
+        assertEquals("a1", attach.getString("id"))
+        assertEquals("c2", files.uploads.value.single().item)
+        // A failed upload keeps the copy for the comment; Try again replaces the comment's picture.
+        val call = JSONObject().put("call", "replace").put("item", "c2").put("id", "a1").put("transfer", attach.getString("transfer"))
+        files.note(FilesNote.parse(JSONObject().put("op", "done").put("call", call).put("result", JSONObject().put("outcome", "failed").put("code", "network"))) as FilesNote.Done)
+        val kept = files.kept.value.single()
+        assertEquals("c2", kept.item)
+        actions.retry(kept.path, 5000)
+        val again = sent.last()
+        assertEquals("c2", again.getString("item"))
+        val done = JSONObject().put("call", "replace").put("item", "c2").put("id", "a1").put("transfer", again.getString("transfer"))
+        val end = FilesNote.parse(JSONObject().put("op", "done").put("call", done).put("result", JSONObject().put("outcome", "replaced").put("id", "a3"))) as FilesNote.Done
+        files.note(end)
+        val toast = actions.removed(end)!!
+        assertEquals("pictureEdited", toast.kind)
+        val undo = AppViewModel.undoEvent(toast, 6000)
+        assertEquals("putBack", undo.getString("event"))
+        assertEquals("c2", undo.getString("item"))
+        assertEquals("a1", undo.getString("old"))
+        assertEquals("a3", undo.getString("id"))
+        assertTrue(files.kept.value.isEmpty())
+    }
+
+    @Test
+    fun pagingThroughOnesOwnCommentsPicturesKeepsThemEditable() {
+        val a = CardAttachment("a1", "Shot.png", "image", "media", "PNG", "kb", "1")
+        val b = CardAttachment("a2", "Map.png", "image", "media", "PNG", "kb", "1")
+        viewer.open("c2", a, removable = false, among = listOf(a, b), editable = true)
+        viewer.ended(FilesNote.Done("open", "c2", "t1", "a1", "opened", null, "t1.plain", "Shot.png", "image/png", 12))
+        viewer.page(viewer.shown.value!!, 1)
+        viewer.ended(FilesNote.Done("open", "c2", "t1", "a2", "opened", null, "t1.plain", "Map.png", "image/png", 12))
+        val next = viewer.shown.value as Viewing.Image
+        assertEquals("a2", next.id)
+        assertTrue(viewer.editable(next))
+        assertFalse(viewer.removable(next.id))
+    }
 }

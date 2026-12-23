@@ -225,8 +225,8 @@ class CommentFilesTest : NotesComposeTest() {
            ]}""".trimIndent(),
     )
 
-    private fun show(state: CommentFilesState, draft: String = "", taking: AttachTaking? = null, sources: AttachSources = AttachSources(), hub: FilesHub? = null) = rule.setContent {
-        val comments = CardModel.parse(card).comments
+    private fun show(state: CommentFilesState, draft: String = "", taking: AttachTaking? = null, sources: AttachSources = AttachSources(), hub: FilesHub? = null, own: Boolean = false) = rule.setContent {
+        val comments = CardModel.parse(if (own) JSONObject(card.toString().replace("\"own\":false", "\"own\":true")) else card).comments
         val actions = CommentActions(
             onDraft = { heard += "draft:$it" },
             onSend = { heard += "send:$it" },
@@ -238,7 +238,7 @@ class CommentFilesTest : NotesComposeTest() {
                 sources = sources,
                 ended = hub?.ended,
                 onUnpick = { heard += "unpick:$it" },
-                onOpen = { comment, file, _ -> heard += "open:$comment:${file.id}" },
+                onOpen = { comment, file, _, own -> heard += "open:$comment:${file.id}" + if (own) ":own" else "" },
             ),
         )
         EnsydoTheme {
@@ -273,6 +273,15 @@ class CommentFilesTest : NotesComposeTest() {
         assertEquals(listOf("open:c1:f1"), heard)
     }
 
+    /** The user's own comment's files open as theirs: their pictures can be edited. */
+    @Test
+    fun theUsersOwnCommentsFilesOpenAsTheirs() {
+        show(CommentFilesState(), own = true)
+        await { count("comment-composer") == 1 }
+        rule.onNodeWithText("Tickets.pdf").performClick()
+        assertEquals(listOf("open:c1:f1:own"), heard)
+    }
+
     @Test
     fun aCommentsFileOpensInTheViewerWithoutRemove() {
         var n = 0
@@ -288,7 +297,7 @@ class CommentFilesTest : NotesComposeTest() {
         val removed = mutableListOf<String>()
         rule.setContent {
             EnsydoTheme(Appearance(animations = AnimationsChoice.Off)) {
-                AttachmentViewerHost(viewer, onNoApp = {}, onRemove = { item, id -> removed += "$item:$id" })
+                AttachmentViewerHost(viewer, onNoApp = {}, onRemove = { item, id -> removed += "$item:$id" }, onEdited = {})
             }
         }
         val photo = CardAttachment("f1", "Holiday.jpg", "image", "media", "JPG", "mb", "2.4")
@@ -301,6 +310,16 @@ class CommentFilesTest : NotesComposeTest() {
         opened("c1")
         await { count("viewer-close") == 1 }
         rule.onNodeWithTag("viewer-share").assertExists()
+        rule.onNodeWithTag("viewer-remove").assertDoesNotExist()
+        // Someone else's comment: its picture isn't edited either.
+        rule.onNodeWithTag("viewer-edit").assertDoesNotExist()
+        rule.onNodeWithTag("viewer-close").performClick()
+        await { count("viewer-close") == 0 }
+        // The user's own comment: its picture can be edited (the web's `onedit`), still without Remove.
+        viewer.open("c2", photo, removable = false, editable = true)
+        opened("c2")
+        await { count("viewer-close") == 1 }
+        rule.onNodeWithTag("viewer-edit").assertExists()
         rule.onNodeWithTag("viewer-remove").assertDoesNotExist()
         rule.onNodeWithTag("viewer-close").performClick()
         await { count("viewer-close") == 0 }

@@ -154,6 +154,10 @@ class CommentFiles(
         /** The task whose comment a launcher's [item] is for; null for a task's own attachments. */
         fun taskOf(item: String): String? = item.takeIf { it.startsWith(PREFIX) }?.removePrefix(PREFIX)
 
+        // @feature:comments.add
+        /** What a task's card shows uploads and kept copies for: [task] and its [comments] (an edited picture of one's own comment goes up on its card, as the web's row shows it). */
+        fun owners(task: String, comments: List<CardComment>): Set<String> = comments.mapTo(hashSetOf(task)) { it.id }
+
         /** The core's `files` `comment` event. */
         fun event(task: String, transfer: String, body: String, files: List<PickedFile>, now: Long): JSONObject {
             val picked = JSONArray()
