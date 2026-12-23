@@ -1621,7 +1621,7 @@ pub fn update(state: &State, host: &mut Host, event: Event, fx: &mut Effects<'_>
     };
     let ctx = Ctx {
         api: Api::new(Rc::clone(&bridge)),
-        meta: DeviceMeta(HostStorage(Rc::clone(&bridge))),
+        meta: DeviceMeta(HostStorage::new(Rc::clone(&bridge))),
         rng: Rng(random),
         master_key: host.master_key(),
         pending: Rc::clone(&state.pending),
@@ -2495,7 +2495,9 @@ async fn open_engine(ctx: &Ctx) -> Option<Rc<Engine>> {
 /// Stops the engine: no call reaches it from now on, and its copy of the master key goes with
 /// the last call still running (`SyncEngine.stop`).
 fn stop_engine(ctx: &Ctx) {
-    ctx.engine.1.borrow_mut().take();
+    if let Some(engine) = ctx.engine.1.borrow_mut().take() {
+        engine.storage.close();
+    }
 }
 
 /// [`Event::DeleteLocal`]: the engine stops and the profile's records and key go from the store.

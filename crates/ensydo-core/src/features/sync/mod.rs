@@ -544,7 +544,7 @@ impl Host {
             history_hold_ms: None,
             via: None,
         };
-        let storage = HostStorage(Rc::clone(&bridge));
+        let storage = HostStorage::new(Rc::clone(&bridge));
         let transport = HostTransport::new(Rc::clone(&bridge));
         self.exec.spawn(Box::pin(async move {
             let created = SyncEngine::create(storage, transport, shell, opts).await;
