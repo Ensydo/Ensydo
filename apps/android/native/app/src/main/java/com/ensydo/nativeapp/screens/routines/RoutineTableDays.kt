@@ -21,8 +21,11 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -30,7 +33,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
@@ -150,8 +155,18 @@ internal fun DaysWindow(table: TableDays, pan: DaysPan?, tag: String = "routine-
     }
 }
 
-/** Clipped sideways only: rings above and below still show. */
-private fun Modifier.sideways() = drawWithContent { clipRect(top = -size.height, bottom = size.height * 2) { this@drawWithContent.drawContent() } }
+/**
+ * Clipped sideways only: rings above and below still show. A layer's clip, so the days laid out
+ * beyond the window's sides (over the routine's name) take no taps either: hit-testing stops at
+ * the outline too.
+ */
+private fun Modifier.sideways() = clip(Sideways)
+
+/** The window's width, and its height again above and below. */
+private object Sideways : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
+        Outline.Rectangle(Rect(0f, -size.height, size.width, size.height * 2))
+}
 
 /** The View menu's Days (`RoutinesViewChoices.svelte`): Auto, 7, 14 or 30, as segments (stock M3, [Choice]'s look). */
 // @feature:habits.table-swipe-days
