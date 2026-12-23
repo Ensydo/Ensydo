@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.view
 
+import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.ui.plusGroupOf
 import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.DevSwitches
@@ -154,8 +155,8 @@ fun ViewPageScreen(
     /** Under the page the back gesture takes away: it leaves only once it's on top. */
     below: Boolean = false,
     smart: Boolean = false,
-    /** A card let go in another column of the view's board: the core's batch `dropColumn` (id, from, to). */
-    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
+    /** A card let go in another column of the view's board: the core's batch `dropColumn`. */
+    onDropColumn: ((ColumnDrop) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     LaunchedEffect(state, below) { if (!below && state is ScreenState.Missing) onMissing() }

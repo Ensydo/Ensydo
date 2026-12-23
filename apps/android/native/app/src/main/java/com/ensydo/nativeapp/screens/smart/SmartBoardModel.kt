@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.screens.board.BoardColumn
 import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.routines.ListRoutine
@@ -36,6 +37,8 @@ data class SmartBoardModel(
     val dayEvents: TodayEvents? = null,
     /** Upcoming's: the calendars' events of the week by day, above the columns. */
     val weekEvents: UpcomingEvents? = null,
+    /** Which view (the core's `of`, as JSON): a drop names the board it was on. */
+    val of: String? = null,
 ) {
     /** When the core wants a `tick` (ms): the day's end, or sooner when one of the events ends. */
     val nextTickAt: Long? get() = listOfNotNull(nextDayAt, dayEvents?.nextChangeAt, weekEvents?.nextChangeAt).minOrNull()
@@ -77,7 +80,16 @@ data class SmartBoardModel(
                 nextDayAt = if (json.isNull("nextDayAt")) null else json.optLong("nextDayAt"),
                 dayEvents = json.optJSONObject("dayEvents")?.let(TodayEvents::parse),
                 weekEvents = json.optJSONObject("weekEvents")?.let(UpcomingEvents::parse),
+                of = json.optJSONObject("of")?.toString(),
             )
         }
     }
 }
+
+/**
+ * A card let go on a smart view's board (the core's batch `dropColumn`): task [id] out of column
+ * [from] at [slot] (its part the key of the column it went in, its place among that one's cards
+ * when it has one), on board [of] (the core's keys, as JSON).
+ */
+@Immutable
+data class ColumnDrop(val id: String, val from: String, val slot: DropSlot, val of: String?)
