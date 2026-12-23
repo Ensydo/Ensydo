@@ -165,6 +165,8 @@ fun TodayScreen(
     onDrop: ((id: String, to: Any) -> Unit)? = null,
     /** A card let go in another column of the view's board: the core's batch `dropColumn` (id, from, to). */
     onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
+    /** Overdue's Reschedule: the day picked ([RescheduleSheet]). */
+    onReschedule: ((to: String) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
@@ -222,6 +224,7 @@ fun TodayScreen(
             onCloseHint = { hint?.close() },
             pageFilter = pageFilter,
             onDrop = onDrop,
+            onReschedule = onReschedule,
         )
         // View options (4jaNp1Lu): Today's sort, grouping and Overdue place, kept on this device.
         val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
@@ -265,9 +268,14 @@ fun TodayContent(
     pageFilter: PageFilter? = null,
     /** A task let go on another group: the core's batch `dropToday` value for it ([TodayModel.drops]). */
     onDrop: ((id: String, to: Any) -> Unit)? = null,
+    /** Overdue's Reschedule: the day picked ([RescheduleSheet]); null: no Reschedule. */
+    onReschedule: ((to: String) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val today = (state as? ScreenState.Ready)?.model?.date
+    // @feature:tasks.reschedule
+    var rescheduling by remember { mutableStateOf(false) }
+    val reschedule = onReschedule?.takeIf { ((state as? ScreenState.Ready)?.model?.reschedule ?: 0) > 0 }?.let { { rescheduling = true } }
     val head = PageHead(stringResource(R.string.view_today), LucidePaths.CalendarCheck, c.amber500, subtitle = longDate(today))
     val ready = (state as? ScreenState.Ready)?.model
     // A row dragged to another group (tasks.drag-reorder): the task and its group; while it's held,
@@ -338,10 +346,15 @@ fun TodayContent(
                     item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
                 }
                 schedule(model.events, now, onOpenEvent, groups)
-                today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup })
+                today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup }, reschedule)
             }
         }
     } }
+    if (onReschedule != null) {
+        // Nothing left to move (done elsewhere meanwhile): it closes, and stays closed.
+        LaunchedEffect(reschedule == null) { if (reschedule == null) rescheduling = false }
+        RescheduleSheet(rescheduling && reschedule != null, ready?.reschedule ?: 0, onReschedule) { rescheduling = false }
+    }
 }
 
 /** What Today's routines draw with as circles. */
@@ -497,10 +510,12 @@ private fun LazyListScope.today(
     circles: Circles?,
     /** Each group's rows' drag (tasks.drag-reorder), by the group's key. */
     dragOf: ((String) -> RowDrag?)? = null,
+    /** Overdue's Reschedule button's tap; null: none. */
+    reschedule: (() -> Unit)? = null,
 ) {
     // With Overdue on top, the groups up to it go above the routines (the web's `overdueFirst`).
     val split = model.aboveRoutines
-    for (group in model.groups.subList(0, split)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key))
+    for (group in model.groups.subList(0, split)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule)
     // @feature:habits.today-strip
     val above = groups?.look?.between?.takeIf { model.events.count > 0 } ?: 0.dp
     if (circles == null) {
@@ -514,7 +529,7 @@ private fun LazyListScope.today(
     }
     // @feature:onboarding.empty-states
     if (model.empty) item(key = "empty") { TodayEmpty(model.allDone, ui.newTask) }
-    for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key))
+    for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule)
 }
 
 /** A group of Today: its heading (none for grouping none) and its rows, cut to [lines] title lines (View options). */
@@ -528,8 +543,10 @@ private fun LazyListScope.group(
     showList: Boolean,
     /** Its rows' drag (tasks.drag-reorder); null: none. */
     drag: RowDrag?,
+    /** Overdue's Reschedule button's tap; null: none. */
+    reschedule: (() -> Unit)? = null,
 ) {
-    if (group.headed) item(key = "head:" + group.key, contentType = "head") { Box(groupGlide(groups)) { SectionHead(group, groups) } }
+    if (group.headed) item(key = "head:" + group.key, contentType = "head") { Box(groupGlide(groups)) { SectionHead(group, groups, reschedule) } }
     itemsIndexed(group.rows, key = { _, it -> group.key + "/" + it.id }, contentType = { _, it -> if (TodayRows.isPlaceholder(it)) "placeholder" else "task" }) { i, t ->
         val place = groupPlace(i, group.rows.size, group.headed && groups?.look?.headed == true)
         // A row outside the window read so far: its room, until its window comes.
@@ -566,14 +583,18 @@ private fun LazyListScope.group(
  * This evening with its moon. A gap above it, as above a list's sections.
  */
 @Composable
-private fun SectionHead(group: TodayGroup, groups: PageGroups?) {
+private fun SectionHead(group: TodayGroup, groups: PageGroups?, reschedule: (() -> Unit)? = null) {
     val c = LocalColors.current
     val tag = Modifier.testTag("section-" + group.key)
     Column {
         Spacer(Modifier.height(groups?.look?.between ?: SECTION_GAP))
         GroupHead(groups, group.key, alone = group.rows.isEmpty()) { when (group.section) {
             TodaySection.Pinned -> PartHeadingRow(PartHead.Pinned, folded = false, onTap = null, modifier = tag)
-            TodaySection.Overdue -> PartHeadingRow(PartHead.Group("overdue", null, 0, 0, null, null), folded = false, onTap = null, modifier = tag)
+            TodaySection.Overdue -> PartHeadingRow(
+                PartHead.Group("overdue", null, 0, 0, null, null), folded = false, onTap = null, modifier = tag,
+                // @feature:tasks.reschedule
+                end = reschedule?.let { r -> { RescheduleButton(r) } },
+            )
             TodaySection.Done -> PartHeadingRow(PartHead.Completed, folded = false, onTap = null, modifier = tag)
             // Another grouping's (a day, a priority, a tag), as a view's group.
             TodaySection.Group -> group.head?.let { PartHeadingRow(it, folded = false, onTap = null, modifier = tag) }

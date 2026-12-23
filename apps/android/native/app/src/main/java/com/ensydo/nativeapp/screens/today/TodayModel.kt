@@ -163,6 +163,8 @@ data class TodayModel(
      * `drop`: a list's `{"list": id}`, This Evening's `evening`); Pinned, Overdue and Completed take none.
      */
     val drops: Map<String, Any> = emptyMap(),
+    /** How many tasks Overdue's Reschedule moves (the core's `reschedule`: the overdue ones, pinned too); 0: no Reschedule. */
+    val reschedule: Int = 0,
 ) {
     val windowed: Boolean get() = count >= 0
 
@@ -239,6 +241,7 @@ data class TodayModel(
                 doneCount = json.optJSONArray("done")?.length() ?: 0,
                 slots = slots(json, drops),
                 drops = drops,
+                reschedule = json.optInt("reschedule"),
             )
         }
 
@@ -338,6 +341,7 @@ data class TodayModel(
                 json.optInt("doneCount"),
                 slots = slots(json, drops),
                 drops = drops,
+                reschedule = json.optInt("reschedule"),
             )
         }
 
