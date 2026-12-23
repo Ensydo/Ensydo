@@ -145,7 +145,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.invites.stale = true;
             }
             // (What it picks from the lists is kept for the changes to come and the next time.)
-            if key.shows_today() {
+            if key.keeps_today_picks() {
                 s.pick_today();
             }
             if let Some(picker) = Picker::of(&key) {
