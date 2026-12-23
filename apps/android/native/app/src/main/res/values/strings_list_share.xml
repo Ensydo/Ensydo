@@ -13,4 +13,10 @@
     <string name="share_confirm_email_first">Confirm your email first</string>
     <string name="share_new_no_mail">This server can\'t send emails. Send them its address to sign up, and invite them again once they have:</string>
     <string name="share_new_copied">Copied</string>
+    <string name="share_no_user">Nobody with that email uses this server yet (they need to have opened the app once).</string>
+    <string name="share_new_admin">Ask the admin to invite %1$s</string>
+    <string name="share_new_admin_desc">This server is invite-only: its admin decides who joins. Once they\'re in, the list\'s invitation goes to them by itself.</string>
+    <string name="share_request_invite">Invite %1$s</string>
+    <string name="share_request_invite_desc">They\'ll get an invitation. You\'ll see them here once they accept.</string>
+    <string name="share_pending_waiting">Waiting for them</string>
 </resources>

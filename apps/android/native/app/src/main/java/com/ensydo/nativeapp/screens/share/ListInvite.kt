@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import com.ensydo.nativeapp.ui.MenuRow
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.account.ConfirmEmailBody
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.lucide.UserPlus
@@ -131,6 +133,11 @@ class ListInviteViewModel(private val screens: ScreenSource, private val listId:
         screens.send { invite(now, address) }
     }
 
+    /** The account's email got confirmed: the invite field is back. */
+    fun confirmed() {
+        _state.update { it.confirmed() }
+    }
+
     /** What's typed in the field, for the suggestions. */
     fun type(text: String) {
         typed.value = text
@@ -190,14 +197,27 @@ fun ListInvite(screens: ScreenSource, listId: String, server: String?, onDone: (
 
 /** [ListInvite] over its view model [vm] (kept by the sheet while a person's details show). [area]: an area's words; [showSent]: what went out from here, for a sheet that doesn't show the list's people. */
 @Composable
-fun ListInvite(vm: ListInviteViewModel, server: String?, onDone: (Sent) -> Unit, modifier: Modifier = Modifier, area: Boolean = false, showSent: Boolean = true) {
+fun ListInvite(
+    vm: ListInviteViewModel,
+    server: String?,
+    onDone: (Sent) -> Unit,
+    modifier: Modifier = Modifier,
+    area: Boolean = false,
+    showSent: Boolean = true,
+    confirmFirst: Boolean = false,
+    onConfirm: () -> Unit = {},
+) {
     val state by vm.state.collectAsState()
     val done by rememberUpdatedState(onDone)
     LaunchedEffect(vm) { vm.sent.collect { done(it) } }
-    ListInviteContent(state, server, onAdd = vm::add, onType = vm::type, onAnswer = vm::answer, modifier = modifier, area = area, showSent = showSent)
+    ListInviteContent(state, server, onAdd = vm::add, onType = vm::type, onAnswer = vm::answer, modifier = modifier, area = area, showSent = showSent, confirmFirst = confirmFirst, onConfirm = onConfirm)
 }
 
-/** [ListInvite] drawn from its [state]: the field, the error, the suggestions, a server without mail, what went out, and the ask. */
+/**
+ * [ListInvite] drawn from its [state]: the field, the error, the suggestions, a server without
+ * mail, what went out, and the ask. [confirmFirst]: the account's email must be confirmed before
+ * anyone is invited, so "Confirm your email first" with Confirm ([onConfirm]) is in the field's place.
+ */
 @Composable
 fun ListInviteContent(
     state: ListInviteState,
@@ -208,12 +228,18 @@ fun ListInviteContent(
     modifier: Modifier = Modifier,
     area: Boolean = false,
     showSent: Boolean = true,
+    confirmFirst: Boolean = false,
+    onConfirm: () -> Unit = {},
 ) {
     val c = LocalColors.current
     Column(modifier.fillMaxWidth().testTag("list-invite"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Only an owner or an editor invites (ShareDialog.svelte `canInvite`).
-        if (state.people.canInvite) SomeoneNew(onAdd, tag = "list-invite", open = true, enabled = !state.busy, onType = onType)
-        state.error?.let { e ->
+        if (state.people.canInvite && confirmFirst) {
+            ConfirmFirst(onConfirm)
+        } else if (state.people.canInvite) {
+            SomeoneNew(onAdd, tag = "list-invite", open = true, enabled = !state.busy, onType = onType)
+        }
+        state.error?.takeUnless { confirmFirst && it == InviteError.Unconfirmed }?.let { e ->
             val words = when (e) {
                 InviteError.AlreadyMember -> if (area) R.string.share_area_already_member else R.string.share_already_member
                 InviteError.TooMany -> R.string.share_too_many
@@ -226,19 +252,30 @@ fun ListInviteContent(
             Column(Modifier.fillMaxWidth().testTag("list-invite-suggestions")) {
                 SectionLabel(stringResource(R.string.share_suggestions))
                 for (s in state.suggestions) {
-                    PersonLine(LucidePaths.User, s.email, null, Modifier.tap(enabled = !state.busy) { onAdd(s.email) }.testTag("list-invite-suggestion"))
+                    PersonLine(
+                        LucidePaths.User,
+                        s.name,
+                        null,
+                        Modifier.tap(enabled = !state.busy) { onAdd(s.email) }.testTag("list-invite-suggestion"),
+                        under = s.email.takeIf { it != s.name },
+                    )
                 }
             }
         }
-        state.noMail?.let { NoMail(server) }
+        state.noMail?.let { address ->
+            Txt(stringResource(R.string.share_new_none, address), Type.body, c.foreground, Modifier.testTag("list-invite-none"), maxLines = 3)
+            NoMail(server)
+        }
         if (showSent && state.sent.isNotEmpty()) {
             // Where the list's people will be: for now, who was invited from here.
             Column(Modifier.fillMaxWidth().testTag("list-invite-sent")) {
                 for (s in state.sent) {
-                    val label = when (s.via) {
-                        SentVia.Account -> R.string.share_pending
-                        SentVia.Email -> R.string.share_pending_email
-                        SentVia.Admin -> R.string.share_pending_admin
+                    val label = when {
+                        s.via == SentVia.Account -> R.string.share_pending
+                        // Without user discovery every one reads the same (PendingInvites.svelte).
+                        !state.discovery -> R.string.share_pending_waiting
+                        s.via == SentVia.Email -> R.string.share_pending_email
+                        else -> R.string.share_pending_admin
                     }
                     PersonLine(if (s.via == SentVia.Account) LucidePaths.User else LucidePaths.Mail, s.email, stringResource(label), Modifier.testTag("list-invite-sent-row"))
                 }
@@ -254,9 +291,9 @@ private fun SectionLabel(text: String) {
     Txt(text, Type.label, LocalColors.current.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
 }
 
-/** A person as an address: a circle with [icon], the address, and [trailing] words on the right. */
+/** A person: a circle with [icon], their [email] (or name) with [under] it, and [trailing] words on the right. */
 @Composable
-private fun PersonLine(icon: List<String>, email: String, trailing: String?, modifier: Modifier) {
+private fun PersonLine(icon: List<String>, email: String, trailing: String?, modifier: Modifier, under: String? = null) {
     val c = LocalColors.current
     Row(
         modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -264,8 +301,20 @@ private fun PersonLine(icon: List<String>, email: String, trailing: String?, mod
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.size(28.dp).background(c.fillQuiet, CircleShape), contentAlignment = Alignment.Center) { Ico(icon, c.foreground, 15.dp) }
-        Txt(email, Type.body, c.foreground, Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Txt(email, Type.body, c.foreground)
+            under?.let { Txt(it, Type.xs, c.mutedForeground) }
+        }
         trailing?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = 2) }
+    }
+}
+
+/** "Confirm your email first" with Confirm, where the address field was (ShareDialog.svelte `confirmFirst`). */
+@Composable
+private fun ConfirmFirst(onConfirm: () -> Unit) {
+    Column(Modifier.fillMaxWidth().testTag("share-confirm-first"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Txt(stringResource(R.string.share_confirm_email_first), Type.body, LocalColors.current.foreground, maxLines = 3)
+        OutlinedButton(onClick = onConfirm, modifier = Modifier.testTag("share-confirm-open")) { Text(stringResource(R.string.email_confirm_action)) }
     }
 }
 
@@ -319,7 +368,8 @@ internal val ListInvitePadding = Modifier.padding(start = 16.dp, end = 16.dp, to
  * A list's (or an [area]'s: sharing it shares its lists) Share sheet: [ListInvite] under
  * [ListShareHead], then its people ([SharePeopleContent]); a person's details
  * ([PersonDetails]) in its place while they show, Back returning to it. [onPeople] hears a
- * leave or a hand-over that went through.
+ * leave or a hand-over that went through. With [confirm], an account whose email isn't
+ * confirmed confirms it here first (the web's ConfirmEmail in the sheet), in the sheet's place.
  */
 // @feature:share.invite @feature:share.members @feature:share.area
 @Composable
@@ -329,28 +379,61 @@ fun ColumnScope.ListShareSheet(
     listId: String,
     server: String?,
     area: Boolean = false,
+    confirm: ShareConfirm? = null,
     onPeople: (PeopleDone) -> Unit = {},
     onDone: (Sent) -> Unit,
 ) {
     val invite = rememberListInvite(screens, listId)
     val people = rememberSharePeople(screens, listId)
     val state by people.state.collectAsState()
+    val inviting by invite.state.collectAsState()
     val told by rememberUpdatedState(onPeople)
     LaunchedEffect(people) { people.done.collect { told(it) } }
     val scroll = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).navigationBarsPadding().then(ListInvitePadding)
     val saved = rememberSaveableStateHolder()
     val shown = state.shown
-    if (shown != null) {
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    val shownFirst by rememberUpdatedState(confirm?.onShown)
+    LaunchedEffect(Unit) { shownFirst?.invoke() }
+    val confirmed = confirm?.confirmed == true
+    LaunchedEffect(confirmed) {
+        if (confirmed) {
+            confirming = false
+            invite.confirmed()
+        }
+    }
+    // Confirmed here although it read as confirmed already (the server refused all the same): a
+    // code went out and the confirm took it.
+    val account = confirm?.account
+    var codeWent by remember { mutableStateOf(false) }
+    LaunchedEffect(account?.codeSent, account?.emailError, confirmed) {
+        if (account?.codeSent == true) {
+            codeWent = true
+        } else if (codeWent && account != null && account.emailError == null && confirmed) {
+            codeWent = false
+            confirming = false
+            invite.confirmed()
+        }
+    }
+    // The server's refusal wins over what's known here (ShareDialog.svelte `confirmFirst`).
+    val confirmFirst = confirm != null && (inviting.mustConfirm || (!confirmed && confirm.unconfirmed))
+    if (confirming && confirm != null && confirmFirst) {
+        // @feature:share.invite
+        BackHandler { confirming = false }
+        ConfirmEmailBody(confirm.account, confirm.email, confirm.onSend, confirm.onConfirm, onCancel = { confirming = false })
+    } else if (shown != null) {
         BackHandler { people.details(null) }
         PersonDetails(shown, onBack = { people.details(null) }, modifier = scroll)
     } else {
         ListShareHead(name, area)
         Column(scroll, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // What's typed stays while a person's details show.
-            saved.SaveableStateProvider("invite") { ListInvite(invite, server, onDone, area = area, showSent = false) }
+            saved.SaveableStateProvider("invite") {
+                ListInvite(invite, server, onDone, area = area, showSent = false, confirmFirst = confirmFirst, onConfirm = { confirming = true })
+            }
             ShareAgents(screens, listId, invite, state.people)
             ShareGroups(screens, listId, name)
-            SharePeopleContent(state, onDetails = people::details, onAsk = people::ask, onRemove = people::remove, onWithdraw = people::withdraw)
+            SharePeopleContent(state, onDetails = people::details, onAsk = people::ask, onRemove = people::remove, onWithdraw = people::withdraw, discovery = inviting.discovery)
         }
     }
     state.ask?.let { a -> PeopleAskDialog(a, state.people, name, area, onYes = people::confirm, onNo = { people.ask(null) }) }
@@ -383,12 +466,13 @@ fun ListShareHost(
     screens: ScreenSource,
     server: String?,
     area: Boolean = false,
+    confirm: ShareConfirm? = null,
     onPeople: (PeopleDone) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     EnsydoSheet(visible = listId != null, onDismiss = onDismiss) {
         if (listId != null) {
-            ListShareSheet(name, screens, listId, server, area, onPeople = {
+            ListShareSheet(name, screens, listId, server, area, confirm, onPeople = {
                 if (it == PeopleDone.Left) onDismiss()
                 onPeople(it)
             }) {}

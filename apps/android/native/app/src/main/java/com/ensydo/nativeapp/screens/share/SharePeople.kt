@@ -211,6 +211,7 @@ fun SharePeopleContent(
     onRemove: (SharePerson) -> Unit,
     onWithdraw: (SharePending) -> Unit,
     modifier: Modifier = Modifier,
+    discovery: Boolean = true,
 ) {
     val c = LocalColors.current
     val p = state.people
@@ -228,7 +229,13 @@ fun SharePeopleContent(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Txt(w.email, Type.body, c.foreground)
-                    Txt(stringResource(if (w.admin) R.string.share_pending_admin else R.string.share_pending_email), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                    // Without user discovery every one reads the same (PendingInvites.svelte).
+                    val status = when {
+                        !discovery -> R.string.share_pending_waiting
+                        w.admin -> R.string.share_pending_admin
+                        else -> R.string.share_pending_email
+                    }
+                    Txt(stringResource(status), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                 }
                 if (w.canWithdraw) {
                     TextButton(onClick = { onWithdraw(w) }, enabled = !state.busy, modifier = Modifier.testTag("share-pending-withdraw")) {
