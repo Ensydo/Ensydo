@@ -319,3 +319,16 @@ fn the_shown_area_page_follows_its_lists_tasks() {
     assert_eq!(l.parts[0].rows[1].task.title, "Mine");
     assert!(l.parts.iter().any(|p| p.key == "list:chores"));
 }
+
+// Laid out as a board, the area's list screen leaves its lists to the area board's screen.
+// @feature:areas.board
+#[test]
+fn an_area_laid_out_as_a_board_adds_no_lists() {
+    let k = key("home", json!({ "layout": "board" }));
+    let core = showing(&k, records());
+    let l = shown(&core, &k);
+    assert!(l.area);
+    assert!(l.parts.iter().all(|p| !p.key.starts_with("list:")));
+    // Only its own tasks' completed subtasks (none) count.
+    assert_eq!(l.done_subtasks, 0);
+}

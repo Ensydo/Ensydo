@@ -443,6 +443,10 @@ pub(super) fn add_lists(
         return;
     };
     l.area = true;
+    // Laid out as a board, its lists are the area board's columns ([`build_board`]).
+    if l.layout == Layout::Board {
+        return;
+    }
     let all = listed(view, spaces);
     let Some(members) = members(view, &all, spaces, &l.id) else {
         return;
