@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assert
@@ -22,7 +25,7 @@ class BulkBarComposeTest : NotesComposeTest() {
     private var tagged = 0
     private var assigning = 0
 
-    private fun show(pinned: Boolean, toNote: Boolean = false, toTask: Boolean = false, dates: WhenModel? = null, shared: Boolean = false) {
+    private fun show(pinned: Boolean, toNote: Boolean = false, toTask: Boolean = false, dates: WhenModel? = null, shared: Boolean = false, moreAsked: () -> Int = { 0 }) {
         rule.setContent {
             EnsydoTheme {
                 BulkBar(
@@ -38,6 +41,7 @@ class BulkBarComposeTest : NotesComposeTest() {
                     onConvert = { turned.add(it) },
                     onTags = { tagged++ },
                     onAssign = if (shared) ({ assigning++ }) else null,
+                    moreAsked = moreAsked(),
                 )
             }
         }
@@ -49,6 +53,27 @@ class BulkBarComposeTest : NotesComposeTest() {
     fun the_count_is_a_number_said_in_full() {
         show(pinned = false)
         rule.onNodeWithTag("bulk-count").assert(hasText("2")).assert(hasContentDescription("2 selected"))
+    }
+
+    /** A right-click on a picked row asks for More (the web's menu for all of them). */
+    // @feature:tasks.context-menu
+    @Test
+    fun more_opens_when_asked_from_a_row() {
+        var asked by mutableIntStateOf(0)
+        show(pinned = false, moreAsked = { asked })
+        assertEquals(0, count("bulk-more-menu"))
+        asked++
+        rule.waitForIdle()
+        rule.onNodeWithTag("bulk-pin").assertExists()
+    }
+
+    /** The bar shown again after an earlier ask (a new selection) doesn't open More by itself. */
+    // @feature:tasks.context-menu
+    @Test
+    fun an_earlier_ask_doesnt_open_more_when_the_bar_comes_back() {
+        show(pinned = false, moreAsked = { 3 })
+        rule.waitForIdle()
+        assertEquals(0, count("bulk-more-menu"))
     }
 
     // @feature:tasks.batch-actions

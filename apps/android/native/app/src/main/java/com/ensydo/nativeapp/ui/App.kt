@@ -31,6 +31,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -230,7 +231,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     LaunchedEffect(signedOut) { if (signedOut) selection.clear() }
     val toggle = remember(selection) { { id: String -> selection.toggle(id) } }
     val hold = remember(selection) { { id: String -> selection.hold(id) } }
-    val rowSelection = remember(picked, toggle, hold) { RowSelection(picked?.picked.orEmpty(), toggle, hold) }
+    var bulkMore by remember { mutableIntStateOf(0) }
+    val rowSelection = remember(picked, toggle, hold) { RowSelection(picked?.picked.orEmpty(), toggle, menu = { bulkMore++ }, hold = hold) }
     // A row swiped to Pick date: its When picker (the web's row date editor).
     var rowWhen by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(route, signedOut) { rowWhen = null }
@@ -587,6 +589,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 onTags = { bulkTags = true },
                 onAssign = if (bulkList != null && people?.takeIf { it.list == bulkList }?.canAssign == true) ({ bulkAssign = true }) else null,
                 modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { ui.listDrop.bulkTop = it.boundsInRoot().top },
+                moreAsked = bulkMore,
             )
             TagSheet(
                 screens = vm.screens,
