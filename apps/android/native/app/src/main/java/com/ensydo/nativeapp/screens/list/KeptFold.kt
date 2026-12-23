@@ -20,12 +20,22 @@ class KeptFold(private val store: ListStore?, private val key: String, private v
     /** Whether it's folded. */
     val folded: StateFlow<Boolean> = _folded.asStateFlow()
 
+    // Toggled before the read came back: the tap wins over what was kept.
+    @Volatile private var touched = false
+
     init {
-        if (store != null) scope.launch(io) { _folded.value = key in store.folded() }
+        if (store != null) {
+            scope.launch(io) {
+                val kept = key in store.folded()
+                // (Not set if a tap came in between: it changed the value from false.)
+                if (!touched) _folded.compareAndSet(false, kept)
+            }
+        }
     }
 
     /** Folds it, or unfolds it. */
     fun toggle() {
+        touched = true
         val on = !_folded.value
         _folded.value = on
         store?.let { s -> scope.launch(io) { s.setFolded(key, on) } }
