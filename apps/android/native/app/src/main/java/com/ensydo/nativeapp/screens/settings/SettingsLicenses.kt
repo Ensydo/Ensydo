@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.settings
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -8,7 +9,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -22,21 +25,38 @@ import com.ensydo.nativeapp.ui.PageHeadRow
 import com.ensydo.nativeapp.ui.Type
 import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.ui.compose.LibraryDefaults
-import com.mikepenz.aboutlibraries.ui.compose.android.produceLibraries
 import com.mikepenz.aboutlibraries.ui.compose.m3.LibrariesContainer
 import com.mikepenz.aboutlibraries.ui.compose.m3.chipColors
 import com.mikepenz.aboutlibraries.ui.compose.m3.libraryColors
 import com.ensydo.nativeapp.ui.lucide.Scale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 
 /**
  * Settings › About › Open-source licenses (the web's OpenSource.svelte `licenses`): every library
- * the app ships, with its version and license, from the list AboutLibraries' Gradle plugin writes
- * into each build (`res/raw/aboutlibraries.json`, read off the main thread).
+ * the app ships, with its version and license, read off the main thread ([shippedLibraries]).
  */
 @Composable
 fun LicensesScreen(ui: Chrome, onBack: () -> Unit) {
-    val libs by produceLibraries(R.raw.aboutlibraries)
+    val resources = LocalContext.current.resources
+    val libs by produceState<Libs?>(null, resources) { value = withContext(Dispatchers.IO) { shippedLibraries(resources) } }
     LicensesContent(libs, ui, onBack)
+}
+
+/**
+ * One list, as the web's: the Java and Kotlin libraries AboutLibraries' Gradle plugin writes into
+ * each build (`res/raw/aboutlibraries.json`), and the Rust core's crates and the npm packages in
+ * the assets (`res/raw/bundled_libraries.json`, `pnpm licenses:android`).
+ */
+internal fun shippedLibraries(resources: Resources): Libs {
+    val (java, bundled) = listOf(R.raw.aboutlibraries, R.raw.bundled_libraries)
+        .map { id -> JSONObject(resources.openRawResource(id).bufferedReader().use { it.readText() }) }
+    val libraries = java.getJSONArray("libraries")
+    bundled.getJSONArray("libraries").let { for (i in 0 until it.length()) libraries.put(it.get(i)) }
+    val licenses = java.getJSONObject("licenses")
+    bundled.getJSONObject("licenses").let { for (key in it.keys()) licenses.put(key, it.get(key)) }
+    return Libs.Builder().withJson(java.toString()).build()
 }
 
 /**

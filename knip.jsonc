@@ -47,6 +47,7 @@
     "apps/android": {
       // native/tokens/generate.ts: `pnpm tokens:android` (root), run by ci.yml's `tokens` job too;
       // native/tokens/icons.ts: `pnpm icons:android` (root).
+      // native/tokens/licenses.ts: `pnpm licenses:android` (root).
       "entry": [
         "scripts/*.ts",
         "test/*.ts",
@@ -54,6 +55,7 @@
         "startspike/*.mjs",
         "native/tokens/generate.ts",
         "native/tokens/icons.ts",
+        "native/tokens/licenses.ts",
       ],
       "ignore": ["android/**"],
       // icons.ts reads lucide-static and @emoji-mart/data through the web's package.json, so the

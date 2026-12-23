@@ -19,6 +19,8 @@ apps/android/native/app/src/test/resources/upcoming-events.json
 # The icon picker's Lucide and emoji data as `pnpm icons:android` writes them (icons.test.ts checks they're fresh)
 apps/android/native/app/src/main/assets/lucide.json
 apps/android/native/app/src/main/assets/emoji.json
+# The licenses of the Rust crates and npm packages in the native app, as `pnpm licenses:android` writes them
+apps/android/native/app/src/main/res/raw/bundled_libraries.json
 # Build output of the iOS app's Swift package, and its copy of the icons (apps/ios/scripts/build.sh)
 apps/ios/EnsydoKit/.build/
 apps/ios/Ensydo/lucide.json

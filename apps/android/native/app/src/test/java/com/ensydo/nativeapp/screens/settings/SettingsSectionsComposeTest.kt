@@ -4,6 +4,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.ui.LocalPullSearch
 import com.ensydo.nativeapp.notes.PhoneTouch
 import com.ensydo.nativeapp.notes.inSight
@@ -325,6 +327,22 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("Java Native Access")).fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithTag("settings-back").performClick()
         assertEquals(1, back)
+    }
+
+    // @feature:settings.licenses
+    @Test
+    fun theLicensesHoldTheRustCratesAndMermaid() {
+        val libs = shippedLibraries(ApplicationProvider.getApplicationContext<Context>().resources)
+        val byId = libs.libraries.associateBy { it.uniqueId }
+        val serde = byId.entries.single { it.key.startsWith("cargo:serde@") }.value
+        assertEquals("serde", serde.name)
+        assertEquals("MIT OR Apache-2.0", serde.licenses.single().name)
+        assertTrue(serde.licenses.single().licenseContent.orEmpty().isNotEmpty())
+        val mermaid = byId.entries.single { it.key.startsWith("npm:mermaid@") }.value
+        assertEquals("MIT", mermaid.licenses.single().name)
+        assertTrue(!mermaid.artifactVersion.isNullOrEmpty())
+        // Beside the Java libraries, not instead of them.
+        assertTrue("net.java.dev.jna:jna" in byId)
     }
 
     // @feature:settings.help
