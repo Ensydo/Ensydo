@@ -13,9 +13,12 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +28,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -104,12 +108,13 @@ internal fun RoutineSwipeBox(actions: SwipeActions?, modifier: Modifier, content
     val haptics = rememberHaptics()
     val latest by rememberUpdatedState(actions)
     val maxTrigger = with(density) { 110.dp.toPx() }
-    // The finger: the state asks [confirmValueChange] while the row moves too, so a swipe acts
-    // only once it's let go, and once.
+    // The finger: a swipe acts only once it's let go, and once. Past the trigger that is decided
+    // here: with the finger at rest the state goes by half the row, whatever its threshold says.
     val touch = remember { Touch() }
     @Suppress("DEPRECATION")
     val state = rememberSwipeToDismissBoxState(
-        // Acts, and stays: the row springs back from where it was let go.
+        // A fling short of the trigger acts here (it's asked while the row moves too). And the row
+        // stays: it springs back from where it was let go.
         confirmValueChange = { v ->
             if (!touch.down && !touch.acted && v != SwipeToDismissBoxValue.Settled) {
                 touch.acted = true
@@ -119,10 +124,12 @@ internal fun RoutineSwipeBox(actions: SwipeActions?, modifier: Modifier, content
         },
         positionalThreshold = { total -> min(maxTrigger, total * 0.35f) },
     )
+    var trigger by remember { mutableFloatStateOf(Float.POSITIVE_INFINITY) }
+    val armed by remember(state) { derivedStateOf { state.dismissDirection != SwipeToDismissBoxValue.Settled && abs(state.requireOffset()) >= trigger } }
     // A click as it arms (the task rows' tick).
     LaunchedEffect(state) {
-        var was = SwipeToDismissBoxValue.Settled
-        snapshotFlow { state.targetValue }.collect { now ->
+        var was = false
+        snapshotFlow { armed }.collect { now ->
             if (now != was) haptics.tick()
             was = now
         }
@@ -132,12 +139,19 @@ internal fun RoutineSwipeBox(actions: SwipeActions?, modifier: Modifier, content
     val shape = RoundedCornerShape(corner)
     SwipeToDismissBox(
         state = state,
-        modifier = modifier.pointerInput(touch) {
+        modifier = modifier.onSizeChanged { trigger = min(maxTrigger, it.width * 0.35f) }.pointerInput(touch) {
             awaitPointerEventScope {
                 while (true) {
                     val e = awaitPointerEvent(PointerEventPass.Initial)
                     val pressed = e.changes.any { it.pressed }
                     if (pressed && !touch.down) touch.acted = false
+                    if (!pressed && touch.down && !touch.acted) {
+                        // Taken away (the back gesture): nothing acts.
+                        val taken = e.changes.any { it.isConsumed }
+                        val go = !taken && armed
+                        touch.acted = taken || go
+                        if (go) (if (state.requireOffset() > 0f) latest.right else latest.left)?.run?.invoke()
+                    }
                     touch.down = pressed
                 }
             }
@@ -148,7 +162,6 @@ internal fun RoutineSwipeBox(actions: SwipeActions?, modifier: Modifier, content
             val right = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
             val action = if (right) actions.right else if (state.dismissDirection == SwipeToDismissBoxValue.EndToStart) actions.left else null
             if (action != null) {
-                val armed = state.targetValue != SwipeToDismissBoxValue.Settled
                 // Not armed yet, the colour is 60 % over the page; the label stays whole and readable on it.
                 val bg = if (armed) action.color else action.color.copy(alpha = 0.6f).compositeOver(c.background)
                 Box(
