@@ -99,8 +99,7 @@ object BackupRun {
                     return Outcome.Failed
                 }
             }
-            val kept = Transfers.keptOf(c)
-            val entries = files?.backupFiles.orEmpty().map { it to File(kept, it.id + ".kept") }
+            val entries = files?.backupFiles.orEmpty().map { it to Transfers.copyOf(c, it.file) }
             // Under the gate: a stop (the app or a reminder's button waiting, WorkManager's) ends it,
             // and the unfinished file is deleted.
             val zip = BackupFolder.write(c, s.userId, backupName(), written.skipped) {

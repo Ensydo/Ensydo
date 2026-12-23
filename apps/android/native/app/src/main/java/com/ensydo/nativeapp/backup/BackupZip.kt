@@ -43,8 +43,11 @@ object BackupZip {
     /** Why a file isn't a backup this app reads (the web's `BackupFormatError`). */
     class NotABackup(message: String) : IOException(message)
 
-    /** An attachment in a backup: its zip entry `files/<space>/<id>/<item>`. */
-    data class FileEntry(val space: String, val id: String, val item: String) {
+    /**
+     * An attachment in a backup: its zip entry `files/<space>/<id>/<item>`. [file]: this device's
+     * copy the core named (`<id>.kept`, or a profile without a server's `<id>.local`), when it lists one.
+     */
+    data class FileEntry(val space: String, val id: String, val item: String, val file: String = "") {
         val name get() = "$FILES$space/$id/$item"
     }
 

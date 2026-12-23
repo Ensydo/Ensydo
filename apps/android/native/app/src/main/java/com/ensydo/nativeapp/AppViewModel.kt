@@ -2446,8 +2446,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             } else if (f.files && attached == null) {
                 null
             } else {
-                val kept = Transfers.keptOf(app)
-                val entries = attached?.backupFiles.orEmpty().map { it to File(kept, it.id + ".kept") }
+                val entries = attached?.backupFiles.orEmpty().map { it to Transfers.copyOf(app, it.file) }
                 val zip = { out: java.io.OutputStream -> BackupZip.write(out, manifest, records, System.currentTimeMillis(), entries) }
                 withContext(Dispatchers.IO) {
                     // @feature:backup.auto-folder
