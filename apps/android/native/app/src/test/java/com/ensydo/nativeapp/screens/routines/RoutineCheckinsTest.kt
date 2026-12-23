@@ -71,6 +71,26 @@ class RoutineCheckinsTest {
         assertEquals(CheckinEnd.NotYet, CheckinEnd.parse(sample.getJSONObject("notKnown").toString()))
         // A check-in that failed in the engine (no outcome) still says it wasn't saved.
         assertEquals(CheckinEnd.Failed, CheckinEnd.parse("""{"call":"checkin","id":"h","date":"2026-10-29","outcome":null,"error":"disk"}"""))
+        // A routine the user only watches: its check-in changes nothing and says nothing.
+        assertNull(CheckinEnd.parse("""{"call":"checkin","id":"h","date":"2026-10-29","outcome":{"outcome":"nothing"}}"""))
+    }
+
+    // @feature:habits.watch
+    @Test
+    fun anyRoutineChangeThatCantBeSavedYetSaysToTryAgain() {
+        // Archive, Describe or Save, Move and Share refused for the same reason (the core's
+        // `not_known`): to try again shortly, not to reload; nothing was lost.
+        for (call in listOf(
+            """{"call":"routineSet","id":"h","set":{"set":"archived","archived":true},"name":"Walk","error":"not_known"}""",
+            """{"call":"routineSaved","id":"h","created":false,"error":"not_known"}""",
+            """{"call":"routineMoved","id":"h","moved":null,"name":"Walk","list":null,"listName":null,"toast":false,"error":"not_known"}""",
+            """{"call":"routineShared","id":"h","name":"Walk","error":"not_known"}""",
+        )) {
+            assertEquals(call, CheckinEnd.NotYet, CheckinEnd.parse(call))
+        }
+        // Any other error still says the change wasn't saved, and Leave's says to check the connection.
+        assertEquals(CheckinEnd.Failed, CheckinEnd.parse("""{"call":"routineSet","id":"h","set":{"set":"archived","archived":true},"name":"Walk","error":"disk"}"""))
+        assertEquals(CheckinEnd.LeaveFailed, CheckinEnd.parse("""{"call":"routineLeft","id":"h","error":"offline"}"""))
     }
 
     // @feature:habits.check-in

@@ -255,6 +255,6 @@
     <!-- The Layers sheet's chevron on an area heading: folds its lists away, or opens them. -->
     <string name="routine_layer_fold">%1$s zuklappen</string>
     <string name="routine_layer_unfold">%1$s aufklappen</string>
-    <!-- A check-in that can't be saved yet: whose list the routine is in isn't known while the stored lists can't be read. -->
+    <!-- A routine's change (a check-in, edit, archive, move or share) that can't be saved yet: whose list the routine is in isn't known while the stored lists can't be read. -->
     <string name="routine_not_saved_yet">Das lässt sich gerade nicht speichern. Versuch es gleich noch mal.</string>
 </resources>

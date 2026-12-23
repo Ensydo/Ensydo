@@ -4825,7 +4825,7 @@ fn writes_on_a_routine_in_a_list_are_refused_while_the_spaces_cant_be_read() {
     assert!(
         calls
             .iter()
-            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+            .any(|e| e.as_deref().is_some_and(|e| e == "not_known")),
         "{calls:?}"
     );
     assert_ne!(w.fields("h")["description"], json!("Around the block"));
@@ -4846,10 +4846,7 @@ fn writes_on_a_routine_in_a_list_are_refused_while_the_spaces_cant_be_read() {
 
 /// A check-in's end while whose list its routine is in isn't known: nothing written, and why.
 fn not_known() -> (Option<Outcome>, Option<String>) {
-    (
-        Some(Outcome::Nothing),
-        Some("whose list the routine is in isn't known yet".into()),
-    )
+    (Some(Outcome::Nothing), Some("not_known".into()))
 }
 
 fn describe(id: &str) -> RoutineEvent {
@@ -4955,7 +4952,7 @@ fn a_routine_in_the_users_own_list_waits_from_a_cold_start_without_the_spaces_un
     assert!(
         calls
             .iter()
-            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+            .any(|e| e.as_deref().is_some_and(|e| e == "not_known")),
         "{calls:?}"
     );
     // The disk works again: a refused write reads the spaces again, so the next one goes through.
@@ -4964,7 +4961,7 @@ fn a_routine_in_the_users_own_list_waits_from_a_cold_start_without_the_spaces_un
     assert!(
         calls
             .iter()
-            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+            .any(|e| e.as_deref().is_some_and(|e| e == "not_known")),
         "{calls:?}"
     );
     assert_eq!(errors(w.routine(describe("h"))), [None]);
@@ -5002,7 +4999,7 @@ fn spaces_that_dont_parse_count_as_a_failed_read_and_ask_for_a_sync() {
     assert!(
         calls
             .iter()
-            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+            .any(|e| e.as_deref().is_some_and(|e| e == "not_known")),
         "{calls:?}"
     );
     // Read again at each tick, and again on a refused write, while they still don't parse: the
@@ -5016,6 +5013,128 @@ fn spaces_that_dont_parse_count_as_a_failed_read_and_ask_for_a_sync() {
     w.settle();
     assert!(
         !w.notes.iter().any(|n| matches!(n, SyncOp::PushSoon)),
+        "{:?}",
+        w.notes
+    );
+}
+
+// @feature:habits.watch
+#[test]
+fn every_routine_write_refused_while_its_list_isnt_known_says_not_known() {
+    let mut w = own_and_watched();
+    // Nothing kept: whose `ours` is isn't known.
+    cold_start_failing(&mut w);
+    // The code the shells match, on the check-in and on every other write on the routine.
+    assert_eq!(w.tap_ends("h", TODAY, Tap::Ring), [not_known()]);
+    let code = Some("not_known".to_owned());
+    let set = w.routine(RoutineEvent::Set {
+        id: "h".into(),
+        now: NOW,
+        set: Set::Archived { archived: true },
+    });
+    assert!(
+        matches!(&set[..], [(Call::RoutineSet { .. }, e)] if *e == code),
+        "{set:?}"
+    );
+    let described = w.routine(describe("h"));
+    assert!(
+        matches!(&described[..], [(Call::RoutineSaved { .. }, e)] if *e == code),
+        "{described:?}"
+    );
+    let draft = w
+        .editor(EditorInput::Start {
+            id: Some("h".into()),
+            now: NOW,
+            list: None,
+            category: None,
+            given: None,
+        })
+        .unwrap()
+        .draft;
+    let (call, error) = w.save(draft);
+    assert!(matches!(call, Call::RoutineSaved { .. }), "{call:?}");
+    assert_eq!(error, code);
+    let (call, error) = w.move_to("h", None, "together");
+    assert!(matches!(call, Call::RoutineMoved { .. }), "{call:?}");
+    assert_eq!(error, code);
+    let (_, error) = w.share("h", Vec::new(), "together", false);
+    assert_eq!(error, code);
+    // Nothing was written.
+    assert_eq!(w.logged("h", TODAY), None);
+    assert_eq!(w.fields("h").get("description"), None);
+    assert_eq!(w.fields("h").get("archived"), None);
+}
+
+// @feature:habits.watch
+#[test]
+fn spaces_that_dont_parse_ask_for_a_sync_again_for_another_user() {
+    let mut w = own_and_watched();
+    w.meta.insert("spaces".into(), "{not json".into());
+    w.cold_start();
+    let show = |w: &mut World| {
+        w.event(Event::Screens(ScreensEvent::Show {
+            key: ScreenKey::Routines {
+                look: RoutinesLook::default(),
+            },
+        }));
+        w.settle();
+    };
+    show(&mut w);
+    // Started as someone else, whose stored spaces don't parse either: their sync is asked for.
+    w.notes.clear();
+    w.event(Event::Screens(ScreensEvent::Start {
+        now: NOW,
+        zone: "UTC".into(),
+        me: Some("bob".into()),
+        email: None,
+        inbox_name: "Inbox".into(),
+        language: Language::default(),
+        week_starts_on: None,
+        server: None,
+    }));
+    w.settle();
+    show(&mut w);
+    assert!(
+        w.notes.iter().any(|n| matches!(n, SyncOp::PushSoon)),
+        "{:?}",
+        w.notes
+    );
+}
+
+// @feature:habits.watch
+#[test]
+fn spaces_that_parsed_and_then_dont_ask_for_a_sync_again() {
+    let mut w = own_and_watched();
+    let show = |w: &mut World| {
+        w.event(Event::Screens(ScreensEvent::Show {
+            key: ScreenKey::Routines {
+                look: RoutinesLook::default(),
+            },
+        }));
+        w.settle();
+    };
+    let good = w.meta["spaces"].clone();
+    w.meta.insert("spaces".into(), "{not json".into());
+    w.cold_start();
+    w.notes.clear();
+    show(&mut w);
+    assert!(
+        w.notes.iter().any(|n| matches!(n, SyncOp::PushSoon)),
+        "{:?}",
+        w.notes
+    );
+    // A sync wrote them again: read at the next tick, they parse.
+    w.meta.insert("spaces".into(), good);
+    w.event(Event::Screens(ScreensEvent::Tick { now: NOW }));
+    w.settle();
+    assert_eq!(errors(w.routine(describe("h"))), [None]);
+    // Later in the same run they don't parse again (read as the page is shown again): a sync is
+    // asked for again.
+    w.meta.insert("spaces".into(), "{not json".into());
+    w.notes.clear();
+    show(&mut w);
+    assert!(
+        w.notes.iter().any(|n| matches!(n, SyncOp::PushSoon)),
         "{:?}",
         w.notes
     );
@@ -5090,7 +5209,7 @@ fn a_list_shared_with_the_user_since_the_kept_spaces_isnt_taken_for_their_own() 
     assert!(
         calls
             .iter()
-            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+            .any(|e| e.as_deref().is_some_and(|e| e == "not_known")),
         "{calls:?}"
     );
     assert_eq!(w.tap_ends("w2", TODAY, Tap::Ring), [not_known()]);
@@ -5148,7 +5267,7 @@ fn another_users_kept_spaces_arent_taken_for_a_good_copy() {
     assert!(
         calls
             .iter()
-            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+            .any(|e| e.as_deref().is_some_and(|e| e == "not_known")),
         "{calls:?}"
     );
     assert_eq!(w.tap_ends("h", TODAY, Tap::Ring), [not_known()]);

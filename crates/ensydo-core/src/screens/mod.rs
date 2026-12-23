@@ -926,7 +926,8 @@ pub struct Screens {
     /// was made on this device and never synced; without one, or for a list with a record from
     /// the server, whether a routine in it is only watched isn't known while the read fails.
     spaces_good: bool,
-    /// Spaces that didn't parse asked for a sync this run: they're not asked for again.
+    /// Spaces that didn't parse asked for a sync: not asked for again until the screens start
+    /// again or a read of them parses.
     spaces_sync_asked: bool,
     /// The first read of every record failed: the end of a sync, a write, a tick or a screen
     /// shown tries it again (a profile without an account never syncs).
