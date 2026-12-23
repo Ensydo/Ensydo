@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,10 +64,10 @@ class CalendarNavTest {
     private val days = mutableListOf<String>()
     private val shown = mutableListOf<LayerChanges>()
 
-    private fun show(switcher: ViewSwitcher? = null) = compose.setContent {
+    private fun show(switcher: ViewSwitcher? = null, onPager: (PagerState) -> Unit = {}) = compose.setContent {
         EnsydoTheme {
             CalendarContent(
-                rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+                rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES }.also(onPager),
                 monthOf = { ScreenState.Ready(month) },
                 range = range,
                 anchor = anchor.takeIf { it != "unset" },
@@ -113,6 +116,28 @@ class CalendarNavTest {
         compose.onNodeWithTag("calendar-today").performClick()
         compose.waitForIdle()
         assertEquals(null, anchor)
+    }
+
+    // A slow pull turns the page past a quarter of it, a shorter one goes back (B7IuJ8sg).
+    // @feature:calendar.swipe-pages
+    @Test
+    fun aSlowPullTurnsThePagePastAQuarter() {
+        range = CalendarRange.Day
+        lateinit var pager: PagerState
+        show { pager = it }
+        fun pull(part: Float) {
+            compose.onRoot().performTouchInput {
+                down(Offset(width * 0.8f, height * 0.6f))
+                repeat(20) { moveBy(Offset(-width * part / 20, 0f), delayMillis = 40) }
+                repeat(10) { moveBy(Offset.Zero, delayMillis = 40) }
+                up()
+            }
+            compose.waitForIdle()
+        }
+        pull(0.15f)
+        assertEquals(CALENDAR_CENTRE, pager.currentPage)
+        pull(0.4f)
+        assertEquals(CALENDAR_CENTRE + 1, pager.currentPage)
     }
 
     // @feature:calendar.views

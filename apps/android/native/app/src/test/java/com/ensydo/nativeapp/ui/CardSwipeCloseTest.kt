@@ -44,6 +44,7 @@ class CardSwipeCloseTest : NotesComposeTest() {
     }
 
     // @feature:tasks.open-details
+    // @feature:tasks.card-swipe
     @Test
     fun aSwipeDownRidesBackIntoTheRowWhereItIsNow() {
         // The row moved since the card opened (an edit sorted it lower): it rides there.
@@ -53,6 +54,7 @@ class CardSwipeCloseTest : NotesComposeTest() {
     }
 
     // @feature:tasks.open-details
+    // @feature:tasks.card-swipe
     @Test
     fun withoutItsRowOnScreenASwipeDownStillSlidesTheCardOff() {
         show(null)
