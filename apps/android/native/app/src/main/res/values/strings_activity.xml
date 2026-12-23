@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Activity page's filters (ActivityView.svelte): the web's messages of the same name. -->
+<resources>
+    <string name="history_empty">Nothing has happened in your lists yet.</string>
+    <string name="history_empty_filtered">Nothing matches these filters.</string>
+    <string name="history_search">Search tasks</string>
+    <string name="history_clear">Clear filters</string>
+    <string name="history_people">People</string>
+    <string name="history_lists">Lists</string>
+    <string name="history_kinds">What happened</string>
+    <string name="history_kind_created">Created</string>
+    <string name="history_kind_completed">Completed</string>
+    <string name="history_kind_edited">Edited</string>
+    <string name="history_kind_assigned">Assigned</string>
+    <string name="history_kind_moved">Moved</string>
+    <string name="history_kind_deleted">Deleted</string>
+    <string name="history_kind_comment">Comments</string>
+</resources>

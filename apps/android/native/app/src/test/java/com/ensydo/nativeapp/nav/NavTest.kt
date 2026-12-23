@@ -147,7 +147,7 @@ class NavTest {
     @Test
     fun everyRouteComesBackFromTheSavedState() {
         val all = listOf(
-            Route.Inbox, Route.Today, Route.Upcoming, Route.Routines, Route.Calendar, Route.Reminders, Route.Updates, Route.Archive, Route.Trash, Route.Completed, Route.Drafts,
+            Route.Inbox, Route.Today, Route.Upcoming, Route.Routines, Route.Calendar, Route.Reminders, Route.Updates, Route.Archive, Route.Trash, Route.Completed, Route.Drafts, Route.Activity,
             Route.Settings, Route.Licenses, Route.Calendars, Route.SettingsPage("account"), garden, Route.Area("a1"),
             Route.Tag("home:garden, back"), Route.View(Route.ViewKind.Someday), Route.Filter("f1"), Route.Card("t1"),
             Route.Groups, Route.Group("g1"),
