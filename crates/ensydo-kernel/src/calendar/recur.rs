@@ -36,7 +36,7 @@ pub(super) enum Freq {
 
 /// A parsed RRULE (`ICAL.Recur`)
 #[derive(Debug, Clone, Default)]
-pub(super) struct Recur {
+pub struct Recur {
     freq: Option<Freq>,
     interval: i64,
     /// COUNT; 0 means none (ical.js reads a falsy count as unbounded)
@@ -55,6 +55,8 @@ pub(super) struct Recur {
     by_weekno: Vec<i64>,
     by_month: Vec<i64>,
     by_setpos: Vec<i64>,
+    /// The BY parts' names in the order the text first had them (`Recur.parts`' key order)
+    by_order: Vec<&'static str>,
 }
 
 /// `Number(s)` for the range checks of `parseNumericValue` (NaN passes them)
@@ -157,10 +159,13 @@ impl Recur {
                 "UNTIL",
                 "WKST",
             ];
-            if !known.contains(&name.as_str()) {
+            let Some(&part) = known.iter().find(|&&k| k == name) else {
                 continue;
-            }
+            };
             let value = value.ok_or(ParseError)?;
+            if part.starts_with("BY") && !r.by_order.contains(&part) {
+                r.by_order.push(part);
+            }
             match name.as_str() {
                 "FREQ" => {
                     r.freq = Some(match value {
@@ -199,6 +204,78 @@ impl Recur {
         Ok(r)
     }
 
+    /// COUNT (`recur.count`; 0: none)
+    pub fn count(&self) -> i64 {
+        self.count
+    }
+
+    /// `Recur#toString()`: FREQ, COUNT, INTERVAL above 1, the BY parts (in the text's order),
+    /// UNTIL and a WKST other than Monday. For the core's task import, which keeps a rule its
+    /// repeats can't say in the description.
+    pub fn to_ical(&self) -> String {
+        const DAYS: [&str; 7] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+        let day = |d: i64| {
+            usize::try_from(d)
+                .ok()
+                .and_then(|d| DAYS.get(d))
+                .copied()
+                .unwrap_or("")
+        };
+        let freq = match self.freq {
+            Some(Freq::Secondly) => "SECONDLY",
+            Some(Freq::Minutely) => "MINUTELY",
+            Some(Freq::Hourly) => "HOURLY",
+            Some(Freq::Daily) => "DAILY",
+            Some(Freq::Weekly) => "WEEKLY",
+            Some(Freq::Monthly) => "MONTHLY",
+            Some(Freq::Yearly) => "YEARLY",
+            None => "undefined",
+        };
+        let mut out = format!("FREQ={freq}");
+        if self.count != 0 {
+            out.push_str(&format!(";COUNT={}", self.count));
+        }
+        if self.interval > 1 {
+            out.push_str(&format!(";INTERVAL={}", self.interval));
+        }
+        let join = |v: &[i64]| v.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let by_day = || {
+            let days = self.by_day.iter().map(|&(n, d)| {
+                if n == 0 {
+                    day(d).to_owned()
+                } else {
+                    format!("{n}{}", day(d))
+                }
+            });
+            days.collect::<Vec<_>>().join(",")
+        };
+        for &name in &self.by_order {
+            let value = match name {
+                "BYSECOND" => join(&self.by_second),
+                "BYMINUTE" => join(&self.by_minute),
+                "BYHOUR" => join(&self.by_hour),
+                "BYDAY" => by_day(),
+                "BYMONTHDAY" => join(&self.by_monthday),
+                "BYYEARDAY" => join(&self.by_yearday),
+                "BYWEEKNO" => join(&self.by_weekno),
+                "BYMONTH" => join(&self.by_month),
+                _ => join(&self.by_setpos),
+            };
+            if !value.is_empty() {
+                out.push_str(&format!(";{name}={value}"));
+            }
+        }
+        if let Some(until) = &self.until {
+            out.push_str(";UNTIL=");
+            out.extend(until.chars().filter(|c| *c != '-' && *c != ':'));
+        }
+        if self.wkst != 1 {
+            out.push_str(";WKST=");
+            out.push_str(day(self.wkst));
+        }
+        out
+    }
+
     /// UNTIL as a time (`Time.fromString`, which throws on a broken one)
     pub fn until(&self) -> Result<Option<Time>, ParseError> {
         self.until
@@ -222,7 +299,7 @@ impl Recur {
     /// The rule's occurrences from `start` (wall-clock, as `ICAL.Time.fromData`), in order:
     /// those matching the rule, from `start` on (`start` itself only if it matches), COUNT of
     /// them at most, none after `until` (wall-clock) when given. It ends when `work` is used up
-    pub fn iter<'a>(
+    pub(super) fn iter<'a>(
         &'a self,
         start: Start,
         until: Option<WallSecs>,
@@ -992,5 +1069,38 @@ mod tests {
 
     fn wall_of(y: i64, m: i64, d: i64) -> WallSecs {
         days_from_civil(y, m, d) * DAY
+    }
+
+    #[test]
+    fn writes_a_rule_as_ical_js_to_string_does() {
+        let ical = |s: &str| Recur::parse(s).unwrap().to_ical();
+        // ical.js: COUNT before the parts, INTERVAL only above 1.
+        assert_eq!(
+            ical("FREQ=MONTHLY;BYDAY=2TH;COUNT=6"),
+            "FREQ=MONTHLY;COUNT=6;BYDAY=2TH"
+        );
+        assert_eq!(
+            ical("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE"),
+            "FREQ=WEEKLY;BYDAY=MO,WE"
+        );
+        assert_eq!(
+            ical("FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=-1;BYDAY=-1SU"),
+            "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=-1;BYDAY=-1SU"
+        );
+        // A part written twice keeps its first place and its last values.
+        assert_eq!(
+            ical("FREQ=YEARLY;BYMONTH=1;BYDAY=MO;BYMONTH=2;COUNT=2"),
+            "FREQ=YEARLY;COUNT=2;BYMONTH=2;BYDAY=MO"
+        );
+        assert_eq!(
+            ical("FREQ=YEARLY;UNTIL=20300115"),
+            "FREQ=YEARLY;UNTIL=20300115"
+        );
+        assert_eq!(
+            ical("FREQ=DAILY;UNTIL=20300115T080000Z;WKST=SU;X-NAME=1"),
+            "FREQ=DAILY;UNTIL=20300115T080000Z;WKST=SU"
+        );
+        assert_eq!(ical("FREQ=DAILY;COUNT=3").len(), 18);
+        assert_eq!(Recur::parse("FREQ=DAILY;COUNT=3").unwrap().count(), 3);
     }
 }

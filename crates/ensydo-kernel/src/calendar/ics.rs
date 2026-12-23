@@ -3,33 +3,36 @@
 //! (text, date, date-time, duration, period, recur, float, utc-offset), in ical.js's strict mode.
 //! Values are decorated when read (`getFirstValue`), so a broken one fails only what reads it, as
 //! in ical.js. Fixtures: `fixtures/calendar.fixture.json`.
+//!
+//! Public for the core's import of task files (VTODOs: `vtodo.ts` `parseVtodo` reads them through
+//! ical.js too): [`parse`] and what it gives, read only.
 
 use std::collections::BTreeMap;
 
-use super::recur::Recur;
+pub use super::recur::Recur;
 
 /// `ICAL.parse.ParserError` (and anything else ical.js throws while parsing)
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ParseError;
+pub struct ParseError;
 
 /// A component: its name in lower case, its properties and subcomponents, in file order
 #[derive(Debug, Clone, Default)]
-pub(super) struct Component {
-    pub name: String,
-    pub props: Vec<Property>,
-    pub comps: Vec<Component>,
+pub struct Component {
+    pub(super) name: String,
+    pub(super) props: Vec<Property>,
+    pub(super) comps: Vec<Component>,
 }
 
 /// A property as ical.js holds it after `ICAL.parse`
 #[derive(Debug, Clone)]
-pub(super) struct Property {
-    pub name: String,
+pub struct Property {
+    pub(super) name: String,
     /// Parameters by lower-case name, in first-seen order; a repeated one keeps the last value
-    pub params: Vec<(String, String)>,
+    pub(super) params: Vec<(String, String)>,
     /// The value type (`date-time`, `text`, `unknown`, …), lower case
-    pub kind: String,
+    pub(super) kind: String,
     /// The values (several for EXDATE/RDATE lists, GEO's parts), as `fromICAL` leaves them
-    pub values: Vec<Raw>,
+    pub(super) values: Vec<Raw>,
 }
 
 /// One value as `fromICAL` leaves it, before `decorate`
@@ -43,20 +46,29 @@ pub(super) enum Raw {
 /// `ICAL.Time` as `calendar.ts` reads it: the fields as written (ical.js doesn't normalize a
 /// parsed time), and whether it's in UTC (a `Z`)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Time {
+pub struct Time {
+    /// The year
     pub year: i64,
+    /// The month, 1–12
     pub month: i64,
+    /// The day of the month
     pub day: i64,
+    /// The hour (0 for a date)
     pub hour: i64,
+    /// The minute
     pub minute: i64,
+    /// The second
     pub second: i64,
+    /// A DATE value (no time)
     pub is_date: bool,
+    /// In UTC (`Z`); otherwise floating or in its property's TZID
     pub utc: bool,
 }
 
 /// A decorated value
 #[derive(Debug, Clone)]
-pub(super) enum Value {
+pub enum Value {
+    /// A date or date-time
     Time(Time),
     /// `ICAL.Duration#toSeconds()`
     Duration(i64),
@@ -64,7 +76,9 @@ pub(super) enum Value {
     Period(Time),
     /// A UTC offset in seconds (`tzoffsetto`), hours and minutes only
     Offset(i64),
+    /// An RRULE
     Recur(Box<Recur>),
+    /// A float
     Float(f64),
     /// Text (unescaped), uri, cal-address and unknown types: the string
     Str(String),
@@ -110,6 +124,11 @@ impl Property {
 }
 
 impl Component {
+    /// Its name, in lower case (`vcalendar`, `vtodo`, …)
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// `getFirstProperty(name)`
     pub fn prop(&self, name: &str) -> Option<&Property> {
         self.props.iter().find(|p| p.name == name)
@@ -149,8 +168,12 @@ impl Component {
 
 // ---- Lines ----
 
-/// `ICAL.parse` of a whole file: the top-level components (`root`)
-pub(super) fn parse(input: &str) -> Result<Vec<Component>, ParseError> {
+/// `ICAL.parse` of a whole file whose line ends are `\n`: the top-level components (`root`)
+///
+/// # Errors
+/// Where ical.js throws: a line without a name or colon, BEGIN and END that don't match, a value
+/// it can't read while parsing (an RRULE).
+pub fn parse(input: &str) -> Result<Vec<Component>, ParseError> {
     let mut state = State {
         nodes: vec![Component::default()],
         parents: vec![0],
