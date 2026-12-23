@@ -31,8 +31,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-private fun routine(id: String, name: String, kind: String, color: String?, done: Boolean = false, fraction: Double = 0.0, progress: Progress? = null) =
-    ListRoutine(id, name, null, color, kind, done, fraction, progress, "home", null, emptyList(), takesPart = true, join = false)
+private fun routine(id: String, name: String, kind: String, color: String?, done: Boolean = false, fraction: Double = 0.0, progress: Progress? = null, more: Boolean = false) =
+    ListRoutine(id, name, null, color, kind, done, fraction, progress, "home", null, emptyList(), takesPart = true, join = false, more = more)
 
 /** A routine row's swipe (habits.swipe): each way's tap sent, the same for TalkBack, and its layer. */
 class RoutineSwipeTest : NotesComposeTest() {
@@ -74,7 +74,7 @@ class RoutineSwipeTest : NotesComposeTest() {
         rule.runOnUiThread { a.action() }
     }
 
-    private val read = routine("r1", "Read", "build", "blue", fraction = 0.6, progress = Progress(12.0, 20.0, "pages"))
+    private val read = routine("r1", "Read", "build", "blue", fraction = 0.6, progress = Progress(12.0, 20.0, "pages"), more = true)
 
     // @feature:habits.swipe
     @Test
@@ -114,12 +114,15 @@ class RoutineSwipeTest : NotesComposeTest() {
         val done = routine("r2", "Stretch", "build", null, done = true, fraction = 1.0).copy(skipped = false)
         val skipped = routine("r3", "Walk", "build", null, fraction = 0.0).copy(skipped = true)
         val avoid = routine("r4", "Sweets", "avoid", null, fraction = 0.0)
-        show(listOf(read, done, skipped, avoid))
+        // Twice a week: "1/2" beside it, but a check-in finishes the day.
+        val weekly = routine("r5", "Swim", "build", null, progress = Progress(1.0, 2.0, null))
+        show(listOf(read, done, skipped, avoid, weekly))
         assertEquals(listOf("One more", "Skip today"), row(0).actions())
         assertEquals(listOf("Mark as not done", "Skip today"), row(1).actions())
         assertEquals(listOf("Mark as done", "Don't skip today"), row(2).actions())
         // Only Do routines skip a day.
         assertEquals(listOf("Log a slip"), row(3).actions())
+        assertEquals(listOf("Mark as done", "Skip today"), row(4).actions())
         row(0).act("One more")
         row(2).act("Don't skip today")
         assertEquals(listOf("check:r1", "skip:r3"), sent)

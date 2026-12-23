@@ -112,6 +112,29 @@ fn rows_carry_kind_and_list() {
     assert_eq!(pages.list_id, None);
 }
 
+/// The swipe says One more only when a check-in doesn't finish the day (`ListHabitRow.svelte`
+/// `shown`: a day's target past one, or a unit); a goal per week or month is done a day at a time.
+// @feature:habits.swipe
+#[test]
+fn one_more_only_when_a_check_in_doesnt_finish_the_day() {
+    let fx = fixture();
+    let mut more = std::collections::BTreeMap::new();
+    for case in fx["cases"].as_array().unwrap() {
+        for r in shown(&fx, case) {
+            more.insert(r.id.clone(), r.more);
+        }
+    }
+    for (id, want) in [
+        ("twice", true),
+        ("pages", true),
+        ("minutes", true),
+        ("open", false),
+        ("fresh week", false),
+    ] {
+        assert_eq!(more.get(id), Some(&want), "{id}");
+    }
+}
+
 #[test]
 fn together_names_everyone_with_a_count_today_the_user_too() {
     let fx = fixture();

@@ -34,6 +34,8 @@ data class ListRoutine(
     val join: Boolean,
     /** Today is skipped (the swipe then says Don't skip today). */
     val skipped: Boolean = false,
+    /** A check-in adds one more rather than finishing the day (the swipe says One more, else Mark as done). */
+    val more: Boolean = false,
 ) {
     companion object {
         fun parse(o: JSONObject): ListRoutine = ListRoutine(
@@ -46,6 +48,7 @@ data class ListRoutine(
             skipped = o.optBoolean("skipped"),
             fraction = o.optDouble("fraction", 0.0),
             progress = o.optJSONObject("progress")?.let(::progress),
+            more = o.optBoolean("more"),
             listId = if (o.isNull("listId")) null else o.getString("listId"),
             listName = if (o.isNull("listName")) null else o.getString("listName"),
             checkedBy = o.optJSONArray("checkedBy").let { a -> if (a == null) emptyList() else List(a.length()) { a.getString(it) } },
