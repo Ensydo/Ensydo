@@ -986,7 +986,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             CardAttachments(
                                 picks?.card?.attachments.orEmpty(),
                                 emptyList(),
-                                onOpen = null,
+                                // @feature:attachments.edit-picture
+                                onOpen = { a -> vm.openStaged(key, a) },
                                 onRemove = { a -> vm.attachments.unstage(key, a.id) },
                                 modifier = m,
                                 errors = rememberAttachErrors(vm.files.ended, key),
