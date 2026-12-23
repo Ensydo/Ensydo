@@ -508,12 +508,16 @@ async fn new_list(
     let mut values = Obj::new();
     values.insert("name".into(), json!(name));
     values.insert("order".into(), json!(order));
-    let id = create_list(engine, &values, None).await.map_err(|e| e.to_string())?;
+    let id = create_list(engine, &values, None)
+        .await
+        .map_err(|e| e.to_string())?;
     *last = Some(order);
     if let Some(icon) = icon {
         let mut changes = Obj::new();
         changes.insert("icon".into(), json!(icon));
-        update_list(engine, &id, changes).await.map_err(|e| e.to_string())?;
+        update_list(engine, &id, changes)
+            .await
+            .map_err(|e| e.to_string())?;
     }
     Ok(id)
 }
@@ -525,7 +529,9 @@ async fn import_pasted(
     here: Option<There>,
     mut last: Option<String>,
 ) -> Result<(usize, usize), String> {
-    let reminder = default_reminder(engine.as_ref()).await.map_err(|e| e.to_string())?;
+    let reminder = default_reminder(engine.as_ref())
+        .await
+        .map_err(|e| e.to_string())?;
     let (id, made) = match &here {
         Some(t) => (t.id.clone(), 0),
         None => (new_list(engine, &list.name, &mut last).await?, 1),
@@ -559,10 +565,10 @@ async fn import_todoist(
     let mut list_ids: BTreeMap<String, String> = BTreeMap::new();
     let mut task_ids: BTreeMap<String, String> = BTreeMap::new();
     let (mut created, mut tasks) = (0, 0);
-    let mut done = 0;
+    let mut count = 0;
     let mut made = || {
-        done += 1;
-        bridge.tell(Effect::Sync(SyncOp::ImportProgress { done, total }));
+        count += 1;
+        bridge.tell(Effect::Sync(SyncOp::ImportProgress { count, total }));
     };
     for (l, here) in plan.lists {
         let id = match &here {
@@ -588,7 +594,9 @@ async fn import_todoist(
                     changes.insert("layout".into(), json!("board"));
                 }
                 if !changes.is_empty() {
-                    update_list(engine, &id, changes).await.map_err(|e| e.to_string())?;
+                    update_list(engine, &id, changes)
+                        .await
+                        .map_err(|e| e.to_string())?;
                 }
                 id
             }

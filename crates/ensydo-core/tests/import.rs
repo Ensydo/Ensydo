@@ -291,7 +291,12 @@ impl World {
             .records
             .values()
             .filter(|r| r.space_id == id)
-            .filter_map(|r| r.payload.as_ref().filter(|p| p["type"] == "item").map(|p| &p["fields"]))
+            .filter_map(|r| {
+                r.payload
+                    .as_ref()
+                    .filter(|p| p["type"] == "item")
+                    .map(|p| &p["fields"])
+            })
             .map(|f| {
                 (
                     f["order"].as_str().unwrap().to_owned(),
@@ -383,13 +388,13 @@ fn pasted_text_becomes_a_new_list_with_sections_and_subtasks() {
     assert_eq!(eggs["tags"], json!(["shop"]));
     assert_eq!(eggs["priority"], json!(2));
     assert_eq!(eggs["start"]["date"], json!("2026-12-17"));
-    let sections = w.fields(&id)["sections"].clone();
-    let later = sections
-        .as_object()
-        .unwrap()
+    let later = w
+        .records
         .values()
-        .find(|s| s["fields"]["name"] == "Later");
-    assert!(later.is_some(), "{sections}");
+        .filter(|r| r.space_id == id)
+        .filter_map(|r| r.payload.as_ref())
+        .any(|p| p["type"] == "section" && p["fields"]["name"] == "Later");
+    assert!(later, "no Later section");
 }
 
 #[test]
@@ -457,7 +462,7 @@ fn todoist_makes_nested_lists_fills_the_inbox_merges_and_adds_comments() {
     let progress: Vec<(usize, usize)> = notes
         .iter()
         .filter_map(|n| match n {
-            SyncOp::ImportProgress { done, total } => Some((*done, *total)),
+            SyncOp::ImportProgress { count, total } => Some((*count, *total)),
             _ => None,
         })
         .collect();
@@ -482,7 +487,13 @@ fn todoist_makes_nested_lists_fills_the_inbox_merges_and_adds_comments() {
         w.tasks("inbox"),
         [("Pay rent".into(), false), ("Call mom".into(), false)]
     );
-    assert_eq!(w.tasks("groc"), [("Bread".into(), true)]);
+    assert_eq!(
+        w.tasks("groc"),
+        [
+            ("Bread".into(), true),
+            ("Buy [milk](https://example.org)".into(), false)
+        ]
+    );
     let (report, fields) = w.task("Weekly report");
     assert_eq!(fields["reminders"], json!([-30, -480]));
     let mut comments: Vec<(String, String)> = w
