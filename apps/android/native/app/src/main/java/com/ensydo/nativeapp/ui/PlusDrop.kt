@@ -182,15 +182,20 @@ internal fun Chrome.plusDropsOn(route: Route) {
 /** + dragged by [ch] (in +'s [plus] coordinates, pressed at [down]): + follows the finger, and the rows part at the spot nearest it. */
 internal fun Chrome.plusMoved(ch: PointerInputChange, plus: LayoutCoordinates?, down: Offset, px: Float) {
     ch.consume()
+    plusTo(ch.position - down, plus?.boundsInRoot() ?: Rect.Zero, plus?.localToRoot(down) ?: down, px)
+}
+
+/** + is [follow] from its place ([home], in the root), taken at [from]. */
+internal fun Chrome.plusTo(follow: Offset, home: Rect, from: Offset, px: Float) {
     val drag = this.plus
     if (drag.at == null) {
-        drag.home = plus?.boundsInRoot() ?: Rect.Zero
+        drag.home = home
         drag.px = px
         drag.away = false
         drag.inList = false
     }
-    drag.follow = ch.position - down
-    drag.at = plus?.localToRoot(ch.position) ?: ch.position
+    drag.follow = follow
+    drag.at = from + follow
     plusAim()
 }
 

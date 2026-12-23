@@ -224,7 +224,7 @@ export const FEATURES: Feature[] = [
   { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'gap:VGdZPQAR' },
   { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'gap:VGdZPQAR' },
   { id: 'onboarding.local-mode', title: 'Use every feature without an account or server, with a local-only banner', web: 'done', android: 'partial:VGdZPQAR', ios: 'partial:K5EMCfye' },
-  { id: 'onboarding.plus-drag-demo', title: '+ shows once, by itself, that it can be dragged into the list', web: 'done', android: 'gap:N9Q2ikU0' },
+  { id: 'onboarding.plus-drag-demo', title: '+ shows once, by itself, that it can be dragged into the list', web: 'done', android: 'done' },
   { id: 'onboarding.start-choice', title: 'First start: choose Sync my devices or Just this device', web: 'done', android: 'partial:VGdZPQAR' },
   { id: 'onboarding.support-offer', title: 'One-time request to support Ensydo, and a Support row in the sidebar', web: 'done', android: 'n/a:this app is the Play build, where the web never asks for support either (support.ts: no links to pay there)' },
   { id: 'onboarding.tips', title: 'Occasional tips about faster ways, with a demo; reset all tips', web: 'done', android: 'gap:VGdZPQAR' },
