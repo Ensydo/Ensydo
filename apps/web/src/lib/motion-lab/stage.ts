@@ -659,6 +659,20 @@ export async function bootStage(app: {
       y: r.top + Math.min(12, r.height / 2),
     };
   };
+  /**
+   * Scrolls the list up until a tap on the row reaches it: at the bottom of a short screen (the
+   * emulator's, 734 px) it lies under the phone's bar, and the tap opened nothing (67yxCtpd).
+   */
+  const clearOfBar = (title: string) => {
+    let scroller = row(title)?.parentElement;
+    while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY))
+      scroller = scroller.parentElement;
+    for (let i = 0; scroller && i < 20; i++) {
+      const at = rowPoint(title);
+      if (at?.type !== 'tap' || row(title)?.contains(document.elementFromPoint(at.x, at.y))) return;
+      scroller.scrollTop += 16;
+    }
+  };
   /** A point beside the tasks: in the list's pane, but on nothing a click does something with */
   const outsidePoint = (): Gesture | null => {
     const main = document.querySelector('main')?.getBoundingClientRect();
@@ -772,6 +786,7 @@ export async function bootStage(app: {
         await settled(titleOf, { still: 10, timeout: 5000 });
       if (scenario.rowAt)
         row(scenario.task)?.scrollIntoView({ block: scenario.rowAt, behavior: 'instant' });
+      if (scenario.rowAt === 'end') clearOfBar(scenario.task);
       if (scenario.scrollBy) {
         for (let p = row(scenario.task)?.parentElement; p; p = p.parentElement)
           if (/auto|scroll/.test(getComputedStyle(p).overflowY)) {
