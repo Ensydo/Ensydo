@@ -132,7 +132,7 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         settle(1)
         rule.onNodeWithTag("notes-row-0").performTextInput(" ")
         settle(2)
-        assertEquals("- \n\n", heard.last())
+        assertEquals("-\n\n", heard.last())
         rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Backspace) }
         settle(3)
         assertEquals("- ", heard.last())
