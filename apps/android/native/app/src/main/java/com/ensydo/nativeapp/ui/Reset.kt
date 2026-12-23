@@ -1,6 +1,6 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -82,7 +82,7 @@ private fun Note(tag: String, content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .padding(horizontal = 16.dp, vertical = 6.dp)
             .fillMaxWidth()
-            .border(1.dp, LocalColors.current.border, RoundedCornerShape(EnsydoTokens.radius.control))
+            .background(LocalColors.current.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
             .padding(12.dp)
             .testTag(tag),
         verticalArrangement = Arrangement.spacedBy(4.dp),

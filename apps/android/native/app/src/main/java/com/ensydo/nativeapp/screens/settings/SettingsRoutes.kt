@@ -164,6 +164,7 @@ fun RouteScope.settingsRoutes() {
     on<Route.Calendars> {
         CalendarsScreen(
             viewModel { CalendarsViewModel(vm.screens) },
+            ui,
             onBack = { vm.nav.back() },
             onRemove = vm::removeCalendar,
             // @feature:calendar.plan-hours
