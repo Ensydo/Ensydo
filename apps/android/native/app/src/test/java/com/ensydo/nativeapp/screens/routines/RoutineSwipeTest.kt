@@ -96,6 +96,66 @@ class RoutineSwipeTest : NotesComposeTest() {
         assertEquals(2, sent.size)
     }
 
+    /** Slowly to [share] of the row's width, held there, then let go: no fling. */
+    private fun SemanticsNodeInteraction.slow(share: Float) = performTouchInput {
+        down(center)
+        repeat(20) { moveBy(Offset(width * share / 20, 0f), delayMillis = 40) }
+        advanceEventTime(500)
+        up()
+    }
+
+    // @feature:habits.swipe
+    @Test
+    fun a_slow_swipe_past_the_trigger_acts_once_let_go() {
+        show(listOf(read))
+        row().slow(0.45f)
+        rule.waitForIdle()
+        assertEquals(listOf("check:r1"), sent)
+        row().slow(-0.45f)
+        rule.waitForIdle()
+        assertEquals(listOf("check:r1", "skip:r1"), sent)
+        // Past the half too, where the row's rest would change.
+        row().slow(0.7f)
+        rule.waitForIdle()
+        assertEquals(listOf("check:r1", "skip:r1", "check:r1"), sent)
+        // Short of the trigger: nothing.
+        row().slow(0.2f)
+        rule.waitForIdle()
+        assertEquals(3, sent.size)
+        // Taken away past the trigger (the back gesture): nothing.
+        row().performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(width * 0.7f / 20, 0f), delayMillis = 40) }
+            cancel()
+        }
+        rule.waitForIdle()
+        assertEquals(3, sent.size)
+    }
+
+    // @feature:habits.swipe
+    @Test
+    fun a_fling_short_of_the_trigger_acts_once_and_one_moved_back_doesnt() {
+        show(listOf(read))
+        // 60 dp in 50 ms: under the 110 dp, faster than Material's 125 dp a second.
+        row().performTouchInput {
+            down(center)
+            repeat(5) { moveBy(Offset(12.dp.toPx(), 0f), delayMillis = 10) }
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("check:r1"), sent)
+        // Past the trigger, then back under it before it's let go.
+        row().performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(width * 0.45f / 20, 0f), delayMillis = 40) }
+            repeat(20) { moveBy(Offset(-width * 0.35f / 20, 0f), delayMillis = 40) }
+            advanceEventTime(500)
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("check:r1"), sent)
+    }
+
     // @feature:habits.swipe
     @Test
     fun the_check_goes_left_when_only_left_marks_done() {
