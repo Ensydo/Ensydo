@@ -1,0 +1,40 @@
+# What a new account and an invited one see: an invitation in the Inbox and its sheet, then, signed
+# in to an empty account, the empty Inbox and Get started after the first task. By tag.
+wait 3000
+account invited
+app stop
+app start
+wait 8000
+shot invitation
+theme dark
+wait 2500
+shot invitation-dark
+theme light
+wait 2500
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap logout
+wait 3000
+shot start
+theme dark
+wait 2500
+shot start-dark
+theme light
+wait 2500
+account new
+wait 3000
+shot empty-inbox
+tap new-task
+wait 1200
+fill new-task-input "Buy tickets"
+tap new-task-save
+wait 2500
+app stop
+app start
+wait 6000
+shot get-started
+theme dark
+wait 2500
+shot get-started-dark
