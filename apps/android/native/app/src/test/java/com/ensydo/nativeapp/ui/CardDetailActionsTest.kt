@@ -7,11 +7,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.ui.dates.WhenModel
@@ -30,6 +32,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.SettingsModel
 import com.ensydo.nativeapp.ui.dates.emptyCard
+import com.ensydo.nativeapp.ui.lucide.History
 
 /**
  * The task card's band follows Settings › Appearance's buttons in task details (the core's
@@ -56,21 +59,26 @@ class CardDetailActionsTest {
     private val task = TaskRow("t2", "Plain", done = false, listId = "inbox")
     private val calls = mutableListOf<String>()
 
-    private fun show(shown: List<String>, done: Boolean = false) {
+    private fun show(shown: List<String>, done: Boolean = false, kind: String = "task", checklist: CardChecklist = CardChecklist()) {
         compose.setContent {
             EnsydoTheme {
-                CompositionLocalProvider(LocalSynced provides SettingsModel(detailShown = shown)) {
+                CompositionLocalProvider(
+                    LocalSynced provides SettingsModel(detailShown = shown),
+                    // As App.kt provides it.
+                    LocalAddSubtask provides { parent, text -> calls += "subtask:$parent:$text" },
+                ) {
                     Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                         var open by remember { mutableStateOf(true) }
                         if (open) {
                             TaskCardOverlay(
-                                req = CardRequest(task.copy(done = done), CardOrigin.None),
+                                req = CardRequest(task.copy(done = done, kind = kind), CardOrigin.None),
                                 listName = "Inbox",
                                 inInbox = true,
                                 rowRect = { null },
                                 onSave = {},
                                 onRename = { _, _ -> },
                                 facts = CardFacts(),
+                                checklist = checklist,
                                 dates = WhenModel.parse(JSONObject(emptyCard)),
                                 onDone = { open = false },
                                 onCheckOff = {},
@@ -79,6 +87,9 @@ class CardDetailActionsTest {
                                 onDuplicate = { calls += "duplicate:${it.id}" },
                                 onTags = { calls += "tags" },
                                 onWhen = { calls += "when:$it" },
+                                // CardActions.kt's Activity, which opens the task's activity sheet.
+                                moreEntries = listOf(CardMenuEntry("activity", "Activity", LucidePaths.History) { calls += "activity" }),
+                                comments = { m -> Box(m) { BasicText("comment asked ${LocalCommentsJump.current.asked}") } },
                             )
                         }
                     }
@@ -113,6 +124,53 @@ class CardDetailActionsTest {
         tag("quick-duplicate").performClick()
         compose.waitForIdle()
         assertEquals(listOf("tags", "pin:t2:true", "duplicate:t2"), calls)
+    }
+
+    // @feature:tasks.detail-actions
+    @Test
+    fun subtaskIsAButtonThatOpensTheSubtaskField() {
+        show(listOf("subtask"))
+        tag("subtask-add").assertDoesNotExist()
+        tag("quick-subtask").performClick()
+        compose.waitForIdle()
+        tag("subtask-add").assertExists()
+    }
+
+    // As on the web: a note has no subtasks, so no Subtask button.
+    // @feature:tasks.detail-actions
+    @Test
+    fun aNoteHasNoSubtaskButton() {
+        show(listOf("subtask", "comment"), kind = "note")
+        tag("quick-subtask").assertDoesNotExist()
+        tag("quick-comment").assertExists()
+    }
+
+    // @feature:tasks.detail-actions
+    @Test
+    fun commentIsAButtonThatStartsAComment() {
+        show(listOf("comment"))
+        compose.onNodeWithText("comment asked 0").assertExists()
+        tag("quick-comment").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("comment asked 1").assertExists()
+    }
+
+    // @feature:tasks.detail-actions
+    @Test
+    fun activityIsAButtonThatOpensTheActivity() {
+        show(listOf("activity"))
+        tag("quick-activity").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("activity"), calls)
+    }
+
+    // In the web's order: Subtask before the checklist's switch, Comment and Activity after it.
+    // @feature:tasks.detail-actions
+    @Test
+    fun subtaskCommentAndActivitySitInTheWebsOrder() {
+        show(listOf("subtask", "checklist", "comment", "activity", "pin"), checklist = CardChecklist(allowed = true))
+        val x = listOf("quick-subtask", "checklist-toggle", "quick-comment", "quick-activity", "quick-pin").map { tag(it).fetchSemanticsNode().boundsInRoot.left }
+        assertEquals(x.sorted(), x)
     }
 
     // @feature:tasks.detail-actions

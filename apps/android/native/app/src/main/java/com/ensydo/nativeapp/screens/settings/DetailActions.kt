@@ -35,9 +35,12 @@ import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.History
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.Link2
 import com.ensydo.nativeapp.ui.lucide.ListChecks
+import com.ensydo.nativeapp.ui.lucide.ListTree
+import com.ensydo.nativeapp.ui.lucide.MessageSquarePlus
 import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.Tag
@@ -52,8 +55,11 @@ internal fun detailActionLook(id: String): Pair<List<String>, Int>? = when (id) 
     "priority" -> LucidePaths.Flag to R.string.priority
     "assign" -> LucidePaths.UserRound to R.string.assign
     "tags" -> LucidePaths.Tag to R.string.add_tag
+    "subtask" -> LucidePaths.ListTree to R.string.add_subtask
     "checklist" -> LucidePaths.ListChecks to R.string.checklist
     "attach" -> LucidePaths.Paperclip to R.string.attach_file
+    "comment" -> LucidePaths.MessageSquarePlus to R.string.comment_add
+    "activity" -> LucidePaths.History to R.string.history_tab
     "follow" -> LucidePaths.Bell to R.string.follow_task
     "pin" -> LucidePaths.Pin to R.string.pin_task
     "link" -> LucidePaths.Link2 to R.string.copy_link
