@@ -583,6 +583,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (unlockedAs != null) driver?.send { event } else waitingActions += event
             }
         }
+
+        // The background sync's run while this core is open (BackgroundSync): a sync as Sync now's.
+        override fun sync() {
+            viewModelScope.launch { this@AppViewModel.sync() }
+        }
     }
 
     /** Reminder buttons tapped before the unlock; main thread only. */
@@ -623,7 +628,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun openOffMain(server: String, token: String?): Result<Pair<Driver, Http>> = runCatching {
         OffMain.check("core start")
         // Never beside a reminder button's own core: it ends first, and its buttons come here from now on.
+        // A background sync's core holding the gate ends at once (BackgroundSync).
+        ReminderActions.appWaiting.incrementAndGet()
         ReminderActions.gate.withLock {
+            ReminderActions.appWaiting.decrementAndGet()
             // Read while the library is still loading.
             val key = keys.storageKey(File(dbPath()))
             StartMarks.mark("key")

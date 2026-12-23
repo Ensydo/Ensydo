@@ -100,7 +100,19 @@ object DevSwitches {
         "6mdGTUh4",
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, PredictiveBack, LocalMode, SmartBoard)
+    /**
+     * Sync in the background (reminders.push-choice, step 1): a periodic job syncs while the app
+     * is closed, tells the server the reminders' schedule and sets the alarms again
+     * (reminders/BackgroundSync.kt). Off until the push choice is built on it.
+     */
+    val BackgroundSync = DevSwitch(
+        "background-sync",
+        "Sync in the background",
+        "Every 15 minutes, with a network, a job syncs while the app is closed, sends the reminders' schedule and sets the alarms again. Not yet: the wake-up push.",
+        "a1jkqT0O",
+    )
+
+    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, PredictiveBack, LocalMode, SmartBoard, BackgroundSync)
 }
 
 /**
@@ -172,6 +184,16 @@ class DevStore(private val prefs: () -> SharedPreferences) {
 
         @Volatile
         private var app: DevStore? = null
+
+        /**
+         * Whether [switch] is on on this device, read from the disk now: for code that runs
+         * without the activity (a background job). Off the main thread.
+         */
+        fun onNow(context: Context, switch: DevSwitch): Boolean {
+            com.ensydo.nativeapp.core.OffMain.check("DevStore.onNow")
+            val on = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(ON, null).orEmpty().toSet()
+            return DevState(on = on).isOn(switch)
+        }
 
         /** The app's one store (the activity reads it at start; Settings changes it). */
         fun of(context: Context): DevStore = app ?: synchronized(this) {

@@ -1,0 +1,204 @@
+package com.ensydo.nativeapp.reminders
+
+import android.content.Context
+import android.util.Log
+import androidx.annotation.VisibleForTesting
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.Driver
+import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.core.Session
+import com.ensydo.nativeapp.core.SyncNote
+import com.ensydo.nativeapp.ui.DevStore
+import com.ensydo.nativeapp.ui.DevSwitches
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.withLock
+
+/**
+ * Sync in the background (reminders.push-choice, step 1; a1jkqT0O), as the Capacitor app's
+ * BackgroundWork: every 15 minutes, with a network, what other devices changed comes down while
+ * the app is closed, the server is told the reminders' schedule (for the reminder emails and the
+ * user's other devices; the core's `reminder` `upload`, which waits for the records the pull
+ * brought) and the alarms are set again from the core's alarms screen. Everything it changes is
+ * the core's work; this only schedules it and keeps what the core worked out.
+ *
+ * With the app's core open, that core syncs ([ReminderActions.Live.sync]; its sync's end uploads
+ * and its alarms watch arms). Otherwise a core of its own opens the store under
+ * [ReminderActions.gate], as a reminder's button does, never beside the app's: the app's start
+ * raises [ReminderActions.appWaiting] and the run ends at once, so the app never waits for a pull.
+ * Nothing for a local profile (no server) or a signed-out app. Behind [DevSwitches.BackgroundSync].
+ */
+object BackgroundSync {
+    private const val TAG = "EnsydoSync"
+
+    /** The longest a run takes, opening to closing: well inside WorkManager's 10 minutes. */
+    private const val BUDGET_MS = 90_000L
+
+    /** How long the sync may take of it. */
+    private const val SYNC_MS = 60_000L
+
+    /** How long the upload may take after it. */
+    private const val UPLOAD_MS = 15_000L
+
+    enum class Outcome {
+        /** Nothing to do (the switch is off, signed out, a local profile) or cut short (the app opening, WorkManager stopping it). */
+        Skipped,
+
+        /** The app's core is open: it syncs. */
+        Live,
+
+        /** Synced, the schedule sent (or left for the next sync) and the alarms set. */
+        Synced,
+
+        /** It couldn't sync (not unlocked, no engine, the sync failed): tried again with a backoff. */
+        Failed,
+    }
+
+    /** A core of its own's steps, open and unlocked (a test passes a fake). */
+    interface Steps : AutoCloseable {
+        /** One sync; true once it ended well. */
+        fun sync(): Boolean
+
+        /** Tells the server the reminders' schedule, after the sync's records are in. */
+        fun upload()
+
+        /** The core's alarms screen now; null when it hasn't worked them out. */
+        fun alarms(): String?
+    }
+
+    /** The session kept on this device (a test sets its own). */
+    @VisibleForTesting
+    @Volatile
+    var session: (Context) -> Session? = { DeviceKeys(it).session() }
+
+    /** Opens a core of its own (a test sets a fake); null when it couldn't. */
+    @VisibleForTesting
+    @Volatile
+    var open: (Context, Session, Long, () -> Boolean) -> Steps? = ::openCore
+
+    /** One run, off the main thread; [stopped] says WorkManager wants it to end. */
+    fun run(c: Context, stopped: () -> Boolean): Outcome {
+        OffMain.check("BackgroundSync.run")
+        if (!DevStore.onNow(c, DevSwitches.BackgroundSync)) return Outcome.Skipped
+        val s = session(c) ?: return Outcome.Skipped
+        // Just this device: no server to sync with.
+        if (s.local) return Outcome.Skipped
+        ReminderActions.live?.let {
+            it.sync()
+            return Outcome.Live
+        }
+        val stop = { stopped() || ReminderActions.appWaiting.get() > 0 }
+        // The app is opening its core: it syncs itself.
+        if (stop()) return Outcome.Skipped
+        val kept = ReminderActions.gate.withLock {
+            // The app may have opened while this waited.
+            ReminderActions.live?.let {
+                it.sync()
+                return Outcome.Live
+            }
+            val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
+            val steps = try {
+                open(c, s, deadline, stop)
+            } catch (e: Exception) {
+                Log.w(TAG, "the background sync's core didn't open: ${e::class.simpleName}")
+                null
+            } ?: return failed(stop)
+            try {
+                if (!steps.sync()) return failed(stop)
+                // The app opening meanwhile uploads after its own sync, and its alarms watch arms.
+                if (stop()) return Outcome.Skipped
+                steps.upload()
+                // Kept under the gate: the app's core, opened after this one, keeps newer ones.
+                steps.alarms()?.let { AlarmBook.save(c, it) } == true
+            } finally {
+                steps.close()
+            }
+        }
+        // As the app's alarms watch does, once kept (out of the gate: the app may open meanwhile).
+        if (kept) Notices.arm(c)
+        return Outcome.Synced
+    }
+
+    /** Cut short by the app's start or WorkManager: not a failure to retry; else one. */
+    private fun failed(stop: () -> Boolean) = if (stop()) Outcome.Skipped else Outcome.Failed
+
+    /** The app's store and a core over it, through [ReminderActions.open]. */
+    private fun openCore(c: Context, s: Session, deadline: Long, stop: () -> Boolean): Steps? {
+        val notes = ReminderActions.Notes(deadline, stop)
+        val d = ReminderActions.open(c, s, notes) ?: return null
+        return CoreSteps(d, notes, deadline)
+    }
+
+    private class CoreSteps(private val d: Driver, private val notes: ReminderActions.Notes, private val deadline: Long) : Steps {
+        override fun sync(): Boolean {
+            d.send { com.ensydo.nativeapp.AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
+            val end = notes.await(SYNC_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
+            if (end != SyncNote.Synced) Log.w(TAG, "the background sync didn't end well: ${(end as? SyncNote.Failed)?.error ?: "timeout"}")
+            return end == SyncNote.Synced
+        }
+
+        override fun upload() {
+            d.send { com.ensydo.nativeapp.AppViewModel.event("reminder", "upload").put("now", System.currentTimeMillis()) }
+            val end = notes.await(UPLOAD_MS) { n -> n.takeIf { it is SyncNote.Ended && it.call == UPLOADED || it is SyncNote.Failed && it.call == UPLOADED } }
+            // Not sent: the next sync's upload sends it (the core sends only a changed schedule).
+            if (end !is SyncNote.Ended) Log.w(TAG, "the reminders' schedule wasn't sent: ${(end as? SyncNote.Failed)?.error ?: "timeout"}")
+        }
+
+        override fun alarms(): String? = ReminderActions.alarms(d, deadline)
+
+        override fun close() = d.close()
+    }
+
+    /** The core's `call` an upload ends with (`Call::RemindersUploaded`). */
+    private const val UPLOADED = "remindersUploaded"
+}
+
+/**
+ * The periodic job ([BackgroundSync]): unique ([schedule] keeps the one there), every 15 minutes
+ * (Android's shortest), only with a network, retried with an exponential backoff when it couldn't sync.
+ */
+class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
+    override fun doWork(): Result = when (BackgroundSync.run(applicationContext) { isStopped }) {
+        BackgroundSync.Outcome.Failed -> Result.retry()
+        else -> Result.success()
+    }
+
+    companion object {
+        private const val TAG = "EnsydoSync"
+        const val NAME = "background-sync"
+
+        /** The first retry's wait; it doubles from there (WorkManager caps it at 5 hours). */
+        const val BACKOFF_S = 60L
+
+        /** Sets the job; the one there stays as it is (its timing too), across restarts. Off the main thread. */
+        fun schedule(c: Context) {
+            try {
+                WorkManager.getInstance(c).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request())
+            } catch (e: Exception) {
+                Log.w(TAG, "the background sync couldn't be set: ${e::class.simpleName}")
+            }
+        }
+
+        /** The job's request: no wake-up without a network, a failed run tried again later and later. */
+        internal fun request() = PeriodicWorkRequestBuilder<SyncWork>(15, TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_S, TimeUnit.SECONDS)
+            .build()
+
+        /** Takes the job away (the switch is off). Off the main thread. */
+        fun cancel(c: Context) {
+            try {
+                WorkManager.getInstance(c).cancelUniqueWork(NAME)
+            } catch (e: Exception) {
+                Log.w(TAG, "the background sync couldn't be taken away: ${e::class.simpleName}")
+            }
+        }
+    }
+}
