@@ -346,6 +346,8 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   Its numbered lists and checklists also ask the lexer before they read a list inside a list
   (`nested`), so `markdown-parser.ts` can stop at the depth where every other block stops, and they
   never pass a whole list as a call's arguments (a long item threw).
+  A word with a full stop ("Nr. 5", "Dr. Smith", "ca. 5") starts no list: two letters are a marker
+  only as a numeral, doubled ("aa") or from "a" on (6oMzaW6t; `is_word` in the Rust port).
 - **`@tiptap/core@3.34.0`** and **`@tiptap/markdown@3.34.0`** keep reading Markdown in time with
   its length: a checklist looks for the next line with text once, not at each empty line, and the
   empty lines after a block are found without trying from every one of them. `@tiptap/markdown`
