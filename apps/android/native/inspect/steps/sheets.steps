@@ -8,6 +8,8 @@ tap open-settings
 wait 1200
 swipe 50%,80% 50%,20%
 wait 700
+swipe 50%,80% 50%,20%
+wait 700
 tap settings-section-about
 wait 1200
 tap about-version 5
@@ -16,13 +18,13 @@ back
 wait 900
 swipe 50%,80% 50%,20%
 wait 700
+swipe 50%,80% 50%,20%
+wait 700
 tap settings-section-developer
 wait 1200
 tap dev-sheets-A
 wait 600
-back
-wait 900
-back
+tap nav-slot-0
 wait 1200
 tap "row:Call the dentist"
 wait 1200
@@ -64,13 +66,13 @@ tap open-settings
 wait 1200
 swipe 50%,80% 50%,20%
 wait 700
+swipe 50%,80% 50%,20%
+wait 700
 tap settings-section-developer
 wait 1200
 tap dev-sheets-B
 wait 600
-back
-wait 900
-back
+tap nav-slot-0
 wait 1200
 tap "row:Call the dentist"
 wait 1200
@@ -112,13 +114,13 @@ tap open-settings
 wait 1200
 swipe 50%,80% 50%,20%
 wait 700
+swipe 50%,80% 50%,20%
+wait 700
 tap settings-section-developer
 wait 1200
 tap dev-sheets-C
 wait 600
-back
-wait 900
-back
+tap nav-slot-0
 wait 1200
 tap "row:Call the dentist"
 wait 1200
