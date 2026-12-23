@@ -19,14 +19,15 @@ import org.robolectric.annotation.Config
 /** The first screen without an account (the web's): Get started (this device only), Sync my devices, Log in. */
 class StartScreenTest : NotesComposeTest() {
     private val taps = mutableListOf<String>()
-    private val actions = StartActions(onStart = { taps += "start" }, onSync = { taps += "sync" }, onLogin = { taps += "login" })
+    private val actions = StartActions(onStart = { taps += "start" }, onSync = { taps += "sync" }, onLogin = { taps += "login" }, onRestore = { taps += "restore" })
 
     // @feature:onboarding.start-choice
+    // @feature:backup.restore
     @Test
     fun eachWayInHandsOnItsTap() {
         rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions) } }
-        for (tag in listOf("start-go", "start-create", "start-login")) rule.onNodeWithTag(tag).performClick()
-        assertEquals(listOf("start", "sync", "login"), taps)
+        for (tag in listOf("start-go", "start-create", "start-login", "start-restore")) rule.onNodeWithTag(tag).performClick()
+        assertEquals(listOf("start", "sync", "login", "restore"), taps)
     }
 
     // @feature:onboarding.local-mode
@@ -58,6 +59,8 @@ class StartScreenTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { StartScreen(busy = false, error = "local_keys", actions = actions, local = true, accounts = false) } }
         assertEquals(0, rule.onAllNodesWithTag("start-create").fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodesWithTag("start-login").fetchSemanticsNodes().size)
+        // Its Settings restore into it: no second profile beside it.
+        assertEquals(0, rule.onAllNodesWithTag("start-restore").fetchSemanticsNodes().size)
         rule.onNodeWithTag("start-go").performClick()
         assertEquals(listOf("start"), taps)
     }

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_backup">Sicherung</string>
+    <string name="backup_desc">Eine verschlüsselte Kopie all deiner Daten. Nur dein Wiederherstellungsschlüssel öffnet sie. Bewahr sie gut auf: Damit bekommst du deine Daten auf ein neues Handy oder in ein neues Konto, auch ohne Server.</string>
+    <string name="local_backup_needs_key">Eine verschlüsselte Kopie deiner Aufgaben, als Datei. Sie öffnet sich mit einem Wiederherstellungsschlüssel, den du dir einmal notierst, vor dem ersten Download.</string>
+    <string name="local_backup_key_desc">Das ist dein Wiederherstellungsschlüssel. Bewahre ihn sicher auf, nicht auf diesem Gerät: Ohne ihn lässt sich eine Sicherung nicht öffnen, und niemand kann ihn zurücksetzen.</string>
+    <string name="local_backup_key_saved">Ich habe ihn gespeichert</string>
+    <string name="backup_row">Verschlüsselte Sicherungsdatei</string>
+    <string name="backup_download">Verschlüsselte Sicherung herunterladen</string>
+    <string name="backup_download_go">Herunterladen</string>
+    <string name="backup_running">Wird gesichert …</string>
+    <string name="backup_failed">Die Sicherung hat nicht geklappt.</string>
+    <string name="backup_done">Gesichert (%1$s).</string>
+    <string name="local_recovery_new">Neuer Wiederherstellungsschlüssel</string>
+    <string name="local_recovery_new_desc">Ersetzt den Wiederherstellungsschlüssel, mit dem sich deine Sicherungen öffnen. Ältere Sicherungen öffnen sich weiter nur mit dem alten.</string>
+    <string name="backup_restore">Aus Sicherung wiederherstellen</string>
+    <string name="backup_restore_title">Aus einer Sicherung wiederherstellen</string>
+    <string name="backup_restore_merge_desc">Fügt den Inhalt einer Sicherung zu deinen Daten hinzu. Hier wird nichts ersetzt: Wo sich seit der Sicherung etwas geändert hat, gewinnt die neuere Änderung.</string>
+    <string name="local_restore_desc">Wähle eine Sicherungsdatei (ensydo-backup-….zip, aus Einstellungen › Sicherung &amp; Export) und gib ihren Wiederherstellungsschlüssel ein. Ihre Aufgaben werden auf diesem Gerät eingerichtet, ohne Konto.</string>
+    <string name="backup_pick">Sicherungsdatei wählen</string>
+    <string name="backup_file_info">Sicherung vom %1$s</string>
+    <string name="backup_restoring">Wird wiederhergestellt …</string>
+    <string name="backup_restore_run">Wiederherstellen</string>
+    <string name="backup_not_backup">Das ist keine Sicherung dieser App.</string>
+    <string name="backup_too_new">Diese Sicherung stammt von einer neueren Version der App. Aktualisiere die App zuerst.</string>
+    <string name="backup_wrong_key">Dieser Wiederherstellungsschlüssel öffnet diese Sicherung nicht.</string>
+    <string name="backup_other_account">Diese Sicherung gehört zu einem anderen Konto. Stell sie wieder her, wenn du ein neues Konto einrichtest.</string>
+    <string name="backup_restore_failed">Die Wiederherstellung hat nicht geklappt.</string>
+    <string name="backup_restored">Wiederhergestellt: %1$d neu oder neuer als hier.</string>
+    <string name="backup_restored_skipped">Ausgelassen (nicht lesbar, oder Listen, die du nicht bearbeiten kannst): %1$d.</string>
+</resources>

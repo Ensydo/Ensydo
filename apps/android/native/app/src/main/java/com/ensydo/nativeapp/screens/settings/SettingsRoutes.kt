@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.backup.BackupSection
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
@@ -127,6 +128,12 @@ fun RouteScope.settingsRoutes() {
             },
             // @feature:account.safety-code
             safetyCode = signedIn?.let { { SafetyCodeSection(state.accountSettings.safetyCode, vm::safetyCodeOpened) } },
+            // @feature:backup.local-setup
+            // @feature:backup.download
+            // @feature:backup.restore
+            backup = {
+                BackupSection(state.backup, state.accountSettings.recovery, state.session?.local == true, remember(vm) { vm.backupActions() })
+            },
             // @feature:account.change-password
             // @feature:account.email-confirm
             // @feature:account.logout-others
