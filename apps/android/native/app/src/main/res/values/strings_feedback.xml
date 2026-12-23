@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Send feedback (apps/web/messages feedback_*). Without the threads, which this app has no page for yet: no "We reply here". -->
+    <string name="feedback_send">Send feedback</string>
+    <string name="feedback_card_desc">Something broken, missing or odd? Tell us here: a person reads every message.</string>
+    <string name="feedback_card_go">Write</string>
+    <string name="feedback_placeholder">What happened, or what’s missing?</string>
+    <string name="feedback_device">Include device info</string>
+    <string name="feedback_see_sent">See what’s sent</string>
+    <string name="feedback_info_version">App version</string>
+    <string name="feedback_info_platform">Platform</string>
+    <string name="feedback_info_device">Device</string>
+    <string name="feedback_info_language">Language</string>
+    <string name="feedback_info_mode">Mode</string>
+    <string name="feedback_mode_local">Local (no account)</string>
+    <string name="feedback_mode_synced">Synced (%1$s)</string>
+    <string name="feedback_info_errors">Last client errors (up to 20, redacted)</string>
+    <string name="feedback_info_no_errors">None</string>
+    <string name="feedback_only_message">Only your message. No device info.</string>
+    <string name="feedback_never_sent">Never sent: tasks, list names, tags, comments, files or keys.</string>
+    <string name="feedback_goes_to">Goes to the Ensydo team at ensydo.com. Not shared with anyone else.</string>
+    <string name="feedback_reply_email">We reply by email to %1$s.</string>
+    <string name="feedback_email_placeholder">Email, if you’d like a reply</string>
+    <string name="feedback_send_go">Send</string>
+    <string name="feedback_thanks">Thanks!</string>
+    <string name="feedback_refused">The server didn’t take this. Check the email address, or try again later.</string>
+</resources>

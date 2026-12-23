@@ -132,6 +132,8 @@ fun SettingsScreen(
     onExport: () -> Unit = {},
     /** The name's placeholder (Settings › Profile): the email's part before the @. */
     profileHint: String? = null,
+    /** Settings › Feedback's card and sheet (FeedbackSection). */
+    feedback: (@Composable () -> Unit)? = null,
 ) {
     val developer = dev?.state?.collectAsState()?.value
     val look by store.state.collectAsState()
@@ -197,6 +199,7 @@ fun SettingsScreen(
         backup = backup,
         onExport = onExport,
         profileHint = profileHint,
+        feedback = feedback,
     )
 }
 
@@ -267,6 +270,8 @@ fun SettingsContent(
     onExport: () -> Unit = {},
     /** The name's placeholder (Settings › Profile): the email's part before the @. */
     profileHint: String? = null,
+    /** Settings › Feedback's card and sheet (FeedbackSection). */
+    feedback: (@Composable () -> Unit)? = null,
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
@@ -276,7 +281,7 @@ fun SettingsContent(
     SettingsFrame { Page(sectionHead(page), ui, list, Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }

@@ -59,6 +59,8 @@ class SettingsPageArgs(
     val profileHint: String? = null,
     /** Settings › Import (ImportSettings.kt); null: none here (a preview). */
     val imports: (@Composable () -> Unit)? = null,
+    /** Settings › Feedback: Send feedback's card and sheet (SettingsFeedback.kt); null: none here (a preview). */
+    val feedback: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
@@ -82,4 +84,5 @@ val settingsPages: Map<String, SettingsPage> = mapOf(
     "profile" to profilePage,
     "tags" to tagsPage,
     "templates" to templatesPage,
+    "yourfeedback" to feedbackPage,
 )
