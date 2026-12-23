@@ -1,27 +1,35 @@
 # What opening and scrolling costs with many tasks: run it with --tasks 2000, then 20000, and read
 # frames.txt (README.md, "Smoothness"). `aim` finds a target before the measuring starts.
 app compile
-wait 6000
+wait 8000
 shot start
+
+# Browse, with 12 areas of 44 lists
 aim nav-browse
 wait 1500
 frames start browse-open
 tap +0%,+0%
 wait 2000
 frames stop
-shot browse
-wait 1500
+wait 500
 frames start browse-scroll
 swipe 50%,75% 50%,25%
 wait 700
 swipe 50%,75% 50%,25%
+wait 700
+swipe 50%,75% 50%,25% 120
 wait 700
 swipe 50%,25% 50%,75%
 wait 700
 swipe 50%,25% 50%,75%
 wait 1000
 frames stop
-aim ~Today
+shot browse
+back
+wait 1500
+
+# Today, grouped by list
+aim nav-slot-1
 wait 1500
 frames start today-open
 tap +0%,+0%
@@ -35,20 +43,80 @@ wait 700
 swipe 50%,75% 50%,25% 120
 wait 700
 swipe 50%,75% 50%,25% 120
+wait 700
+swipe 50%,75% 50%,25% 120
 wait 1000
 frames stop
 shot today-scrolled
-aim view-options
 wait 1500
-frames start today-options
+frames start today-row-menu
+hold 40%,45% 800
+wait 1500
+frames stop
+shot today-row-menu
+back
+wait 1500
+frames start today-card
+tap 40%,45%
+wait 2000
+frames stop
+shot today-card
+aim detail-more
+wait 1500
+frames start card-menu
 tap +0%,+0%
 wait 1500
 frames stop
-shot today-options
+shot card-menu
 back
 wait 1200
-tap nav-browse
+aim when-chip
+wait 1500
+frames start card-when
+tap +0%,+0%
+wait 1500
+frames stop
+shot card-when
+back
 wait 1200
+back
+wait 1500
+
+# The long list, opened from Browse
+tap nav-browse
+wait 1500
+aim "~Load "
+wait 1500
+frames start list-open
+tap +0%,+0%
+wait 2500
+frames stop
+shot list
+wait 1500
+frames start list-scroll
+swipe 50%,75% 50%,25%
+wait 700
+swipe 50%,75% 50%,25% 120
+wait 700
+swipe 50%,75% 50%,25% 120
+wait 700
+swipe 50%,75% 50%,25% 120
+wait 1000
+frames stop
+shot list-scrolled
+aim view-options
+wait 1500
+frames start list-options
+tap +0%,+0%
+wait 1500
+frames stop
+shot list-options
+back
+wait 1200
+
+# Upcoming
+tap nav-browse
+wait 1500
 aim ~Upcoming
 wait 1500
 frames start upcoming-open
@@ -61,10 +129,42 @@ frames start upcoming-scroll
 swipe 50%,75% 50%,25%
 wait 700
 swipe 50%,75% 50%,25% 120
+wait 700
+swipe 50%,75% 50%,25% 120
 wait 1000
 frames stop
-tap nav-browse
-wait 1200
-swipe 50%,70% 50%,30%
-wait 1200
-shot browse-below
+
+# Where the time goes: each once more, profiled
+aim nav-slot-1
+wait 1500
+profile start today-open
+tap +0%,+0%
+wait 2500
+profile stop
+profile start today-scroll
+swipe 50%,75% 50%,25% 120
+wait 700
+swipe 50%,75% 50%,25% 120
+wait 700
+swipe 50%,25% 50%,75% 120
+wait 700
+swipe 50%,25% 50%,75% 120
+wait 1000
+profile stop
+aim nav-browse
+wait 1500
+profile start browse-open
+tap +0%,+0%
+wait 2000
+profile stop
+aim "~Load "
+wait 1500
+profile start list-open
+tap +0%,+0%
+wait 2500
+profile stop
+profile start card-open
+tap 40%,45%
+wait 2000
+profile stop
+shot end
