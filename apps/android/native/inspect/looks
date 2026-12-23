@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Every main screen and sheet of the native app, light and dark, as pairs (steps/looks.steps):
+#   apps/android/native/inspect/looks [--ref <branch>] [--run <run ID>] [--out <folder>] [<run's other options>]
+# Two emulator runs: the light one builds the app, the dark one takes that build. Leaves
+# <out>/light, <out>/dark and <out>/index.html with each screen's two pictures side by side.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+out=
+pass=()
+app=
+while [ $# -gt 0 ]; do
+  [ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 2; }
+  case $1 in
+    --out) out=$2 ;;
+    --run) app=$2 ;;
+    --theme | --script | --steps) echo "looks sets $1 itself" >&2; exit 2 ;;
+    *) pass+=("$1" "$2") ;;
+  esac
+  shift 2
+done
+out=${out:-$(mktemp -d "${TMPDIR:-/tmp}/native-looks.XXXXXX")}
+mkdir -p "$out"
+red=0
+look() { # <theme> <run ID or none>
+  local args=(--script looks --theme "$1" --label "Looks, $1" --out "$out/$1" "${pass[@]}")
+  [ -z "$2" ] || args+=(--run "$2")
+  # A missed step leaves the others' pictures: go on, and say so at the end.
+  "$here/run" "${args[@]}" 2>&1 | tee "$out/$1.log" || red=1
+}
+look light "$app"
+app=${app:-$(sed -n 's/^run \([0-9]*\):.*/\1/p' "$out/light.log" | head -1)}
+look dark "$app"
+python3 -I "$here/looks.py" "$out"
+[ "$red" = 0 ] || echo "a step failed: see light/log.txt and dark/log.txt" >&2
+exit "$red"
