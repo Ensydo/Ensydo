@@ -172,12 +172,12 @@ struct Coloured<Content: View>: View {
 /// What a page without tasks says.
 struct EmptyPage: View {
   let title: LocalizedStringResource
-  let text: LocalizedStringResource
+  var text: LocalizedStringResource?
 
   var body: some View {
     VStack(spacing: 12) {
       Text(title).type(Typography.rowSemibold).foregroundStyle(Tone.foreground)
-      Text(text).type(Typography.body).foregroundStyle(Tone.mutedForeground)
+      if let text { Text(text).type(Typography.body).foregroundStyle(Tone.mutedForeground) }
     }
     .multilineTextAlignment(.center)
     .frame(maxWidth: .infinity)

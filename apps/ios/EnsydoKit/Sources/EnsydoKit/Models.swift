@@ -125,6 +125,7 @@ public struct Today: Hashable, Sendable, Decodable {
   public let done: [TaskRow]
   /// How many Reschedule would move.
   public let reschedule: Int
+  public let filters: ListFilters
 
   /// Open tasks on the page.
   public var open: Int {
@@ -147,6 +148,7 @@ public struct Upcoming: Hashable, Sendable, Decodable {
   public let pinned: [TaskRow]
   public let groups: [Group]
   public let done: [TaskRow]
+  public let filters: ListFilters
 }
 
 /// A task's card.
@@ -371,6 +373,7 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable {
   /// The page from top to bottom, finished tasks last.
   public let parts: [Part]
   public let options: ListOptions
+  public let filters: ListFilters
   public let archived: Bool
   /// The areas it can go to; none: it can't be moved.
   public let moveTargets: [MoveTarget]?

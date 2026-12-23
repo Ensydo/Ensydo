@@ -10,6 +10,10 @@ public struct ListLook: Hashable, Sendable, Codable {
   var defaultView: JSON?
   /// Finished tasks in a section of their own at the end; nil and false: not shown.
   var done: Bool?
+  /// For as long as the page is open.
+  var filter = ListFilter()
+
+  private enum CodingKeys: CodingKey { case view, defaultView, done }
 
   public init() {}
 
@@ -22,6 +26,7 @@ public struct ListLook: Hashable, Sendable, Codable {
       look["showDone"] = true
       look["doneSection"] = true
     }
+    look["filter"] = filter.json
     return look.isEmpty ? nil : .object(look)
   }
 }
@@ -56,6 +61,11 @@ public final class Listing {
     screen.onModel = { [weak self] in self?.shown = .model($0) }
     screen.onMissing = { [weak self] in self?.shown = .missing }
     await screen.run()
+  }
+
+  public var filter: ListFilter {
+    get { look.filter }
+    set { look.filter = newValue }
   }
 
   public var showsDone: Bool {

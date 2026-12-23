@@ -3,8 +3,8 @@ import Observation
 
 /// Which screen of the core's a view shows (`ScreenKey` in crates/ensydo-core/src/screens).
 public enum ScreenKey: Hashable, Sendable {
-  case today
-  case upcoming
+  /// Today or Upcoming (`today`, `upcoming`), and what its filter has chosen.
+  case view(String, ListFilter)
   case browse
   case alarms
   case settings
@@ -16,10 +16,14 @@ public enum ScreenKey: Hashable, Sendable {
   /// What's typed; the tasks opened last here come first while nothing is.
   case search(String, opened: [String] = [])
 
+  public static let today = Self.view("today", .init())
+  public static let upcoming = Self.view("upcoming", .init())
+
   public var json: JSON {
     switch self {
-    case .today: ["screen": "today"]
-    case .upcoming: ["screen": "upcoming"]
+    case .view(let name, let filter):
+      filter.json.map { ["screen": .string(name), "look": ["filter": $0]] }
+        ?? ["screen": .string(name)]
     case .browse: ["screen": "browse"]
     case .alarms: ["screen": "alarms"]
     case .settings: ["screen": "settings"]

@@ -47,6 +47,7 @@ enum Icon: String, CaseIterable {
   case phone = "smartphone"
   case pin = "pin"
   case repeats = "refresh-cw"
+  case reset = "rotate-ccw"
   case search = "search"
   case section = "rows-3"
   case someday = "sofa"
