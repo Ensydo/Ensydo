@@ -83,6 +83,7 @@ mod state;
 pub mod tag_picker;
 pub mod task;
 pub mod task_calendar;
+pub mod templates;
 pub mod tiles;
 #[cfg(feature = "markdown")]
 mod title_links;
@@ -457,6 +458,8 @@ pub enum ScreenKey {
         #[serde(default, flatten)]
         device: start::StartDevice,
     },
+    /// Settings › Templates: the user's list templates ([`templates`]).
+    Templates,
     /// Delete account: the shared lists the user owns, each handed to a member or deleted
     /// ([`delete_account`]); the core asks the server for their people while it's shown.
     /// Picking is a new key: hide the old one.
@@ -683,6 +686,8 @@ pub enum Screen {
     Settings(Box<settings::SettingsScreen>),
     /// [`ScreenKey::Start`].
     Start(Box<start::StartScreen>),
+    /// [`ScreenKey::Templates`].
+    Templates(Box<templates::Templates>),
     /// [`ScreenKey::SettingsSearch`].
     SettingsSearch(Box<settings::SettingsHits>),
     /// [`ScreenKey::Commands`].
@@ -1034,6 +1039,7 @@ impl Screens {
                 cx,
                 device,
             ))),
+            ScreenKey::Templates => Screen::Templates(Box::new(templates::build(v))),
             ScreenKey::SettingsSearch {
                 query,
                 labels,
@@ -1317,6 +1323,8 @@ impl Screens {
             ScreenKey::Notes { .. } => any(&|t| notes::concerns(t)),
             // Words only: no task changes it.
             ScreenKey::SettingsSearch { .. } => false,
+            // Templates hold their own tasks: a template's change is more than tasks.
+            ScreenKey::Templates => false,
             // (The view's task leaves its snooze out: the stored record has it. A snooze taken
             // off a task without reminders is dropped at the alarm's tick.)
             ScreenKey::Alarms => any(&|t| {

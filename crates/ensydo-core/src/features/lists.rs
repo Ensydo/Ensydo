@@ -38,7 +38,7 @@ use ensydo_kernel::repo::lists::{
     create_list, create_section, delete_list, delete_section, update_list, update_section,
 };
 use ensydo_kernel::repo::marks::set_notify_level;
-use ensydo_kernel::repo::templates::{create_list_from, duplicate_list};
+use ensydo_kernel::repo::templates::{create_list_from, duplicate_list, update_template};
 use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::view::{Record, inbox_id_of};
@@ -53,6 +53,7 @@ use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
 
 mod areas;
+mod templates;
 
 /// What the shell asks of this feature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -252,6 +253,42 @@ pub enum Event {
         /// JSON or CSV.
         kind: ExportKind,
     },
+    /// Save as template (`saveTemplate`, the list's ⋯): its look, sections and open tasks as a
+    /// new template after the others, with the list's icon and this device's look (its layout,
+    /// its View options when chosen); ends with an [`Undoable`] whose Undo removes the template.
+    SaveTemplate {
+        /// The time (ms).
+        now: i64,
+        /// The list.
+        id: String,
+        /// The template's name, worded by the shell (the list's name, the Inbox's or
+        /// "Untitled").
+        name: String,
+        /// The layout this device shows the list as; none: its record's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        layout: Option<crate::screens::list::Layout>,
+        /// The View options this device shows it with; none: its record's.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view: Option<crate::screens::arrange::ViewConfig>,
+    },
+    /// A template's Rename (Settings › Templates, `renameTemplate`), trimmed; an empty one, or
+    /// the name it has, writes nothing.
+    RenameTemplate {
+        /// The time (ms).
+        now: i64,
+        /// The template.
+        id: String,
+        /// Its new name.
+        name: String,
+    },
+    /// A template's Delete (`deleteTemplate`): removed (purged after 30 days); ends with an
+    /// [`Undoable`] whose Undo brings it back.
+    DeleteTemplate {
+        /// The time (ms).
+        now: i64,
+        /// The template.
+        id: String,
+    },
     /// Restore from the trash (`updateList(…, { deletedAt: null })`, the Delete's Undo and the
     /// trash's Restore).
     Restore {
@@ -408,6 +445,16 @@ pub enum Toast {
     },
     /// `toast_section_deleted`.
     SectionDeleted,
+    /// `toast_template_saved` {name}.
+    TemplateSaved {
+        /// The template's name; empty: the shell's "Untitled".
+        name: String,
+    },
+    /// `toast_template_deleted` {name}.
+    TemplateDeleted {
+        /// The template's name; empty: the shell's "Untitled".
+        name: String,
+    },
     /// `toast_list_duplicated` {count}, with what stayed in the original
     /// (`list_duplicated_left`): its done tasks, comments, files, assignees.
     ListDuplicated {
@@ -443,6 +490,8 @@ enum Target {
     Section(String),
     /// A list a Duplicate made: its Undo trashes it (`deleteList`).
     Copy(String),
+    /// A template (`updateTemplate`).
+    Template(String),
 }
 
 /// What one Undo writes back: each list or section with its field as it was.
@@ -466,6 +515,9 @@ impl Event {
             | Self::Archive { now, .. }
             | Self::Trash { now, .. }
             | Self::Duplicate { now, .. }
+            | Self::SaveTemplate { now, .. }
+            | Self::RenameTemplate { now, .. }
+            | Self::DeleteTemplate { now, .. }
             | Self::Export { now, .. }
             | Self::Restore { now, .. }
             | Self::RenameSection { now, .. }
@@ -497,6 +549,9 @@ pub fn update(
         Event::Duplicate { id, .. } => {
             Some(copy_order(screens.view(), id).map(|o| (o, screens.cx_at(now).today.clone())))
         }
+        Event::SaveTemplate { .. } => Some(
+            templates::next_order(screens.view()).map(|o| (o, screens.cx_at(now).today.clone())),
+        ),
         _ => None,
     };
     // Where the list shows (its `parent` among the view's lists, which its own space can't say)
@@ -576,6 +631,7 @@ pub fn update(
                     let one = match to {
                         Target::List(id) => update_list(&engine, id, was.clone()).await,
                         Target::Section(id) => update_section(&engine, id, was.clone()).await,
+                        Target::Template(id) => update_template(&engine, id, was.clone()).await,
                         #[expect(
                             clippy::cast_precision_loss,
                             reason = "ms of a date, far below 2^53"
@@ -584,7 +640,10 @@ pub fn update(
                     };
                     match one {
                         Ok(()) => match to {
-                            Target::List(id) | Target::Section(id) | Target::Copy(id) => {
+                            Target::List(id)
+                            | Target::Section(id)
+                            | Target::Copy(id)
+                            | Target::Template(id) => {
                                 wrote.push(id.clone());
                             }
                         },
@@ -796,7 +855,8 @@ async fn run(
                 }
             };
             *made.list = Some(id.clone());
-            wrote.push(id.clone());
+            // (and a template's sections and tasks: the screens read them again)
+            wrote.extend(space_ids(engine, &id).await?);
             if for_routine {
                 return Ok(None);
             }
@@ -995,7 +1055,8 @@ async fn run(
                 .await
                 .map_err(err)?;
             *made.list = Some(copy.clone());
-            wrote.push(copy.clone());
+            // (its sections and tasks too: the screens read them again)
+            wrote.extend(space_ids(engine, &copy).await?);
             let n = |k: &str| summary.get(k).and_then(Value::as_u64).unwrap_or(0);
             let left = [
                 ("done", Left::Done),
@@ -1014,6 +1075,44 @@ async fn run(
                     count: n("copied"),
                     left,
                 },
+            ));
+        }
+        Event::SaveTemplate {
+            now,
+            id,
+            name,
+            layout,
+            view,
+        } => {
+            let (order, today) = copy.unwrap_or_else(|| Err("no place for the template".into()))?;
+            let saved = templates::Saved {
+                name: name.clone(),
+                order,
+                today,
+                layout,
+                view,
+            };
+            let made = templates::save(engine, &id, saved).await?;
+            wrote.push(made.clone());
+            back = Some((
+                vec![(
+                    Target::Template(made),
+                    one("deletedAt", Value::String(iso(now)?)),
+                )],
+                Toast::TemplateSaved { name },
+            ));
+        }
+        Event::RenameTemplate { id, name, .. } => {
+            if templates::rename(engine, &id, &name).await? {
+                wrote.push(id);
+            }
+        }
+        Event::DeleteTemplate { now, id } => {
+            let name = templates::delete(engine, &id, now).await?;
+            wrote.push(id.clone());
+            back = Some((
+                vec![(Target::Template(id), one("deletedAt", Value::Null))],
+                Toast::TemplateDeleted { name },
             ));
         }
         Event::CreateArea {
@@ -1257,6 +1356,19 @@ async fn live_sections(
         .collect();
     all.sort_by(|a, b| cmp_text(a.0.as_deref(), b.0.as_deref()).then_with(|| a.1.cmp(&b.1)));
     Ok(all)
+}
+
+/// The ids of the records in list `id`'s space (a new list's: itself, its sections and tasks).
+///
+/// # Errors
+/// Storage's.
+async fn space_ids(engine: &Engine, id: &str) -> Result<Vec<String>, String> {
+    let records = engine
+        .storage
+        .by_space(id)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(records.into_iter().map(|r| r.id).collect())
 }
 
 /// `new Date(now).toISOString()`.

@@ -451,7 +451,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   createList: { pending: 'mRBdsDZS', feature: 'lists.create' },
   createListFrom: { core: ['lists::Create'] },
   createSection: { core: ['lists::AddSection'] },
-  createTemplate: { pending: 'FBi7xRUQ', feature: 'settings.templates' },
+  createTemplate: { core: ['lists::SaveTemplate'] },
   deleteComment: { pending: 'cF33YnGC', feature: 'comments.reply-edit-delete' },
   deleteHabitCategory: { pending: 'cF33YnGC', feature: 'habits.categories' },
   deleteList: { pending: 'cF33YnGC', feature: 'lists.delete' },
@@ -506,6 +506,6 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   updateProfile: { core: ['sharing::UpdateProfile'] },
   updateSection: { pending: 'YAFjltcK', feature: 'sections.manage' },
   updateSettings: { pending: 'cF33YnGC', feature: 'settings.accent' },
-  updateTemplate: { pending: 'FBi7xRUQ', feature: 'settings.templates' },
+  updateTemplate: { core: ['lists::RenameTemplate', 'lists::DeleteTemplate', 'lists::Undo'] },
   vouched: { bookkeeping: 'a member\'s changed key, taken from the server once' },
 };
