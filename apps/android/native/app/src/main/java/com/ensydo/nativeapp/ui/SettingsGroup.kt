@@ -78,6 +78,14 @@ internal fun GreyPage(on: Boolean = true, content: @Composable BoxScope.() -> Un
     }
 }
 
+/**
+ * Settings' pages: on grey, and a pull down from the top opens no search, as on the web (Settings
+ * has a search of its own; the pull is the views').
+ */
+@Composable
+internal fun SettingsFrame(content: @Composable BoxScope.() -> Unit) =
+    CompositionLocalProvider(LocalPullSearch provides null) { GreyPage(content = content) }
+
 /** A row's action: a small quiet button (no outline: nothing in Settings has one). */
 @Composable
 internal fun QuietAction(text: String, tag: String, enabled: Boolean = true, modifier: Modifier = Modifier, destructive: Boolean = false, onClick: () -> Unit) {
