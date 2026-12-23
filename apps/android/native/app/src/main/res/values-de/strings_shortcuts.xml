@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcuts_title">Tastenkürzel</string>
+    <string name="shortcut_search">Suchen</string>
+    <string name="shortcut_commands">Befehlspalette: suchen, zu etwas gehen und die geöffnete Aufgabe bearbeiten</string>
+    <string name="shortcut_move">Geöffnete Aufgabe in eine Liste verschieben</string>
+    <string name="shortcut_undo">Letzte Änderung rückgängig machen (solange ihr Rückgängig-Knopf zu sehen ist)</string>
+</resources>

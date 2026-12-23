@@ -3,6 +3,8 @@ package com.ensydo.nativeapp
 import android.content.Intent
 import android.graphics.Color
 import android.view.KeyEvent
+import android.view.KeyboardShortcutGroup
+import android.view.Menu
 import android.view.View
 import android.view.ViewTreeObserver
 import android.os.Bundle
@@ -41,6 +43,8 @@ import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
 import com.ensydo.nativeapp.ui.isDark
 import com.ensydo.nativeapp.ui.isPaletteKey
+import com.ensydo.nativeapp.ui.isSearchKey
+import com.ensydo.nativeapp.ui.keyboardShortcuts
 import com.ensydo.nativeapp.ui.isUndoKey
 import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
@@ -174,12 +178,19 @@ class MainActivity : ComponentActivity() {
             ViewModelProvider(this)[AppViewModel::class.java].moveKey.tryEmit(Unit)
             return true
         }
-        if (isPaletteKey(keyCode, event)) {
+        if (isPaletteKey(keyCode, event) || isSearchKey(keyCode, event)) {
             ViewModelProvider(this)[AppViewModel::class.java].paletteKey.tryEmit(Unit)
             return true
         }
         if (isUndoKey(keyCode, event) && ViewModelProvider(this)[AppViewModel::class.java].undoLatest()) return true
         return super.onKeyDown(keyCode, event)
+    }
+
+    // The system's list of this app's keyboard shortcuts (Meta+/ or the keyboard's help key).
+    // @feature:search.open-shortcut
+    override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        data.add(keyboardShortcuts(this))
     }
 
     // The app on screen or off it: the sync poll polls only while it's on (the web's visibility).

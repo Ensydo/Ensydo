@@ -310,7 +310,8 @@ fun Page(
     // @feature:tasks.add-drag-plus
     val plusRoom = rememberPlusRoom(ui, listState)
     val plusInset = if (pin == null) with(density) { pageInset().toPx() } else 0f
-    val rows: @Composable () -> Unit = {
+    // @feature:search.open-shortcut
+    val rows: @Composable () -> Unit = { PullSearch(listState) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.parts(ui, listState)).testTag("tasks"),
@@ -332,7 +333,7 @@ fun Page(
             // A new device's first sync stands in for the rows until it's through (sync.first-sync).
             if (first == null) content() else item(key = "first-sync") { FirstSync(first, retry, Modifier.fillParentMaxHeight(0.7f)) }
         }
-    }
+    } }
 
     Box(modifier.fillMaxSize().onGloballyPositioned { move.page = it }) {
         if (pin == null) {
