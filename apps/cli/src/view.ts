@@ -35,6 +35,9 @@ export const safe = (text: string) => text.replace(/\r\n/g, '\n').replace(CONTRO
 /** A title, name, tag or file name in a line of its own: its line breaks can't make more rows. */
 export const oneLine = (text: string) => safe(text.replace(LINE_BREAKS, '↵').replace(/\t/g, ' '));
 
+/** A text of several lines below a heading of ours: indented, so no line of it reads as one. */
+export const quoted = (text: string) => safe(text.replace(LINE_BREAKS, '\n')).replace(/^/gm, '  ');
+
 /** Lists, sections and tasks as the CLI shows them (notes and trashed things left out). */
 export interface List {
   id: string;
@@ -452,14 +455,15 @@ export function formatTask(view: View, t: Task, untrusted?: string): string[] {
         ]
       : []),
   ];
-  if (t.completedAt) out.push(`${t.cancelled ? "won't do:" : 'done:    '} ${t.completedAt}`);
+  if (t.completedAt)
+    out.push(`${t.cancelled ? "won't do:" : 'done:    '} ${oneLine(t.completedAt)}`);
   if (t.start) out.push(`start:    ${t.start.date}${t.start.time ? ` ${t.start.time}` : ''}`);
   if (t.deadline)
     out.push(
       `deadline: ${t.deadline.date}${t.deadline.time ? ` ${t.deadline.time}` : ''}${t.deadlineReminders.length ? `, remind ${remindText(t.deadlineReminders)}` : ''}`,
     );
   if (t.reminders.length) out.push(`remind:   ${remindText(t.reminders)}`);
-  if (t.snoozedUntil) out.push(`snoozed:  until ${t.snoozedUntil}`);
+  if (t.snoozedUntil) out.push(`snoozed:  until ${oneLine(t.snoozedUntil)}`);
   if (t.repeat) out.push(`repeat:   ${repeatText(t.repeat)}`);
   if (t.priority) out.push(`priority: ${PRIORITY_NAMES[t.priority]!}`);
   if (t.tags.length) out.push(`tags:     ${t.tags.map((x) => `#${oneLine(x)}`).join(' ')}`);
