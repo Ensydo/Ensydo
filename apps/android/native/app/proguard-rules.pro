@@ -18,3 +18,13 @@
 # of it is renamed, merged or dropped.
 -keep class uniffi.** { *; }
 -keepattributes InnerClasses,EnclosingMethod
+
+# The task card's composables take about fifty parameters each. R8's optimisation of their
+# arguments made the release app crash on opening a card twice: once code ART's verifier
+# rejected (VerifyError), once arguments handed on in the wrong place (a MutableState where a
+# function was expected, ClassCastException). Their signatures are kept as compiled; the names
+# may still be shortened.
+-keepclassmembers,allowobfuscation class com.ensydo.nativeapp.ui.TaskCardKt {
+    *** TaskCardOverlay(...);
+    *** CardContent(...);
+}
