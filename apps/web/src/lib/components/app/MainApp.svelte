@@ -64,6 +64,7 @@
   import { sectionInSight } from '#lib/workspace/actions.svelte.js';
   import { provideWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { TOOL_SWITCH_MS } from '#lib/workspace/shell.svelte.js';
+  import { markToolSwitch } from '#lib/tool-switch.js';
   import BottomSheet from './BottomSheet.svelte';
   import DetailCard from './DetailCard.svelte';
   import Guard from './Guard.svelte';
@@ -213,14 +214,7 @@
   $effect.pre(() => {
     void nav.tool;
     shell.toolSwitchedAt = performance.now();
-    const html = document.documentElement;
-    html.dataset.toolSwitch = '';
-    const done = setTimeout(() => delete html.dataset.toolSwitch, TOOL_SWITCH_MS);
-    return () => {
-      clearTimeout(done);
-      // (Gone with the app, say logged out: the page's motion comes back)
-      delete html.dataset.toolSwitch;
-    };
+    return markToolSwitch(document.documentElement, TOOL_SWITCH_MS);
   });
   let sidebarOutBefore: { out: boolean; md: boolean } | null = null;
   $effect.pre(() => {
