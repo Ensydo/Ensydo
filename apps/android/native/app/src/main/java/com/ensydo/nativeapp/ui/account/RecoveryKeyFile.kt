@@ -139,10 +139,11 @@ fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> 
     var copied by remember { mutableStateOf(false) }
     val text = recoveryKeyText(key, account)
     val pdfFailed = stringResource(R.string.rk_pdf_failed)
+    val textFailed = stringResource(R.string.rk_text_failed)
     val copyFailed = stringResource(R.string.rk_copy_failed)
     val saveText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        scope.launch { writeTo(context, uri) { it.write(text.plain().toByteArray()) } }
+        scope.launch { onError(if (writeTo(context, uri) { it.write(text.plain().toByteArray()) }) null else textFailed) }
     }
     val savePdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         uri ?: return@rememberLauncherForActivityResult
