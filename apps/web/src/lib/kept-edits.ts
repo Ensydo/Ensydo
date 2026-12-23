@@ -1,4 +1,10 @@
-import { mergeText, updateItem, type ItemValues, type SyncEngine } from '@ensydo/kernel';
+import {
+  mergeText,
+  randomUuid,
+  updateItem,
+  type ItemValues,
+  type SyncEngine,
+} from '@ensydo/kernel';
 import { getSealedItem, setSealedItem } from './sealed-local';
 import { onGoing } from './unsaved';
 
@@ -31,14 +37,17 @@ function keysOf(db: string): string[] {
 }
 
 export class KeptEdits {
-  /** A key per page: two tabs going away don't write over each other's. */
-  readonly #page = crypto.randomUUID();
+  /**
+   * A key per page: two tabs going away don't write over each other's. Made when it's first used:
+   * this module loads before the kernel.
+   */
+  #page: string | undefined;
   /** Text edits being written, in the order they were made, by database */
   readonly #writing = new Map<string, Set<TextEdit>>();
   /** The databases whose edits are in localStorage now */
   readonly #kept = new Set<string>();
 
-  #key = (db: string) => `${PREFIX}${db}:${this.#page}`;
+  #key = (db: string) => `${PREFIX}${db}:${(this.#page ??= randomUuid())}`;
 
   #keep(db: string) {
     const edits = this.#writing.get(db);

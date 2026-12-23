@@ -14,6 +14,7 @@
  */
 import Dexie, { type EntityTable } from 'dexie';
 import type { LocalCrypto, LocalKey } from '@ensydo/kernel';
+import { randomUuid } from '@ensydo/kernel/uuid';
 import type { ChatRequest } from './client';
 import { UNDO_MS, type Applied } from './changes';
 import type { ProviderId } from './providers';
@@ -86,7 +87,7 @@ export class AiStore {
 
   /** Keeps what a request sent (and drops what's past KEEP_MS) */
   async logSent(entry: Omit<SentEntry, 'id'>): Promise<string> {
-    const id = `${entry.at.toString(36)}-${crypto.randomUUID()}`;
+    const id = `${entry.at.toString(36)}-${randomUuid()}`;
     const { c, k } = this.sealer;
     await this.db.sent.put({ id, at: entry.at, s: c.sealJson(k, SENT, id, { ...entry, id }) });
     await this.prune(entry.at);

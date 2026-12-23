@@ -109,6 +109,21 @@ export default defineConfig(
     },
   },
   {
+    // A self-hosted server may run without HTTPS, where the browser has no `crypto.randomUUID`: one
+    // call while the page loads and the app never starts (e2e/insecure-context.spec.ts).
+    files: ['apps/web/src/**/*.svelte', 'apps/web/src/**/*.ts'],
+    ignores: ['apps/web/src/routes/dev/**', 'apps/web/src/lib/motion-lab/**', '**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "MemberExpression[object.name='crypto'][property.name='randomUUID']",
+          message: 'Missing without HTTPS: use randomUuid() from @ensydo/kernel.',
+        },
+      ],
+    },
+  },
+  {
     // The specs' `test` checks what every test must pass, the hot-path guard (qG079enN) and the
     // motion runtime's checks: e2e's from e2e/helpers.ts, e2e-motion's from e2e-motion/fixtures.ts.
     files: ['apps/web/e2e/**/*.spec.ts', 'apps/web/e2e-motion/**/*.spec.ts'],
