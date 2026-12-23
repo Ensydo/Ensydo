@@ -17,6 +17,7 @@ import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarPlus
 import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.ui.lucide.CircleSlash
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
@@ -73,6 +74,8 @@ sealed interface CommandAction {
     data object Reminders : CommandAction
     /** The Updates tool (For you). */
     data object Updates : CommandAction
+    /** The Completed page (opened from Browse). */
+    data object Completed : CommandAction
     data object NewTask : CommandAction
     data object Settings : CommandAction
 
@@ -116,8 +119,8 @@ private fun goPlace(place: String): BarChoice? = when (place) {
 
 /**
  * Search's commands from the core's [model], in its order, worded and with their icons (the web's
- * `taskCommands` and `appCommands`). A Go to a page the app doesn't have (Updates, Activity,
- * History) is left out.
+ * `taskCommands` and `appCommands`). A Go to a page the app doesn't have (Activity) is
+ * left out.
  */
 @Composable
 fun paletteCommands(model: CommandsModel?): List<PaletteCommand> {
@@ -168,6 +171,9 @@ fun paletteCommands(model: CommandsModel?): List<PaletteCommand> {
                     PaletteCommand("go-reminders", stringResource(goTo, stringResource(R.string.tool_reminders)), lucide(LucidePaths.Bell), CommandAction.Reminders)
                 cmd.place == "updates" ->
                     PaletteCommand("go-updates", stringResource(goTo, stringResource(R.string.tool_updates)), lucide(LucidePaths.Sparkles), CommandAction.Updates)
+                // (The web opens its Archive tool there; here Completed and Archive are pages of their own in Browse.)
+                cmd.place == "completed" ->
+                    PaletteCommand("go-completed", stringResource(goTo, stringResource(R.string.view_completed)), lucide(LucidePaths.CircleCheck), CommandAction.Completed)
                 else -> goPlace(cmd.place)?.let { p ->
                     PaletteCommand("go-${p.value}", stringResource(goTo, placeLabel(p)), placeGlyph(p), CommandAction.Place(p))
                 }
