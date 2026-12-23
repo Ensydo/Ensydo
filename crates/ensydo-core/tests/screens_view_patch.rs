@@ -74,6 +74,18 @@ fn told(requests: &[Request]) -> Vec<ScreenKey> {
         .collect()
 }
 
+/// Only what carries the tag `home`.
+fn tagged() -> screens::list::ListLook {
+    use screens::list_filter::{FilterPick, ListFilter};
+    screens::list::ListLook {
+        filter: Some(ListFilter {
+            tags: BTreeMap::from([("home".into(), FilterPick::In)]),
+            ..ListFilter::default()
+        }),
+        ..screens::list::ListLook::default()
+    }
+}
+
 /// The keys shown: views by their own options (patched) and by others, and Upcoming.
 fn keys() -> Vec<ScreenKey> {
     use screens::arrange::{Dir, Grouping, Sorting, ViewConfig};
@@ -137,6 +149,10 @@ fn keys() -> Vec<ScreenKey> {
             done(by(Grouping::None, Sorting::Manual, Dir::Asc), true),
         ),
         ScreenKey::upcoming(),
+        // Filtered by a tag: a task shows for one deep below it too.
+        view(ViewKind::Anytime, tagged()),
+        view(ViewKind::Someday, tagged()),
+        ScreenKey::Upcoming { look: tagged() },
         // Search keeps each task's folded text between computes: a changed task's goes.
         ScreenKey::Search {
             query: "t3".into(),
@@ -414,4 +430,93 @@ fn random_changes(seed: u64) {
         patched += usize::from(!told.is_empty());
     }
     assert!(steps == 400 && patched > 100, "{patched} of {steps}");
+}
+
+/// Filtered by a tag, a task shows for one two levels below it: that one gaining the tag brings
+/// it into every view, though the change is neither its nor its subtask's (78NKy952).
+#[test]
+fn a_tag_deep_below_a_task_brings_it_into_the_filtered_views() {
+    use screens::views::ViewKind;
+    let item = |id: &str, fields: Value, rev| {
+        let payload =
+            json!({ "type": "item", "schema": 4, "t": "0000000070000dev1", "fields": fields });
+        record(id, "l1", &payload, rev)
+    };
+    let task = |id: &str, parent: Option<&str>, tags: Value| json!({ "kind": "task", "title": id, "order": id, "parent": parent, "tags": tags });
+    let tag = |t: &str| ViewKind::Tag { tag: t.into() };
+    for (key, top) in [
+        (
+            ScreenKey::Upcoming { look: tagged() },
+            json!({ "start": { "date": "2026-12-17", "time": null } }),
+        ),
+        (
+            ScreenKey::View {
+                view: ViewKind::Anytime,
+                look: tagged(),
+            },
+            json!({}),
+        ),
+        (
+            ScreenKey::View {
+                view: ViewKind::Someday,
+                look: tagged(),
+            },
+            json!({ "someday": true }),
+        ),
+        (
+            ScreenKey::View {
+                view: ViewKind::Assigned,
+                look: tagged(),
+            },
+            json!({ "assignee": "u1" }),
+        ),
+        (
+            ScreenKey::View {
+                view: tag("work"),
+                look: tagged(),
+            },
+            json!({ "tags": ["work"] }),
+        ),
+    ] {
+        let mut p = task("p", None, json!([]));
+        p.as_object_mut()
+            .unwrap()
+            .extend(top.as_object().cloned().unwrap());
+        let list = json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                           "fields": { "name": "l1", "order": "l1" } });
+        let mut records = BTreeMap::from([
+            ("l1".to_owned(), record("l1", "l1", &list, 1)),
+            ("p".to_owned(), item("p", p, 1)),
+            (
+                "m".to_owned(),
+                item("m", task("m", Some("p"), json!([])), 1),
+            ),
+            (
+                "s".to_owned(),
+                item("s", task("s", Some("m"), json!([])), 1),
+            ),
+        ]);
+        let shown = |core: &mut Core| {
+            core.update(Event::Screens(screens::Event::Show { key: key.clone() }));
+            core.screen(&key).cloned().unwrap()
+        };
+        let mut core = loaded(&records);
+        let was = shown(&mut core);
+        let s = item("s", task("s", Some("m"), json!(["home"])), 2);
+        records.insert("s".into(), s.clone());
+        let out = core.update(Event::Screens(screens::Event::Changed {
+            ids: vec!["s".into()],
+        }));
+        let read = asked(&out, |o| matches!(o, StorageOp::GetMany { .. }));
+        core.resolve(
+            read,
+            Answer::Many {
+                records: vec![Some(s)],
+            },
+        )
+        .unwrap();
+        let fresh = shown(&mut loaded(&records));
+        assert_ne!(was, fresh, "{key:?}: the test shows nothing");
+        assert_eq!(core.screen(&key).cloned().unwrap(), fresh, "{key:?}");
+    }
 }
