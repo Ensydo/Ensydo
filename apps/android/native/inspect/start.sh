@@ -62,7 +62,7 @@ for scale in window_animation_scale transition_animation_scale animator_duration
 done
 install_app "${apks[${names[0]}]}"
 wait "$seeding" || { echo "the seed failed:" >&2; tail -20 "$OUT/seed.log" >&2; exit 1; }
-device am start -W -n "$PKG/.MainActivity" > /dev/null
+device am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.MainActivity" > /dev/null
 sign_in "" "Seeded"
 # The trace of every effect costs time of its own.
 device setprop log.tag.EnsydoDriver INFO

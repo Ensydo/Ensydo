@@ -87,7 +87,8 @@ measure() {
   size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
   width=${size%x*} height=${size#*x}
 }
-open_app() { device am start -W -n "$PKG/.MainActivity" > /dev/null; }
+# As the launcher does it: Back on the first screen then leaves the app open behind the home screen, and does not end its activity.
+open_app() { device am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.MainActivity" > /dev/null; }
 
 # Sets px and py to where $1 points (at.py), waiting up to $2 (15) s for it to be on the screen.
 locate() {
@@ -310,10 +311,31 @@ on_cli() {
     if [[ $word == task:* ]]; then
       word=$("${cli[@]}" ls --json | python3 "$INSPECT/task-id.py" "${word#task:}") || return 1
     fi
+    [[ $word != email:* ]] || word=$(cat "$OUT/cli-home/${word#email:}/email")
     words+=("$word")
   done
   "${cli[@]}" "${words[@]}"
 }
+
+as_friend() { export XDG_CONFIG_HOME="$OUT/cli-home/$1"; }
+friend() {
+  local who=$1
+  shift
+  (as_friend "$who" && on_cli "$@")
+}
+joins() {
+  as_friend "$1"
+  mkdir -p "$XDG_CONFIG_HOME"
+  ENSYDO_PASSWORD="Friend$RANDOM$RANDOM$RANDOM" "${cli[@]}" signup "$host_server" "$1-$RANDOM$RANDOM@example.test" < /dev/null > "$XDG_CONFIG_HOME/signup.txt"
+  python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["email"])' "$XDG_CONFIG_HOME/ensydo/session.json" > "$XDG_CONFIG_HOME/email"
+}
+accepts() {
+  as_friend "$1"
+  local id
+  id=$("${cli[@]}" invites | head -1 | cut -d' ' -f1)
+  "${cli[@]}" accept "$id"
+}
+sql() { ENSYDO_IMAGE=x docker compose -p ensydo-native-smoke -f "$INSPECT/../smoke/compose.yaml" exec -T db psql -U ensydo -d ensydo -c "$1"; }
 
 # Runs one step, its words checked by words.py.
 step() {
@@ -359,7 +381,12 @@ step() {
     key) device input keyevent "KEYCODE_$1" ;;
     # adb's `input text` takes plain characters only; titles with others come from `other add`.
     type) device "input text '${1// /%s}'" ;;
-    fill) fill "$1" "$2" ;;
+    fill)
+      local v=$2
+      if [ "$v" = ACCOUNTKEY ]; then
+        v=$(cat "$(find "$OUT/cli-home" -maxdepth 2 -name recovery-key | head -1)") && [ -n "$v" ] || return 1
+      fi
+      fill "$1" "${v//[[:space:]]/}" ;;
     see) locate "~$1" "${2:-30}" ;;
     wait) sleep "$(seconds "$1")" ;;
     shot) look "$1" ;;
@@ -383,6 +410,7 @@ step() {
       esac ;;
     account)
       case $1 in
+        again) sign_in "" Seeded ;;
         invited) # another person shares a list with the account
           (
             guest="guest-$(date +%s)-$RANDOM@example.test"
@@ -401,6 +429,38 @@ step() {
       esac ;;
     other) on_cli "$@" ;; # the account's other device
     guest) (as_guest && on_cli "$@") ;; # the person who shared a list (`account invited`)
+    ana | ben) friend "$verb" "$@" ;;
+    friends) # Ana and Ben join the account's list
+      (joins ana) && (joins ben) &&
+        "${cli[@]}" share "$1" "$(cat "$OUT/cli-home/ana/email")" && "${cli[@]}" share "$1" "$(cat "$OUT/cli-home/ben/email")" &&
+        (accepts ana) && (accepts ben) && "${cli[@]}" members "$1" ;;
+    leaves) # as the app's Leave list asks the server
+      (as_friend "$1" && "${cli[@]}" lists --json > "$OUT/leave-lists.json" &&
+        python3 - "$XDG_CONFIG_HOME/ensydo/session.json" "$OUT/leave-lists.json" "$2" << 'PY'
+import json, sys, urllib.request
+s = json.load(open(sys.argv[1]))
+l = next(x for x in json.load(open(sys.argv[2])) if x["name"] == sys.argv[3])
+r = urllib.request.Request(f"{s['server']}/api/spaces/{l['id']}/members/{s['userId']}", method="DELETE", headers={"authorization": "Bearer " + s["token"]})
+print("left:", urllib.request.urlopen(r).status)
+PY
+      ) ;;
+    keys) # what the server holds for shared lists: people, rekey marks, records by key
+      {
+        sql "select m.space_id, count(*) people, s.rekey_at from space_members m join spaces s on s.id = m.space_id group by 1, 3 having count(*) > 1 or s.rekey_at is not null" &&
+          sql "select r.space_id, r.key_id, count(*), max(r.seq) from records r where r.space_id in (select space_id from space_members group by 1 having count(*) > 1) group by 1, 2 order by 1, 4"
+      } | tee "$OUT/keys-$1.txt" ;;
+    state) # everything open and done, as the account's other device has it
+      "${cli[@]}" lists --json > "$OUT/state-$1-lists.json" && "${cli[@]}" ls --all --json > "$OUT/state-$1.json" &&
+        python3 -c 'import json,sys;print(len(json.load(open(sys.argv[1]))), "tasks")' "$OUT/state-$1.json" ;;
+    special) . "$INSPECT/special.sh" ;;
+    same) # the phone's stored records against the server's: ids, sequence numbers and keys
+      local db; db=$(mktemp -d)
+      adb pull "/data/data/$PKG/no_backup/." "$db" > /dev/null &&
+        ENSYDO_IMAGE=x docker compose -p ensydo-native-smoke -f "$INSPECT/../smoke/compose.yaml" exec -T db psql -U ensydo -d ensydo -At -F ' ' \
+          -c "select r.id, r.space_id, r.seq, r.key_id from records r join space_members m on m.space_id = r.space_id join users u on u.id = m.user_id where u.email = '$email'" > "$db/server.txt" &&
+        python3 -I "$INSPECT/same.py" "$db/ensydo.db" "$db/server.txt" ;;
+    pulled) # what the app saved under Downloads
+      mkdir -p "$OUT/pulled-$1" && adb pull /sdcard/Download/. "$OUT/pulled-$1" > /dev/null && ls -l "$OUT/pulled-$1" ;;
     offline) # no network at all, and back
       if [ "$1" = on ]; then
         device cmd connectivity airplane-mode enable
@@ -412,6 +472,10 @@ step() {
       shared=$(mktemp -d)
       cp "$INSPECT/../app/screenshots/trash-light.png" "$shared/hall.png"
       echo "Primer first, two coats." > "$shared/paint.txt"
+      echo "The quittenbrot recipe." > "$shared/recipe.txt"
+      python3 -I "$INSPECT/pdf.py" "$shared/letter.pdf" "Bring the zwetschgenmus on Monday." &&
+      adb push "$shared/recipe.txt" /sdcard/Download/recipe.txt > /dev/null &&
+      adb push "$shared/letter.pdf" /sdcard/Download/letter.pdf > /dev/null &&
       adb push "$shared/hall.png" /sdcard/Pictures/hall.png > /dev/null &&
         adb push "$shared/paint.txt" /sdcard/Download/paint.txt > /dev/null &&
         device content call --uri content://media --method scan_volume --arg external_primary > /dev/null

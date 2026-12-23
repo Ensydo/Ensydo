@@ -1,0 +1,121 @@
+# What history.steps and shared-history.steps leave out (mRBdsDZS): a draft let go and one restored (where
+# it lands), a shared list's menu, a list deleted for good, TalkBack through Drafts and the Trash.
+account invited
+app stop
+app start
+wait 8000
+tap "Accept"
+wait 6000
+guest add "Buy firewood" --list "Summer at the lake"
+wait 5000
+shot shared-list
+offline on
+wait 2000
+tap "row:Book the cabin"
+wait 1500
+tap card-title
+wait 800
+type " by Friday"
+wait 800
+tap new-task-save
+wait 1500
+tap "row:Buy firewood"
+wait 1500
+tap card-title
+wait 800
+type " and coal"
+wait 800
+tap new-task-save
+wait 1500
+guest edit "task:Book the cabin" --list Inbox
+guest edit "task:Buy firewood" --list Inbox
+offline off
+wait 20000
+app stop
+app start
+wait 5000
+tap nav-browse
+wait 1000
+swipe 50%,70% 50%,15%
+wait 900
+tap "~Drafts"
+wait 1500
+shot drafts-two
+talkback on
+talkback next
+talkback next
+talkback next
+shot drafts-talkback-1
+talkback next
+shot drafts-talkback-2
+talkback next
+shot drafts-talkback-3
+talkback next
+shot drafts-talkback-4
+talkback off
+tap "Let go"
+wait 2000
+shot let-go
+tap "Restore"
+wait 3000
+shot restored
+app stop
+app start
+wait 4000
+shot inbox-after-restore
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Summer at the lake"
+wait 1500
+shot list-after-restore
+tap more
+wait 1000
+shot shared-menu
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Empty list"
+wait 1500
+tap more
+wait 1000
+tap list-menu-delete
+wait 7500
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Trash"
+wait 1500
+shot trash
+talkback on
+talkback next
+talkback next
+talkback next
+shot trash-talkback-1
+talkback next
+shot trash-talkback-2
+talkback next
+shot trash-talkback-3
+talkback next
+shot trash-talkback-4
+talkback off
+tap "Delete list for good"
+wait 1200
+shot list-purge
+wait 8000
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Trash"
+wait 1500
+shot trash-after-restart
