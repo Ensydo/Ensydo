@@ -8,6 +8,7 @@
 import type { JSONContent } from '@tiptap/core';
 import type { MarkdownManager } from '@tiptap/markdown';
 import type { Node } from '@tiptap/pm/model';
+import { limitsOf } from './markdown-parser.js';
 
 /** A block of the source: where it is (from its first line's start to its last one's end) and its nodes */
 interface Piece {
@@ -33,6 +34,8 @@ export interface Source {
   inside?: ReadonlyMap<number, readonly string[]>;
   /** Whether the pieces from one to another read the same without what's around them */
   alone?: Map<string, boolean>;
+  /** How many characters were read for that */
+  readAgain?: number;
 }
 
 type Token = { type?: string; raw?: string };
@@ -76,6 +79,7 @@ export function noteBlocks(manager: MarkdownManager): MarkdownManager {
   let reading: Reading | null = null;
   let from = 0;
   let depth = 0;
+  const limits = limitsOf(manager.instance);
   const took = (token: Token, made: JSONContent[], block: boolean) => {
     if (!reading) return;
     const { text, pieces } = reading;
@@ -114,6 +118,7 @@ export function noteBlocks(manager: MarkdownManager): MarkdownManager {
   // Of the blocks at the top only: those in them are read by the same functions.
   parser.parseToken = function (token, top) {
     depth++;
+    if (limits) limits.converting = depth;
     try {
       const parsed = parseToken.call(this, token, top);
       if (depth === 1)
@@ -121,6 +126,7 @@ export function noteBlocks(manager: MarkdownManager): MarkdownManager {
       return parsed;
     } finally {
       depth--;
+      if (limits) limits.converting = depth;
     }
   };
   parser.createImplicitEmptyParagraphsFromSpace = function (token, ...at) {
@@ -169,6 +175,8 @@ export function sourceOf(
   return { text, pieces, nodes, closing, read };
 }
 
+/** Characters read again to see whether blocks can stand alone: past it they're written anew */
+const READ_AGAIN = 5_000_000;
 /** More blocks changed than this (times those they were) are written anew, not looked for */
 const LOOK = 250_000;
 
@@ -368,6 +376,8 @@ function over(
         ...[...source.inside!].flatMap(([k, lines]) => (k < a || k > b ? lines : [])),
       ].join('\n');
       const raw = text.slice(pieces[a]!.start, pieces[b]!.end) + (last ? '' : '\n');
+      source.readAgain = (source.readAgain ?? 0) + given.length + raw.length;
+      if (source.readAgain > READ_AGAIN) return false;
       const was = nodes.slice(pieces[a]!.at, pieces[b]!.at + pieces[b]!.count);
       const is = source.read(given ? `${given}\n\n${raw}` : raw);
       const more = is.length - was.length;
@@ -383,6 +393,27 @@ function over(
   /** The text ends in a line end, which it keeps */
   const lineEnd = text.endsWith('\n') || !!source.closing;
   const kindOf = (blocks: readonly Node[], i: number) => blocks[i]?.type.name ?? '';
+  const listsKnown = new Map<string, boolean>();
+  /**
+   * Whether the lists that follow each other from `nodes[a]` on, `step` by `step`, are of the same
+   * kinds as those from `now[b]` on. (Known for all of them once it's asked for one.)
+   */
+  const sameLists = (a: number, b: number, step: 1 | -1): boolean => {
+    const walked: string[] = [];
+    let same: boolean | undefined;
+    for (; same === undefined; a += step, b += step) {
+      a = blockFrom(nodes, a, step);
+      b = blockFrom(now, b, step);
+      const key = `${a} ${b} ${step}`;
+      const [before, after] = [kindOf(nodes, a), kindOf(now, b)];
+      if (!LIST.test(before) && !LIST.test(after)) same = true;
+      else if (before !== after) same = false;
+      else same = listsKnown.get(key);
+      walked.push(key);
+    }
+    for (const key of walked) listsKnown.set(key, same);
+    return same;
+  };
   /**
    * Whether the lists above the piece `k` (`step` -1) or below it, a list too, were there from the
    * start: they're what's now from the block `is` on, and were from `was` on. (With another marker
@@ -392,30 +423,30 @@ function over(
     // (Nor with an address between them, which may go elsewhere.)
     if (after(step < 0 ? k - 1 : k).between.trim()) return false;
     was = blockFrom(nodes, was, step);
-    for (let a = was, b = is; ; a += step, b += step) {
-      a = blockFrom(nodes, a, step);
-      b = blockFrom(now, b, step);
-      const [before, after] = [kindOf(nodes, a), kindOf(now, b)];
-      if (!LIST.test(before) && !LIST.test(after)) break;
-      if (before !== after) return false;
-    }
+    if (!sameLists(was, is, step)) return false;
     const marker = (k: number) => text.slice(pieces[k]!.start, pieces[k]!.end).trimStart()[0]!;
     const other = marker(pieceFrom(was + 1) - 1);
     return marker(k) !== '-' || other === '-' || /\d/.test(other);
   };
+  /** Pieces without an empty line between them that are all still there, and where each ends in `now` */
+  let run: { from: number; to: number; ends: number[] } = { from: 0, to: -1, ends: [] };
   /** Up to which piece they can stand at `now[i]` as they were, from `index` on; -1: not even it */
   const standing = (i: number, index: number, follows: boolean): number => {
     if (linkless(index)) return -1;
-    const ends = [i + pieces[index]!.count];
-    let to = index;
-    while (tight(to)) {
-      const p = pieces[to + 1]!;
-      if (!are(ends.at(-1)!, p.at, p.count) || linkless(to + 1)) break;
-      ends.push(ends.at(-1)! + p.count);
-      to++;
+    // (The run of the piece above goes on to the same end.)
+    if (run.ends[index - 1 - run.from] !== i || index > run.to) {
+      run = { from: index, to: index, ends: [i + pieces[index]!.count] };
+      while (tight(run.to)) {
+        const p = pieces[run.to + 1]!;
+        const end = run.ends.at(-1)!;
+        if (!are(end, p.at, p.count) || linkless(run.to + 1)) break;
+        run.ends.push(end + p.count);
+        run.to++;
+      }
     }
+    const { from, to, ends } = run;
     const fits = (to: number) => {
-      const end = ends[to - index]!;
+      const end = ends[to - from]!;
       const gap = after(to);
       const next = pieces[to + 1];
       const goesOn =

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getSchema } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
+import { markdownParser } from './markdown-parser.js';
 import {
   cellAttributes,
   looksLikeMarkdown,
@@ -11,7 +12,7 @@ import {
 import { SafeCodeBlock } from './safe-markdown.js';
 
 const extensions = [...markdownSchema({ readonly: true }), SafeCodeBlock];
-const manager = new MarkdownManager({ extensions });
+const manager = new MarkdownManager({ extensions, marked: markdownParser() as never });
 const schema = getSchema(extensions);
 /** A description read by the editor (into a document it can hold) and written back, as an edit of it does */
 function kept(markdown: string) {

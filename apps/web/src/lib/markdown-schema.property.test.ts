@@ -10,11 +10,12 @@ import { getSchema, type JSONContent } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { markdownParser } from './markdown-parser.js';
 import { markdownSchema } from './markdown-schema.js';
 import { SafeCodeBlock } from './safe-markdown.js';
 
 const extensions = [...markdownSchema({ readonly: true }), SafeCodeBlock];
-const manager = new MarkdownManager({ extensions });
+const manager = new MarkdownManager({ extensions, marked: markdownParser() as never });
 const schema = getSchema(extensions);
 
 /** Read into a document the editor can hold, and written back */

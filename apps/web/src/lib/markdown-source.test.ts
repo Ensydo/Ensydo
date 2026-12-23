@@ -7,6 +7,7 @@ import { MarkdownManager } from '@tiptap/markdown';
 import type { Node } from '@tiptap/pm/model';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { markdownParser } from './markdown-parser.js';
 import { markdownSchema } from './markdown-schema.js';
 import { noteBlocks, sourceOf } from './markdown-source.js';
 import { STYLES } from './markdown-styles.fixture.js';
@@ -15,7 +16,7 @@ import { SafeCodeBlock } from './safe-markdown.js';
 import { withoutTrailingLine } from './trailing-line.js';
 
 const extensions = [...markdownSchema({ readonly: false }), SafeCodeBlock];
-const manager = noteBlocks(new MarkdownManager({ extensions }));
+const manager = noteBlocks(new MarkdownManager({ extensions, marked: markdownParser() as never }));
 const schema = getSchema(extensions);
 /** What each block was made of (without the attributes the schema adds, as on Android) */
 const made = new WeakMap<Node, JSONContent>();
@@ -151,6 +152,15 @@ describe('a description edited', () => {
     // (A few hundredths of a second; read again from each block on, it's minutes.)
     expect(performance.now() - start).toBeLessThan(4000);
     expect(out).toBe(`x\n\n${'# a\n'.repeat(3000)}Total:\n\n2. eggs\n\ny`);
+  });
+
+  it('takes its time only once for many lists right below each other', () => {
+    const md = '- a\n* b\n'.repeat(4000);
+    const start = performance.now();
+    const out = edited(md, (n) => n.toSpliced(n.length / 2, 1));
+    // (Read again, or walked through, from each list on, it's minutes.)
+    expect(performance.now() - start).toBeLessThan(4000);
+    expect(out.match(/a/g)!.length + out.match(/b/g)!.length).toBe(7999);
   });
 
   it('writes nothing for nothing', () => {

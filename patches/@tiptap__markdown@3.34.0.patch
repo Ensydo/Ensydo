@@ -1,0 +1,656 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 6f3600b5f409e5b0439cafbbdb9edf08a68673f0..b9da7f92a4c158e112be55dd022ecb43e29dfa32 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -1,5 +1,6 @@
+ Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+ let _tiptap_core = require("@tiptap/core");
++let _tiptap_pm_model = require("@tiptap/pm/model");
+ let marked = require("marked");
+ //#region src/utils.ts
+ /**
+@@ -10,7 +11,29 @@ let marked = require("marked");
+ * TRAILING_BLANK_LINES.test('paragraph\n  \n')
+ * // => true
+ */
+-const TRAILING_BLANK_LINES = /\n[^\S\n]*(?:\n[^\S\n]*)+$/;
++const TRAILING_BLANK_LINES = /(?<!\n[^\S\n]*)\n[^\S\n]*(?:\n[^\S\n]*)+$/;
++/** `push(...items)` for as many as there are: the stack holds only so many arguments. */
++function append(list, items) {
++	for (const item of items) list.push(item);
++}
++/**
++ * Where each tag is closed last: an opening one after that needs no search through the rest. (A
++ * name counts up to each of its dashes too, as `\b` takes it; ten of them are enough.)
++ */
++function lastClosings(tokens) {
++	const last = new Map();
++	tokens.forEach((token, at) => {
++		const name = token.type === "html" && /^<\/\s*([\w-]+)/.exec(token.raw ?? token.text ?? "")?.[1]?.toLowerCase();
++		if (!name) return;
++		last.set(name, at);
++		let ends = 0;
++		for (let i = 1; i < name.length && ends < 10; i += 1) if ((name[i] === "-") !== (name[i - 1] === "-")) {
++			last.set(name.slice(0, i), at);
++			ends += 1;
++		}
++	});
++	return last;
++}
+ /**
+ * Extracts blank lines absorbed into marked token `raw` back into explicit
+ * `space` tokens so they're handled uniformly by the reconstruction path.
+@@ -464,6 +487,7 @@ var MarkdownManager = class {
+ 					lexer.state.top = wasTopLevel;
+ 				}
+ 			},
++			nested: (src, read) => lexer.nested ? lexer.nested(src, read) : read(src),
+ 			isParagraphContinuation: (line) => {
+ 				var _extensions$startBloc, _extensions$block;
+ 				const probeLexer = new this.markedInstance.Lexer({
+@@ -672,7 +696,7 @@ var MarkdownManager = class {
+ 						const nestedLines = lines.slice(1);
+ 						const nonEmptyLines = nestedLines.filter((line) => line.trim());
+ 						if (nonEmptyLines.length > 0) {
+-							const minIndent = Math.min(...nonEmptyLines.map((line) => line.length - line.trimStart().length));
++							const minIndent = nonEmptyLines.reduce((least, line) => Math.min(least, line.length - line.trimStart().length), Infinity);
+ 							const nestedContent = nestedLines.map((line) => {
+ 								if (!line.trim()) return "";
+ 								return line.slice(minIndent);
+@@ -716,7 +740,7 @@ var MarkdownManager = class {
+ 			};
+ 			const parsed = this.parseToken(subToken);
+ 			if (parsed) {
+-				if (Array.isArray(parsed)) results.push(...parsed);
++				if (Array.isArray(parsed)) append(results, parsed);
+ 				else results.push(parsed);
+ 			}
+ 		}
+@@ -790,6 +814,7 @@ var MarkdownManager = class {
+ 	*/
+ 	parseInlineTokens(tokens) {
+ 		const result = [];
++		let closings;
+ 		for (let i = 0; i < tokens.length; i += 1) {
+ 			const token = tokens[i];
+ 			if (token.type === "text") result.push({
+@@ -805,7 +830,8 @@ var MarkdownManager = class {
+ 				const raw = ((_ref = (_token$raw = token.raw) !== null && _token$raw !== void 0 ? _token$raw : token.text) !== null && _ref !== void 0 ? _ref : "").toString();
+ 				const isClosing = /^<\/[\s]*[\w-]+/i.test(raw);
+ 				const openMatch = raw.match(/^<[\s]*([\w-]+)(\s|>|\/|$)/i);
+-				if (!isClosing && openMatch && !/\/>$/.test(raw)) {
++				if (!isClosing && openMatch && !/\/>$/.test(raw)) closings ??= lastClosings(tokens);
++				if (!isClosing && openMatch && !/\/>$/.test(raw) && closings.get(openMatch[1].toLowerCase()) > i) {
+ 					const tagName = openMatch[1];
+ 					const escapedTagName = this.escapeRegex(tagName);
+ 					const closingRegex = new RegExp(`^<\\/\\s*${escapedTagName}\\b`, "i");
+@@ -832,7 +858,7 @@ var MarkdownManager = class {
+ 						const parsed = this.parseHTMLToken(mergedToken);
+ 						if (parsed) {
+ 							const normalized = this.normalizeParseResult(parsed);
+-							if (Array.isArray(normalized)) result.push(...normalized);
++							if (Array.isArray(normalized)) append(result, normalized);
+ 							else if (normalized) result.push(normalized);
+ 						}
+ 						i = foundIndex;
+@@ -842,7 +868,7 @@ var MarkdownManager = class {
+ 				const parsedSingle = this.parseHTMLToken(token);
+ 				if (parsedSingle) {
+ 					const normalized = this.normalizeParseResult(parsedSingle);
+-					if (Array.isArray(normalized)) result.push(...normalized);
++					if (Array.isArray(normalized)) append(result, normalized);
+ 					else if (normalized) result.push(normalized);
+ 				}
+ 			} else if (token.type) {
+@@ -852,28 +878,22 @@ var MarkdownManager = class {
+ 					const parsed = markHandler.parseMarkdown(token, helpers);
+ 					if (this.isMarkResult(parsed)) {
+ 						const markedContent = this.applyMarkToContent(parsed.mark, parsed.content, parsed.attrs);
+-						result.push(...markedContent);
++						append(result, markedContent);
+ 					} else {
+ 						const normalized = this.normalizeParseResult(parsed);
+-						if (Array.isArray(normalized)) result.push(...normalized);
++						if (Array.isArray(normalized)) append(result, normalized);
+ 						else if (normalized) result.push(normalized);
+ 					}
+-				} else if (token.tokens) result.push(...this.parseInlineTokens(token.tokens));
++				} else if (token.tokens) append(result, this.parseInlineTokens(token.tokens));
+ 			}
+ 		}
+-		for (let i = result.length - 1; i > 0; i -= 1) {
+-			const current = result[i];
+-			const previous = result[i - 1];
+-			if (current.type === "text" && previous.type === "text") {
+-				const currentMarks = current.marks || [];
+-				const previousMarks = previous.marks || [];
+-				if ((0, _tiptap_core.marksEqual)(currentMarks, previousMarks)) {
+-					previous.text = (previous.text || "") + (current.text || "");
+-					result.splice(i, 1);
+-				}
+-			}
++		const merged = [];
++		for (const current of result) {
++			const previous = merged.at(-1);
++			if (current.type === "text" && previous?.type === "text" && marksEqual(current.marks || [], previous.marks || [])) previous.text = (previous.text || "") + (current.text || "");
++			else merged.push(current);
+ 		}
+-		return result;
++		return merged;
+ 	}
+ 	/**
+ 	* Apply a mark to content nodes.
+@@ -953,7 +973,7 @@ var MarkdownManager = class {
+ 		if (this.isUnrecognizedHtml(html)) return this.htmlAsLiteralText(html, !!token.block);
+ 		if (typeof window === "undefined" || typeof window.DOMParser === "undefined") return this.htmlAsLiteralText(html, !!token.block);
+ 		try {
+-			const parsed = (0, _tiptap_core.generateJSON)(html, this.baseExtensions);
++			const parsed = this.getHtmlReader().parse((0, _tiptap_core.elementFromString)(html)).toJSON();
+ 			if (parsed.type === "doc" && parsed.content) {
+ 				if (token.block) return parsed.content;
+ 				const inlineContent = this.toInlineContent(parsed.content);
+@@ -965,6 +985,18 @@ var MarkdownManager = class {
+ 		}
+ 	}
+ 	/**
++	* What reads HTML with the extensions' `parseHTML` rules, made once: for each tag, its schema took
++	* most of a millisecond.
++	*/
++	getHtmlReader() {
++		const { baseExtensions } = this;
++		if (this.htmlReader?.count !== baseExtensions.length) this.htmlReader = {
++			count: baseExtensions.length,
++			parser: _tiptap_pm_model.DOMParser.fromSchema((0, _tiptap_core.getSchema)(baseExtensions))
++		};
++		return this.htmlReader.parser;
++	}
++	/**
+ 	* Keep only the inline nodes of parsed HTML content, unwrapping the block
+ 	* nodes around them. Inline HTML sits inside a textblock, where a block node
+ 	* would make the document invalid for the schema.
+@@ -1064,7 +1096,7 @@ var MarkdownManager = class {
+ 	*   // → { type: 'paragraph', content: [{ type: 'text', text: '<enter foo>' }] }
+ 	*/
+ 	htmlAsLiteralText(html, isBlock) {
+-		const text = html.replace(/\s+$/, "");
++		const text = html.trimEnd();
+ 		if (!text) return null;
+ 		if (isBlock) return {
+ 			type: "paragraph",
+@@ -1175,7 +1207,7 @@ var MarkdownManager = class {
+ 				const hasCrossedBoundary = activeMarksClosingHere.length > 0 && marksToOpen.length > 0;
+ 				let middleTrailingWhitespace = "";
+ 				if (marksToClose.length > 0 && !hasCrossedBoundary) {
+-					const middleTrailingMatch = textContent.match(/(\s+)$/);
++					const middleTrailingMatch = textContent.match(/((?<!\s)\s+)$/);
+ 					if (middleTrailingMatch) {
+ 						middleTrailingWhitespace = middleTrailingMatch[1];
+ 						textContent = textContent.slice(0, -middleTrailingWhitespace.length);
+@@ -1224,7 +1256,7 @@ var MarkdownManager = class {
+ 				} else marksToCloseAtEnd = findMarksToCloseAtEnd(activeMarks, currentMarks, nextNode, this.markSetsEqual.bind(this));
+ 				let trailingWhitespace = "";
+ 				if (marksToCloseAtEnd.length > 0) {
+-					const trailingMatch = textContent.match(/(\s+)$/);
++					const trailingMatch = textContent.match(/((?<!\s)\s+)$/);
+ 					if (trailingMatch) {
+ 						trailingWhitespace = trailingMatch[1];
+ 						textContent = textContent.slice(0, -trailingWhitespace.length);
+diff --git a/dist/index.js b/dist/index.js
+index 8ba62a7921c6ba5fbfd9544d6e0aa56d13c02d2f..575bb6c31cafdcdb742b75b44e28503e520855aa 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,4 +1,5 @@
+-import { Extension, attrsEqual, callOrReturn, commands, decodeHtmlEntities, encodeHtmlEntities, flattenExtensions, generateJSON, getExtensionField, getSchema, marksEqual, sortExtensions } from "@tiptap/core";
++import { Extension, attrsEqual, callOrReturn, commands, decodeHtmlEntities, elementFromString, encodeHtmlEntities, flattenExtensions, getExtensionField, getSchema, marksEqual, sortExtensions } from "@tiptap/core";
++import { DOMParser } from "@tiptap/pm/model";
+ import { marked } from "marked";
+ //#region src/utils.ts
+ /**
+@@ -9,7 +10,29 @@ import { marked } from "marked";
+ * TRAILING_BLANK_LINES.test('paragraph\n  \n')
+ * // => true
+ */
+-const TRAILING_BLANK_LINES = /\n[^\S\n]*(?:\n[^\S\n]*)+$/;
++const TRAILING_BLANK_LINES = /(?<!\n[^\S\n]*)\n[^\S\n]*(?:\n[^\S\n]*)+$/;
++/** `push(...items)` for as many as there are: the stack holds only so many arguments. */
++function append(list, items) {
++	for (const item of items) list.push(item);
++}
++/**
++ * Where each tag is closed last: an opening one after that needs no search through the rest. (A
++ * name counts up to each of its dashes too, as `\b` takes it; ten of them are enough.)
++ */
++function lastClosings(tokens) {
++	const last = new Map();
++	tokens.forEach((token, at) => {
++		const name = token.type === "html" && /^<\/\s*([\w-]+)/.exec(token.raw ?? token.text ?? "")?.[1]?.toLowerCase();
++		if (!name) return;
++		last.set(name, at);
++		let ends = 0;
++		for (let i = 1; i < name.length && ends < 10; i += 1) if ((name[i] === "-") !== (name[i - 1] === "-")) {
++			last.set(name.slice(0, i), at);
++			ends += 1;
++		}
++	});
++	return last;
++}
+ /**
+ * Extracts blank lines absorbed into marked token `raw` back into explicit
+ * `space` tokens so they're handled uniformly by the reconstruction path.
+@@ -463,6 +486,7 @@ var MarkdownManager = class {
+ 					lexer.state.top = wasTopLevel;
+ 				}
+ 			},
++			nested: (src, read) => lexer.nested ? lexer.nested(src, read) : read(src),
+ 			isParagraphContinuation: (line) => {
+ 				var _extensions$startBloc, _extensions$block;
+ 				const probeLexer = new this.markedInstance.Lexer({
+@@ -671,7 +695,7 @@ var MarkdownManager = class {
+ 						const nestedLines = lines.slice(1);
+ 						const nonEmptyLines = nestedLines.filter((line) => line.trim());
+ 						if (nonEmptyLines.length > 0) {
+-							const minIndent = Math.min(...nonEmptyLines.map((line) => line.length - line.trimStart().length));
++							const minIndent = nonEmptyLines.reduce((least, line) => Math.min(least, line.length - line.trimStart().length), Infinity);
+ 							const nestedContent = nestedLines.map((line) => {
+ 								if (!line.trim()) return "";
+ 								return line.slice(minIndent);
+@@ -715,7 +739,7 @@ var MarkdownManager = class {
+ 			};
+ 			const parsed = this.parseToken(subToken);
+ 			if (parsed) {
+-				if (Array.isArray(parsed)) results.push(...parsed);
++				if (Array.isArray(parsed)) append(results, parsed);
+ 				else results.push(parsed);
+ 			}
+ 		}
+@@ -789,6 +813,7 @@ var MarkdownManager = class {
+ 	*/
+ 	parseInlineTokens(tokens) {
+ 		const result = [];
++		let closings;
+ 		for (let i = 0; i < tokens.length; i += 1) {
+ 			const token = tokens[i];
+ 			if (token.type === "text") result.push({
+@@ -804,7 +829,8 @@ var MarkdownManager = class {
+ 				const raw = ((_ref = (_token$raw = token.raw) !== null && _token$raw !== void 0 ? _token$raw : token.text) !== null && _ref !== void 0 ? _ref : "").toString();
+ 				const isClosing = /^<\/[\s]*[\w-]+/i.test(raw);
+ 				const openMatch = raw.match(/^<[\s]*([\w-]+)(\s|>|\/|$)/i);
+-				if (!isClosing && openMatch && !/\/>$/.test(raw)) {
++				if (!isClosing && openMatch && !/\/>$/.test(raw)) closings ??= lastClosings(tokens);
++				if (!isClosing && openMatch && !/\/>$/.test(raw) && closings.get(openMatch[1].toLowerCase()) > i) {
+ 					const tagName = openMatch[1];
+ 					const escapedTagName = this.escapeRegex(tagName);
+ 					const closingRegex = new RegExp(`^<\\/\\s*${escapedTagName}\\b`, "i");
+@@ -831,7 +857,7 @@ var MarkdownManager = class {
+ 						const parsed = this.parseHTMLToken(mergedToken);
+ 						if (parsed) {
+ 							const normalized = this.normalizeParseResult(parsed);
+-							if (Array.isArray(normalized)) result.push(...normalized);
++							if (Array.isArray(normalized)) append(result, normalized);
+ 							else if (normalized) result.push(normalized);
+ 						}
+ 						i = foundIndex;
+@@ -841,7 +867,7 @@ var MarkdownManager = class {
+ 				const parsedSingle = this.parseHTMLToken(token);
+ 				if (parsedSingle) {
+ 					const normalized = this.normalizeParseResult(parsedSingle);
+-					if (Array.isArray(normalized)) result.push(...normalized);
++					if (Array.isArray(normalized)) append(result, normalized);
+ 					else if (normalized) result.push(normalized);
+ 				}
+ 			} else if (token.type) {
+@@ -851,28 +877,22 @@ var MarkdownManager = class {
+ 					const parsed = markHandler.parseMarkdown(token, helpers);
+ 					if (this.isMarkResult(parsed)) {
+ 						const markedContent = this.applyMarkToContent(parsed.mark, parsed.content, parsed.attrs);
+-						result.push(...markedContent);
++						append(result, markedContent);
+ 					} else {
+ 						const normalized = this.normalizeParseResult(parsed);
+-						if (Array.isArray(normalized)) result.push(...normalized);
++						if (Array.isArray(normalized)) append(result, normalized);
+ 						else if (normalized) result.push(normalized);
+ 					}
+-				} else if (token.tokens) result.push(...this.parseInlineTokens(token.tokens));
++				} else if (token.tokens) append(result, this.parseInlineTokens(token.tokens));
+ 			}
+ 		}
+-		for (let i = result.length - 1; i > 0; i -= 1) {
+-			const current = result[i];
+-			const previous = result[i - 1];
+-			if (current.type === "text" && previous.type === "text") {
+-				const currentMarks = current.marks || [];
+-				const previousMarks = previous.marks || [];
+-				if (marksEqual(currentMarks, previousMarks)) {
+-					previous.text = (previous.text || "") + (current.text || "");
+-					result.splice(i, 1);
+-				}
+-			}
++		const merged = [];
++		for (const current of result) {
++			const previous = merged.at(-1);
++			if (current.type === "text" && previous?.type === "text" && marksEqual(current.marks || [], previous.marks || [])) previous.text = (previous.text || "") + (current.text || "");
++			else merged.push(current);
+ 		}
+-		return result;
++		return merged;
+ 	}
+ 	/**
+ 	* Apply a mark to content nodes.
+@@ -952,7 +972,7 @@ var MarkdownManager = class {
+ 		if (this.isUnrecognizedHtml(html)) return this.htmlAsLiteralText(html, !!token.block);
+ 		if (typeof window === "undefined" || typeof window.DOMParser === "undefined") return this.htmlAsLiteralText(html, !!token.block);
+ 		try {
+-			const parsed = generateJSON(html, this.baseExtensions);
++			const parsed = this.getHtmlReader().parse(elementFromString(html)).toJSON();
+ 			if (parsed.type === "doc" && parsed.content) {
+ 				if (token.block) return parsed.content;
+ 				const inlineContent = this.toInlineContent(parsed.content);
+@@ -964,6 +984,18 @@ var MarkdownManager = class {
+ 		}
+ 	}
+ 	/**
++	* What reads HTML with the extensions' `parseHTML` rules, made once: for each tag, its schema took
++	* most of a millisecond.
++	*/
++	getHtmlReader() {
++		const { baseExtensions } = this;
++		if (this.htmlReader?.count !== baseExtensions.length) this.htmlReader = {
++			count: baseExtensions.length,
++			parser: DOMParser.fromSchema(getSchema(baseExtensions))
++		};
++		return this.htmlReader.parser;
++	}
++	/**
+ 	* Keep only the inline nodes of parsed HTML content, unwrapping the block
+ 	* nodes around them. Inline HTML sits inside a textblock, where a block node
+ 	* would make the document invalid for the schema.
+@@ -1063,7 +1095,7 @@ var MarkdownManager = class {
+ 	*   // → { type: 'paragraph', content: [{ type: 'text', text: '<enter foo>' }] }
+ 	*/
+ 	htmlAsLiteralText(html, isBlock) {
+-		const text = html.replace(/\s+$/, "");
++		const text = html.trimEnd();
+ 		if (!text) return null;
+ 		if (isBlock) return {
+ 			type: "paragraph",
+@@ -1174,7 +1206,7 @@ var MarkdownManager = class {
+ 				const hasCrossedBoundary = activeMarksClosingHere.length > 0 && marksToOpen.length > 0;
+ 				let middleTrailingWhitespace = "";
+ 				if (marksToClose.length > 0 && !hasCrossedBoundary) {
+-					const middleTrailingMatch = textContent.match(/(\s+)$/);
++					const middleTrailingMatch = textContent.match(/((?<!\s)\s+)$/);
+ 					if (middleTrailingMatch) {
+ 						middleTrailingWhitespace = middleTrailingMatch[1];
+ 						textContent = textContent.slice(0, -middleTrailingWhitespace.length);
+@@ -1223,7 +1255,7 @@ var MarkdownManager = class {
+ 				} else marksToCloseAtEnd = findMarksToCloseAtEnd(activeMarks, currentMarks, nextNode, this.markSetsEqual.bind(this));
+ 				let trailingWhitespace = "";
+ 				if (marksToCloseAtEnd.length > 0) {
+-					const trailingMatch = textContent.match(/(\s+)$/);
++					const trailingMatch = textContent.match(/((?<!\s)\s+)$/);
+ 					if (trailingMatch) {
+ 						trailingWhitespace = trailingMatch[1];
+ 						textContent = textContent.slice(0, -trailingWhitespace.length);
+diff --git a/src/MarkdownManager.ts b/src/MarkdownManager.ts
+index 1cdc8fe3063eaa61c7086ec41d00d93467e4d142..f344e36986e5d3cb5b2dd3ea5207bc8045732431 100644
+--- a/src/MarkdownManager.ts
++++ b/src/MarkdownManager.ts
+@@ -13,23 +13,26 @@ import {
+   attrsEqual,
+   callOrReturn,
+   decodeHtmlEntities,
++  elementFromString,
+   encodeHtmlEntities,
+   flattenExtensions,
+-  generateJSON,
+   getExtensionField,
+   getSchema,
+   marksEqual,
+   sortExtensions,
+ } from '@tiptap/core'
++import { DOMParser } from '@tiptap/pm/model'
+ import { type Lexer, type Token, type TokenizerExtension, type TokenizerThis, marked } from 'marked'
+ 
+ import {
++  append,
+   closeMarksBeforeNode,
+   extractAbsorbedBlankLines,
+   findMarksToClose,
+   findMarksToCloseAtEnd,
+   findMarksToOpen,
+   isTaskItem,
++  lastClosings,
+   reopenMarksAfterNode,
+   wrapInMarkdownBlock,
+ } from './utils.js'
+@@ -62,6 +65,7 @@ export class MarkdownManager {
+   private schemaParseDomTagsCache: Set<string> | null = null
+   /** Lazy cache of the names of the schema's inline node types. */
+   private inlineNodeTypesCache: Set<string> | null = null
++  private htmlReader: { count: number; parser: DOMParser } | null = null
+ 
+   /**
+    * Create a MarkdownManager.
+@@ -216,6 +220,8 @@ export class MarkdownManager {
+           lexer.state.top = wasTopLevel
+         }
+       },
++      // What a list reads in itself: a lexer with a limit on nesting counts it.
++      nested: (src, read) => (lexer.nested ? lexer.nested(src, read) : read(src)),
+       isParagraphContinuation: (line: string) => {
+         const probeLexer = new this.markedInstance.Lexer({
+           ...this.markedInstance.defaults,
+@@ -590,8 +596,9 @@ export class MarkdownManager {
+             const nestedLines = lines.slice(1)
+             const nonEmptyLines = nestedLines.filter(line => line.trim())
+             if (nonEmptyLines.length > 0) {
+-              const minIndent = Math.min(
+-                ...nonEmptyLines.map(line => line.length - line.trimStart().length),
++              const minIndent = nonEmptyLines.reduce(
++                (least, line) => Math.min(least, line.length - line.trimStart().length),
++                Infinity,
+               )
+               // Remove common indentation while preserving structure
+               const trimmedLines = nestedLines.map(line => {
+@@ -647,7 +654,7 @@ export class MarkdownManager {
+       const parsed = this.parseToken(subToken)
+       if (parsed) {
+         if (Array.isArray(parsed)) {
+-          results.push(...parsed)
++          append(results, parsed)
+         } else {
+           results.push(parsed)
+         }
+@@ -751,6 +758,7 @@ export class MarkdownManager {
+    */
+   private parseInlineTokens(tokens: MarkdownToken[]): JSONContent[] {
+     const result: JSONContent[] = []
++    let closings: Map<string, number> | undefined
+ 
+     // Process tokens sequentially using an index so we can lookahead and
+     // merge split inline HTML fragments like: text / <em> / inner / </em> / text
+@@ -779,7 +787,9 @@ export class MarkdownManager {
+         const openMatch = raw.match(/^<[\s]*([\w-]+)(\s|>|\/|$)/i)
+ 
+         // oxlint-disable-next-line prefer-string-starts-ends-with
+-        if (!isClosing && openMatch && !/\/>$/.test(raw)) {
++        const opens = !isClosing && openMatch && !/\/>$/.test(raw)
++        if (opens) closings ??= lastClosings(tokens)
++        if (opens && (closings?.get(openMatch[1].toLowerCase()) ?? -1) > i) {
+           // Try to find the corresponding closing html token for this tag
+           const tagName = openMatch[1]
+           const escapedTagName = this.escapeRegex(tagName)
+@@ -812,7 +822,7 @@ export class MarkdownManager {
+             if (parsed) {
+               const normalized = this.normalizeParseResult(parsed as any)
+               if (Array.isArray(normalized)) {
+-                result.push(...normalized)
++                append(result, normalized)
+               } else if (normalized) {
+                 result.push(normalized)
+               }
+@@ -829,7 +839,7 @@ export class MarkdownManager {
+         if (parsedSingle) {
+           const normalized = this.normalizeParseResult(parsedSingle as any)
+           if (Array.isArray(normalized)) {
+-            result.push(...normalized)
++            append(result, normalized)
+           } else if (normalized) {
+             result.push(normalized)
+           }
+@@ -844,19 +854,19 @@ export class MarkdownManager {
+           if (this.isMarkResult(parsed)) {
+             // This is a mark result - apply the mark to the content
+             const markedContent = this.applyMarkToContent(parsed.mark, parsed.content, parsed.attrs)
+-            result.push(...markedContent)
++            append(result, markedContent)
+           } else {
+             // Regular inline node
+             const normalized = this.normalizeParseResult(parsed)
+             if (Array.isArray(normalized)) {
+-              result.push(...normalized)
++              append(result, normalized)
+             } else if (normalized) {
+               result.push(normalized)
+             }
+           }
+         } else if (token.tokens) {
+           // Fallback: try to parse children if they exist
+-          result.push(...this.parseInlineTokens(token.tokens))
++          append(result, this.parseInlineTokens(token.tokens))
+         }
+       }
+     }
+@@ -866,22 +876,21 @@ export class MarkdownManager {
+     // become separate text nodes. Merging them keeps the output compact and
+     // consistent with ProseMirror's expectation that contiguous styled text
+     // lives in a single text node.
+-    for (let i = result.length - 1; i > 0; i -= 1) {
+-      const current = result[i]
+-      const previous = result[i - 1]
+-
+-      if (current.type === 'text' && previous.type === 'text') {
+-        const currentMarks = current.marks || []
+-        const previousMarks = previous.marks || []
+-
+-        if (marksEqual(currentMarks, previousMarks)) {
+-          previous.text = (previous.text || '') + (current.text || '')
+-          result.splice(i, 1)
+-        }
++    const merged: JSONContent[] = []
++    for (const current of result) {
++      const previous = merged.at(-1)
++      if (
++        current.type === 'text' &&
++        previous?.type === 'text' &&
++        marksEqual(current.marks || [], previous.marks || [])
++      ) {
++        previous.text = (previous.text || '') + (current.text || '')
++      } else {
++        merged.push(current)
+       }
+     }
+ 
+-    return result
++    return merged
+   }
+ 
+   /**
+@@ -1008,9 +1017,9 @@ export class MarkdownManager {
+       return this.htmlAsLiteralText(html, !!token.block)
+     }
+ 
+-    // Use generateJSON to parse the HTML using extensions' parseHTML rules
++    // Parse the HTML using extensions' parseHTML rules
+     try {
+-      const parsed = generateJSON(html, this.baseExtensions)
++      const parsed = this.getHtmlReader().parse(elementFromString(html)).toJSON()
+ 
+       // If the result is a doc node, extract its content
+       if (parsed.type === 'doc' && parsed.content) {
+@@ -1030,6 +1039,21 @@ export class MarkdownManager {
+     }
+   }
+ 
++  /**
++   * What reads HTML with the extensions' `parseHTML` rules, made once: for each tag, its schema took
++   * most of a millisecond.
++   */
++  private getHtmlReader(): DOMParser {
++    const { baseExtensions } = this
++    if (this.htmlReader?.count !== baseExtensions.length) {
++      this.htmlReader = {
++        count: baseExtensions.length,
++        parser: DOMParser.fromSchema(getSchema(baseExtensions)),
++      }
++    }
++    return this.htmlReader!.parser
++  }
++
+   /**
+    * Keep only the inline nodes of parsed HTML content, unwrapping the block
+    * nodes around them. Inline HTML sits inside a textblock, where a block node
+@@ -1165,7 +1189,7 @@ export class MarkdownManager {
+   private htmlAsLiteralText(html: string, isBlock: boolean): JSONContent | JSONContent[] | null {
+     // Strip trailing whitespace/newlines that marked appends to block HTML
+     // tokens so the rendered text doesn't end with stray blank lines.
+-    const text = html.replace(/\s+$/, '')
++    const text = html.trimEnd()
+ 
+     if (!text) {
+       return null
+@@ -1369,7 +1393,7 @@ export class MarkdownManager {
+ 
+         if (marksToClose.length > 0 && !hasCrossedBoundary) {
+           // Extract trailing whitespace before closing marks to prevent invalid markdown like "**text **"
+-          const middleTrailingMatch = textContent.match(/(\s+)$/)
++          const middleTrailingMatch = textContent.match(/((?<!\s)\s+)$/)
+           if (middleTrailingMatch) {
+             middleTrailingWhitespace = middleTrailingMatch[1]
+             textContent = textContent.slice(0, -middleTrailingWhitespace.length)
+@@ -1484,7 +1508,7 @@ export class MarkdownManager {
+         // Extract trailing whitespace before closing marks to prevent invalid markdown like "**text **"
+         let trailingWhitespace = ''
+         if (marksToCloseAtEnd.length > 0) {
+-          const trailingMatch = textContent.match(/(\s+)$/)
++          const trailingMatch = textContent.match(/((?<!\s)\s+)$/)
+           if (trailingMatch) {
+             trailingWhitespace = trailingMatch[1]
+             textContent = textContent.slice(0, -trailingWhitespace.length)
+diff --git a/src/utils.ts b/src/utils.ts
+index 7660780fb9d99cb6e3e7fd791df4b12e536382a6..2283cd0a7a2f7bd8df78718dd8b312775582d95d 100644
+--- a/src/utils.ts
++++ b/src/utils.ts
+@@ -12,7 +12,30 @@ import type { ContentType } from './types.js'
+  * TRAILING_BLANK_LINES.test('paragraph\n  \n')
+  * // => true
+  */
+-const TRAILING_BLANK_LINES = /\n[^\S\n]*(?:\n[^\S\n]*)+$/
++const TRAILING_BLANK_LINES = /(?<!\n[^\S\n]*)\n[^\S\n]*(?:\n[^\S\n]*)+$/
++
++/** `push(...items)` for as many as there are: the stack holds only so many arguments. */
++export function append<T>(list: T[], items: Iterable<T>): void {
++  for (const item of items) list.push(item)
++}
++/**
++ * Where each tag is closed last: an opening one after that needs no search through the rest. (A
++ * name counts up to each of its dashes too, as `\b` takes it; ten of them are enough.)
++ */
++export function lastClosings(tokens: MarkdownToken[]): Map<string, number> {
++  const last = new Map<string, number>()
++  tokens.forEach((token, at) => {
++    const name = token.type === 'html' && /^<\/\s*([\w-]+)/.exec(token.raw ?? token.text ?? '')?.[1]?.toLowerCase()
++    if (!name) return
++    last.set(name, at)
++    let ends = 0
++    for (let i = 1; i < name.length && ends < 10; i += 1) if ((name[i] === '-') !== (name[i - 1] === '-')) {
++      last.set(name.slice(0, i), at)
++      ends += 1
++    }
++  })
++  return last
++}
+ 
+ /**
+  * Extracts blank lines absorbed into marked token `raw` back into explicit
