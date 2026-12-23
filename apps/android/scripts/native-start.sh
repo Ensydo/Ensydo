@@ -3,11 +3,12 @@
 # after b2cc7ecd, on each Android version of dev/android-emu.Dockerfile. Called by
 # android-native.yml with <base.apk> <native.apk>; the first is what ships (without the store).
 set -uo pipefail
+adb() { timeout 240 "$(type -P adb)" "$@"; }
 BASE=$(realpath "$1")
 export ANDROID_SERIAL=emulator-5554
 failed=0
 mkdir -p wv
-for api in 36 34 35; do
+for api in 36 34 34 34; do
   echo "=== android-$api"
   nohup emulator -avd "api$api" -port 5554 -no-window -no-audio -no-boot-anim -gpu swangle_indirect \
     -memory 2048 -cores 4 -no-snapshot -wipe-data > "emulator$api.log" 2>&1 < /dev/null &

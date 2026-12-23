@@ -86,26 +86,26 @@ try:
     while time.time() < end:
         if tap(r'^Skip$', wait=2): break
     time.sleep(2); shot('started')
-    # Does the key arrive? What Android's input dispatcher got since.
-    sh('logcat -c'); back('hardware key')
-    say('note the key device', KEYS, '; dispatcher saw:', ' '.join(sh('dumpsys input | grep -iE "KeyEvent\\(.*keyCode=(BACK|4)" | tail -3').split())[:500])
-    for way in ('hardware key', 'Back button', 'input command', 'edge swipe'):
-        nav(way == 'Back button'); start()
-        browse(f'{way} only, before typing', way, 2)
-        for n in (1, 2):
-            if not tap(r'^(Add a task|New task)$', last=True): shot('no plus')
-            time.sleep(2); say('note the keyboard is', 'up' if keyboard() else 'not up')
-            sh(f'input text Stamps{n}'); time.sleep(1.5)
-            back(way); check(f'{way} only, {n}: hides the keyboard', not keyboard())
-            for k in range(1, 4):
-                if find(r'^Browse$'): break
-                back(way)
-            if not check(f'{way} only, {n}: closes the card', bool(find(r'^Browse$'))): dump('card'); shot(f'{way} card'); start()
-            browse(f'{way} only, {n}: after typing', way, 3)
-        sh('input keyevent KEYCODE_HOME'); time.sleep(2); start()
-        browse(f'{way} only, after Home', way, 1)
-        sh(f'am force-stop {PKG}'); time.sleep(1); start()
-        browse(f'{way} only, after a restart', way, 2)
+    # Does the graphics hang of `next`'s tour (after the first task card) come in the released app too?
+    def hung():
+        f = 'Not Responding' in sh('dumpsys window | grep mCurrentFocus')
+        n = sh('logcat -d -b events | grep am_anr')
+        return f or PKG in n
+    tap(r'^(Add a task|New task)$', last=True); time.sleep(2.5); sh('input text Stamps'); time.sleep(1)
+    sh('input keyevent KEYCODE_ENTER'); time.sleep(2.5)
+    for k in range(4):
+        if find(r'^Browse$'): break
+        back('input command')
+    check('no hang after adding a task', not hung())
+    for k in range(1, 7):
+        ok = tap(r'^Stamps$', wait=10); time.sleep(2.5)
+        if k == 1: shot('card open')
+        for _ in range(3):
+            back('input command')
+            if find(r'^Browse$'): break
+        if not check(f'card {k} opened ({ok}) and closed, no hang', ok and not hung()): break
+        open_browse(); back('input command'); time.sleep(3)
+    say('note anr', sh('logcat -d -b events | grep am_anr')[:400]); shot('card end')
 except Exception as e:
     check(f'the script ran to its end ({e!r})'[:400], False); shot('end')
 say(f'--- {WHAT}: {passed} passed, {failed} failed')
