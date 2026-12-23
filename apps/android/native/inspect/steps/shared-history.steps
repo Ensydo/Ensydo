@@ -22,6 +22,8 @@ app start
 wait 4000
 tap nav-browse
 wait 1000
+swipe 50%,70% 50%,15%
+wait 900
 shot browse
 tap "~Summer at the lake"
 wait 2000
