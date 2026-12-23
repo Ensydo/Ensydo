@@ -90,6 +90,9 @@ import com.ensydo.nativeapp.screens.invitations.InvitationSheets
 import com.ensydo.nativeapp.screens.invitations.InvitationsViewModel
 import com.ensydo.nativeapp.screens.invitations.LocalInvitations
 import com.ensydo.nativeapp.screens.invitations.OpenAccepted
+import com.ensydo.nativeapp.screens.share.LocalShareRequests
+import com.ensydo.nativeapp.screens.share.ShareRequestSheet
+import com.ensydo.nativeapp.screens.share.ShareRequestsViewModel
 import com.ensydo.nativeapp.ui.dates.WhenEdit
 import com.ensydo.nativeapp.ui.account.RecoveryCheckHost
 import com.ensydo.nativeapp.ui.dates.WhenPage
@@ -165,6 +168,7 @@ fun EnsydoApp(vm: AppViewModel) {
     ) {
         // Invitations to shared lists: the banner on top of the pages and Browse's rows.
         val invitations: InvitationsViewModel = viewModel { InvitationsViewModel(vm.screens, vm::sync) }
+        val shareRequests: ShareRequestsViewModel = viewModel { ShareRequestsViewModel(vm.screens) }
         // Starting: the empty chrome, until the keys say whether there is an account.
         if (state.phase != Phase.Starting) CompositionLocalProvider(
             LocalMoveKey provides vm.moveKey,
@@ -172,6 +176,7 @@ fun EnsydoApp(vm: AppViewModel) {
             LocalAddSubtask provides vm::addSubtask,
             LocalInvitations provides invitations,
             LocalUploads provides vm.files.uploads,
+            LocalShareRequests provides shareRequests,
             LocalBarShape provides if (devOn(DevSwitches.BarTrial)) BarShape.Five else BarShape.Own,
         ) { Screens(vm, state) }
     }
@@ -1110,6 +1115,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ArrangeSheet(ui.sheet == SheetKind.Arrange, state.browse, vm) { ui.sheet = null }
         // @feature:share.invitations
         invitations?.let { InvitationSheets(it) }
+        // @feature:share.admin-invite
+        LocalShareRequests.current?.let { ShareRequestSheet(it, ready && state.session != null) }
         AskSoonSheet(ui.askSoon) { ui.askSoon = false }
 
         // An area's ⋯ (from its heading in Browse), from Browse's model: one that went closes it.
