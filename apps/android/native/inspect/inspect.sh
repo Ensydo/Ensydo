@@ -333,7 +333,7 @@ accepts() {
   id=$("${cli[@]}" invites | head -1 | cut -d' ' -f1)
   "${cli[@]}" accept "$id"
 }
-sql() { docker compose -p ensydo-native-smoke -f "$INSPECT/../smoke/compose.yaml" exec -T db psql -U ensydo -d ensydo -c "$1"; }
+sql() { ENSYDO_IMAGE=x docker compose -p ensydo-native-smoke -f "$INSPECT/../smoke/compose.yaml" exec -T db psql -U ensydo -d ensydo -c "$1"; }
 
 # Runs one step, its words checked by words.py.
 step() {
