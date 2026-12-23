@@ -140,10 +140,10 @@ class KeptDraftCard(
         store.save(withPicks(w), account)
     }
 
-    /** Closed without being added, once its notes have caught up ([settle]: the editor's wait). */
-    internal suspend fun closed(settle: (suspend () -> Unit)?) {
+    /** Closed, [added] or not, once its notes have caught up ([settle]: the editor's wait). */
+    internal suspend fun closed(settle: (suspend () -> Unit)?, added: Boolean = false) {
         settle?.invoke()
-        giveUp()
+        if (added) added() else giveUp()
     }
 
     /** Given up without being added: kept for the next new task (a restored one that was emptied is dropped). */
