@@ -1,6 +1,7 @@
 //! `view.ts`: the view of the local data every app shows, worked out from the decrypted records.
 //! Tests: `packages/kernel/test/view.test.ts`, `file-types.test.ts`.
 
+use crate::sorted::{CollectSorted as _, sort_shared};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -882,7 +883,7 @@ impl ViewBuilder {
                 Some((first, user, profile))
             })
             .collect();
-        spaces.sort_by_key(|(first, _, _)| *first);
+        sort_shared(&mut spaces, |a, b| a.0.cmp(&b.0));
         out.profile_spaces = spaces
             .into_iter()
             .map(|(_, user, profile)| (user.clone(), profile))
@@ -903,7 +904,7 @@ impl ViewBuilder {
                 Some((first, k, n))
             })
             .collect();
-        keys.sort_by_key(|(first, _, _)| *first);
+        sort_shared(&mut keys, |a, b| a.0.cmp(&b.0));
         keys.into_iter().map(|(_, k, n)| (k.clone(), n)).collect()
     }
 
@@ -1001,7 +1002,7 @@ impl ViewBuilder {
     ) -> BTreeMap<String, Obj> {
         self.records(in_order(Some(&self.index.habits)))
             .filter_map(|r| Some((r.id.clone(), self.habit(r, shows, options)?)))
-            .collect()
+            .collect_map()
     }
 
     /// The habit with this ID as shown, if it shows.

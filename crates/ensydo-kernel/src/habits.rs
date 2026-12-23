@@ -3,6 +3,7 @@
 //! arithmetic is on UTC midnights (`Date.UTC`), with no zone in it.
 //! Tests: `packages/kernel/test/habits.test.ts`, `view.test.ts`.
 
+use crate::sorted::sort_shared;
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
@@ -323,7 +324,7 @@ pub fn resolve_habit(parts: &HabitParts<'_>, me: Option<&str>) -> Obj {
         .filter(|(_, j)| truthy(j.get("fields").and_then(|f| f.get("on"))))
         .map(|(user, _)| user.clone())
         .collect();
-    joined.sort_by(|a, b| cmp_utf16(a, b));
+    sort_shared(&mut joined, |a, b| cmp_utf16(a, b));
     let mut logs_of: IndexMap<String, Vec<Option<&Obj>>> = IndexMap::new();
     for log in &parts.logs {
         let user = if list_id.is_some() {

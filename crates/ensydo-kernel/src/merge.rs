@@ -15,6 +15,7 @@
 //! absent; a non-number `occurrence` as 0; a `repeat` that isn't an object as none; a record
 //! without `t` gets `"t":""`.
 
+use crate::sorted::CollectSorted as _;
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 
@@ -704,8 +705,8 @@ fn set<'v>(a: &Timed<'v>, b: &Timed<'v>, base: Option<&Value>) -> Won<'v> {
 #[must_use]
 pub fn merge_set(older: &[Value], base: &[Value], newer: &[Value]) -> Vec<Value> {
     let (was, before): (BTreeSet<ByValue<'_>>, BTreeSet<ByValue<'_>>) = (
-        older.iter().map(ByValue).collect(),
-        base.iter().map(ByValue).collect(),
+        older.iter().map(ByValue).collect_set(),
+        base.iter().map(ByValue).collect_set(),
     );
     let new = |v: &&Value| !before.contains(&ByValue(v));
     let kept = newer.iter().filter(|v| was.contains(&ByValue(v)) || new(v));

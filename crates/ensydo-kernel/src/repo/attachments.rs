@@ -3,6 +3,7 @@
 //! removed ones and upload again the ones the server lost. Tested by `attachments.test.ts` and
 //! `repo/duplicate-files.test.ts` on the WASM shim.
 
+use crate::sorted::CollectSorted as _;
 use std::collections::BTreeMap;
 
 use indexmap::{IndexMap, IndexSet};
@@ -469,7 +470,7 @@ pub async fn delete_removed_files<St: StorageAdapter, T: Transport, Sh: Shell>(
             let role = serde_json::to_value(s.role).ok()?;
             Some((s.id, role.as_str()?.to_owned()))
         })
-        .collect();
+        .collect_map();
     roles.insert(engine.personal_space().to_owned(), "owner".to_owned());
     // Every record, not a view's: a file still attached to any of them must stay.
     let refs = removed_file_refs(&engine.storage.all().await?, &roles, now)?;

@@ -4,6 +4,7 @@
 //! user's profile. Tests: `sharing.test.ts`, `sync/kem-pin.test.ts`, `members.test.ts` on the
 //! shim, and `tests/sharing.rs` (valibot's messages for a share message that isn't one).
 
+use crate::sorted::sort_shared;
 use core::cmp::Ordering;
 
 use serde_json::{Value, json};
@@ -211,7 +212,7 @@ pub async fn list_contacts<St: StorageAdapter, T: Transport, Sh: Shell>(
         .filter_map(|r| r.payload.as_ref().and_then(contact_of))
         .filter(|c| c.email.as_deref().is_some_and(|e| !e.is_empty()))
         .collect();
-    contacts.sort_by(|a, b| {
+    sort_shared(&mut contacts, |a, b| {
         collate(
             a.email.as_deref().unwrap_or_default(),
             b.email.as_deref().unwrap_or_default(),

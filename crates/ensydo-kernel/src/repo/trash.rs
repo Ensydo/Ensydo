@@ -1,6 +1,7 @@
 //! Port of the TS core's `repo/trash.ts`: purging trashed lists and tasks, and what expired
 //! in the trash. Tests: `sync/engine.test.ts` on the shim.
 
+use crate::sorted::CollectSorted as _;
 use std::collections::BTreeMap;
 
 use indexmap::IndexSet;
@@ -92,7 +93,7 @@ pub async fn purge_expired<St: StorageAdapter, T: Transport, Sh: Shell>(
         .await?
         .into_iter()
         .map(|s| (s.id, s.role))
-        .collect();
+        .collect_map();
     let role = |space: &str| roles.get(space).copied().unwrap_or(SpaceRole::Owner);
     let seen = parse_seen(engine.storage.get_meta(META_TRASH_SEEN).await?.as_deref());
     let mut still_seen = Obj::new();

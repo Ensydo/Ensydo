@@ -2,6 +2,7 @@
 //! that has nowhere to go any more, kept by the engine ([`Rescued`]), shown as drafts until the
 //! user restores one or lets it go. Tests: `sync/engine.test.ts` on the shim.
 
+use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
@@ -746,7 +747,7 @@ pub async fn restore_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
         .await?
         .into_iter()
         .map(|s| (s.id, s.role))
-        .collect();
+        .collect_map();
     let viewer = |space: &str| roles.get(space) == Some(&SpaceRole::Viewer);
     let list = engine.storage.get(&draft.space_id).await?;
     let there = live(list.as_ref(), "list", &draft.space_id) && !viewer(&draft.space_id);
@@ -770,7 +771,7 @@ pub async fn restore_draft<St: StorageAdapter, T: Transport, Sh: Shell>(
         .into_iter()
         .filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "item"))
         .map(|r| r.id)
-        .collect();
+        .collect_set();
     let restore = Restore {
         engine,
         kept,
