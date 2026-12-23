@@ -1114,3 +1114,41 @@ fn a_section_heading_takes_the_plus_only_while_it_shows_no_rows() {
     assert_eq!(json[0]["head"].get("plus"), None);
     assert_eq!(json[1]["head"]["plus"], true);
 }
+
+/// A notebook (1Gbh2nbZ): its notes' rows carry their first lines, one per line, whatever View
+/// options say; its tasks don't; a list that isn't one says nothing.
+#[test]
+fn a_notebooks_notes_show_their_first_lines() {
+    let v = view(vec![
+        the_list("ideas", &json!({})),
+        item(
+            "n1",
+            "ideas",
+            &json!({ "kind": "note", "title": "Garden", "body": "# Seeds\n\nand **tools**\nthird\nfourth" }),
+        ),
+        item("n2", "ideas", &json!({ "kind": "note", "title": "Empty" })),
+        item(
+            "t1",
+            "ideas",
+            &json!({ "title": "Buy seeds", "body": "at the market" }),
+        ),
+    ]);
+    let look = list::ListLook {
+        notebook: Some(true),
+        ..Default::default()
+    };
+    let s = list::build(&v, &cx(), "ideas", &look).unwrap();
+    assert!(s.notebook);
+    let described: Vec<(String, Option<String>)> = s
+        .rows
+        .iter()
+        .chain(s.parts.iter().flat_map(|p| &p.rows))
+        .map(|r| (r.task.id.clone(), r.description.clone()))
+        .collect();
+    assert!(described.contains(&("n1".into(), Some("Seeds\nand tools\nthird".into()))));
+    assert!(described.contains(&("n2".into(), None)));
+    assert!(described.contains(&("t1".into(), None)));
+    let plain = screen(&v, "ideas");
+    assert!(!plain.notebook);
+    assert!(plain.rows.iter().all(|r| r.description.is_none()));
+}
