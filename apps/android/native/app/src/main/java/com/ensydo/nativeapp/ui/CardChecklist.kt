@@ -184,6 +184,7 @@ fun CardChecklistSection(
                     .padding(vertical = 9.dp)
                     .focusRequester(addFocus)
                     .onFocusChanged { if (!it.isFocused) addTyped() }
+                    .onEnterKey { addTyped() }
                     .testTag("checklist-add")
                     .semantics { contentDescription = add },
                 decorationBox = { inner ->
@@ -411,6 +412,7 @@ private fun Line(
                         if (focused && !it.isFocused) keep(line, typed, onTap)
                         focused = it.isFocused
                     }
+                    .onEnterKey { focus.clearFocus() }
                     .testTag("checklist-text-${line.id}")
                     .semantics { contentDescription = itemLabel },
             )
