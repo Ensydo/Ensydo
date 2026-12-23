@@ -29,8 +29,14 @@ shot drawn-dark
 theme light
 wait 1500
 turn side
-wait 2500
+# The emulator paints the turned page seconds after it's laid out.
+wait 8000
 shot on-its-side
+tap "~Diamond"
+wait 500
+swipe 60%,45% 75%,75% 600
+wait 2500
+shot drawn-on-its-side
 turn upright
 wait 2500
 pinch 50%,45% 15 35 700
