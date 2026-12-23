@@ -283,10 +283,13 @@ fun Page(
                         .graphicsLayer { alpha = if (pillT > 0f) 0f else 1f },
                     Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) { text = AnnotatedString(head.title); heading() } },
                 )
-                if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
-                if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onClick = onLayers)
-                if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, onView)
-                HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
+                // The pill has its own: without this these showed over the status bar until they had scrolled out.
+                Row(Modifier.graphicsLayer { alpha = 1f - pillT }) {
+                    if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
+                    if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onClick = onLayers)
+                    if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, onView)
+                    HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
+                }
             }
             if (head.subtitle != null) {
                 Txt(
