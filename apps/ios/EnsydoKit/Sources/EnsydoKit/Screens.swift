@@ -3,8 +3,8 @@ import Observation
 
 /// Which screen of the core's a view shows (`ScreenKey` in crates/ensydo-core/src/screens).
 public enum ScreenKey: Hashable, Sendable {
-  /// Today or Upcoming (`today`, `upcoming`), and what its filter has chosen.
-  case view(String, ListFilter)
+  /// Today or Upcoming (`today`, `upcoming`), as this device shows it.
+  case view(String, ListLook)
   case browse
   case alarms
   case settings
@@ -22,8 +22,8 @@ public enum ScreenKey: Hashable, Sendable {
 
   public var json: JSON {
     switch self {
-    case .view(let name, let filter):
-      filter.json.map { ["screen": .string(name), "look": ["filter": $0]] }
+    case .view(let name, let look):
+      look.json.map { ["screen": .string(name), "look": $0] }
         ?? ["screen": .string(name)]
     case .browse: ["screen": "browse"]
     case .alarms: ["screen": "alarms"]

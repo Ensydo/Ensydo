@@ -3,34 +3,39 @@ import SwiftUI
 
 /// The week day by day, then what's further away.
 struct UpcomingView: View {
-  @State private var model: ViewModel<Upcoming>
+  @State private var model: Listing<Upcoming>
   @State private var filtering = false
 
-  init(hub: ScreenHub) { _model = State(initialValue: ViewModel(upcoming: hub)) }
+  init(hub: ScreenHub) { _model = State(initialValue: Listing(upcoming: hub)) }
 
   var body: some View {
     List {
       PageTitle(
         String(localized: "Upcoming"), about: String(localized: "What’s coming up, day by day"),
-        icon: .calendarRange, color: Tone.red)
+        icon: .calendarRange, color: Tone.red,
+        tools: model.shown.model.map { _ in AnyView(ViewButton(page: model).pageTools()) })
       if let up = model.shown.model {
         TagFilter(offers: up.filters, filter: $model.filter, open: $filtering)
-        if up.pinned.isEmpty, up.groups.isEmpty, up.filters.chosen != nil {
+        if up.pinned.isEmpty, up.groups.isEmpty, up.parts.isEmpty, up.filters.chosen != nil {
           EmptyPage(title: "No tasks match this filter.")
-        } else if up.pinned.isEmpty, up.groups.isEmpty {
+        } else if up.pinned.isEmpty, up.groups.isEmpty, up.parts.isEmpty {
           EmptyPage(title: "Nothing coming up", text: "Tasks with a date show up here.")
         }
         if !up.pinned.isEmpty {
           PinnedHeading()
-          rows(up.pinned)
+          rows(up.pinned, up)
         }
         ForEach(up.groups) { g in
           heading(g)
-          rows(g.rows)
+          rows(g.rows, up)
         }
-        if !up.done.isEmpty {
+        ForEach(up.parts) { part in
+          GroupHeading(part.key, list: part.listName, mark: part.rows.first?.listMark)
+          rows(part.rows, up)
+        }
+        if up.options.doneMode == "section", !up.done.isEmpty {
           Heading(String(localized: "Completed"))
-          rows(up.done)
+          rows(up.done, up, showList: true)
         }
       }
     }
@@ -41,11 +46,14 @@ struct UpcomingView: View {
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
-    .task(id: model.filter) { await model.run() }
+    .task(id: model.look) { await model.run() }
   }
 
-  private func rows(_ tasks: [TaskRow]) -> some View {
-    ForEach(tasks) { TaskRowView(task: $0, showList: true) }
+  private func rows(_ tasks: [TaskRow], _ up: Upcoming, showList: Bool = false) -> some View {
+    ForEach(tasks) {
+      TaskRowView(
+        task: $0, showList: showList || up.options.group != "list", lines: up.options.lines)
+    }
   }
 
   @ViewBuilder private func heading(_ g: Upcoming.Group) -> some View {

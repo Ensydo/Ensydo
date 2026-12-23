@@ -52,8 +52,10 @@ struct PageTitle<Mark: View>: View {
 }
 
 extension PageTitle where Mark == AnyView {
-  init(_ title: String, about: String? = nil, icon: Icon, color: Color) {
-    self.init(title: title, about: about) { AnyView(Glyph(icon, 24).foregroundStyle(color)) }
+  init(
+    _ title: String, about: String? = nil, icon: Icon, color: Color, tools: AnyView? = nil
+  ) {
+    self.init(title: title, about: about, tools: tools) { AnyView(Glyph(icon, 24).foregroundStyle(color)) }
   }
 }
 

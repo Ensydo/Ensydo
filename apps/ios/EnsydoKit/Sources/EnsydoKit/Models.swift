@@ -101,7 +101,7 @@ public struct TaskRow: Hashable, Sendable, Decodable, Identifiable {
   public var isNote: Bool { kind == "note" }
 }
 
-public struct Today: Hashable, Sendable, Decodable {
+public struct Today: Hashable, Sendable, Decodable, Viewed {
   public struct Group: Hashable, Sendable, Decodable, Identifiable {
     public struct List: Hashable, Sendable, Decodable {
       public let listId: String
@@ -110,14 +110,16 @@ public struct Today: Hashable, Sendable, Decodable {
       public let color: String?
       public let inbox: Bool
     }
-    /// Always there while this app has no View options: Today is grouped by list until chosen.
+    public let key: ListScreen.Key
+    /// Grouped by list, as Today is until chosen otherwise: which.
     public let list: List?
     public let rows: [TaskRow]
-    public var id: String { list?.listId ?? "" }
+    public var id: ListScreen.Key { key }
   }
   public let today: String
   /// When the day turns (ms): the core wants a `tick` then.
   public let nextDayAt: Int64?
+  public let options: ListOptions
   public let pinned: [TaskRow]
   public let overdue: [TaskRow]
   public let groups: [Group]
@@ -133,7 +135,7 @@ public struct Today: Hashable, Sendable, Decodable {
   }
 }
 
-public struct Upcoming: Hashable, Sendable, Decodable {
+public struct Upcoming: Hashable, Sendable, Decodable, Viewed {
   public struct Group: Hashable, Sendable, Decodable, Identifiable {
     public enum Kind: String, Sendable, Decodable { case overdue, day, later, none }
     public let kind: Kind
@@ -144,9 +146,20 @@ public struct Upcoming: Hashable, Sendable, Decodable {
     public let rows: [TaskRow]
     public var id: String { date ?? kind.rawValue }
   }
+  /// Grouped otherwise than by date: what its tasks have in common.
+  public struct Part: Hashable, Sendable, Decodable, Identifiable {
+    public let key: ListScreen.Key
+    public let listName: String?
+    public let rows: [TaskRow]
+    public var id: ListScreen.Key { key }
+  }
   public let today: String
+  public let options: ListOptions
   public let pinned: [TaskRow]
+  /// By date, else empty.
   public let groups: [Group]
+  /// By anything else, else empty.
+  public let parts: [Part]
   public let done: [TaskRow]
   public let filters: ListFilters
 }
@@ -330,7 +343,7 @@ public struct WhenReading: Hashable, Sendable, Decodable {
   public let left: Int?
 }
 
-public struct ListScreen: Hashable, Sendable, Decodable, Identifiable {
+public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
   public struct Row: Hashable, Sendable, Decodable, Identifiable {
     public let depth: Int
     public let task: TaskRow
@@ -402,8 +415,15 @@ public struct ListOptions: Hashable, Sendable, Decodable {
   public let notes: Bool
   /// What's unlike this device's defaults (`sort`, `group`, `titleLines`, …).
   public let changed: [String]
+  /// How finished tasks show: `off`, `section`, `inline`.
+  public let doneMode: String
   let view: JSON
   let reset: JSON?
+
+  /// Today's overdue tasks come last (`overdue` in the view).
+  public var overdueLast: Bool {
+    if case .object(let v) = view { v["overdue"] == "bottom" } else { false }
+  }
 }
 
 /// An area a list can go to.
