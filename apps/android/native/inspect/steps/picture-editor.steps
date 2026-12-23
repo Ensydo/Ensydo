@@ -1,0 +1,93 @@
+# The picture editor (qd6Yv7Rc): a picture attached to a task, cropped, turned and drawn on, saved, Undo.
+files
+wait 2000
+tap "row:Renew passport"
+wait 1500
+# Attach sits in ⋯ unless it was chosen for the card.
+tap detail-more
+wait 1200
+tap menu-attach
+wait 1200
+tap "Choose photos or videos"
+wait 4000
+tap "~Photo taken"
+wait 1200
+tap "~Add"
+wait 4000
+shot attached
+tap attachment-open
+wait 3000
+shot viewer
+# The viewer, the editor and its dialog are windows of their own, where the tags don't show: by words.
+tap "Edit picture"
+wait 2000
+shot crop
+tap "Crop"
+wait 800
+tap "Square"
+wait 800
+shot crop-square
+tap "Rotate left"
+wait 1000
+shot turned
+tap "Draw"
+wait 1000
+swipe 30%,40% 60%,55% 600
+wait 500
+tap "Arrow"
+wait 300
+swipe 70%,60% 45%,45% 600
+wait 500
+tap "Box"
+wait 300
+swipe 30%,35% 50%,45% 600
+wait 500
+tap "Blur"
+wait 300
+swipe 55%,35% 75%,45% 600
+wait 800
+shot drawn
+pinch 50%,45% 15 40 700
+wait 800
+shot zoomed
+pinch 50%,45% 40 12 700
+wait 800
+tap "Undo"
+wait 500
+tap "Redo"
+wait 500
+tap "Arrow"
+wait 300
+tap "Colour"
+wait 1000
+shot colours
+back
+wait 1000
+theme dark
+wait 1500
+shot drawn-dark
+theme light
+wait 1500
+back
+wait 1000
+shot discard
+# (Keep editing, by its place: the tree read here is the editor's, under the question.)
+tap 47%,53.7%
+wait 800
+tap "Save"
+wait 6000
+shot saved
+# Until the note with Undo has gone.
+wait 8000
+shot card-after
+tap attachment-open
+wait 3000
+shot opened-again
+back
+wait 1000
+app stop
+app start
+wait 3000
+tap "row:Renew passport"
+wait 2000
+shot after-restart
