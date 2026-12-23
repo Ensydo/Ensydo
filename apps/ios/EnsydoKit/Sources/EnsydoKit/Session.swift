@@ -256,7 +256,8 @@ public final class Session {
   /// A sign-in is asking the server.
   public private(set) var signingIn = false
   /// How the last sync went: `idle`, `syncing`, `offline`, `error`.
-  public private(set) var syncStatus = "idle"
+  /// Not `idle` before a sync has worked: that says everything is on the server.
+  public private(set) var syncStatus = "syncing"
   /// The server doesn't know this device's login any more (ended from another device, or run out):
   /// nothing syncs until the user logs out and in again. What's on the device stays.
   public private(set) var sessionEnded = false
@@ -794,6 +795,7 @@ public final class Session {
     opened += 1
     hasInbox = false
     makingInbox = nil
+    syncStatus = "syncing"
     sessionEnded = false
     told = nil
     // Its answers are dropped from here on, so nobody waits for one.

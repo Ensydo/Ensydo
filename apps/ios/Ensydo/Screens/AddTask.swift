@@ -174,9 +174,9 @@ struct AddSheet: View {
         added += 1
         return
       }
-      // Said here, over the page; what was typed comes back unless there's something new.
+      // Said here, over the page; what was typed comes back, in front of anything new.
       session.problem = nil
-      if blank { text = title }
+      text = blank ? title : "\(title) \(text)"
       await Task.yield()
       failed = true
     }

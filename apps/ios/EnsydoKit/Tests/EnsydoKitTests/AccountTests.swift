@@ -230,6 +230,7 @@ struct AccountTests {
       #expect(await up == .signedIn)
       try await wait("the Inbox") { s.browse.shown.model?.inbox != nil }
       #expect(await s.sync())
+      #expect(s.syncStatus == "idle")
       #expect(s.browse.shown.model?.areas.flatMap(\.lists).isEmpty == true)
       s.close()
     }

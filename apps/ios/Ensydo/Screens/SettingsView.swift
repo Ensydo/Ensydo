@@ -129,6 +129,7 @@ struct AccountView: View {
 private struct SettingsPageView: View {
   let page: SettingsPage
   @Environment(Session.self) private var session
+  @State private var editing: Settings.Tag?
 
   var body: some View {
     List {
@@ -140,12 +141,13 @@ private struct SettingsPageView: View {
           switch page {
           case .notifications: NotificationsPage(settings: settings)
           case .general: RegionPage(settings: settings)
-          default: TagsPage(tags: settings.tags)
+          default: TagsPage(tags: settings.tags, editing: $editing)
           }
         }
       }
     }
     .settingsList()
+    .sheet(item: $editing) { EditTag(tag: $0).says() }
     .navigationTitle(title)
     .navigationBarTitleDisplayMode(.inline)
   }
@@ -347,7 +349,7 @@ private struct RegionPage: View {
 
 private struct TagsPage: View {
   let tags: [Settings.Tag]
-  @State private var editing: Settings.Tag?
+  @Binding var editing: Settings.Tag?
 
   var body: some View {
     Section {
@@ -375,7 +377,6 @@ private struct TagsPage: View {
       }
     }
     .settingsRow()
-    .sheet(item: $editing) { EditTag(tag: $0) }
   }
 }
 
@@ -395,6 +396,8 @@ private struct EditTag: View {
   }
 
   private var named: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+  /// The core drops these around a tag, and a tag of nothing else isn't one.
+  private var nameless: Bool { named.allSatisfy { "#/".contains($0) || $0.isWhitespace } }
 
   var body: some View {
     NavigationStack {
@@ -431,7 +434,7 @@ private struct EditTag: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save", action: save).disabled(named.isEmpty)
+          Button("Save", action: save).disabled(nameless)
         }
       }
       .confirmationDialog(

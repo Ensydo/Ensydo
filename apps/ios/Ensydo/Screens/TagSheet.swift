@@ -9,6 +9,8 @@ struct TagSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var finder: TagFinder
   @State private var typed = ""
+  /// Return was hit before the core had read what's typed.
+  @State private var entered = false
 
   init(task: String, hub: ScreenHub) {
     self.task = task
@@ -61,22 +63,34 @@ struct TagSheet: View {
         .autocorrectionDisabled()
         .submitLabel(.done)
         .onSubmit {
-          // The core has read what's typed once it says so.
-          guard let found = finder.found, !found.typed.isEmpty else { return }
-          if found.canCreate {
-            pick(found.typed, add: true)
-          } else if let tag = found.rows.first(where: { $0.tag == found.typed }), !tag.on,
-            tag.add == true
-          {
-            pick(tag.tag, add: true)
-          }
+          entered = true
+          enter()
         }
+        .onChange(of: typed) { entered = false }
+        .onChange(of: finder.asked) { enter() }
         .accessibilityIdentifier("tag field")
     }
     .padding(.horizontal, 12)
     .frame(minHeight: 44)
     .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
     .padding(.bottom, 8)
+  }
+
+  /// Adds what's typed, once the core has read that text and not the one before it.
+  private func enter() {
+    guard entered, finder.asked == typed, let found = finder.found else { return }
+    entered = false
+    guard !found.typed.isEmpty else { return }
+    let same =
+      found.rows.first { $0.tag == found.typed }
+      ?? found.rows.first { $0.tag.caseInsensitiveCompare(found.typed) == .orderedSame }
+    if found.canCreate {
+      pick(found.typed, add: true)
+    } else if let same, !same.on, same.add == true {
+      pick(same.tag, add: true)
+    } else if same?.on == true {
+      typed = ""
+    }
   }
 
   private func row(
