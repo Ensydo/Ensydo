@@ -3,10 +3,12 @@ package com.ensydo.nativeapp.screens.board
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.list.DropSlot
@@ -130,8 +132,11 @@ class BoardDrag {
  * a finger held still on a card of a column that takes drops lifts it; from then on the touch is
  * the drag's (the lists don't scroll under it, the card's tap doesn't fire). Let go without moving,
  * it's the hold's: the card is selected ([hold], the rows' one rule, dZMelzwY), nothing dropped.
- * [origin]: the board's top-left in root px.
+ * [origin]: the board's top-left in root px. The touch handler outlives recompositions (its keys
+ * are [drag] and [listDrop]), so it calls the newest of the callbacks given: a drop goes by the
+ * selection and the board as they are when it's let go, not at the first touch (6mdGTUh4).
  */
+@Composable
 fun Modifier.boardDrag(
     drag: BoardDrag,
     origin: () -> Offset,
@@ -140,6 +145,21 @@ fun Modifier.boardDrag(
     hold: () -> ((String) -> Unit)? = { null },
     /** Quick edit and Browse's lists, which take the card off the board (tasks.quick-edit, tasks.move). */
     listDrop: ListDrop? = null,
+): Modifier {
+    val originNow by rememberUpdatedState(origin)
+    val liftNow by rememberUpdatedState(onLift)
+    val dropNow by rememberUpdatedState(onDrop)
+    val holdNow by rememberUpdatedState(hold)
+    return boardDragInput(drag, { originNow() }, { liftNow() }, { id, slot -> dropNow(id, slot) }, { holdNow() }, listDrop)
+}
+
+private fun Modifier.boardDragInput(
+    drag: BoardDrag,
+    origin: () -> Offset,
+    onLift: () -> Unit,
+    onDrop: (id: String, slot: DropSlot) -> Unit,
+    hold: () -> ((String) -> Unit)?,
+    listDrop: ListDrop?,
 ): Modifier = pointerInput(drag, listDrop) {
     val slop = viewConfiguration.touchSlop
     awaitEachGesture {
