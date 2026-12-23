@@ -803,13 +803,18 @@ fn without_dates(m: &Mapped, spans: &[BSpan]) -> String {
     if peeled_end {
         kept = before_date().replace_first(&kept, "");
     }
-    // "On Friday call mom" is "Call mom": a title typed with a capital keeps it.
+    // "On Friday call mom" is "Call mom": a title typed with a capital keeps it. Only a letter
+    // that has one plain capital changes: "ß" or "ᾨ" would become two letters.
     if start > 0
         && let Some(first) = trim_start(text).chars().next()
         && first.len_utf16() == 1
         && first.to_lowercase().ne(std::iter::once(first))
         && let Some(c) = kept.chars().next()
         && c.len_utf16() == 1
+        && c.to_uppercase().count() == 1
+        && c.to_uppercase()
+            .flat_map(char::to_lowercase)
+            .eq(std::iter::once(c))
     {
         kept = format!(
             "{}{}",
