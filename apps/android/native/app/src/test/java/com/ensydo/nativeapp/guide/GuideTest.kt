@@ -85,6 +85,9 @@ class GuideTest {
         val toast = Rect(12f, 600f, 388f, 650f)
         val clear = placeGuide(Rect(330f, 700f, 390f, 760f), 270f, 90f, screen, 12f, 10f, below = false, toast = toast)
         assertTrue("over the toast", clear.top + 90f <= toast.top)
+        // The first row, under a 24 px status bar and the title: with the bar taken off the window, no room above (VGdZPQAR).
+        val firstRow = placeGuide(Rect(16f, 120f, 384f, 168f), 270f, 90f, Rect(0f, 24f, 400f, 800f), 12f, 10f, below = false, toast = null)
+        assertTrue("under the row", firstRow.under && firstRow.top >= 168f)
     }
 
     // @feature:onboarding.guide

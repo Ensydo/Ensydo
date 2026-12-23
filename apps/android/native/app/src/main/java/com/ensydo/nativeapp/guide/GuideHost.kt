@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
@@ -163,6 +164,8 @@ fun GuideHost(
         val density = LocalDensity.current
         val ime = WindowInsets.ime.getBottom(density)
         val sees = Rect(all.left, all.top, all.right, all.bottom - ime)
+        // The bubble keeps below the status bar: counted as room, it put the first row's bubble over the bar and the title (VGdZPQAR).
+        val room = Rect(sees.left, maxOf(sees.top, WindowInsets.statusBars.getTop(density).toFloat()), sees.right, sees.bottom)
         val rowsEnd = all.bottom - with(density) { barTop.toPx() }
         val inSight = (KEYS + listOfNotNull(task?.let { Guide.slot(it.place) })).filterTo(HashSet()) { key ->
             val r = Guide.at(key) ?: return@filterTo false
@@ -184,7 +187,7 @@ fun GuideHost(
         Shows(state, want)
         val shown = Guide.shown
         if (shown != null) {
-            Bubble(shown, task, draft, state.beat, sees, onShow = { task?.let(onShow) }, onCloseBrowse)
+            Bubble(shown, task, draft, state.beat, room, onShow = { task?.let(onShow) }, onCloseBrowse)
         }
     }
 }
