@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EnsydoSheet
@@ -387,7 +388,8 @@ internal fun SettingRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(title, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
+            // ("Zwei-Faktor-Authentifizierung" beside its button at large text.)
+            Txt(title, Type.row.copy(hyphens = Hyphens.Auto), c.foreground, maxLines = Int.MAX_VALUE)
             Txt(desc, Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
             details()
         }
