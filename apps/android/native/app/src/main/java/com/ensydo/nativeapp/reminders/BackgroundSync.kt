@@ -61,7 +61,7 @@ object BackgroundSync {
         Failed,
     }
 
-    /** A core of its own's steps, open and unlocked (a test passes a fake). */
+    /** A core of its own's steps, open and unlocked (a test passes a fake); [close] returns once its store is closed. */
     interface Steps : AutoCloseable {
         /** One sync; true once it ended well. */
         fun sync(): Boolean
@@ -94,7 +94,8 @@ object BackgroundSync {
             it.sync()
             return Outcome.Live
         }
-        val stop = { stopped() || ReminderActions.appWaiting.get() > 0 }
+        // The app opening, or a reminder's action waiting for the gate: either goes first.
+        val stop = { stopped() || ReminderActions.appWaiting.get() > 0 || ReminderActions.actionWaiting.get() > 0 }
         // The app is opening its core: it syncs itself.
         if (stop()) return Outcome.Skipped
         val kept = ReminderActions.gate.withLock {
@@ -151,9 +152,12 @@ object BackgroundSync {
             if (end !is SyncNote.Ended) Log.w(TAG, "the reminders' schedule wasn't sent: ${(end as? SyncNote.Failed)?.error ?: "timeout"}")
         }
 
-        override fun alarms(): String? = ReminderActions.alarms(d, deadline)
+        override fun alarms(): String? = ReminderActions.alarms(d, deadline, notes.stop)
 
-        override fun close() = d.close()
+        // The store closed before the gate lets go: the app opens it next.
+        override fun close() {
+            if (!d.closeAndWait()) Log.w(TAG, "the background sync's store didn't close in time")
+        }
     }
 
     /** The core's `call` an upload ends with (`Call::RemindersUploaded`). */
