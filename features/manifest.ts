@@ -90,8 +90,8 @@ export const FEATURES: Feature[] = [
   // Android: tapping a doc, sheet or zip shows a page with Open with, Share and Download (the web downloads at once).
   { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'done' },
   { id: 'attachments.drawing', title: 'Draw a sketch attached to a task or comment and edit it again', web: 'done', android: 'gap:Dm6amjU1' },
-  { id: 'attachments.edit-picture', title: 'Edit a picture: crop, rotate, draw, arrow, box, blur', web: 'done', android: 'gap:m6z6i52m' },
-  { id: 'attachments.edit-picture-pinch', title: 'In the picture editor, one finger draws and two fingers pinch and pan', web: 'done', android: 'gap:qd6Yv7Rc' },
+  { id: 'attachments.edit-picture', title: 'Edit a picture: crop, rotate, draw, arrow, box, blur', web: 'done', android: 'partial:qd6Yv7Rc' },
+  { id: 'attachments.edit-picture-pinch', title: 'In the picture editor, one finger draws and two fingers pinch and pan', web: 'done', android: 'done' },
   { id: 'attachments.remove', title: 'Remove an attachment with Undo', web: 'done', android: 'done' },
   // Android reads text files, drawings and PDFs' own text (Android 15, or an updated 12 to 14). Left: OCR of pictures
   // and scanned pages; what another device read is found.

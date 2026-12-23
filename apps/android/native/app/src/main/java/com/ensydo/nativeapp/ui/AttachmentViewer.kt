@@ -100,14 +100,17 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.core.content.FileProvider
 import com.ensydo.nativeapp.AttachmentViewer
+import com.ensydo.nativeapp.Edited
 import com.ensydo.nativeapp.Hand
 import com.ensydo.nativeapp.HandOff
 import com.ensydo.nativeapp.Notice
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.Viewing
 import com.ensydo.nativeapp.core.Downloads
+import com.ensydo.nativeapp.picture.PictureEditor
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.lucide.Download
+import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Share2
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.X
@@ -137,7 +140,7 @@ private val Backdrop = Color.Black
 // @feature:attachments.viewer
 // @feature:attachments.download-share
 @Composable
-fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Unit, onRemove: ((item: String, id: String) -> Unit)? = null) {
+fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Unit, onRemove: ((item: String, id: String) -> Unit)? = null, onEdited: ((Edited) -> Unit)? = null) {
     val context = LocalContext.current
     // The saves run on the viewer's scope, past this activity: they copy with the application's context.
     val app = context.applicationContext
@@ -170,6 +173,7 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
                 is Notice.Saved -> context.getString(if (n.picked) R.string.attachment_saved else R.string.attachment_downloaded, n.name)
                 is Notice.SaveFailed -> if (n.fallback) null.also { onNoApp(n.item) } else context.getString(R.string.attachment_save_failed, n.name)
                 is Notice.ShareFailed -> context.getString(R.string.attachment_share_failed, n.name)
+                Notice.CantEdit -> context.getString(R.string.picture_cant_edit)
                 Notice.NoApp -> context.getString(R.string.attachment_no_app)
             } ?: return@collect
             val opens = (n as? Notice.Saved)?.takeIf { !it.picked }
@@ -181,17 +185,25 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
         }
     }
     val shown by viewer.shown.collectAsState()
+    val editing by viewer.editing.collectAsState()
+    val screen = LocalWindowInfo.current.containerSize
     shown?.let { v ->
+        // @feature:attachments.edit-picture
+        val editor = editing?.takeIf { it.of === v }
         Dialog(
-            onDismissRequest = viewer::close,
+            // Back leaves the editor first, asking when there are edits.
+            onDismissRequest = { if (editor != null) editor.edit.leave(viewer::leaveEditor) else viewer.close() },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
             // @feature:attachments.remove
             // Remove closes the viewer (its file discarded) and removes it, with the card's Undo.
             val remove = onRemove?.takeIf { viewer.removable(v.id) }?.let { r -> { viewer.close(); r(v.item, v.id) } }
-            val actions = ViewerActions(onShare = { viewer.share(v) }, onDownload = { viewer.save(v) }, onRemove = remove)
+            val edit = if (onEdited != null && v is Viewing.Image && viewer.editable(v)) ({ viewer.edit(v, screen.width, screen.height) }) else null
+            val actions = ViewerActions(onShare = { viewer.share(v) }, onDownload = { viewer.save(v) }, onRemove = remove, onEdit = edit)
             Box(Modifier.fillMaxSize()) {
-                when (v) {
+                if (editor != null) {
+                    PictureEditor(editor.edit, editor.paint, onLeave = viewer::leaveEditor) { viewer.saveEdits()?.let { onEdited?.invoke(it) } }
+                } else when (v) {
                     is Viewing.Image -> key(v.plain) {
                         ImageViewer(v, viewer::close, actions, if (viewer.pages(v.id)) { step -> viewer.page(v, step) } else null) { viewer.cannotShow(v) }
                     }
@@ -223,7 +235,7 @@ private fun Notices(host: SnackbarHostState, modifier: Modifier) {
 
 /** The viewer's actions on its file. */
 @Immutable
-internal class ViewerActions(val onShare: () -> Unit, val onDownload: () -> Unit, val onRemove: (() -> Unit)? = null)
+internal class ViewerActions(val onShare: () -> Unit, val onDownload: () -> Unit, val onRemove: (() -> Unit)? = null, val onEdit: (() -> Unit)? = null)
 
 /** Hands [h] to another app (`ACTION_VIEW`, a read grant on its `content:` URI, the system's chooser); false when none takes it. */
 private suspend fun handOff(context: Context, h: HandOff): Boolean {
@@ -477,6 +489,13 @@ internal fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActio
                     actions = {
                         if (note != null) Txt(note, Type.body, dark.foreground, Modifier.padding(horizontal = 4.dp).testTag("viewer-page"))
                         if (actions != null) {
+                            // @feature:attachments.edit-picture
+                            actions.onEdit?.let { onEdit ->
+                                val edit = stringResource(R.string.picture_edit)
+                                IconButton(onClick = onEdit, modifier = Modifier.testTag("viewer-edit").semantics { contentDescription = edit }) {
+                                    Ico(LucidePaths.Pencil, dark.foreground)
+                                }
+                            }
                             val share = stringResource(R.string.attachment_share)
                             val download = stringResource(R.string.attachment_download)
                             IconButton(onClick = actions.onShare, modifier = Modifier.testTag("viewer-share").semantics { contentDescription = share }) {

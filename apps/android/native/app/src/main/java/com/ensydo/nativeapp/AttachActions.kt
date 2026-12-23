@@ -9,6 +9,9 @@ import com.ensydo.nativeapp.core.KeptFile
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.core.TakenFiles
 import com.ensydo.nativeapp.core.Upload
+import com.ensydo.nativeapp.picture.PictureDoc
+import com.ensydo.nativeapp.picture.PictureFormat
+import com.ensydo.nativeapp.picture.PicturePaint
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -339,7 +342,9 @@ class AttachActions(
             return
         }
         val size = file.length()
-        sendAttach(item, uri, file.name, size, mimeOf(file.name), now, i, fromCard = fromCard, after = { attached ->
+        // @feature:attachments.edit-picture
+        val edited = taken.replaces(file)
+        sendAttach(item, uri, file.name, size, edited?.type ?: mimeOf(file.name), now, i, fromCard = fromCard, edited = edited, after = { attached ->
             if (attached) scope.launch(io) { taken.discard(file) } else keep()
         })
     }
@@ -351,19 +356,48 @@ class AttachActions(
     }
 
     /** Sends a file's attach (the [i]th picked at [now]); [after] runs once it has ended (with whether it was attached), or when no core took it. */
-    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((Boolean) -> Unit)?, fromCard: Boolean = false) {
+    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((Boolean) -> Unit)?, fromCard: Boolean = false, edited: TakenFiles.Replaces? = null) {
         val transfer = files.transferName()
         if (after != null) files.whenEnded(transfer, after)
         if (fromCard) fromCards.add(transfer)
         // Its placeholder at once: uploads finish in any order, the files keep the order they were picked in.
         files.started(Upload(transfer, item, name))
-        val addedAt = Instant.ofEpochMilli(now + i).toString()
         val sent = send {
-            event("attach").put("now", now).put("item", item).put("transfer", transfer)
-                .put("source", uri.toString()).put("size", size).put("name", name).put("kind", kind).put("addedAt", addedAt)
+            // An edited picture takes its original's place (and its time); the core removes the original once it's there.
+            (if (edited != null) event("replace").put("id", edited.id) else event("attach").put("addedAt", Instant.ofEpochMilli(now + i).toString()))
+                .put("now", now).put("item", item).put("transfer", transfer)
+                .put("source", uri.toString()).put("size", size).put("name", name).put("kind", kind)
         }
         // No core took it: no end will come for its placeholder.
         if (!sent) files.dropped(transfer)
+    }
+
+    // @feature:attachments.edit-picture
+    /**
+     * Saves picture [v] with the edits of [doc] (the web's `editAttached`): the edited copy, at full
+     * size, takes the original's place (the core's `replace`: the original goes only once the copy is
+     * there). When its upload fails, the original stays and the copy is kept like a photo
+     * ([FilesHub.kept]). [done] once [v]'s file is no longer needed.
+     */
+    fun attachEdited(v: Viewing.Image, doc: PictureDoc, now: Long, done: () -> Unit) {
+        val out = PictureFormat.output(v.mime, v.name)
+        // Its placeholder at once: a big photo takes a moment to write.
+        val making = files.transferName()
+        files.started(Upload(making, v.item, out.name))
+        scope.launch(io) {
+            // Beside the opened file, and named like one: what a stopped app leaves is swept with them.
+            val copy = File(v.file.parentFile, "$making.plain")
+            val file = try {
+                val name = out.name.replace('/', '_').replace('\\', '_').ifEmpty { if (out.type == "image/png") "picture.png" else "picture.jpg" }
+                if (runCatching { PicturePaint.save(v.file, doc, out.type, copy) }.getOrDefault(false)) taken.copy(name, v.item, TakenFiles.Replaces(v.id, out.type)) { copy.inputStream() } else null
+            } finally {
+                copy.delete()
+                done()
+            }
+            if (file != null) attachTaken(v.item, file, now)
+            files.dropped(making)
+            if (file == null) files.takeFailed(v.item, FilesHub.EDIT_FAILED)
+        }
     }
 
     /** Stops an upload under way: its placeholder goes when the core says it ended. */
@@ -377,12 +411,14 @@ class AttachActions(
 
     /**
      * The toast with its Undo (the web's "Attachment removed") for a files flow's end [e]: only a
-     * `remove` the core did (`removed`); null for any other end, a failed remove included.
+     * `remove` the core did (`removed`) or a picture it replaced (`replaced`); null for any other end, a failed one included.
      */
     fun removed(e: FilesNote.Done): UndoToast? {
-        if (e.call != "remove" || e.outcome != "removed") return null
         val item = e.item ?: return null
         val id = e.id ?: return null
+        // @feature:attachments.edit-picture
+        if (e.outcome == "replaced") return UndoToast(undo = toasts.incrementAndGet(), kind = "pictureEdited", count = 1, call = "files", item = item, attachment = e.old ?: return null, instead = id)
+        if (e.call != "remove" || e.outcome != "removed") return null
         // Its own number: a second removal of the same file is a new toast.
         return UndoToast(undo = toasts.incrementAndGet(), kind = "attachmentRemoved", count = 1, call = "files", item = item, attachment = id)
     }
@@ -422,13 +458,22 @@ class AttachActions(
     companion object {
         private const val DAY = 24 * 60 * 60 * 1000L
 
-        /** A taken file's type: a photo is a JPEG, a scan a PDF. */
-        internal fun mimeOf(name: String) = if (name.endsWith(".pdf", ignoreCase = true)) "application/pdf" else "image/jpeg"
+        /** A taken file's type: a photo is a JPEG, a scan a PDF, an edited screenshot a PNG. */
+        internal fun mimeOf(name: String) = when {
+            name.endsWith(".pdf", ignoreCase = true) -> "application/pdf"
+            name.endsWith(".png", ignoreCase = true) -> "image/png"
+            else -> "image/jpeg"
+        }
 
         private fun event(name: String) = JSONObject().put("feature", "files").put("event", name)
 
         /** The core's `restore` of attachment [id] of [item]. */
         fun restoreEvent(item: String, id: String, now: Long): JSONObject = event("restore").put("now", now).put("item", item).put("id", id)
+
+        // @feature:attachments.edit-picture
+        /** The Undo of an edited picture: [old] comes back and [id], the edited one, goes. */
+        fun putBackEvent(item: String, id: String, old: String, now: Long): JSONObject =
+            event("putBack").put("now", now).put("item", item).put("id", id).put("old", old)
 
         /** [setText]'s `textV`: the file's own text was read. */
         const val OWN_TEXT = 1
