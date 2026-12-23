@@ -3672,3 +3672,303 @@ fn drop_on_an_areas_page_moves_its_own_tasks_alone() {
     });
     assert!(wrote(&notes).is_empty());
 }
+
+fn quick(id: &str, to: &str) -> BatchEvent {
+    BatchEvent::Quick {
+        now: NOON,
+        id: id.into(),
+        to: to.into(),
+        picked: Vec::new(),
+    }
+}
+
+#[test]
+fn quick_edit_with_others_selected_sets_it_on_all_of_them() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-20", "time": "09:30" } }),
+            ),
+            item("b", "l1", &json!({})),
+            item("c", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    let with = |to: &str, picked: &[&str]| BatchEvent::Quick {
+        now: NOON,
+        id: "a".into(),
+        to: to.into(),
+        picked: picked.iter().map(|p| (*p).to_owned()).collect(),
+    };
+    done_well(&w.batch(with("tomorrow", &["a", "b"])));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-17", "time": "09:30" })
+    );
+    assert_eq!(
+        field(&w, "b", "start"),
+        json!({ "date": "2026-12-17", "time": null })
+    );
+    assert_eq!(field(&w, "c", "start"), json!(null));
+    done_well(&w.batch(with("p2", &["a", "b"])));
+    assert_eq!(
+        (field(&w, "a", "priority"), field(&w, "b", "priority")),
+        (json!(2), json!(2))
+    );
+    // The dragged one not among them: only it.
+    done_well(&w.batch(with("p3", &["b", "c"])));
+    assert_eq!(
+        (field(&w, "a", "priority"), field(&w, "b", "priority")),
+        (json!(3), json!(2))
+    );
+    done_well(&w.batch(with("done", &["a", "b"])));
+    assert!(field(&w, "a", "completedAt").is_string() && field(&w, "b", "completedAt").is_string());
+}
+
+#[test]
+fn quick_edit_offers_the_common_changes_and_greys_what_the_task_has() {
+    use ensydo_core::screens::quick_edit::GroupKind;
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            section("s1", "l2"),
+            item(
+                "a",
+                "l1",
+                &json!({ "priority": 2, "start": { "date": "2026-12-16", "time": null } }),
+            ),
+            item("b", "l2", &json!({ "section": "s1" })),
+        ],
+        &json!("unset"),
+    );
+    let read = |w: &mut World, id: &str| {
+        let key = ScreenKey::QuickEdit { id: id.into() };
+        w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+        w.settle();
+        match w.core.screen(&key) {
+            Some(Screen::QuickEdit(q)) => q.as_ref().clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let ids = |g: &ensydo_core::screens::quick_edit::QuickGroup| -> Vec<(String, bool)> {
+        g.options
+            .iter()
+            .map(|o| (o.id.clone(), o.current))
+            .collect()
+    };
+    let a = read(&mut w, "a");
+    let kinds: Vec<_> = a.groups.iter().map(|g| g.kind).collect();
+    assert_eq!(
+        kinds,
+        [GroupKind::When, GroupKind::Priority, GroupKind::Move]
+    );
+    // Today (the 16th) is its day; next week never counts as had.
+    let s = |v: &[(&str, bool)]| {
+        v.iter()
+            .map(|(i, c)| ((*i).to_owned(), *c))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(&a.groups[0]),
+        s(&[
+            ("today", true),
+            ("tomorrow", false),
+            ("week", false),
+            ("nodate", false)
+        ])
+    );
+    assert_eq!(
+        ids(&a.groups[1]),
+        s(&[("p3", false), ("p2", true), ("p1", false), ("p0", false)])
+    );
+    assert_eq!(ids(&a.groups[2]), s(&[("l:l1", true), ("l:l2", false)]));
+    assert_eq!(a.groups[2].options[1].name.as_deref(), Some("l2"));
+    // A list with sections: its sections, No section first.
+    let b = read(&mut w, "b");
+    assert_eq!(b.groups[2].kind, GroupKind::Section);
+    assert_eq!(ids(&b.groups[2]), s(&[("s:", false), ("s:s1", true)]));
+    assert_eq!(ids(&b.groups[0])[3], ("nodate".to_owned(), true));
+    assert!(read(&mut w, "gone").groups.is_empty());
+}
+
+#[test]
+fn quick_edit_sets_the_option_let_go_on() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            section("s1", "l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "priority": 1, "start": { "date": "2026-12-20", "time": "09:30" } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    // When: the day, keeping its time (today is Wednesday the 16th: next week is the 21st).
+    let u = undoable(&w.batch(quick("a", "tomorrow")));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-17", "time": "09:30" })
+    );
+    assert!(matches!(u.toast, Toast::DroppedDay { day: Some(_) }));
+    undoable(&w.batch(quick("a", "week")));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-21", "time": "09:30" })
+    );
+    // Priority: set, with its toast and Undo; the one it has, nothing.
+    let u = undoable(&w.batch(quick("a", "p3")));
+    assert_eq!(field(&w, "a", "priority"), json!(3));
+    assert_eq!(u.toast, Toast::DroppedPriority { level: 3 });
+    assert!(undoable_none(&w.batch(quick("a", "p3"))));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "a", "priority"), json!(1));
+    // A section of its list, and back to none.
+    done_well(&w.batch(quick("a", "s:s1")));
+    assert_eq!(field(&w, "a", "section"), json!("s1"));
+    done_well(&w.batch(quick("a", "s:")));
+    assert_eq!(field(&w, "a", "section"), json!(null));
+    // Its own list: nothing; another: moved there.
+    assert!(wrote(&w.batch(quick("a", "l:l1"))).is_empty());
+    assert!(wrote(&w.batch(quick("a", "nonsense"))).is_empty());
+    let notes = w.batch(quick("a", "l:l2"));
+    done_well(&notes);
+    assert_eq!(in_list(&w, "l2").len(), 1);
+    // Done completes it.
+    let moved = w
+        .records
+        .values()
+        .find(|r| r.space_id == "l2" && r.payload.as_ref().is_some_and(|p| p["type"] == "item"))
+        .map(|r| r.id.clone())
+        .unwrap();
+    done_well(&w.batch(quick(&moved, "done")));
+    assert!(field(&w, &moved, "completedAt").is_string());
+    // The shell sends it as JSON.
+    let sent: BatchEvent = serde_json::from_value(json!({
+        "event": "quick", "now": NOON, "id": "a", "to": "p2"
+    }))
+    .expect("quick");
+    assert_eq!(sent, quick("a", "p2"));
+}
+
+// @feature:tasks.quick-edit
+#[test]
+fn quick_edit_undoes_a_day_a_section_a_move_and_a_done() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            section("s1", "l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-20", "time": "09:30" } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let u = undoable(&w.batch(quick("a", "nodate")));
+    assert_eq!(field(&w, "a", "start"), json!(null));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-20", "time": "09:30" })
+    );
+    let u = undoable(&w.batch(quick("a", "s:s1")));
+    assert_eq!(field(&w, "a", "section"), json!("s1"));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "a", "section"), json!(null));
+    let u = undoable(&w.batch(quick("a", "done")));
+    assert!(field(&w, "a", "completedAt").is_string());
+    // Done again on a done one: nothing.
+    assert!(wrote(&w.batch(quick("a", "done"))).is_empty());
+    done_well(&undo(&mut w, &u));
+    assert!(!field(&w, "a", "completedAt").is_string());
+    let u = undoable(&w.batch(quick("a", "l:l2")));
+    assert_eq!((in_list(&w, "l1").len(), in_list(&w, "l2").len()), (0, 1));
+    done_well(&undo(&mut w, &u));
+    assert_eq!((in_list(&w, "l1").len(), in_list(&w, "l2").len()), (1, 0));
+}
+
+// A note takes Quick edit's days, next week and no date too (Upcoming's groups give it none).
+// @feature:tasks.quick-edit
+#[test]
+fn quick_edit_gives_a_note_any_day() {
+    let mut w = world(
+        &[list("l1"), item("n", "l1", &json!({ "kind": "note" }))],
+        &json!("unset"),
+    );
+    done_well(&w.batch(quick("n", "week")));
+    assert_eq!(
+        field(&w, "n", "start"),
+        json!({ "date": "2026-12-21", "time": null })
+    );
+    done_well(&w.batch(quick("n", "nodate")));
+    assert_eq!(field(&w, "n", "start"), json!(null));
+}
+
+// @feature:tasks.quick-edit
+#[test]
+fn quick_edit_moves_all_the_selected_and_a_subtask_alone() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            list("l3"),
+            section("s1", "l1"),
+            item("a", "l1", &json!({})),
+            item("b", "l1", &json!({})),
+            item("c", "l2", &json!({})),
+            item("k", "l1", &json!({ "parent": "b" })),
+        ],
+        &json!("unset"),
+    );
+    let with = |id: &str, to: &str, picked: &[&str]| BatchEvent::Quick {
+        now: NOON,
+        id: id.into(),
+        to: to.into(),
+        picked: picked.iter().map(|p| (*p).to_owned()).collect(),
+    };
+    // A subtask dragged with others selected goes alone.
+    done_well(&w.batch(with("k", "p3", &["k", "a"])));
+    assert_eq!(
+        (field(&w, "k", "priority"), field(&w, "a", "priority")),
+        (json!(3), json!(null))
+    );
+    // A section of the dragged one's list, for all of them.
+    done_well(&w.batch(with("a", "s:s1", &["a", "b"])));
+    assert_eq!(
+        (field(&w, "a", "section"), field(&w, "b", "section")),
+        (json!("s1"), json!("s1"))
+    );
+    // From two lists into a third, the one in the dragged one's list included.
+    let u = undoable(&w.batch(with("a", "l:l3", &["a", "c"])));
+    assert_eq!(
+        (
+            in_list(&w, "l1").len(),
+            in_list(&w, "l2").len(),
+            in_list(&w, "l3").len()
+        ),
+        (2, 0, 2)
+    );
+    done_well(&undo(&mut w, &u));
+    assert_eq!((in_list(&w, "l2").len(), in_list(&w, "l3").len()), (1, 0));
+}
+
+// @feature:tasks.quick-edit
+#[test]
+fn quick_edit_moved_to_a_shared_list_keeps_only_its_members_assignees() {
+    let mut w = assigned();
+    l2_has(&mut w, 2);
+    w.members = (200, people(&["u1", "u3"]));
+    done_well(&w.batch(quick("b", "l:l2")));
+    done_well(&w.batch(quick("a", "l:l2")));
+    assert_eq!(assignees_in_l2(&w), [json!("u3"), Value::Null]);
+}
