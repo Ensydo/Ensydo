@@ -4,4 +4,12 @@
     <string name="cmd_go_to">Gehe zu %1$s</string>
     <string name="cmd_group_commands">Befehle</string>
     <string name="shortcut_settings">Einstellungen öffnen</string>
+    <string name="cmd_group_task">Diese Aufgabe</string>
+    <string name="cmd_date">Datum setzen</string>
+    <string name="cmd_complete">Erledigen</string>
+    <string name="cmd_wontdo">Abbrechen, nicht nötig</string>
+    <string name="cmd_copy">kopieren kopie</string>
+    <string name="cmd_move">Verschieben</string>
+    <string name="next_week">Nächste Woche</string>
+    <string name="priority">Priorität</string>
 </resources>

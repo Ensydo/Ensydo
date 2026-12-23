@@ -74,6 +74,8 @@ import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
+import com.ensydo.nativeapp.screens.search.CoreCommand
+import com.ensydo.nativeapp.screens.search.sendTaskCommand
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
@@ -333,8 +335,21 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             onGo = { place -> goTo(place) },
             onNewTask = { ui.newTask() },
             onSettings = { vm.nav.go(Route.Settings) },
+            onReminders = { vm.nav.go(Route.Reminders) },
+            // The open card's task: moved to another list it's copied anew, so its card closes first.
+            onTask = { cmd ->
+                ui.card?.task?.id?.let { id ->
+                    if (cmd is CoreCommand.Move) {
+                        ui.card = null
+                        ui.cardTaskId = null
+                    }
+                    sendTaskCommand(vm.screens, id, cmd)
+                }
+            },
         )
     }
+    // Ctrl+K on a hardware keyboard (the web's): search with its commands, over the card too.
+    LaunchedEffect(vm) { vm.paletteKey.collect { ui.barCard = null; ui.searchLifted = true } }
     // A task opened (or just added) goes first among the recent ones.
     // @feature:views.jump-to-recent
     LaunchedEffect(ui.card?.task?.id) { ui.card?.task?.id?.let { search.rememberTask(it) } }
@@ -620,10 +635,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         HeaderMenuLayer(ui, state, vm)
 
-        if (ui.searchLifted) {
-            FloatSearch(search, searchPick, recents = trial, places = bar.recent, onClose = { ui.searchLifted = false })
-        }
-
         TellCardTask(ui, vm.screens::cardTask)
         ui.card?.let { req ->
             key(req.nonce) {
@@ -843,6 +854,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     other = vm::reminderOther,
                 )
             }
+        }
+
+        // (Over the open card: Ctrl+K there offers its task's commands, feature views.command-palette.)
+        if (ui.searchLifted) {
+            FloatSearch(search, searchPick, recents = trial, places = bar.recent, screens = vm.screens, task = ui.card?.task?.id, onClose = { ui.searchLifted = false })
         }
 
         // New list (from Browse) and Edit list (the list's ⋮).
