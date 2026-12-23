@@ -1399,7 +1399,7 @@ describe('lists from before these records (ensureOwners)', () => {
     return list;
   }
 
-  it('note their owner and members as the server says once, then go by that', async () => {
+  it('note their owner, and everyone in them notes themselves', async () => {
     const world = new World();
     const [ann, bob] = [await world.user('ann'), await world.user('bob')];
     const list = await oldList(world, ann, [bob]);
@@ -1408,6 +1408,7 @@ describe('lists from before these records (ensureOwners)', () => {
     await bob.housekeeping();
     expect(await listOwner(ann.engine, list)).toEqual({ user: ann.id, next: null });
     expect(await listOwner(bob.engine, list)).toEqual({ user: ann.id, next: null });
+    await ann.housekeeping();
     expect(await vouched(ann.engine, list, bob.info)).toBe(true);
 
     // Someone the server adds after that gets nothing.
@@ -1419,6 +1420,28 @@ describe('lists from before these records (ensureOwners)', () => {
     expect(await world.opened(mal)).toEqual([]);
     await bob.housekeeping();
     expect(await version(bob, list)).toBe(2);
+  });
+
+  it('name nobody because the server lists them, not even a contact (3awzPYIs)', async () => {
+    const world = new World();
+    const [ann, bob, dee] = [
+      await world.user('ann'),
+      await world.user('bob'),
+      await world.user('dee'),
+    ];
+    const list = await oldList(world, ann, [bob]);
+    await trustContact(ann.engine, dee.info, false);
+    world.addMember(list, dee.id);
+    world.rekey.set(list, 'x');
+    // Bob's app is first: nobody in the list names its owner yet.
+    await bob.housekeeping();
+    expect(await listOwner(bob.engine, list)).toBeNull();
+    await ann.housekeeping();
+    expect(await vouched(ann.engine, list, dee.info)).toBe(false);
+    expect(await vouched(ann.engine, list, bob.info)).toBe(true);
+    expect(world.shares.filter((x) => x.to === dee.id)).toEqual([]);
+    await bob.housekeeping();
+    expect(await listOwner(bob.engine, list)).toMatchObject({ user: ann.id });
   });
 });
 
