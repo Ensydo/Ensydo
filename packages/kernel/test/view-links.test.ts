@@ -370,4 +370,36 @@ describe('a list’s link', () => {
     expect(await version()).toBe(2);
     expect(await viewLinkOf(engine, list)).toMatchObject({ rekeyed: true });
   });
+
+  it('a new link comes after the new key for the one before', async () => {
+    const { s, engine, list, version } = await setUp();
+    await createViewLink(s, list, null);
+    const rotate = s.api.members;
+    s.api.members = async () => {
+      throw new Error('offline');
+    };
+    await expect(turnOffViewLink(s, list)).rejects.toThrow();
+    await expect(createViewLink(s, list, null)).rejects.toThrow();
+    s.api.members = rotate;
+    await createViewLink(s, list, null);
+    expect(await version()).toBe(2);
+    expect(await viewLinkOf(engine, list)).toMatchObject({ off: false, rekeyed: false });
+  });
+
+  it('a new link in place of one that expired, or is gone, comes after a new key too', async () => {
+    const { s, engine, list, links, version } = await setUp();
+    await createViewLink(s, list, new Date(Date.now() - 1000).toISOString());
+    const create = s.links.create;
+    // Deleted on the server too, whose clock may still call it live.
+    s.links.create = async (id, req) => {
+      expect(links.has(id)).toBe(false);
+      return create(id, req);
+    };
+    await createViewLink(s, list, null);
+    expect(await version()).toBe(2);
+    links.delete(list);
+    await createViewLink(s, list, null);
+    expect(await version()).toBe(3);
+    expect(await viewLinkOf(engine, list)).toMatchObject({ off: false, rekeyed: false });
+  });
 });
