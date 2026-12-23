@@ -532,8 +532,28 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if self.storage.get_meta(meta::KEYED_IDS).await?.as_deref() == Some(KEYED_IDS) {
             return Ok(false);
         }
-        let all = self.storage.all().await?;
-        let moved_keys = self.rekey(&all).await?;
+        let records = if self.st().first_pull {
+            // What the pull noted, and what was written here: that's all there is.
+            let ids: Vec<String> = self.st().rekey_candidates.iter().cloned().collect();
+            let mut records: IndexMap<String, LocalRecord> = IndexMap::new();
+            for r in self.storage.get_many(&ids).await?.into_iter().flatten() {
+                records.insert(r.id.clone(), r);
+            }
+            for r in self.storage.dirty().await? {
+                records.insert(r.id.clone(), r);
+            }
+            records.into_values().collect()
+        } else {
+            self.storage.all().await?
+        };
+        let moved_keys = self.rekey(&records).await?;
+        if !moved_keys {
+            // Looked at just now: `rekey_received` needn't again (with keys moved, more of them
+            // can be read).
+            let mut st = self.st();
+            st.rekey_candidates.clear();
+            st.rekey_spaces.clear();
+        }
         self.storage.set_meta(meta::KEYED_IDS, KEYED_IDS).await?;
         // The personal space's tombstones under legacy IDs go too, once this device has pulled.
         self.storage.set_meta(meta::FORGET_TOMBSTONES, "1").await?;

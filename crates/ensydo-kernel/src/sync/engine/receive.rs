@@ -160,6 +160,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         purged.insert(id.to_owned());
                         return Ok(None);
                     }
+                    // Another tab pulls into the same storage: it noted this one, this engine
+                    // won't. What either noted isn't all there is.
+                    if cur.as_ref().is_some_and(|c| c.seq >= r.seq) {
+                        self.st().first_pull = false;
+                    }
                     let mut gave_way = None;
                     let (next, fresh) = match self.merge_incoming(
                         cur.as_ref(),
@@ -253,6 +258,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 })
                 .collect();
             self.heal_trash_marks(&marks).await?;
+        }
+        if self.st().first_pull {
+            // All of them, also those that changed nothing here (written here the same meanwhile).
+            for (id, (_, payload)) in ready {
+                if crate::rekey::may_need_rekey(id, payload.as_ref()) {
+                    self.st().rekey_candidates.insert(id.clone());
+                }
+            }
         }
         for x in &received {
             if crate::rekey::may_need_rekey(&x.id, Some(&x.after)) {

@@ -171,6 +171,8 @@ class Simulation {
     readonly commentEdits = !WITHOUT_COMMENT_EDITS.has(seed),
   ) {
     this.rand = random(seed);
+    // With and without a sync epoch: a new device's first pull goes on differently (first_pull).
+    if (seed % 2) this.server.epoch = 'epoch-1';
   }
 
   token(kind: string) {

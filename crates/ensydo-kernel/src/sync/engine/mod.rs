@@ -305,6 +305,13 @@ pub(crate) struct State {
     pub saved_clock: Option<String>,
     pub rekey_candidates: IndexSet<String>,
     pub rekey_spaces: IndexSet<String>,
+    /// The pull under way, or the one just ended, is this device's first, into a storage without
+    /// synced records: `rekey_candidates` and `trash_unsure` have all it brought that needs
+    /// another look, so nothing has to read the whole account for it.
+    pub first_pull: bool,
+    /// What a first pull brought whose trash mark couldn't be judged yet (its task came later,
+    /// or its list's role), and the mark the server has.
+    pub trash_unsure: BTreeMap<String, bool>,
     /// History `writeMany` queued, not written yet (`void this.log(…)`).
     pub history: Vec<Vec<HistoryChange>>,
     pub id_key: Option<Key>,
