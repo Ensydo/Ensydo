@@ -1314,7 +1314,7 @@ with one `Effect::Sharing(SharingOp::Done { call, result })`.
   `ShareRequests.svelte`): the invitations screen's `ReceiveShares` brings them in `Received`'s
   `requests` (each sender's fingerprint, and, for one not accepted yet, their key against the
   kept contact, read only: listing never pins or repins a key; any other X25519 key is
-  `changed`), and the screen shows them as `requests`. `AcceptRequest { requestId, expectedFingerprint, from, email, spaceId,
+  `changed`, but one kept from before the app-wide identity reset is `new`), and the screen shows them as `requests`. `AcceptRequest { requestId, expectedFingerprint, from, email, spaceId,
 keyChanged }` (the row as shown) reads the shares again and refuses, writing nothing, unless
   the request is still from that person (id and address) with keys of exactly the fingerprint
   shown (else `key_changed`), for that list (else `share_gone`), and its key is a changed one only
