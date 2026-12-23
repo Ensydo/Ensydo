@@ -29,6 +29,7 @@
   import { inApp } from '#lib/link.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import { DragDropProvider, DragOverlay } from '@dnd-kit/svelte';
+  import { calmPlugins } from '#lib/dnd.js';
   import type { Component, Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { VIEW_COLOURS } from '#lib/lists.js';
@@ -912,6 +913,7 @@
         <!-- Lists move by dragging on the desktop only (phones: Arrange). -->
         {#if variant === 'desktop'}
           <DragDropProvider
+            plugins={calmPlugins}
             onDragStart={areaDnd.onDragStart}
             onDragOver={areaDnd.onDragOver}
             onDragEnd={areaDnd.onDragEnd}

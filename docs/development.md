@@ -326,6 +326,9 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   stayed in the page for a view left, so layout got slower the longer a tab was open
   (`lib/dnd-leftovers.test.ts`). Drop the patch once the injected styles lost their layer and
   `Accessibility`'s `destroy` clears its `mutations`.
+  Its `* { cursor }` and `* { user-select }` sheets restyled the whole page at both ends of a drag:
+  in Chromium our lists and the sidebar use `calmPlugins` (`lib/dnd.ts`) instead, which sets the
+  cursor on `<body>` only (`lib/dnd-calm.test.ts`).
 - **`bits-ui@2.21.0`** changes bits-ui's floating layer (every popover, dropdown, select,
   tooltip): `flip` first, with the sides as fallbacks (`fallbackAxisSideDirection`), then `shift`
   on both axes, so a menu that fits neither above nor below goes beside its trigger and, as a last
