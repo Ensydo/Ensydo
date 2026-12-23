@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Account: unlocking a new device from this one, by scanning its QR code or pasting its link (m6z6i52m). Android only: the web's devices open the code with their camera. -->
+<resources>
+    <string name="link_other_group">New device</string>
+    <string name="link_other_row">Unlock another device</string>
+    <string name="link_other_desc">A new device of yours shows a QR code when it asks to be unlocked. Scan it here, or paste its link.</string>
+    <string name="link_scan">Scan</string>
+    <string name="link_paste">Paste link</string>
+    <string name="link_paste_title">Paste the link</string>
+    <string name="link_paste_desc">On the new device, tap Copy link under the code, then paste it here.</string>
+    <string name="link_paste_label">Link</string>
+    <string name="link_paste_ok">Continue</string>
+    <string name="link_not_a_link">That isn\'t a code for unlocking a device. Scan the code the new device shows, or paste its link.</string>
+    <string name="link_no_code">No code found in the photo. Hold the phone closer, so the code fills most of the picture, and try again.</string>
+    <string name="link_other_server">This code is for %1$s, but this phone is signed in to %2$s. Scan it with a device signed in to %1$s.</string>
+    <string name="link_camera_failed">The camera didn\'t start. Paste the link instead.</string>
+    <string name="link_other_server_short">This code is for %1$s, not the server this phone is signed in to. Scan it with a device signed in to %1$s.</string>
+    <string name="link_photo_copy">Your camera app may have kept a copy of the photo in your gallery. You can delete it there.</string>
+</resources>

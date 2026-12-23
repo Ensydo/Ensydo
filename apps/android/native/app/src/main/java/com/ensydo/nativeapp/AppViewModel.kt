@@ -92,6 +92,8 @@ import com.ensydo.nativeapp.ui.account.AccountSettingsState
 import com.ensydo.nativeapp.ui.account.DeviceLinkAsk
 import com.ensydo.nativeapp.ui.account.LinkPhase
 import com.ensydo.nativeapp.ui.account.LinkResult
+import com.ensydo.nativeapp.ui.account.LinkTake
+import com.ensydo.nativeapp.ui.account.openedLinkAsk
 import com.ensydo.nativeapp.ui.account.LinkShown
 import com.ensydo.nativeapp.ui.account.Qr
 import com.ensydo.nativeapp.ui.account.DeviceRow
@@ -172,6 +174,8 @@ import com.ensydo.nativeapp.screens.list.listWindow
 import com.ensydo.nativeapp.screens.list.withPreset
 import uniffi.ensydo_core_uniffi.joinLink
 import uniffi.ensydo_core_uniffi.deviceLink
+import uniffi.ensydo_core_uniffi.ScannedLink
+import uniffi.ensydo_core_uniffi.scanDeviceLink
 import uniffi.ensydo_core_uniffi.qrCode
 import uniffi.ensydo_core_uniffi.resetLink
 import java.io.File
@@ -1017,6 +1021,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             attachments.sweep(began)
             // What the attach button offers on this phone, once (package manager and Play services calls).
             launch(Dispatchers.IO) { attachSourcesNow.value = AttachSources.of(getApplication()) }
+            // A photo of a device link's code the app never read (it holds the link's secret).
+            launch(Dispatchers.IO) { com.ensydo.nativeapp.account.QrPhoto.sweep(getApplication(), began - com.ensydo.nativeapp.account.QrPhoto.KEEP_MS) }
             // Lucide's whole set, so the next icon the app doesn't bundle draws at once (one on the
             // first screen has asked for it itself).
             launch { Icons.lucide(getApplication()) }
@@ -3019,7 +3025,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (ask.busy || ask.result != null) return
         // Locked (the data isn't open here yet): nothing to hand over; it says to unlock first.
         if (unlockedAs == null) {
-            state = state.copy(deviceLinkAsk = ask.copy(result = LinkResult.Locked))
+            state = state.copy(deviceLinkAsk = ask.copy(result = LinkResult.Locked, secret = null))
             return
         }
         // Another account flow runs: this one goes when it ended, unless the ask was put aside
@@ -3046,7 +3052,27 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             else -> LinkResult.Failed
         }
         if (result != LinkResult.Done) Log.w(TAG, "device link: $result ${failure(note)}")
-        state = state.copy(deviceLinkAsk = ask.copy(busy = false, result = result))
+        // The link is answered (or refused): its secret isn't needed any more.
+        state = state.copy(deviceLinkAsk = ask.copy(busy = false, result = result, secret = null))
+    }
+
+    /**
+     * A code Settings' "Unlock another device" scanned, or a link pasted there (any server's: an
+     * App Link reaches the app only for the default one). The core reads it for this account's
+     * server only ([scanDeviceLink]); a device link is then asked about as an opened one is.
+     */
+    // @feature:account.unlock-other-device
+    suspend fun takeDeviceLink(text: String): LinkTake {
+        val home = state.session?.takeIf { !it.local }?.server ?: return LinkTake.NotALink
+        return when (val scan = withContext(Dispatchers.Default) { rust { scanDeviceLink(text, home) } }) {
+            is ScannedLink.Link -> {
+                val l = scan.link
+                state = state.copy(deviceLinkAsk = DeviceLinkAsk(l.server, l.id, l.keyHash, l.secret))
+                LinkTake.Asked
+            }
+            is ScannedLink.OtherServer -> LinkTake.OtherServer(scan.host, LinkAsk(home).host)
+            ScannedLink.NotALink -> LinkTake.NotALink
+        }
     }
 
     /** The ask put aside, or its result seen. */
@@ -3153,7 +3179,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 // This phone is itself waiting to be unlocked (its own code, scanned with its own
                 // camera): there's nothing here to unlock another device with.
                 if (recovering != null) return@launch
-                state = state.copy(deviceLinkAsk = DeviceLinkAsk(device.server, device.id, device.keyHash, device.secret))
+                // Signed in: a link of another server than this account's says so at once, instead
+                // of asking first (the core reads it as a scanned one).
+                val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
+                val home = ready.session?.takeIf { !it.local }?.server
+                val scan = home?.let { h -> withContext(Dispatchers.Default) { rust { scanDeviceLink(url, h) } } }
+                state = state.copy(deviceLinkAsk = openedLinkAsk(device, scan))
                 return@launch
             }
             val (link, reset) = withContext(Dispatchers.Default) {

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_other_group">Neues Gerät</string>
+    <string name="link_other_row">Ein anderes Gerät entsperren</string>
+    <string name="link_other_desc">Ein neues Gerät von dir zeigt einen QR-Code, wenn es entsperrt werden möchte. Scanne ihn hier oder füge seinen Link ein.</string>
+    <string name="link_scan">Scannen</string>
+    <string name="link_paste">Link einfügen</string>
+    <string name="link_paste_title">Link einfügen</string>
+    <string name="link_paste_desc">Tippe auf dem neuen Gerät unter dem Code auf „Link kopieren“ und füge ihn hier ein.</string>
+    <string name="link_paste_label">Link</string>
+    <string name="link_paste_ok">Weiter</string>
+    <string name="link_not_a_link">Das ist kein Code zum Entsperren eines Geräts. Scanne den Code, den das neue Gerät zeigt, oder füge seinen Link ein.</string>
+    <string name="link_no_code">Auf dem Foto wurde kein Code gefunden. Halte das Handy näher heran, sodass der Code den Großteil des Bildes füllt, und versuch es noch einmal.</string>
+    <string name="link_other_server">Dieser Code ist für %1$s, aber dieses Handy ist bei %2$s angemeldet. Scanne ihn mit einem Gerät, das bei %1$s angemeldet ist.</string>
+    <string name="link_camera_failed">Die Kamera ist nicht gestartet. Füge stattdessen den Link ein.</string>
+    <string name="link_other_server_short">Dieser Code ist für %1$s, nicht für den Server, bei dem dieses Handy angemeldet ist. Scanne ihn mit einem Gerät, das bei %1$s angemeldet ist.</string>
+    <string name="link_photo_copy">Deine Kamera-App hat vielleicht eine Kopie des Fotos in deiner Galerie behalten. Du kannst sie dort löschen.</string>
+</resources>
