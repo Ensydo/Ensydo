@@ -59,6 +59,11 @@ describe('withoutTrailingLine', () => {
     expect(written.child(1)).toBe(s.doc.child(1));
   });
 
+  it('leaves out the one a click adds below a closing heading', () => {
+    const h = { type: 'heading', content: [{ type: 'text', text: 'T' }] };
+    expect(withoutTrailingLine(state([p('Goal'), h, p()]).doc).childCount).toBe(2);
+  });
+
   it("keeps the writer's own empty lines", () => {
     for (const content of [[p('Goal'), p()], [list, p('more')], [p()], [list, p(), p()]]) {
       const { doc } = state(content);

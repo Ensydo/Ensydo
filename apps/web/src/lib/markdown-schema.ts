@@ -17,6 +17,7 @@ import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table
 import { Fragment, Slice } from '@tiptap/pm/model';
 import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { Markdown } from '@tiptap/markdown';
+import { noteBlocks } from './markdown-source.js';
 import { Marked, type marked } from 'marked';
 import { safeHref } from './links.js';
 import { SafeLink } from './safe-markdown.js';
@@ -473,7 +474,22 @@ export const MarkdownPaste = Extension.create({
  * opened, a description took ten times as long to read as with the first (tPOajhXZ).
  */
 export const ownMarkdown = () =>
-  Markdown.configure({ marked: new Marked() as unknown as typeof marked });
+  Markdown.extend({
+    // It notes where the blocks are in what it reads (markdown-source.ts), the editor's first
+    // content too: that's read here, once it does.
+    onBeforeCreate(event) {
+      const { options } = this.editor;
+      const { content, contentType } = options;
+      options.contentType = undefined;
+      this.parent?.(event);
+      options.contentType = contentType;
+      const manager = noteBlocks(this.editor.markdown!);
+      if (contentType !== 'markdown' || typeof content !== 'string') return;
+      const read = manager.parse(content);
+      // (Nothing in it: ProseMirror makes the empty line it needs.)
+      if (read.content?.length) options.content = read;
+    },
+  }).configure({ marked: new Marked() as unknown as typeof marked });
 
 /** The schema of a description's Markdown; `codeBlock` is the caller's (shown, or drawn). */
 export function markdownSchema({ readonly }: { readonly: boolean }): AnyExtension[] {

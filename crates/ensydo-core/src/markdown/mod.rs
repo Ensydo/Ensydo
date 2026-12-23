@@ -1,7 +1,8 @@
 //! A note's Markdown as the native notes editor holds it (AhwwSInz): the document the web's editor
 //! (Tiptap, `apps/web/src/lib/markdown-schema.ts` with `@tiptap/markdown`) makes of it, read
 //! ([`parse`]) and written back ([`serialize`]) byte for byte as the web does, so an edit on
-//! Android writes a description exactly as an edit on the web would.
+//! Android writes a description exactly as an edit on the web would. What an edit leaves alone
+//! keeps the text it had ([`serialize_over`]).
 //!
 //! The document is Tiptap's JSON (`JSONContent`): nodes with a `type`, `attrs`, `content`,
 //! `marks` and `text`, the same names (`paragraph`, `heading`, `bulletList`, `orderedList`,
@@ -23,6 +24,7 @@ mod links;
 mod parse;
 mod rows;
 mod serialize;
+mod source;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -38,6 +40,7 @@ pub use links::{
 pub use parse::parse;
 pub use rows::{Marker, Row, RowKind, Span, SpanMark, rows, rows_for};
 pub use serialize::serialize;
+pub use source::serialize_over;
 
 /// A node of the document, as Tiptap's `JSONContent`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

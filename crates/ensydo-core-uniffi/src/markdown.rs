@@ -5,6 +5,9 @@
 
 use ensydo_core::markdown::{self, Caret, Edit, Node, Origins};
 
+/// The document's attribute with the Markdown it was opened from.
+const SOURCE: &str = "source";
+
 /// A refused Markdown call.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum MarkdownError {
@@ -61,7 +64,8 @@ pub fn markdown_apply(doc: &str, caret: &str, edit: &str) -> Result<String, Mark
 /// A note's Markdown opened for the editor: `{"doc":…,"rows":[…]}`, the document (as
 /// [`markdown_parse`], with the trailing paragraph the editor always has) and its rows. `server`
 /// is the address of the server the user is signed in to: the rows' links to its tasks are
-/// found (`links`).
+/// found (`links`). The document has the Markdown it was read from (`attrs.source`), which every
+/// edit's document keeps: what an edit leaves alone stays as it was written ([`markdown_edit`]).
 #[uniffi::export]
 #[must_use]
 pub fn markdown_open(markdown: &str, server: &str) -> String {
@@ -69,6 +73,7 @@ pub fn markdown_open(markdown: &str, server: &str) -> String {
     if doc.content.last().is_none_or(|n| n.kind != "paragraph") {
         doc.content.push(Node::new("paragraph"));
     }
+    let doc = doc.with_attr(SOURCE, markdown.into());
     serde_json::json!({ "doc": doc, "rows": markdown::rows_for(&doc, &Origins::of(server)) })
         .to_string()
 }
@@ -93,7 +98,8 @@ pub fn markdown_rows(doc: &str, server: &str) -> Result<String, MarkdownError> {
 /// [`markdown_apply`] with everything the editor draws next: `{"doc":…,"caret":…,"rows":[…],
 /// "markdown":"…","cells":…}` (`cells`: the selected range of table cells to draw,
 /// `{"table":[…],"top":r,"left":c,"bottom":r,"right":c}`, or `null`), so one call per keystroke gives the shell the new rows and the Markdown to
-/// save. `server` as in [`markdown_open`].
+/// save: the text the document was opened from, with only the blocks that changed written anew
+/// (`markdown::serialize_over`). `server` as in [`markdown_open`].
 ///
 /// # Errors
 /// As [`markdown_apply`].
@@ -112,7 +118,10 @@ pub fn markdown_edit(
     let edit: Edit = serde_json::from_str(edit).map_err(|e| failed(&e))?;
     let (doc, caret) = markdown::apply(&doc, &caret, &edit).map_err(|e| failed(&e))?;
     let rows = markdown::rows_for(&doc, &Origins::of(server));
-    let markdown = markdown::serialize(&doc);
+    let markdown = match doc.attr(SOURCE).and_then(|s| s.as_str()) {
+        Some(source) => markdown::serialize_over(source, &doc),
+        None => markdown::serialize(&doc),
+    };
     let cells = markdown::selected_cells(&doc, &caret);
     serde_json::to_string(&serde_json::json!({
         "doc": doc, "caret": caret, "rows": rows, "markdown": markdown, "cells": cells,
@@ -284,12 +293,34 @@ mod tests {
         .unwrap();
         let out: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(out["rows"][0]["text"], "milk!");
-        assert_eq!(out["markdown"], "- [ ] milk!\n\n");
+        assert_eq!(out["markdown"], "- [ ] milk!");
         assert_eq!(
             markdown_rows(&out["doc"].to_string(), "").unwrap(),
             out["rows"].to_string()
         );
         assert!(markdown_rows("[]", "").is_err());
+    }
+
+    #[test]
+    fn an_edit_keeps_what_it_leaves_alone_as_it_was_written() {
+        let md = "To buy\n===\n\n* milk & eggs\n* bread\n\nnoon\n\n1\\. not a list\n\n+ last\n";
+        let open: serde_json::Value = serde_json::from_str(&markdown_open(md, "")).unwrap();
+        let edit = |doc: &serde_json::Value, edit: &str| -> serde_json::Value {
+            let caret = r#"{"path":[2],"offset":0}"#;
+            serde_json::from_str(&markdown_edit(&doc.to_string(), caret, edit, "").unwrap())
+                .unwrap()
+        };
+        let typed = edit(
+            &open["doc"],
+            r#"{"op":"replace","from":0,"to":0,"text":"by "}"#,
+        );
+        assert_eq!(typed["markdown"], md.replace("noon", "by noon"));
+        // Taken back, the note is what it was.
+        let back = edit(
+            &typed["doc"],
+            r#"{"op":"replace","from":0,"to":3,"text":""}"#,
+        );
+        assert_eq!(back["markdown"], md);
     }
 
     #[test]
