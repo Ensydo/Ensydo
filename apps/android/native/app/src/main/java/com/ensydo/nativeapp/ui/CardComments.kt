@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.DpSize
 import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.AttachLaunchers
+import com.ensydo.nativeapp.AttachSources
 import com.ensydo.nativeapp.CommentFiles
 import com.ensydo.nativeapp.CommentFilesState
 import com.ensydo.nativeapp.core.FilesNote
@@ -95,14 +96,17 @@ class CommentActions(
 )
 
 /**
- * What a comment's files do (comments.add): [taking] picks photos or files for the next comment
- * (the attach launchers, for [com.ensydo.nativeapp.CommentFiles.itemOf] the task), [onUnpick]
+ * What a comment's files do (comments.add): [taking] takes a photo or a scan or picks photos or
+ * files for the next comment (the attach launchers, for [com.ensydo.nativeapp.CommentFiles.itemOf]
+ * the task), as the card's paperclip does where this phone has them ([sources]), [onUnpick]
  * takes one off before it's sent, [onOpen] opens a comment's file in the viewer; [ended] is how
  * the files flows ended (an open that failed says so under its comment).
  */
 @Immutable
 class CommentFileActions(
     val taking: AttachTaking?,
+    /** What the paperclip offers beyond the pickers on this phone (the camera, the scanner): the card's. */
+    val sources: AttachSources = AttachSources(),
     val onUnpick: (uri: String) -> Unit,
     val onOpen: (comment: String, file: CardAttachment, among: List<CardAttachment>) -> Unit,
     val ended: SharedFlow<FilesNote.Done>? = null,
@@ -430,10 +434,10 @@ private fun Composer(
                 // At the middle of a one-line comment, at any text size.
                 val middle = Modifier.padding(bottom = (lineGrowth(Type.row) / 2).coerceAtLeast(0.dp))
                 // @feature:comments.add
-                // Photos or files to go with it (the web's paperclip; no camera, scanner or drawing here yet).
-                actions.files?.taking?.let { taking ->
-                    if (!files.sending) {
-                        CardAttachButton(taking, middle, tag = "comment-attach", size = DpSize(MENU.dp, MENU.dp), icon = 16.dp)
+                // A photo, a scan, photos or files to go with it (the web's paperclip, its sheet's entries; no drawing here yet).
+                actions.files?.let { f ->
+                    if (f.taking != null && !files.sending) {
+                        CardAttachButton(f.taking, middle, sources = f.sources, tag = "comment-attach", size = DpSize(MENU.dp, MENU.dp), icon = 16.dp)
                         Spacer(Modifier.width(4.dp))
                     }
                 }
@@ -458,6 +462,11 @@ private fun Composer(
         }
         files.problem?.let(::attachFailedWord)?.let { word ->
             Txt(stringResource(word), Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("comment-error"), maxLines = 3)
+        }
+        // @feature:comments.add
+        // The camera or the scanner gave nothing (as the card says for its own).
+        actions.files?.ended?.let { rememberAttachErrors(it, CommentFiles.itemOf(taskId)) }.orEmpty().forEach { e ->
+            Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("comment-error"), maxLines = 3)
         }
     }
 }
@@ -528,8 +537,9 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
 
 /** The app's [CommentFileActions] for [task]'s comments: its launchers pick for the comment, its viewer opens a comment's files. */
 // @feature:comments.add
-fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLaunchers?) = CommentFileActions(
+fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLaunchers?, sources: AttachSources = AttachSources()) = CommentFileActions(
     taking = launchers?.taking(CommentFiles.itemOf(task)),
+    sources = sources,
     onUnpick = { uri -> vm.commentFiles.remove(task, uri) },
     onOpen = { comment, file, among -> vm.viewer.open(comment, file, removable = false, among = among) },
     ended = vm.files.ended,
