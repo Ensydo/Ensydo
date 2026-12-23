@@ -81,6 +81,7 @@ describe('local records sealed at rest', () => {
         synced: null,
         pending: null,
       }),
+      record({ id: 'synced', synced: record().payload, pending: null, dirty: false }),
       record({ id: 'last' }),
     ];
     const rows = records.map((r) => c.sealRecord(k, r));
@@ -88,6 +89,9 @@ describe('local records sealed at rest', () => {
     // The content down to the order of its keys
     const contents = (rs: LocalRecord[]) => JSON.stringify(rs.map((r) => [r.payload, r.synced]));
     expect(contents(c.openRows(k, rows))).toBe(contents(rows.map((row) => c.openRecord(k, row))));
+    // Nothing to push: the content once, not two copies of a large account's text.
+    const synced = c.openRows(k, rows).find((r) => r.id === 'synced')!;
+    expect(synced.synced).toBe(synced.payload);
     expect(c.openRows(k, [])).toEqual([]);
     expect(() => c.openRows(k, [rows[0]!, { ...rows[1]!, id: 'moved' }])).toThrow(
       LocalDecryptionError,

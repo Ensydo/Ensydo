@@ -587,3 +587,47 @@ fn a_tree_that_loops_and_unloops_patches_as_built() {
         }
     }
 }
+
+#[test]
+fn keeps_a_task_without_its_fields_times_and_nulls() {
+    let record = |kind: &str| Record {
+        id: "r".into(),
+        space_id: "l".into(),
+        payload: json!({
+            "type": kind, "schema": 4, "t": "1",
+            "fields": { "title": null, "order": "a", "body": "notes", "due": null, "parent": null },
+            "ts": { "title": "2", "due": "5", "body": "3" },
+        })
+        .as_object()
+        .cloned(),
+    };
+    let mut b = ViewBuilder::new();
+    b.add(record("item"));
+    assert_eq!(
+        b.get("r")
+            .and_then(|r| r.payload.clone())
+            .map(Value::Object),
+        Some(json!({
+            "type": "item", "schema": 4, "t": "5",
+            "fields": { "title": null, "order": "a", "body": "notes" },
+        }))
+    );
+    let touched = |b: &ViewBuilder| Some(b.view().tasks.get("r")?.get("touched")?.clone());
+    b.update(&ViewOptions {
+        inbox_name: "Inbox",
+        me: None,
+        watched: &IndexMap::new(),
+    });
+    assert_eq!(touched(&b), Some(json!("5")));
+    // Settings and the like are read by others too: whole.
+    b.add(record("settings"));
+    assert_eq!(b.get("r"), Some(&record("settings")));
+    // History isn't in the view: only that it's there.
+    b.add(record("log"));
+    assert_eq!(
+        b.get("r")
+            .and_then(|r| r.payload.clone())
+            .map(Value::Object),
+        Some(json!({ "type": "log" }))
+    );
+}

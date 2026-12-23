@@ -4,8 +4,10 @@
 
 use ensydo_kernel::encoding::{from_base64, to_base64};
 use ensydo_kernel::js::stringify;
-use ensydo_kernel::local_crypto::{LocalError, LocalKey, SealedRow, is_sealed_string};
+use ensydo_kernel::local_crypto::{LocalError, LocalKey, OpenedJson, SealedRow, is_sealed_string};
+use ensydo_kernel::merge::merge_base;
 use ensydo_kernel::random::Random;
+use ensydo_kernel::sodium;
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
 
@@ -112,10 +114,15 @@ fn opens_as_json_what_open_record_opens() {
         let sealed = row(&c["row"]);
         let opened = k.open_record(&sealed).unwrap();
         let mut out = String::from("before");
-        if k.open_record_json(&sealed, &mut out).unwrap() {
+        let wrote = k.open_record_json(&sealed, &mut out).unwrap();
+        if wrote != OpenedJson::Not {
             as_json += 1;
             let text = out.strip_prefix("before").unwrap();
-            let read: LocalRecord = serde_json::from_str(text).unwrap();
+            let mut read: LocalRecord = serde_json::from_str(text).unwrap();
+            if wrote == OpenedJson::SyncedIsPayload {
+                assert_eq!(read.synced, None);
+                read.synced.clone_from(&read.payload);
+            }
             assert_eq!(read, opened, "{}", sealed.id);
             // Its content to the letter, as `seal_record` writes it (numbers, the keys' order).
             let payload = opened.payload.map_or(Value::Null, Value::Object);
@@ -132,6 +139,75 @@ fn opens_as_json_what_open_record_opens() {
             Err(LocalError::Decrypt(_))
         ));
     }
+}
+
+/// A row with this content, as sealed by an app that writes it so.
+fn sealed_as(k: &LocalKey, content: &str) -> SealedRow {
+    let (id, space_id, n) = ("r", "s", [7; 24]);
+    let aad = format!("ensydo local record v1\0{id}\0{space_id}");
+    let ct = sodium::aead_encrypt(content.as_bytes(), aad.as_bytes(), &n, k.key_bytes()).unwrap();
+    SealedRow {
+        id: id.into(),
+        space_id: space_id.into(),
+        n,
+        ct,
+        ..SealedRow::default()
+    }
+}
+
+#[test]
+fn opens_content_that_is_there_twice_once() {
+    let k = key();
+    let p = r#"{"type":"item","fields":{"title":"a \"synced\":true"}}"#;
+    let q = r#"{"type":"item","fields":{"title":"b \"synced\":true"}}"#;
+    let cases = [
+        (
+            format!(r#""synced":{p}"#),
+            OpenedJson::SyncedIsPayload,
+            Some(p),
+        ),
+        (format!(r#""synced":{q}"#), OpenedJson::Whole, Some(q)),
+        (r#""synced":null"#.to_owned(), OpenedJson::Whole, None),
+    ];
+    for (synced, wrote, want) in cases {
+        let row = sealed_as(&k, &format!(r#"{{"payload":{p},{synced},"pending":null}}"#));
+        let mut out = String::new();
+        assert_eq!(
+            k.open_record_json(&row, &mut out).unwrap(),
+            wrote,
+            "{synced}"
+        );
+        let read: LocalRecord = serde_json::from_str(&out).unwrap();
+        let object = |text: &str| serde_json::from_str::<Value>(text).unwrap();
+        assert_eq!(read.payload.map(Value::Object), Some(object(p)));
+        if wrote == OpenedJson::Whole {
+            assert_eq!(read.synced.map(Value::Object), want.map(object));
+        }
+        let opened = k.open_record(&row).unwrap();
+        assert_eq!(opened.payload.map(Value::Object), Some(object(p)));
+        assert_eq!(opened.synced.map(Value::Object), want.map(object));
+    }
+}
+
+#[test]
+fn opens_a_row_that_only_says_nothing_waits_to_be_pushed() {
+    let k = key();
+    let payload = json!({
+        "type": "item", "schema": 4, "ts": { "title": "2", "body": "1" },
+        "fields": { "title": "t", "body": "notes", "tags": ["a"] },
+    });
+    let row = sealed_as(
+        &k,
+        &format!(r#"{{"payload":{payload},"synced":true,"pending":null}}"#),
+    );
+    let mut out = String::new();
+    assert_eq!(k.open_record_json(&row, &mut out).unwrap(), OpenedJson::Not);
+    assert_eq!(out, "");
+    let opened = k.open_record(&row).unwrap();
+    let base = merge_base(payload.as_object().unwrap()).unwrap();
+    assert_eq!(base["fields"]["body"], "notes");
+    assert_eq!(opened.synced, Some(base));
+    assert_eq!(opened.payload.map(Value::Object), Some(payload));
 }
 
 #[test]
