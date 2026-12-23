@@ -5,6 +5,7 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -65,7 +66,8 @@ class KeptDraftCardTest : NotesComposeTest() {
         Vault.testKey = null
     }
 
-    private fun show(store: KeptDrafts) = rule.setContent {
+    /** [ownStart]: the notification's Speak (App.kt's `req.listen`). */
+    private fun show(store: KeptDrafts, ownStart: Boolean = false) = rule.setContent {
         back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         EnsydoTheme {
             // A new card each time (App.kt's key of the request).
@@ -82,7 +84,7 @@ class KeptDraftCardTest : NotesComposeTest() {
                     onDone = { closed++ },
                     onCheckOff = {},
                     onUncheck = {},
-                    kept = KeptDraftCard(store, "inbox", null),
+                    kept = remember { KeptDraftCard(store, "inbox", null, ownStart) },
                 )
             }
         }
@@ -217,5 +219,22 @@ class KeptDraftCardTest : NotesComposeTest() {
         assertFalse(file.exists())
         titleIs("")
         assertEquals(0, count("draft-restored"))
+    }
+
+    // The notification's Speak: the card starts listening, so the kept one isn't taken (nor mixed
+    // into what's said), and it stays kept for the next new task (the web's `ownStart`).
+    // @feature:tasks.draft-kept @feature:tasks.voice-add
+    @Test
+    fun aCardThatStartsOnItsOwnDoesNotTakeTheKeptOne() {
+        val store = memory()
+        store.keep(KeptDraft("Ask about the deposit"))
+        show(store, ownStart = true)
+        await { count("new-task-input") > 0 }
+        rule.waitForIdle()
+        titleIs("")
+        assertEquals(0, count("draft-restored"))
+        rule.runOnIdle { back.onBackPressed() }
+        await { closed == 1 }
+        assertEquals("Ask about the deposit", store.value.value?.title)
     }
 }
