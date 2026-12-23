@@ -87,7 +87,7 @@ export const PictureLink = Node.create({
         // Before the link mark's own rule for `a`.
         priority: 60,
         getAttrs: (el) => ({
-          src: el.getAttribute('href'),
+          src: el.getAttribute('data-src') ?? el.getAttribute('href'),
           alt: el.getAttribute('data-picture') ?? '',
           title: el.getAttribute('title'),
         }),
@@ -99,7 +99,9 @@ export const PictureLink = Node.create({
     return [
       'a',
       {
-        href: src,
+        href: safeHref(src) ?? '',
+        // Its address as written, where the link's is another ("images/a.png").
+        'data-src': safeHref(src) === src ? undefined : src,
         'data-picture': alt,
         target: '_blank',
         rel: 'noopener noreferrer nofollow',

@@ -29,7 +29,10 @@ function balanced(html: string): boolean {
   return !open.length;
 }
 
-/** Inline marks of one block's text: code, links, bold, italic, strikethrough */
+/**
+ * Inline marks of one block's text: code, links, bold, italic, strikethrough. Each around at most
+ * 2,000 characters, so a long text is read in time.
+ */
 export function inline(text: string): string {
   // Code spans first: nothing inside them is a mark.
   const codes: string[] = [];
@@ -39,12 +42,15 @@ export function inline(text: string): string {
   });
   s = escText(s)
     // (A picture is shown as a link to it, markdown-schema.ts.)
-    .replace(/!?\[([^\]]*)\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+&quot;[^)]*&quot;)?\)/g, '<a>$1</a>')
+    .replace(
+      /!?\[([^\]]{0,2000})\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+&quot;[^)]{0,2000}&quot;)?\)/g,
+      '<a>$1</a>',
+    )
     .replace(/&lt;((?:https?:\/\/|mailto:)[^\s&]+)&gt;/g, '<a>$1</a>')
     .replace(/(^|[\s(])((?:https?:\/\/|www\.)[^\s<]*[^\s<.,;:!?)])/g, '$1<a>$2</a>')
     // Each mark only around text whose tags close inside it ("***x***" was
     // <strong><em>x</strong></em>, u6vvre0Z); bold italic as the editor nests it.
-    .replace(/(\*\*\*|___)(?=\S)(.+?)(?<=\S)\1/g, (m, _, t: string) =>
+    .replace(/(\*\*\*|___)(?=\S)(.{1,2000}?)(?<=\S)\1/g, (m, _, t: string) =>
       balanced(t) ? `<strong><em>${t}</em></strong>` : m,
     )
     // A run of three split between them, as the editor writes bold inside italic ("***a** b*")
@@ -56,13 +62,14 @@ export function inline(text: string): string {
     .replace(/\*\*(?=\S)([^*]+?)\*(?=\S)([^*]+?)(?<=\S)\*\*\*/g, (m, a: string, b: string) =>
       balanced(a + b) ? `<strong>${a}<em>${b}</em></strong>` : m,
     )
-    .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, (m, _, t: string) =>
+    .replace(/(\*\*|__)(?=\S)(.{1,2000}?)(?<=\S)\1/g, (m, _, t: string) =>
       balanced(t) ? `<strong>${t}</strong>` : m,
     )
-    .replace(/(^|[^*\w])([*_])(?=\S)(.+?)(?<=\S)\2(?![*\w])/g, (m, before: string, _, t: string) =>
-      balanced(t) ? `${before}<em>${t}</em>` : m,
+    .replace(
+      /(^|[^*\w])([*_])(?=\S)(.{1,2000}?)(?<=\S)\2(?![*\w])/g,
+      (m, before: string, _, t: string) => (balanced(t) ? `${before}<em>${t}</em>` : m),
     )
-    .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, (m, t: string) => (balanced(t) ? `<s>${t}</s>` : m));
+    .replace(/~~(?=\S)(.{1,2000}?)(?<=\S)~~/g, (m, t: string) => (balanced(t) ? `<s>${t}</s>` : m));
   // eslint-disable-next-line no-control-regex -- the placeholders put in above
   return s.replace(/\u0000(\d+)\u0000/g, (_, i: string) => codes[Number(i)]!);
 }
@@ -144,6 +151,16 @@ export function withoutTrailingLine(html: string): string {
   return /<\/(p|h[1-6])>$/.test(before) || !before ? html : before;
 }
 
+/** A heading's text without the #s that close it ("# Title ##") */
+function withoutClosing(heading: string): string {
+  const text = heading.trimEnd();
+  let end = text.length;
+  while (text[end - 1] === '#') end--;
+  return end < text.length && /\s/.test(text[end - 1] ?? '')
+    ? text.slice(0, end).trimEnd()
+    : heading;
+}
+
 /** Quotes nest this deep at most; deeper '>' stay text (one call per level overflowed the stack). */
 const MAX_QUOTE_DEPTH = 10;
 
@@ -197,13 +214,18 @@ function blocksOf(markdown: string, depth = 0): string {
       const aligns = cells(lines[n + 1]!).map((c) =>
         /^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:/.test(c) ? 'left' : '',
       );
-      const row = (line: string, tag: string) =>
-        `<tr>${aligns
+      // Short rows get their missing cells, up to this many in a table.
+      let room = 10_000;
+      const row = (line: string, tag: string) => {
+        const own = cells(line);
+        room -= aligns.length;
+        return `<tr>${(room >= 0 ? aligns : aligns.slice(0, own.length))
           .map((align, k) => {
-            const text = cells(line)[k] ?? '';
+            const text = own[k] ?? '';
             return `<${tag}${align ? ` data-align="${align}"` : ''}><p>${inline(text) || '<br>'}</p></${tag}>`;
           })
           .join('')}</tr>`;
+      };
       let html = row(line, 'th');
       for (n += 2; n < lines.length && lines[n]!.trim() && lines[n]!.includes('|'); n++)
         html += row(lines[n]!, 'td');
@@ -215,7 +237,7 @@ function blocksOf(markdown: string, depth = 0): string {
     if (heading) {
       flush();
       const h = heading[1]!.length;
-      blocks.push(`<h${h}>${inline(heading[2]!.replace(/\s+#+\s*$/, ''))}</h${h}>`);
+      blocks.push(`<h${h}>${inline(withoutClosing(heading[2]!))}</h${h}>`);
       continue;
     }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
