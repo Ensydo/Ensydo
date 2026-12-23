@@ -476,6 +476,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 LocalNoteLinks provides noteLinks,
                 LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
                 LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, vm::closeSyncNotice) },
+                LocalUsageOffer provides if (state.usageOffer) UsageOfferView(vm::answerUsage) else null,
             ) {
                 Destination(
                     route = r,

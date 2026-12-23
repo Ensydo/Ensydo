@@ -55,6 +55,10 @@ sealed interface SyncNote {
     /** A `sync` call ended without an error. */
     data object Synced : SyncNote
 
+    /** The usage statistics' flow ended (`{"call":"usage","ask":…,"choice":…}`): whether to ask now, and what this device chose (null: not asked yet). */
+    @Immutable
+    data class Usage(val ask: Boolean, val choice: Boolean?) : SyncNote
+
     /** A routine write ended: a check-in (`{"call":"checkin",…}`, its outcome: a toast or an ask), the ⋯ menu's (`{"call":"routineSet",…}`, its toast), the editor's (`{"call":"routineSaved",…}`), a Move's (`{"call":"routineMoved",…}`), Share's (`{"call":"routineShared",…}`), a category's (`{"call":"routineCategory",…}`) or Leave's (`{"call":"routineLeft",…}`), as the core's JSON. */
     @Immutable
     data class Checkin(val call: String) : SyncNote
@@ -653,10 +657,12 @@ class Driver(
         val body = request.optJSONObject("body")?.getJSONArray("\$bytes")?.let { at ->
             bytes.copyOfRange(at.getInt(0), at.getInt(0) + at.getInt(1))
         }
+        // Without the session (the anonymous usage statistics, tied to no one).
+        val session = !request.optBoolean("anonymous")
         network.execute {
             val started = System.nanoTime()
             val answer = try {
-                val response = http.send(method, path, headers, body)
+                val response = http.send(method, path, headers, body, session)
                 if (trace) Log.d(TAG, "← $method $bare ${response.status} in ${(System.nanoTime() - started) / 1_000_000} ms")
                 Message(
                     """{"answer":"response","status":${response.status},"body":{"${'$'}bytes":[0,${response.body.size}]}}""",
@@ -828,6 +834,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             call == "add" -> op.getJSONObject("call").let { c -> if (c.isNull("id")) SyncNote.WriteDone else SyncNote.Added(c.getString("id")) }
             call == "write" -> SyncNote.WriteDone
             call == "sync" -> SyncNote.Synced
+            call == "usage" -> op.getJSONObject("call").let { c -> SyncNote.Usage(c.optBoolean("ask"), if (c.isNull("choice")) null else c.getBoolean("choice")) }
             routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
             // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both;
             // an Export's carries its file.

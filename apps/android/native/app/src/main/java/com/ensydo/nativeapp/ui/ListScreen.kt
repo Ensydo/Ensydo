@@ -267,6 +267,7 @@ fun Page(
     val first = LocalFirstSync.current
     val retry = LocalFirstSyncRetry.current
     val notice = LocalSyncNotice.current
+    val usageOffer = LocalUsageOffer.current
     val header: @Composable () -> Unit = {
         Column(
             Modifier
@@ -333,6 +334,7 @@ fun Page(
                 // A sync a limit held back says so under the title, until it's closed or a sync gets through
                 // (in the header's item: an item of its own moved every row's index, and a jump landed one early).
                 notice?.let { n -> SyncBanner(n, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
+                usageOffer?.let { u -> UsageOffer(u, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
             } }
 
             // A new device's first sync stands in for the rows until it's through (sync.first-sync).

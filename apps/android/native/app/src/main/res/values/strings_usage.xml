@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="usage_offer">Help improve Ensydo: share anonymous usage statistics?</string>
+    <string name="usage_offer_detail">Which features this device uses, like the calendar or routines. Never what you write, not tied to your account, kept 30 days.</string>
+    <string name="usage_offer_share">Share</string>
+    <string name="usage_offer_thanks">Thank you. Settings › Privacy &amp; security turns it off.</string>
+    <string name="usage_offer_closed">Nothing is shared. Settings › Privacy &amp; security can change that.</string>
+</resources>
