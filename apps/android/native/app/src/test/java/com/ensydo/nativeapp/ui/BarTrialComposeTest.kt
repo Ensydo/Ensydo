@@ -15,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,9 +32,9 @@ class BarTrialComposeTest : NotesComposeTest() {
     private var tasks = 0
     private val ui = Chrome()
 
-    private fun show(fixed: Boolean = true) = rule.setContent {
+    private fun show(fixed: Boolean = true, shape: BarShape = BarShape.Five, places: List<BarChoice> = BarTrial.PLACES) = rule.setContent {
         EnsydoTheme {
-            CompositionLocalProvider(LocalBarShape provides BarShape.Five) {
+            CompositionLocalProvider(LocalBarShape provides shape) {
                 Box(Modifier.fillMaxSize()) {
                     val scope = rememberCoroutineScope()
                     BarLayer(
@@ -47,7 +49,7 @@ class BarTrialComposeTest : NotesComposeTest() {
                         onHoldPick = { picked += it },
                         browse = {},
                         search = {},
-                        places = BarTrial.PLACES,
+                        places = places,
                         fixed = fixed,
                     )
                 }
@@ -76,12 +78,23 @@ class BarTrialComposeTest : NotesComposeTest() {
         assertEquals(BarCard.Browse, ui.barCard)
     }
 
+    private fun names() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag("nav-browse") or hasTestTag("nav-search") or hasTestTag("nav-slot-0") or hasTestTag("nav-slot-1") or hasTestTag("nav-slot-2") or hasTestTag("nav-slot-3")), useUnmergedTree = true).fetchSemanticsNodes()
+
+    /** Two long names side by side at a common larger text size: clearly two words, and still larger than normal. */
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun largeTextKeepsRoomBetweenTheNames() {
+        show(fixed = false, shape = BarShape.Own, places = BarModel.START.places)
+        val px = rule.density.density
+        names().map { it.boundsInRoot }.sortedBy { it.left }.zipWithNext { a, b -> assertTrue("${(b.left - a.right) / px} dp", b.left - a.right >= 5.5f * px) }
+    }
+
     /** Large text: the names grow until the widest fits, all alike, and none is cut or meets the next. */
     @Test
     @Config(qualifiers = "de-w360dp-h740dp-xxhdpi", fontScale = 2f)
     fun largeTextKeepsTheNamesWholeAndApart() {
         show()
-        val names = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag("nav-browse") or hasTestTag("nav-slot-0") or hasTestTag("nav-slot-1") or hasTestTag("nav-slot-2") or hasTestTag("nav-slot-3")), useUnmergedTree = true).fetchSemanticsNodes()
+        val names = names()
         assertEquals(5, names.size)
         val drawn = names.map { n ->
             val out = mutableListOf<TextLayoutResult>()
