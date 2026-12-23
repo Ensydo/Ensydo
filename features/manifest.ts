@@ -201,7 +201,7 @@ export const FEATURES: Feature[] = [
   { id: 'keys.new-task', title: 'T new task; below the open task or hovered row', web: 'done', android: 'done' },
   { id: 'keys.search-palette', title: 'Ctrl/Cmd+K search and commands, / search', web: 'done', android: 'done' },
   { id: 'keys.shortcuts-dialog', title: 'Keyboard shortcuts overview dialog', web: 'done', android: 'done' },
-  { id: 'keys.task-menu-keys', title: 'Letter keys for subtask, checklist, tag, comment, attach, pin, link, duplicate, won\'t do, follow, delete', web: 'done', android: 'partial:VfQ2A22M' },
+  { id: 'keys.task-menu-keys', title: 'Letter keys for subtask, checklist, tag, comment, attach, pin, link, duplicate, won\'t do, follow, delete', web: 'done', android: 'partial:Dm6amjU1' },
   { id: 'keys.title-fields', title: 'Enter confirms title, Tab goes to description, Ctrl+Enter saves, Alt+Enter keeps text', web: 'done', android: 'done' },
   { id: 'lists.archive', title: 'Archive a list and take it out of the archive', web: 'done', android: 'done' },
   { id: 'lists.color-on-tasks', title: 'Show the list colour on its tasks in mixed views (per list option)', web: 'done', android: 'done' },
