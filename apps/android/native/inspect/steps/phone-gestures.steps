@@ -187,16 +187,15 @@ wait 300
 finger up
 wait 1200
 shot day-slow-pull
-finger down 70%,50%
-finger move -15%,+0% 700
-wait 300
-finger up
+swipe 70%,50% 55%,50% 1000
 wait 1200
 shot day-short-pull
 # A page on top of a place (a tag's, from Search): the place tapped under an open card goes back to it.
 tap nav-slot-0
 wait 1000
 tap nav-search
+wait 1200
+tap search-field
 wait 900
 type "trav"
 wait 1200

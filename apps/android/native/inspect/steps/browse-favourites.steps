@@ -43,6 +43,8 @@ finger up
 wait 700
 tap "~Add to favourites"
 wait 900
+swipe 50%,40% 50%,85%
+wait 900
 shot two
 finger down "~Website relaunch"
 wait 900
