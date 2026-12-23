@@ -29,6 +29,7 @@ look() { # <theme> <run ID or none>
 }
 look light "$app"
 app=${app:-$(sed -n 's/^run \([0-9]*\):.*/\1/p' "$out/light.log" | head -1)}
+[ -n "$app" ] || { echo "the light run didn't start: $out/light.log" >&2; exit 1; }
 look dark "$app"
 python3 -I "$here/looks.py" "$out"
 [ "$red" = 0 ] || echo "a step failed: see light/log.txt and dark/log.txt" >&2
