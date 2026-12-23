@@ -149,7 +149,7 @@ internal fun MonthPicker(
     val todayWord = stringResource(R.string.day_today)
     val startWord = stringResource(R.string.month_day_start)
     val deadlineWord = stringResource(R.string.deadline)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag(tag)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).testTag(tag)) {
         Row(Modifier.fillMaxWidth().heightIn(min = HEAD), verticalAlignment = Alignment.CenterVertically) {
             // The month's name turns it with TalkBack's actions (a focusable node: the grid isn't one).
             Txt(
