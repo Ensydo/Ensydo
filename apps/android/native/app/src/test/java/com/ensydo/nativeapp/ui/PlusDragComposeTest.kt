@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,6 +26,12 @@ import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.sampleList
+import com.ensydo.nativeapp.screens.today.TodayContent
+import com.ensydo.nativeapp.screens.today.TodayGroup
+import com.ensydo.nativeapp.screens.today.TodayModel
+import com.ensydo.nativeapp.screens.today.TodaySection
+import com.ensydo.nativeapp.screens.upcoming.UpcomingContent
+import com.ensydo.nativeapp.screens.upcoming.sampleUpcoming
 import com.ensydo.nativeapp.ui.lucide.List
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -54,7 +61,15 @@ class PlusDragComposeTest : NotesComposeTest() {
         ),
     )
 
-    private fun page(model: ListModel = list, shape: BarShape = BarShape.Own, route: Route = Route.List("work")) {
+    private fun page(model: ListModel = list, shape: BarShape = BarShape.Own, route: Route = Route.List("work")) = onPage(shape, route) {
+        ListContent(
+            ScreenState.Ready(model), emptySet(), ui, PageHead("Work", LucidePaths.List, LocalColors.current.foreground), "route-list", state,
+            {}, { _, _ -> }, {}, {}, {}, {}, {},
+        )
+    }
+
+    /** [content] with the bar over it. */
+    private fun onPage(shape: BarShape, route: Route, content: @Composable () -> Unit) {
         ui.plusDropsOn(route)
         rule.setContent {
             EnsydoTheme {
@@ -62,10 +77,7 @@ class PlusDragComposeTest : NotesComposeTest() {
                     Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                         val scope = rememberCoroutineScope()
                         state = rememberLazyListState()
-                        ListContent(
-                            ScreenState.Ready(model), emptySet(), ui, PageHead("Work", LucidePaths.List, LocalColors.current.foreground), "route-list", state,
-                            {}, { _, _ -> }, {}, {}, {}, {}, {},
-                        )
+                        content()
                         BarLayer(
                             ui = ui,
                             cards = remember { BarCardState(scope) },
@@ -242,6 +254,93 @@ class PlusDragComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("add-drop-cancel").assertExists()
         drop()
         assertEquals(Beside("a3", before = false), ui.card?.beside)
+    }
+
+    private fun task(id: String, done: Boolean = false) = TaskRow(id, id, done, "work")
+
+    /** On Today + adds in the group of the rows it's dropped by, a task wherever the finger is: a note has no date. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun today_takes_it_into_the_group() {
+        val today = TodayModel(
+            "2026-12-16",
+            listOf(
+                TodayGroup("overdue", TodaySection.Overdue, null, listOf(task("late"))),
+                TodayGroup("list:work", TodaySection.List, "Work", listOf(task("w1"), task("w2"))),
+                TodayGroup("evening", TodaySection.Evening, null, listOf(task("eve"))),
+                TodayGroup("done", TodaySection.Done, null, listOf(task("over", done = true))),
+            ),
+        )
+        onPage(BarShape.Five, Route.Today) { TodayContent(ScreenState.Ready(today), ui, state, {}, { _, _ -> }, now = 0L) }
+        fun dropAt(y: Float): Beside? {
+            drag(Offset(1100f, y))
+            rule.onNodeWithTag("add-drop-note").assertDoesNotExist()
+            drop()
+            assertEquals(false, ui.card?.note)
+            return ui.card?.beside
+        }
+        val work = dropAt(bounds("task-w2").top + 2f)
+        assertEquals(PlusGroup("list", listId = "work"), work?.group)
+        assertTrue("$work", work?.copy(group = null) in listOf(Beside("w1", before = false), Beside("w2", before = true)))
+        assertEquals(Beside("late", before = true, PlusGroup("overdue")), dropAt(bounds("task-late").top + 4f))
+        assertEquals(Beside("eve", before = false, PlusGroup("evening")), dropAt(bounds("task-eve").bottom - 4f))
+        // Completed takes none: the nearest row that does.
+        assertEquals("eve", dropAt(bounds("task-over").bottom)?.id)
+    }
+
+    /** On Upcoming it goes to the day of the rows it's dropped by. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun upcoming_takes_it_onto_the_day() {
+        val model = sampleUpcoming.copy(
+            parts = listOf(
+                ListPart("day:2026-12-17", PartHead.Group("day", "2026-12-17", 1, 0, null, null), listOf(PartRow(task("d1"), 0)), 1),
+                ListPart("later", PartHead.Group("later", null, 0, 0, null, null), listOf(PartRow(task("l1"), 0)), 1),
+            ),
+        )
+        onPage(BarShape.Five, Route.Upcoming) { UpcomingContent(ScreenState.Ready(model), ui, state, {}, { _, _ -> }, now = 0L) }
+        drag(Offset(200f, bounds("task-d1").bottom - 2f))
+        drop()
+        assertEquals(Beside("d1", before = false, PlusGroup("day", date = "2026-12-17")), ui.card?.beside)
+        drag(Offset(200f, bounds("task-l1").top + 2f))
+        drop()
+        assertEquals(Beside("l1", before = true, PlusGroup("later")), ui.card?.beside)
+    }
+
+    /** A list grouped another way takes it into the row's group. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun a_list_by_priority_takes_it_into_the_group() {
+        val high = PartHead.Group("priority", null, 0, 3, null, null)
+        page(list.copy(parts = listOf(ListPart("priority:3", high, listOf(row("h1", plus = false), row("h2", plus = false)), 2))))
+        drag(Offset(200f, bounds("task-h2").bottom - 2f))
+        drop()
+        assertEquals(Beside("h2", before = false, PlusGroup("priority", priority = 3)), ui.card?.beside)
+    }
+
+    /** In a list by date a day takes a task, no note (it has no date); No date takes both. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun a_day_of_a_list_takes_no_note() {
+        val day = PartHead.Group("day", "2026-12-17", 1, 0, null, null)
+        val none = PartHead.Group("noDate", null, 0, 0, null, null)
+        page(list.copy(parts = listOf(ListPart("day:2026-12-17", day, listOf(row("d1", plus = false)), 1), ListPart("noDate", none, listOf(row("x1", plus = false)), 1))))
+        drag(Offset(1100f, bounds("task-d1").bottom - 2f))
+        rule.onNodeWithTag("add-drop-note").assertDoesNotExist()
+        drop()
+        assertEquals(false, ui.card?.note)
+        drag(Offset(1100f, bounds("task-x1").bottom - 2f))
+        rule.onNodeWithTag("add-drop-note").assertIsSelected()
+        drop()
+        assertEquals(true, ui.card?.note)
+    }
+
+    /** Where the page takes no +, TalkBack doesn't offer it either. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun assigned_to_me_offers_no_add_below() {
+        page(route = Route.View(Route.ViewKind.Assigned))
+        assertTrue(rule.onNodeWithTag("task-n1").fetchSemanticsNode().config[SemanticsActions.CustomActions].none { it.label == "Add a task below" })
     }
 
     /** Near the header or the bar the list scrolls under it, and it lands by the rows that came. */

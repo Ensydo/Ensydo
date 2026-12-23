@@ -2983,6 +2983,9 @@ internal fun saveExportFile(text: String?, open: () -> java.io.OutputStream?, de
  * Inbox, put off), a tag's view (the Inbox, with the tag), else the Inbox.
  */
 internal fun addedFromJson(route: Route, space: String?, section: String?, spot: CalendarSpot?, beside: Beside?, pinned: Boolean = false): JSONObject = when {
+    // In a group of a view (+ dragged there): the core says what the group gives it.
+    beside?.group != null -> JSONObject().put("from", "group").put("view", addedFromJson(route, space, null, null, null)).put("group", beside.group.json())
+        .put("beside", JSONObject().put("id", beside.id).put("before", beside.before))
     // A day tapped on the calendar: the core picks the hour from the finger's minute.
     spot != null -> JSONObject().put("from", "calendar").put("date", spot.date).put("minute", spot.minute ?: JSONObject.NULL)
     space != null -> JSONObject().put("from", "list").put("id", space).apply {
@@ -2997,9 +3000,11 @@ internal fun addedFromJson(route: Route, space: String?, section: String?, spot:
     }
     route == Route.Today -> JSONObject().put("from", "today")
     route == Route.Upcoming -> JSONObject().put("from", "upcoming")
-    // Someday: the Inbox, put off (Anytime is any other screen's: the Inbox, no date).
+    route == Route.View(Route.ViewKind.Anytime) -> JSONObject().put("from", "anytime")
+    // Someday: the Inbox, put off.
     route == Route.View(Route.ViewKind.Someday) -> JSONObject().put("from", "someday")
     // A tag's view: the Inbox, with the tag (the web's `withTag`).
     route is Route.Tag -> JSONObject().put("from", "tag").put("tag", route.name)
+    route is Route.Area -> JSONObject().put("from", "area")
     else -> JSONObject().put("from", "other")
 }

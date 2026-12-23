@@ -62,6 +62,14 @@ class AddAgainTest {
         assertFalse(board.has("beside"))
         assertFalse(addedFromJson(Route.Inbox, "l1", null, null, null).has("place"))
         assertEquals("today", addedFromJson(Route.Today, null, null, null, Beside("a", false)).getString("from"))
+        // In a group of a view: the view, the group as the core keys it, the task beside (`AddedFrom::Group`).
+        val day = addedFromJson(Route.Upcoming, null, null, null, Beside("a", true, PlusGroup("day", date = "2026-12-17")))
+        assertEquals("group", day.getString("from"))
+        assertEquals("upcoming", day.getJSONObject("view").getString("from"))
+        assertEquals("2026-12-17", day.getJSONObject("group").getString("date"))
+        assertEquals("a", day.getJSONObject("beside").getString("id"))
+        assertEquals("work", PlusGroup("list", listId = "work").json().getString("id"))
+        assertEquals("area", addedFromJson(Route.Area("x"), null, null, null, null).getString("from"))
         // In its Pinned: pinned, in no section; not pinned elsewhere.
         val pinned = addedFromJson(Route.Inbox, "l1", null, null, null, pinned = true).getJSONObject("place")
         assertEquals(true, pinned.getBoolean("pinned"))

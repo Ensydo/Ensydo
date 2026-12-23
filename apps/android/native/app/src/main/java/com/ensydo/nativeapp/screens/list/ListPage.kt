@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import com.ensydo.nativeapp.ui.plusGroupOf
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import androidx.compose.foundation.layout.Row
@@ -761,6 +762,8 @@ private fun LazyListScope.list(
                     lines = model.options.lines,
                     description = row.description,
                     plus = row.plus,
+                    // Sorted or grouped another way: into the row's group (Pinned takes it at its end).
+                    plusGroup = if (row.plus || row.depth > 0 || part.head == PartHead.Pinned) null else plusGroupOf(part.head),
                     // Subtasks sit under their parent, indented (in a group: the row's content only).
                     modifier = if (groups == null) Modifier.padding(start = INDENT * row.depth) else Modifier,
                     depth = if (groups == null) 0 else row.depth,

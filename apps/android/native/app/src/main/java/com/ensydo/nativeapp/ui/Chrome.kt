@@ -41,9 +41,12 @@ class Chrome {
     /** + while it's dragged into the list. */
     val plus = PlusDrag()
 
-    /** + can be dragged into the rows on screen (a list's): [onPlusDrop] opens a new task's or note's card there (null: in the Inbox, whose target shows where [plusToInbox]). */
+    /** + can be dragged into the rows on screen: [onPlusDrop] opens a new task's or note's card there (null: in the Inbox, whose target shows where [plusToInbox]). */
     var plusDrops = false
     var plusToInbox = false
+
+    /** A note can be added there too (not in Today or Upcoming). */
+    var plusNotes = true
     var onPlusDrop: (PlusDrop?) -> Unit = {}
 
     /** + held's Ask: what it will be, until Settings › Assist. */
@@ -93,6 +96,8 @@ class Chrome {
     val rowBounds = HashMap<String, Rect>()
     /** The bounds of the rows on screen + dragged in can add beside (the core's `plus`: where the task really lands). */
     val plusBounds = HashMap<String, Rect>()
+    /** The group of a view each of those rows is in ([PlusGroup]); none in a list by section. */
+    val plusGroups = HashMap<String, PlusGroup>()
     /** The subtasks' rows on screen: a task added below theirs goes below them. */
     val subBounds = HashMap<String, Rect>()
     /** The headings and empty lists on screen + dragged onto adds a task in (a section's end, Pinned, the list's end). */

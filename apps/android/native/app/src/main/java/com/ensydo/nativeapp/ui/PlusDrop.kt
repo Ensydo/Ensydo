@@ -22,8 +22,34 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.list.PartHead
+import org.json.JSONObject
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
+
+/**
+ * A group of a view a new task is written in, as the core's `AddGroup`: what puts it there (the
+ * group's day, list, priority, tag) is the core's to say.
+ */
+@Immutable
+data class PlusGroup(val kind: String, val date: String? = null, val listId: String? = null, val priority: Int = 0, val tag: String? = null) {
+    /** A group of dates: a note has none, so it wouldn't be in it. */
+    val dated get() = kind == "day" || kind == "later" || kind == "overdue" || kind == "evening"
+
+    fun json(): JSONObject = JSONObject().put("kind", kind).apply {
+        date?.let { put("date", it) }
+        listId?.let { put("id", it) }
+        if (kind == "priority") put("priority", priority)
+        tag?.let { put("tag", it) }
+    }
+}
+
+/** The group a view's rows under [head] are in; null: one that takes no new task (Completed, notes changed long ago). */
+internal fun plusGroupOf(head: PartHead?): PlusGroup? = when (head) {
+    null, is PartHead.Section -> PlusGroup("all")
+    PartHead.Pinned -> PlusGroup("pinned")
+    PartHead.Completed -> null
+    is PartHead.Group -> if (head.kind == "earlier") null else PlusGroup(head.kind, head.date, head.listId, head.priority, head.tag)
+}
 
 /** Where + let go in a list adds its task (the core's add `Place`). */
 @Immutable
@@ -41,9 +67,9 @@ sealed interface PlusSpot {
     data object End : PlusSpot
 }
 
-/** + dragged into a list (the web's phone `add.drag`): it would add at [spot], a note while the finger is over New note's share of the outline. */
+/** + dragged into a list (the web's phone `add.drag`): it would add at [spot], a note while the finger is over New note's share of the outline, where it takes one ([notes]). */
 @Immutable
-data class PlusDrop(val spot: PlusSpot, val note: Boolean = false)
+data class PlusDrop(val spot: PlusSpot, val note: Boolean = false, val notes: Boolean = true)
 
 /** A target beside the list while + is dragged. */
 enum class PlusOver { Inbox, Cancel }
@@ -119,21 +145,27 @@ internal fun plusSpotAt(spots: Map<PlusSpot, Float>, y: Float, top: Float = Floa
 }
 
 /** The new task's (or [note]'s) card + let go on [spot] opens. */
-internal fun cardAt(spot: PlusSpot, note: Boolean = false): CardRequest = when (spot) {
-    is PlusSpot.Next -> CardRequest(null, CardOrigin.None, beside = spot.beside, note = note)
+internal fun cardAt(spot: PlusSpot, note: Boolean = false, groups: Map<String, PlusGroup> = emptyMap()): CardRequest = when (spot) {
+    is PlusSpot.Next -> CardRequest(null, CardOrigin.None, beside = spot.beside.copy(group = groups[spot.beside.id]), note = note)
     is PlusSpot.Section -> CardRequest(null, CardOrigin.None, section = spot.id, note = note)
     PlusSpot.Pinned -> CardRequest(null, CardOrigin.None, pinned = true, note = note)
     PlusSpot.End -> CardRequest(null, CardOrigin.None, note = note)
 }
 
-/** + can be dragged into the rows of [route] (a list's); let go there, a new task's or note's card opens at the spot; on the Inbox target, one for the Inbox. */
+/** + can be dragged into the rows of [route] (not where what a new task gets may not show it: a saved filter, Assigned to me); let go there, a new task's or note's card opens at the spot; on the Inbox target, one for the Inbox. */
 internal fun Chrome.plusDropsOn(route: Route) {
-    plusDrops = route == Route.Inbox || route is Route.List
+    plusDrops = when (route) {
+        Route.Inbox, Route.Today, Route.Upcoming, is Route.List, is Route.Area, is Route.Tag -> true
+        is Route.View -> route.kind != Route.ViewKind.Assigned
+        else -> false
+    }
+    // (Notes have no date.)
+    plusNotes = route != Route.Today && route != Route.Upcoming
     plusToInbox = route != Route.Inbox
     onPlusDrop = { drop ->
         barCard = null
         cardTaskId = null
-        card = drop?.let { cardAt(it.spot, it.note) } ?: CardRequest(null, CardOrigin.None, inbox = true)
+        card = drop?.let { cardAt(it.spot, it.note, plusGroups) } ?: CardRequest(null, CardOrigin.None, inbox = true)
     }
 }
 
@@ -181,7 +213,10 @@ internal fun Chrome.plusAim() {
     val spot = plusSpotAt(spots, y, d.top, d.home.bottom)
     // At the same height (below one row, above the next) nothing changes.
     val kept = d.drop?.spot?.takeIf { spot != null && gap != null && abs(gap - spots.getValue(spot)) < 1f }
-    d.drop = (kept ?: spot)?.let { PlusDrop(it, note = p.x > d.width * TASK_SHARE) }
+    d.drop = (kept ?: spot)?.let {
+        val notes = plusNotes && (it as? PlusSpot.Next)?.let { n -> plusGroups[n.beside.id]?.dated } != true
+        PlusDrop(it, note = notes && p.x > d.width * TASK_SHARE, notes = notes)
+    }
 }
 
 /** How fast the list scrolls under + (-1 up to 1 down): faster nearer the header or the bar, not by +'s own place. */

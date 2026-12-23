@@ -2,7 +2,7 @@
 //! the card that shows them, with no task behind it (Xy5okTUc).
 #![cfg(feature = "screens")]
 
-use ensydo_core::features::add::AddedFrom;
+use ensydo_core::features::add::{AddGroup, AddedFrom, plan};
 use ensydo_core::features::when::Edit;
 use ensydo_core::screens::draft_card::{DraftCard, DraftEdit, DraftInput, Title, build};
 use ensydo_core::screens::quick_add::QuickAddInput;
@@ -379,4 +379,119 @@ fn a_german_title_shows_its_date_and_list() {
     assert_eq!(d.card.row.tags, ["draußen"]);
     assert_eq!(d.card.row.priority, 3);
     assert_eq!(d.goes.as_deref(), Some("garden"));
+}
+
+/// A new task dropped in a group of a view (KJbfjQuW; the web's `dropPlace`): the group gives it
+/// its day, list, priority or tag, over what the view gives.
+#[test]
+fn in_a_group_of_a_view_a_task_gets_what_makes_it_belong() {
+    let mut view = view();
+    view.tasks.insert(
+        "seed".into(),
+        json!({ "id": "seed", "listId": "garden" })
+            .as_object()
+            .cloned()
+            .unwrap(),
+    );
+    let add = |screen: AddedFrom, group: serde_json::Value, text: &str| {
+        // (As the app sends it.)
+        let from: AddedFrom = serde_json::from_value(json!({
+            "from": "group", "view": screen, "group": group,
+            "beside": { "id": "seed", "before": true },
+        }))
+        .unwrap();
+        let input = QuickAddInput {
+            text: text.into(),
+            ignored: vec![],
+            now: NOW,
+            note: false,
+        };
+        plan(&view, &cx(), &input, &from, &[], None).unwrap()
+    };
+    let start = |screen: AddedFrom, group: serde_json::Value, text: &str| {
+        add(screen, group, text).values["start"]["date"].clone()
+    };
+    let up = || AddedFrom::Upcoming;
+    let day = json!({ "kind": "day", "date": "2030-01-05", "days": 4 });
+    assert_eq!(start(up(), day.clone(), "Milk"), "2030-01-05");
+    assert_eq!(
+        start(up(), day, "Milk 2030-01-09"),
+        "2030-01-09",
+        "a date typed wins"
+    );
+    assert_eq!(
+        start(up(), json!({ "kind": "later" }), "Milk"),
+        "2030-01-08"
+    );
+    assert_eq!(
+        start(up(), json!({ "kind": "noDate" }), "Milk"),
+        json!(null)
+    );
+    let overdue = json!({ "kind": "overdue" });
+    assert_eq!(start(up(), overdue, "Milk"), "2030-01-01");
+    // Any other group: the view's.
+    assert_eq!(start(up(), json!({ "kind": "all" }), "Milk"), "2030-01-02");
+
+    let evening = add(AddedFrom::Today, json!({ "kind": "evening" }), "Read");
+    assert_eq!(evening.values["evening"], true);
+    assert_eq!(evening.values["start"]["date"], "2030-01-01");
+    let tomorrow = add(
+        AddedFrom::Today,
+        json!({ "kind": "evening" }),
+        "Read tomorrow",
+    );
+    assert!(tomorrow.values.get("evening").is_none());
+
+    // Grouped by list: that list, beside the task there; else the Inbox.
+    let list = add(
+        AddedFrom::Today,
+        json!({ "kind": "list", "id": "garden" }),
+        "Dig",
+    );
+    assert_eq!(list.list_id, "garden");
+    assert_eq!(list.beside.map(|b| b.id), Some("seed".into()));
+    assert_eq!(list.values["start"]["date"], "2030-01-01");
+    let inbox = add(AddedFrom::Today, json!({ "kind": "all" }), "Dig");
+    assert_eq!(inbox.list_id, "inbox");
+    // An area's page: the list of the task beside.
+    let area = add(AddedFrom::Area, json!({ "kind": "all" }), "Dig");
+    assert_eq!(area.list_id, "garden");
+
+    assert!(add(up(), json!({ "kind": "pinned" }), "Dig").pinned);
+    let p = json!({ "kind": "priority", "priority": 2 });
+    assert_eq!(add(up(), p, "Dig").values["priority"], 2);
+    let tag = json!({ "kind": "tag", "tag": "home" });
+    let tagged = add(AddedFrom::Tag { tag: "work".into() }, tag, "Dig");
+    assert_eq!(tagged.values["tags"], json!(["home", "work"]));
+    let sub = json!({ "kind": "tag", "tag": "work/site" });
+    let tagged = add(AddedFrom::Tag { tag: "work".into() }, sub, "Dig");
+    assert_eq!(tagged.values["tags"], json!(["work/site"]));
+
+    // Someday and Anytime group by deadline what hasn't started: a start would take it away.
+    let day = json!({ "kind": "day", "date": "2030-01-05", "days": 4 });
+    for view in [AddedFrom::Someday, AddedFrom::Anytime] {
+        let put_off = view == AddedFrom::Someday;
+        let p = add(view, day.clone(), "Dig");
+        assert_eq!(p.values["start"], json!(null));
+        assert_eq!(p.values["deadline"]["date"], "2030-01-05");
+        assert_eq!(p.someday, put_off);
+    }
+    let today = json!({ "kind": "day", "date": "2030-01-01", "days": 0 });
+    let p = add(AddedFrom::Anytime, today, "Dig");
+    assert_eq!(p.values["start"]["date"], "2030-01-01");
+}
+
+/// The card says the group's list before anything is typed.
+#[test]
+fn a_card_in_a_lists_group_names_that_list() {
+    let from = AddedFrom::Group {
+        view: Box::new(AddedFrom::Today),
+        group: AddGroup::List {
+            id: "garden".into(),
+        },
+        beside: None,
+    };
+    let d = titled(&Obj::new(), "", from, None);
+    assert_eq!(d.goes.as_deref(), Some("garden"));
+    assert!(d.card.row.start.is_some(), "Today's date");
 }

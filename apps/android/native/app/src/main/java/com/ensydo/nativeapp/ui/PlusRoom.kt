@@ -179,7 +179,11 @@ internal fun PlusOutline(ui: Chrome, room: PlusRoom) {
     val c = LocalColors.current
     // (Closing, it stays as it was let go.)
     val note = remember { mutableStateOf(false) }
-    ui.plus.drop?.let { note.value = it.note }
+    val notes = remember { mutableStateOf(true) }
+    ui.plus.drop?.let {
+        note.value = it.note
+        notes.value = it.notes
+    }
     val roomPx = with(LocalDensity.current) { PLUS_ROOM_DP.dp.toPx() }
     Row(
         Modifier
@@ -194,7 +198,7 @@ internal fun PlusOutline(ui: Chrome, room: PlusRoom) {
             .padding(horizontal = 8.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for (isNote in listOf(false, true)) {
+        for (isNote in if (notes.value) listOf(false, true) else listOf(false)) {
             val lit = note.value == isNote
             val ink = if (lit) c.foreground else c.mutedForeground
             Row(

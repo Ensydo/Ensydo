@@ -15,6 +15,8 @@ import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.titleLinks
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.listGlyph
+import com.ensydo.nativeapp.ui.PlusGroup
+import com.ensydo.nativeapp.ui.plusGroupOf
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -102,6 +104,16 @@ data class TodayGroup(
 ) {
     /** It has a heading (all but a group of grouping none). */
     val headed: Boolean get() = section != TodaySection.Group || head != null
+
+    /** The group + dragged beside its rows adds in; null: none does (Completed). */
+    val plus: PlusGroup? get() = when (section) {
+        TodaySection.Pinned -> PlusGroup("pinned")
+        TodaySection.Overdue -> PlusGroup("overdue")
+        TodaySection.Evening -> PlusGroup("evening")
+        TodaySection.List -> PlusGroup("list", listId = key.removePrefix("list:"))
+        TodaySection.Group -> plusGroupOf(head)
+        TodaySection.Done -> null
+    }
 }
 
 /**
