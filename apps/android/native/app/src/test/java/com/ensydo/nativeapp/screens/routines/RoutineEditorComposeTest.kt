@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
@@ -153,7 +154,7 @@ class RoutineEditorComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("icon-reset").performScrollTo().performClick()
         // Lucide's icons come from the assets, off the main thread.
         rule.onNodeWithTag("icon-search").performScrollTo()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-grid").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("icon-grid").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("icon-grid").performScrollTo()
         rule.onNodeWithTag("icon-categories").performScrollToNode(hasTestTag("icon-categories-general"))
         rule.onNodeWithTag("icon-categories-general").performClick()
@@ -161,14 +162,14 @@ class RoutineEditorComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("icon-search").performScrollTo().performTextInput("cart")
         rule.onNodeWithTag("icon-grid").performScrollTo()
         // (The search runs off the main thread.)
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-shopping-cart").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("icon-shopping-cart").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("icon-shopping-cart").performClick()
         rule.onNodeWithTag("icon-type-emoji").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("emoji-grid").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("emoji-grid").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("emoji-search").performScrollTo().performTextInput("thumbs up")
         rule.onNodeWithTag("emoji-grid").performScrollTo()
         // (The search runs off the main thread.)
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("emoji-👍").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("emoji-👍").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("emoji-👍").performClick()
         assertEquals(
             listOf(

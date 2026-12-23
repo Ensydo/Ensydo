@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.list.FilterBar
@@ -97,7 +98,7 @@ class SheetsAccessibilityTest : NotesComposeTest() {
             override fun send(event: () -> JSONObject) {}
         }
         show { TagSheet(screens, listOf("a", "b"), visible = true, onDismiss = {}, onPick = { _, _ -> }) }
-        rule.waitUntil(5_000) { rows("tag-option").size == 3 }
+        rule.await { rows("tag-option").size == 3 }
         assertNamed()
         assertEquals(listOf("Tags"), headings())
         assertEquals(listOf(ToggleableState.On, ToggleableState.Indeterminate, ToggleableState.Off), rows("tag-option").map { it.at(SemanticsProperties.ToggleableState) })
