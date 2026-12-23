@@ -592,6 +592,8 @@ private fun LazyListScope.group(
                         showList = showList || group.section == TodaySection.Done,
                         plusGroup = group.plus,
                         lines = lines,
+                        // @feature:lists.color-on-tasks
+                        tinted = true,
                     )
                 }
             }

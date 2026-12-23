@@ -30,6 +30,8 @@ data class BrowsePlace(
      * (its `asks`, AreaMoveDialog: [ShareAsk.Share] or [ShareAsk.Unshare]); an area not here just moves.
      */
     val asks: Map<String?, ShareAsk> = emptyMap(),
+    /** Its tasks show its colour in mixed views (the core's `marked`), for Edit list's switch. */
+    val marked: Boolean = false,
 )
 
 /** What a list's move into or out of a shared area asks first (the core's `AreaAsk`). */
@@ -205,6 +207,7 @@ data class BrowseModel(
                 },
                 p.optJSONArray("asks")?.objects()?.mapNotNull { d -> ShareAsk.of(d.optJSONObject("ask"))?.let { d.text("area") to it } }
                     ?.toMap().orEmpty(),
+                marked = p.optBoolean("marked"),
             )
         }
 

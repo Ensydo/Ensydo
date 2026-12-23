@@ -54,6 +54,9 @@ class TaskRowModelTest {
         assertEquals(RowArea(null, shared = true), row(""","area":{"kind":"sharedWithYou"}""").area)
         assertEquals(RowArea(null), row(""","area":{"kind":"default"}""").area)
         assertEquals("Spring", row(""","sectionName":"Spring"""").sectionName)
+        // The list's colour on its tasks (the core's `tint`, where the list asks for it).
+        assertEquals("teal", row(""","tint":"teal"""").tint)
+        assertEquals(null, row("").tint)
         assertEquals("", row(""","sectionName":""""").sectionName)
         assertEquals(null, row("").sectionName)
     }

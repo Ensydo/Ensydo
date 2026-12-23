@@ -113,7 +113,7 @@ class AreasComposeTest : NotesComposeTest() {
     @Test
     fun newAreaHasAnAreasWordsAndNoBoard() {
         val saved = mutableListOf<String>()
-        rule.setContent { EnsydoTheme { ListEditBody(null, colors = FakeColorPicker, area = true) { n, _, _, _, _, _ -> saved += n } } }
+        rule.setContent { EnsydoTheme { ListEditBody(null, colors = FakeColorPicker, area = true) { n, _, _, _, _, _, _ -> saved += n } } }
         rule.onNodeWithTag("area-new").assertExists()
         rule.onNodeWithText("New area").assertExists()
         assertEquals(0, count("list-kind-board"))

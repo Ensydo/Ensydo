@@ -343,6 +343,8 @@ private fun LazyListScope.view(
                     showList = model.options.group != "list" || h == PartHead.Completed,
                     plusGroup = plusGroupOf(h),
                     lines = model.options.lines,
+                    // @feature:lists.color-on-tasks
+                    tinted = true,
                 )
             } }
         }

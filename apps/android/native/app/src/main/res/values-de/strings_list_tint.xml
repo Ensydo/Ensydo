@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Die Listenfarbe an ihren Aufgaben in gemischten Ansichten: die Meldungen des Webs gleichen Namens. -->
+<resources>
+    <string name="list_mark_tasks">Listenfarbe an ihren Aufgaben in Heute und anderen gemischten Ansichten zeigen</string>
+</resources>

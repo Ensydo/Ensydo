@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.smart
 
+import com.ensydo.nativeapp.ui.LocalMixedLists
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
@@ -98,7 +100,9 @@ fun SmartBoardPage(
                         item(key = "empty", contentType = "empty") { empty(model) }
                     } else {
                         // A board fills the page under its header: its columns scroll on their own.
-                        item(key = "board", contentType = "board") {
+                        // Its cards show their lists' colours, where the lists ask for it.
+                        // @feature:lists.color-on-tasks
+                        item(key = "board", contentType = "board") { CompositionLocalProvider(LocalMixedLists provides true) {
                             BoardColumns(
                                 model.board,
                                 // (No Completed column: shown, completed tasks are in the columns.)
@@ -125,7 +129,7 @@ fun SmartBoardPage(
                                     layout(p.width, h) { p.place(0, 0) }
                                 },
                             )
-                        }
+                        } }
                     }
                 }
             }
