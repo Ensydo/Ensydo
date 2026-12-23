@@ -41,6 +41,31 @@ public struct Undoable: Hashable, Sendable {
   public let next: DateFact?
   /// What a list's copy came without: `done`, `comments`, `files`, `assignees`.
   public let left: [String]
+  /// A routine's, which is taken back by what it was.
+  public let routine: RoutineUndo?
+
+  init(routine: RoutineUndo, kind: String, name: String? = nil, archived: Bool = false) {
+    self.routine = routine
+    self.kind = kind
+    self.name = name
+    self.archived = archived
+    undo = 0
+    call = "routine"
+    count = 1
+    (movedOn, inbox) = (false, false)
+    (list, next) = (nil, nil)
+    left = []
+  }
+
+  /// A routine archived or deleted.
+  static func routineSet(_ call: JSON) -> Self? {
+    guard call["call"] == "routineSet", let id = call["id"]?.string,
+      let set = call["undo"]?.present
+    else { return nil }
+    return Self(
+      routine: .set(id: id, set), kind: set["set"] == "deleted" ? "trashed" : "archived",
+      name: call["name"]?.string, archived: true)
+  }
 
   init?(call: JSON) {
     guard let u = call["undo"]?.present, let undo = u["undo"]?.int, let toast = u["toast"],
@@ -59,6 +84,7 @@ public struct Undoable: Hashable, Sendable {
       try? JSONDecoder().decode(DateFact.self, from: Data($0.text.utf8))
     }
     left = toast["left"]?.array?.compactMap(\.string) ?? []
+    routine = nil
   }
 }
 
@@ -221,6 +247,8 @@ public final class Session {
   public private(set) var phase: Phase = .opening
   /// The last thing done that can be undone.
   public private(set) var undoable: Undoable?
+  /// What a tap on a routine asks before it's written: a sheet over any page.
+  public var routineAsk: RoutineAsk?
   /// A write that failed, for the user to read.
   public var problem: String?
   /// A list that moved out of a shared area but couldn't be taken from its people: they have it
@@ -330,7 +358,7 @@ public final class Session {
     alarms.onModel = { [reminders] in reminders?.show($0) }
   }
 
-  private var now: JSON { .int(Int64(clock().timeIntervalSince1970 * 1000)) }
+  var now: JSON { .int(Int64(clock().timeIntervalSince1970 * 1000)) }
 
   /// The app started: opens the profile it has, else asks how to begin. No server is waited for.
   public func start() async {
@@ -944,6 +972,10 @@ public final class Session {
 
   public func undo(_ done: Undoable) {
     if undoable == done { undoable = nil }
+    if let routine = done.routine {
+      driver?.send(routine.event(now: now))
+      return
+    }
     driver?.send([
       "feature": .string(done.call), "event": "undo", "now": now, "undo": .int(done.undo),
     ])
@@ -1086,6 +1118,34 @@ public final class Session {
     return call["made"]?.string
   }
 
+  // MARK: Routines
+
+  /// `date`: the day it's about, as the page says it.
+  public func tap(routine id: String, on date: String, _ tap: RoutineTap) {
+    send(
+      "routine", "checkin", ["id": .string(id), "date": .string(date), "tap": tap.json])
+  }
+  public func archiveRoutine(_ id: String, _ archived: Bool = true) {
+    send(
+      "routine", "set", ["id": .string(id), "set": ["set": "archived", "archived": .bool(archived)]])
+  }
+  public func deleteRoutine(_ id: String) {
+    send("routine", "set", ["id": .string(id), "set": ["set": "deleted", "deleted": true]])
+  }
+  public func joinRoutine(_ id: String, _ join: Bool = true) {
+    send("routine", "join", ["id": .string(id), "join": .bool(join)])
+  }
+
+  /// The core's editor, of its last screens: nothing is waited for.
+  func routineEditor(_ input: JSON) -> String? { driver?.routineEditor(input) }
+
+  func saveRoutine(_ draft: JSON) async -> String? {
+    let end = await run(
+      ["feature": "routine", "event": "save", "draft": draft, "now": now], call: "routineSaved")
+    guard case .done(let call, nil) = end else { return nil }
+    return call["id"]?.string
+  }
+
   /// The app came back on screen, or the day turned: dates are told anew.
   public func tick() {
     if let told, told.locality != locality() { tell(told.me) } else {
@@ -1126,7 +1186,14 @@ public final class Session {
       let name = call["call"]?.string ?? ""
       if let error, let list = call["unshare"]?.string {
         stillShared = .init(list: list, inside: error == "still_in_lists")
-      } else if let error { problem = error } else if let done = Undoable(call: call) { undoable = done }
+      } else if let error { problem = error } else if let end = CheckinEnd(call: call) {
+        switch end {
+        case .asks(let ask): routineAsk = ask
+        case .says(let done): undoable = done
+        }
+      } else if let done = Undoable.routineSet(call) ?? Undoable(call: call) {
+        undoable = done
+      }
       answer(name, note)
     case .account(let call, _): answer(call, note)
     case .status(let status, _, let code):

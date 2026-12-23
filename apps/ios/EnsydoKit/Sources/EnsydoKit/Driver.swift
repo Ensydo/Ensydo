@@ -68,6 +68,7 @@ public final class Driver: @unchecked Sendable {
   func quickAdd(_ input: JSON) -> String? { try? core.quickAdd(input: input.text) }
   func draftCard(_ input: JSON) -> String? { try? core.draftCard(input: input.text) }
   func draftChecklist(_ input: JSON) -> String? { try? core.draftChecklist(input: input.text) }
+  func routineEditor(_ input: JSON) -> String? { try? core.routineEditor(input: input.text) }
   func whenText(_ input: JSON) -> String? { try? core.whenText(input: input.text) }
 
   /// Stops: what the server or a computation still answers is dropped. A write under way is

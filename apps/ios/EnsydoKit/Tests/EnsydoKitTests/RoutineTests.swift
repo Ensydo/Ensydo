@@ -1,0 +1,153 @@
+import Foundation
+import Testing
+
+@testable import EnsydoKit
+
+/// Routines against the real core: made in the editor, checked off, skipped, counted, archived.
+extension SessionTests {
+  private func made(
+    _ s: Session, _ name: String, _ changes: [RoutineEditor.Change] = []
+  ) async throws -> String {
+    let editor = RoutineEditor(s)
+    editor.start()
+    editor.name = name
+    for change in changes { editor.change(change) }
+    return try #require(await editor.save())
+  }
+
+  // @feature:habits.check-in
+  @Test func aRoutineIsMadeCheckedOffAndTakenBack() async throws {
+    let s = try await started()
+    let id = try await made(s, "Read", [.icon(.lucide("book-open")), .color("orange")])
+    let row = try #require(
+      try await screen(s, .today, as: Today.self) { !$0.routines.isEmpty }.routines.first)
+    #expect(row.name == "Read")
+    #expect(ListIcon(stored: row.icon) == .lucide("book-open"))
+    #expect(row.color == "orange")
+    #expect(!row.done)
+
+    s.tap(routine: id, on: "2026-11-10", .ring)
+    let page = try await screen(s, .routines, as: RoutinesPage.self) {
+      $0.groups.first?.routines.first?.done == true
+    }
+    #expect(page.days.last?.today == true)
+    #expect(page.groups.first?.routines.first?.stats.streak == 1)
+    #expect(page.groups.first?.routines.first?.recent?.last?.state == "done")
+    #expect(page.groups.first?.routines.first?.often.say == "daily")
+
+    // A tap on the ring again takes it back; the day can be skipped.
+    s.tap(routine: id, on: "2026-11-10", .ring)
+    s.tap(routine: id, on: "2026-11-10", .skip)
+    let details = try await screen(s, .routine(id), as: RoutineDetails.self) { $0.skipped }
+    #expect(!details.card.done)
+    #expect(details.year.count % 7 == 0)
+    #expect(s.problem == nil)
+  }
+
+  // @feature:habits.past-days
+  @Test func aDayOfTheMonthIsCheckedOff() async throws {
+    let s = try await started()
+    let id = try await made(s, "Read")
+    let month = try await screen(s, .routineMonth(id, nil), as: RoutineMonth.self)
+    #expect(month.month == "2026-11")
+    #expect(month.next == nil)
+    #expect(month.weekdays.first == 1)
+    #expect(month.days.first { $0.today == true }?.date == "2026-11-10")
+    #expect(month.days.first { $0.date == "2026-11-09" }?.tap == .cycle)
+    s.tap(routine: id, on: "2026-11-09", .day)
+    let after = try await screen(s, .routineMonth(id, nil), as: RoutineMonth.self) {
+      $0.days.contains { $0.state == "done" }
+    }
+    #expect(after.days.first { $0.state == "done" }?.date == "2026-11-09")
+    let before = try await screen(s, .routineMonth(id, month.prev), as: RoutineMonth.self)
+    #expect(before.month == "2026-10")
+    #expect(before.next == "2026-11")
+  }
+
+  // @feature:habits.goals
+  @Test func anAmountIsAddedStepByStep() async throws {
+    let s = try await started()
+    let id = try await made(
+      s, "Drink water", [.amountUnit("glasses"), .target(8), .color("sky")])
+    s.tap(routine: id, on: "2026-11-10", .by(3))
+    let key = ScreenKey.routineDay(id, "2026-11-10")
+    let day = try await screen(s, key, as: RoutineDay.self) { $0.amount == 3 }
+    #expect(day.need == 8)
+    #expect(day.unit == "glasses")
+    #expect(day.all)
+    let row = try await screen(s, .today, as: Today.self) { !$0.routines.isEmpty }.routines[0]
+    #expect(row.progress == .amount(3, of: 8, unit: "glasses"))
+    s.tap(routine: id, on: "2026-11-10", .all)
+    _ = try await screen(s, key, as: RoutineDay.self) { !$0.all }
+    let details = try await screen(s, .routine(id), as: RoutineDetails.self) { $0.card.done }
+    #expect(details.todayAmount == 8)
+    s.tap(routine: id, on: "2026-11-10", .set(5))
+    #expect(try await screen(s, key, as: RoutineDay.self) { $0.amount == 5 }.amount == 5)
+  }
+
+  // @feature:habits.slips
+  @Test func aSlipIsAskedAboutFirstAndCanBeUndone() async throws {
+    let s = try await started()
+    let id = try await made(s, "No phone in bed", [.kind(.avoid)])
+    s.tap(routine: id, on: "2026-11-10", .ring)
+    await until { s.routineAsk != nil }
+    #expect(s.routineAsk == RoutineAsk(id, "2026-11-10", .slip))
+    s.routineAsk = nil
+    s.tap(routine: id, on: "2026-11-10", .slip)
+    await until { s.undoable != nil }
+    let logged = try #require(s.undoable)
+    #expect(logged.kind == "slipLogged")
+    _ = try await screen(s, .routine(id), as: RoutineDetails.self) { $0.month.slips == 1 }
+    s.undo(logged)
+    let after = try await screen(s, .routine(id), as: RoutineDetails.self) { $0.month.slips == 0 }
+    #expect(after.month.slips == 0)
+    #expect(after.card.often.say == "never")
+  }
+
+  // @feature:habits.archive-delete
+  @Test func aRoutineIsEditedArchivedAndDeleted() async throws {
+    let s = try await started()
+    let id = try await made(s, "Run")
+    // Edit opens from its sheet, so it's read by then.
+    _ = try await screen(s, .routine(id), as: RoutineDetails.self) { $0.card.name == "Run" }
+    let editor = RoutineEditor(s)
+    editor.start(id)
+    #expect(editor.page?.creating == false)
+    #expect(editor.name == "Run")
+    editor.change(.preset("week-3"))
+    editor.change(.addReminder("07:00"))
+    editor.name = "Run in the park"
+    editor.details = "Slowly"
+    #expect(editor.page?.often.say == "timesWeek")
+    #expect(editor.page?.draft.reminders == ["07:00"])
+    #expect(await editor.save() == id)
+    let details = try await screen(s, .routine(id), as: RoutineDetails.self) {
+      $0.card.name == "Run in the park"
+    }
+    #expect(details.description == "Slowly")
+    #expect(details.per == "week")
+
+    s.archiveRoutine(id)
+    let page = try await screen(s, .routines, as: RoutinesPage.self) { !$0.archived.isEmpty }
+    #expect(page.archived.map(\.id) == [id])
+    let archived = try #require(s.undoable)
+    #expect(archived.kind == "archived")
+    #expect(archived.name == "Run in the park")
+    s.undo(archived)
+    _ = try await screen(s, .routines, as: RoutinesPage.self) { $0.archived.isEmpty }
+    s.deleteRoutine(id)
+    await until { s.undoable?.kind == "trashed" }
+    let gone = try await screen(s, .routines, as: RoutinesPage.self) { !$0.any }
+    #expect(!gone.any)
+    s.undo(try #require(s.undoable))
+    #expect(try await screen(s, .routines, as: RoutinesPage.self) { $0.any }.any)
+  }
+
+  @Test func anUnknownRoutineCannotBeEdited() async throws {
+    let s = try await started()
+    let editor = RoutineEditor(s)
+    editor.start("no such routine")
+    #expect(editor.missing)
+    #expect(!editor.canSave)
+  }
+}

@@ -16,6 +16,12 @@ public enum ScreenKey: Hashable, Sendable {
   case tags(of: String?, String, first: [String]?, draft: [String]? = nil)
   /// What's typed; the tasks opened last here come first while nothing is.
   case search(String, opened: [String] = [])
+  case routines
+  case routine(String)
+  /// A day of a routine's, for the sheets that ask about it.
+  case routineDay(String, String)
+  /// Nil: this month.
+  case routineMonth(String, String?)
 
   public static let today = Self.view("today", .init())
   public static let upcoming = Self.view("upcoming", .init())
@@ -32,6 +38,13 @@ public enum ScreenKey: Hashable, Sendable {
     case .list(let id, let look):
       look.json.map { ["screen": "list", "id": .string(id), "look": $0] }
         ?? ["screen": "list", "id": .string(id)]
+    case .routines: ["screen": "routines"]
+    case .routine(let id): ["screen": "routine", "id": .string(id)]
+    case .routineDay(let id, let date):
+      ["screen": "routineDay", "id": .string(id), "date": .string(date)]
+    case .routineMonth(let id, let month):
+      month.map { ["screen": "routineMonth", "id": .string(id), "month": .string($0)] }
+        ?? ["screen": "routineMonth", "id": .string(id)]
     case .tags(let task, let query, let first, let draft):
       [
         "screen": "tagPicker", "ids": .array(task.map { [.string($0)] } ?? []), "query": .string(query),

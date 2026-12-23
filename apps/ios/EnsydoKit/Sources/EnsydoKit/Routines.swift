@@ -1,0 +1,372 @@
+import Foundation
+
+// Routines as Swift reads them (crates/ensydo-core/src/screens: routines.rs, routines_page.rs,
+// routine_day.rs, routine_month.rs) and what a tap on one sends (features/routine.rs). What counts
+// as done, a streak or a turn is the core's.
+
+/// `build` (Do), `avoid` or `chore`.
+public enum RoutineKind: String, Hashable, Sendable, Codable, CaseIterable {
+  case build, avoid, chore
+}
+
+extension ListIcon {
+  /// A routine's, stored as `lucide:…` or `emoji:…`; the target without one.
+  public init(stored: String?) {
+    if let emoji = stored?.dropping("emoji:") {
+      self = .emoji(emoji)
+    } else {
+      self = .lucide(stored?.dropping("lucide:") ?? "target")
+    }
+  }
+}
+
+extension String {
+  fileprivate func dropping(_ prefix: String) -> String? {
+    hasPrefix(prefix) ? String(dropFirst(prefix.count)) : nil
+  }
+}
+
+/// How far it is, as numbers: "2/3" or "12 / 20 pages".
+public enum RoutineProgress: Hashable, Sendable, Decodable {
+  case times(Double, of: Double)
+  case amount(Double, of: Double, unit: String)
+
+  private enum Keys: String, CodingKey { case type, done, amount, need, unit }
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: Keys.self)
+    let need = try c.decode(Double.self, forKey: .need)
+    if try c.decode(String.self, forKey: .type) == "times" {
+      self = .times(try c.decode(Double.self, forKey: .done), of: need)
+    } else {
+      self = .amount(
+        try c.decode(Double.self, forKey: .amount), of: need,
+        unit: try c.decode(String.self, forKey: .unit))
+    }
+  }
+}
+
+/// A routine on Today.
+public struct RoutineRow: Hashable, Sendable, Decodable, Identifiable {
+  public let id: String
+  public let name: String
+  public let icon: String?
+  public let color: String?
+  public let kind: RoutineKind
+  public let done: Bool
+  public let skipped: Bool
+  /// How much of today is done, 0 to 1.
+  public let fraction: Double
+  public let progress: RoutineProgress?
+  /// Its next tap adds one more.
+  public let more: Bool?
+  public let listId: String?
+  public let listName: String?
+  /// False: the user only sees it.
+  public let takesPart: Bool
+  /// They could join.
+  public let join: Bool
+}
+
+/// A day of a routine's. `state`: `done`, `partial`, `missed`, `open`, `overdue`, `off` (not due), `skipped`,
+/// `kept`, `slip`, `over`, `none` (before the start, or ahead).
+public struct RoutineDayMark: Hashable, Sendable, Decodable, Identifiable {
+  public let date: String
+  public let state: String
+  /// A part-done day's pie, in degrees from the top.
+  public let pie: Int?
+  public let ahead: Bool?
+  public var id: String { date }
+}
+
+/// How often, for the app to word.
+public struct RoutineOften: Hashable, Sendable, Decodable {
+  public let say: String
+  public let count: Double?
+  /// Weekdays (0 is Sunday), in the week's order.
+  public let days: [Int]?
+  public let per: String?
+  public let amount: Double?
+  public let unit: String?
+  public let n: Double?
+  public let afterDone: Bool?
+  public let onSchedule: Bool?
+}
+
+public struct RoutineCard: Hashable, Sendable, Decodable, Identifiable {
+  public struct Stats: Hashable, Sendable, Decodable {
+    public struct OnTime: Hashable, Sendable, Decodable {
+      public let count: Double
+      public let of: Double
+    }
+    public let streak: Double?
+    public let best: Double?
+    /// What streaks count: `day`, `week`, `month`, `time`.
+    public let unit: String?
+    public let total: Double
+    public let onTime: OnTime?
+    /// Of the last 30 days (or 12 weeks), 0 to 1.
+    public let rate: Double?
+  }
+  public let id: String
+  public let name: String
+  public let icon: String?
+  public let color: String?
+  public let kind: RoutineKind
+  public let listId: String?
+  /// Someone else's: seen, not checked off.
+  public let watching: Bool
+  public let takesPart: Bool
+  public let done: Bool
+  public let fraction: Double
+  public let progress: RoutineProgress?
+  public let more: Bool?
+  public let stats: Stats
+  /// A chore's: days until it's due, below 0 overdue.
+  public let dueIn: Int?
+  /// The last days, oldest first; nil where the page doesn't show them.
+  public let recent: [RoutineDayMark]?
+  public let often: RoutineOften
+}
+
+public struct RoutinesPage: Hashable, Sendable, Decodable {
+  public struct Group: Hashable, Sendable, Decodable, Identifiable {
+    public struct Kind: Hashable, Sendable, Decodable {
+      /// `none`, `category`, `shared`, `mine`, `list` or `people`.
+      public let type: String
+      public let name: String?
+      public let icon: String?
+      public let color: String?
+    }
+    public let key: String
+    public let kind: Kind
+    public let routines: [RoutineCard]
+    public var id: String { key }
+  }
+  public struct Day: Hashable, Sendable, Decodable, Identifiable {
+    public let date: String
+    /// 0 is Sunday.
+    public let weekday: Int
+    public let day: Int
+    public let today: Bool
+    public var id: String { date }
+  }
+  public struct Archived: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let name: String
+    public let icon: String?
+    public let color: String?
+  }
+  public let groups: [Group]
+  /// The groups have headings.
+  public let headed: Bool
+  public let archived: [Archived]
+  /// There are routines, shown or not.
+  public let any: Bool
+  public let today: String
+  /// The table's days, today the last.
+  public let days: [Day]
+}
+
+public struct RoutineDetails: Hashable, Sendable, Decodable {
+  public struct Month: Hashable, Sendable, Decodable {
+    public let done: Int
+    public let due: Int
+    public let slips: Double
+  }
+  public let card: RoutineCard
+  public let description: String
+  public let archived: Bool
+  /// This week's or month's, for a goal per period.
+  public let period: RoutineProgress?
+  public let month: Month
+  public let todayAmount: Double
+  public let todayNeed: Double
+  public let skipped: Bool
+  public let canSkip: Bool
+  /// There's a minus, and it can be tapped.
+  public let less: Bool
+  public let lessOn: Bool
+  /// There's an Add.
+  public let add: Bool
+  /// Whole weeks, oldest first.
+  public let year: [RoutineDayMark]
+  /// `day`, `week` or `month`: what `period` counts.
+  public let per: String?
+  public let owner: String?
+  public let canLeave: Bool
+}
+
+public struct RoutinePerson: Hashable, Sendable, Decodable, Identifiable {
+  public let id: String
+  public let name: String
+  public let you: Bool
+  public let avatar: Avatar
+}
+
+/// A day of a routine's, as its sheets ask about it.
+public struct RoutineDay: Hashable, Sendable, Decodable {
+  public struct Who: Hashable, Sendable, Decodable {
+    public let turn: RoutinePerson
+    public let next: RoutinePerson?
+  }
+  public let id: String
+  public let name: String
+  public let date: String
+  /// Days from today: 0 today, -1 yesterday.
+  public let days: Int
+  public let thisYear: Bool
+  public let kind: RoutineKind
+  public let unit: String
+  public let amount: Double
+  public let need: Double
+  public let step: Double
+  /// The +n buttons.
+  public let steps: [Double]
+  /// The amount can be typed.
+  public let field: Bool
+  public let canSkipDay: Bool
+  public let canAll: Bool
+  public let max: Double
+  public let less: Bool
+  public let more: Bool
+  /// "All N" is on: the day is below its goal.
+  public let all: Bool
+  public let skipped: Bool
+  public let watching: Bool
+  /// How long a run a slip would end.
+  public let slipEnds: Double?
+  /// Someone else's turn: whose, and whose comes then.
+  public let who: Who?
+  public let people: [RoutinePerson]
+  /// Whom the check-in counts for.
+  public let credited: String
+}
+
+public struct RoutineMonth: Hashable, Sendable, Decodable {
+  public struct Day: Hashable, Sendable, Decodable, Identifiable {
+    public enum Tap: String, Sendable, Decodable { case cycle, edit }
+    public struct Of: Hashable, Sendable, Decodable {
+      public let amount: Double
+      public let need: Double
+    }
+    public let date: String
+    public let day: Int
+    public let state: String
+    public let pie: Int?
+    public let ahead: Bool?
+    public let today: Bool?
+    /// Its number stands on a full fill.
+    public let onFill: Bool?
+    /// Nil: no button.
+    public let tap: Tap?
+    /// Days from today.
+    public let days: Int
+    public let of: Of?
+    public var id: String { date }
+  }
+  public enum Hint: String, Sendable, Decodable { case plain, count }
+  /// `2026-12`
+  public let month: String
+  public let thisYear: Bool
+  /// It has a name and ‹ ›.
+  public let nav: Bool
+  public let prev: String
+  public let next: String?
+  public let weekdays: [Int]
+  /// Blanks before the 1st.
+  public let pad: Int
+  public let days: [Day]
+  public let hint: Hint?
+}
+
+// MARK: What's tapped
+
+/// A tap on a routine's day (the core's `routine::Tap`), which works out what it writes.
+public enum RoutineTap: Hashable, Sendable {
+  case ring, slip, tableDay, day, all, less, skip, skipDay
+  /// Nil: the user.
+  case who(String?), credit(String?)
+  case by(Double), set(Double)
+
+  var json: JSON {
+    switch self {
+    case .ring: ["tap": "ring"]
+    case .slip: ["tap": "slip"]
+    case .tableDay: ["tap": "tableDay"]
+    case .day: ["tap": "day"]
+    case .all: ["tap": "all"]
+    case .less: ["tap": "less"]
+    case .skip: ["tap": "skip"]
+    case .skipDay: ["tap": "skipDay"]
+    case .who(let member): ["tap": "who", "member": JSON(member)]
+    case .credit(let member): ["tap": "credit", "member": JSON(member)]
+    case .by(let by): ["tap": "by", "by": .double(by)]
+    case .set(let count): ["tap": "set", "count": .double(count)]
+    }
+  }
+}
+
+/// What a tap asks before it's written, about a day of a routine: a sheet.
+public struct RoutineAsk: Hashable, Sendable, Identifiable {
+  public enum What: String, Sendable {
+    /// "Log a slip"
+    case slip
+    /// "Sam's turn. Who did it?"
+    case who
+    /// How much, or skip the day.
+    case add
+    /// Who did it, once it's done.
+    case credit
+  }
+  public let routine: String
+  public let date: String
+  public let what: What
+  public var id: Self { self }
+
+  public init(_ routine: String, _ date: String, _ what: What) {
+    self.routine = routine
+    self.date = date
+    self.what = what
+  }
+}
+
+/// How a routine's write is taken back.
+public enum RoutineUndo: Hashable, Sendable {
+  /// A check-in: the day as it was.
+  case day(id: String, date: String, change: JSON)
+  /// Archived or deleted.
+  case set(id: String, JSON)
+
+  func event(now: JSON) -> JSON {
+    switch self {
+    case .day(let id, let date, let change):
+      [
+        "feature": "routine", "event": "checkin", "id": .string(id), "date": .string(date),
+        "now": now, "tap": ["tap": "undo", "change": change],
+      ]
+    case .set(let id, let set):
+      ["feature": "routine", "event": "set", "id": .string(id), "now": now, "set": set]
+    }
+  }
+}
+
+/// How a check-in ended: asked, or written with something to say.
+enum CheckinEnd {
+  case asks(RoutineAsk)
+  case says(Undoable)
+
+  init?(call: JSON) {
+    guard call["call"] == "checkin", let id = call["id"]?.string, let date = call["date"]?.string,
+      let outcome = call["outcome"]
+    else { return nil }
+    if let ask = outcome["ask"]?["ask"]?.string.flatMap(RoutineAsk.What.init) {
+      self = .asks(RoutineAsk(id, date, ask))
+    } else if let toast = outcome["toast"]?.present, let kind = toast["kind"]?.string,
+      let change = toast["undo"]
+    {
+      self = .says(Undoable(routine: .day(id: id, date: date, change: change), kind: kind))
+    } else {
+      return nil
+    }
+  }
+}
