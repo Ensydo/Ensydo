@@ -592,8 +592,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             copyTo = { f, to -> Downloads.copyTo(app, f, to) },
             // A capture's result after a new start: once the core is unlocked, like the other writes (else it's kept, with Try again).
             ready = { withTimeoutOrNull(START_WAIT) { unlockedNow.first { it != null } } },
+            forComment = commentFiles::add,
         ) { e -> driver?.send(e) ?: false }
     }
+
+    /** The files picked for each task's next comment, and how sending them goes. */
+    // @feature:comments.add
+    val commentFiles = CommentFiles(files::transferName) { e -> driver?.send(e) ?: false }
 
     /** What other apps share into this one, saved as Inbox tasks (MainActivity hands them over). */
     // @feature:capture.share-target
@@ -1518,6 +1523,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         )
         // The photos and scans whose upload never succeeded: plaintext of the account that's gone.
         attachments.forget()
+        commentFiles.forget()
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
             // A local profile's goes with its store (above), after it.
@@ -2136,7 +2142,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             StartMarks.mark("screens")
             screens.changed(changed)
         }
-        override fun onFiles(note: FilesNote) = files.note(note)
+        override fun onFiles(note: FilesNote) {
+            files.note(note)
+            // @feature:comments.add
+            // A comment with files is written: its draft goes (kept until then, as its files were).
+            // Its end on the main thread, both at once: the field never shows the sent text again.
+            // Its progress here, as the attachments' rows take theirs.
+            if (note is FilesNote.Done) {
+                viewModelScope.launch(Dispatchers.Main) { commentFiles.note(note)?.let { task -> keepCommentDraft(task, "", now = true) } }
+            } else {
+                commentFiles.note(note)
+            }
+        }
 
         // What a routine's Share asked about, sent again: to the routines' screen, as its writes' ends.
         override fun onSharing(done: String) = screens.checkin(done)
@@ -3270,7 +3287,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Sends a comment on task [taskId] (the core's `comments.add`; it trims it) and drops its draft. */
     // @feature:comments.add
     fun addComment(taskId: String, body: String) {
-        if (unlockedAs == null || body.isBlank()) return
+        if (unlockedAs == null) return
+        // With files: the core uploads them under the comment, then writes it; the text and the
+        // files stay until it's written (a failed send keeps them and says why).
+        if (commentFiles.has(taskId)) {
+            commentFiles.send(taskId, body, now())
+            return
+        }
+        if (body.isBlank()) return
         val at = now()
         keepCommentDraft(taskId, "", now = true)
         driver?.send { event("comments", "add").put("now", at).put("taskId", taskId).put("body", body) }

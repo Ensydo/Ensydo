@@ -7,6 +7,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.unit.DpSize
+import com.ensydo.nativeapp.CardAttachment
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.AttachLaunchers
+import com.ensydo.nativeapp.CommentFiles
+import com.ensydo.nativeapp.CommentFilesState
+import com.ensydo.nativeapp.core.FilesNote
+import com.ensydo.nativeapp.ui.lucide.X
+import java.text.NumberFormat
+import kotlinx.coroutines.flow.SharedFlow
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,6 +90,22 @@ class CommentActions(
     val onCopyLink: (code: String) -> Unit = {},
     /** The comment a link asked for was shown, or won't come: it's not asked for again. */
     val onAimed: () -> Unit = {},
+    /** Files with comments: picking them, and opening a comment's; null: none (no picker here). */
+    val files: CommentFileActions? = null,
+)
+
+/**
+ * What a comment's files do (comments.add): [taking] picks photos or files for the next comment
+ * (the attach launchers, for [com.ensydo.nativeapp.CommentFiles.itemOf] the task), [onUnpick]
+ * takes one off before it's sent, [onOpen] opens a comment's file in the viewer; [ended] is how
+ * the files flows ended (an open that failed says so under its comment).
+ */
+@Immutable
+class CommentFileActions(
+    val taking: AttachTaking?,
+    val onUnpick: (uri: String) -> Unit,
+    val onOpen: (comment: String, file: CardAttachment) -> Unit,
+    val ended: SharedFlow<FilesNote.Done>? = null,
 )
 
 /**
@@ -90,6 +123,10 @@ fun CardCommentsSection(
     notesCore: NotesCore,
     modifier: Modifier = Modifier,
     aim: CommentAim? = null,
+    /** The files picked for the next comment, and how sending them goes. */
+    files: CommentFilesState = CommentFilesState(),
+    /** The attachments being opened (their ids): a spinner where their badge is. */
+    opening: Set<String> = emptySet(),
 ) {
     val c = LocalColors.current
     // The ones new when the card opened keep their dot while it's open, after they're marked read
@@ -166,7 +203,7 @@ fun CardCommentsSection(
                         .then(if (it.id == first) Modifier.bringIntoViewRequester(firstNew) else Modifier)
                         .then(if (it.id == target) Modifier.bringIntoViewRequester(aimedAt) else Modifier),
                 ) {
-                    CommentRow(it, it.id in fresh || it.unread, actions, notesCore, lit = lit?.takeIf { l -> l.first == it.id }?.second ?: 0)
+                    CommentRow(it, it.id in fresh || it.unread, actions, notesCore, lit = lit?.takeIf { l -> l.first == it.id }?.second ?: 0, opening = opening)
                 }
             }
         }
@@ -176,7 +213,7 @@ fun CardCommentsSection(
         var opened by remember(taskId) { mutableStateOf(comments.loaded) }
         if (comments.loaded && !typed && !opened) opened = true
         key(opened) {
-            Composer(taskId, draft, actions, notesCore, reply = comments.comments.isNotEmpty(), write = write) { typed = true }
+            Composer(taskId, draft, actions, notesCore, reply = comments.comments.isNotEmpty(), write = write, files = files) { typed = true }
         }
     }
 }
@@ -191,7 +228,7 @@ val LocalCommentsJump = staticCompositionLocalOf { CommentsJump() }
 
 // @feature:comments.reply-edit-delete
 @Composable
-private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActions, notesCore: NotesCore, lit: Int = 0) {
+private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActions, notesCore: NotesCore, lit: Int = 0, opening: Set<String> = emptySet()) {
     val c = LocalColors.current
     var editing by rememberSaveable(comment.id) { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -243,6 +280,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
             val edit = editing
             if (edit == null) {
                 NotesView(comment.body, notesCore, Modifier.testTag("comment-body-${comment.id}"))
+                if (comment.files.isNotEmpty()) CommentFilesList(comment, actions.files, opening)
             } else {
                 NotesEditor(markdown = edit, onChange = { editing = it }, core = notesCore, links = LocalNoteLinks.current, autofocus = true, modifier = Modifier.testTag("comment-editor-${comment.id}"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -320,10 +358,19 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
     }
 }
 
-/** The field to write a comment in, its draft kept as it's typed, and its send button once it has words. */
+/** The field to write a comment in, its draft kept as it's typed, and its send button once it has words or files. */
 // @feature:comments.draft
 @Composable
-private fun Composer(taskId: String, draft: String, actions: CommentActions, notesCore: NotesCore, reply: Boolean, write: Int, typed: () -> Unit) {
+private fun Composer(
+    taskId: String,
+    draft: String,
+    actions: CommentActions,
+    notesCore: NotesCore,
+    reply: Boolean,
+    write: Int,
+    files: CommentFilesState = CommentFilesState(),
+    typed: () -> Unit,
+) {
     val c = LocalColors.current
     // A new field for each task and after each send: the editor doesn't reload a text it had before
     // (its "" from when it opened).
@@ -333,53 +380,158 @@ private fun Composer(taskId: String, draft: String, actions: CommentActions, not
     // Whether the field shown was sent: its editor can still report a change late, after the
     // send, which isn't kept (it would bring the comment sent back as a draft).
     val shownSent = remember(taskId) { arrayOfNulls<BooleanArray>(1) }
+    // @feature:comments.add
+    // A comment with files keeps its text until it's written: then a new, empty field.
+    var cleared by remember(taskId) { mutableStateOf(0) }
+    var wasSending by remember(taskId) { mutableStateOf(files.sending) }
+    val justWritten = wasSending && !files.sending && files.files.isEmpty()
+    LaunchedEffect(files.sending, files.files.isEmpty()) {
+        if (justWritten) cleared++
+        wasSending = files.sending
+    }
     val send = stringResource(R.string.comment_send)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(c.muted, RoundedCornerShape(Radii.radiusLg))
-            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
-            .testTag("comment-composer"),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        val placeholder = stringResource(if (reply) R.string.comment_reply else R.string.comment_placeholder)
-        key(taskId, sent, write) {
-            val wasSent = remember { BooleanArray(1) }
-            SideEffect { shownSent[0] = wasSent }
-            NotesEditor(
-                markdown = draft,
-                onChange = {
-                    if (!wasSent[0]) {
-                        typed()
-                        actions.onDraft(it)
-                    }
-                },
-                core = notesCore,
-                links = LocalNoteLinks.current,
-                placeholder = placeholder,
-                autofocus = write > written,
-                modifier = Modifier.weight(1f).padding(vertical = 4.dp).testTag("comment-field"),
-            )
-        }
-        val ready = draft.isNotBlank()
-        Box(
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
             Modifier
-                // At the middle of a one-line comment, at any text size.
-                .padding(bottom = (lineGrowth(Type.row) / 2).coerceAtLeast(0.dp))
-                .size(MENU.dp)
-                .background(if (ready) c.primary else c.fillQuiet, CircleShape)
-                .tap(enabled = ready) {
-                    shownSent[0]?.set(0, true)
-                    actions.onSend(draft)
-                    written = write
-                    sent++
+                .fillMaxWidth()
+                .background(c.muted, RoundedCornerShape(Radii.radiusLg))
+                .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                .testTag("comment-composer"),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                val placeholder = stringResource(if (reply) R.string.comment_reply else R.string.comment_placeholder)
+                key(taskId, sent, write, cleared) {
+                    val wasSent = remember { BooleanArray(1) }
+                    SideEffect { shownSent[0] = wasSent }
+                    // The text goes with the files: it can't change until they're up (or failed), so
+                    // nothing typed meanwhile is lost.
+                    if (files.sending) {
+                        NotesView(draft, notesCore, Modifier.weight(1f).padding(vertical = 4.dp).testTag("comment-field"))
+                    } else {
+                        NotesEditor(
+                            markdown = draft,
+                            onChange = {
+                                if (!wasSent[0]) {
+                                    typed()
+                                    actions.onDraft(it)
+                                }
+                            },
+                            core = notesCore,
+                            links = LocalNoteLinks.current,
+                            placeholder = placeholder,
+                            autofocus = write > written,
+                            modifier = Modifier.weight(1f).padding(vertical = 4.dp).testTag("comment-field"),
+                        )
+                    }
                 }
-                .semantics { contentDescription = send }
-                .testTag("comment-send"),
-            contentAlignment = Alignment.Center,
-        ) { Ico(LucidePaths.ArrowUp, if (ready) c.onPrimary else c.mutedForeground, 16.dp) }
+                // At the middle of a one-line comment, at any text size.
+                val middle = Modifier.padding(bottom = (lineGrowth(Type.row) / 2).coerceAtLeast(0.dp))
+                // @feature:comments.add
+                // Photos or files to go with it (the web's paperclip; no camera, scanner or drawing here yet).
+                actions.files?.taking?.let { taking ->
+                    if (!files.sending) {
+                        CardAttachButton(taking, middle, tag = "comment-attach", size = DpSize(MENU.dp, MENU.dp), icon = 16.dp)
+                        Spacer(Modifier.width(4.dp))
+                    }
+                }
+                val ready = !files.sending && (draft.isNotBlank() || files.files.isNotEmpty())
+                Box(
+                    middle
+                        .size(MENU.dp)
+                        .background(if (ready) c.primary else c.fillQuiet, CircleShape)
+                        .tap(enabled = ready) {
+                            shownSent[0]?.set(0, true)
+                            actions.onSend(draft)
+                            written = write
+                            sent++
+                        }
+                        .semantics { contentDescription = send }
+                        .testTag("comment-send"),
+                    contentAlignment = Alignment.Center,
+                ) { Ico(LucidePaths.ArrowUp, if (ready) c.onPrimary else c.mutedForeground, 16.dp) }
+            }
+            if (files.files.isNotEmpty()) PickedFiles(files, actions.files?.onUnpick)
+            if (files.sending) SendProgress(files.fraction)
+        }
+        files.problem?.let(::attachFailedWord)?.let { word ->
+            Txt(stringResource(word), Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("comment-error"), maxLines = 3)
+        }
     }
 }
+
+/** The files picked for the next comment (the web's chips under the field): each name, with ✕ to take it off until it's sending. */
+// @feature:comments.add
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PickedFiles(files: CommentFilesState, onUnpick: ((String) -> Unit)?) {
+    val c = LocalColors.current
+    val remove = stringResource(R.string.attachment_remove)
+    FlowRow(
+        Modifier.fillMaxWidth().padding(end = 6.dp, bottom = 2.dp).testTag("comment-files"),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        files.files.forEach { f ->
+            Row(
+                Modifier.background(c.fillQuiet, RoundedCornerShape(Radii.radiusMd)).padding(start = 8.dp, end = 2.dp).testTag("comment-file"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Txt(f.name, Type.xs, c.foreground, Modifier.weight(1f, fill = false).padding(vertical = 4.dp), maxLines = 1)
+                if (onUnpick != null && !files.sending) {
+                    Box(
+                        Modifier.size(24.dp).semantics { contentDescription = remove }.tap { onUnpick(f.uri) }.testTag("comment-file-remove"),
+                        contentAlignment = Alignment.Center,
+                    ) { Ico(LucidePaths.X, c.mutedForeground, 12.dp) }
+                } else {
+                    Spacer(Modifier.width(6.dp))
+                }
+            }
+        }
+    }
+}
+
+/** How far the comment's files are (the web's bar and share under the field). */
+// @feature:comments.add
+@Composable
+private fun SendProgress(fraction: Float) {
+    val c = LocalColors.current
+    val label = stringResource(R.string.attachments_uploading)
+    Row(
+        Modifier.fillMaxWidth().padding(end = 6.dp, bottom = 2.dp).semantics { contentDescription = label }.testTag("comment-upload-progress"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.weight(1f).height(4.dp).background(c.border, RoundedCornerShape(Radii.radiusSm))) {
+            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(c.primary, RoundedCornerShape(Radii.radiusSm)))
+        }
+        // As the language writes a share ("42%", "42 %"): the web's formatProgress.
+        Txt(NumberFormat.getPercentInstance().format(fraction.toDouble()), Type.xs, c.mutedForeground)
+    }
+}
+
+/** A comment's files (the web's AttachmentList under its text): each opens in the viewer, without Remove. */
+// @feature:comments.add
+@Composable
+private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, opening: Set<String>) {
+    val c = LocalColors.current
+    val errors = files?.ended?.let { rememberAttachErrors(it, comment.id) }.orEmpty()
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("comment-attachments-${comment.id}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        comment.files.forEach { a ->
+            AttachmentRow(a, a.id in opening, files?.let { f -> { file: CardAttachment -> f.onOpen(comment.id, file) } }, onRemove = null)
+        }
+        errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
+    }
+}
+
+/** The app's [CommentFileActions] for [task]'s comments: its launchers pick for the comment, its viewer opens a comment's files. */
+// @feature:comments.add
+fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLaunchers?) = CommentFileActions(
+    taking = launchers?.taking(CommentFiles.itemOf(task)),
+    onUnpick = { uri -> vm.commentFiles.remove(task, uri) },
+    onOpen = { comment, file -> vm.viewer.open(comment, file, removable = false) },
+    ended = vm.files.ended,
+)
 
 /** The author's avatar (the web's size-7). */
 private const val AVATAR = 28

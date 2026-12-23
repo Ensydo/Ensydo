@@ -28,8 +28,11 @@ data class CardAttachment(
 
     companion object {
         /** The card's `attachments`, oldest first as the core has them. */
-        fun parseAll(card: JSONObject): List<CardAttachment> {
-            val a = card.optJSONArray("attachments") ?: return emptyList()
+        fun parseAll(card: JSONObject): List<CardAttachment> = parseList(card.optJSONArray("attachments"))
+
+        /** A list of the core's `Attachment`s (a task's `attachments`, a comment's `files`). */
+        fun parseList(a: org.json.JSONArray?): List<CardAttachment> {
+            if (a == null) return emptyList()
             return List(a.length()) { i ->
                 val o = a.getJSONObject(i)
                 val size = o.optJSONObject("sizeWord")

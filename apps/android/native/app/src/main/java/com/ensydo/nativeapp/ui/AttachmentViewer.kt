@@ -170,7 +170,7 @@ fun AttachmentViewerHost(viewer: AttachmentViewer, onNoApp: (item: String) -> Un
         ) {
             // @feature:attachments.remove
             // Remove closes the viewer (its file discarded) and removes it, with the card's Undo.
-            val remove = onRemove?.let { r -> { viewer.close(); r(v.item, v.id) } }
+            val remove = onRemove?.takeIf { viewer.removable(v.id) }?.let { r -> { viewer.close(); r(v.item, v.id) } }
             val actions = ViewerActions(onShare = { viewer.share(v) }, onDownload = { viewer.save(v) }, onRemove = remove)
             Box(Modifier.fillMaxSize()) {
                 when (v) {
