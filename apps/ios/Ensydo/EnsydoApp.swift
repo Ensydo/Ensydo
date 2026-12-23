@@ -48,6 +48,10 @@ enum Launch {
   static let tab = UserDefaults.standard.string(forKey: "tab")
   static let list = UserDefaults.standard.string(forKey: "list")
   static let card = UserDefaults.standard.string(forKey: "card")
+  /// `-when main`, `-when repeats`: that card with a page of its When sheet (`WhenPage`).
+  static let when = UserDefaults.standard.string(forKey: "when")
+  /// `-add "Buy milk tomorrow"`: a new task being typed.
+  static let add = UserDefaults.standard.string(forKey: "add")
 
   @MainActor static func session() -> Session {
     if demo || fresh {

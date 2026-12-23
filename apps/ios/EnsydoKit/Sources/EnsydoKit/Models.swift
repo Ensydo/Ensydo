@@ -194,9 +194,39 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
     public let on: Bool
     public var id: String { kind }
   }
+  /// What the When sheet shows.
   public struct Picker: Hashable, Sendable, Decodable {
+    public struct Due: Hashable, Sendable, Decodable {
+      public let date: String
+      public let time: String?
+    }
+    /// The start it works from: the task's, or today as a draft; nil once it's put off to Someday.
+    public let start: Due?
+    /// The start is only today's draft.
+    public let draft: Bool
     public let quick: [QuickDay]
     public let deadlineQuick: [QuickDay]
+    /// The weekdays in the order the user's week runs, 0 Sunday … 6 Saturday.
+    public let week: [Int]
+    public let `repeat`: RepeatFacts?
+  }
+  /// A reminder that's set.
+  public struct Reminder: Hashable, Sendable, Decodable {
+    /// From the date's time, or from midnight of its day without one.
+    public let minutes: Double
+    public let fires: DateFact?
+    public let word: ReminderWord
+  }
+  /// The usual reminders, to set or take away.
+  public struct ReminderChoices: Hashable, Sendable, Decodable {
+    public let chips: [Int]
+    public let words: [ReminderWord]
+    public let on: [Bool]
+    /// The chips are tonight's hours.
+    public let tonight: Bool
+    /// No more can be added.
+    public let full: Bool
+    public let due: DateFact?
   }
   public struct Section: Hashable, Sendable, Decodable, Identifiable {
     public let id: String
@@ -220,7 +250,62 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
   public let parentTitle: String?
   public let when: When
   public let picker: Picker
+  public let reminders: [Reminder]
+  public let deadlineReminders: [Reminder]
+  public let reminderChoices: ReminderChoices
+  public let deadlineReminderChoices: ReminderChoices
   public var id: String { row.id }
+}
+
+/// A repeat rule in facts, which the app words.
+public struct RepeatFacts: Hashable, Sendable, Decodable {
+  public enum Unit: String, Hashable, Sendable, Decodable { case day, week, month, year }
+  public enum Frequency: String, Hashable, Sendable, Decodable {
+    case daily, weekly, monthly, yearly
+  }
+  public enum End: String, Hashable, Sendable, Decodable { case never, date, count }
+  /// Monday to Friday counts as `day`.
+  public let unit: Unit
+  public let freq: Frequency
+  public let interval: Int
+  public let workdays: Bool
+  /// A weekly rule's weekdays, 0 Sunday … 6 Saturday.
+  public let days: [Int]
+  public let monthDay: Int
+  /// On the month's last day.
+  public let last: Bool
+  /// Counted from the day it's completed.
+  public let fromDone: Bool
+  public let end: End
+  public let until: String?
+  public let untilDay: DateFact?
+  /// Its weekdays, when they aren't just the start's.
+  public let ownDays: [Int]
+  /// How many times are left.
+  public let left: Int?
+  public let paused: Bool
+}
+
+/// How a reminder is said.
+public struct ReminderWord: Hashable, Sendable, Decodable {
+  public enum Kind: String, Hashable, Sendable, Decodable {
+    case onTime, before, after, sameDay, daysBefore, daysAfter, at
+  }
+  public enum Unit: String, Hashable, Sendable, Decodable { case minute, hour, day, week }
+  public let kind: Kind
+  public let amount: Int
+  public let unit: Unit
+  public let time: String?
+}
+
+/// What a date typed in words reads as.
+public struct WhenReading: Hashable, Sendable, Decodable {
+  public let someday: Bool
+  public let start: DateFact?
+  public let evening: Bool
+  public let `repeat`: RepeatFacts?
+  public let deadline: DateFact?
+  public let left: Int?
 }
 
 public struct ListScreen: Hashable, Sendable, Decodable, Identifiable {

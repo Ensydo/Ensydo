@@ -30,6 +30,7 @@ private struct AddButton: ViewModifier {
       }
       .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
       .sheet(isPresented: $adding) { AddSheet(from: from) }
+      .onAppear { if Launch.add != nil, from == .today { adding = true } }
   }
 
   private struct Press: ButtonStyle {
@@ -46,7 +47,7 @@ struct AddSheet: View {
   let from: AddedFrom
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
-  @State private var text = ""
+  @State private var text = Launch.add ?? ""
   /// What was read, and out of what.
   @State private var read: (text: String, what: QuickAdd)?
   @State private var added = 0
