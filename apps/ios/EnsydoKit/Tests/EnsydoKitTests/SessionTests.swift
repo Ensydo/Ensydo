@@ -369,6 +369,52 @@ struct SessionTests {
         == "tomorrow 08:30")
   }
 
+  @Test func aNewTaskTakesWhatWasPickedOnItsCard() async throws {
+    let s = try await started()
+    let list = try #require(await s.createList("Home"))
+    let new = NewTask(from: .list(list), s)
+    new.retitle("Call Mara tomorrow #work")
+    new.pick(.when(.start("2026-11-20")))
+    new.pick(.tag("phone", add: true))
+    new.pick(.priority(2))
+    var draft = NewTask.Draft()
+    draft.notes = "About the **trip**"
+    draft.checklist = true
+    draft.lines = [.init("Dates"), .init(" "), .init("Price")]
+    draft.lines[2].done = true
+    draft.picks = await new.take()
+    // What's picked is gone from the card, what the title says stays.
+    #expect(new.card?.row.priority == 0)
+    #expect(new.card?.row.tags == ["work"])
+    let id = try #require(await s.add("Call Mara tomorrow #work", from: .list(list), draft: draft))
+    let card = try await screen(s, .task(id), as: TaskCard.self) { !$0.checklist.isEmpty }
+    // The date picked counts, so the title's words stay.
+    #expect(card.row.title == "Call Mara tomorrow")
+    #expect(card.when.chip?.start?.date == "2026-11-20")
+    #expect(Set(card.row.tags) == ["work", "phone"])
+    #expect(card.row.priority == 2)
+    #expect(card.body == "About the **trip**")
+    #expect(card.checklist.map(\.text) + card.checklistDone.map(\.text) == ["Dates", "Price"])
+
+    // A failed add gives the picks back.
+    new.restore(draft.picks)
+    #expect(await new.take() == draft.picks)
+
+    // Only a note: it gets a title.
+    var note = NewTask.Draft()
+    note.notes = "Something"
+    note.unnamed = "Unnamed task"
+    let bare = try #require(await s.add("", from: .today, draft: note))
+    let made = try await screen(s, .task(bare), as: TaskCard.self) { _ in true }
+    #expect(made.row.title == "Unnamed task")
+
+    // The tag sheet of a task that isn't there yet.
+    let tags = try await screen(s, .tags(of: nil, "", first: nil, draft: ["phone"]), as: TagPicker.self) {
+      _ in true
+    }
+    #expect(tags.rows.filter(\.on).map(\.tag) == ["phone"])
+  }
+
   @Test func aSubtaskACommentAndAMove() async throws {
     let s = try await started()
     let list = try #require(await s.createList("Home", color: "green"))

@@ -15,13 +15,18 @@ struct WhenSheet: View {
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
   @State private var path: [WhenPage]
+  private let change: ((WhenEdit) -> Void)?
 
-  init(card: TaskCard, first: WhenPage) {
+  /// `change`: where the taps go for a task that isn't added yet.
+  init(card: TaskCard, first: WhenPage, change: ((WhenEdit) -> Void)? = nil) {
     self.card = card
+    self.change = change
     _path = State(initialValue: first == .main ? [] : [first])
   }
 
-  private func edit(_ change: WhenEdit) { session.when(card.id, change) }
+  private func edit(_ change: WhenEdit) {
+    if let to = self.change { to(change) } else { session.when(card.id, change) }
+  }
 
   var body: some View {
     NavigationStack(path: $path) {
