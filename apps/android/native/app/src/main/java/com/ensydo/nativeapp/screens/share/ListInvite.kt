@@ -434,6 +434,7 @@ fun ColumnScope.ListShareSheet(
             ShareAgents(screens, listId, invite, state.people)
             ShareGroups(screens, listId, name)
             SharePeopleContent(state, onDetails = people::details, onAsk = people::ask, onRemove = people::remove, onWithdraw = people::withdraw, discovery = inviting.discovery)
+            if (!area) ShareLink(screens, listId, name, state.people)
         }
     }
     state.ask?.let { a -> PeopleAskDialog(a, state.people, name, area, onYes = people::confirm, onNo = { people.ask(null) }) }
