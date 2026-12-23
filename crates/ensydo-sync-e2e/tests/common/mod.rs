@@ -20,9 +20,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use ensydo_core::features::account::{
-    AccountOp, Call as AccountCall, Event as AccountEvent, Outcome as AccountOutcome,
-};
+use ensydo_core::features::account::{AccountOp, Event as AccountEvent, Outcome as AccountOutcome};
 use ensydo_core::features::files::FilesOp;
 use ensydo_core::features::sharing::{Event as SharingEvent, Outcome as SharingOutcome, SharingOp};
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
@@ -1252,48 +1250,7 @@ impl Phone {
 
     /// An account event; its outcome. A sign-in's token and user become the phone's.
     pub fn account(&mut self, server: &Server, event: AccountEvent) -> AccountOutcome {
-        let want = match &event {
-            AccountEvent::SignUp { .. } => AccountCall::SignUp,
-            AccountEvent::SignIn { .. } => AccountCall::SignIn,
-            AccountEvent::TwoStep { .. } => AccountCall::TwoStep,
-            AccountEvent::Unlock { .. } => AccountCall::Unlock,
-            AccountEvent::StartLocal { .. } => AccountCall::StartLocal,
-            AccountEvent::SignOut { .. } => AccountCall::SignOut,
-            AccountEvent::ChangePassword { .. } => AccountCall::ChangePassword,
-            AccountEvent::TwoStepInfo { .. } => AccountCall::TwoStepInfo,
-            AccountEvent::StartTwoStep { .. } => AccountCall::StartTwoStep,
-            AccountEvent::ConfirmTwoStep { .. } => AccountCall::ConfirmTwoStep,
-            AccountEvent::NewBackupCodes { .. } => AccountCall::NewBackupCodes,
-            AccountEvent::TurnOffTwoStep { .. } => AccountCall::TurnOffTwoStep,
-            AccountEvent::ReauthPassword { .. } => AccountCall::ReauthPassword,
-            AccountEvent::Methods { .. } => AccountCall::Methods,
-            AccountEvent::SignUpCode { .. } => AccountCall::SignUpCode,
-            AccountEvent::Invitation { .. } => AccountCall::Invitation,
-            AccountEvent::EmailStatus { .. } => AccountCall::EmailStatus,
-            AccountEvent::ReminderEmails { .. } => AccountCall::ReminderEmails,
-            AccountEvent::SetReminderEmails { .. } => AccountCall::SetReminderEmails,
-            AccountEvent::EmailCode { .. } => AccountCall::EmailCode,
-            AccountEvent::ConfirmEmail { .. } => AccountCall::ConfirmEmail,
-            AccountEvent::Sessions { .. } => AccountCall::Sessions,
-            AccountEvent::RevokeSession { id, .. } => AccountCall::RevokeSession { id: id.clone() },
-            AccountEvent::RevokeOtherSessions { .. } => AccountCall::RevokeOtherSessions,
-            AccountEvent::Instance { .. } => AccountCall::Instance,
-            AccountEvent::DeleteAccount { .. } => AccountCall::DeleteAccount,
-            AccountEvent::SafetyCode { .. } => AccountCall::SafetyCode,
-            AccountEvent::ForgotPassword { .. } => AccountCall::ForgotPassword,
-            AccountEvent::CheckReset { .. } => AccountCall::CheckReset,
-            AccountEvent::ResetPassword { .. } => AccountCall::ResetPassword,
-            AccountEvent::PasskeySignIn { .. } => AccountCall::PasskeySignIn,
-            AccountEvent::Passkeys { .. } => AccountCall::Passkeys,
-            AccountEvent::AddPasskey { .. } => AccountCall::AddPasskey,
-            AccountEvent::EnablePasskeyUnlock { id, .. } => {
-                AccountCall::EnablePasskeyUnlock { id: id.clone() }
-            }
-            AccountEvent::RemovePasskey { id, .. } => AccountCall::RemovePasskey { id: id.clone() },
-            AccountEvent::ReauthPasskey { .. } => AccountCall::ReauthPasskey,
-            AccountEvent::ResetPasskey { .. } => AccountCall::ResetPasskey,
-            AccountEvent::ForgetResetPasskey { .. } => AccountCall::ForgetResetPasskey,
-        };
+        let want = event.call();
         let (ops, _) = self.run(server, Event::Account(event));
         let mut results = Vec::new();
         for op in ops {
