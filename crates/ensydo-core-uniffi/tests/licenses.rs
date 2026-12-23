@@ -11,11 +11,29 @@ fn the_android_licenses_list_the_crates_built_in() {
     for target in ["aarch64-linux-android", "x86_64-linux-android"] {
         let out = Command::new(env!("CARGO"))
             .current_dir(env!("CARGO_MANIFEST_DIR"))
-            .args(["tree", "--locked", "-p", "ensydo-core-uniffi", "--target", target])
-            .args(["-e", "normal,no-proc-macro", "--prefix", "none", "-f", "{p}"])
+            .args([
+                "tree",
+                "--locked",
+                "-p",
+                "ensydo-core-uniffi",
+                "--target",
+                target,
+            ])
+            .args([
+                "-e",
+                "normal,no-proc-macro",
+                "--prefix",
+                "none",
+                "-f",
+                "{p}",
+            ])
             .output()
             .expect("cargo tree runs");
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         for line in String::from_utf8(out.stdout).expect("UTF-8").lines() {
             let mut words = line.split(' ');
             if let (Some(name), Some(version)) = (words.next(), words.next())
@@ -38,5 +56,8 @@ fn the_android_licenses_list_the_crates_built_in() {
         .filter_map(|l| l["uniqueId"].as_str()?.strip_prefix("cargo:"))
         .map(str::to_owned)
         .collect();
-    assert_eq!(listed, built, "run `pnpm licenses:android` and commit the file");
+    assert_eq!(
+        listed, built,
+        "run `pnpm licenses:android` and commit the file"
+    );
 }
