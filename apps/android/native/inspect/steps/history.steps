@@ -1,60 +1,118 @@
-# The Completed page and the Trash: done tasks by day, one deleted for good, empty, dark, and German with
-# large text; then an open task's dimmed page, which TalkBack reads and closes it by ("Close card").
-tap nav-browse
-wait 800
-swipe 50%,70% 50%,15%
-wait 800
-shot browse
-tap "~Completed"
-wait 1500
-shot completed
-app stop
-app start
-wait 3000
+# History (mRBdsDZS): Completed by day; the Trash with a task and a list, each restored, one deleted for
+# good with its Undo and then without; the Archive; dark, German with large text; TalkBack through them.
 tap "row:Renew passport"
 wait 1200
 tap detail-more
 wait 1200
-shot menu
+tap "~Delete"
+wait 7500
+tap "row:Team lunch"
+wait 1200
+tap detail-more
+wait 1200
 tap "~Delete"
 wait 1500
-shot deleted
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Empty list"
+wait 1500
+tap more
+wait 1000
+shot list-menu
+tap list-menu-delete
+wait 2000
+shot list-deleted
 app stop
 app start
-wait 3000
+wait 4000
 tap nav-browse
-wait 800
+wait 900
 swipe 50%,70% 50%,15%
 wait 800
 tap "~Trash"
 wait 1500
 shot trash
+tap "Delete task for good"
+wait 1200
+shot purge
+tap undo-toast-undo
+wait 1500
+shot purge-undone
+tap "Delete task for good"
+wait 9000
+shot purged
+tap "Restore task"
+wait 1500
+shot task-restored
+wait 6000
+tap "Restore list"
+wait 1500
+shot list-restored
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+shot after
+tap "~Groceries"
+wait 1500
+tap more
+wait 1000
+tap list-menu-archive
+wait 2000
+shot archived
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Archived lists"
+wait 1500
+shot archive
 theme dark
 wait 1500
-shot trash-dark
+shot archive-dark
 theme light
 language de
 font 1.5
 wait 2500
-shot trash-large-german
+shot archive-large-german
 language en
 font 1
 wait 2500
-act "Delete task for good"
-wait 1200
-shot purge
-wait 7000
-shot purged
+talkback on
+talkback next
+shot archive-talkback-1
+talkback next
+shot archive-talkback-2
+talkback next
+shot archive-talkback-3
+talkback next
+shot archive-talkback-4
+talkback off
 app stop
 app start
-wait 3000
-tap "row:Seeded"
-wait 1500
-shot card
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Completed"
+wait 2500
+shot completed
 talkback on
-talkback find 50%,12%
-shot veil
-talkback activate
-wait 1500
-shot closed
+talkback next
+shot completed-talkback-1
+talkback next
+shot completed-talkback-2
+talkback next
+shot completed-talkback-3
+talkback next
+shot completed-talkback-4
 talkback off
