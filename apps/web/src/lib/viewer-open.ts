@@ -1,4 +1,4 @@
-import type { default as PhotoSwipe, PhotoSwipeOptions } from 'photoswipe';
+import type PhotoSwipe from 'photoswipe';
 import { backCloses, backEntry } from './back.svelte.js';
 import { holdDarkBars } from './dark-bars.js';
 import { m } from './i18n';
@@ -57,9 +57,6 @@ export async function openViewer(
   items: ViewerItem[],
   index: number,
   actions: ViewerActions,
-
-  /** More of PhotoSwipe's options (the /dev/viewer-look lab: `trapFocus` off for its panel) */
-  extra: Partial<PhotoSwipeOptions> = {},
 ): Promise<PhotoSwipe> {
   const [{ default: PhotoSwipe }] = await Promise.all([
     import('photoswipe'),
@@ -84,7 +81,6 @@ export async function openViewer(
     arrowNextSVG: NEXT,
     // No room kept for the bars: a picture fits the whole screen, in its middle, and a tall one (a
     // screenshot) takes the full width up to the screen's height, under the buttons (bekZmSxz). PhotoSwipe's default padding is none.
-    ...extra,
   });
   const list: Action[] = [];
   if (actions.onshare)
