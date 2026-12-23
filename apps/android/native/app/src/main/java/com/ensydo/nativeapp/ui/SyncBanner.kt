@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,9 +79,10 @@ fun SyncBanner(view: SyncNoticeView, modifier: Modifier = Modifier) {
 }
 
 /**
- * A banner (the web's Banner.svelte, one design for every banner): the islands' material, its
- * tone only in the icon's disc (a problem's warning sign red; an [offer]'s [icon] in the accent),
- * the title and its detail, then its button under the words (as on phones), and a ×.
+ * A banner (the web's Banner.svelte, one design for every banner): the islands' material and
+ * shadow without an edge line (no hairlines), its tone only in the icon's disc (a problem's warning
+ * sign red; an [offer]'s [icon] in the accent), the title and its detail, then its button under the
+ * words (as on phones), and a ×.
  */
 @Composable
 fun Banner(
@@ -102,7 +102,6 @@ fun Banner(
             .fillMaxWidth()
             .drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, Radii.radiusSheet.toPx()) }
             .background(c.island, shape)
-            .border(1.dp, c.islandEdge, shape)
             .padding(start = 10.dp, top = 10.dp, bottom = 10.dp, end = 6.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
