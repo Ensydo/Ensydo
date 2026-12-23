@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -130,7 +131,8 @@ private fun PlanDayRow(day: Int, name: String, plan: PlanDay?, onSet: (PlanDay?)
             Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                 Txt(name, Type.row, c.foreground, maxLines = 1)
                 // (6 dp out: a time's own room at its side.)
-                Row(Modifier.offset(x = if (plan == null) 0.dp else (-6).dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                // The end time goes to a line of its own where both don't fit.
+                FlowRow(Modifier.offset(x = if (plan == null) 0.dp else (-6).dp), Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     PlanTimes(day, name, plan, onSet)
                 }
             }

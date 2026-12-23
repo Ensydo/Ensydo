@@ -39,6 +39,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -85,8 +86,10 @@ fun InvitationSheets(vm: InvitationsViewModel) {
     val state by vm.state.collectAsState()
     val actions = remember(vm) { vm.actions() }
     EnsydoSheet(visible = state.sheet, onDismiss = { vm.showAll(false) }) {
-        SheetTitle(stringResource(R.string.nav_invitations))
-        InvitationList(state, actions, Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding())
+        SheetForm {
+            SheetTitle(stringResource(R.string.nav_invitations))
+            InvitationList(state, actions, Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp).navigationBarsPadding())
+        }
     }
     NameSheet(state, onSave = vm::saveName, onSkip = vm::skipName, onDismiss = vm::closeName)
 }
@@ -263,8 +266,10 @@ fun InvitationRows() {
 fun NameSheet(state: InvitationsState, onSave: (String) -> Unit, onSkip: () -> Unit, onDismiss: () -> Unit) {
     val row = state.naming
     EnsydoSheet(visible = row != null, onDismiss = onDismiss) {
-        if (row == null) return@EnsydoSheet
-        NameSheetContent(row, state.model.nameGuess, state.answering != null, onSave, onSkip)
+        SheetForm {
+            if (row == null) return@SheetForm
+            NameSheetContent(row, state.model.nameGuess, state.answering != null, onSave, onSkip)
+        }
     }
 }
 

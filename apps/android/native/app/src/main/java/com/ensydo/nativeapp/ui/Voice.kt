@@ -494,7 +494,7 @@ fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
 /** Before the first use (`voice-explain`): where what's said is turned into text, and that the mic is asked for next. */
 @Composable
 private fun VoiceExplain(visible: Boolean, info: VoiceInfo?, onLater: () -> Unit, onGo: () -> Unit) {
-    EnsydoSheet(visible = visible, onDismiss = onLater) { VoiceExplainBody(info, onLater, onGo) }
+    EnsydoSheet(visible = visible, onDismiss = onLater) { SheetForm { VoiceExplainBody(info, onLater, onGo) } }
 }
 
 @Composable

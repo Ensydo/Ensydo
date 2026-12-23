@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -31,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.tips.helpTips
+import com.ensydo.nativeapp.ui.ActionRow
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LinkRow
 import com.ensydo.nativeapp.ui.LocalColors
@@ -46,7 +46,6 @@ import com.ensydo.nativeapp.ui.lucide.MonitorSmartphone
 import com.ensydo.nativeapp.ui.lucide.Scale
 import com.ensydo.nativeapp.ui.lucide.Star
 import com.ensydo.nativeapp.ui.tap
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
 
@@ -92,8 +91,8 @@ internal fun LazyListScope.about(version: String, onLink: (SettingsLink) -> Unit
                     Txt("Ensydo", Type.sheetTitle, c.foreground)
                     Txt(version, Type.row, c.mutedForeground, Modifier.tap(role = null) { taps.tap(SystemClock.uptimeMillis()) }.testTag("about-version"))
                 }
-                Txt(stringResource(R.string.about_tagline), Type.row.copy(fontWeight = FontWeights.fontMedium), c.foreground, maxLines = 2)
-                Txt(stringResource(R.string.about_lede), Type.row, c.mutedForeground, maxLines = 4)
+                Txt(stringResource(R.string.about_tagline), Type.row.copy(fontWeight = FontWeights.fontMedium), c.foreground, maxLines = Int.MAX_VALUE)
+                Txt(stringResource(R.string.about_lede), Type.row, c.mutedForeground, maxLines = Int.MAX_VALUE)
             }
         }
     }
@@ -156,12 +155,7 @@ internal fun LazyListScope.help(synced: SettingsModel?, onSync: (String, Any) ->
                 onSync("tips", it)
             }
             val label = stringResource(if (reset) R.string.settings_tips_reset_done else R.string.settings_tips_reset)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Txt(label, Type.row, c.foreground, Modifier.weight(1f).testTag("settings-reset-tips-label"), maxLines = 2)
+            ActionRow(label = { Txt(label, Type.row, c.foreground, Modifier.testTag("settings-reset-tips-label"), maxLines = Int.MAX_VALUE) }) {
                 // @feature:settings.tips-reset
                 QuietAction(stringResource(R.string.tips_reset_go), "settings-reset-tips", enabled = !reset) {
                     reset = true

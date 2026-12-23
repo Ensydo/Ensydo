@@ -205,7 +205,8 @@ fun SearchCardContent(
             Spacer(Modifier.width(10.dp))
             Txt(stringResource(R.string.search_placeholder), Type.input, c.mutedForeground)
         }
-        RecentContent(model, searches, places, lastOpen, pick.onOpenTask, pick.onOpenPlace, onSearch, onTag)
+        // The field stays; what's under it scrolls where it doesn't all fit.
+        SheetForm { RecentContent(model, searches, places, lastOpen, pick.onOpenTask, pick.onOpenPlace, onSearch, onTag) }
     }
 }
 

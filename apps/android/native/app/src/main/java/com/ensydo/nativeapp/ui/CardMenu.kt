@@ -87,18 +87,21 @@ fun CardMoreSheet(
             c.mutedForeground,
             Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp).testTag(headingTag),
         )
-        for (e in entries) {
-            val colors = menuItemColors(e.destructive)
-            DropdownMenuItem(
-                text = { Text(e.label, maxLines = 1) },
-                leadingIcon = { Ico(e.icon, e.tint ?: colors.leadingIconColor, 20.dp, fillAlpha = if (e.tint != null) 1f else 0f) },
-                trailingIcon = if (e.checked) ({ Ico(LucidePaths.Check, LocalColors.current.primaryText, 18.dp) }) else null,
-                onClick = { onPick(e) },
-                colors = colors,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("menu-" + e.id),
-            )
+        // The entries scroll where they don't all fit (a small phone, large letters).
+        SheetForm {
+            for (e in entries) {
+                val colors = menuItemColors(e.destructive)
+                DropdownMenuItem(
+                    text = { Text(e.label, maxLines = 1) },
+                    leadingIcon = { Ico(e.icon, e.tint ?: colors.leadingIconColor, 20.dp, fillAlpha = if (e.tint != null) 1f else 0f) },
+                    trailingIcon = if (e.checked) ({ Ico(LucidePaths.Check, LocalColors.current.primaryText, 18.dp) }) else null,
+                    onClick = { onPick(e) },
+                    colors = colors,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("menu-" + e.id),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(12.dp))
     }
 }
 

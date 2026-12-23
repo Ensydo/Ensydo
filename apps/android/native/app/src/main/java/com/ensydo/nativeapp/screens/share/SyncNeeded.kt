@@ -21,6 +21,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SITE
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
@@ -41,11 +42,13 @@ fun SyncNeededHost(name: String?, canStart: Boolean, onStart: () -> Unit, onDism
     // Kept while the sheet goes down, so its title doesn't vanish mid-slide.
     val shown = rememberHeld(name != null, name)
     EnsydoSheet(visible = name != null, onDismiss = onDismiss) {
-        if (shown != null) {
-            SyncNeededBody(shown, canStart, onStart = {
-                onDismiss()
-                onStart()
-            }, onNotNow = onDismiss)
+        SheetForm {
+            if (shown != null) {
+                SyncNeededBody(shown, canStart, onStart = {
+                    onDismiss()
+                    onStart()
+                }, onNotNow = onDismiss)
+            }
         }
     }
 }

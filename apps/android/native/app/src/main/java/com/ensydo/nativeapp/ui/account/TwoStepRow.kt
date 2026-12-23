@@ -51,6 +51,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
@@ -151,13 +152,15 @@ fun TwoStepRow(state: TwoStepState, on: TwoStepActions) {
     val secret = sheet == TwoStepSheet.Setup || sheet == TwoStepSheet.Codes
     // While a change is on the core the sheet stays: its end decides what shows next.
     EnsydoSheet(visible = sheet != null, onDismiss = on.close, dismissible = !secret && !state.busy) {
-        when (sheet) {
-            TwoStepSheet.Reauth -> ReauthBody(state, on)
-            TwoStepSheet.Setup -> state.setup?.let { SetupBody(it, state, on) }
-            TwoStepSheet.Codes -> state.codes?.let { CodesBody(it, on.close) }
-            TwoStepSheet.Manage -> ManageBody(state, on)
-            TwoStepSheet.ConfirmOff -> ConfirmOffBody(state, on)
-            null -> Unit
+        SheetForm {
+            when (sheet) {
+                TwoStepSheet.Reauth -> ReauthBody(state, on)
+                TwoStepSheet.Setup -> state.setup?.let { SetupBody(it, state, on) }
+                TwoStepSheet.Codes -> state.codes?.let { CodesBody(it, on.close) }
+                TwoStepSheet.Manage -> ManageBody(state, on)
+                TwoStepSheet.ConfirmOff -> ConfirmOffBody(state, on)
+                null -> Unit
+            }
         }
     }
 }

@@ -1097,13 +1097,15 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val areaOpen = areaMenus.open?.let { id -> state.browse?.areas?.firstOrNull { it.id == id } }
         LaunchedEffect(areaMenus.open != null && areaOpen == null) { if (areaOpen == null) areaMenus.open = null }
         EnsydoSheet(visible = areaOpen != null, onDismiss = { areaMenus.open = null }) {
-            val untitled = stringResource(R.string.untitled)
-            // A local profile's Share… says sharing needs sync (the web's), an account's opens the sheet.
-            if (areaOpen != null) AreaMenu(areaOpen, canShare = state.session != null) {
-                if (it == AreaPick.Share && state.localProfile) {
-                    areaMenus.open = null
-                    ui.syncNeeded = areaOpen.name?.ifEmpty { null } ?: untitled
-                } else areaMenus.pick(areaOpen, it)
+            SheetForm {
+                val untitled = stringResource(R.string.untitled)
+                // A local profile's Share… says sharing needs sync (the web's), an account's opens the sheet.
+                if (areaOpen != null) AreaMenu(areaOpen, canShare = state.session != null) {
+                    if (it == AreaPick.Share && state.localProfile) {
+                        areaMenus.open = null
+                        ui.syncNeeded = areaOpen.name?.ifEmpty { null } ?: untitled
+                    } else areaMenus.pick(areaOpen, it)
+                }
             }
         }
         // @feature:areas.archive-delete

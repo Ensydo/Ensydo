@@ -111,6 +111,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.rememberRowGlide
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
@@ -662,10 +663,12 @@ fun ListContent(
     // A tablet's board drops its column's ⋯ down from the ⋯ itself (BoardView); else the sheet.
     val dropdown = model?.board == true && !isPhone()
     EnsydoSheet(visible = open != null && !dropdown, onDismiss = { menus?.open = null }) {
-        // How many: a board's column's own count (as its tablet dropdown shows), else the section's open tasks.
-        val count = (board as? ScreenState.Ready)?.model?.takeIf { model?.board == true }?.columns
-            ?.firstOrNull { (it.head as? PartHead.Section)?.id == open?.id }?.count ?: openPart?.open ?: 0
-        if (open != null && menus != null) SectionMenu(open.name, count, open.first, open.last, sideways = model?.board == true, adds = model?.canAddSection == true) { menus.pick(open, it) }
+        SheetForm {
+            // How many: a board's column's own count (as its tablet dropdown shows), else the section's open tasks.
+            val count = (board as? ScreenState.Ready)?.model?.takeIf { model?.board == true }?.columns
+                ?.firstOrNull { (it.head as? PartHead.Section)?.id == open?.id }?.count ?: openPart?.open ?: 0
+            if (open != null && menus != null) SectionMenu(open.name, count, open.first, open.last, sideways = model?.board == true, adds = model?.canAddSection == true) { menus.pick(open, it) }
+        }
     }
 }
 
