@@ -19,6 +19,7 @@ use unicode_normalization::UnicodeNormalization as _;
 use unicode_normalization::char::is_combining_mark;
 
 use super::row::days_between;
+use crate::ahead::Links;
 
 /// How a view's tasks are grouped (`ListView['group']`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -313,58 +314,31 @@ pub fn last_activity(t: &Obj) -> f64 {
 /// `links.ts` `plainTitle`: Markdown links (`[text](https://…)`) as their text.
 #[must_use]
 pub fn plain_title(title: &str) -> String {
+    let mut links = Links::default();
     let mut out = String::with_capacity(title.len());
-    let mut rest = title;
-    while let Some(open) = rest.find('[') {
-        let (before, from) = rest.split_at(open);
-        out.push_str(before);
-        match markdown_link(from) {
-            Some((label, len)) => {
-                out.push_str(label);
-                rest = from.get(len..).unwrap_or_default();
-            }
-            None => {
-                out.push('[');
-                rest = from.get(1..).unwrap_or_default();
-            }
+    let mut done = 0;
+    let mut at = 0;
+    while let Some(i) = title.get(at..).and_then(|rest| rest.find('[')) {
+        let open = at + i;
+        at = open + 1;
+        if let Some(link) = links.at(title, open).filter(|l| opens(l.address)) {
+            out.push_str(title.get(done..open).unwrap_or_default());
+            out.push_str(link.label);
+            done = link.end;
+            at = done;
         }
     }
-    out.push_str(rest);
+    out.push_str(title.get(done..).unwrap_or_default());
     out
 }
 
-/// `[label](url)` at the start of `s` with a link the app opens (`safeHref`): the label and the
-/// length of the whole link.
-fn markdown_link(s: &str) -> Option<(&str, usize)> {
-    let close = s.find(']')?;
-    let label = s.get(1..close)?;
-    if label.is_empty() || label.contains('\n') {
-        return None;
-    }
-    let after = s.get(close + 1..)?;
-    let url_part = after.strip_prefix('(')?;
-    // `(?:[^()\s]|\([^()\s]*\))+\)`: one level of parentheses inside.
-    let mut depth = 0;
-    let mut end = None;
-    for (i, c) in url_part.char_indices() {
-        match c {
-            '(' if depth == 0 => depth = 1,
-            '(' => return None,
-            ')' if depth == 1 => depth = 0,
-            ')' => {
-                end = Some(i);
-                break;
-            }
-            c if c.is_whitespace() => return None,
-            _ => {}
-        }
-    }
-    let end = end.filter(|&e| e > 0)?;
-    let url = url_part.get(..end)?.to_ascii_lowercase();
-    let safe = ["http://", "https://", "mailto:", "www."]
-        .iter()
-        .any(|p| url.starts_with(p));
-    safe.then_some((label, close + 2 + end + 1))
+/// Whether an address starts as one the app opens (`safeHref`).
+fn opens(address: &str) -> bool {
+    ["http://", "https://", "mailto:", "www."].iter().any(|p| {
+        address
+            .get(..p.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(p))
+    })
 }
 
 /// A title as `localeCompare(…, { sensitivity: 'base' })` compares it, as near as this gets
@@ -705,5 +679,17 @@ mod tests {
                 overdue: None,
             })
         );
+    }
+
+    #[test]
+    fn long_titles_are_read_in_linear_time() {
+        for title in [
+            "[".repeat(400_000),
+            format!("{}](x:{})", "[".repeat(50_000), "a".repeat(50_000)),
+        ] {
+            crate::ahead::assert_quick(title, |t| {
+                let _ = plain_title(t);
+            });
+        }
     }
 }
