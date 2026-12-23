@@ -35,6 +35,7 @@ use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
 };
 use ensydo_kernel::repo::trash::purge_items;
+use ensydo_kernel::sync::shell::Shell as _;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::tags::{MAX_TAGS, clean_tag_name, rename_colors, rename_tags, tag_key};
 use ensydo_kernel::tasks::{is_apart, overdue_task, reorder, when_obj, with_tag};
@@ -1566,30 +1567,23 @@ async fn run(
             let now = now as f64;
             let mut back = Vec::new();
             for id in ids {
-                let Some(before) = fields(engine, &id).await? else {
-                    continue;
+                let done = async {
+                    let Some(before) = fields(engine, &id).await? else {
+                        return Ok(());
+                    };
+                    if truthy(before.get("completedAt")) {
+                        return Ok(());
+                    }
+                    back.push(close(engine, id, before, now, false, at.tz, wrote).await?);
+                    Ok(())
                 };
-                if truthy(before.get("completedAt")) {
-                    continue;
+                if let Err(e) = done.await {
+                    stopped(engine, back.len(), e)?;
+                    break;
                 }
-                let copy = complete_item(engine, &id, now, false, at.tz)
-                    .await
-                    .map_err(|e| e.to_string())?;
-                wrote.push(id.clone());
-                wrote.extend(copy.clone());
-                // What `undo_complete` puts back, when it moved on; else nothing.
-                let kept: Obj = if copy.is_some() {
-                    before
-                        .into_iter()
-                        .filter(|(k, _)| COMPLETE_BACK.contains(&k.as_str()))
-                        .collect()
-                } else {
-                    Obj::new()
-                };
-                back.push((id, kept, copy));
             }
             let moved_on = match back.as_slice() {
-                [(id, _, Some(_))] => Some(fields(engine, id).await?),
+                [(id, _, Some(_))] => Some(fields(engine, id).await.unwrap_or_default()),
                 _ => None,
             };
             let toast = Toast::Done {
@@ -1620,50 +1614,46 @@ async fn run(
             let now = now as f64;
             let (mut fields_back, mut back) = (Vec::new(), Vec::new());
             for id in ids {
-                let Some(before) = fields(engine, &id).await? else {
-                    continue;
-                };
-                let task = before.get("kind").and_then(Value::as_str).unwrap_or("task") == "task";
-                if !task || truthy(before.get("cancelled")) {
-                    continue;
-                }
-                if truthy(before.get("completedAt")) {
-                    // Undo: done again, not won't do.
-                    fields_back.push((id.clone(), one("cancelled", Value::Bool(false))));
-                    write(
-                        engine,
-                        vec![(id, one("cancelled", Value::Bool(true)))],
-                        wrote,
-                    )
-                    .await?;
-                } else if series && truthy(before.get("repeat")) && truthy(before.get("start")) {
-                    let mut closed = one(
-                        "completedAt",
-                        Value::String(iso_string(now).map_err(|e| e.to_string())?),
-                    );
-                    closed.insert("cancelled".into(), Value::Bool(true));
-                    // Undo: reopened (which ends the won't do).
-                    fields_back.push((id.clone(), one("completedAt", Value::Null)));
-                    write(engine, vec![(id, closed)], wrote).await?;
-                } else {
-                    let copy = complete_item(engine, &id, now, true, at.tz)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    wrote.push(id.clone());
-                    wrote.extend(copy.clone());
-                    let kept: Obj = if copy.is_some() {
-                        before
-                            .into_iter()
-                            .filter(|(k, _)| COMPLETE_BACK.contains(&k.as_str()))
-                            .collect()
-                    } else {
-                        Obj::new()
+                let done = async {
+                    let Some(before) = fields(engine, &id).await? else {
+                        return Ok(());
                     };
-                    back.push((id, kept, copy));
+                    let task =
+                        before.get("kind").and_then(Value::as_str).unwrap_or("task") == "task";
+                    if !task || truthy(before.get("cancelled")) {
+                        return Ok(());
+                    }
+                    // Each with what its Undo writes.
+                    let (changes, undo) = if truthy(before.get("completedAt")) {
+                        // Undo: done again, not won't do.
+                        (
+                            one("cancelled", Value::Bool(true)),
+                            one("cancelled", Value::Bool(false)),
+                        )
+                    } else if series && truthy(before.get("repeat")) && truthy(before.get("start"))
+                    {
+                        let mut closed = one(
+                            "completedAt",
+                            Value::String(iso_string(now).map_err(|e| e.to_string())?),
+                        );
+                        closed.insert("cancelled".into(), Value::Bool(true));
+                        // Undo: reopened (which ends the won't do).
+                        (closed, one("completedAt", Value::Null))
+                    } else {
+                        back.push(close(engine, id, before, now, true, at.tz, wrote).await?);
+                        return Ok(());
+                    };
+                    write(engine, vec![(id.clone(), changes)], wrote).await?;
+                    fields_back.push((id, undo));
+                    Ok(())
+                };
+                if let Err(e) = done.await {
+                    stopped(engine, fields_back.len() + back.len(), e)?;
+                    break;
                 }
             }
             let moved_on = match (fields_back.as_slice(), back.as_slice()) {
-                ([], [(id, _, Some(_))]) => Some(fields(engine, id).await?),
+                ([], [(id, _, Some(_))]) => Some(fields(engine, id).await.unwrap_or_default()),
                 _ => None,
             };
             let toast = Toast::WontDo {
@@ -1682,13 +1672,20 @@ async fn run(
             let (mut gone, mut count) = (Vec::new(), 0);
             for id in ids {
                 // A subtask whose parent was picked went along with it already.
-                if fields(engine, &id).await?.is_some() {
-                    let these = trash_tree(engine, &id, now)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    wrote.extend(these.iter().cloned());
-                    gone.extend(these);
-                    count += 1;
+                let done = async {
+                    if fields(engine, &id).await?.is_some() {
+                        let these = trash_tree(engine, &id, now)
+                            .await
+                            .map_err(|e| e.to_string())?;
+                        wrote.extend(these.iter().cloned());
+                        gone.extend(these);
+                        count += 1;
+                    }
+                    Ok(())
+                };
+                if let Err(e) = done.await {
+                    stopped(engine, count, e)?;
+                    break;
                 }
             }
             (!gone.is_empty()).then_some((Back::Trash(gone), Toast::Trashed { count }))
@@ -1783,92 +1780,103 @@ async fn run(
             let section = section.map_or(Value::Null, Value::String);
             let (mut sections, mut trees, mut count) = (Vec::new(), Vec::new(), 0);
             for (id, list, f) in tasks {
-                if text(&f, "parent").is_some_and(|p| picked.contains(p)) {
-                    continue;
-                }
-                // One whose grandparent (or one further up) was picked went along with it
-                // already: moved to another list, it's gone.
-                if stored(engine, &id).await?.is_none() {
-                    continue;
-                }
-                count += 1;
-                let mut put = Obj::new();
-                put.insert("section".into(), section.clone());
-                // Within its list, only the section changes (the subtasks with it follow); the
-                // Undo puts back the sections of those that went (`sectionsBack`).
-                if list == list_id {
-                    let updates = with_subtasks_along(engine, vec![(id, put)])
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    for (id, _) in &updates {
-                        if let Some(was) = fields(engine, id).await? {
-                            sections.push((id.clone(), as_was(&was, ["section"].iter())));
-                        }
+                let done = async {
+                    if text(&f, "parent").is_some_and(|p| picked.contains(p)) {
+                        return Ok(());
                     }
-                    let ids: Vec<String> = updates.iter().map(|(id, _)| id.clone()).collect();
-                    update_items(engine, updates, false)
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    wrote.extend(ids);
-                    continue;
-                }
-                // What the Undo puts back on each copy: read before the originals are gone.
-                let mut was = BTreeMap::new();
-                for one in std::iter::once(id.clone()).chain(
-                    descendant_ids(engine, &id)
-                        .await
-                        .map_err(|e| e.to_string())?,
-                ) {
-                    if let Some(f) = fields(engine, &one).await? {
-                        was.insert(one, as_was(&f, MOVE_BACK.iter()));
+                    // One whose grandparent (or one further up) was picked went along with it
+                    // already: moved to another list, it's gone.
+                    if stored(engine, &id).await?.is_none() {
+                        return Ok(());
                     }
-                }
-                let mut moved = Pairs(Vec::new());
-                let copy = move_tree(
-                    engine,
-                    &id,
-                    &list_id,
-                    None,
-                    &mut moved,
-                    members.as_deref(),
-                    &mut RandomIds(&engine.shell),
-                )
-                .await
-                .map_err(|e| e.to_string())?;
-                wrote.extend(moved.0.iter().cloned());
-                // (1Gbh2nbZ) Into a notebook a task becomes a note.
-                if notebook {
-                    let mut notes = Vec::new();
-                    for to in moved.0.iter().skip(1).step_by(2) {
-                        let task = fields(engine, to).await?;
-                        if task.is_some_and(|f| text(&f, "kind") != Some("note")) {
-                            let mut c = Obj::new();
-                            c.insert("kind".into(), Value::from("note"));
-                            notes.push((to.clone(), c));
-                        }
-                    }
-                    if !notes.is_empty() {
-                        update_items(engine, notes, false)
+                    let mut put = Obj::new();
+                    put.insert("section".into(), section.clone());
+                    // Within its list, only the section changes (the subtasks with it follow); the
+                    // Undo puts back the sections of those that went (`sectionsBack`).
+                    if list == list_id {
+                        let updates = with_subtasks_along(engine, vec![(id, put)])
                             .await
                             .map_err(|e| e.to_string())?;
+                        let mut was = Vec::new();
+                        for (id, _) in &updates {
+                            if let Some(f) = fields(engine, id).await? {
+                                was.push((id.clone(), as_was(&f, ["section"].iter())));
+                            }
+                        }
+                        let ids: Vec<String> = updates.iter().map(|(id, _)| id.clone()).collect();
+                        update_items(engine, updates, false)
+                            .await
+                            .map_err(|e| e.to_string())?;
+                        wrote.extend(ids);
+                        sections.extend(was);
+                        count += 1;
+                        return Ok(());
                     }
-                }
-                update_items(engine, vec![(copy.clone(), put)], true)
+                    // What the Undo puts back on each copy: read before the originals are gone.
+                    let mut was = BTreeMap::new();
+                    for one in std::iter::once(id.clone()).chain(
+                        descendant_ids(engine, &id)
+                            .await
+                            .map_err(|e| e.to_string())?,
+                    ) {
+                        if let Some(f) = fields(engine, &one).await? {
+                            was.insert(one, as_was(&f, MOVE_BACK.iter()));
+                        }
+                    }
+                    let mut moved = Pairs(Vec::new());
+                    let copy = move_tree(
+                        engine,
+                        &id,
+                        &list_id,
+                        None,
+                        &mut moved,
+                        members.as_deref(),
+                        &mut RandomIds(&engine.shell),
+                    )
                     .await
                     .map_err(|e| e.to_string())?;
-                trees.push(Tree {
-                    copy,
-                    list,
-                    parent: text(&f, "parent").map(str::to_owned),
-                    was: moved
-                        .0
-                        .chunks(2)
-                        .filter_map(|p| match p {
-                            [from, to] => Some((to.clone(), was.remove(from)?)),
-                            _ => None,
-                        })
-                        .collect(),
-                });
+                    wrote.extend(moved.0.iter().cloned());
+                    // (Kept before what follows: if that fails, it has moved all the same.)
+                    count += 1;
+                    trees.push(Tree {
+                        copy: copy.clone(),
+                        list,
+                        parent: text(&f, "parent").map(str::to_owned),
+                        was: moved
+                            .0
+                            .chunks(2)
+                            .filter_map(|p| match p {
+                                [from, to] => Some((to.clone(), was.remove(from)?)),
+                                _ => None,
+                            })
+                            .collect(),
+                    });
+                    // (1Gbh2nbZ) Into a notebook a task becomes a note.
+                    if notebook {
+                        let mut notes = Vec::new();
+                        for to in moved.0.iter().skip(1).step_by(2) {
+                            let task = fields(engine, to).await?;
+                            if task.is_some_and(|f| text(&f, "kind") != Some("note")) {
+                                let mut c = Obj::new();
+                                c.insert("kind".into(), Value::from("note"));
+                                notes.push((to.clone(), c));
+                            }
+                        }
+                        if !notes.is_empty() {
+                            update_items(engine, notes, false)
+                                .await
+                                .map_err(|e| e.to_string())?;
+                        }
+                    }
+                    update_items(engine, vec![(copy, put)], true)
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    Ok(())
+                };
+                if let Err(e) = done.await {
+                    stopped(engine, count, e)?;
+                    break;
+                }
             }
             let (list, inbox) = at.target.clone().unwrap_or_default();
             let toast = Toast::Moved { count, list, inbox };
@@ -2301,6 +2309,46 @@ async fn run(
         Event::Undo { .. } => None,
     };
     Ok(done)
+}
+
+/// Closes a task (`cancelled`: as won't do), a repeating one moved on: what its Undo puts back.
+async fn close(
+    engine: &Engine,
+    id: String,
+    before: Obj,
+    now: f64,
+    cancelled: bool,
+    tz: &Tz,
+    wrote: &mut Vec<String>,
+) -> Result<(String, Obj, Option<String>), String> {
+    let copy = complete_item(engine, &id, now, cancelled, tz)
+        .await
+        .map_err(|e| e.to_string())?;
+    wrote.push(id.clone());
+    wrote.extend(copy.clone());
+    // What `undo_complete` puts back, when it moved on; else nothing.
+    let kept = if copy.is_some() {
+        before
+            .into_iter()
+            .filter(|(k, _)| COMPLETE_BACK.contains(&k.as_str()))
+            .collect()
+    } else {
+        Obj::new()
+    };
+    Ok((id, kept, copy))
+}
+
+/// A task of a bulk action failed after `done` others were written: those keep their toast and
+/// Undo, and the action stops there (as Duplicate does). The first one failing is the action's
+/// error.
+fn stopped(engine: &Engine, done: usize, error: String) -> Result<(), String> {
+    if done == 0 {
+        return Err(error);
+    }
+    engine
+        .shell
+        .warn(&format!("a bulk action stopped after {done}: {error}"));
+    Ok(())
 }
 
 /// The fields a repeating task's Done changes, as `undo_complete` puts them back.
