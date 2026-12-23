@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -39,7 +40,7 @@ class IconChooserComposeTest : NotesComposeTest() {
         }
         rule.onNodeWithTag("icon-reset").performClick()
         // Lucide's icons come from the assets, off the main thread.
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-grid").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("icon-grid").fetchSemanticsNodes().isNotEmpty() }
         // It opened on the group of the icon it had; hearts are in the first one.
         rule.onNodeWithTag("icon-dumbbell").assertExists()
         rule.onNodeWithTag("icon-categories").performScrollToNode(hasTestTag("icon-categories-general"))
@@ -47,16 +48,16 @@ class IconChooserComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("icon-heart").performClick()
         rule.onNodeWithTag("icon-search").performScrollTo().performTextInput("cart")
         // (The search runs off the main thread.)
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-shopping-cart").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("icon-shopping-cart").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("icon-shopping-cart").performClick()
         // The X empties the search; with nothing typed there's none.
         rule.onNodeWithTag("icon-search-clear").performClick()
         rule.onNodeWithTag("icon-search-clear").assertDoesNotExist()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-heart").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("icon-heart").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("icon-type-emoji").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("emoji-grid").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("emoji-grid").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("emoji-search").performScrollTo().performTextInput("thumbs up")
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("emoji-👍").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("emoji-👍").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("emoji-👍").performClick()
         assertEquals(listOf(null, "lucide:heart", "lucide:shopping-cart", "emoji:👍"), picks)
     }
@@ -73,14 +74,14 @@ class IconChooserComposeTest : NotesComposeTest() {
                 }
             }
         }
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-biohazard").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("icon-biohazard").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("icon-biohazard").assertIsSelected()
         assertEquals(emptyList<String?>(), picks)
         rule.onNodeWithTag("icon-categories-general").performClick()
         rule.onNodeWithTag("icon-heart").performClick()
         rule.onNodeWithTag("icon-categories").performScrollToNode(hasTestTag("icon-categories-recent"))
         rule.onNodeWithTag("icon-categories-recent").performClick()
-        rule.waitUntil(5_000) { rule.onAllNodesWithTag("icon-biohazard").fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodesWithTag("icon-biohazard").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("icon-biohazard").assertIsNotSelected().performClick()
         assertEquals(listOf<String?>("lucide:heart", "lucide:biohazard"), picks)
     }

@@ -25,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.notes.awaitNotes
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
@@ -138,7 +139,7 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist").assertDoesNotExist()
         compose.onNodeWithTag("checklist-toggle").performClick()
         // The toggle waits for the notes' editor, which answers off the main thread.
-        compose.waitUntil(5_000) { heard.any { "Mode" in it } }
+        compose.await { heard.any { "Mode" in it } }
         compose.waitForIdle()
         assertEquals(listOf("t1:Mode(on=true, body=)"), heard)
     }
@@ -151,7 +152,7 @@ class CardChecklistTest {
         compose.waitForIdle()
         compose.onNodeWithTag("checklist-toggle").performClick()
         // The toggle waits for the notes' editor, which answers off the main thread.
-        compose.waitUntil(5_000) { heard.any { "Mode" in it } }
+        compose.await { heard.any { "Mode" in it } }
         compose.waitForIdle()
         compose.onNodeWithTag("checklist-add").assertIsFocused()
     }
@@ -179,7 +180,7 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-add").performTextInput("Butter")
         compose.onNodeWithTag("checklist-toggle").performClick()
         // The toggle waits for the notes' editor, which answers off the main thread.
-        compose.waitUntil(5_000) { heard.any { "Mode" in it } }
+        compose.await { heard.any { "Mode" in it } }
         compose.waitForIdle()
         assertEquals(listOf("t1:Add(text=Butter)", "t1:Mode(on=false, body=)"), heard)
     }

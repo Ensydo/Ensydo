@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import android.provider.CalendarContract
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.TaskCalendarModel
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import org.json.JSONObject
@@ -67,7 +68,7 @@ class CardActionsTest {
     fun addToCalendarHandsTheCoresEventToACalendarApp() {
         show(card = dated)
         compose.onNodeWithTag("menu-add-to-calendar").performClick()
-        compose.waitUntil(5_000) { added.isNotEmpty() }
+        compose.await { added.isNotEmpty() }
         assertTrue(calls.single().startsWith("calendar:{\"id\":\"t1\""))
         val e = added.single()
         assertEquals("Send the invoice", e.title)

@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -125,6 +126,8 @@ class SharePeopleComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("share-withdraw").performClick()
         await { events(screens, "remove").isNotEmpty() }
         assertEquals("u4", events(screens, "remove").single().getString("user"))
+        // Its button is off until the core's answer to the first one is in.
+        await { rule.onAllNodes(hasTestTag("share-pending-withdraw") and isEnabled()).fetchSemanticsNodes().size == 1 }
         rule.onNodeWithTag("share-pending-withdraw").performClick()
         await { events(screens, "withdrawInvite").isNotEmpty() }
         assertEquals("p1", events(screens, "withdrawInvite").single().getString("pending"))

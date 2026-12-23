@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.Chrome
@@ -70,7 +71,7 @@ open class RoutineSheetTest : NotesComposeTest() {
         tap("routine-menu-move", "routine-move")
         rule.onNodeWithTag("routine-move-list-c0313260-388a-4928-b303-b7e22c7f1065").performClick()
         await { rule.waitForIdle(); count("routine-move-save") > 0 }
-        rule.waitUntil(5000) { rule.onNodeWithTag("routine-move-save").performClick(); sent.isNotEmpty() }
+        rule.await { rule.onNodeWithTag("routine-move-save").performClick(); sent.isNotEmpty() }
         rule.waitForIdle()
         assertEquals("h", sent.single().getString("id"))
         assertEquals("h", open)
