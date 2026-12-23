@@ -66,7 +66,7 @@ sealed interface FilesNote {
                     size = if (result.has("size")) result.getLong("size") else null,
                     old = call.optString("id").takeIf { result.getString("outcome") == "replaced" },
                     backupFiles = result.optJSONArray("files")?.let { a ->
-                        (0 until a.length()).map { a.getJSONObject(it).let { f -> BackupZip.FileEntry(f.getString("space"), f.getString("id"), f.getString("item")) } }
+                        (0 until a.length()).map { a.getJSONObject(it).let { f -> BackupZip.FileEntry(f.getString("space"), f.getString("id"), f.getString("item"), f.optString("file")) } }
                     } ?: emptyList(),
                     missing = result.optInt("missing"),
                     kept = result.optBoolean("kept"),

@@ -3058,3 +3058,57 @@ fn a_file_of_no_restored_task_is_discarded_and_a_refused_one_fails_kept() {
     assert_eq!(failed(w.flow_outcome()).code, "quota");
     assert_eq!(w.disk[&format!("{id}.kept")], b"sealed");
 }
+
+// @feature:backup.include-attachments
+#[cfg(feature = "screens")]
+#[test]
+fn a_file_added_on_a_profile_without_a_server_comes_back_after_a_backup_and_a_restore() {
+    let mut w = local_with_task();
+    let data = bytes(2 * READ_MAX + 5);
+    w.attach(&data);
+    let id = attached(&w);
+    let stored = format!("{id}.local");
+    let key = w.entry(&id)["key"].as_str().unwrap().to_owned();
+    // The backup takes the stored copy, the only one there is, and asks no server.
+    w.files.clear();
+    backup_files(&mut w, false);
+    let Outcome::BackupFiles { files, missing } = w.flow_outcome().clone() else {
+        panic!("not backup files")
+    };
+    assert_eq!(missing, 0);
+    assert_eq!(files.len(), 1);
+    assert_eq!(
+        (files[0].id.as_str(), files[0].file.as_str()),
+        (id.as_str(), stored.as_str())
+    );
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    let zipped = w.disk[&stored].clone();
+    // The phone loses it (a new phone with the records restored); the zip's copy comes back.
+    w.disk.remove(&stored);
+    w.files.clear();
+    w.disk.insert("r1.sealed".into(), zipped.clone());
+    w.files_event(FilesEvent::RestoreBackupFile {
+        now: w.now,
+        transfer: "r1".into(),
+        space: USER.into(),
+        id: id.clone(),
+        item: TASK.into(),
+        upload: false,
+        spaces: BTreeMap::new(),
+        items: BTreeMap::new(),
+    });
+    assert_eq!(file_restored(w.flow_outcome()), (true, false));
+    // Stored where a profile without a server keeps it, not in the cache, and nothing went up.
+    assert_eq!(w.disk[&stored], zipped);
+    assert!(!w.disk.contains_key(&format!("{id}.kept")));
+    assert!(w.uploads.is_empty());
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert!(w.temps().is_empty(), "{:?}", w.temps());
+    // It opens as it was.
+    w.files.clear();
+    w.open_file(&id, "t2");
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    let (file, ..) = opened(&w);
+    assert!(w.disk[&file] == data);
+    assert_eq!(decrypt_file(&w.disk[&stored], &key).unwrap(), data);
+}

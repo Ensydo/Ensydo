@@ -219,6 +219,12 @@ class Transfers(
         /** The sealed copies' directory (`<id>.kept`, the cache's `kept/`). */
         fun keptOf(context: android.content.Context) = File(context.applicationContext.cacheDir, "kept")
 
+        /** This device's copy of an attachment the core named (`<id>.kept` in [keptOf], `<id>.local` in [localOf]). */
+        fun copyOf(context: android.content.Context, name: String): File {
+            require(isBare(name)) { "bad file name" }
+            return File(if (name.endsWith(".local")) localOf(context) else keptOf(context), name)
+        }
+
         /** A bare file name of the core's: not a picked file, not a path out of the directory. */
         internal fun isBare(name: String) = !isPicked(name) && name.isNotEmpty() && '/' !in name && '\\' !in name && name != "." && name != ".."
 
