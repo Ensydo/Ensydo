@@ -102,7 +102,7 @@ sealed interface SyncNote {
 
     /** An import made another task: [done] of [total] (the core's `importProgress`). */
     @Immutable
-    data class ImportProgress(val done: Int, val total: Int) : SyncNote
+    data class ImportProgress(val count: Int, val total: Int) : SyncNote
 
     /** An import ended (the core's `import` call): the [lists] and [tasks] it made; [error] why it stopped (what it made stays). */
     @Immutable
@@ -887,7 +887,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
     }
     "pushSoon" -> SyncNote.PushSoon
     "firstSync" -> SyncNote.FirstSync(op.optBoolean("on"), op.optLong("pulled"))
-    "importProgress" -> SyncNote.ImportProgress(op.optInt("done"), op.optInt("total"))
+    "importProgress" -> SyncNote.ImportProgress(op.optInt("count"), op.optInt("total"))
     "leftOut" -> SyncNote.LeftOut(op.optString("code"))
     "warn" -> SyncNote.Warn(op.optString("message"))
     else -> SyncNote.Other

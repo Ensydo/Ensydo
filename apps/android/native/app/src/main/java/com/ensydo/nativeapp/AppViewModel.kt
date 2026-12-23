@@ -2521,7 +2521,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         if (note.call == "lists") screens.sectionAdded(null)
                     }
                     // @feature:import.progress
-                    is SyncNote.ImportProgress -> imports.progress(note.done, note.total)
+                    is SyncNote.ImportProgress -> imports.progress(note.count, note.total)
                     is SyncNote.Imported -> {
                         if (note.error != null) Log.w(TAG, "an import stopped: ${note.error}")
                         imports.end(note.lists, note.tasks, note.error)
