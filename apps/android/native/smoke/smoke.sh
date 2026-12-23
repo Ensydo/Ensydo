@@ -74,8 +74,9 @@ shot 02-list-synced
 
 # 2. Add a task in the app, and tick the CLI's.
 tap new-task
-tap new-task-input
-type_text "Task from the phone"
+# (Waits for the field's focus and reads it back: typed straight after the tap, a stray key came
+# before the title once, qBTWUV44.)
+fill new-task-input "Task from the phone"
 tap new-task-save
 see "Task from the phone"
 id=$(task_id "Task from the CLI") || true
