@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalFocusManager
@@ -70,8 +71,8 @@ class AddSubtaskTest {
         override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
     }
 
-    private fun show(card: TaskRow = task, subtasks: List<TaskRow> = subs) = compose.setContent {
-        EnsydoTheme {
+    private fun show(card: TaskRow = task, subtasks: List<TaskRow> = subs, look: String? = null) = compose.setContent {
+        Looked(look) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 root = LocalView.current
                 focus = LocalFocusManager.current
@@ -91,7 +92,7 @@ class AddSubtaskTest {
                     onUncheck = {},
                     subtasks = subtasks,
                     subtaskProgress = if (subtasks.isEmpty()) null else Progress(1, subtasks.size),
-                    moreEntries = listOfNotNull(add?.let { subtaskMenuEntry(it) }),
+                    moreEntries = listOfNotNull(add?.takeIf { menuOrder() == null }?.let { subtaskMenuEntry(it) }),
                     subtaskAdd = add,
                 )
             }
@@ -142,12 +143,20 @@ class AddSubtaskTest {
 
     // @feature:tasks.subtasks
     @Test
-    fun theMoreSheetsSubtaskOpensTheFieldOnATaskWithoutAny() {
-        show(subtasks = emptyList())
+    fun theMoreSheetsSubtaskOpensTheFieldOnATaskWithoutAny() = moreSheetsSubtaskOpensTheField(null)
+
+    // The all-at-once menu's Subtask tile (Settings › Developer) is the same entry, once.
+    // @feature:tasks.subtasks
+    @Test
+    fun theAllAtOnceMenusSubtaskTileOpensTheField() = moreSheetsSubtaskOpensTheField("D")
+
+    private fun moreSheetsSubtaskOpensTheField(look: String?) {
+        show(subtasks = emptyList(), look = look)
         compose.waitForIdle()
         compose.onNodeWithTag("subtask-add").assertDoesNotExist()
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
+        assertEquals(1, compose.onAllNodesWithTag("menu-subtask", useUnmergedTree = true).fetchSemanticsNodes().size)
         compose.onNodeWithTag("menu-subtask", useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTagCount("subtask-add") == 1 }
         compose.waitForIdle()
