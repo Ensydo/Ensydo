@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.WindowRows
+import com.ensydo.nativeapp.screens.tags.TagColour
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,6 +42,8 @@ data class ViewPageModel(
     val description: String = "",
     /** The tasks this device has that links in the page point to, by code: the description's chips. */
     val linked: Map<String, LinkedTask> = emptyMap(),
+    /** A tag's view: the tag's colour (its heading's icon is in it); null for the others. */
+    val tagColor: TagColour? = null,
 ) {
     /** A saved filter's page: its description goes under its title. */
     val filter: Boolean get() = kind == "filter"
@@ -65,7 +68,9 @@ data class ViewPageModel(
             val offersDone = json.optBoolean("offersDone")
             // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
             val linked = linkedTasks(json)
-            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked).copy(id = id, description = description, linked = linked)
+            // @feature:tags.view
+            val tagColor = TagColour.parse(json.optJSONObject("tagColor"))
+            if (json.has("items")) return windowed(json, kind, name, options, offersDone, linked).copy(id = id, description = description, linked = linked, tagColor = tagColor)
             val parts = buildList {
                 val groups = json.optJSONArray("groups") ?: JSONArray()
                 for (i in 0 until groups.length()) {
@@ -80,7 +85,7 @@ data class ViewPageModel(
                     add(ListPart(DONE, PartHead.Completed, done, done.size))
                 }
             }
-            return ViewPageModel(kind, name, options, parts, json.optJSONArray("done")?.length() ?: 0, offersDone, id = id, description = description, linked = linked)
+            return ViewPageModel(kind, name, options, parts, json.optJSONArray("done")?.length() ?: 0, offersDone, id = id, description = description, linked = linked, tagColor = tagColor)
         }
 
         /**

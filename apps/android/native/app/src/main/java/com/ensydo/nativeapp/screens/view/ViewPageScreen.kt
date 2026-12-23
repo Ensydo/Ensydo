@@ -93,9 +93,13 @@ import com.ensydo.nativeapp.ui.rowArrives
 import com.ensydo.nativeapp.ui.rowLeaves
 import com.ensydo.nativeapp.ui.LayoutKeys
 
-/** A tag's page head: the tag's name (without its #, as the web's heading) by the tag icon. */
+/**
+ * A tag's page head: the tag's name (without its #, as the web's heading) by the tag icon, in the
+ * tag's [color] (the core's `tagColor`, the web's `tag-colour`); muted until the model came.
+ */
 @Composable
-fun tagHead(tag: String): PageHead = PageHead(tag, LucidePaths.Tag, LocalColors.current.mutedForeground)
+fun tagHead(tag: String, color: String? = null): PageHead =
+    LocalColors.current.let { c -> PageHead(tag, LucidePaths.Tag, if (color == null) c.mutedForeground else c.tint(color)) }
 
 /** A tag's empty state (the web's SmartEmpty for a tag). */
 @Composable

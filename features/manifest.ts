@@ -317,7 +317,7 @@ export const FEATURES: Feature[] = [
   { id: 'tags.filter', title: 'Filter by one or more tags in the filter bar', web: 'done', android: 'partial:wACw0oRv' },
   { id: 'tags.nested', title: 'Nest tags with a slash (work/meeting); opening work includes its children', web: 'done', android: 'done' },
   { id: 'tags.settings', title: 'Rename, recolour, merge or remove tags in Settings', web: 'done', android: 'done' },
-  { id: 'tags.view', title: 'Open a tag to list every task that has it', web: 'done', android: 'partial:mRBdsDZS' },
+  { id: 'tags.view', title: 'Open a tag to list every task that has it', web: 'done', android: 'done' },
   { id: 'tasks.activity', title: 'See a task\'s own activity history', web: 'done', android: 'gap:hkuvXXNi' },
   { id: 'tasks.add', title: 'Add a task to a list, Inbox or view with the add row, header + or phone +', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.add-again', title: 'Keep adding tasks one after another (Shift+Enter) in order', web: 'done', android: 'done', ios: 'done' },

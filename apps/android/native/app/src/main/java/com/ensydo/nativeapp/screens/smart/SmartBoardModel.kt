@@ -8,6 +8,7 @@ import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.routines.ListRoutine
+import com.ensydo.nativeapp.screens.tags.TagColour
 import com.ensydo.nativeapp.screens.today.TodayEvents
 import com.ensydo.nativeapp.screens.upcoming.UpcomingEvents
 import com.ensydo.nativeapp.screens.view.groupHeadOf
@@ -39,6 +40,8 @@ data class SmartBoardModel(
     val weekEvents: UpcomingEvents? = null,
     /** Which view (the core's `of`, as JSON): a drop names the board it was on. */
     val of: String? = null,
+    /** A tag's board: the tag's colour (its heading's icon is in it); null for the others. */
+    val tagColor: TagColour? = null,
 ) {
     /** When the core wants a `tick` (ms): the day's end, or sooner when one of the events ends. */
     val nextTickAt: Long? get() = listOfNotNull(nextDayAt, dayEvents?.nextChangeAt, weekEvents?.nextChangeAt).minOrNull()
@@ -81,6 +84,8 @@ data class SmartBoardModel(
                 dayEvents = json.optJSONObject("dayEvents")?.let(TodayEvents::parse),
                 weekEvents = json.optJSONObject("weekEvents")?.let(UpcomingEvents::parse),
                 of = json.optJSONObject("of")?.toString(),
+                // @feature:tags.view
+                tagColor = TagColour.parse(json.optJSONObject("tagColor")),
             )
         }
     }

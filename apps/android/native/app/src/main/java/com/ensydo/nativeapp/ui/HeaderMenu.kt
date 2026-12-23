@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import com.ensydo.nativeapp.screens.list.PageFilterMenuRow
 import com.ensydo.nativeapp.screens.share.ShareListRow
+import com.ensydo.nativeapp.screens.tags.TagMenuRows
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -69,6 +70,9 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                 ui.openFilterEditor(filter)
             }
         }
+        // A tag's own entries, as its ⋯ on the web: its colour, Rename, Remove from all tasks.
+        // @feature:tags.view
+        TagMenuRows(ui.tagPage, onClose = { ui.headerMenu = null }, onRemove = vm::removeShownTag)
         ui.listDescribed?.let { described ->
             MenuRow(
                 LucidePaths.NotebookText,
