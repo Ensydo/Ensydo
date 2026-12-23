@@ -137,6 +137,8 @@ internal class SwipeTracker(private val trigger: Float, private val slop: Float,
 class RowSelection(
     val picked: Set<String> = emptySet(),
     val toggle: ((String) -> Unit)? = null,
+    /** Opens the selection's menu (the bar's More): a right-click on a picked row, as on the web. */
+    val menu: (() -> Unit)? = null,
     val hold: ((String) -> Unit)? = null,
 )
 
@@ -325,6 +327,8 @@ fun SwipeRow(
     val listDropNow = rememberUpdatedState(listDrop)
     val pinnable = rememberUpdatedState(LocalPinnableContainer.current)
     val menu = LocalRowWrites.current.menu
+    val picked = LocalRowSelection.current.picked
+    val pickedMenu = LocalRowSelection.current.menu
     // Lifted for a drag: where the row's layout is in the root and where the finger is; the row is
     // drawn under the finger (read in the layer only, so a move recomposes nothing).
     var lifted by remember { mutableStateOf(false) }
@@ -370,7 +374,14 @@ fun SwipeRow(
             .onGloballyPositioned { it.positionInRoot().let { p -> top = p.y; left = p.x } }
             // @feature:tasks.context-menu
             // A right-click (a mouse) opens the row's menu, as on the web; its press goes no further.
-            .then(if (menu != null) Modifier.pointerInput(task) { rightClick { menu(task) } } else Modifier)
+            // On a picked row, the selection's menu (for all of them), as the web's (x3qFzmv0).
+            .then(
+                when {
+                    pickedMenu != null && task.id in picked -> Modifier.pointerInput(task, pickedMenu) { rightClick { pickedMenu() } }
+                    menu != null -> Modifier.pointerInput(task) { rightClick { menu(task) } }
+                    else -> Modifier
+                },
+            )
             .pointerInput(ui, inset, item != null) {
                 // Lets the lifted row go: from under the finger to where the page puts it.
                 fun letGo(of: RowDrag, dropped: Boolean) {
