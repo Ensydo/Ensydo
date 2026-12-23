@@ -7,11 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -31,12 +28,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.AccountNote
+import com.ensydo.nativeapp.ui.ActionRow
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
@@ -44,7 +43,6 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyBody
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -147,12 +145,7 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
             stringResource(R.string.settings_backup),
             note = stringResource(if (needsKey) R.string.local_backup_needs_key else R.string.backup_desc),
         ) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Txt(stringResource(R.string.backup_row), Type.row, c.foreground, Modifier.weight(1f), maxLines = 2)
+            ActionRow(label = { Txt(stringResource(R.string.backup_row), Type.row, c.foreground, maxLines = Int.MAX_VALUE) }) {
                 QuietAction(
                     stringResource(if (backup.running) R.string.backup_running else R.string.backup_download_go),
                     "backup-download",
@@ -168,24 +161,14 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
         // Local mode has no Sign-in & unlock part: a new recovery key is made here.
         if (local && backup.recoveryKnown == true) {
             Group(stringResource(R.string.local_recovery_new), modifier = Modifier.padding(top = 16.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Txt(stringResource(R.string.local_recovery_new_desc), Type.meta, c.mutedForeground, Modifier.weight(1f), maxLines = 4)
+                ActionRow(vertical = 10.dp, label = { Txt(stringResource(R.string.local_recovery_new_desc), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE) }) {
                     QuietAction(stringResource(R.string.keys_new), "local-recovery-new", enabled = !recovery.busy) { actions.onNewKey(KeyFor.Replace) }
                 }
             }
         }
         // @feature:backup.restore
         Group(stringResource(R.string.backup_restore), modifier = Modifier.padding(top = 16.dp, bottom = 24.dp), note = stringResource(R.string.backup_restore_merge_desc)) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Txt(stringResource(R.string.backup_row), Type.row, c.foreground, Modifier.weight(1f), maxLines = 2)
+            ActionRow(label = { Txt(stringResource(R.string.backup_row), Type.row, c.foreground, maxLines = Int.MAX_VALUE) }) {
                 QuietAction(stringResource(R.string.backup_pick), "backup-restore", onClick = actions.onRestore)
             }
         }
@@ -196,15 +179,17 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
         dismissible = false,
         onDismiss = actions.key.onClose,
     ) {
-        val first = backup.keyFor == KeyFor.Download
-        NewRecoveryKeyBody(
-            recovery,
-            stringResource(R.string.local_only_here),
-            actions.key,
-            onCancel = actions.key.onClose,
-            desc = stringResource(if (first) R.string.local_backup_key_desc else R.string.local_recovery_new_desc),
-            save = stringResource(if (first) R.string.local_backup_key_saved else R.string.keys_recovery_save),
-        )
+        SheetForm {
+            val first = backup.keyFor == KeyFor.Download
+            NewRecoveryKeyBody(
+                recovery,
+                stringResource(R.string.local_only_here),
+                actions.key,
+                onCancel = actions.key.onClose,
+                desc = stringResource(if (first) R.string.local_backup_key_desc else R.string.local_recovery_new_desc),
+                save = stringResource(if (first) R.string.local_backup_key_saved else R.string.keys_recovery_save),
+            )
+        }
     }
 }
 
@@ -223,7 +208,9 @@ private fun Line(text: String, color: androidx.compose.ui.graphics.Color, tag: S
 @Composable
 fun RestoreBackupSheet(restore: RestoreUi, actions: RestoreActions) {
     EnsydoSheet(visible = restore.open, onDismiss = actions.onClose, dismissible = !restore.busy, secure = true) {
-        RestoreBody(restore, actions)
+        SheetForm {
+            RestoreBody(restore, actions)
+        }
     }
 }
 

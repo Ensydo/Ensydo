@@ -28,6 +28,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.MenuRow
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -115,13 +116,17 @@ fun TagSheets(
 ) {
     val tag = page.tag
     EnsydoSheet(visible = tag != null && page.ask == TagAsk.Colour, onDismiss = { page.ask = null }) {
-        if (tag != null) TagColourBody(tag, page.colour, colors, onColor)
+        SheetForm {
+            if (tag != null) TagColourBody(tag, page.colour, colors, onColor)
+        }
     }
     EnsydoSheet(visible = tag != null && page.ask == TagAsk.Rename, onDismiss = { page.ask = null }) {
-        if (tag != null) {
-            TagRenameBody(tag) { name ->
-                page.ask = null
-                onRename(tag, name)
+        SheetForm {
+            if (tag != null) {
+                TagRenameBody(tag) { name ->
+                    page.ask = null
+                    onRename(tag, name)
+                }
             }
         }
     }

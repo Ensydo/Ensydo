@@ -36,6 +36,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -130,13 +131,15 @@ private fun RowButton(icon: List<String>, label: String, tag: String, onClick: (
 @Composable
 private fun RenameSheet(t: TemplateRow?, onDone: (TemplateRow, String) -> Unit, onCancel: () -> Unit) {
     EnsydoSheet(visible = t != null, onDismiss = onCancel) {
-        if (t == null) return@EnsydoSheet
-        var name by rememberSaveable(t.id) { mutableStateOf(t.name) }
-        val ok = name.isNotBlank()
-        val submit = { if (ok) onDone(t, name.trim()) }
-        SheetTitle(stringResource(R.string.rename_template))
-        SheetField(stringResource(R.string.name), name, { name = it }, "template-name-field", ime = ImeAction.Done, onDone = submit)
-        PrimaryButton(stringResource(R.string.action_save), "template-name-save", enabled = ok, onClick = submit)
-        Spacer(Modifier.height(8.dp))
+        SheetForm {
+            if (t == null) return@SheetForm
+            var name by rememberSaveable(t.id) { mutableStateOf(t.name) }
+            val ok = name.isNotBlank()
+            val submit = { if (ok) onDone(t, name.trim()) }
+            SheetTitle(stringResource(R.string.rename_template))
+            SheetField(stringResource(R.string.name), name, { name = it }, "template-name-field", ime = ImeAction.Done, onDone = submit)
+            PrimaryButton(stringResource(R.string.action_save), "template-name-save", enabled = ok, onClick = submit)
+            Spacer(Modifier.height(8.dp))
+        }
     }
 }

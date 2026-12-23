@@ -73,6 +73,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -178,11 +179,13 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
 private fun RoutineFileSheet(id: String?, layer: RoutineLayerViewModel, onDismiss: () -> Unit) {
     val shown = rememberHeld(id != null, id)
     EnsydoSheet(visible = id != null, onDismiss = onDismiss) {
-        val at = shown ?: return@EnsydoSheet
-        val m = (rememberRoutine(at, layer::details) as? ScreenState.Ready)?.model ?: return@EnsydoSheet
-        RoutineFile(m.fileIn, m.category, m.shared) { cat ->
-            onDismiss()
-            layer.file(at, cat)
+        SheetForm {
+            val at = shown ?: return@SheetForm
+            val m = (rememberRoutine(at, layer::details) as? ScreenState.Ready)?.model ?: return@SheetForm
+            RoutineFile(m.fileIn, m.category, m.shared) { cat ->
+                onDismiss()
+                layer.file(at, cat)
+            }
         }
     }
 }

@@ -3,10 +3,12 @@ package com.ensydo.nativeapp.ui.dates
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.PlanHours
+import com.ensydo.nativeapp.ui.LARGE_FONT
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarArrowRight
@@ -178,6 +180,7 @@ internal fun WhenContent(
         if (look != null) SheetPages(stackOf(page), onBack = { page = parentOf(page) }, Modifier.weight(1f, fill = false)) { pages(it) }
         else AnimatedContent(
             targetState = page,
+            modifier = Modifier.weight(1f, fill = false),
             transitionSpec = {
                 fadeIn(motion.tween(EnsydoTokens.duration.fade, easing = Ease.Out)) togetherWith
                     fadeOut(motion.tween(EnsydoTokens.duration.quick, easing = Ease.Out)) using
@@ -237,9 +240,10 @@ private fun MainPage(
     }
     // The quick starts: Today, This Evening, Tomorrow, next Monday.
     val joined = sheetLook()?.joined == true
-    val gap = if (joined) 2.dp else 8.dp
-    if (reader == null || typed.isBlank()) Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
-        m.quick.forEach { q ->
+    val largest = largestLetters()
+    if (reader == null || typed.isBlank()) {
+        TileRows(m.quick.size, if (largest) 2 else m.quick.size, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) { i, shape ->
+            val q = m.quick[i]
             val (label, icon) = when (q.kind) {
                 "today" -> stringResource(R.string.day_today) to LucidePaths.Sun
                 "evening" -> stringResource(R.string.quick_evening) to LucidePaths.Moon
@@ -248,7 +252,7 @@ private fun MainPage(
             }
             QuickTile(
                 label = label,
-                shape = tileShape(joined, 0, 1, m.quick.indexOf(q), m.quick.size),
+                shape = shape,
                 on = q.on && q.kind == "evening",
                 tag = "pick-" + when (q.kind) { "nextWeek" -> "next-week"; else -> q.kind },
                 onClick = { onEdit(WhenEdit.Quick(q.date, q.kind == "evening")) },
@@ -266,11 +270,11 @@ private fun MainPage(
     Calendar(selected = m.pickerStart?.date, deadline = false, tag = "when-calendar", today = m.today, start = m.start?.let { m.pickerStart?.date }, due = m.deadlineDue?.date) { onEdit(WhenEdit.Start(it)) }
     val length = m.length.picked?.let { lengthLabel(it) }
     // The start's time and the deadline, then the repeat and the reminders, two by two.
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = gap).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
-        PageTile(
+    TileRows(4, if (largest) 1 else 2, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) { i, shape ->
+        if (i == 0) PageTile(
             name = "time",
             ink = c.info,
-            shape = tileShape(joined, 0, 2, 0, 2),
+            shape = shape,
             icon = LucidePaths.Clock,
             // (All day, over several days: its length is what's set here.)
             label = stringResource(if (m.start?.time == null && length != null) R.string.duration else R.string.start_time),
@@ -280,10 +284,10 @@ private fun MainPage(
             onClick = { show(WhenPage.Time) },
         )
         // @feature:tasks.deadline
-        PageTile(
+        if (i == 1) PageTile(
             name = "deadline",
             ink = c.destructive,
-            shape = tileShape(joined, 0, 2, 1, 2),
+            shape = shape,
             icon = LucidePaths.Hourglass,
             label = stringResource(R.string.deadline),
             value = m.deadline?.let { words.deadline(it, m.countdown) },
@@ -291,13 +295,11 @@ private fun MainPage(
             onClear = { onEdit(WhenEdit.Deadline(null)) },
             onClick = { show(WhenPage.Deadline) },
         )
-    }
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
         // @feature:tasks.repeat
-        PageTile(
+        if (i == 2) PageTile(
             name = "repeat",
             ink = c.success,
-            shape = tileShape(joined, 1, 2, 0, 2),
+            shape = shape,
             icon = LucidePaths.RefreshCw,
             label = stringResource(R.string.repeat_label),
             value = m.repeat?.let { repeatLabel(it) },
@@ -306,10 +308,10 @@ private fun MainPage(
             onClick = { show(WhenPage.Repeat) },
         )
         // @feature:reminders.set
-        PageTile(
+        if (i == 3) PageTile(
             name = "reminder",
             ink = c.warning,
-            shape = tileShape(joined, 1, 2, 1, 2),
+            shape = shape,
             icon = LucidePaths.Bell,
             label = stringResource(R.string.reminder),
             value = reminderMoments(m.reminders, words),
@@ -414,24 +416,20 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
     val words = currentRowWords()
     val locale = locale()
     val joined = sheetLook()?.joined == true
-    val gap = if (joined) 2.dp else 8.dp
+    val largest = largestLetters()
     PageHead(stringResource(R.string.deadline), deadline = true) { show(WhenPage.Main) }
-    Row(
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(gap),
-    ) {
-        m.deadlineQuick.forEach { q ->
-            val date = runCatching { LocalDate.parse(q.date) }.getOrNull()
-            val label = when (q.kind) {
-                "today" -> stringResource(R.string.day_today)
-                "tomorrow" -> stringResource(R.string.day_tomorrow)
-                "friday" -> date?.dayOfWeek?.getDisplayName(TextStyle.FULL, locale) ?: q.date
-                else -> stringResource(R.string.week_monday)
-            }
-            val note = date?.let { if (q.note == "weekday") it.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) else it.format(pattern(locale, "dMMM")) }
-            QuickTile(label = label, shape = tileShape(joined, 0, 1, m.deadlineQuick.indexOf(q), m.deadlineQuick.size), on = q.on, red = true, tag = "deadline-${q.kind}", onClick = { onEdit(WhenEdit.Deadline(q.date)) }) {
-                if (note != null) Txt(note, Type.xs, if (q.on) c.onDestructive.copy(alpha = 0.8f) else c.mutedForeground)
-            }
+    TileRows(m.deadlineQuick.size, if (largest) 2 else m.deadlineQuick.size, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) { i, shape ->
+        val q = m.deadlineQuick[i]
+        val date = runCatching { LocalDate.parse(q.date) }.getOrNull()
+        val label = when (q.kind) {
+            "today" -> stringResource(R.string.day_today)
+            "tomorrow" -> stringResource(R.string.day_tomorrow)
+            "friday" -> date?.dayOfWeek?.getDisplayName(TextStyle.FULL, locale) ?: q.date
+            else -> stringResource(R.string.week_monday)
+        }
+        val note = date?.let { if (q.note == "weekday") it.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) else it.format(pattern(locale, "dMMM")) }
+        QuickTile(label = label, shape = shape, on = q.on, red = true, tag = "deadline-${q.kind}", onClick = { onEdit(WhenEdit.Deadline(q.date)) }) {
+            if (note != null) Txt(note, Type.xs, if (q.on) c.onDestructive.copy(alpha = 0.8f) else c.mutedForeground)
         }
     }
     Calendar(selected = m.deadlineDue?.date, deadline = true, tag = "deadline-calendar", today = m.today, start = m.start?.let { m.pickerStart?.date }, due = m.deadlineDue?.date) { onEdit(WhenEdit.Deadline(it)) }
@@ -444,11 +442,11 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
         }
         Txt(text, Type.body, if (m.tone == "late") c.foreground else c.destructive, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp).testTag("deadline-words"))
     }
-    Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
-        PageTile(
+    TileRows(2, if (largest) 1 else 2, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) { i, shape ->
+        if (i == 0) PageTile(
             name = "deadline-time",
             ink = c.destructive,
-            shape = tileShape(joined, 0, 1, 0, 2),
+            shape = shape,
             icon = LucidePaths.Clock,
             label = stringResource(R.string.time),
             value = m.deadline?.time?.let(words::time),
@@ -458,10 +456,10 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
             onClick = { show(WhenPage.DeadlineTime) },
         )
         // @feature:reminders.set
-        PageTile(
+        if (i == 1) PageTile(
             name = "deadline-reminder",
             ink = c.destructive,
-            shape = tileShape(joined, 0, 1, 1, 2),
+            shape = shape,
             icon = LucidePaths.Bell,
             label = stringResource(R.string.reminder),
             value = m.deadline?.let { reminderMoments(m.deadlineReminders, words) },
@@ -500,16 +498,16 @@ private fun TimePage(time: String?, deadline: Boolean, onEdit: (WhenEdit) -> Uni
         }
     }
     if (time != null) {
-        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SUGGESTED.forEach { t ->
-                val on = t == time
-                PressBox(
-                    onClick = { set(t) },
-                    modifier = Modifier.weight(1f).heightIn(min = 40.dp).semantics { selected = on }.testTag("time-$t"),
-                    shape = RoundedCornerShape(EnsydoTokens.radius.control),
-                    fill = if (on) c.state else c.item,
-                ) { Txt(words.time(t), Type.body, if (on) c.stateForeground else c.foreground) }
-            }
+        val across = if (largestLetters()) 2 else if (LocalDensity.current.fontScale >= LARGE_FONT) 3 else SUGGESTED.size
+        TileRows(SUGGESTED.size, across, joined = false, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) { i, shape ->
+            val t = SUGGESTED[i]
+            val on = t == time
+            PressBox(
+                onClick = { set(t) },
+                modifier = Modifier.weight(1f).heightIn(min = 40.dp).semantics { selected = on }.testTag("time-$t"),
+                shape = shape,
+                fill = if (on) c.state else c.item,
+            ) { Txt(words.time(t), Type.body, if (on) c.stateForeground else c.foreground) }
         }
         TimeWheel(time, hours24, onChange = ::set, Modifier.padding(horizontal = 16.dp, vertical = 16.dp))
     } else {
@@ -542,6 +540,27 @@ internal fun PageHead(title: String, deadline: Boolean, onBack: () -> Unit) {
                     Spacer(Modifier.width(4.dp))
                 }
                 Txt(title, Type.bodyMedium, c.mutedForeground)
+            }
+        }
+    }
+}
+
+/** Letters so large that half as many tiles fit beside each other. */
+@Composable
+private fun largestLetters() = LocalDensity.current.fontScale >= 1.5f
+
+/** [count] tiles, [across] in a row, all as wide (the last row's too); each gets its number and its corners. */
+@Composable
+private fun TileRows(count: Int, across: Int, joined: Boolean, modifier: Modifier = Modifier, tile: @Composable RowScope.(Int, Shape) -> Unit) {
+    val gap = if (joined) 2.dp else 8.dp
+    val rows = if (count == 0) 0 else (count + across - 1) / across
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
+        for (row in 0 until rows) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                for (col in 0 until across) {
+                    val i = row * across + col
+                    if (i < count) tile(i, tileShape(joined, row, rows, col, across)) else Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
@@ -663,13 +682,15 @@ private fun DoneBar(page: WhenPage, model: WhenModel, onClear: () -> Unit, onRem
             page == WhenPage.Deadline && model.deadline != null -> Triple(R.string.remove_deadline, "remove-deadline", onRemoveDeadline)
             else -> null
         }
-        if (clear != null) {
-            val label = stringResource(clear.first)
-            PressBox(onClick = clear.third, shape = RoundedCornerShape(EnsydoTokens.radius.control), modifier = Modifier.heightIn(min = 44.dp).testTag(clear.second)) {
-                Txt(label, Type.bodyMedium, c.destructive, Modifier.padding(horizontal = 14.dp))
+        // (Its room is what Done leaves: a long word at a large text size mustn't push Done off.)
+        Box(Modifier.weight(1f)) {
+            if (clear != null) {
+                PressBox(onClick = clear.third, shape = RoundedCornerShape(EnsydoTokens.radius.control), modifier = Modifier.heightIn(min = 44.dp).testTag(clear.second)) {
+                    Txt(stringResource(clear.first), Type.bodyMedium, c.destructive, Modifier.padding(horizontal = 14.dp), maxLines = 2)
+                }
             }
+            if (page == WhenPage.Repeat) MakeRoutine(model, onDismiss)
         }
-        Box(Modifier.weight(1f)) { if (page == WhenPage.Repeat) MakeRoutine(model, onDismiss) }
         val done = stringResource(R.string.action_done)
         PressBox(
             onClick = onDone,

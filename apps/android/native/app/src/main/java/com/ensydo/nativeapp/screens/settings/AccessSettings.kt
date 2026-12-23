@@ -56,6 +56,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -167,13 +168,17 @@ fun AccessSettingsSection(state: AccessState, actions: AccessActions, modifier: 
     }
     val shown = state.shown
     EnsydoSheet(visible = shown != null, onDismiss = actions::hideKey, dismissible = false) {
-        if (shown != null) {
-            val agentName = state.keysFor?.let { id -> agents?.find { it.id == id }?.name }?.ifEmpty { null } ?: stringResource(R.string.agents_unnamed)
-            ShownKeyBody(shown.first, shown.second, agentName, actions::hideKey)
+        SheetForm {
+            if (shown != null) {
+                val agentName = state.keysFor?.let { id -> agents?.find { it.id == id }?.name }?.ifEmpty { null } ?: stringResource(R.string.agents_unnamed)
+                ShownKeyBody(shown.first, shown.second, agentName, actions::hideKey)
+            }
         }
     }
     EnsydoSheet(visible = state.reauth, onDismiss = actions::cancelReauth) {
-        ReauthBody(state, actions)
+        SheetForm {
+            ReauthBody(state, actions)
+        }
     }
 }
 
@@ -360,32 +365,34 @@ internal fun ReauthBody(state: AccessState, actions: AccessActions) {
 @Composable
 private fun NameSheet(ask: NameAsk?, busy: Boolean, onDone: (NameAsk, String) -> Unit, onCancel: () -> Unit) {
     EnsydoSheet(visible = ask != null, onDismiss = onCancel) {
-        if (ask == null) return@EnsydoSheet
-        val c = LocalColors.current
-        var name by rememberSaveable(ask) { mutableStateOf((ask as? NameAsk.Rename)?.name.orEmpty()) }
-        val (title, label, placeholder, action) = when (ask) {
-            NameAsk.Agent -> listOf(R.string.agents_add, R.string.agents_name, R.string.agents_name_placeholder, R.string.agents_add_short)
-            NameAsk.ApiKey -> listOf(R.string.api_keys_add, R.string.api_keys_name, R.string.api_keys_name_placeholder, R.string.api_keys_create)
-            is NameAsk.AgentKey -> listOf(R.string.agent_keys_add, R.string.api_keys_name, R.string.agent_keys_name_placeholder, R.string.api_keys_create)
-            is NameAsk.Rename -> listOf(R.string.agents_rename, R.string.agents_name, R.string.agents_name_placeholder, R.string.action_save)
+        SheetForm {
+            if (ask == null) return@SheetForm
+            val c = LocalColors.current
+            var name by rememberSaveable(ask) { mutableStateOf((ask as? NameAsk.Rename)?.name.orEmpty()) }
+            val (title, label, placeholder, action) = when (ask) {
+                NameAsk.Agent -> listOf(R.string.agents_add, R.string.agents_name, R.string.agents_name_placeholder, R.string.agents_add_short)
+                NameAsk.ApiKey -> listOf(R.string.api_keys_add, R.string.api_keys_name, R.string.api_keys_name_placeholder, R.string.api_keys_create)
+                is NameAsk.AgentKey -> listOf(R.string.agent_keys_add, R.string.api_keys_name, R.string.agent_keys_name_placeholder, R.string.api_keys_create)
+                is NameAsk.Rename -> listOf(R.string.agents_rename, R.string.agents_name, R.string.agents_name_placeholder, R.string.action_save)
+            }
+            val ok = name.isNotBlank() && !busy
+            val submit = { if (ok) onDone(ask, name.take(100)) }
+            SheetTitle(stringResource(title))
+            SheetField(
+                stringResource(label),
+                name,
+                { name = it.take(100) },
+                "access-name",
+                ime = ImeAction.Done,
+                onDone = submit,
+                placeholder = stringResource(placeholder),
+            )
+            if (ask is NameAsk.Rename) {
+                Txt(stringResource(R.string.agents_rename_hint), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 3)
+            }
+            PrimaryButton(stringResource(action), "access-name-submit", enabled = ok, onClick = submit)
+            Spacer(Modifier.height(8.dp))
         }
-        val ok = name.isNotBlank() && !busy
-        val submit = { if (ok) onDone(ask, name.take(100)) }
-        SheetTitle(stringResource(title))
-        SheetField(
-            stringResource(label),
-            name,
-            { name = it.take(100) },
-            "access-name",
-            ime = ImeAction.Done,
-            onDone = submit,
-            placeholder = stringResource(placeholder),
-        )
-        if (ask is NameAsk.Rename) {
-            Txt(stringResource(R.string.agents_rename_hint), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 3)
-        }
-        PrimaryButton(stringResource(action), "access-name-submit", enabled = ok, onClick = submit)
-        Spacer(Modifier.height(8.dp))
     }
 }
 

@@ -15,6 +15,7 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetRow
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextButton
@@ -47,21 +48,23 @@ internal fun RescheduleButton(onClick: () -> Unit) {
 internal fun RescheduleSheet(visible: Boolean, count: Int, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val c = LocalColors.current
     EnsydoSheet(visible = visible, onDismiss = onDismiss) {
-        val pick = { to: String ->
-            onDismiss()
-            onPick(to)
+        SheetForm {
+            val pick = { to: String ->
+                onDismiss()
+                onPick(to)
+            }
+            SheetTitle(stringResource(R.string.reschedule))
+            Txt(
+                pluralStringResource(R.plurals.reschedule_desc, count, count),
+                Type.xs,
+                c.mutedForeground,
+                Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp).testTag("reschedule-desc"),
+            )
+            SheetRow(stringResource(R.string.day_today), "reschedule-today", onClick = { pick("today") }) { Ico(LucidePaths.CalendarCheck, c.mutedForeground, 18.dp) }
+            SheetRow(stringResource(R.string.day_tomorrow), "reschedule-tomorrow", onClick = { pick("tomorrow") }) { Ico(LucidePaths.Sunrise, c.mutedForeground, 18.dp) }
+            SheetRow(stringResource(R.string.next_week), "reschedule-week", onClick = { pick("nextWeek") }) { Ico(LucidePaths.CalendarPlus, c.mutedForeground, 18.dp) }
+            // A day of its own: the When sheet's calendar.
+            Calendar(null, deadline = false, tag = "reschedule-calendar") { date -> pick(date) }
         }
-        SheetTitle(stringResource(R.string.reschedule))
-        Txt(
-            pluralStringResource(R.plurals.reschedule_desc, count, count),
-            Type.xs,
-            c.mutedForeground,
-            Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp).testTag("reschedule-desc"),
-        )
-        SheetRow(stringResource(R.string.day_today), "reschedule-today", onClick = { pick("today") }) { Ico(LucidePaths.CalendarCheck, c.mutedForeground, 18.dp) }
-        SheetRow(stringResource(R.string.day_tomorrow), "reschedule-tomorrow", onClick = { pick("tomorrow") }) { Ico(LucidePaths.Sunrise, c.mutedForeground, 18.dp) }
-        SheetRow(stringResource(R.string.next_week), "reschedule-week", onClick = { pick("nextWeek") }) { Ico(LucidePaths.CalendarPlus, c.mutedForeground, 18.dp) }
-        // A day of its own: the When sheet's calendar.
-        Calendar(null, deadline = false, tag = "reschedule-calendar") { date -> pick(date) }
     }
 }

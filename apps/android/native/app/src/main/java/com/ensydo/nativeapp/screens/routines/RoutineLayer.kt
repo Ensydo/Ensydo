@@ -36,6 +36,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.NOTE_MS
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.SheetPages
 import com.ensydo.nativeapp.ui.ToastButton
@@ -227,10 +228,12 @@ fun BoxScope.RoutineLayer(
         }
         // @feature:habits.watch
         EnsydoSheet(visible = filing && m != null, onDismiss = { filing = false }) {
-            if (m == null) return@EnsydoSheet
-            RoutineFile(m.fileIn, m.category, m.shared) { cat ->
-                filing = false
-                vm.file(id, cat)
+            SheetForm {
+                if (m == null) return@SheetForm
+                RoutineFile(m.fileIn, m.category, m.shared) { cat ->
+                    filing = false
+                    vm.file(id, cat)
+                }
             }
         }
         if (leaving && m != null) {
@@ -335,7 +338,7 @@ fun BoxScope.RoutineLayer(
             details()
             toastHere(16.dp)
         }
-        EnsydoSheet(visible = menu && m != null, onDismiss = { menu = false }) { if (m != null) menuPage(m) }
+        EnsydoSheet(visible = menu && m != null, onDismiss = { menu = false }) { SheetForm { if (m != null) menuPage(m) } }
         EnsydoSheet(visible = moving, onDismiss = { moving = false }) { movePage() }
         EnsydoSheet(visible = sharing, onDismiss = closeShare) { sharePage() }
     }
@@ -343,8 +346,10 @@ fun BoxScope.RoutineLayer(
         ShareAskDialog(a, onYes = { vm.answer(a, yes = true) }, onNo = { vm.answer(a, yes = false) })
     }
     EnsydoSheet(visible = ask != null, onDismiss = { ask = null }) {
-        val a = ask ?: return@EnsydoSheet
-        RoutineDaySheet(a.sheet, rememberDay(a, vm), onTap = { vm.checkin(a.id, a.date, it) }, onClose = { ask = null })
+        SheetForm {
+            val a = ask ?: return@SheetForm
+            RoutineDaySheet(a.sheet, rememberDay(a, vm), onTap = { vm.checkin(a.id, a.date, it) }, onClose = { ask = null })
+        }
     }
 }
 

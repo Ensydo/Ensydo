@@ -210,8 +210,8 @@ private fun DirectNote() {
     ) {
         Ico(LucidePaths.Info, c.mutedForeground, 16.dp, modifier = Modifier.padding(top = 2.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(stringResource(R.string.calendars_direct_title), Type.rowMedium, c.foreground)
-            Txt(stringResource(R.string.calendars_direct), Type.meta, c.mutedForeground, maxLines = 4)
+            Txt(stringResource(R.string.calendars_direct_title), Type.rowMedium, c.foreground, maxLines = Int.MAX_VALUE)
+            Txt(stringResource(R.string.calendars_direct), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
         }
     }
 }

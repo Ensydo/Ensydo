@@ -39,6 +39,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.QuietAction
@@ -131,9 +132,11 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
             }
         },
     ) {
-        NewRecoveryKeyBody(state, email, actions) {
-            open = false
-            actions.onClose()
+        SheetForm {
+            NewRecoveryKeyBody(state, email, actions) {
+                open = false
+                actions.onClose()
+            }
         }
     }
 }

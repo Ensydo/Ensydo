@@ -1,0 +1,200 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.backup.BackupActions
+import com.ensydo.nativeapp.backup.BackupSection
+import com.ensydo.nativeapp.backup.BackupUi
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.bar.BarModel
+import com.ensydo.nativeapp.screens.settings.PlanHours
+import com.ensydo.nativeapp.screens.settings.PlanHoursGroup
+import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
+import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
+import com.ensydo.nativeapp.ui.dates.WhenContent
+import com.ensydo.nativeapp.ui.dates.WhenModel
+import com.ensydo.nativeapp.ui.dates.WhenPage
+import com.ensydo.nativeapp.ui.dates.sampleCard
+import com.ensydo.nativeapp.ui.lucide.Trash2
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+private const val SMALL = "w360dp-h640dp-xxhdpi"
+private const val SMALL_GERMAN = "de-w360dp-h640dp-xxhdpi"
+
+/** A small phone with the system's large letters (46nos1xj): everything can be reached, and no text is cut or broken within a word. */
+@Config(qualifiers = SMALL, fontScale = 2f)
+class LargeTextTest : NotesComposeTest() {
+    private val density get() = rule.density.density
+
+    private fun show(content: @Composable () -> Unit) {
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize().testTag("screen")) { content() } } }
+        rule.waitForIdle()
+    }
+
+    private fun under(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::under)
+
+    private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+
+    /** Every text under [tag] shows in full, its lines ending between words. */
+    private fun assertWhole(tag: String) {
+        val texts = under(rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()).filter { it.config.getOrNull(SemanticsProperties.Text) != null }
+        assertTrue("no text in $tag", texts.isNotEmpty())
+        for (n in texts) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.runOnIdle { n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts) }
+            val l = layouts.single()
+            val text = l.layoutInput.text.text
+            for (line in 0 until l.lineCount) {
+                assertTrue("\"$text\" is cut", !l.isLineEllipsized(line))
+                val end = l.getLineEnd(line)
+                if (line < l.lineCount - 1) assertTrue("\"$text\" breaks within a word at $end", text[end - 1].let { it.isWhitespace() || it in "-–/" })
+            }
+            // (Two dp are of the line's spacing, not of its letters.)
+            assertTrue("\"$text\" is cut: ${l.multiParagraph.height} in ${l.size}", l.multiParagraph.height - l.size.height <= 2 * density)
+        }
+    }
+
+    /** ✓ is on the screen at its full size. */
+    private fun assertDone(tag: String) {
+        val b = bounds(tag)
+        assertEquals(44f, b.height / density, 0.5f)
+        assertEquals(96f, b.width / density, 0.5f)
+        assertTrue(b.bottom <= bounds("screen").bottom)
+    }
+
+    private fun showWhen(page: WhenPage) = show { Column { WhenContent(WhenModel.parse(JSONObject(sampleCard)), page, {}, {}, read = { null }, other = { _, _, _ -> null }) } }
+
+    // @feature:tasks.due-date
+    @Test
+    fun `the date sheet keeps its tick, and its tiles are whole`() {
+        showWhen(WhenPage.Main)
+        assertDone("when-done")
+        for (day in listOf("today", "evening", "tomorrow", "next-week")) assertWhole("pick-$day")
+        for (tile in listOf("time", "deadline", "repeat", "reminder")) {
+            rule.onNodeWithTag("tile-$tile").performScrollTo().assertIsDisplayed()
+            assertWhole("tile-$tile")
+        }
+    }
+
+    // @feature:tasks.due-date
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 1.3f)
+    fun `the date sheet keeps its tick in German`() {
+        showWhen(WhenPage.Main)
+        assertDone("when-done")
+    }
+
+    // @feature:tasks.deadline
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
+    fun `the deadline's page keeps its tick beside a long Remove`() {
+        showWhen(WhenPage.Deadline)
+        assertDone("page-done")
+        for (day in listOf("today", "tomorrow", "friday", "nextWeek")) assertWhole("deadline-$day")
+    }
+
+    // @feature:tasks.due-date
+    @Test
+    fun `the suggested times are whole`() {
+        showWhen(WhenPage.DeadlineTime)
+        assertDone("page-done")
+        for (time in listOf("09:00", "12:00", "15:00", "18:00", "20:00")) assertWhole("time-$time")
+    }
+
+    // @feature:tasks.due-date
+    @Test
+    @Config(qualifiers = SMALL, fontScale = 1.3f)
+    fun `the suggested times are whole at a large size`() {
+        showWhen(WhenPage.DeadlineTime)
+        for (time in listOf("09:00", "12:00", "15:00", "18:00", "20:00")) assertWhole("time-$time")
+    }
+
+    // @feature:tasks.delete
+    @Test
+    fun `a task's menu scrolls to its last entry`() {
+        var picked = ""
+        val entries = (1..14).map { CardMenuEntry("e$it", "Entry $it", LucidePaths.Trash2) { picked = "e$it" } }
+        show { CardMoreSheet(visible = true, entries = entries, onPick = { it.onClick() }, onDismiss = {}) }
+        rule.onNodeWithTag("menu-e14").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals("e14", picked)
+    }
+
+    // @feature:search.search
+    @Test
+    fun `a card taller than the screen starts under its top`() {
+        val ui = Chrome()
+        lateinit var cards: BarCardState
+        show {
+            val scope = rememberCoroutineScope()
+            cards = remember { BarCardState(scope) }
+            BarLayer(
+                ui = ui, cards = cards, current = 0, barAlpha = 1f, barSink = 0f,
+                onPlace = { _, _ -> }, onSearchAgain = {}, onNewTask = {}, onHoldPick = {}, browse = {},
+                search = { Column(Modifier.testTag("tall").verticalScroll(rememberScrollState())) { Box(Modifier.fillMaxWidth().height(2000.dp)) } },
+                places = BarModel.START.places,
+            )
+        }
+        rule.runOnIdle {
+            ui.barCard = BarCard.Search
+            cards.open(BarCard.Search)
+        }
+        rule.waitForIdle()
+        assertTrue(rule.onNodeWithTag("tall").fetchSemanticsNode().positionInRoot.y >= 8 * density - 1)
+    }
+
+    private fun showBackup() = show {
+        val key = RecoveryKeyActionsVm(onNew = {}, onSave = {}, onClose = {})
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            BackupSection(BackupUi(recoveryKnown = true), NewRecoveryKeyState(), local = true, BackupActions({}, {}, {}, {}, {}, key))
+        }
+    }
+
+    // @feature:backup.download
+    @Test
+    fun `the backup's rows are whole`() {
+        showBackup()
+        assertWhole("settings-backup")
+    }
+
+    // @feature:backup.download
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 1.3f)
+    fun `the backup's rows are whole in German`() {
+        showBackup()
+        assertWhole("settings-backup")
+    }
+
+    // @feature:calendar.plan-hours
+    @Test
+    fun `a planning day shows both its times`() {
+        show { Column(Modifier.verticalScroll(rememberScrollState())) { PlanHoursGroup(PlanHours.DEFAULT, "mon") {} } }
+        for (day in 0..6) {
+            assertWhole("plan-hours-from-$day")
+            assertWhole("plan-hours-to-$day")
+        }
+    }
+}
