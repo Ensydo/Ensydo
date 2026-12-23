@@ -703,12 +703,11 @@ class Driver(
         val body = request.optJSONObject("body")?.getJSONArray("\$bytes")?.let { at ->
             bytes.copyOfRange(at.getInt(0), at.getInt(0) + at.getInt(1))
         }
-        // Without the session (the anonymous usage statistics, tied to no one).
-        val session = !request.optBoolean("anonymous")
+        val (server, session) = fetchTarget(request)
         network.execute {
             val started = System.nanoTime()
             val answer = try {
-                val response = http.send(method, path, headers, body, session)
+                val response = http.send(method, path, headers, body, session, server)
                 if (trace) Log.d(TAG, "← $method $bare ${response.status} in ${(System.nanoTime() - started) / 1_000_000} ms")
                 Message(
                     """{"answer":"response","status":${response.status},"body":{"${'$'}bytes":[0,${response.body.size}]}}""",
@@ -990,4 +989,14 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
     in com.ensydo.nativeapp.ui.account.TwoStepEnd.OUTCOMES ->
         AccountNote.TwoStepSettings(com.ensydo.nativeapp.ui.account.TwoStepEnd.parse(result))
     else -> AccountNote.Other
+}
+
+/**
+ * Where a `ServerOp.Fetch` goes, and whether with the session: its `server` (Send feedback's,
+ * the app's default server) when it names one, and then never with the session's token;
+ * else the session's server, without the token when it's `anonymous` (the usage statistics).
+ */
+internal fun fetchTarget(request: JSONObject): Pair<String?, Boolean> {
+    val server = request.optString("server").takeIf { request.has("server") && !request.isNull("server") && it.isNotEmpty() }
+    return server to (server == null && !request.optBoolean("anonymous"))
 }
