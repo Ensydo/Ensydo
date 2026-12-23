@@ -62,7 +62,7 @@ class BackupRealCoreTest {
             SqliteStore.open(db.path, newStorageKey(random()), random()),
             Http("", null),
             listener,
-            Transfers(dir, File(root, "$name-kept"), net) { null },
+            Transfers(dir, File(root, "$name-kept"), net, File(root, "$name-local")) { null },
         )
 
         fun ask(event: String, fill: (JSONObject) -> Unit = {}): AccountNote {

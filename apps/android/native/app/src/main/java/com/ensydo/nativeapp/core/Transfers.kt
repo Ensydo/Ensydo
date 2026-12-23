@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.core
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
@@ -29,13 +30,16 @@ class LocalFileException(cause: IOException) : IOException(cause)
  *
  * Names: a picked file is the `source` the app gave the core (a `content:` URI, read through
  * [open]); every other name is a file in [dir] (`<transfer>.sealed`, `<transfer>.plain`), and
- * `<id>.kept` the sealed copies in [kept], a cache the app may clear. Blocking: call it on the
- * driver's files thread, never the main one.
+ * `<id>.kept` the sealed copies in [kept], a cache the app may clear, and `<id>.local` a local
+ * profile's attachments in [local], sealed, their only copy (kept out of the cache). Blocking:
+ * call it on the driver's files thread, never the main one.
  */
 class Transfers(
     private val dir: File,
     private val kept: File,
     private val net: TransferNet,
+    /** A local profile's stored attachments, sealed (`<id>.local`): app files, not the cache. */
+    private val local: File,
     /** Opens a picked file (`content:` URI) for reading, or null when it's gone. */
     private val open: (String) -> InputStream?,
 ) {
@@ -105,6 +109,39 @@ class Transfers(
                 if (!from.renameTo(to)) from.delete()
                 DONE to NONE
             }
+            // A local profile's attachment: stored, its only copy (`TransferOp::Store`).
+            "store" -> {
+                val from = file(effect.getString("file"))
+                val to = file(effect.getString("to"))
+                try {
+                    to.parentFile?.mkdirs()
+                    // It's the only copy: on the disk before it's called stored.
+                    FileOutputStream(from, true).use { it.fd.sync() }
+                    if (!from.renameTo(to)) {
+                        from.copyTo(to, overwrite = true)
+                        FileOutputStream(to, true).use { it.fd.sync() }
+                        from.delete()
+                    }
+                    // Stored is as far as a local profile's upload goes: its progress is full (the web's localFiles.put).
+                    val name = effect.getString("file")
+                    sent(name.substringBeforeLast('.'), to.length(), to.length())
+                    DONE to NONE
+                } catch (e: IOException) {
+                    to.delete()
+                    failed("store: ${e::class.simpleName}") to NONE
+                }
+            }
+            "copy" -> {
+                val to = file(effect.getString("to"))
+                try {
+                    to.parentFile?.mkdirs()
+                    file(effect.getString("file")).copyTo(to, overwrite = true)
+                    DONE to NONE
+                } catch (e: IOException) {
+                    to.delete()
+                    failed("copy: ${e::class.simpleName}") to NONE
+                }
+            }
             else -> failed("unknown transfer op $op") to NONE
         }
 
@@ -155,10 +192,17 @@ class Transfers(
         }
     }
 
-    /** A name of the core's: a file in [dir] (or [kept]), never a path out of them. */
+    /** A name of the core's: a file in [dir] (or [kept], [local]), never a path out of them. */
     private fun file(name: String): File {
         require(isBare(name)) { "bad file name" }
-        return File(if (name.endsWith(".kept")) kept else dir, name)
+        return File(
+            when {
+                name.endsWith(".kept") -> kept
+                name.endsWith(".local") -> local
+                else -> dir
+            },
+            name,
+        )
     }
 
     private fun headers(effect: JSONObject): List<Pair<String, String>> = effect.optJSONArray("headers")?.let { h ->
@@ -177,10 +221,13 @@ class Transfers(
 
         private fun isPicked(name: String) = name.startsWith("content:") || name.startsWith("file:")
 
-        /** The app's: temporaries in the cache's `transfers/`, kept sealed copies in `kept/`, picked files through the content resolver. */
+        /** A local profile's stored attachments: in the app's files, which the system never clears (deleted with the profile). */
+        fun localOf(context: android.content.Context) = File(context.applicationContext.filesDir, "local-files")
+
+        /** The app's: temporaries in the cache's `transfers/`, kept sealed copies in `kept/`, a local profile's files in [localOf], picked files through the content resolver. */
         fun of(context: android.content.Context, net: TransferNet): Transfers {
             val app = context.applicationContext
-            return Transfers(dirOf(app), File(app.cacheDir, "kept"), net) { uri ->
+            return Transfers(dirOf(app), File(app.cacheDir, "kept"), net, localOf(app)) { uri ->
                 app.contentResolver.openInputStream(android.net.Uri.parse(uri))
             }
         }
