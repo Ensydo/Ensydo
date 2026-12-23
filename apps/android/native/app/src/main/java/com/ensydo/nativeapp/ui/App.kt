@@ -305,6 +305,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.cardTaskId = if (onScreen) task.id else null
         ui.card = CardRequest(task, if (onScreen) CardOrigin.Row(rect) else CardOrigin.None, more = more)
     }
+    // Turning the phone keeps the open card.
+    val openCard: OpenCard = viewModel { OpenCard() }
+    KeepCardOpen(ui, openCard)
     // A link's task (views.url-links): its card, over the place the link opened.
     val linkCard by vm.links.card.collectAsState()
     LaunchedEffect(linkCard) { linkCard?.let { openTask(it); vm.links.cardOpened() } }
@@ -831,7 +834,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     // @feature:tasks.add-again
                     onAddAgain = vm.addAgain(ui, req, route == Route.Inbox || route is Route.List, scope, picks, stage),
                     awaitAdded = { vm.addEnds.next() },
-                    onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
+                    onRename = { task, title -> openCard.renamed(task.id, title); vm.setTitle(task.id, title, task.listId) },
                     body = body,
                     bodyComing = req.task != null && card == null,
                     notesCore = notesCore,
