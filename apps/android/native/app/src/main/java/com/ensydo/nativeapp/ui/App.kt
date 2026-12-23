@@ -571,7 +571,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     // A strip's place (a place slid right, Search slid left) opens as a place does.
                     peek = if (trial) emptyList() else bar.peek,
                     fixed = trial,
-                    plus = FirstSyncView.of(route, state) == null,
+                    plus = FirstSyncView.of(route, state) == null && !ui.barOverPlus,
                     recent = bar.recent,
                     onStrip = { choice -> if (!(choice.value == "today" && shown == Route.Today)) openSlot(choice) },
                     picker = {

@@ -35,6 +35,9 @@ class Chrome {
     var slotPicking by mutableStateOf(0)
     var holdMenu by mutableStateOf(false)
 
+    /** A page's own bar stands where the + is (the calendar's Plan): no + meanwhile. */
+    var barOverPlus by mutableStateOf(false)
+
     /** + held's Section: a new section at the end of the list on screen, its name to type; null where the list can't get one (`canAddSection`). */
     var addSection by mutableStateOf<(() -> Unit)?>(null)
 

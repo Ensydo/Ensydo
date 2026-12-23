@@ -66,7 +66,8 @@ shot plan-dark
 theme light
 wait 2500
 tap calendar-plan-done
-wait 900
+wait 1200
+shot plan-done
 tap nav-search
 wait 1200
 tap search-field
