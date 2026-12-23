@@ -1,0 +1,60 @@
+# The Completed page and the Trash: done tasks by day, one deleted for good, empty, dark, and German with
+# large text; then an open task's dimmed page, which TalkBack reads and closes it by ("Close card").
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+shot browse
+tap "~Completed"
+wait 1500
+shot completed
+app stop
+app start
+wait 3000
+tap "row:Renew passport"
+wait 1200
+tap detail-more
+wait 1200
+shot menu
+tap "~Delete"
+wait 1500
+shot deleted
+app stop
+app start
+wait 3000
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Trash"
+wait 1500
+shot trash
+theme dark
+wait 1500
+shot trash-dark
+theme light
+language de
+font 1.5
+wait 2500
+shot trash-large-german
+language en
+font 1
+wait 2500
+act "Delete task for good"
+wait 1200
+shot purge
+wait 7000
+shot purged
+app stop
+app start
+wait 3000
+tap "row:Seeded"
+wait 1500
+shot card
+talkback on
+talkback find 50%,12%
+shot veil
+talkback activate
+wait 1500
+shot closed
+talkback off
