@@ -1,8 +1,8 @@
 //! Settings › Import from a file (`FileImport.svelte` over `import.ts` `importTickTick`,
 //! `conflicts` and `chosen`): a file another app wrote becomes areas, lists, sections and tasks.
 //! A source only reads a file into [`ImportList`]s ([`parse_file`]: TickTick's backup,
-//! [`super::ticktick`]; a Google Takeout, [`super::google`]); everything after that is the same
-//! for every source.
+//! [`super::ticktick`]; a Google Takeout, [`super::google`]; iCalendar files, [`super::ics`]);
+//! everything after that is the same for every source.
 //!
 //! The shell sends the files picked, each with its name and text ([`InputFile`]; the core does no
 //! IO), as `FileImport.svelte`'s `picked` reads them: each file on its own, their lists together
@@ -28,6 +28,7 @@ use serde_json::{Value, json};
 
 use super::emoji::{key_of, split_emoji};
 use super::google::parse_google_tasks;
+use super::ics::parse_vtodo;
 use super::ticktick::parse_ticktick;
 use super::{ImportList, There, fields, fill, is_area, last_order, ms, new_list, str_of, there};
 use crate::boundary::{Effect, SyncOp};
@@ -45,6 +46,8 @@ pub enum Source {
     /// A Google Takeout of Google Tasks: [`super::google`]. The shell sends the zip's JSON
     /// entries (or the `Tasks.json` picked) as files; the first that is an export is read.
     Google,
+    /// iCalendar files with tasks (VTODOs), one list per file: [`super::ics`].
+    Ics,
 }
 
 /// Why a file can't be imported (the web's `import_not_ticktick`, `NoTasksError`).
@@ -72,10 +75,10 @@ pub fn parse_file(
     now: i64,
     tz: &Tz,
 ) -> Result<Vec<ImportList>, FileError> {
-    let _ = name;
     let lists = match source {
         Source::Ticktick => parse_ticktick(text, ms(now), tz)?,
         Source::Google => parse_google_tasks(text, ms(now), tz)?,
+        Source::Ics => vec![parse_vtodo(text, name, ms(now), tz)?],
     };
     if lists.is_empty() {
         return Err(FileError::NoTasks);
@@ -105,8 +108,9 @@ pub struct FileProblem {
 /// `FileImport.svelte` `picked`: each file of `files` read on its own ([`parse_file`]), their
 /// lists together in the files' order, and an error for each file that isn't one. A Google
 /// Takeout's files are the entries of one zip (`readGoogleTasks`): the first that is a Tasks
-/// export is read, the others left out; when none is, the error names the first file (so the
-/// shell names each entry by the zip it picked).
+/// export is read, the other entries skipped silently; only when none is, one
+/// [`FileError::NotIt`] for the whole pick, naming the first file (the shell names each entry
+/// `<zip>/<entry>`). Other sources get an error per file.
 #[must_use]
 pub fn parse_files(
     source: Source,
