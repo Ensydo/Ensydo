@@ -206,6 +206,8 @@ shot 08-logged-out
 # sign-up itself, and its recovery key shown once.
 open_sign_in
 fill signin-server "$app_server"
+# The switch asks the server typed, so it comes second, and the keyboard covers it.
+hide_keyboard
 tap signin-mode
 new_email="smoke-new-$(date +%s)-$RANDOM@example.test"
 fill signin-email "$new_email"
