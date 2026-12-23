@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
+import com.ensydo.nativeapp.tips.Tips
 
 /**
  * The tasks selected for a bulk action (wACw0oRv; the web's `workspace/selection.svelte.ts`
@@ -89,6 +90,8 @@ class SelectionViewModel(
 
     /** Picks [id] and keeps it picked (a long press, the web's `hold`): holding a picked one again doesn't let it go. */
     fun hold(id: String) {
+        // Swiping selects too, and faster (tips).
+        Tips.slow("swipe")
         asked.update { if (id in it) it else it + id }
     }
 

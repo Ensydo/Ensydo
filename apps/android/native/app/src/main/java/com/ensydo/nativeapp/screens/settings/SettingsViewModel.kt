@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.settings
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenViewModel
+import com.ensydo.nativeapp.tips.Tips
 import org.json.JSONObject
 
 /**
@@ -20,14 +21,12 @@ class SettingsViewModel(screens: ScreenSource) : ScreenViewModel<SettingsModel>(
 
     /**
      * Settings › Help's Show all tips again (tips.svelte.ts `reset`): every tip may show again, on
-     * every device, and tips are on.
+     * every device, tips are on and this device's counts start over (the core's `tips.reset`).
      */
     fun resetTips() {
         val at = System.currentTimeMillis()
-        screens.send {
-            val fields = JSONObject().put("tipsSeen", JSONObject()).put("tips", true)
-            JSONObject().put("feature", "settings").put("event", "update").put("now", at).put("changes", fields)
-        }
+        Tips.reset()
+        screens.send { Tips.resetEvent(at) }
     }
 
     /** Sets several synced preferences in one change (a picker that writes two fields). */

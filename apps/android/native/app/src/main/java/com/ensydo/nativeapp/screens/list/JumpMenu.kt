@@ -62,6 +62,9 @@ import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.steppedBack
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.launch
+import com.ensydo.nativeapp.tips.Tips
+import com.ensydo.nativeapp.tips.WatchLongScroll
+import com.ensydo.nativeapp.tips.tipAnchor
 
 /** A row of the jump menu (the web's `sectionItems`): a part's [key], its heading's [name] (null: Completed) and its open [count], as the core counted them. */
 @Immutable
@@ -101,6 +104,7 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
     val seen = animateFloatAsState(if (shows || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
     val scope = rememberCoroutineScope()
     val sections = remember(model) { jumpSections(model) }
+    WatchLongScroll(listState, sections.size)
     fun go(index: Int, offset: Int = 0) {
         open = false
         scope.launch {
@@ -129,7 +133,7 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
     } else {
         null
     }
-    Box(modifier) {
+    Box(modifier.tipAnchor(Tips.JUMP)) {
         val back = steppedBack(ui)
         JumpButton({ seen.value }, label, LucidePaths.ChevronsUpDown, { back.value }) { open = !open }
         DropdownMenu(
@@ -138,7 +142,10 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
             shape = RoundedCornerShape(Radii.radiusXl),
             modifier = Modifier.testTag("jump-menu"),
         ) {
-            JumpItems(sections, here, listState, { s -> headingIndex(model, folded, s.key)?.let { go(it, -inset) } ?: run { open = false } }, { go(it) })
+            JumpItems(sections, here, listState, { s ->
+                Tips.learned("go-sections")
+                headingIndex(model, folded, s.key)?.let { go(it, -inset) } ?: run { open = false }
+            }, { go(it) })
         }
     }
 }

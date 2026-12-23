@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One-time tips and Settings › Help's tip cards (onboarding.tips, onboarding.help-tips), as the web words them (tip_*, help_*). -->
+<resources>
+    <string name="tip_got_it">Got it</string>
+    <string name="tip_add_hold">Drag + into the list: the new task goes right where you let go. Hold it still for a note, a routine or Ask.</string>
+    <string name="tip_bar_slide">Faster: press a button on the bar, slide up to what you want and let go.</string>
+    <string name="tip_swipe">Swipe a task in a list to the right: %1$s. To the left: %2$s.</string>
+    <string name="tip_quick_add">Faster: type it into the title, like “Call Anna tomorrow 5pm #phone !high ~Work”. The date, tags, priority and list are read from it.</string>
+    <string name="tip_go_sections">Tap the small button above +: this list\'s sections are in it, so you can jump straight to one.</string>
+    <string name="tip_all">All tips</string>
+    <string name="help_tips">Tips</string>
+    <string name="help_try">Try it</string>
+    <string name="help_card_add_drag">Drag + into place</string>
+    <string name="help_card_add_drag_text">Hold + and drag it into the list: the new task goes right where you let go. Drop it on the Inbox chip that shows up to put it in the Inbox.</string>
+    <string name="help_card_bar_slide">Slide on the bar</string>
+    <string name="help_card_bar_slide_text">Press a button on the bar, slide up to what you want and let go: one move instead of two taps.</string>
+    <string name="help_card_swipe">Swipe a task</string>
+    <string name="help_card_swipe_more">Settings › General sets what they do. Boards don\'t swipe: there a sideways swipe moves to the next column.</string>
+    <string name="help_card_long_press">Pick several</string>
+    <string name="help_card_long_press_text">Press and hold a task to select it, then tap more. The bar at the bottom changes them all at once.</string>
+    <string name="help_card_quick_add">Type it into the title</string>
+    <string name="help_card_quick_add_text">Dates, repeats, tags, priority and list are read from the title: “Call Anna tomorrow 5pm #phone !high ~Work”, “Yoga every monday”.</string>
+</resources>

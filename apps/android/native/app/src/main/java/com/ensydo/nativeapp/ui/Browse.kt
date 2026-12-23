@@ -42,6 +42,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import com.ensydo.nativeapp.tips.Tips
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -317,7 +318,11 @@ internal fun BrowseRow(
     }
     val ink = if (lit) c.background else if (quiet) c.mutedForeground else c.foreground
     PressBox(
-        onClick = onClick,
+        // Tapped open, then a row tapped: the slow way of the bar's slide (tips).
+        onClick = {
+            Tips.slow("bar-slide")
+            onClick()
+        },
         modifier = Modifier.fillMaxWidth().height(44.dp).pickable(ui.picks, key).then(if (tag != null) Modifier.testTag(tag) else Modifier).semantics { selected = current },
         shape = RoundedCornerShape(EnsydoTokens.radius.item),
         fill = fill,
