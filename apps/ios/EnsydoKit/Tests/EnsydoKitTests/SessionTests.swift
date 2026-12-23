@@ -340,6 +340,55 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  // @feature:search.search
+  // @feature:search.filters
+  // @feature:search.recent
+  @Test func searchFindsTasksListsAndFilters() async throws {
+    let s = try await started()
+    await s.createList("Website relaunch", color: nil)
+    let first = try #require(await s.add("Call the dentist #health", from: .other))
+    await s.add("Order the website photos", from: .other)
+
+    // Nothing typed: the one opened last here comes first.
+    let recent = try await screen(s, .search("", opened: [first]), as: SearchResults.self) {
+      $0.tasks.count == 2
+    }
+    #expect(recent.recent)
+    #expect(recent.tasks.first?.id == first)
+    #expect(recent.tags == ["health"])
+
+    let web = try await screen(s, .search("web"), as: SearchResults.self) { !$0.tasks.isEmpty }
+    #expect(web.tasks.map(\.row.title) == ["Order the website photos"])
+    #expect(web.tasks.first?.title.map(\.start) == [10])
+    let list = try #require(web.lists.first)
+    #expect(Browse.Place(list).name == "Website relaunch")
+
+    let health = SearchResults.Filter(tag: "health")
+    let tagged = try await screen(
+      s, .search(SearchResults.query([health], "")), as: SearchResults.self)
+    #expect(tagged.tasks.map(\.id) == [first])
+
+    let status = try await screen(s, .search("web is:"), as: SearchResults.self)
+    #expect(status.picking)
+    #expect(status.options.map(\.token).sorted() == ["is:done", "is:open"])
+    #expect(SearchResults.withoutTyped("web is:") == "web ")
+    #expect(SearchResults.withoutTyped("is:") == "")
+
+    // What was found stays while the next text is read.
+    let finder = Finder(s.hub)
+    let running = Task { await finder.run("web", opened: []) }
+    for _ in 0..<500 where finder.found == nil { try await Task.sleep(for: .milliseconds(10)) }
+    running.cancel()
+    await running.value
+    let next = Task { await finder.run("dentist", opened: []) }
+    defer { next.cancel() }
+    #expect(finder.found?.query == "web")
+    for _ in 0..<500 where finder.found?.query != "dentist" {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(finder.found?.tasks.map(\.id) == [first])
+  }
+
   @Test func datesRepeatAndRemindersAreSetFromTheWhenSheet() async throws {
     let s = try await started()
     let id = try #require(await s.add("Water the plants", from: .other))

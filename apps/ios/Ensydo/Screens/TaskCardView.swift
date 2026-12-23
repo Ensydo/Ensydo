@@ -5,7 +5,14 @@ import SwiftUI
 @Observable
 final class OpenCard {
   struct ID: Identifiable, Hashable { let id: String }
-  var task: ID?
+  var task: ID? {
+    didSet {
+      guard let id = task?.id else { return }
+      opened = Array(([id] + opened.filter { $0 != id }).prefix(20))
+    }
+  }
+  /// Those opened last since the app started, newest first: Search's recent ones.
+  private(set) var opened: [String] = []
   func open(_ task: TaskRow) { self.task = ID(id: task.id) }
 }
 

@@ -52,6 +52,8 @@ enum Launch {
   static let when = UserDefaults.standard.string(forKey: "when")
   /// `-add "Buy milk tomorrow"`: a new task being typed.
   static let add = UserDefaults.standard.string(forKey: "add")
+  /// `-tab search -search "web"`: with that typed.
+  static let search = UserDefaults.standard.string(forKey: "search")
 
   @MainActor static func session() -> Session {
     if demo || fresh {

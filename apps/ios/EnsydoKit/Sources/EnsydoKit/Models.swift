@@ -363,6 +363,15 @@ public struct Browse: Hashable, Sendable, Decodable {
     public let count: Count
     public let icon: ListIcon
     public let color: String?
+
+    /// A list search found: it can be one Browse doesn't show (archived).
+    public init(_ found: SearchResults.ListHit) {
+      id = found.id
+      name = found.name
+      count = Count(late: 0, today: 0)
+      icon = found.icon
+      color = found.color
+    }
   }
   public struct Smart: Hashable, Sendable, Decodable, Identifiable {
     public let view: String
@@ -392,6 +401,111 @@ public struct Browse: Hashable, Sendable, Decodable {
   public let freshColor: String
   /// The account's own face; none in local mode.
   public let me: Avatar?
+}
+
+/// What search shows (screens/search.rs).
+public struct SearchResults: Hashable, Sendable, Decodable {
+  /// Where words are in a text, in UTF-16 units.
+  public struct Span: Hashable, Sendable, Decodable {
+    public let start: Int
+    public let end: Int
+  }
+  public struct Ago: Hashable, Sendable, Decodable {
+    public enum Unit: String, Sendable, Decodable { case day, hour, minute }
+    public let count: Int
+    public let unit: Unit
+  }
+  /// Where a word was found besides the title.
+  public struct Source: Hashable, Sendable, Decodable {
+    public enum Kind: String, Sendable, Decodable { case body, checklist, comment, file, tag }
+    public let kind: Kind
+    /// A checklist's line is ticked.
+    public let done: Bool?
+    /// A comment's author, or a file's name.
+    public let name: String?
+    public let you: Bool?
+    /// When the comment was written; none: just now.
+    public let ago: Ago?
+  }
+  public struct Context: Hashable, Sendable, Decodable {
+    public let source: Source
+    public let text: String
+    public let ranges: [Span]
+  }
+  public struct TaskHit: Hashable, Sendable, Decodable, Identifiable {
+    public let row: TaskRow
+    /// The words in its title.
+    public let title: [Span]
+    public let context: Context?
+    /// How many more times they appear.
+    public let more: Int
+    public var id: String { row.id }
+  }
+  public struct ListHit: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let name: String
+    /// The section that matched, when the list's name didn't.
+    public let section: String?
+    public let icon: ListIcon
+    public let color: String?
+    public let inbox: Bool
+  }
+  public enum FilterKind: String, Sendable, Decodable, CaseIterable {
+    case tag, list, person, status
+
+    /// What it's typed as.
+    public var prefix: String {
+      switch self {
+      case .tag: "#"
+      case .list: "in:"
+      case .person: "@"
+      case .status: "is:"
+      }
+    }
+  }
+  /// A filter on or offered.
+  public struct Filter: Hashable, Sendable, Decodable, Identifiable {
+    public let kind: FilterKind
+    /// What it is in a query.
+    public let token: String
+    public let name: String
+    public let you: Bool
+    public let mark: ListMark?
+    public var id: String { token }
+
+    /// A tag as a filter.
+    public init(tag: String) {
+      kind = .tag
+      token = "#" + tag
+      name = tag
+      you = false
+      mark = nil
+    }
+  }
+  public let query: String
+  public let tasks: [TaskHit]
+  public let lists: [ListHit]
+  public let tags: [String]
+  /// Nothing typed: `tasks` are the recent ones.
+  public let recent: Bool
+  /// The kind being typed at the end, and what can follow it.
+  public let typing: FilterKind?
+  public let options: [Filter]
+
+  /// A filter other than a tag is being typed: only what can follow it shows.
+  public var picking: Bool { typing != nil && typing != .tag }
+
+  /// The query for the filters on and the words: a space after each filter, so the core doesn't
+  /// take it for one being typed.
+  public static func query(_ filters: [Filter], _ words: String) -> String {
+    filters.map { $0.token + " " }.joined() + words
+  }
+  /// The words without the one being typed at the end.
+  public static func withoutTyped(_ words: String) -> String {
+    let rest = words.split(separator: " ", omittingEmptySubsequences: false).dropLast()
+      .joined(separator: " ").trimmingCharacters(in: .whitespaces)
+    return rest.isEmpty ? "" : rest + " "
+  }
 }
 
 /// What quick add reads out of a title while it's typed (screens/quick_add.rs).
