@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -9,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -16,17 +18,25 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ensydo.nativeapp.AddFrom
 import com.ensydo.nativeapp.KeptDraft
 import com.ensydo.nativeapp.KeptDrafts
 import com.ensydo.nativeapp.NewTaskDraft
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.awaitNotes
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.shared.Vault
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +47,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -59,6 +70,7 @@ class KeptDraftCardTest : NotesComposeTest() {
     private val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
     private val file = File.createTempFile("kept", "draft").also { it.delete() }
     private val added = mutableListOf<Pair<String, NewTaskDraft>>()
+    private val again = mutableListOf<String>()
     private var closed = 0
     private var card by mutableIntStateOf(0)
     private lateinit var back: OnBackPressedDispatcher
@@ -71,26 +83,29 @@ class KeptDraftCardTest : NotesComposeTest() {
         Vault.testKey = null
     }
 
-    /** [ownStart]: the notification's Speak (App.kt's `req.listen`). */
-    private fun show(store: KeptDrafts, ownStart: Boolean = false) = rule.setContent {
+    /** [ownStart]: the notification's Speak (App.kt's `req.listen`); [picks]: each card's. */
+    private fun show(store: KeptDrafts, ownStart: Boolean = false, picks: () -> DraftPicks? = { null }, owner: LifecycleOwner? = null) = rule.setContent {
         back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
-        EnsydoTheme {
-            // A new card each time (App.kt's key of the request).
-            key(card) {
-                TaskCardOverlay(
-                    req = CardRequest(null, CardOrigin.Plus(Offset(360f, 800f))),
-                    listName = "Inbox",
-                    inInbox = true,
-                    rowRect = { null },
-                    onSave = {},
-                    onSaveNew = { title, _, draft -> added += title to draft },
-                    onRename = { _, _ -> },
-                    notesCore = FakeNotesCore(),
-                    onDone = { closed++ },
-                    onCheckOff = {},
-                    onUncheck = {},
-                    kept = remember { KeptDraftCard(store, "inbox", null, ownStart) },
-                )
+        CompositionLocalProvider(LocalLifecycleOwner provides (owner ?: LocalLifecycleOwner.current)) {
+            EnsydoTheme {
+                // A new card each time (App.kt's key of the request).
+                key(card) {
+                    TaskCardOverlay(
+                        req = CardRequest(null, CardOrigin.Plus(Offset(360f, 800f))),
+                        listName = "Inbox",
+                        inInbox = true,
+                        rowRect = { null },
+                        onSave = {},
+                        onSaveNew = { title, _, draft -> added += title to draft },
+                        onAddAgain = { title, _, _ -> again += title },
+                        onRename = { _, _ -> },
+                        notesCore = FakeNotesCore(),
+                        onDone = { closed++ },
+                        onCheckOff = {},
+                        onUncheck = {},
+                        kept = remember { KeptDraftCard(store, "inbox", picks(), ownStart) },
+                    )
+                }
             }
         }
     }
@@ -201,6 +216,77 @@ class KeptDraftCardTest : NotesComposeTest() {
         assertEquals("Water the plants", after.value.value?.title)
     }
 
+    // Back with a title keeps it too, as the web's phone sheet closed by Back, a tap beside it or a
+    // swipe down does: only ✓ adds it.
+    // @feature:tasks.draft-kept
+    @Test
+    fun backWithATitleKeepsItRatherThanAddingIt() {
+        val store = memory()
+        show(store)
+        rule.onNode(hasTestTag("new-task-input") and inSight).performTextInput("Buy stamps")
+        rule.runOnIdle { back.onBackPressed() }
+        await { closed == 1 }
+        await { store.value.value?.title == "Buy stamps" }
+        assertEquals(emptyList<Pair<String, NewTaskDraft>>(), added)
+    }
+
+    // Only notes written: kept, and back in the next card's notes, added with it.
+    // @feature:tasks.draft-kept
+    @Test
+    fun notesAloneAreKeptAndRestored() {
+        val store = memory()
+        show(store)
+        rule.awaitNotes()
+        rule.onNode(hasTestTag("notes-row-0") and inSight).performTextInput("!")
+        await { store.value.value == null }
+        rule.runOnIdle { back.onBackPressed() }
+        await { closed == 1 }
+        await { store.value.value?.body == "md1" }
+        assertEquals("", store.value.value!!.title)
+
+        next()
+        await { count("draft-restored") > 0 }
+        rule.onNode(hasTestTag("new-task-input") and inSight).performTextInput("Shop")
+        rule.onNode(hasTestTag("new-task-save") and inSight).performClick()
+        await { added.isNotEmpty() }
+        assertEquals("md1", added.single().second.body)
+    }
+
+    // Shift+Enter adds it for the next card to follow: the restored one is let go too.
+    // @feature:tasks.draft-kept @feature:tasks.add-again
+    @Test
+    fun shiftEnterLetsTheRestoredOneGo() {
+        val store = memory()
+        store.keep(KeptDraft("Rent a car"))
+        show(store)
+        await { count("draft-restored") > 0 }
+        rule.onNode(hasTestTag("new-task-input") and inSight).performKeyInput {
+            keyDown(Key.ShiftLeft)
+            pressKey(Key.Enter)
+            keyUp(Key.ShiftLeft)
+        }
+        await { again.isNotEmpty() }
+        assertEquals(listOf("Rent a car"), again)
+        await { store.value.value == null }
+    }
+
+    // The notification's Speak: the card starts listening, so the kept one isn't taken (nor mixed
+    // into what's said), and it stays kept for the next new task (the web's `ownStart`).
+    // @feature:tasks.draft-kept @feature:tasks.voice-add
+    @Test
+    fun aCardThatStartsOnItsOwnDoesNotTakeTheKeptOne() {
+        val store = memory()
+        store.keep(KeptDraft("Ask about the deposit"))
+        show(store, ownStart = true)
+        await { count("new-task-input") > 0 }
+        rule.waitForIdle()
+        titleIs("")
+        assertEquals(0, count("draft-restored"))
+        rule.runOnIdle { back.onBackPressed() }
+        await { closed == 1 }
+        assertEquals("Ask about the deposit", store.value.value?.title)
+    }
+
     // Signed out with the card open: the file goes, and neither its pending save nor its give-up
     // brings it back, so the next account's new task starts empty.
     // @feature:tasks.draft-kept
@@ -226,35 +312,61 @@ class KeptDraftCardTest : NotesComposeTest() {
         assertEquals(0, count("draft-restored"))
     }
 
-    // The notification's Speak: the card starts listening, so the kept one isn't taken (nor mixed
-    // into what's said), and it stays kept for the next new task (the web's `ownStart`).
-    // @feature:tasks.draft-kept @feature:tasks.voice-add
-    @Test
-    fun aCardThatStartsOnItsOwnDoesNotTakeTheKeptOne() {
-        val store = memory()
-        store.keep(KeptDraft("Ask about the deposit"))
-        show(store, ownStart = true)
-        await { count("new-task-input") > 0 }
-        rule.waitForIdle()
-        titleIs("")
-        assertEquals(0, count("draft-restored"))
-        rule.runOnIdle { back.onBackPressed() }
-        await { closed == 1 }
-        assertEquals("Ask about the deposit", store.value.value?.title)
-    }
-
-    // Back with a title keeps it too, as the web's phone sheet closed by Back, a tap beside it or a
-    // swipe down does: only ✓ adds it.
+    // The app goes to the background: saved at once, before the pause in typing is over.
     // @feature:tasks.draft-kept
     @Test
-    fun backWithATitleKeepsItRatherThanAddingIt() {
+    fun savedAtOnceWhenTheAppGoesToTheBackground() {
+        Vault.testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = KeptDrafts({ file }, scope, io)
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.RESUMED }
+        }
+        show(store, owner = owner)
+        await { count("new-task-input") > 0 }
+        rule.mainClock.autoAdvance = false
+        rule.onNode(hasTestTag("new-task-input") and inSight).performTextInput("Call mum")
+        rule.runOnIdle { owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP) }
+        runBlocking { withContext(io) {} }
+        rule.mainClock.autoAdvance = true
+        val after = KeptDrafts({ file }, scope, io)
+        after.load()
+        runBlocking { withContext(io) {} }
+        assertEquals("Call mum", after.value.value?.title)
+        // Not given up: what's kept for other cards is still nothing.
+        assertNull(store.value.value)
+    }
+
+    // Its picks are kept with it and come back with it; written for another list, its assignee
+    // doesn't; a pick takes its chip, as a change of text does.
+    // @feature:tasks.draft-kept
+    @Test
+    fun itsPicksAreKeptAndRestored() {
         val store = memory()
-        show(store)
-        rule.onNode(hasTestTag("new-task-input") and inSight).performTextInput("Buy stamps")
+        val core = DraftPicksTest.Core()
+        store.keep(KeptDraft("Water the plants", picks = """{"taps":"p"}""", list = "home"))
+        val made = mutableListOf<DraftPicks>()
+        show(store, picks = { DraftPicks(core, "inbox", AddFrom { JSONObject().put("from", "other") }, scope).also { made += it } })
+        await { count("draft-restored") > 0 }
+        titleIs("Water the plants")
+        // Its picks back ("p"), then the assignee taken away ("a").
+        await { JSONObject(made.single().picks).optString("taps") == "pa" }
+        assertTrue(core.inputs.last().getJSONObject("edit").isNull("assignee"))
+        assertEquals(1, count("draft-restored"))
+        rule.runOnIdle { made.single().priority(2) }
+        await { count("draft-restored") == 0 }
+        await { JSONObject(made.single().picks).optString("taps") == "pap" }
         rule.runOnIdle { back.onBackPressed() }
         await { closed == 1 }
-        await { store.value.value?.title == "Buy stamps" }
-        assertEquals(emptyList<Pair<String, NewTaskDraft>>(), added)
+        await { store.value.value?.picks?.let { JSONObject(it).optString("taps") } == "pap" }
+        assertEquals("inbox", store.value.value?.list)
+
+        // The next card (the same list): its picks as they were, its assignee left.
+        next()
+        await { count("draft-restored") > 0 }
+        await { made.size == 2 && JSONObject(made[1].picks).optString("taps") == "pap" }
+        rule.waitForIdle()
+        assertEquals(1, core.inputs.count { it.optJSONObject("edit")?.optString("pick") == "assignee" })
+        assertEquals(1, count("draft-restored"))
     }
 
     // TalkBack reads the chip as a button that says what it does, not its text (the web's aria-label).
