@@ -85,6 +85,7 @@ export const FEATURES: Feature[] = [
   { id: 'ask.model-settings', title: 'Choose where Ask\'s model runs: local, LAN or cloud, API key, address, model', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'ask.sent-log', title: 'See and clear what Ask sent, kept 30 days on this device', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'ask.voice', title: 'Speak an Ask question', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
+  // Android: picked (photos, files), shared in from another app, and on a profile without a server (kept sealed on the phone, set by the core's StartLocal and OpenBackup). Left: pasting a file into the card (its text fields take no rich content yet) and dropping one from another app in split screen; a local profile's files aren't moved into an account yet (Start syncing, a1jkqT0O), and Android backups don't carry them yet (fYlVvK8D), so moving to a new phone through a backup loses them.
   { id: 'attachments.add', title: 'Attach files to a task by picking, pasting or dropping', web: 'done', android: 'partial:F5Jo95EE' },
   { id: 'attachments.camera-scan', title: 'Take a photo, choose photos or scan a document to attach', web: 'done', android: 'done' },
   // Android: tapping a doc, sheet or zip shows a page with Open with, Share and Download (the web downloads at once).

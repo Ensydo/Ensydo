@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.ui.CardCalendar
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -44,5 +45,17 @@ class ForgetFilesTest {
         }.apply { start() }.join()
         assertEquals(0, left)
         assertEquals(null, place)
+    }
+
+    // Delete everything takes a local profile's attachments with it (F5Jo95EE).
+    // @feature:attachments.add
+    @Test
+    fun deletingALocalProfileDeletesItsFiles() {
+        val local = com.ensydo.nativeapp.core.Transfers.localOf(app).apply { mkdirs() }
+        File(local, "a.local").writeBytes(byteArrayOf(1, 2, 3))
+        val db = File(app.filesDir, "local-test.db").apply { writeText("db") }
+        Thread { AppViewModel.deletedLocally(app, com.ensydo.nativeapp.core.DeviceKeys(app), db) }.apply { start() }.join()
+        assertFalse(local.exists())
+        assertFalse(db.exists())
     }
 }
