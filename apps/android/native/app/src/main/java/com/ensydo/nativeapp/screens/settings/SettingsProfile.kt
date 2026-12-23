@@ -18,13 +18,15 @@ import com.ensydo.nativeapp.ui.SheetField
 
 /**
  * Settings › Profile (the web's ProfilePage): the user's name, which the people they share lists
- * with see. Signed in only: the profile lives in the account's profile space. The picture, the
+ * with see, and the safety code those check them by. Signed in only: the profile lives in the account's profile space. The picture, the
  * letters and the colour aren't on this app yet.
  */
 internal val profilePage: SettingsPage = { a ->
     val save = a.onProfileName
     val synced = a.synced
     if (save != null && synced != null) item(key = "profile", contentType = "section") { ProfileName(synced.profileName, save) }
+    // With what the people they share with see: they check the user by it.
+    a.safetyCode?.let { code -> item(key = "safety-code", contentType = "section") { code() } }
 }
 
 /**

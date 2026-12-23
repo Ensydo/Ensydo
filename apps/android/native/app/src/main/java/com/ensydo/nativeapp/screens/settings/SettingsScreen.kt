@@ -124,6 +124,7 @@ fun SettingsScreen(
     emails: ReminderEmails? = null,
     onEmails: (Boolean) -> Unit = {},
     onProfileName: ((String) -> Unit)? = null,
+    safetyCode: (@Composable () -> Unit)? = null,
 ) {
     val developer = dev?.state?.collectAsState()?.value
     val look by store.state.collectAsState()
@@ -181,6 +182,7 @@ fun SettingsScreen(
             dev?.state?.value?.let { onDevShown(it.shown) }
         },
         onProfileName = onProfileName,
+        safetyCode = safetyCode,
     )
 }
 
@@ -237,13 +239,14 @@ fun SettingsContent(
     onProfileName: ((String) -> Unit)? = null,
     /** Settings › Templates (TemplateSettings). */
     templates: (@Composable () -> Unit)? = null,
+    safetyCode: (@Composable () -> Unit)? = null,
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
     GreyPage { Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }
