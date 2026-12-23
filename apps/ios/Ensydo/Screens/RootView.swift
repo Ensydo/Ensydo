@@ -62,6 +62,7 @@ private struct Tabs: View {
   /// `Launch.list` was opened.
   @State private var placed = false
   @State private var card = OpenCard()
+  @State private var stack = Stack()
 
   var body: some View {
     TabView(selection: $tab) {
@@ -107,10 +108,11 @@ private struct Tabs: View {
     .tint(Tone.foreground)
     .environment(card)
     .sheet(item: $card.task) {
-      TaskCardView(id: $0.id, hub: session.hub).environment(card).says()
+      TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72)
         .tint(Tone.primaryText)
     }
     .says(above: 130)
+    .environment(stack)
     // The demo's lists appear one by one while it fills.
     .onChange(of: session.browse.shown.model, initial: true) { _, browse in
       guard !placed, let name = Launch.list,
@@ -133,19 +135,19 @@ extension View {
   func says(above bottom: CGFloat = 20) -> some View { modifier(Says(bottom: bottom)) }
 }
 
-/// The pages and the sheets over them, the front one last.
+/// A window's pages and the sheets over them, the front one last.
 @Observable
 private final class Stack {
-  static let shared = Stack()
   var open: [UUID] = []
 }
 
 private struct Says: ViewModifier {
   @Environment(Session.self) private var session
+  @Environment(Stack.self) private var stack
   let bottom: CGFloat
   @State private var id = UUID()
 
-  private var here: Bool { Stack.shared.open.last == id }
+  private var here: Bool { stack.open.last == id }
 
   private var name: String {
     let place = session.stillShared.flatMap { session.browse.shown.model?.place($0.list) }
@@ -156,12 +158,12 @@ private struct Says: ViewModifier {
     content
     .overlay(alignment: .bottom) { if here { UndoToast().padding(.bottom, bottom) } }
     // Again after a page above it in the same sheet went: the place in the stack stays.
-    .onAppear { if !Stack.shared.open.contains(id) { Stack.shared.open.append(id) } }
-    .onDisappear { Stack.shared.open.removeAll { $0 == id } }
+    .onAppear { if !stack.open.contains(id) { stack.open.append(id) } }
+    .onDisappear { stack.open.removeAll { $0 == id } }
     .alert(
       "That didn’t work",
       isPresented: .init(
-        get: { here && session.problem != nil }, set: { if !$0 { session.problem = nil } })
+        get: { here && session.problem != nil }, set: { if !$0, here { session.problem = nil } })
     ) {
     } message: {
       Text(session.problem ?? "")
@@ -169,7 +171,7 @@ private struct Says: ViewModifier {
     .alert(
       "Couldn’t stop sharing “\(name)”",
       isPresented: .init(
-        get: { here && session.stillShared != nil }, set: { if !$0 { session.stillShared = nil } })
+        get: { here && session.stillShared != nil }, set: { if !$0, here { session.stillShared = nil } })
     ) {
     } message: {
       if session.stillShared?.inside == true {
