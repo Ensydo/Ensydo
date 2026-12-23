@@ -2,8 +2,7 @@ package com.ensydo.nativeapp.screens.board
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
-import com.ensydo.nativeapp.notes.LinkedTask
-import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.RowRefs
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartHead
@@ -65,7 +64,7 @@ data class BoardModel(
 ) {
     companion object {
         fun parse(json: JSONObject): BoardModel {
-            val linked = linkedTasks(json)
+            val linked = RowRefs.of(json)
             val (hasSections, columns) = columnsOf(json, linked)
             val d = json.optJSONArray("done") ?: JSONArray()
             return BoardModel(
@@ -84,7 +83,7 @@ data class BoardModel(
          * [json]'s `columns` (the core's `BoardColumn`s), named from its `sections`; and whether
          * it has sections. An area's board reads each list's column with it too.
          */
-        internal fun columnsOf(json: JSONObject, linked: Map<String, LinkedTask>): Pair<Boolean, List<BoardColumn>> {
+        internal fun columnsOf(json: JSONObject, linked: RowRefs): Pair<Boolean, List<BoardColumn>> {
             val sections = json.optJSONArray("sections") ?: JSONArray()
             val ids = (0 until sections.length()).map { sections.getJSONObject(it).getString("id") }
             val names = (0 until sections.length()).associate { sections.getJSONObject(it).let { s -> s.getString("id") to s.optString("name") } }

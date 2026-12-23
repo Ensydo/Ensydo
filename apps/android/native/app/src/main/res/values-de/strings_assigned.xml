@@ -4,4 +4,5 @@
     <string name="view_assigned">Mir zugewiesen</string>
     <string name="view_assigned_subtitle">Alles, was dir zugewiesen ist, aus all deinen Listen</string>
     <string name="empty_assigned">Dir ist nichts zugewiesen.</string>
+    <string name="assigned_to">Zugewiesen an %1$s</string>
 </resources>

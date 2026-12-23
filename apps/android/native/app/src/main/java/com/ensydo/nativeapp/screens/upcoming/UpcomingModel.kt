@@ -2,8 +2,7 @@ package com.ensydo.nativeapp.screens.upcoming
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
-import com.ensydo.nativeapp.notes.LinkedTask
-import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.RowRefs
 import com.ensydo.nativeapp.screens.list.ChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilters
@@ -131,7 +130,7 @@ data class UpcomingModel(
         fun parse(json: JSONObject): UpcomingModel {
             val today = json.getString("today")
             // The tasks its titles link to (the core's `linkedTasks`): their chips' titles.
-            val linked = linkedTasks(json)
+            val linked = RowRefs.of(json)
             val options = json.optJSONObject("options")?.let(ListModel::optionsOf) ?: DEFAULT_OPTIONS
             if (json.has("items")) return windowed(json, today, options, linked)
             val drops = HashMap<String, Any>()
@@ -189,7 +188,7 @@ data class UpcomingModel(
          * with the window's rows read and placeholders for the others. Costs the window and the
          * parts, however many tasks are coming up.
          */
-        private fun windowed(json: JSONObject, today: String, options: ListOptions, linked: Map<String, LinkedTask>): UpcomingModel {
+        private fun windowed(json: JSONObject, today: String, options: ListOptions, linked: RowRefs): UpcomingModel {
             val from = json.getInt("from")
             val items = json.getJSONArray("items")
             val ps = json.getJSONArray("parts")
@@ -260,9 +259,9 @@ data class UpcomingModel(
             else -> PINNED
         }
 
-        private fun rows(a: JSONArray?, linked: Map<String, LinkedTask>): List<PartRow> =
+        private fun rows(a: JSONArray?, linked: RowRefs): List<PartRow> =
             if (a == null) emptyList() else (0 until a.length()).map { PartRow(task(a.getJSONObject(it), linked), 0) }
 
-        private fun task(t: JSONObject, linked: Map<String, LinkedTask>) = TaskRow.parse(t, linked)
+        private fun task(t: JSONObject, linked: RowRefs) = TaskRow.parse(t, linked)
     }
 }

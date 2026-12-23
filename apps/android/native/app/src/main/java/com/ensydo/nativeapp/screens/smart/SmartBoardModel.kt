@@ -3,7 +3,7 @@ package com.ensydo.nativeapp.screens.smart
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.screens.board.BoardColumn
 import com.ensydo.nativeapp.screens.board.BoardModel
-import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.RowRefs
 import com.ensydo.nativeapp.screens.list.ChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.DropSlot
@@ -57,7 +57,7 @@ data class SmartBoardModel(
 
     companion object {
         fun parse(json: JSONObject): SmartBoardModel {
-            val linked = linkedTasks(json)
+            val linked = RowRefs.of(json)
             val cs = json.getJSONArray("columns")
             val columns = (0 until cs.length()).map { i ->
                 val c = cs.getJSONObject(i)

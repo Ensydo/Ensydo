@@ -68,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.RowArea
 import com.ensydo.nativeapp.RowMark
@@ -90,9 +92,9 @@ import kotlinx.coroutines.launch
 /** Rows under it are on a page that mixes lists (a smart view's board): [TaskRow]'s `tinted` (the web's `model.mixed`). */
 val LocalMixedLists = staticCompositionLocalOf { false }
 
-/** Which of a row's details show (the web's `shows`): its dates; its tags; its counts (the checklist, comments, files, notes). */
+/** Which of a row's details show (the web's `shows`): its dates; its tags; who it's assigned to; its counts (the checklist, comments, files, notes). */
 @Immutable
-data class RowShows(val date: Boolean = true, val tags: Boolean = true, val counts: Boolean = true) {
+data class RowShows(val date: Boolean = true, val tags: Boolean = true, val people: Boolean = true, val counts: Boolean = true) {
     companion object {
         val All = RowShows()
     }
@@ -451,6 +453,8 @@ private sealed interface Detail {
     data class InList(val name: String?, val area: RowArea?, val mark: RowMark?) : Detail
     data class InSection(val name: String) : Detail
     data class Tags(val first: String, val more: Int, val color: String?) : Detail
+    /** Who it's assigned to: their face. */
+    data class Who(val person: CardAssignee) : Detail
     /** The marks at the end: icons only. */
     data class Marks(val comments: Int, val unread: Int, val attachments: Boolean, val notes: Boolean) : Detail
 }
@@ -483,6 +487,7 @@ private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: Ensydo
     if (showList && (task.listName != null || task.listMark != null)) out += Detail.InList(task.listName, task.area, task.listMark)
     task.sectionName?.let { out += Detail.InSection(it) }
     task.tags.firstOrNull()?.takeIf { shows.tags }?.let { out += Detail.Tags(it, task.tags.size - 1, task.tagColor) }
+    task.who?.takeIf { shows.people }?.let { out += Detail.Who(it) }
     if (!shows.counts) return out
     // (The notes' mark says it has a description: not while it shows.)
     val marks = Detail.Marks(task.comments, task.unread, task.attachments > 0, task.hasNotes && !described)
@@ -499,8 +504,19 @@ private fun listLabel(name: String?, area: RowArea?): String {
     return "$place › $list"
 }
 
+/** Two letters in a row's small face (the web's `AVATAR_INITIALS`). */
+private val FaceLetters = Type.label.copy(fontSize = 8.sp, lineHeight = 8.sp)
+
 /** What TalkBack reads in place of a mark (as text, so it's read in the row's order, after the title). */
 private fun said(words: String?): Modifier = if (words == null) Modifier else Modifier.clearAndSetSemantics { text = AnnotatedString(words) }
+
+/** Who a task is assigned to; without a name (no profile), whether it's you. */
+@Composable
+private fun assignedWords(who: CardAssignee): String = when {
+    who.name.isNotEmpty() -> stringResource(R.string.assigned_to, who.name)
+    who.you -> stringResource(R.string.history_assigned_you)
+    else -> stringResource(R.string.assigned_to, stringResource(R.string.comment_someone))
+}
 
 /** A priority as the sort and group menus name it; null for none. */
 @Composable
@@ -569,6 +585,9 @@ private fun RowDetails(items: List<Detail>) {
                         Spacer(Modifier.width(4.dp))
                         Txt("+${item.more}", meta, quiet)
                     }
+                }
+                is Detail.Who -> Box(Modifier.testTag("row-assignee").then(said(assignedWords(item.person)))) {
+                    PersonAvatar(item.person, with(LocalDensity.current) { 16.sp.toDp() }, FaceLetters)
                 }
                 is Detail.Marks -> Row(Modifier.testTag("row-marks"), verticalAlignment = Alignment.CenterVertically) {
                     var first = true
