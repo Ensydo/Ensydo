@@ -53,6 +53,9 @@ class NativePlugin : Plugin() {
         Billing.onUpdate = { notifyListeners("billing", JSObject.fromJSONObject(it)) }
     }
 
+    /** Capacitor's own paths (files, content) are for the page to fetch, never a page to go to. */
+    override fun shouldOverrideLoad(url: Uri): Boolean? = if (url.path?.startsWith("/_capacitor_") == true) true else null
+
     override fun handleOnDestroy() {
         if (instance === this) instance = null
         Billing.onUpdate = null
