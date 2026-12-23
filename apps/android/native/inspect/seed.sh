@@ -6,12 +6,15 @@
 # INSPECT_TASKS=n: n more tasks (apps/cli/dev/seed.ts), half of them in one list ("Load n"), the rest
 # in 39 more, in 12 areas; a quarter have a date around today, a fifth are done.
 # Needs lib.sh's `cli`.
+# $1 more tasks in $2 lists, a third as many areas (at most 12).
+bulk() {
+  local areas=$((($2 + 2) / 3))
+  SESSION=1 LISTS=$2 AREAS=$((areas < 12 ? areas : 12)) FIRST=0.5 DONE=0.2 \
+    "${cli[@]/ensydo.mjs/seed.mjs}" "$host_server" "$email" "$1" "$XDG_CONFIG_HOME/ensydo"
+}
 seed() {
   local add=("${cli[@]}" add) i id
-  if [ "${INSPECT_TASKS:-0}" -gt 0 ]; then
-    local bulk=("${cli[@]/ensydo.mjs/seed.mjs}")
-    SESSION=1 LISTS=40 AREAS=12 FIRST=0.5 DONE=0.2 "${bulk[@]}" "$host_server" "$email" "$INSPECT_TASKS" "$XDG_CONFIG_HOME/ensydo"
-  fi
+  [ "${INSPECT_TASKS:-0}" -eq 0 ] || bulk "$INSPECT_TASKS" 40
   "${cli[@]}" area add "Home"
   "${cli[@]}" area add "Studio Nordlicht"
   "${cli[@]}" list add "Groceries" --area "Home"

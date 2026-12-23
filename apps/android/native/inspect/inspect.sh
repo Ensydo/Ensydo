@@ -18,6 +18,8 @@ mkdir -p "$OUT"
 . "$INSPECT/../smoke/lib.sh"
 # shellcheck source=seed.sh
 . "$INSPECT/seed.sh"
+# shellcheck source=cold.sh
+. "$INSPECT/cold.sh"
 
 script=${INSPECT_SCRIPT:-tour}
 theme=${INSPECT_THEME:-light}
@@ -35,6 +37,15 @@ else
   [ -f "$INSPECT/steps/$script.steps" ] || { echo "no steps/$script.steps; there are:" >&2; ls "$INSPECT/steps" >&2; exit 2; }
   cp "$INSPECT/steps/$script.steps" "$steps"
 fi
+# `include <script> <word>`: that file's steps here, with {} in them standing for the word.
+while IFS= read -r l; do
+  if [[ $l =~ ^include\ ([a-z0-9-]+)\ ([a-z0-9]+)$ ]]; then
+    sed "s/{}/${BASH_REMATCH[2]}/g" "$INSPECT/steps/${BASH_REMATCH[1]}.steps" || exit 2
+  else
+    printf '%s\n' "$l"
+  fi
+done < "$steps" > "$steps.all"
+mv "$steps.all" "$steps"
 # Before the emulator boots: a mistyped step costs seconds, not a round.
 python3 "$INSPECT/words.py" "$steps" >&2 || exit 2
 
@@ -183,6 +194,17 @@ profile() {
   esac
 }
 
+# $2 (5) cold starts, a line each in starts.txt; the first after a kill isn't timed.
+starts() {
+  local line n
+  leave && start || return 1
+  for n in $(seq 1 "${2:-5}"); do
+    leave
+    start || return 1
+    echo "$1 compiled $line" | tee -a "$OUT/starts.txt"
+  done
+}
+
 # Runs one step, its words checked by words.py.
 step() {
   local verb=$1
@@ -229,6 +251,8 @@ step() {
     record) record "$@" ;;
     frames) frames "$@" ;;
     profile) profile "$@" ;;
+    starts) starts "$@" ;;
+    seed) bulk "$1" "${2:-40}" ;;
     theme) set_theme "$1" ;;
     font) set_font "$1" ;;
     language) set_language "$1" ;;
@@ -335,6 +359,10 @@ for n in "${!lines[@]}" end; do
   fi
 done
 rm -f "$OUT/step.log" "$OUT/words"
+if [ -f "$OUT/starts.txt" ]; then
+  mapfile -t names < <(cut -d' ' -f1 "$OUT/starts.txt" | awk '!seen[$0]++')
+  python3 "$INSPECT/start-table.py" "$OUT/starts.txt" "${names[@]}" | tee "$OUT/start.md"
+fi
 # bash leaves a loop on some errors and goes on after it: steps nobody ran mustn't look like a green run.
 [ -n "$ended" ] || { echo "stopped at step $((n + 1)): ${lines[n]}" >&2; exit 1; }
 [ "$failed" -eq 0 ] || { echo "$failed steps failed" >&2; exit 1; }

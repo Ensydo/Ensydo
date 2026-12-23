@@ -1,0 +1,36 @@
+# What a large account costs, against a small one on the same emulator (README.md, "Smoothness"):
+# cold starts, the five places of the new navigation, a list, a card, typing, + dragged.
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+tap dev-bar-trial
+wait 800
+app compile
+wait 5000
+seed 200 5
+wait 8000
+include large-part 200
+frames start arrive-10000
+seed 10000 100
+wait 20000
+frames stop
+include large-part 10000
