@@ -7,7 +7,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -73,6 +76,12 @@ data class BackupUi(
     val missing: Int = 0,
     /** Backups take the attachments along (on unless turned off; the web's `backupFiles`). */
     val withFiles: Boolean = true,
+    /** The folder the daily backups go to; null: none picked. */
+    val folder: BackupFolder.Folder? = null,
+    /** The folder's last backup. */
+    val last: BackupFolder.Last? = null,
+    /** The folder was looked up (until then its row waits). */
+    val folderRead: Boolean = false,
 )
 
 /** Restoring a backup (RestoreBackup.svelte): its sheet, the file picked, the core's answer. */
@@ -105,6 +114,12 @@ class BackupActions(
     val onRestore: () -> Unit,
     /** Include attachments switched. */
     val onWithFiles: (Boolean) -> Unit,
+    /** A backup folder picked (Choose folder, Change folder). */
+    val onFolder: (Uri) -> Unit,
+    /** Back up now, into the folder. */
+    val onBackupNow: () -> Unit,
+    /** Stop backing up into the folder. */
+    val onStopFolder: () -> Unit,
     /** The new key's form: saving it typed again, closing it. */
     val key: RecoveryKeyActionsVm,
 )
@@ -173,6 +188,8 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
                 enabled = !backup.running,
                 onToggle = actions.onWithFiles,
             )
+            // @feature:backup.auto-folder
+            if (!needsKey && backup.folderRead) FolderRow(backup, actions)
         }
         backup.done?.let { Line(stringResource(R.string.backup_done, Formatter.formatShortFileSize(context, it)), c.mutedForeground, "backup-done") }
         if (backup.done != null && backup.skipped > 0) Line(stringResource(R.string.backup_skipped, backup.skipped), c.destructive, "backup-skipped")
@@ -210,6 +227,41 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
             desc = stringResource(if (first) R.string.local_backup_key_desc else R.string.local_recovery_new_desc),
             save = stringResource(if (first) R.string.local_backup_key_saved else R.string.keys_recovery_save),
         )
+    }
+}
+
+/** The daily backups' folder (the web's `backup-folder` row): which one, the last backup, Choose or Change folder, Back up now, Stop backing up. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FolderRow(backup: BackupUi, actions: BackupActions) {
+    val c = LocalColors.current
+    val context = LocalContext.current
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) actions.onFolder(uri) }
+    val folder = backup.folder
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("backup-folder"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Txt(
+            if (folder != null) stringResource(R.string.backup_folder_name, folder.name) else stringResource(R.string.backup_folder_none),
+            Type.row,
+            c.foreground,
+            maxLines = 2,
+        )
+        if (folder != null && backup.last != null) {
+            val date = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                .format(Instant.ofEpochMilli(backup.last.at).atZone(ZoneId.systemDefault()))
+            Txt(stringResource(R.string.backup_last, date, Formatter.formatShortFileSize(context, backup.last.bytes)), Type.meta, c.mutedForeground, Modifier.testTag("backup-last"), maxLines = 2)
+        }
+        Txt(stringResource(R.string.backup_folder_desc), Type.meta, c.mutedForeground, maxLines = 5)
+        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            QuietAction(
+                stringResource(if (folder != null) R.string.backup_change_folder else R.string.backup_choose_folder),
+                "backup-choose-folder",
+                enabled = !backup.running,
+            ) { pick.launch(folder?.let { Uri.parse(it.uri) }) }
+            if (folder != null) {
+                QuietAction(stringResource(if (backup.running) R.string.backup_running else R.string.backup_now), "backup-now", enabled = !backup.running, onClick = actions.onBackupNow)
+                TextAction(stringResource(R.string.backup_stop), "backup-stop", enabled = !backup.running, onClick = actions.onStopFolder)
+            }
+        }
     }
 }
 
