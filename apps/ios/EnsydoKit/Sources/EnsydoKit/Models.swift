@@ -125,6 +125,8 @@ public struct Today: Hashable, Sendable, Decodable, Viewed {
   public let groups: [Group]
   public let evening: [TaskRow]
   public let done: [TaskRow]
+  /// The ones due today, those still to do first.
+  public let routines: [RoutineRow]
   /// How many Reschedule would move.
   public let reschedule: Int
   public let filters: ListFilters
