@@ -58,7 +58,16 @@ import androidx.core.content.ContextCompat
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.Mic
 import com.ensydo.nativeapp.ui.tokens.Radii
+import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 
 /** How a go of listening ended (the web's `VoiceEnd`). */
@@ -128,6 +137,15 @@ fun voiceInfo(onDevice: Boolean, service: String?): VoiceInfo = when {
     else -> VoiceInfo(VoiceWhere.Phone)
 }
 
+/**
+ * Whether the explanation must show (again) before listening, given what it last said
+ * ([explained], null: never shown) and where it would be turned into text [now]: always the
+ * first time, and again when it said the on-device recognizer and the phone's usual one would
+ * listen now (another language, the model gone). The phone's usual one never listens unsaid.
+ */
+fun voiceNeedsExplaining(explained: VoiceWhere?, now: VoiceWhere): Boolean =
+    explained == null || (explained == VoiceWhere.Device && now != VoiceWhere.Device)
+
 /** The explanation's words for [info] (not looked yet: the phone's, which promises nothing). */
 @Composable
 fun voiceExplanation(info: VoiceInfo?): String = when (info?.where) {
@@ -144,7 +162,17 @@ fun voiceExplanation(info: VoiceInfo?): String = when (info?.where) {
  * work in its own service, so they're cheap.
  */
 @Stable
-class VoiceInput(private val context: Context) {
+class VoiceInput(
+    private val context: Context,
+    /** Where a [language] would be turned into text (tests: a phone's answer, without its recognizer). */
+    private val where: (suspend (language: String) -> VoiceInfo)? = null,
+    /** The on-device recognizer has [language] (tests: one that never answers). */
+    private val onDeviceHas: (suspend (language: String) -> Boolean)? = null,
+    /** The phone still has an on-device recognizer (tests: it's gone). */
+    private val hasOnDevice: () -> Boolean = { onDevice(context) },
+    /** Where the settings and the package manager are read. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
     var listening by mutableStateOf(false)
         private set
     var explaining by mutableStateOf(false)
@@ -156,26 +184,57 @@ class VoiceInput(private val context: Context) {
         private set
     /** Where it's turned into text (null until [look]ed). */
     var info by mutableStateOf<VoiceInfo?>(null)
+        private set
+    /** The language [info] was looked for. */
+    private var lookedFor: String? = null
+    private val looking = Mutex()
 
     private var recognizer: SpeechRecognizer? = null
     private val prefs get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    val explained: Boolean get() = prefs.getBoolean(EXPLAINED, false)
+    /**
+     * Where the explanation last said it's turned into text (null: never shown). From before it
+     * was kept, only that it was shown: then taken as the on-device one, so the phone's usual one
+     * is explained again before it listens.
+     */
+    val explained: VoiceWhere?
+        get() = prefs.getString(EXPLAINED_WHERE, null)?.let { w -> VoiceWhere.entries.firstOrNull { it.name == w } }
+            ?: VoiceWhere.Device.takeIf { prefs.getBoolean(EXPLAINED, false) }
 
-    fun markExplained() = prefs.edit().putBoolean(EXPLAINED, true).apply()
+    /** The explanation said [where]. */
+    fun markExplained(where: VoiceWhere) = prefs.edit().putString(EXPLAINED_WHERE, where.name).apply()
+
+    /** [now] can listen without the explanation showing first. */
+    fun told(now: VoiceInfo): Boolean = !voiceNeedsExplaining(explained, now.where)
 
     val allowed: Boolean
         get() = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private val language: String get() = Locale.getDefault().toLanguageTag()
 
-    /** Looks where it would be turned into text: the on-device recognizer only when it has the language. */
-    suspend fun look() {
-        if (info != null) return
-        info = voiceInfo(onDeviceHas(language), serviceName())
+    /**
+     * Looks where it would be turned into text: the on-device recognizer only when it has the
+     * language (looked again after a change of language, or once the on-device one is gone).
+     * The phone's support check that doesn't answer within [SUPPORT_WAIT_MS] counts as no: then
+     * the usual recognizer is explained, never promised on-device.
+     */
+    suspend fun look(): VoiceInfo = looking.withLock {
+        val lang = language
+        info?.takeIf { lookedFor == lang && (it.where != VoiceWhere.Device || hasOnDevice()) }
+            ?: (
+                where?.invoke(lang) ?: voiceInfo(
+                    withTimeoutOrNull(SUPPORT_WAIT_MS) { (onDeviceHas ?: ::supportHas)(lang) } ?: false,
+                    withContext(io) { serviceName() },
+                )
+            ).also {
+                // What was explained, read off the main thread once (later reads are from memory).
+                withContext(io) { explained }
+                info = it
+                lookedFor = lang
+            }
     }
 
-    private suspend fun onDeviceHas(language: String): Boolean {
+    private suspend fun supportHas(language: String): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !onDevice(context)) return false
         return suspendCancellableCoroutine { k ->
             val r = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
@@ -211,18 +270,28 @@ class VoiceInput(private val context: Context) {
         }
     }
 
-    /** Listens: [onTitle] gets the title with what's heard after [before]. */
-    fun start(before: String, onTitle: (String) -> Unit) {
+    /**
+     * Listens: [onTitle] gets the title with what's heard after [before]. Only once [look]ed for
+     * this language and [told]: else nothing listens (the mic's tap waits for [look] and explains).
+     */
+    fun start(before: String, onTitle: (String) -> Unit): Boolean {
         stop()
         note = null
+        val now = info?.takeIf { lookedFor == language && told(it) } ?: return false
+        if (now.where == VoiceWhere.Device && !hasOnDevice()) {
+            // The on-device one is gone since: never the usual one in its place unsaid. Looked
+            // again (and explained if need be) by the mic's next go.
+            info = null
+            return false
+        }
         val start = before.trim()
         // The parts already finished in this go (the recognizer starts again after each pause).
         var heard = ""
         val pauses = VoicePauses(MAX_SILENCES)
         // Where it was explained: the on-device recognizer only when that's what was said.
-        val device = info?.where == VoiceWhere.Device && onDevice(context)
+        val device = now.where == VoiceWhere.Device
         val r = if (device) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else SpeechRecognizer.createSpeechRecognizer(context)
-        val speech = intent(language)
+        val speech = intent(lookedFor ?: language)
         recognizer = r
         listening = true
         fun ended(end: VoiceEnd) {
@@ -275,6 +344,7 @@ class VoiceInput(private val context: Context) {
             }
         })
         r.startListening(speech)
+        return true
     }
 
     private fun intent(language: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -296,7 +366,11 @@ class VoiceInput(private val context: Context) {
     companion object {
         private const val PREFS = "ensydo.voice"
         private const val EXPLAINED = "explained"
+        private const val EXPLAINED_WHERE = "explained-where"
         private const val MAX_SILENCES = 3
+
+        /** How long the phone's on-device support check may take; no answer by then counts as no. */
+        private const val SUPPORT_WAIT_MS = 3_000L
 
         /** A recognizer this device has (none: no mic, ✓ as before, the web's Brave). */
         fun available(context: Context): Boolean = SpeechRecognizer.isRecognitionAvailable(context) || onDevice(context)
@@ -329,29 +403,45 @@ fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
     val density = LocalDensity.current
     val current by rememberUpdatedState(title)
     val set by rememberUpdatedState(onTitle)
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) voice.start(current, set) else voice.note = R.string.voice_denied
+    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // A tap: waits for where it'd listen (looked again after a change of language, or once the
+    // on-device one is gone), explains first unless that's what was said, then listens.
+    lateinit var tap: (again: Boolean) -> Unit
+    // Listens; the on-device one gone since it was looked: looked again (once), explained if need be.
+    fun listen(again: Boolean) {
+        if (!voice.start(current, set) && again) tap(false)
     }
-    fun go() = if (voice.allowed) voice.start(current, set) else ask.launch(Manifest.permission.RECORD_AUDIO)
-    val label = stringResource(if (voice.listening) R.string.voice_stop else R.string.voice_speak)
-    fun tap() {
-        when {
-            voice.listening -> voice.stop()
-            !voice.explained -> voice.explaining = true
-            else -> go()
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) listen(true) else voice.note = R.string.voice_denied
+    }
+    fun go(again: Boolean = true) = if (voice.allowed) listen(again) else ask.launch(Manifest.permission.RECORD_AUDIO)
+    tap = { again ->
+        scope.launch {
+            val now = voice.look()
+            // Left while it looked (the app paused): the mic isn't turned on in the background.
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+            if (voice.told(now)) go(again) else voice.explaining = true
         }
     }
+    val label = stringResource(if (voice.listening) R.string.voice_stop else R.string.voice_speak)
     // Where it'd be turned into text, looked before the explanation can show.
     LaunchedEffect(voice) { voice.look() }
     // @feature:capture.quick-add-notification
     LaunchedEffect(voice.asked) {
         if (!voice.asked) return@LaunchedEffect
         voice.asked = false
-        if (!voice.listening) tap()
+        if (!voice.listening) tap(true)
     }
     Box {
         PressBox(
-            onClick = { tap() },
+            onClick = {
+                if (voice.listening) {
+                    voice.stop()
+                } else {
+                    tap(true)
+                }
+            },
             modifier = Modifier
                 .height(42.dp)
                 .widthIn(min = 42.dp)
@@ -395,7 +485,7 @@ fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
         }
     }
     VoiceExplain(voice.explaining, voice.info, onLater = { voice.explaining = false }) {
-        voice.markExplained()
+        voice.info?.let { voice.markExplained(it.where) }
         voice.explaining = false
         go()
     }
