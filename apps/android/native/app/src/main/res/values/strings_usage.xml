@@ -5,4 +5,6 @@
     <string name="usage_offer_share">Share</string>
     <string name="usage_offer_thanks">Thank you. Settings › Privacy &amp; security turns it off.</string>
     <string name="usage_offer_closed">Nothing is shared. Settings › Privacy &amp; security can change that.</string>
+    <string name="usage_setting">Share anonymous usage statistics</string>
+    <string name="usage_setting_desc">Which features this device uses, under a random ID of this device. Never what you write, not tied to your account.</string>
 </resources>

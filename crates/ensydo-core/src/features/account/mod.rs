@@ -1402,6 +1402,10 @@ pub enum Outcome {
         available: bool,
         /// About this user.
         on: bool,
+        /// The server takes anonymous usage statistics (`me.usageStats`: Settings › Privacy's
+        /// switch shows); read with [`Event::Telemetry`], none after a change.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        usage_stats: Option<bool>,
     },
     /// [`Event::ConfirmEmail`]: the address is confirmed.
     EmailConfirmed,
@@ -1872,6 +1876,11 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             Ok(Outcome::Telemetry {
                 available: flag("available").unwrap_or(false),
                 on: flag("on").unwrap_or(false),
+                usage_stats: Some(
+                    me.get("usageStats")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false),
+                ),
             })
         }
         #[cfg(feature = "screens")]
@@ -1885,6 +1894,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 (200..300, _) => Ok(Outcome::Telemetry {
                     available: true,
                     on,
+                    usage_stats: None,
                 }),
                 (status, json) => Err(Failure::of(status, &json)),
             }

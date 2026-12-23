@@ -41,6 +41,10 @@ class SettingsLocalComposeTest : NotesComposeTest() {
         show("privacy", noAccount = true, account = false)
         assertTrue(texts("Privacy") > 0)
         rule.onNodeWithTag("local-diagnostics").assertExists()
+        // As the web's local privacy(): the report switches and the links, no account's switches.
+        assertEquals(1, count("settings-ask-reports"))
+        assertEquals(1, count("privacy-encryption"))
+        assertEquals(0, count("settings-usage-stats"))
         assertEquals(0, count("not-yet"))
         assertEquals(0, texts("Privacy & security"))
     }

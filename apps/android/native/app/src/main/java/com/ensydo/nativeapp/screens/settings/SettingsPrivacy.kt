@@ -15,13 +15,16 @@ import com.ensydo.nativeapp.ui.NotYet
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.account.PrivacyGroup
 import com.ensydo.nativeapp.ui.account.Telemetry
 
 /**
  * Settings › Privacy & security (PrivacyPage.svelte) holds the account: how you sign in, passkeys,
  * the devices signed in, the password, and what the app sends ([PrivacySwitches]). A local profile
  * has no account: its page is Privacy, and says that nothing is reported (the web's
- * `local-diagnostics`: this app sends no diagnostics).
+ * `local-diagnostics`: this app sends no diagnostics; the web's line after it, what a report
+ * switch sends, waits for this app's reports, feedback.crash-report), then the report switches (on
+ * this device: no sync) and the links, as the web's local `privacy()`.
  */
 internal val privacyPage: SettingsPage = { a ->
     val account = a.account
@@ -31,15 +34,20 @@ internal val privacyPage: SettingsPage = { a ->
     } else {
         item(key = "local", contentType = "section") {
             if (LocalNoAccount.current) {
-                // @feature:onboarding.local-mode
-                Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
-                    Txt(
-                        stringResource(R.string.privacy_local_diagnostics),
-                        Type.meta,
-                        LocalColors.current.foreground,
-                        Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("local-diagnostics"),
-                        maxLines = 3,
-                    )
+                Column(Modifier.padding(bottom = 24.dp)) {
+                    // @feature:onboarding.local-mode
+                    Group(null) {
+                        Txt(
+                            stringResource(R.string.privacy_local_diagnostics),
+                            Type.meta,
+                            LocalColors.current.foreground,
+                            Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("local-diagnostics"),
+                            maxLines = 3,
+                        )
+                    }
+                    PrivacySwitches(null, false, {}, a.synced, a.onSync)
+                    // @feature:account.privacy-note
+                    PrivacyGroup(null, {}, Modifier.padding(top = 24.dp), titled = false)
                 }
             } else {
                 NotYet()
@@ -51,8 +59,9 @@ internal val privacyPage: SettingsPage = { a ->
 /**
  * Privacy's switches (PrivacyPage.svelte's `privacy`), above its links: Send diagnostics, where the
  * server collects them ([telemetry], the account's: saved on the server, [onTelemetry]; [failed]:
- * the last change didn't reach it), then Ask to send a report and Always send crash reports
- * (synced, [synced]: they wait for the core). Link titles aren't here: this app reads a page's
+ * the last change didn't reach it), Share anonymous usage statistics where the server takes them
+ * (this device's choice, [usage]: the core's `usage`, [onUsage]), then Ask to send a report and
+ * Always send crash reports (synced, [synced]: they wait for the core). Link titles aren't here: this app reads a page's
  * title itself, as the web's native apps (`!isNative`).
  */
 // @feature:settings.diagnostics
@@ -65,6 +74,8 @@ internal fun PrivacySwitches(
     synced: SettingsModel?,
     onSync: (String, Any) -> Unit,
     modifier: Modifier = Modifier,
+    usage: Boolean? = null,
+    onUsage: (Boolean) -> Unit = {},
 ) {
     Column(modifier) {
         if (telemetry?.available == true) {
@@ -84,6 +95,17 @@ internal fun PrivacySwitches(
                     Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp).testTag("settings-telemetry-error"),
                     maxLines = 3,
                 )
+            }
+        }
+        // Per device (pYYOGHqD): what the one-time question set.
+        if (telemetry?.usageStats == true) {
+            Group(null, modifier = Modifier.padding(top = 24.dp)) {
+                SwitchRow(
+                    stringResource(R.string.usage_setting),
+                    usage == true,
+                    "settings-usage-stats",
+                    stringResource(R.string.usage_setting_desc),
+                ) { onUsage(it) }
             }
         }
         if (synced != null) {
