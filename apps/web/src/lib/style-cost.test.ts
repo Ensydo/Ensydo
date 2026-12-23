@@ -119,4 +119,24 @@ describe('style cost', () => {
       );
     expect(found).toEqual([]);
   });
+
+  // An element the lists' rows are in with a rule of its own that has a `:has()`, `:has(> …)` too:
+  // Chrome then looks through everything below it for each row that comes or goes, for every other
+  // `:has()` rule in the app as well. Three such rules made a chunk of rows 14 ms to add and 12 ms
+  // to take away instead of 5 and 2 (4x CPU, TvcCSzE8). Mark the element from the state it shows.
+  const AROUND_ROWS =
+    /(?:\[(?:data-list-pane|data-glass-scroller|data-slot='sidebar-(?:inset|wrapper)')[^\]]*\]|(?<![\w-])(?:html|body|main))(?:\[[^\]]*\]|\.[\w-]+|:not\((?!:has)[^()]*\))*(?::not\()?:has\(/g;
+  it('uses no :has() on what the rows are in', () => {
+    const src = join(import.meta.dirname, '..');
+    const found = sources(src)
+      .filter((file) => /\.(css|svelte)$/.test(file) && !file.includes('/components/dev/'))
+      .flatMap((file) =>
+        [
+          ...readFileSync(file, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .matchAll(AROUND_ROWS),
+        ].map((m) => `${file.slice(src.length + 1)}: ${m[0]}`),
+      );
+    expect(found).toEqual([]);
+  });
 });
