@@ -691,7 +691,8 @@ pub enum Outcome {
     /// [`Event::Local`] was taken: files are kept on this device from now on.
     #[cfg(feature = "screens")]
     Local,
-    /// [`Event::BackupFiles`]: the files to zip, each as `"<id>.kept"`, in the records' order.
+    /// [`Event::BackupFiles`]: the files to zip, each this device's copy (`file`), in the
+    /// records' order.
     #[cfg(feature = "screens")]
     BackupFiles {
         /// The files kept here.
@@ -714,7 +715,7 @@ pub enum Outcome {
 }
 
 /// An attachment a backup takes along ([`Outcome::BackupFiles`]): its zip entry is
-/// `files/<space>/<id>/<item>`, its bytes this device's `"<id>.kept"`.
+/// `files/<space>/<id>/<item>`, its bytes this device's copy `file`.
 #[cfg(feature = "screens")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackupFile {
@@ -724,6 +725,10 @@ pub struct BackupFile {
     pub id: String,
     /// Its task or comment.
     pub item: String,
+    /// This device's copy, which the shell zips: `"<id>.kept"`, or in a profile without a
+    /// server its stored `"<id>.local"`. Only in [`Outcome::BackupFiles`].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub file: String,
 }
 
 /// The files flows' notifications.
@@ -1074,7 +1079,13 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
         } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
             let space = spaces.get(&space).cloned().unwrap_or(space);
             let item = items.get(&item).cloned().unwrap_or(item);
-            restore_backup_file(engine, io, BackupFile { space, id, item }, upload)
+            let file = BackupFile {
+                space,
+                id,
+                item,
+                file: String::new(),
+            };
+            restore_backup_file(engine, io, file, upload)
         }),
         event => {
             let bridge = host.bridge();
@@ -1338,16 +1349,18 @@ async fn backup_files(engine: Rc<Engine>, io: Io, fetch: bool) -> Result<Outcome
     drop(all);
     let sealed = format!("{}.sealed", io.live.transfer);
     let (mut files, mut missing) = (Vec::new(), 0u32);
-    // After a download with no answer the rest aren't tried (the web's `reachable`).
-    let mut reachable = fetch;
+    // After a download with no answer the rest aren't tried (the web's `reachable`). A profile
+    // without a server has nothing to download: its stored copies are the only ones.
+    let mut reachable = fetch && !io.local();
     for r in refs {
         io.live()?;
+        let kept = io.copy_of(&r.id);
         let file = BackupFile {
             space: r.space,
             id: r.id,
             item: r.item,
+            file: kept.clone(),
         };
-        let kept = format!("{}.kept", file.id);
         if is_kept(&io, &kept).await? {
             files.push(file);
             continue;
@@ -1436,10 +1449,21 @@ async fn restore_backup_file(
             uploaded: false,
         });
     }
-    let kept = format!("{}.kept", file.id);
-    // A copy kept here already stays: the zip's may be damaged, and in a local profile the kept
-    // one is the only one.
+    let kept = io.copy_of(&file.id);
+    // A copy kept here already stays: the zip's may be damaged, and in a profile without a
+    // server the stored one is the only one.
     match is_kept(&io, &kept).await {
+        // A profile without a server stores it as its only copy, out of the cache.
+        Ok(false) if io.local() => {
+            let op = TransferOp::Store {
+                file: sealed.clone(),
+                to: kept.clone(),
+            };
+            if let Err(f) = io.ask(op, Expects::Done).await {
+                io.discard(&sealed).await;
+                return Err(f);
+            }
+        }
         Ok(false) => io.keep(&sealed, &file.id).await,
         Ok(true) => io.discard(&sealed).await,
         Err(f) => {
@@ -1447,7 +1471,8 @@ async fn restore_backup_file(
             return Err(f);
         }
     }
-    if !upload {
+    // A profile without a server has none to send it to.
+    if !upload || io.local() {
         return Ok(Outcome::BackupFileRestored {
             kept: true,
             uploaded: false,
