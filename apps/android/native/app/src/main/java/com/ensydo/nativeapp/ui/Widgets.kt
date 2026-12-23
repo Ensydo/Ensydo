@@ -42,6 +42,11 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -340,6 +345,13 @@ fun GlyphMark(glyph: ListGlyph, tint: Color, size: Dp = 20.dp, modifier: Modifie
             BasicText(glyph.emoji, style = TextStyle(fontSize = sp, lineHeight = sp, textAlign = TextAlign.Center))
         }
     }
+}
+
+/** Enter on a keyboard with keys does what the on-screen keyboard's action does: a field that wraps would take it as a line break. */
+internal fun Modifier.onEnterKey(act: () -> Unit): Modifier = onPreviewKeyEvent { e ->
+    val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
+    if (enter && e.type == KeyEventType.KeyDown) act()
+    enter
 }
 
 /** What dragging a sheet's or card's grip does, for TalkBack: Expand while it's low, Collapse while it's [tall]. */

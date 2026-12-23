@@ -16,6 +16,9 @@ import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CheckLine
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.TaskRow
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -225,6 +228,23 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-text-c2").performImeAction()
         compose.waitForIdle()
         assertEquals(listOf("t1:Edit(line=c1, text=Soy milk)", "t1:Delete(line=c2)"), heard)
+    }
+
+    // Enter on a keyboard with keys adds the line, or ends typing in one, as the on-screen one's does (B7IuJ8sg).
+    // @feature:tasks.checklist
+    @Test
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    fun enterOnAKeyboardAddsTheLine() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-add").performClick()
+        compose.onNodeWithTag("checklist-add").performTextInput("Butter")
+        compose.onNodeWithTag("checklist-add").performKeyInput { pressKey(Key.Enter) }
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performTextReplacement("Soy milk")
+        compose.onNodeWithTag("checklist-text-c1").performKeyInput { pressKey(Key.Enter) }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Add(text=Butter)", "t1:Edit(line=c1, text=Soy milk)"), heard)
     }
 
     // Ticking a line still being typed in keeps what was typed first (gohxtBNy).
