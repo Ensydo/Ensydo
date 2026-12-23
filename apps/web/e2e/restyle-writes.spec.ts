@@ -208,3 +208,25 @@ test('a list opened from a board is laid out before its rows are styled, not onc
   // (Once: as they're built. It was four times.)
   expect(counts.filter((n) => n > rows * 0.8).length).toBeLessThanOrEqual(1);
 });
+
+test('a dialog holds the pointer off the page by its overlay, not on the page itself (kqIAHkga)', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-restyle-dialog-${Date.now()}`, async (s) => {
+    s.open(await s.list('Home', { tasks: ['Task'] }));
+  });
+  const task = page.locator('main [data-testid=task]');
+  await expect(task).toHaveCount(1);
+  const upcoming = (await page.locator('[data-sidebar] [data-view-id=upcoming]').boundingBox())!;
+  await page.getByTestId('sidebar-search').click();
+  const dialog = page.getByTestId('search-dialog');
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('[data-slot=dialog-overlay]')).toBeVisible();
+  // Inherited by everything on the page: each element was restyled as a dialog opened and closed.
+  await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none');
+  // A click beside the dialog closes it, and doesn't reach what's under it.
+  await page.mouse.click(upcoming.x + 20, upcoming.y + upcoming.height / 2);
+  await expect(dialog).toHaveCount(0);
+  await expect(task).toHaveCount(1);
+  await expect(page).not.toHaveURL(/upcoming/);
+});
