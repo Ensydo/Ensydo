@@ -123,7 +123,7 @@ fun OpenAccepted(vm: InvitationsViewModel, browse: BrowseModel?, syncing: Boolea
 /** How long an accepted invitation waits to be opened ([OpenAccepted]). */
 const val OPEN_WAIT_MS = 30_000L
 
-/** [InvitationBanner] drawn from its [state]. */
+/** [InvitationBanner] drawn from its [state], as wide as its place: the caller keeps the margins. */
 @Composable
 fun InvitationBannerContent(state: InvitationsState, actions: InvitationActions, modifier: Modifier = Modifier) {
     val rows = state.model.invitations
@@ -133,11 +133,11 @@ fun InvitationBannerContent(state: InvitationsState, actions: InvitationActions,
     Column(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(vertical = 4.dp)
+            .testTag("invitation-banner")
             .drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, r.toPx()) }
             .background(c.island, RoundedCornerShape(r))
-            .padding(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)
-            .testTag("invitation-banner"),
+            .padding(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val one = rows.singleOrNull()
