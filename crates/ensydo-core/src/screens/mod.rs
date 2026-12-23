@@ -52,6 +52,7 @@ pub mod event_text;
 pub mod feed;
 pub mod filter_editor;
 mod held;
+mod housekeeping;
 pub mod invitations;
 mod kept;
 pub mod length;
@@ -118,6 +119,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 pub use self::cx::QuickSource;
+pub(crate) use self::housekeeping::housekeeping;
 pub(crate) use self::invitations::invitations;
 pub(crate) use self::people::people;
 pub(crate) use self::update::follow;
@@ -963,6 +965,8 @@ pub struct Screens {
     unannounced: BTreeSet<ScreenKey>,
     /// The invitations the server gave last ([`invitations`]).
     invites: invitations::InvitesSlot,
+    /// The sharing housekeeping after a sync ([`housekeeping`]).
+    housekeeping: housekeeping::HousekeepingSlot,
     /// The external calendars: their kept files, occurrences and fetches.
     calendars: calendars::Calendars,
     /// The records in `builder` that have a part in reminders (`concerns_reminders`), kept as
