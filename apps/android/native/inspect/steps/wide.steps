@@ -63,6 +63,8 @@ wait 900
 tap nav-browse
 wait 1200
 shot tablet-browse
+swipe 50%,85% 50%,30%
+wait 900
 tap "~Website relaunch"
 wait 1200
 shot tablet-list

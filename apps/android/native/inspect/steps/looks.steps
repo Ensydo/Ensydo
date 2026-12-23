@@ -12,7 +12,8 @@ swipe 50%,70% 50%,15%
 wait 800
 shot browse-tall
 tap "~Website relaunch"
-wait 1000
+# (A page's first visits show the pull-to-search hint for a moment.)
+wait 4000
 shot list
 swipe 50%,75% 50%,20%
 wait 800
@@ -22,7 +23,7 @@ wait 800
 swipe 50%,70% 50%,15%
 wait 800
 tap "~Empty list"
-wait 1000
+wait 4000
 shot list-empty
 tap nav-browse
 wait 800
@@ -53,21 +54,23 @@ shot card-short
 tap detail-more
 wait 1200
 shot card-menu
-tap menu-priority
+back
+wait 900
+tap detail-priority
 wait 1000
-shot card-menu-priority
-back
-wait 900
-back
-wait 900
+shot card-priority
+app stop
+app start
+wait 6000
+tap "row:Call the dentist"
+wait 1000
 tap card-title
 wait 1200
 shot card-keyboard
-back
-wait 600
-back
-wait 1000
-tap "~A title that goes on"
+app stop
+app start
+wait 6000
+tap "row:A title that goes on"
 wait 1000
 shot card-long-title
 back
