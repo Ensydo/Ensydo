@@ -373,7 +373,8 @@ private fun RowBody(task: Task, showList: Boolean, lines: Int, description: Stri
                 n?.place(0, pad + t.height)
             }
         } else {
-            layout(w, t.height + nh + d.height + 3 * pad) {
+            // (No more room under it than under a title, so rows and headings stand evenly.)
+            layout(w, t.height + nh + d.height + 2 * pad) {
                 t.place(0, pad)
                 n?.place(0, pad + t.height)
                 d.place(0, pad + t.height + nh)
