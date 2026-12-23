@@ -13,6 +13,7 @@ import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.screens.selection.BatchEvents
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.lucide.Activity
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarPlus
@@ -76,6 +77,9 @@ sealed interface CommandAction {
     data object Updates : CommandAction
     /** The Completed page (opened from Browse). */
     data object Completed : CommandAction
+
+    /** The Activity page. */
+    data object Activity : CommandAction
     data object NewTask : CommandAction
     data object Settings : CommandAction
 
@@ -119,8 +123,7 @@ private fun goPlace(place: String): BarChoice? = when (place) {
 
 /**
  * Search's commands from the core's [model], in its order, worded and with their icons (the web's
- * `taskCommands` and `appCommands`). A Go to a page the app doesn't have (Activity) is
- * left out.
+ * `taskCommands` and `appCommands`). A Go to a page the app doesn't have is left out.
  */
 @Composable
 fun paletteCommands(model: CommandsModel?): List<PaletteCommand> {
@@ -171,6 +174,9 @@ fun paletteCommands(model: CommandsModel?): List<PaletteCommand> {
                     PaletteCommand("go-reminders", stringResource(goTo, stringResource(R.string.tool_reminders)), lucide(LucidePaths.Bell), CommandAction.Reminders)
                 cmd.place == "updates" ->
                     PaletteCommand("go-updates", stringResource(goTo, stringResource(R.string.tool_updates)), lucide(LucidePaths.Sparkles), CommandAction.Updates)
+                // @feature:history.activity
+                cmd.place == "activity" ->
+                    PaletteCommand("go-activity", stringResource(goTo, stringResource(R.string.history_tab)), lucide(LucidePaths.Activity), CommandAction.Activity)
                 // (The web opens its Archive tool there; here Completed and Archive are pages of their own in Browse.)
                 cmd.place == "completed" ->
                     PaletteCommand("go-completed", stringResource(goTo, stringResource(R.string.view_completed)), lucide(LucidePaths.CircleCheck), CommandAction.Completed)

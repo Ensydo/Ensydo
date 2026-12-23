@@ -394,6 +394,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             onReminders = { vm.nav.go(Route.Reminders) },
             onUpdates = { vm.nav.go(Route.Updates) },
             onCompleted = { vm.nav.go(Route.Completed) },
+            onActivity = { vm.nav.go(Route.Activity) },
             onOpenEvent = { key -> search.openEvent(key) },
             // The open card's task: moved to another list it's copied anew, so its card closes first.
             onTask = { cmd ->

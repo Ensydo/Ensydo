@@ -77,6 +77,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
                         onReminders = { ran += "reminders" },
                         onUpdates = { ran += "updates" },
                         onCompleted = { ran += "completed" },
+                        onActivity = { ran += "activity" },
                         onTask = { ran += "task $it" },
                     ),
                     onType = { sent += it },
@@ -108,16 +109,15 @@ class CommandPaletteComposeTest : NotesComposeTest() {
 
     // @feature:views.command-palette
     @Test
-    fun aLeadingAngleListsEveryCommandTheAppHasAPageFor() {
+    fun aLeadingAngleListsEveryGoToTheWebHas() {
         show()
         rule.onNodeWithTag("search-input").performTextInput(">")
         shown("new-task")
         // (Nothing for the core to search.)
         assertEquals(listOf(""), sent)
-        // Every one, scrolled to in the results' list; Activity has no page here.
+        // Every one, scrolled to in the results' list: each Go to the web has.
         val list = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("search-results")))
-        listOf("inbox", "today", "upcoming", "habits", "calendar", "updates", "reminders", "completed").forEach { list.performScrollToKey("command:go-$it") }
-        rule.onNodeWithTag("search-command-go-activity").assertDoesNotExist()
+        listOf("inbox", "today", "upcoming", "habits", "calendar", "updates", "reminders", "activity", "completed").forEach { list.performScrollToKey("command:go-$it") }
         list.performScrollToKey("command:go-reminders")
         rule.onNode(hasTestTag("search-command-go-reminders") and inSight).performClick()
         rule.waitForIdle()
@@ -135,6 +135,18 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         rule.onNode(hasTestTag("search-command-go-updates") and inSight).performClick()
         rule.waitForIdle()
         assertEquals(listOf("updates"), ran)
+    }
+
+    // @feature:views.command-palette
+    // @feature:history.activity
+    @Test
+    fun goToActivityOpensIt() {
+        show()
+        rule.onNodeWithTag("search-input").performTextInput(">activ")
+        shown("go-activity")
+        rule.onNode(hasTestTag("search-command-go-activity") and inSight).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("activity"), ran)
     }
 
     // @feature:views.command-palette
