@@ -397,7 +397,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.page-filter', title: 'Filter the tasks shown by typing (F)', web: 'done', android: 'done' },
   { id: 'views.phone-arrange', title: 'Arrange lists and areas on a phone and create new ones', web: 'done', android: 'done' },
   { id: 'views.phone-bar', title: 'Phone bottom bar: four places, slide to choose, Browse sheet, Search', web: 'done', android: 'done' },
-  { id: 'views.phone-bar-edge-scroll', title: 'Hold the sliding finger at a card\'s edge to scroll it', web: 'done', android: 'gap:N9Q2ikU0' },
+  { id: 'views.phone-bar-edge-scroll', title: 'Hold the sliding finger at a card\'s edge to scroll it', web: 'done', android: 'done' },
   { id: 'views.phone-bar-hold-place', title: 'Hold a bar place to choose what it opens', web: 'done', android: 'done' },
   { id: 'views.phone-bar-strips', title: 'Slide a bar button sideways for recent lists, sections or other places', web: 'done', android: 'done' },
   { id: 'views.phone-bar-today-again', title: 'Tap Today in the bar again to go to Upcoming', web: 'done', android: 'done' },

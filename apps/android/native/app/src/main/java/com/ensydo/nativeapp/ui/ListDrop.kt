@@ -59,8 +59,10 @@ class ListDrop(private val picks: PickRegistry) {
         if (task == null) return false
         onSlot = browseSlot.contains(p)
         if (browsing) {
-            val key = picks.at(p)?.takeIf { targetOf(it) != null }
-            if (key != picks.lit) picks.lit = key
+            picks.slide(p) { at ->
+                val key = picks.at(at)?.takeIf { targetOf(it) != null }
+                if (key != picks.lit) picks.lit = key
+            }
         }
         return onSlot || browsing
     }
@@ -78,6 +80,7 @@ class ListDrop(private val picks: PickRegistry) {
     fun closed() {
         if (!browsing) return
         browsing = false
+        picks.rest()
         picks.lit = null
     }
 
@@ -90,6 +93,7 @@ class ListDrop(private val picks: PickRegistry) {
         onSlot = false
         browsing = false
         if (wasBrowsing) {
+            picks.rest()
             picks.lit = null
             onClose()
         }

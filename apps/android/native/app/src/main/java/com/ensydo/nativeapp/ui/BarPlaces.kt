@@ -145,10 +145,11 @@ internal fun PlaceMark(choice: BarChoice, mono: Color?) {
 fun PlacePicker(model: BarModel, ui: Chrome, now: BarChoice?, onPick: (String) -> Unit) {
     val c = LocalColors.current
     val rows = model.choices
+    val scroll = rememberScrollState()
     val most = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
     Column(Modifier.fillMaxWidth().testTag("place-picker")) {
         Txt(stringResource(R.string.nav_slot_opens), Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 10.dp, bottom = 6.dp))
-        Column(Modifier.fillMaxWidth().heightIn(max = most).verticalScroll(rememberScrollState()).padding(bottom = 6.dp)) {
+        Column(Modifier.fillMaxWidth().heightIn(max = most).edgeScroll(ui.picks, scroll).verticalScroll(scroll).padding(bottom = 6.dp)) {
             rows.forEachIndexed { n, row ->
                 if (n > 0 && row.group != rows[n - 1].group) {
                     HorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 4.dp).testTag("place-picker-rule"), color = c.border)
