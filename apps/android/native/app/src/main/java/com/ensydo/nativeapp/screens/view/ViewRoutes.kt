@@ -11,6 +11,8 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
 import com.ensydo.nativeapp.screens.smart.SmartView
+import com.ensydo.nativeapp.ui.DevSwitches
+import com.ensydo.nativeapp.ui.devOn
 
 /** The view routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.viewRoutes() {
@@ -37,9 +39,25 @@ fun RouteScope.viewRoutes() {
     // A saved filter's page, with its description under its title (GiCPzQ4c).
     // @feature:notes.list-description
     on<Route.Filter> { route ->
-        val filterVm = viewModel { ViewPageViewModel(vm.screens, route.coreKey, vm.addEnds.added) }
-        // Its name as the core's model has it (`ViewScreen.name`).
-        val name = (filterVm.state.collectAsState().value as? ScreenState.Ready)?.model?.let { it.name.orEmpty() }
+        // Its look (View options, the Completed chip, List or Board) is kept on this device, one
+        // for every saved filter (the web's `configKind` `filter`; Sk7dTdLv).
+        val context = LocalContext.current
+        val filterVm = viewModel {
+            ViewPageViewModel(
+                vm.screens,
+                { SmartView.Filter.key(it, route.id) },
+                KeptLook(PrefsSmartLookStore(context), SmartView.Filter),
+                tasksAdded = vm.addEnds.added,
+                boardOf = { SmartView.Filter.boardKey(it, route.id) },
+            )
+        }
+        // Its name as the core's model has it (`ViewScreen.name`), the board's while it's one.
+        val asBoard = filterVm.showsBoard.collectAsState().value
+        val name = if (asBoard) {
+            (filterVm.board.collectAsState().value as? ScreenState.Ready)?.model?.let { it.name.orEmpty() }
+        } else {
+            (filterVm.state.collectAsState().value as? ScreenState.Ready)?.model?.let { it.name.orEmpty() }
+        }
         val server = state.session?.server
         ViewPageScreen(
             vm = filterVm,
@@ -57,6 +75,8 @@ fun RouteScope.viewRoutes() {
                 state.inboxId?.let { if (state.spaceId != it) vm.open(it) }
                 vm.nav.go(Route.Inbox)
             },
+            // View options and a board (Sk7dTdLv): behind the developer switch with the board, views.smart-board.
+            smart = devOn(DevSwitches.SmartBoard),
         )
     }
 }
