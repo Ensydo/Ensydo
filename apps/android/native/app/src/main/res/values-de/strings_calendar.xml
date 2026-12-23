@@ -53,4 +53,5 @@
     <string name="show_row_hidden">%1$d ausgeblendet</string>
     <string name="show_status_show_all">Alle an</string>
     <string name="show_status_hide_all">Alle aus</string>
+    <string name="calendar_repeats">Wiederholung, noch keine Aufgabe</string>
 </resources>

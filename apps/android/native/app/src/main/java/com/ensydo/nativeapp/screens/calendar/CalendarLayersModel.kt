@@ -20,8 +20,8 @@ sealed interface LayerMark {
 
     /**
      * An area's heading: its eye is all its lists'. Its [glyph] and [color] as Tasks heads it (on
-     * an area's square; [legacy], a list heading a group: as a list's); no glyph for "Shared with
-     * you" and "Personal".
+     * an area's square; [legacy], a list heading a group: as a list's); an area with no icon
+     * ("Personal" among them) has the plain list glyph, "Shared with you" (no area) none.
      */
     data class Area(val shared: Boolean, val glyph: ListGlyph? = null, val color: String? = null, val legacy: Boolean = false) : LayerMark
 

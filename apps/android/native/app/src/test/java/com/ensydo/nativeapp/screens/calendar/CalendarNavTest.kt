@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -175,15 +176,27 @@ class CalendarNavTest {
     @Test
     fun repeatsAndDeadlinesSayWhatTheyAreWithTheirIcon() {
         show()
-        // The month's chips on screen (the pager's pages beside it are composed, not placed): each
-        // repeat and deadline has its icon, a task or event none.
+        // The month's chips on screen (the pager's pages beside it are composed, not placed; a
+        // crowded day folds some into "+n"): a repeat's and a deadline's chip has its icon, which
+        // TalkBack reads, a task's or event's none.
         val placed = { tag: String ->
             compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f }
         }
-        val kinds = month.weeks.flatMap { it.days }.flatMap { it.items }.map { it.kind }
-        val want = kinds.count { it == ItemKind.Ghost || it == ItemKind.Deadline }
-        assertTrue("the sample month has repeats and deadlines", want > 0)
-        assertEquals(want, placed("calendar-item-icon").size)
+        val items = month.weeks.flatMap { it.days }.flatMap { it.items }
+        val marked = { kind: ItemKind -> kind == ItemKind.Ghost || kind == ItemKind.Deadline }
+        val res = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources
+        val said = setOf(res.getString(com.ensydo.nativeapp.R.string.deadline), res.getString(com.ensydo.nativeapp.R.string.calendar_repeats))
+        var icons = 0
+        for (chip in placed("calendar-month-item")) {
+            val title = chip.children.firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.Text) }?.joinToString { it.text }
+            // Only titles of one kind say which kind the chip is.
+            val kinds = items.filter { it.title == title }.map { marked(it.kind) }.toSet()
+            val icon = chip.children.filter { it.config.getOrNull(SemanticsProperties.TestTag) == "calendar-item-icon" }
+            if (kinds.size == 1) assertEquals("$title's icon", if (kinds.single()) 1 else 0, icon.size)
+            for (i in icon) assertTrue(i.config.getOrNull(SemanticsProperties.ContentDescription)?.single() in said)
+            icons += icon.size
+        }
+        assertTrue("the sample month shows repeats and deadlines", icons > 0)
         // In the all-day row of a day too.
         range = CalendarRange.Day
         compose.waitForIdle()

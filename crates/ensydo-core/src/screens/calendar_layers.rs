@@ -67,8 +67,9 @@ pub enum Mark {
     Area {
         /// "Shared with you" (the shell words it, as the area without a name: "Personal").
         shared: bool,
-        /// Its icon, as Tasks heads it (the web's AreaIcon); none for "Shared with you" and
-        /// "Personal", which have none.
+        /// Its icon, as Tasks heads it (the web's AreaIcon); an area with none stored
+        /// ("Personal" among them) has the plain list glyph. None for "Shared with you", which
+        /// is no area.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         icon: Option<ListIcon>,
         /// Its colour as stored; none for none.

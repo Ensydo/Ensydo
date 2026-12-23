@@ -113,13 +113,21 @@ fun lucide(paths: List<String>, stroke: Float = 2f, fillAlpha: Float = 0f): Imag
     return b.build()
 }
 
-/** Draws a lucide icon in [color]. */
+/** Draws a lucide icon in [color]; [description] is what TalkBack says for it (none: it's decoration). */
 @Composable
-fun Ico(paths: List<String>, color: Color, size: Dp = 20.dp, stroke: Float = 2f, modifier: Modifier = Modifier, fillAlpha: Float = 0f) {
+fun Ico(
+    paths: List<String>,
+    color: Color,
+    size: Dp = 20.dp,
+    stroke: Float = 2f,
+    modifier: Modifier = Modifier,
+    fillAlpha: Float = 0f,
+    description: String? = null,
+) {
     val vector = remember(paths, stroke, fillAlpha) { lucide(paths, stroke, fillAlpha) }
     Image(
         painter = rememberVectorPainter(vector),
-        contentDescription = null,
+        contentDescription = description,
         modifier = modifier.size(size),
         colorFilter = ColorFilter.tint(color),
     )
