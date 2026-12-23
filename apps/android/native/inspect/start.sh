@@ -23,7 +23,6 @@ runs=${START_RUNS:-4}
 # shellcheck source=seed.sh
 . "$INSPECT/seed.sh"
 
-device() { adb shell "$@" < /dev/null; }
 finish() {
   local code=$?
   adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2> /dev/null || true
@@ -101,18 +100,6 @@ start() {
   fi
   # What goes on after the list isn't cut off: the next start would pay for it.
   sleep 2
-}
-# Compiles what the APK's baseline profile names, and nothing learnt on this emulator.
-compile() {
-  device am force-stop "$PKG"
-  device pm art clear-app-profiles "$PKG" > /dev/null
-  device am broadcast -f 0x20 -a androidx.profileinstaller.action.INSTALL_PROFILE \
-    -n "$PKG/androidx.profileinstaller.ProfileInstallReceiver" | tee "$OUT/profile-install.txt"
-  # The receiver answers 1 when the profile is there (2: it was already).
-  grep -qE "result=[12]\b" "$OUT/profile-install.txt" || echo "::warning::the baseline profile wasn't installed"
-  device am force-stop "$PKG"
-  device cmd package compile -m speed-profile -f "$PKG"
-  device dumpsys package dexopt | grep -A 6 -F "[$PKG]" || true
 }
 
 if [ "${START_RECORD:-}" = 1 ]; then

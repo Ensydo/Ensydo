@@ -1,0 +1,70 @@
+# What opening and scrolling costs with many tasks: run it with --tasks 2000, then 20000, and read
+# frames.txt (README.md, "Smoothness"). `aim` finds a target before the measuring starts.
+app compile
+wait 6000
+shot start
+aim nav-browse
+wait 1500
+frames start browse-open
+tap +0%,+0%
+wait 2000
+frames stop
+shot browse
+wait 1500
+frames start browse-scroll
+swipe 50%,75% 50%,25%
+wait 700
+swipe 50%,75% 50%,25%
+wait 700
+swipe 50%,25% 50%,75%
+wait 700
+swipe 50%,25% 50%,75%
+wait 1000
+frames stop
+aim ~Today
+wait 1500
+frames start today-open
+tap +0%,+0%
+wait 2500
+frames stop
+shot today
+wait 1500
+frames start today-scroll
+swipe 50%,75% 50%,25%
+wait 700
+swipe 50%,75% 50%,25% 120
+wait 700
+swipe 50%,75% 50%,25% 120
+wait 1000
+frames stop
+shot today-scrolled
+aim view-options
+wait 1500
+frames start today-options
+tap +0%,+0%
+wait 1500
+frames stop
+shot today-options
+back
+wait 1200
+tap nav-browse
+wait 1200
+aim ~Upcoming
+wait 1500
+frames start upcoming-open
+tap +0%,+0%
+wait 2500
+frames stop
+shot upcoming
+wait 1500
+frames start upcoming-scroll
+swipe 50%,75% 50%,25%
+wait 700
+swipe 50%,75% 50%,25% 120
+wait 1000
+frames stop
+tap nav-browse
+wait 1200
+swipe 50%,70% 50%,30%
+wait 1200
+shot browse-below

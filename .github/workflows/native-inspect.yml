@@ -34,6 +34,9 @@ on:
         type: choice
         options: [en, de]
         default: en
+      tasks:
+        description: This many more tasks in the seeded account (2000, 20000), for `frames` and `profile`
+        default: ''
       run:
         description: ID of an earlier run of this workflow whose APK and server to use (empty builds them)
         default: ''
@@ -111,6 +114,7 @@ jobs:
           SMOKE_APP_SERVER: http://10.0.2.2:8080
           INSPECT_SCRIPT: ${{ inputs.script }}
           INSPECT_STEPS: ${{ inputs.steps }}
+          INSPECT_TASKS: ${{ inputs.tasks }}
           INSPECT_THEME: ${{ inputs.theme }}
           INSPECT_FONT: ${{ inputs.font }}
           INSPECT_LANGUAGE: ${{ inputs.language }}
@@ -124,6 +128,7 @@ jobs:
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
           SMOKE_APP_SERVER: http://10.0.2.2:8080
           START_TRACE: '1'
+          INSPECT_TASKS: ${{ inputs.tasks }}
           START_RECORD: ${{ inputs.what == 'record' && '1' || '' }}
         run: |
           apks=(after="$RUNNER_TEMP/ensydo-native.apk")
