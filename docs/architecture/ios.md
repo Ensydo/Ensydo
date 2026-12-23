@@ -20,6 +20,10 @@ Part of [the architecture](../architecture.md).
 
 A profile that doesn't open (a wrong or missing key) is kept and shown as such, never replaced by a new one. A store without a key (a backup restored to another phone) can be put aside to start anew; it isn't deleted.
 
+## Settings
+
+The account sheet (from Browse) leads to Settings; only sections that work are there. What syncs (time format, week start, counts, the default reminder, the overdue digest, tags) is the core's `settings` screen, kept on show for the whole session (`Session.settings`). `Formats` turns the time format into a locale that `Words` and the date pickers read. The theme is this device's own, set on the windows so sheets and alerts follow it. Language, text size and animations are iOS's own settings.
+
 ## With an account
 
 The password goes to the core, which derives the login keys; the server never gets it. The store is made before the server answers, so a sign-in keeps its profile under `unfinished` in the Keychain until it went through: a start that finds one removes its store. The session's token is in the Keychain with the profile.

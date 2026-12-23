@@ -351,8 +351,12 @@ private struct EditList: View {
           .frame(minHeight: 48)
           .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
           LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
-            swatch(nil, String(localized: "No colour"))
-            ForEach(Tints.names, id: \.self) { swatch($0, Words.color($0)) }
+            Swatch(fill: Tone.list(nil), on: color == nil) { color = nil }
+              .accessibilityLabel("No colour")
+            ForEach(Tints.names, id: \.self) { value in
+              Swatch(fill: Tone.list(value), on: color == value) { color = value }
+                .accessibilityLabel(Words.color(value))
+            }
           }
         }
         .padding(16)
@@ -370,25 +374,29 @@ private struct EditList: View {
     .presentationDetents([.medium, .large])
   }
 
-  private func swatch(_ value: String?, _ word: String) -> some View {
-    Button {
-      color = value
-    } label: {
-      Circle().fill(Tone.list(value)).frame(width: 26, height: 26)
+  private func save() {
+    session.editList(list.id, name: named, color: color, was: list.color)
+    dismiss()
+  }
+}
+
+/// A colour to pick; the picked one has a ring.
+struct Swatch: View {
+  let fill: Color
+  let on: Bool
+  let pick: () -> Void
+
+  var body: some View {
+    Button(action: pick) {
+      Circle().fill(fill).frame(width: 26, height: 26)
         .padding(5)
         .overlay {
-          if color == value { Circle().strokeBorder(Tone.foreground, lineWidth: 2) }
+          if on { Circle().strokeBorder(Tone.foreground, lineWidth: 2) }
         }
         .frame(width: 44, height: 44)
         .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel(word)
-    .accessibilityAddTraits(color == value ? .isSelected : [])
-  }
-
-  private func save() {
-    session.editList(list.id, name: named, color: color, was: list.color)
-    dismiss()
+    .accessibilityAddTraits(on ? .isSelected : [])
   }
 }

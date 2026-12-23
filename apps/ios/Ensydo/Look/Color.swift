@@ -51,6 +51,9 @@ extension Tints {
 }
 
 extension Tone {
+  /// Under groups of rows, which are a step lighter than it.
+  static let ground = Color(light: 0xFFF4F4F4, dark: 0xFF252528)
+
   /// The brand's gradient: the add button and what's done right after the first start.
   static let brand = LinearGradient(
     colors: [brandFrom, brandTo], startPoint: .topLeading, endPoint: .bottomTrailing)

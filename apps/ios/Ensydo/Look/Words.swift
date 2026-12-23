@@ -4,6 +4,17 @@ import SwiftUI
 /// Dates as the rows say them: the core picks which word (`DayWord`), the phone's language and
 /// region how it's written.
 enum Words {
+  /// "Every day, 9:00".
+  static func nudge(_ nudge: Settings.Nudge) -> String {
+    let days =
+      switch nudge.days {
+      case "daily": String(localized: "Every day")
+      case "weekdays": String(localized: "Weekdays")
+      default: String(localized: "Off")
+      }
+    return [days, nudge.time.map(time)].compactMap { $0 }.joined(separator: ", ")
+  }
+
   static func day(_ fact: DateFact) -> String {
     switch fact.word {
     case .today: String(localized: "Today")
@@ -18,7 +29,8 @@ enum Words {
   /// `14:00` as the phone tells times.
   static func time(_ time: String) -> String {
     guard let at = clock(time) else { return time }
-    return at.formatted(date: .omitted, time: .shortened)
+    return at.formatted(
+      Date.FormatStyle(date: .omitted, time: .shortened, locale: Formats.shared.locale))
   }
 
   /// `1 h 15 min`, `3 days`.
@@ -168,6 +180,8 @@ enum Words {
     case "moved" where done.inbox || done.list != nil:
       String(
         localized: "\(done.count) tasks moved to \(done.list ?? String(localized: "Inbox"))")
+    case "tagRenamed": String(localized: "Tag renamed on \(done.count) tasks")
+    case "tagRemoved": String(localized: "Tag removed from \(done.count) tasks")
     case "rescheduled": String(localized: "\(done.count) tasks rescheduled")
     case "listArchived":
       done.archived
