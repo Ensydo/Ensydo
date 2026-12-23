@@ -8,8 +8,9 @@
 //! then [`SyncOp::PushSoon`] when it wrote. Nothing written is no error: an empty comment, an
 //! edit that changes nothing, someone else's comment, a mark already that far.
 //!
-//! Files with a comment need the server first (uploads): not here yet. The unsent comment is the
-//! shell's (the web keeps it in the device's own database, `comment-drafts.ts`), not a record.
+//! Files with a comment need the server first (uploads): not here yet. The unsent comment isn't a
+//! record: the screens keep it on the device (`screens::comment_drafts`, the web's
+//! `comment-drafts.ts`).
 
 use std::rc::Rc;
 

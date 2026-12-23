@@ -822,9 +822,15 @@ add's parser for nothing).
   only the user's own, `"restore"` (`id`) is the delete toast's Undo (`deletedAt` back to null,
   as the web's), and `"markRead"` (`taskId`, `at`: the card's `readUpTo`) reads the task's
   comments up to `at` or now, whichever is later. Its `Done` is `call: batch` with the comment's
-  id (or the read mark's). Files with a comment (uploads) aren't here yet, and the unsent comment
-  is the shell's: the web keeps it in the device's own database (`comment-drafts.ts`), not a
-  record.
+  id (or the read mark's). Files with a comment (uploads) aren't here yet. The unsent comment
+  isn't a record: the screens keep it on the device, as the web's `comment-drafts.ts` does
+  (`screens/comment_drafts.rs`, a sealed meta value per task, `commentDraft:<task id>`, read
+  when its card is first shown once every record is read):
+  `{"feature":"screens","event":"commentDraft","task":…,"body":…}` keeps one (blank: gone; one
+  kept before its read came back is the one that counts), and the card's `draft` opens the
+  field with it. A cleared store (`Clear`) takes them along, and kept cards carry none. A link to a comment opened
+  (`/t/<code>#c-<comment code>`) carries `comment` beside its `task` (the `link` reader's
+  `LinkPlace`, and a note's link run): the card shows that comment, lit.
 - External calendars (`screens/calendars.rs`; [docs/architecture/calendars.md](../../docs/architecture/calendars.md)):
   the shell only fetches (`Effect::Calendar(CalendarOp::Fetch)`, answered `Fetched`,
   `FetchFailed` or `Failed` when offline); the core decides when, tells `WakeAt` for the next

@@ -489,6 +489,17 @@ impl Core {
     ) -> Vec<Request> {
         self.next_id = next_id;
         self.waiting.append(&mut asked);
+        // The store cleared (a log-out, a local profile deleted): the comments not sent it held go
+        // from the screens too, and a read of one on its way isn't taken.
+        #[cfg(feature = "screens")]
+        if requests.iter().any(|r| {
+            matches!(
+                r.effect,
+                crate::boundary::Effect::Storage(crate::boundary::StorageOp::Clear)
+            )
+        }) {
+            self.screens.forget_comment_drafts();
+        }
         requests
     }
 }

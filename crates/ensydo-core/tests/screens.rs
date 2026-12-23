@@ -269,10 +269,16 @@ fn changes_during_the_load_are_read_after_it_and_an_earlier_start_is_dropped() {
             },
         )
         .unwrap();
-    let [(_, StorageOp::GetMany { ref ids })] = asked(&out)[..] else {
+    // (And the comment not sent, for the card shown.)
+    let [
+        (_, StorageOp::GetMany { ref ids }),
+        (_, StorageOp::GetMeta { key: ref drafts }),
+    ] = asked(&out)[..]
+    else {
         panic!("{out:?}")
     };
     assert_eq!(ids, &["a".to_owned()]);
+    assert_eq!(drafts, "commentDraft:a");
     assert_eq!(title(&core, "a").as_deref(), Some("Call"));
 }
 
@@ -482,9 +488,15 @@ fn a_sync_during_the_first_load_compares_everything_after_it() {
     assert!(asked(&sync(&mut core)).is_empty());
     let records = vec![list(), task("a", "Call", 1)];
     let out = core.resolve(id, Answer::Records { records }).unwrap();
-    let [(id, StorageOp::Versions)] = asked(&out)[..] else {
+    // (And the comment not sent, for the card shown.)
+    let [
+        (id, StorageOp::Versions),
+        (_, StorageOp::GetMeta { key: ref drafts }),
+    ] = asked(&out)[..]
+    else {
         panic!("{out:?}")
     };
+    assert_eq!(drafts, "commentDraft:a");
     let versions = vec![];
     let out = core.resolve(id, Answer::Versions { versions }).unwrap();
     let [(id, StorageOp::GetMany { ref ids })] = asked(&out)[..] else {

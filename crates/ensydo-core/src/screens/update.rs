@@ -49,6 +49,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.behind = false;
             s.reads_open = 0;
             s.stale.clear();
+            s.comment_drafts.forget();
             // The kept screens first, then every record.
             fx.ask(
                 Effect::Storage(StorageOp::GetMeta {
@@ -122,6 +123,12 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
         Event::Show { key } => {
             if s.load_failed {
                 s.reload(fx);
+            }
+            // A task's comment not sent is read when its card is first shown (once every record is).
+            if let ScreenKey::Task { id } = &key
+                && s.loaded
+            {
+                s.comment_drafts.read(id, fx);
             }
             // A members screen asks for its people each time it's shown (the dialog's `load()`),
             // unless an ask is on its way already, and is told once, after the ask ([`people`]).
@@ -222,6 +229,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.refresh(fx);
             }
         }
+        Event::CommentDraft { task, body } => {
+            s.comment_drafts.keep(task, body, fx);
+        }
         Event::CardTask { id } => {
             if s.held != id {
                 // Closed (or another task): the one held leaves the views it no longer belongs in.
@@ -297,6 +307,18 @@ pub fn resolve(
             if std::mem::take(&mut s.behind) {
                 s.reload(fx);
             }
+            // A card shown before every record was read: its draft now.
+            let cards: Vec<String> = s
+                .shown
+                .keys()
+                .filter_map(|k| match k {
+                    ScreenKey::Task { id } => Some(id.clone()),
+                    _ => None,
+                })
+                .collect();
+            for id in cards {
+                s.comment_drafts.read(&id, fx);
+            }
         }
         (Waiting::Versions { generation }, Answer::Versions { versions }) => {
             if generation == s.generation {
@@ -352,6 +374,25 @@ pub fn resolve(
         (Waiting::CalendarWrite, Answer::Done | Answer::Failed { .. }) => {}
         // Screens that couldn't be kept are worked out at the next start, as before.
         (Waiting::Keep, Answer::Done | Answer::Failed { .. }) => {}
+        // Drafts that couldn't be written are kept while the app runs.
+        (Waiting::CommentDraftKept, Answer::Done | Answer::Failed { .. }) => {}
+        (
+            Waiting::CommentDraft { epoch, task },
+            answer @ (Answer::Meta { .. } | Answer::Failed { .. }),
+        ) => {
+            let value = match answer {
+                Answer::Meta { value } => value,
+                _ => None,
+            };
+            let card = ScreenKey::Task { id: task.clone() };
+            // (Not if one was typed since: it's newer.) A card shown already gets its draft.
+            if s.comment_drafts.read_back(epoch, task, value)
+                && s.loaded
+                && s.shown.contains_key(&card)
+            {
+                s.refresh_only(fx, BTreeSet::new(), vec![card]);
+            }
+        }
         (Waiting::Kept { generation }, answer @ (Answer::Meta { .. } | Answer::Failed { .. })) => {
             if generation != s.generation {
                 return Ok(());
