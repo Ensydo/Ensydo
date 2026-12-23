@@ -43,6 +43,23 @@ pub struct HlcParts {
     pub device: String,
 }
 
+/// The wall time and counter one step on.
+const fn after_one(wall: u64, counter: u64) -> (u64, u64) {
+    if counter >= MAX_COUNTER {
+        // Saturates at u64::MAX ms (no clock gets there) instead of panicking.
+        (wall.saturating_add(1), 0)
+    } else {
+        (wall, counter + 1)
+    }
+}
+
+impl HlcParts {
+    /// The next timestamp: one more on the counter.
+    pub const fn tick(&mut self) {
+        (self.wall, self.counter) = after_one(self.wall, self.counter);
+    }
+}
+
 const fn is_base36(c: char) -> bool {
     c.is_ascii_digit() || c.is_ascii_lowercase()
 }
@@ -226,13 +243,7 @@ impl Hlc {
     }
 
     fn tick(&mut self) {
-        if self.counter >= MAX_COUNTER {
-            // Saturates at u64::MAX ms (no clock gets there) instead of panicking.
-            self.wall = self.wall.saturating_add(1);
-            self.counter = 0;
-        } else {
-            self.counter += 1;
-        }
+        (self.wall, self.counter) = after_one(self.wall, self.counter);
     }
 }
 
