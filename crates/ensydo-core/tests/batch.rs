@@ -41,6 +41,8 @@ struct World {
     /// The server's answer to `/spaces/l2/members`, and how often it was asked.
     members: (u16, Value),
     asked: u32,
+    /// Writes of a task with this title fail (a full disk).
+    broken: Option<&'static str>,
 }
 
 impl World {
@@ -103,6 +105,7 @@ impl World {
             now,
             members: (503, json!({})),
             asked: 0,
+            broken: None,
         };
         w.event(Event::Sync(SyncEvent::Open {
             now,
@@ -205,6 +208,18 @@ impl World {
             }),
             StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
             StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { rows }
+                if self.broken.is_some_and(|title| {
+                    rows.iter().any(|row| {
+                        let fields = row.record.payload.as_ref().and_then(|p| p.get("fields"));
+                        fields.and_then(|f| f.get("title")) == Some(&json!(title))
+                    })
+                }) =>
+            {
+                Answer::Failed {
+                    message: "disk full".into(),
+                }
+            }
             StorageOp::PutIfUnchanged { rows } => {
                 let conflicts: Vec<String> = rows
                     .iter()
@@ -893,6 +908,95 @@ fn move_to_another_list_copies_each_with_its_subtasks() {
     for id in ["a", "a1", "b", "x"] {
         assert!(ids.iter().any(|i| i == id), "{id}");
     }
+}
+
+/// Three tasks, `b` one no write goes through for.
+fn with_a_broken_one() -> World {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            item("a", "l1", &json!({})),
+            item("a1", "l1", &json!({ "parent": "a" })),
+            item("b", "l1", &json!({})),
+            item("c", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    w.broken = Some("b");
+    w
+}
+
+/// The Undo a bulk action ended with, and its error.
+fn ended(notes: &[SyncOp]) -> (Option<Undoable>, Option<String>) {
+    notes
+        .iter()
+        .find_map(|n| match n {
+            SyncOp::Done {
+                call: Call::Batch { undo, .. },
+                error,
+            } => Some((undo.clone(), error.clone())),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn an_action_that_fails_midway_keeps_the_undo_of_what_it_did() {
+    let ids = |ids: &[&str]| ids.iter().map(|&s| s.to_owned()).collect::<Vec<_>>();
+    let now = NOON;
+    let all = ids(&["a", "b", "c"]);
+    let actions = [
+        BatchEvent::Complete {
+            now,
+            ids: all.clone(),
+        },
+        BatchEvent::WontDo {
+            now,
+            ids: all.clone(),
+            series: false,
+        },
+        BatchEvent::Trash {
+            now,
+            ids: all.clone(),
+        },
+        move_to("l2", None, &["a", "b", "c"]),
+    ];
+    for action in actions {
+        let mut w = with_a_broken_one();
+        let before = in_list(&w, "l1");
+        let (undo, error) = ended(&w.batch(action.clone()));
+        assert_eq!(error, None, "{action:?}");
+        let undo = undo.unwrap_or_else(|| panic!("no Undo: {action:?}"));
+        let count = serde_json::to_value(&undo.toast).unwrap();
+        assert!(count.to_string().contains(r#""count":1"#), "{count}");
+        // It stopped at b: that one and c are as they were.
+        for id in ["b", "c"] {
+            assert_eq!(w.fields(id)["completedAt"], Value::Null, "{action:?}");
+            assert_eq!(w.fields(id)["deletedAt"], Value::Null, "{action:?}");
+        }
+        w.broken = None;
+        done_well(&w.batch(BatchEvent::Undo {
+            now,
+            undo: undo.undo,
+        }));
+        assert!(in_list(&w, "l2").is_empty(), "{action:?}");
+        let after = in_list(&w, "l1");
+        assert_eq!(after.len(), before.len(), "{action:?}");
+        for f in &after {
+            assert_eq!(f["completedAt"], Value::Null, "{action:?}");
+            assert_eq!(f["deletedAt"], Value::Null, "{action:?}");
+        }
+    }
+}
+
+#[test]
+fn an_action_whose_first_task_fails_says_so_and_offers_no_undo() {
+    let mut w = with_a_broken_one();
+    let (undo, error) = ended(&w.batch(move_to("l2", None, &["b", "a"])));
+    assert_eq!(undo, None);
+    assert!(error.is_some_and(|e| e.contains("disk full")));
+    assert!(in_list(&w, "l2").is_empty());
 }
 
 #[test]
