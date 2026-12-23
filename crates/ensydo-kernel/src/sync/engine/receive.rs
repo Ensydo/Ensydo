@@ -340,7 +340,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
         }
         if refs.is_empty() {
-            return Ok(());
+            return self.store_moves_to_check().await;
         }
         let ids: Vec<String> = refs.into_iter().collect();
         let found = self.storage.get_many(&ids).await?;
@@ -349,7 +349,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 self.st().moves_to_check.insert(id.clone());
             }
         }
-        Ok(())
+        self.store_moves_to_check().await
     }
 
     /// `receive`: decrypts server records and merges them into local storage.

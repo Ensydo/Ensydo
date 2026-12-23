@@ -537,6 +537,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .filter(|p| p.get("type").and_then(Value::as_str) == Some("key"))
             .filter_map(|p| p.get("spaceId")?.as_str().map(str::to_owned))
             .collect();
+        // Before they're gone here: pulled again, they'd no longer be found.
+        self.store_moves_to_check().await?;
         let going: BTreeSet<String> = had.iter().map(|h| h.id.clone()).collect_set();
         self.remove_keeping(records, async |now: &[LocalRecord]| {
             self.keep_changed(now, &going).await
@@ -678,7 +680,39 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             ));
             return false;
         }
+        if let Err(e) = self.moves_checked(&ids).await {
+            // Only looked at once more after a restart.
+            self.shell
+                .warn(&format!("the moves looked at stay noted: {e}"));
+        }
         true
+    }
+
+    /// Notes `moves_to_check` in storage too, for an app closed before it looked.
+    pub(crate) async fn store_moves_to_check(&self) -> Result<()> {
+        let ids = self.st().moves_to_check.clone();
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.update_queue::<String>(meta::MOVES_TO_CHECK, |mut list| {
+            list.retain(|id| !ids.contains(id));
+            list.extend(ids.iter().cloned());
+            list
+        })
+        .await
+    }
+
+    /// Takes the moves looked at out of storage again.
+    async fn moves_checked(&self, ids: &[String]) -> Result<()> {
+        if self.queue::<String>(meta::MOVES_TO_CHECK).await?.is_empty() {
+            return Ok(());
+        }
+        let ids: BTreeSet<&str> = ids.iter().map(String::as_str).collect_set();
+        self.update_queue::<String>(meta::MOVES_TO_CHECK, |mut list| {
+            list.retain(|id| !ids.contains(id.as_str()));
+            list
+        })
+        .await
     }
 
     /// `deletionLog`: the deletion log `key` holds, without entries older than `DELETION_LOG_MS`

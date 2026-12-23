@@ -50,6 +50,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             meta::DEVICE,
             meta::CLOCK,
             meta::RESCUED,
+            meta::MOVES_TO_CHECK,
         ]
         .into_iter()
         .map(|key| Box::pin(storage.get_meta(key)) as gate::Boxed<'_, Read>)
@@ -61,6 +62,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let stored_device = next()?;
         let stored_clock = next()?;
         let rescued = next()?;
+        let to_check = next()?;
         if let Some(stored) = &stored {
             let schema = crate::js::number(stored);
             #[expect(clippy::cast_precision_loss, reason = "a small schema number")]
@@ -178,10 +180,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             Some(r) if !r.is_empty() => serde_json::from_str(r)?,
             _ => Vec::new(),
         };
+        // And what a sync before found to look at, when the app was closed before it did.
+        let to_check: Vec<String> = match to_check.as_deref() {
+            Some(ids) if !ids.is_empty() => serde_json::from_str(ids)?,
+            _ => Vec::new(),
+        };
         engine
             .st()
             .moves_to_check
-            .extend(crate::moved::rescued_ids(&kept));
+            .extend(crate::moved::rescued_ids(&kept).into_iter().chain(to_check));
         Ok(engine)
     }
 
