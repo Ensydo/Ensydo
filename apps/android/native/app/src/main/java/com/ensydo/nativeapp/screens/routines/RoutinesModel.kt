@@ -147,6 +147,8 @@ data class Routine(
     val month: List<RoutineDay> = emptyList(),
     /** Year: whole weeks, oldest first, a week's days in a row: the screen shows the last weeks that fit. */
     val year: List<RoutineDay> = emptyList(),
+    /** Grouped by category: the keys of the groups it can be dragged onto (the core's `drops`). */
+    val drops: List<String> = emptyList(),
 )
 
 /** What a group of the page is; its heading comes from the app's strings or the group's name. */
@@ -274,12 +276,14 @@ data class RoutineDetailsModel(
     val people: RoutinePeople? = null,
     /** Someone else's routine in a list made for it, which the user does too: Leave routine. */
     val canLeave: Boolean = false,
-    /** Only watched: the user's categories to file it in (its ⋯'s Category), its own [CategoryChoice.on]. */
+    /** The user's categories to file it in (Move to category…, one only watched's ⋯'s Category), its own [CategoryChoice.on]. */
     val fileIn: List<CategoryChoice> = emptyList(),
     /** Its rows among the Routines page's switches (its place's, its category's): All routines shows them again. */
     val rows: List<String> = emptyList(),
     /** Its category's id, if any. */
     val category: String? = null,
+    /** Without a category it's under Shared with me (shared with the user), not No category. */
+    val shared: Boolean = false,
 ) {
     companion object {
         fun parse(json: JSONObject): RoutineDetailsModel {
@@ -308,6 +312,7 @@ data class RoutineDetailsModel(
                 people = json.optJSONObject("people")?.let(RoutinePeople::parse),
                 canLeave = json.optBoolean("canLeave"),
                 category = json.str("category"),
+                shared = json.optBoolean("shared"),
                 fileIn = (json.optJSONArray("fileIn") ?: JSONArray()).objects().map { CategoryChoice(it.getString("id"), it.getString("name"), it.getString("id") == json.str("category")) },
                 rows = (json.optJSONArray("rows") ?: JSONArray()).let { a -> List(a.length()) { a.getString(it) } },
             )
@@ -343,6 +348,7 @@ internal fun routine(c: JSONObject): Routine {
         week = days(c.optJSONArray("week")),
         month = days(c.optJSONArray("month")),
         year = days(c.optJSONArray("year")),
+        drops = (c.optJSONArray("drops") ?: JSONArray()).let { a -> List(a.length()) { a.getString(it) } },
     )
 }
 

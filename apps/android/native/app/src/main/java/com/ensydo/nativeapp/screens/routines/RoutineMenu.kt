@@ -129,12 +129,13 @@ fun RoutineMenu(
 }
 
 /**
- * Where a routine the user only watches is filed (its ⋯'s Category): under Shared with me, or one
- * of [choices], the user's categories; [current] checked. [onPick] files it there.
+ * Where a routine is filed (the ⋯'s Category of one the user only watches, or Move to category…):
+ * without one, under Shared with me ([shared]: shared with the user) or No category, or one of
+ * [choices], the user's categories; [current] checked. [onPick] files it there.
  */
-// @feature:habits.watch
+// @feature:habits.watch @feature:habits.categories
 @Composable
-fun RoutineFile(choices: List<CategoryChoice>, current: String?, onPick: (String?) -> Unit) {
+fun RoutineFile(choices: List<CategoryChoice>, current: String?, shared: Boolean = true, onPick: (String?) -> Unit) {
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).testTag("routine-file")) {
         Txt(
@@ -144,13 +145,14 @@ fun RoutineFile(choices: List<CategoryChoice>, current: String?, onPick: (String
             Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
         )
         val untitled = stringResource(R.string.untitled)
-        val rows = listOf<Pair<String?, String>>(null to stringResource(R.string.routines_shared_with_me)) + choices.map { it.id to it.name.ifEmpty { untitled } }
+        val none = stringResource(if (shared) R.string.routines_shared_with_me else R.string.habit_drop_no_category)
+        val rows = listOf<Pair<String?, String>>(null to none) + choices.map { it.id to it.name.ifEmpty { untitled } }
         for ((id, label) in rows) {
             DropdownMenuItem(
                 text = { Txt(label, Type.row, c.foreground) },
                 onClick = { onPick(id) },
                 modifier = Modifier.testTag("routine-file-${id ?: "none"}"),
-                leadingIcon = { Ico(if (id == null) LucidePaths.UserRoundGroup else LucidePaths.Rows3, c.mutedForeground, 18.dp) },
+                leadingIcon = { Ico(if (id == null && shared) LucidePaths.UserRoundGroup else LucidePaths.Rows3, c.mutedForeground, 18.dp) },
                 trailingIcon = if (id == current) ({ Ico(LucidePaths.Check, c.primaryText, 18.dp) }) else null,
                 contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
             )

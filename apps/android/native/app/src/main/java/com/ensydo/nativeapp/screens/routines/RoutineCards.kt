@@ -26,6 +26,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,11 +37,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -216,12 +220,24 @@ internal fun RoutineCard(
     onDay: (date: String) -> Unit = {},
     onRing: () -> Unit = {},
     onHold: () -> Unit = {},
+    /** @feature:habits.categories: held, the card is dragged onto a category; none in its copy. */
+    drag: RoutineDrag? = null,
+    /** Its Move to category… for TalkBack (the file sheet). */
+    onFile: ((String) -> Unit)? = null,
     onOpen: () -> Unit,
 ) {
     val ink = c.routineInk(r.color)
     val gap = if (dense) 8.dp else 12.dp
+    // (a hold on the check is its Add sheet, not a drag)
+    val ring = remember { arrayOfNulls<LayoutCoordinates>(2) }
+    val moveLabel = stringResource(R.string.habit_move_to_category)
     Column(
         modifier
+            .onPlaced { ring[0] = it }
+            .lifts(drag, r, skip = { p -> ringHit(ring, p) }) {
+                RoutineCard(r, view, today, days, month, c, Modifier, dense) {}
+            }
+            .semantics { moveToCategory(moveLabel, r, onFile).takeIf { it.isNotEmpty() }?.let { customActions = it } }
             .clip(RoundedCornerShape(EnsydoTokens.radius.surface))
             .background(ink.ink.copy(alpha = if (c.dark) 0.07f else 0.04f))
             .tap { onOpen() }
@@ -239,7 +255,7 @@ internal fun RoutineCard(
                 if (dense) DenseLine(r, c) else CardLine(r, c)
             }
             // The ring on the days' right edge (1 dp inside the card's padding): its touch room, 8 dp, reaches past it.
-            if (r.takesPart) RoutineCheck(r, ink, c, 28.dp, Modifier.offset(x = 7.dp), onRing, onHold)
+            if (r.takesPart) RoutineCheck(r, ink, c, 28.dp, Modifier.offset(x = 7.dp).onPlaced { ring[1] = it }, onRing, onHold)
         }
         when {
             !r.takesPart && !r.watching -> Txt(stringResource(R.string.habit_not_joined), Type.xs, c.mutedForeground, maxLines = 3)
@@ -396,10 +412,27 @@ private fun DrawScope.ring(color: Color, at: Offset, side: Float, width: Float, 
  */
 // @feature:habits.page
 @Composable
-internal fun RoutineLine(r: Routine, c: EnsydoColors, modifier: Modifier = Modifier, onRing: () -> Unit = {}, onHold: () -> Unit = {}, onOpen: () -> Unit) {
+internal fun RoutineLine(
+    r: Routine,
+    c: EnsydoColors,
+    modifier: Modifier = Modifier,
+    onRing: () -> Unit = {},
+    onHold: () -> Unit = {},
+    /** @feature:habits.categories: held, the line is dragged onto a category; none in its copy. */
+    drag: RoutineDrag? = null,
+    /** Its Move to category… for TalkBack (the file sheet). */
+    onFile: ((String) -> Unit)? = null,
+    onOpen: () -> Unit,
+) {
     val ink = c.routineInk(r.color)
+    // (a hold on the check is its Add sheet, not a drag)
+    val ring = remember { arrayOfNulls<LayoutCoordinates>(2) }
+    val moveLabel = stringResource(R.string.habit_move_to_category)
     Row(
         modifier
+            .onPlaced { ring[0] = it }
+            .lifts(drag, r, skip = { p -> ringHit(ring, p) }) { RoutineLine(r, c) {} }
+            .semantics { moveToCategory(moveLabel, r, onFile).takeIf { it.isNotEmpty() }?.let { customActions = it } }
             .fillMaxWidth()
             .heightIn(min = 44.dp)
             .clip(RoundedCornerShape(EnsydoTokens.radius.row))
@@ -409,7 +442,7 @@ internal fun RoutineLine(r: Routine, c: EnsydoColors, modifier: Modifier = Modif
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (r.takesPart) {
-            RoutineCheck(r, ink, c, 21.dp, onTap = onRing, onHold = onHold)
+            RoutineCheck(r, ink, c, 21.dp, Modifier.onPlaced { ring[1] = it }, onTap = onRing, onHold = onHold)
         } else {
             Box(Modifier.size(37.dp), contentAlignment = Alignment.Center) { RoutineIcon(r.icon, ink.icon, 16.dp) }
         }
@@ -426,4 +459,11 @@ internal fun CardRow(columns: Int, modifier: Modifier = Modifier, cell: @Composa
             if (i < n) cell(i, Modifier.weight(1f)) else Spacer(Modifier.weight(1f).height(1.dp))
         }
     }
+}
+
+/** A press at [p] in [ring]'s first (the card or line) lands on its second (the check). */
+private fun ringHit(ring: Array<LayoutCoordinates?>, p: Offset): Boolean {
+    val (whole, check) = ring
+    if (whole == null || check == null || !whole.isAttached || !check.isAttached) return false
+    return whole.localBoundingBoxOf(check).contains(p)
 }

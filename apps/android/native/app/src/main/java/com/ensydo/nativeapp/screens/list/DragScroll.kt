@@ -22,8 +22,8 @@ import kotlin.math.abs
  * Near the top or the bottom, a page ([listState]) scrolls under the row dragged on it, faster the
  * closer the [finger] (its y in the root; null: nothing is dragged on the page) is to what floats
  * there: the header, [top] px below the page's own top [listTop], and the bottom bar. Not before the
- * finger has moved: held still, the row is only selected. Frames are asked for only while the finger
- * is there; [scrolled] after each that moved the page.
+ * finger has moved: held still, the row is only selected. Frames are asked for only while the finger is
+ * there and the page can still go that way; [scrolled] after each that moved the page.
  */
 // @feature:tasks.drag-reorder
 @Composable
@@ -55,14 +55,17 @@ internal fun DragScroll(listState: LazyListState, top: Int, listTop: () -> Float
         val bar = drop?.barTop?.let { it - from } ?: (height - room)
         return edges.speed(y - from, top.toFloat(), bar.coerceAtMost(height.toFloat()))
     }
-    val atEdge by remember(edges, top, room) { derivedStateOf { speed() != 0f } }
+    // Only where the page can still go that way: at its end no frames are asked for.
+    fun going(s: Float) = (s < 0f && listState.canScrollBackward) || (s > 0f && listState.canScrollForward)
+    val atEdge by remember(edges, top, room) { derivedStateOf { going(speed()) } }
     LaunchedEffect(atEdge) {
         if (!atEdge) return@LaunchedEffect
         val most = with(density) { DRAG_SPEED.toPx() }
         while (true) {
             withFrameNanos {}
-            val by = speed() * most
-            if (by == 0f) break
+            val s = speed()
+            if (!going(s)) break
+            val by = s * most
             if (listState.scrollBy(by) != 0f) scrolledNow()
         }
     }

@@ -1073,3 +1073,80 @@ fn a_cards_check_adds_one_only_when_a_check_in_doesnt_finish_the_day() {
         assert_eq!(more.get(id), Some(&want), "{id}");
     }
 }
+
+/// The drops of routine `id` on page `p`, and the group it's in.
+fn drops_of<'a>(
+    p: &'a ensydo_core::screens::routines_page::RoutinesPage,
+    id: &str,
+) -> (&'a str, Vec<&'a str>) {
+    p.groups
+        .iter()
+        .find_map(|g| {
+            let r = g.routines.iter().find(|r| r.id == id)?;
+            Some((g.key.as_str(), r.drops.iter().map(String::as_str).collect()))
+        })
+        .unwrap()
+}
+
+// @feature:habits.categories
+#[test]
+fn a_routine_drags_onto_another_category_or_out_of_its_own_to_where_it_goes_without_one() {
+    let fx = fixture();
+    let v = view(&fx);
+    let cx = cx(fx["today"].as_str().unwrap(), &fx["cases"][0]);
+    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None, None, &[]);
+    // The user's own, without a category: into any category.
+    assert_eq!(
+        drops_of(&p, "open"),
+        ("", vec!["health", "chores", "empty"])
+    );
+    // Filed in one: the others, or out of it, among the user's own.
+    assert_eq!(
+        drops_of(&p, "done"),
+        ("health", vec!["chores", "empty", ""])
+    );
+    // Only watched, not filed: under Shared with me, into any category; never among the user's own.
+    assert_eq!(
+        drops_of(&p, "watched"),
+        ("shared", vec!["health", "chores", "empty"])
+    );
+    // A category hidden takes no drops.
+    let hidden = RoutinesLook {
+        hidden: vec!["cat:chores".into()],
+        ..RoutinesLook::default()
+    };
+    let p = page(&v, &cx, &hidden, &|_| None, None, &[]);
+    assert_eq!(drops_of(&p, "done"), ("health", vec!["empty", ""]));
+    // Grouped by list a drag doesn't file.
+    let by_list = RoutinesLook {
+        by: GroupBy::List,
+        ..RoutinesLook::default()
+    };
+    let p = page(&v, &cx, &by_list, &|_| None, None, &[]);
+    assert!(
+        p.groups
+            .iter()
+            .flat_map(|g| &g.routines)
+            .all(|r| r.drops.is_empty())
+    );
+    // As in JSON: none, none sent.
+    let open = serde_json::to_value(&p.groups[0].routines[0]).unwrap();
+    assert!(open.get("drops").is_none());
+}
+
+// @feature:habits.categories
+#[test]
+fn every_routine_can_be_filed_and_its_none_is_shared_with_me_only_for_one_shared_with_the_user() {
+    let fx = fixture();
+    let v = view(&fx);
+    let cx = cx(fx["today"].as_str().unwrap(), &fx["cases"][0]);
+    let ids = |d: &ensydo_core::screens::routines_page::RoutineDetails| {
+        d.file_in.iter().map(|c| c.id.clone()).collect::<Vec<_>>()
+    };
+    let own = details(&v, &cx, "open", &|_| None, &[], &|_| None).unwrap();
+    assert_eq!(ids(&own), ["health", "chores", "empty"]);
+    assert!(!own.shared);
+    let watched = details(&v, &cx, "watched", &|_| None, &[], &|_| None).unwrap();
+    assert_eq!(ids(&watched), ["health", "chores", "empty"]);
+    assert!(watched.shared);
+}

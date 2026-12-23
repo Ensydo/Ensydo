@@ -38,6 +38,15 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import androidx.compose.ui.Alignment
+import com.ensydo.nativeapp.ui.rememberHeld
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -121,35 +130,103 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
     // (the view model's: a name being typed stays through a rotation)
     val categories = layer.categories
     LaunchedEffect(layer) { layer.categoriesAdded.collect(categories::added) }
-    Box(Modifier.fillMaxSize()) {
-        RoutinesContent(
-            state,
-            ui,
-            rememberLazyListState(),
-            categories = categories,
-            onOpen = remember { { id: String -> open = id } },
-            onDay = remember(layer) { { id: String, date: String -> layer.checkin(id, date, Taps.tableDay()) } },
-            onCardDay = remember(layer) { { id: String, date: String -> layer.checkin(id, date, Taps.day()) } },
-            onRing = remember(layer) { { id: String -> today?.let { layer.checkin(id, it, Taps.ring()) } } },
-            onHold = remember(layer) { { id: String -> today?.let { layer.add(id, it) } } },
-            onRestore = remember(layer) { { id: String -> layer.set(id, RoutineSet.Archived(false)) } },
-            onView = remember { { viewMenu = true } },
-            onLayers = remember { { layers = true } },
-            onLegend = remember { { legend = true } },
-            viewMenu = {
-                RoutinesViewMenu(viewMenu, look?.view ?: RoutinesView.Table, onDismiss = { viewMenu = false }, look?.days ?: RoutinesDays.Auto, vm::setDays) { v ->
-                    viewMenu = false
-                    vm.setView(v)
-                }
-            },
-        )
-        RoutineLayer(layer, ui, open, { open = it }, local)
-    }
+    // @feature:habits.categories
+    // The routine whose Move to category… (TalkBack's, which can't drag) is open.
+    var filing by rememberSaveable { mutableStateOf<String?>(null) }
     val layersModel by vm.layers.collectAsState()
     val folded by vm.folded.collectAsState()
-    RoutineLayersSheet(layers, layersModel, folded, vm, vm::setTodayOnly) { layers = false }
+    // @feature:habits.sidebar
+    // A wide window has Layers beside the page (the web's sidebar); a phone in its sheet.
+    val side = LocalConfiguration.current.screenWidthDp.dp >= PHONE
+    Row(Modifier.fillMaxSize()) {
+        if (side) RoutinesPanel(layersModel, folded, vm)
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            RoutinesContent(
+                state,
+                ui,
+                rememberLazyListState(),
+                categories = categories,
+                onFile = remember(layer) { { id: String, cat: String? -> layer.file(id, cat) } },
+                onFileSheet = remember { { id: String -> filing = id } },
+                onOpen = remember { { id: String -> open = id } },
+                onDay = remember(layer) { { id: String, date: String -> layer.checkin(id, date, Taps.tableDay()) } },
+                onCardDay = remember(layer) { { id: String, date: String -> layer.checkin(id, date, Taps.day()) } },
+                onRing = remember(layer) { { id: String -> today?.let { layer.checkin(id, it, Taps.ring()) } } },
+                onHold = remember(layer) { { id: String -> today?.let { layer.add(id, it) } } },
+                onRestore = remember(layer) { { id: String -> layer.set(id, RoutineSet.Archived(false)) } },
+                onView = remember { { viewMenu = true } },
+                onLayers = if (side) null else remember { { layers = true } },
+                onLegend = remember { { legend = true } },
+                viewMenu = {
+                    RoutinesViewMenu(viewMenu, look?.view ?: RoutinesView.Table, onDismiss = { viewMenu = false }, look?.days ?: RoutinesDays.Auto, vm::setDays) { v ->
+                        viewMenu = false
+                        vm.setView(v)
+                    }
+                },
+            )
+            RoutineLayer(layer, ui, open, { open = it }, local)
+        }
+    }
+    RoutineLayersSheet(layers && !side, layersModel, folded, vm, vm::setTodayOnly) { layers = false }
     RoutinesLegendSheet(legend) { legend = false }
+    RoutineFileSheet(filing, layer) { filing = null }
 }
+
+/** Where a routine is filed, from its Move to category… (`HabitsPage.svelte`'s drag, for TalkBack): its details' choices. */
+// @feature:habits.categories
+@Composable
+private fun RoutineFileSheet(id: String?, layer: RoutineLayerViewModel, onDismiss: () -> Unit) {
+    val shown = rememberHeld(id != null, id)
+    EnsydoSheet(visible = id != null, onDismiss = onDismiss) {
+        val at = shown ?: return@EnsydoSheet
+        val m = (rememberRoutine(at, layer::details) as? ScreenState.Ready)?.model ?: return@EnsydoSheet
+        RoutineFile(m.fileIn, m.category, m.shared) { cat ->
+            onDismiss()
+            layer.file(at, cat)
+        }
+    }
+}
+
+/**
+ * Which routines the page shows, beside it on a wide window (the web's sidebar in Routines,
+ * `HabitsSidebar.svelte`): the same rows as a phone's Layers sheet, the page's colour, scrolling
+ * on their own.
+ */
+// @feature:habits.sidebar
+@Composable
+internal fun RoutinesPanel(
+    model: RoutineLayersModel?,
+    folded: Set<String>,
+    onAct: (LayerAct) -> Unit,
+    onTodayOnly: (Boolean) -> Unit,
+    onToggle: (RoutineLayerRow) -> Unit,
+    onSolo: (RoutineLayerRow) -> Unit,
+    onFold: (String) -> Unit,
+) {
+    val c = LocalColors.current
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(
+        Modifier
+            .width(PANEL)
+            .fillMaxHeight()
+            .background(c.sidebar)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 12.dp)
+            .testTag("habits-layers-panel"),
+    ) {
+        if (model != null) RoutineLayers(model, onAct, onTodayOnly, onToggle = onToggle, onSolo = onSolo, folded = folded, onFold = onFold)
+        // Clear of the bar at the bottom.
+        Spacer(Modifier.height(nav + 96.dp))
+    }
+}
+
+@Composable
+private fun RoutinesPanel(model: RoutineLayersModel?, folded: Set<String>, vm: RoutinesViewModel) =
+    RoutinesPanel(model, folded, { vm.act(it) }, vm::setTodayOnly, vm::toggle, vm::solo, vm::fold)
+
+/** The side panel's width (the web's sidebar, 16 rem). */
+private val PANEL = 256.dp
 
 /** Which routines the page shows, in a sheet (the web's phone `HabitsLayers`). */
 // @feature:habits.sidebar
@@ -207,6 +284,10 @@ fun RoutinesContent(
     onLegend: (() -> Unit)? = null,
     /** The category headings' ⋯, their names typed and Add category; null: none (a preview). */
     categories: CategoryMenus? = null,
+    /** A routine dragged onto a category files it there (null: out of its own); null: nothing drags. */
+    onFile: ((id: String, category: String?) -> Unit)? = null,
+    /** A routine's Move to category… (TalkBack): its file sheet. */
+    onFileSheet: ((id: String) -> Unit)? = null,
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
@@ -216,7 +297,15 @@ fun RoutinesContent(
     // The ideas a page without routines offers.
     val ideas: ((RoutineGiven) -> Unit)? = if (devOn(DevSwitches.BarTrial)) ({ ui.openRoutineEditor(RoutineEditing.New(given = it)) }) else null
     val none = ideas != null && (state as? ScreenState.Ready)?.model?.any == false
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // @feature:habits.categories
+    val fileNow by rememberUpdatedState(onFile)
+    val drag = if (onFile == null) null else remember { RoutineDrag { id, cat -> fileNow?.invoke(id, cat) } }
+    val files = remember(drag, onFileSheet) { Files(drag, onFileSheet) }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().onGloballyPositioned { at ->
+            drag?.let { it.overlay = at.positionInRoot(); it.listTop = it.overlay.y }
+        },
+    ) {
         val model = (state as? ScreenState.Ready)?.model
         val grid = cardGrid(model?.view ?: RoutinesView.Table, maxWidth - 16.dp, fontScale)
         // @feature:habits.table-swipe-days
@@ -237,18 +326,23 @@ fun RoutinesContent(
                 ScreenState.Loading, ScreenState.Missing -> Unit
                 // Not a blank page that looks like it's still loading.
                 ScreenState.Failed -> item(key = "failed") { EmptyState(stringResource(R.string.crash_happened)) }
-                is ScreenState.Ready -> routines(state.model, c, grid, taps, categories, ideas, table, pan)
+                is ScreenState.Ready -> routines(state.model, c, grid, taps, categories, ideas, table, pan, files)
             }
         }
+        if (drag != null) RoutineDragLayer(drag, model?.groups.orEmpty(), listState)
     }
 }
+
+/** How the page's routines are filed: dragged ([drag]) or from TalkBack's Move to category… ([sheet]). */
+@androidx.compose.runtime.Immutable
+private class Files(val drag: RoutineDrag?, val sheet: ((String) -> Unit)?)
 
 /** How the cards sit: [columns] side by side, [dense] (phones' Month: smaller, one thing under the name). */
 @androidx.compose.runtime.Immutable
 internal data class CardGrid(val columns: Int, val dense: Boolean)
 
 /** A phone, as the web's `phone`: narrower than a tablet (Android's compact width). */
-private val PHONE = 600.dp
+internal val PHONE = 600.dp
 
 /** The cards' gap. */
 private val CARD_GAP = 8.dp
@@ -275,6 +369,7 @@ private fun LazyListScope.routines(
     ideas: ((RoutineGiven) -> Unit)?,
     table: TableDays?,
     pan: DaysPan,
+    files: Files,
 ) {
     if (!model.any) {
         if (ideas != null) item(key = "ideas") { RoutineIdeas(ideas) }
@@ -290,13 +385,13 @@ private fun LazyListScope.routines(
     val columns = grid.columns
     for (g in model.groups) {
         val heading = heading(g.head, model.headed)
-        if (heading) item(key = "group:" + g.key, contentType = "group") { GroupHeading(g, c, categories) }
+        if (heading) item(key = "group:" + g.key, contentType = "group") { GroupHeading(g, c, categories, files.drag) }
         when (view) {
             RoutinesView.Table -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "routine" }) { r ->
-                RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), table ?: TableDays(r.recent.size, r.recent.size), pan, onDay = { taps.onDay(r.id, it) }) { taps.onOpen(r.id) }
+                RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), table ?: TableDays(r.recent.size, r.recent.size), pan, onDay = { taps.onDay(r.id, it) }, drag = files.drag, onFile = files.sheet) { taps.onOpen(r.id) }
             }
             RoutinesView.Compact -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "line" }) { r ->
-                RoutineLine(r, c, Modifier.padding(horizontal = 8.dp), { taps.onRing(r.id) }, { taps.onHold(r.id) }) { taps.onOpen(r.id) }
+                RoutineLine(r, c, Modifier.padding(horizontal = 8.dp), { taps.onRing(r.id) }, { taps.onHold(r.id) }, files.drag, files.sheet) { taps.onOpen(r.id) }
             }
             else -> {
                 // A row of cards an item (one card a row on a phone but Month's two), keyed by its
@@ -313,6 +408,8 @@ private fun LazyListScope.routines(
                             onDay = { taps.onCardDay(r.id, it) },
                             onRing = { taps.onRing(r.id) },
                             onHold = { taps.onHold(r.id) },
+                            drag = files.drag,
+                            onFile = files.sheet,
                         ) { taps.onOpen(r.id) }
                     })
                 }
@@ -365,7 +462,7 @@ private fun DaysHeader(days: List<DayHead>, c: EnsydoColors, table: TableDays, p
  * place while it's renamed.
  */
 @Composable
-private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryMenus?) {
+private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryMenus?, drag: RoutineDrag? = null) {
     val name = when (val h = g.head) {
         is GroupHead.Category -> h.name.ifEmpty { stringResource(R.string.untitled) }
         is GroupHead.List -> h.name
@@ -375,38 +472,63 @@ private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryM
         GroupHead.None -> ""
     }
     val category = (g.head as? GroupHead.Category)?.takeIf { categories != null }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            // (the ⋯'s target reaches to the edge's 16 dp)
-            .padding(start = 16.dp, end = if (category != null) 4.dp else 16.dp, top = if (category != null) 32.dp else 40.dp, bottom = if (category != null) 0.dp else 8.dp)
-            .testTag("routine-group"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (category != null && categories != null && categories.renaming == category.id) {
-            // @feature:habits.categories
-            HeadingNameField(
-                categories.draft,
-                { categories.draft = it },
-                stringResource(R.string.habit_category_name),
-                "category-name-field",
-                Type.listSection,
-            ) { categories.renamed(category.id, it) }
-        } else {
-            Txt(name, Type.listSection, c.foreground)
-            Spacer(Modifier.width(6.dp))
-            Txt(g.routines.size.toString(), Type.xs, c.mutedForeground)
-            Spacer(Modifier.weight(1f))
+    // @feature:habits.categories
+    // A routine held over it goes here: the heading lights (the web's `drop`), and above the first
+    // category "No category" shows while no routine is without one (`HabitNoCategoryDrop`).
+    val lit = drag != null && drag.over == g.key
+    val noneHere = drag != null && drag.noneAbove == g.key
+    Column(Modifier.fillMaxWidth()) {
+        if (noneHere) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(HEADING_ROOM), contentAlignment = Alignment.BottomStart) {
+                val on = drag?.over == RoutineDrag.NONE
+                Txt(
+                    stringResource(R.string.habit_drop_no_category),
+                    Type.xs,
+                    if (on) c.foreground else c.mutedForeground,
+                    Modifier
+                        .padding(bottom = 4.dp)
+                        .background(if (on) c.selection else c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.row))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .testTag("habit-drop-no-category"),
+                )
+            }
         }
-        if (category != null && categories != null) {
-            CategoryMenuButton(
-                category.id,
-                expanded = categories.open == category.id,
-                up = category.up,
-                down = category.down,
-                onOpen = { categories.open = category.id },
-                onDismiss = { categories.open = null },
-            ) { categories.pick(category.id, category.name, it) }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                // (the ⋯'s target reaches to the edge's 16 dp)
+                .padding(start = 8.dp, end = if (category != null) 0.dp else 8.dp, top = if (noneHere) 0.dp else if (category != null) 32.dp else 40.dp, bottom = if (category != null) 0.dp else 8.dp)
+                .background(if (lit) c.selection else Color.Transparent, RoundedCornerShape(EnsydoTokens.radius.row))
+                .padding(start = 8.dp, end = if (category != null) 4.dp else 8.dp)
+                .testTag("routine-group")
+                .semantics { if (lit) selected = true },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (category != null && categories != null && categories.renaming == category.id) {
+                // @feature:habits.categories
+                HeadingNameField(
+                    categories.draft,
+                    { categories.draft = it },
+                    stringResource(R.string.habit_category_name),
+                    "category-name-field",
+                    Type.listSection,
+                ) { categories.renamed(category.id, it) }
+            } else {
+                Txt(name, Type.listSection, c.foreground)
+                Spacer(Modifier.width(6.dp))
+                Txt(g.routines.size.toString(), Type.xs, c.mutedForeground)
+                Spacer(Modifier.weight(1f))
+            }
+            if (category != null && categories != null) {
+                CategoryMenuButton(
+                    category.id,
+                    expanded = categories.open == category.id,
+                    up = category.up,
+                    down = category.down,
+                    onOpen = { categories.open = category.id },
+                    onDismiss = { categories.open = null },
+                ) { categories.pick(category.id, category.name, it) }
+            }
         }
     }
 }
@@ -434,16 +556,24 @@ internal fun RoutineRow(
     table: TableDays = TableDays(r.recent.size, r.recent.size),
     pan: DaysPan? = null,
     onDay: (date: String) -> Unit = {},
+    /** @feature:habits.categories: its name held, the row is dragged onto a category; none in its copy. */
+    drag: RoutineDrag? = null,
+    /** Its Move to category… for TalkBack (the file sheet). */
+    onFile: ((String) -> Unit)? = null,
     onOpen: () -> Unit,
 ) {
     val ink = c.routineInk(r.color)
     // Light pages wash the row with the routine's colour (kit.css); dark ones leave it plain.
     val wash = if (c.dark) Color.Transparent else ink.ink.copy(alpha = 0.05f)
-    val actions = daysActions(table, pan)
+    val actions = daysActions(table, pan) + moveToCategory(stringResource(R.string.habit_move_to_category), r, onFile)
+    // The row is what's lifted; its name is what's held (its days move sideways).
+    val whole = remember { arrayOfNulls<LayoutCoordinates>(2) }
     Box(modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .onPlaced { whole[0] = it }
+                .lifts(drag, r, skip = { p -> !nameHit(whole, p) }) { RoutineRow(r, c, Modifier, table, pan) {} }
                 .background(wash, RoundedCornerShape(EnsydoTokens.radius.row))
                 .padding(vertical = 2.dp)
                 .testTag("routine"),
@@ -454,6 +584,7 @@ internal fun RoutineRow(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 36.dp)
+                    .onPlaced { whole[1] = it }
                     .tap { onOpen() }
                     // TalkBack moves the days from here: the window is no stop of its own.
                     .semantics { if (actions.isNotEmpty()) customActions = actions }
@@ -481,6 +612,13 @@ internal fun RoutineRow(
             }
         }
     }
+}
+
+/** A press at [p] in [whole]'s first (the row) lands on its second (the name). */
+private fun nameHit(whole: Array<LayoutCoordinates?>, p: Offset): Boolean {
+    val (row, name) = whole
+    if (row == null || name == null || !row.isAttached || !name.isAttached) return false
+    return row.localBoundingBoxOf(name).contains(p)
 }
 
 /**

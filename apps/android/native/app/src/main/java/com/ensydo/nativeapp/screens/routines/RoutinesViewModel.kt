@@ -402,7 +402,7 @@ class RoutineLayerViewModel(internal val screens: ScreenSource, shareAsks: Share
     /** The ⋯ menu's Archive, Restore and Delete, and their toasts' Undo. */
     fun set(id: String, set: RoutineSet) = screens.setRoutine(id, set)
 
-    /** Files a routine the user only watches in a category (null: Shared with me). */
+    /** Files a routine in a category (null: out of its own), from its ⋯, Move to category… or a drag. */
     fun file(id: String, category: String?) = screens.fileRoutine(id, category)
 
     /** Its description, typed in place in the details: the core makes it one line. */

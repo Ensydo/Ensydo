@@ -190,6 +190,8 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
     val border = t.border
     /** A task's fill when its list has no colour (`bg-neutral-solid`). */
     val neutralSolid = t.neutralSolid
+    /** The side panel beside a page on a wide window (`--sidebar`). */
+    val sidebar = t.sidebar
     val sidebarAccent = t.sidebarAccent
     val fillQuiet = t.fillQuiet
     val outline = t.outline
