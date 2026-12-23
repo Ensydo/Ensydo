@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The activity feed's cards (Updates › For you, the Activity page): the web's history_ messages. -->
+<resources>
+    <string name="history_via_mcp">via AI app</string>
+    <string name="history_created">Created</string>
+    <string name="history_completed">Completed</string>
+    <string name="history_cancelled">Won’t do</string>
+    <string name="history_reopened">Reopened</string>
+    <string name="history_deleted">Moved to the trash</string>
+    <string name="history_restored">Restored from the trash</string>
+    <string name="history_list_created">List created</string>
+    <string name="history_list_deleted">List moved to the trash</string>
+    <string name="history_list_restored">List restored from the trash</string>
+    <string name="history_list_archived">List archived</string>
+    <string name="history_list_unarchived">List taken out of the archive</string>
+    <string name="history_list_renamed">List renamed</string>
+    <string name="history_area_created">Area created</string>
+    <string name="history_area_deleted">Area moved to the trash</string>
+    <string name="history_area_restored">Area restored from the trash</string>
+    <string name="history_area_archived">Area archived</string>
+    <string name="history_area_unarchived">Area taken out of the archive</string>
+    <string name="history_area_renamed">Area renamed</string>
+    <string name="history_moved_from">Moved here from %1$s</string>
+    <string name="history_moved_to">Moved to %1$s</string>
+    <string name="history_assigned">Assigned to %1$s</string>
+    <string name="history_assigned_you">Assigned to you</string>
+    <string name="history_unassigned">Unassigned</string>
+    <string name="history_commented">Commented</string>
+    <string name="history_renamed">Renamed</string>
+    <string name="history_set_body">Description edited</string>
+    <string name="history_set_due">Date changed</string>
+    <string name="history_set_deadline">Deadline changed</string>
+    <string name="history_set_priority">Priority changed</string>
+    <string name="history_set_tags">Tags changed</string>
+    <string name="history_set_repeat">Repeat changed</string>
+    <string name="history_set_section">Section changed</string>
+    <string name="history_section_moved">Moved from %1$s → %2$s</string>
+    <string name="history_section_gone">a deleted section</string>
+    <string name="history_set_parent">Parent task changed</string>
+    <string name="history_to_note">Turned into a note</string>
+    <string name="history_to_task">Turned into a task</string>
+    <string name="history_to_someday">Put off to Someday</string>
+    <string name="history_from_someday">Taken out of Someday</string>
+    <string name="history_set_checklist">Checklist changed</string>
+    <string name="history_set_attachments">Attachments changed</string>
+    <string name="history_changed">Changed</string>
+    <string name="history_none">none</string>
+    <string name="history_another_list">another list</string>
+    <string name="history_gone_task">A deleted task</string>
+    <string name="history_gone_list">A deleted list</string>
+    <string name="history_show_more">Show more</string>
+    <plurals name="history_more_changes">
+        <item quantity="one">1 more change</item>
+        <item quantity="other">%1$d more changes</item>
+    </plurals>
+</resources>

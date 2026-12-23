@@ -32,6 +32,11 @@ class Nav(start: List<Route> = listOf(Route.Inbox)) {
         _stack.update { s -> if (s.last() == route) s else capped(without(s, route) + route) }
     }
 
+    /** [route] in place of the top one: another tab of the same tool, so back doesn't go through the tabs. */
+    fun swap(route: Route) {
+        _stack.update { s -> if (s.last() == route) s else capped(without(s.dropLast(1), route) + route) }
+    }
+
     /**
      * A link's [routes] (views.url-links): on top of where the user is, so back returns there; with
      * [fresh] (the app was opened with the link) in place of the stack, so back leaves the app.

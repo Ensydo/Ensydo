@@ -119,6 +119,7 @@ import com.ensydo.nativeapp.screens.calendar.calendarRoutes
 import com.ensydo.nativeapp.screens.card.cardRoutes
 import com.ensydo.nativeapp.screens.list.listRoutes
 import com.ensydo.nativeapp.screens.reminders.remindersRoutes
+import com.ensydo.nativeapp.screens.updates.updatesRoutes
 import com.ensydo.nativeapp.screens.routines.routinesRoutes
 import com.ensydo.nativeapp.screens.settings.settingsRoutes
 import com.ensydo.nativeapp.screens.tags.tagRoutes
@@ -646,11 +647,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.headerMenu = null
                                 show(Route.Calendar)
                             },
-                            reminders = shown == Route.Reminders,
+                            // The bell: the Updates tool (For you first, its missed reminders on top).
+                            reminders = shown == Route.Reminders || shown == Route.Updates,
                             onOpenReminders = {
                                 ui.barCard = null
                                 ui.headerMenu = null
-                                show(Route.Reminders)
+                                show(Route.Updates)
                             },
                             areas = areaMenus,
                             onOpenList = { id -> openList(id) },
@@ -1295,6 +1297,7 @@ private fun Destination(
         cardRoutes()
         listRoutes()
         remindersRoutes()
+        updatesRoutes()
         routinesRoutes()
         settingsRoutes()
         tagRoutes()
