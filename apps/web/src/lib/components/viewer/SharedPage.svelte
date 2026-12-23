@@ -378,7 +378,7 @@
 
 <div
   class="bg-background text-foreground flex min-h-dvh flex-col"
-  style:--detail-w="400px"
+  style:--shared-panel-w="400px"
   data-desk={desk || undefined}
   data-testid="shared-page"
   data-state={shared.state}
@@ -492,7 +492,7 @@
     {#if !phone && opened}
       <!-- The app's side panel (DetailCard), the task only to read. -->
       <aside
-        class="shared-panel bg-background fixed z-20 flex w-(--detail-w) flex-col px-6 pt-5 pb-3"
+        class="shared-panel bg-background fixed z-20 flex w-(--shared-panel-w) flex-col px-6 pt-5 pb-3"
         aria-label={shownTask?.title || m.untitled()}
         data-testid="detail-panel"
         in:panelIn
@@ -530,7 +530,7 @@
     background: var(--rd-desk);
   }
   [data-desk]:has(:global([data-panel])) {
-    --shared-sheet-r: calc(var(--detail-w) + var(--shared-inset));
+    --shared-sheet-r: calc(var(--shared-panel-w) + var(--shared-inset));
   }
   .shared-sheet {
     position: fixed;

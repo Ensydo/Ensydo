@@ -315,6 +315,9 @@ export function placeLayout(i: PlaceInput): Placed | null {
   return done(at.list - narrow, w);
 }
 
+/** What keeps the full layout in the list's pane: a board, the calendar */
+const UNCENTRED = '[data-testid=board], [data-testid=calendar-grid], [data-cal-body]';
+
 /**
  * Where the islands' layout puts the list, the islands and the task panel in this window (lib
  * placeLayout), or null where it doesn't apply (phones, boards, the calendar, too narrow). The
@@ -326,11 +329,7 @@ function layoutFor(doc: Document, pane: HTMLElement, open: boolean): Placed | nu
   const container = doc.querySelector<HTMLElement>(
     '[data-slot=sidebar-container][data-probe=sidebar]',
   );
-  if (
-    !container ||
-    pane.querySelector('[data-testid=board], [data-testid=calendar-grid], [data-cal-body]')
-  )
-    return null;
+  if (!container || pane.querySelector(UNCENTRED)) return null;
   const rootStyle = win.getComputedStyle(doc.documentElement);
   const rem = parseFloat(rootStyle.fontSize) || 16;
   // (The islands tuner, /dev/islands-tune, tries other gaps: --islands-gap, --islands-roomy-gap)
@@ -453,6 +452,13 @@ export function wearIslands(doc: Document): () => void {
     if (value === null) el.style.removeProperty(name);
     else if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
   };
+  /** This layout moved the list's column, whose place every row inherits (`place`) */
+  let replaced = false;
+  const place = (el: HTMLElement, name: string, value: string | null) => {
+    if ((el.style.getPropertyValue(name) || null) === value) return;
+    replaced = true;
+    put(el, name, value);
+  };
 
   /** The view's scroll, read where it happened (a board's column) or off the view's scroller */
   const scrollTop = (target: EventTarget | null) => {
@@ -526,6 +532,7 @@ export function wearIslands(doc: Document): () => void {
     ] as const)
       put(fade, name, v === undefined ? null : px(v));
     const panel = doc.querySelector<HTMLElement>('[data-testid=detail-panel]');
+    replaced = false;
     const at = centred(pane, panel, phone);
     // The "to the top" and "to the bottom" stack: at the list's right end (centred and left), else
     // clear of the task panel, where that lies over the pane (a board)
@@ -547,6 +554,10 @@ export function wearIslands(doc: Document): () => void {
         !!pane!.querySelector('[data-islands-to-bottom]') &&
         !doc.querySelector('[data-testid=undo-dock], [data-batch-bar]'),
     };
+    // The column moved, so every row's style is out of date: how much lies below is read in the
+    // next frame, when this one has brought them up to date anyway. Read here, it styled the whole
+    // page once more.
+    if (replaced && seen.toBottom) return scheduleGlance;
     return flagMore();
   };
   /** Reads whether enough lies below, and returns the write */
@@ -604,6 +615,8 @@ export function wearIslands(doc: Document): () => void {
   };
   /** What the layout was last laid out with (null: not yet) */
   let placedWith: { open: boolean; folded: boolean; dragged: number | null } | null = null;
+  /** Where the island was last placed (--ic-island), null: where the layout didn't apply */
+  let islandAt: string | null = null;
   const container = () =>
     doc.querySelector<HTMLElement>('[data-slot=sidebar-container][data-probe=sidebar]');
   let instantFrame = 0;
@@ -675,11 +688,14 @@ export function wearIslands(doc: Document): () => void {
       (placedWith.open !== open || placedWith.folded !== folded || placedWith.dragged !== dragged);
     placedWith = { open, folded, dragged };
     const island = at ? px(at.island) : null;
-    if (!glides && (root.style.getPropertyValue('--ic-island') || null) !== island) instant();
+    if (!glides && islandAt !== island) instant();
+    islandAt = island;
     if (was !== (at?.how ?? null)) islandsLayout.centred = at?.how ?? null;
     if (islandsLayout.column !== (at?.column ?? null)) islandsLayout.column = at?.column ?? null;
     flag(root, 'data-islands-centred', !!at);
-    put(root, '--ic-island', island);
+    // (Left as it is where the layout doesn't apply, a board: nothing reads it without the flag,
+    // and everything on the page inherits it, so each write restyled the whole page.)
+    if (island !== null) put(root, '--ic-island', island);
     if (!at || !pane || !inset) {
       islandsLayout.panelToEdge = null;
       unmove();
@@ -710,12 +726,12 @@ export function wearIslands(doc: Document): () => void {
     const sb = scroller ? (scroller.offsetWidth - scroller.clientWidth) / 2 : 0;
     // (A notebook: the rows' own inset only, the scroller's padding is redesign.css's)
     const book = pane.dataset.notebook !== undefined;
-    put(
+    place(
       pane,
       '--gs',
       px(book ? NOTEBOOK_PAD - 0.5 * rem : Math.max(0, at.column - left - sb - 0.5 * rem)),
     );
-    put(
+    place(
       pane,
       '--ge',
       px(
@@ -965,10 +981,11 @@ export function wearIslands(doc: Document): () => void {
   let lastPane: Element | null = doc.querySelector('[data-list-pane]');
   // The pane's width and place (View options, another view's: Routines are wider than a list): a
   // change is laid out at once too, or the first frame of the view showed it at the old width
-  // (Routines' cards in two columns, then three)
+  // (Routines' cards in two columns, then three). And its kind: a list after a board has its column
+  // elsewhere, which every row inherits, so in the next frame all of them were styled a second time.
   const sizeOf = (pane: Element | null) => {
     const d = (pane as HTMLElement | null)?.dataset;
-    return d ? `${d.listWidth} ${d.listAlign}` : '';
+    return d ? `${d.listWidth} ${d.listAlign} ${!!pane!.querySelector(UNCENTRED)}` : '';
   };
   let lastSize = sizeOf(lastPane);
   // Attributes: only the task panel's inert and the pane's width (inert comes and goes elsewhere

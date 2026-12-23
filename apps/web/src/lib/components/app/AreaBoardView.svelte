@@ -132,7 +132,7 @@
   </DragDropProvider>
   {#if shell.cardShown}
     <!-- Room to scroll the last column out from under the details card -->
-    <div class="w-(--detail-w) shrink-0" aria-hidden="true"></div>
+    <div class="shrink-0" style:width="{shell.detailWidth}px" aria-hidden="true"></div>
   {/if}
 </div>
 {#if !shell.phone}<BoardScrollbar board={boardUi.boardEl} />{/if}

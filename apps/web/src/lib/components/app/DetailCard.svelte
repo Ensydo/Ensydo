@@ -119,6 +119,7 @@
 <aside
   class="bg-background absolute inset-y-3 end-3 z-20 flex w-(--detail-w) flex-col rounded-surface px-6 pt-5 pb-3 shadow-lg"
   data-testid="detail-panel"
+  data-detail-panel
   in:panelIn|global={cardIn()}
   out:panelOut|global={cardOut()}
 >

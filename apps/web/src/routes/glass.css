@@ -13,6 +13,12 @@
   inherits: false;
   initial-value: 0px;
 }
+/* (A board's pane: inherited, coming from or going to a board restyled every row of the next view) */
+@property --glass-corner {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 @property --glass-under {
   syntax: '<length>';
   inherits: false;
@@ -126,6 +132,7 @@ html[data-glass] [data-list-pane] > [data-page-top] {
    (a8IZ8fB3: a list's description, Get started, a board's sections under the fade). As the view
    scrolls its first --glass-fade the edge slides down below that line, as far as it scrolled. */
 html[data-glass] [data-list-pane]::before {
+  --glass-corner: inherit;
   --glass-head: inherit;
   --glass-under: inherit;
   --glass-pr: inherit;
