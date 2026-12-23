@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `pictureEdited`, `attachFailed`, `linkCopied`, `linkUnknown`, `startHidden` and `startDone`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `pictureEdited`, `drawingSaved`, `attachFailed`, `linkCopied`, `linkUnknown`, `startHidden` and `startDone`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -67,7 +67,7 @@ data class UndoToast(
     /** A removed attachment's item (task or comment) and id (`files`). */
     val item: String = "",
     val attachment: String = "",
-    /** The edited picture attached in its place (`pictureEdited`): the Undo takes it out again. */
+    /** The edited picture attached in its place (`pictureEdited`, `drawingSaved`): the Undo takes it out again. */
     val instead: String = "",
     /** The task an event made (`taskMade`), or the first one moved (`moved`), where it is now: its Show opens it. */
     val task: String = "",

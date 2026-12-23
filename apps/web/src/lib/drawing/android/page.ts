@@ -37,7 +37,8 @@ function start(port: MessagePort) {
     if (!m) return;
     if (m.t === 'ask') {
       clearTimeout(timer);
-      const json = island?.changed() ? island.scene().json : null;
+      // Changed and undone: the app has the change ([draft]), so it gets what's there now too.
+      const json = island && (sent !== null || island.changed()) ? island.scene().json : null;
       return say({ t: 'scene', id: m.id, json });
     }
     if (m.t === 'theme') return island?.setTheme(m.theme);

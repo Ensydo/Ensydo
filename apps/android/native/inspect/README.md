@@ -82,7 +82,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `other <CLI command>`                                | the account's other device: `other add "Käse" --list Groceries` (see below)   |
 | `guest <CLI command>`                                | the person `account invited` made, on their own device: `guest edit …`        |
 | `offline on\|off`                                    | the phone without any network, and back                                       |
-| `files`                                              | a picture (`hall.png`) and a file (`paint.txt`) on the phone, for the pickers |
+| `files`                                              | `hall.png`, `paint.txt` and `plan.excalidraw` on the phone, for the pickers   |
 | `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account       |
 
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one

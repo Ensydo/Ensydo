@@ -425,13 +425,15 @@ step() {
         [ -z "${app_server##http://127.0.0.1:*}" ] || return 0
         adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
       fi ;;
-    files) # what the pickers offer: a picture in the gallery, a file under Downloads
+    files) # what the pickers offer: a picture in the gallery, a file and a drawing under Downloads
       local shared
       shared=$(mktemp -d)
       cp "$INSPECT/../app/screenshots/trash-light.png" "$shared/hall.png"
       echo "Primer first, two coats." > "$shared/paint.txt"
+      echo '{"type":"excalidraw","version":2,"source":"","elements":[],"appState":{},"files":{}}' > "$shared/plan.excalidraw"
       adb push "$shared/hall.png" /sdcard/Pictures/hall.png > /dev/null &&
         adb push "$shared/paint.txt" /sdcard/Download/paint.txt > /dev/null &&
+        adb push "$shared/plan.excalidraw" /sdcard/Download/plan.excalidraw > /dev/null &&
         device content call --uri content://media --method scan_volume --arg external_primary > /dev/null
       ;;
   esac

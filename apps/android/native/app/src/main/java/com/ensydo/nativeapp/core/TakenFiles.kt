@@ -51,6 +51,17 @@ class TakenFiles(dirOf: () -> File) {
         return if (copied) file else null.also { discard(file) }
     }
 
+    // @feature:attachments.drawing
+    /** Taken file [file] now holds [text] (a drawing's changes so far). Replaced as a whole, so an app ended meanwhile leaves the one before; false when it couldn't be written. */
+    fun rewrite(file: File, text: String): Boolean {
+        val own = own(file.path) ?: return false
+        val next = File(own.parentFile, NEXT)
+        return runCatching {
+            next.writeText(text)
+            Files.move(next.toPath(), own.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        }.onFailure { next.delete() }.isSuccess
+    }
+
     /** [path] as one of this app's taken files; null for anything else (only these are ever deleted or attached as taken). */
     fun own(path: String): File? {
         val file = File(path)
@@ -172,8 +183,11 @@ class TakenFiles(dirOf: () -> File) {
         /** Next to an edited picture: what it takes the place of ([Replaces]). */
         private const val REPLACES = ".replaces"
 
+        /** The taken file itself while it's written anew ([rewrite]). */
+        private const val NEXT = ".next"
+
         /** The names next to a taken file, never one's own. */
-        private val OURS = setOf(ITEM, NEXT_ITEM, REPLACES)
+        private val OURS = setOf(ITEM, NEXT_ITEM, REPLACES, NEXT)
 
         /** In the folder: the capture under way. */
         private const val PENDING = ".pending"

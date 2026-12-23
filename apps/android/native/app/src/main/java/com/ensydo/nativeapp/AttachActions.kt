@@ -426,6 +426,7 @@ class AttachActions(
     /** Sends a file's attach (the [i]th picked at [now]); [after] runs once it has ended (with whether it was attached), or when no core took it. */
     private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((Boolean) -> Unit)?, fromCard: Boolean = false, edited: TakenFiles.Replaces? = null) {
         val transfer = files.transferName()
+        if (edited?.type == DRAWING_TYPE) drawn.add(transfer)
         if (after != null) files.whenEnded(transfer, after)
         if (fromCard) fromCards.add(transfer)
         // Its placeholder at once: uploads finish in any order, the files keep the order they were picked in.
@@ -468,6 +469,51 @@ class AttachActions(
         }
     }
 
+    /** The uploads of changed drawings: their toast says so ([removed]). */
+    private val drawn = ConcurrentHashMap.newKeySet<String>()
+
+    // @feature:attachments.drawing
+    /**
+     * Where the drawings open in the editor keep their changes: a taken file, as an edited picture's
+     * copy, so what was drawn is offered again on its task's card when the app ends before the save.
+     * In order with the other taken files' work ([io]).
+     */
+    val drawings: DrawingDrafts = object : DrawingDrafts {
+        override suspend fun resume(d: DrawingDraft): File? = withContext(io) {
+            d.file?.let { return@withContext it }
+            val kept = files.kept.value.firstOrNull { k -> k.item == d.item && taken.own(k.path)?.let(taken::replaces)?.id == d.id } ?: return@withContext null
+            val file = files.claim(kept.path)?.let { taken.own(it.path) }?.takeIf { it.isFile }
+            // Closed again meanwhile: it's offered on the card as before.
+            if (d.over) null.also { if (file != null) files.keep(kept) } else file.also { d.file = it }
+        }
+
+        override suspend fun keep(d: DrawingDraft, json: String): Boolean = withContext(io) {
+            if (d.over) return@withContext false
+            val file = d.file ?: taken.create(drawingName(d.name), d.item, TakenFiles.Replaces(d.id, DRAWING_TYPE)) ?: return@withContext false
+            if (taken.rewrite(file, json)) {
+                d.file = file
+                true
+            } else {
+                if (d.file == null) taken.discard(file)
+                false
+            }
+        }
+
+        override fun save(d: DrawingDraft, now: Long) = end(d) { attachTaken(d.item, it, now) }
+
+        override fun leave(d: DrawingDraft) = end(d) { if (it.isFile) files.keep(KeptFile(it.path, d.item, it.name)) }
+
+        override fun drop(d: DrawingDraft) = end(d, taken::discard)
+
+        private fun end(d: DrawingDraft, then: (File) -> Unit) {
+            scope.launch(io) {
+                if (d.over) return@launch
+                d.over = true
+                d.file?.let(then)
+            }
+        }
+    }
+
     /** Stops an upload under way: its placeholder goes when the core says it ended. */
     fun cancel(transfer: String, now: Long) { send { event("cancel").put("now", now).put("transfer", transfer) } }
 
@@ -479,13 +525,14 @@ class AttachActions(
 
     /**
      * The toast with its Undo (the web's "Attachment removed") for a files flow's end [e]: only a
-     * `remove` the core did (`removed`) or a picture it replaced (`replaced`); null for any other end, a failed one included.
+     * `remove` the core did (`removed`) or a picture or drawing it replaced (`replaced`); null for any other end, a failed one included.
      */
     fun removed(e: FilesNote.Done): UndoToast? {
+        val drawing = e.transfer != null && drawn.remove(e.transfer)
         val item = e.item ?: return null
         val id = e.id ?: return null
         // @feature:attachments.edit-picture
-        if (e.outcome == "replaced") return UndoToast(undo = toasts.incrementAndGet(), kind = "pictureEdited", count = 1, call = "files", item = item, attachment = e.old ?: return null, instead = id)
+        if (e.outcome == "replaced") return UndoToast(undo = toasts.incrementAndGet(), kind = if (drawing) "drawingSaved" else "pictureEdited", count = 1, call = "files", item = item, attachment = e.old ?: return null, instead = id)
         if (e.call != "remove" || e.outcome != "removed") return null
         // Its own number: a second removal of the same file is a new toast.
         return UndoToast(undo = toasts.incrementAndGet(), kind = "attachmentRemoved", count = 1, call = "files", item = item, attachment = id)
@@ -529,10 +576,25 @@ class AttachActions(
         /** The core's code for a file too big to attach (the card says `attachment_too_big`). */
         private const val TOO_LARGE = "too_large"
 
+        /** A drawing's type (the core's `DRAWING_TYPE`) and its name's end. */
+        const val DRAWING_TYPE = "application/vnd.excalidraw+json"
+        const val DRAWING_END = ".excalidraw"
+
+        /** What a file system takes as one name, in bytes, with room to spare. */
+        private const val NAME_MAX = 200
+
+        /** [name] as a file's of its own on this device: a bare name, not too long, with a drawing's end. */
+        internal fun drawingName(name: String): String {
+            var bare = name.replace('/', '_').replace('\\', '_').removeSuffix(DRAWING_END)
+            while (bare.toByteArray().size > NAME_MAX) bare = bare.dropLast(1)
+            return bare.ifEmpty { "Drawing" } + DRAWING_END
+        }
+
         /** A taken file's type: a photo is a JPEG, a scan a PDF, an edited screenshot a PNG. */
         internal fun mimeOf(name: String) = when {
             name.endsWith(".pdf", ignoreCase = true) -> "application/pdf"
             name.endsWith(".png", ignoreCase = true) -> "image/png"
+            name.endsWith(DRAWING_END, ignoreCase = true) -> DRAWING_TYPE
             else -> "image/jpeg"
         }
 
