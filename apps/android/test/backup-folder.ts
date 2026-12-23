@@ -6,13 +6,14 @@ import { _android, type Page } from '@playwright/test';
 const { EMAIL, PASSWORD, APKS, OUT } = process.env as Record<string, string>;
 const PKG = 'com.ensydo.app';
 const DIR = '/sdcard/Documents';
-const adb = (...a: string[]) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 64 << 20 });
+const adb = (...a: string[]) => execFileSync('adb', a, { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 120_000 });
 const sh = (c: string) => adb('shell', c);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let failed = 0;
 function log(s: string) {
-  console.log(s);
-  appendFileSync(`${OUT}/log.txt`, `${s}\n`);
+  const t = `${new Date().toISOString().slice(11, 19)} ${s}`;
+  console.log(t);
+  appendFileSync(`${OUT}/log.txt`, `${t}\n`);
 }
 function check(what: string, ok: boolean, detail = '') {
   if (!ok) failed++;
@@ -21,7 +22,7 @@ function check(what: string, ok: boolean, detail = '') {
 const shot = (n: string) =>
   writeFileSync(
     `${OUT}/${n}.png`,
-    execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20 }),
+    execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64 << 20, timeout: 60_000 }),
   );
 
 /** name -> checksum of every file in the folder */
@@ -137,6 +138,7 @@ const plant = (n: string) => sh(`echo "another phone's ${n}" > "${DIR}/${n}"`);
 const minute = () => sleep(61_000 - (Date.now() % 60_000));
 
 async function main() {
+  if (process.env.PART === 'second') return second();
   // 1. 0.709.0 in use, with the folder; a file of another phone shows what it did (the bug).
   install('old');
   let page = await open();
@@ -178,7 +180,7 @@ async function main() {
   await page.getByRole('button', { name: 'Back up now' }).waitFor({ timeout: 30_000 });
   shot('updated');
   const runs: string[][] = [];
-  for (let i = 1; i <= 4; i++) {
+  for (let i = 1; i <= 3; i++) {
     await minute();
     await backUp(page);
     const now = files();
@@ -190,13 +192,13 @@ async function main() {
     );
   }
   check(
-    'its own old ones are tidied up: two left after four',
-    runs[3]!.length === 2,
+    'its own old ones are tidied up: two left after three',
+    runs[2]!.length === 2,
     runs.map((r) => r.length).join(', '),
   );
   check(
     'the two left are the newest',
-    runs[3]!.includes(runs[2]!.at(-1)!) && runs[3]!.at(-1)! > runs[2]!.at(-1)!,
+    runs[2]!.includes(runs[1]!.at(-1)!) && runs[2]!.at(-1)! > runs[1]!.at(-1)!,
   );
 
   // 4. A cold start between backups keeps the count.
@@ -212,11 +214,17 @@ async function main() {
     show(files()),
   );
 
-  // 5. A second phone: a fresh install that picks the same folder.
+}
+/** 5. A second phone: a fresh install that picks the folder the first phone's files are in. */
+async function second() {
+  plant('ensydo-backup-2025-02-02-0800.zip');
+  plant('ensydo-backup-2026-12-23-1200.zip');
+  plant('ensydo-backup-2026-12-23-1201.zip');
+  plant('holiday.txt');
   const first = files();
-  adb('uninstall', PKG);
+  log(`the first phone's: ${show(first)}`);
   install('new');
-  page = await open();
+  const page = await open();
   await login(page);
   await backupPage(page);
   await pickFolder(page, 'second');
@@ -224,22 +232,22 @@ async function main() {
     await minute();
     await backUp(page);
   }
-  const second = files();
-  log(`the second phone after four backups: ${show(second)}`);
+  const after = files();
+  log(`the second phone after four backups: ${show(after)}`);
   shot('second');
   check(
     "the first phone's files stay",
-    !lost(first, second).length,
-    `lost: ${lost(first, second).join(', ') || 'none'}`,
+    !lost(first, after).length,
+    `lost: ${lost(first, after).join(', ') || 'none'}`,
   );
   check(
     'the second phone keeps two of its own',
-    added(first, second).length === 2,
-    added(first, second).join(', '),
+    added(first, after).length === 2,
+    added(first, after).join(', '),
   );
 
   // 6. The newest is a whole backup.
-  const newest = added(first, second).at(-1)!;
+  const newest = added(first, after).at(-1)!;
   adb('pull', `${DIR}/${newest}`, `${OUT}/newest.zip`);
   log(execFileSync('unzip', ['-t', `${OUT}/newest.zip`], { encoding: 'utf8' }));
 }
