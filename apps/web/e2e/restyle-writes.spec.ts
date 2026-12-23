@@ -15,6 +15,10 @@ import { setUp, test, touchAgain } from './helpers';
  * - The glass (lib/glass.ts) writes the room under the header and the bottom padding on the view's
  *   scroller: ~860 elements, all the rows, restyled at once a moment after a new task was saved
  *   (Qxrbt0GC). Registered in glass.css.
+ * - The islands (lib/islands.ts) and the app's pane write the side panel's width and place and the
+ *   sidebar's as a list comes after a board, and two flags on `<html>`: each restyled every row,
+ *   so a view just built was styled three or four times over (kqIAHkga). Registered in
+ *   islands.css and glass.css; the flags' rules name what's rare first.
  *
  * Counted, not timed: from a Chrome trace of the write and the restyle it asks for.
  */
@@ -133,4 +137,74 @@ test("the glass's sizes on the view's scroller restyle only the scroller, not it
     console.log(`${name} ${by > 0 ? '+' : ''}${by}px: ${restyled} of ${all} elements restyled`);
     expect(restyled, `${name} ${by}px: elements restyled`).toBeLessThanOrEqual(RESTYLED);
   }
+});
+
+/** A desktop on a list of 40 tasks, a board beside it */
+async function desktop(browser: Browser, name: string) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await setUp(page, `e2e-restyle-${name}-${Date.now()}`, async (s) => {
+    const tasks = Array.from({ length: 40 }, (_, i) => `Task number ${i + 1}`);
+    s.open(await s.list('Home', { tasks }));
+    await s.list('Kanban', { layout: 'board', sections: ['Now', 'Next'], tasks: ['Card'] });
+  });
+  await expect(page.locator('main [data-testid=task]').first()).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-islands-centred');
+  return page;
+}
+
+test('the places of the islands and the side panel restyle only what reads them, not the rows', async ({
+  browser,
+}) => {
+  test.skip(browser.browserType().name() !== 'chromium', 'Chrome traces');
+  const page = await desktop(browser, 'islands');
+  const all = await elements(page);
+  const write = (el: string, name: string) =>
+    `document.querySelector("${el}").style.setProperty('${name}', '123px')`;
+  const flip = (name: string) => `document.documentElement.toggleAttribute('${name}')`;
+  for (const [name, script, most] of [
+    ['--detail-w', write('[data-slot=sidebar-inset]', '--detail-w'), RESTYLED],
+    ['--ic-panel', write('[data-slot=sidebar-inset]', '--ic-panel'), RESTYLED],
+    ['--ic-panel-end', write('[data-slot=sidebar-inset]', '--ic-panel-end'), RESTYLED],
+    ['--ic-end', write('[data-list-pane]', '--ic-end'), RESTYLED],
+    ['--glass-corner', write('[data-list-pane]', '--glass-corner'), RESTYLED],
+    // (The sidebar's own parts besides)
+    ['data-islands-instant', flip('data-islands-instant'), 60],
+    ['data-islands-centred', flip('data-islands-centred'), 60],
+  ] as const) {
+    const restyled = await restyledBy(browser, page, script);
+    console.log(`${name}: ${restyled} of ${all} elements restyled`);
+    expect.soft(restyled, `${name}: elements restyled`).toBeLessThanOrEqual(most);
+  }
+});
+
+test('a list opened from a board is laid out before its rows are styled, not once more after', async ({
+  browser,
+}) => {
+  test.skip(browser.browserType().name() !== 'chromium', 'Chrome traces');
+  const page = await desktop(browser, 'board-list');
+  const list = (name: string) =>
+    page.locator('[data-sidebar] [data-testid=list]').filter({ hasText: name });
+  await list('Kanban').click();
+  await expect(page.getByTestId('board')).toBeVisible();
+  await page.waitForTimeout(500);
+  await browser.startTracing(page, { categories: ['devtools.timeline'] });
+  await list('Home').click();
+  await expect(page.getByTestId('board')).toHaveCount(0);
+  await expect(page.locator('main [data-testid=task]').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  const trace = JSON.parse((await browser.stopTracing()).toString()) as {
+    traceEvents: TraceEvent[];
+  };
+  const rows = await page.evaluate(
+    () => document.querySelectorAll('[data-list-pane] main *, main[data-list-pane] *').length,
+  );
+  const counts = trace.traceEvents
+    .filter((e) => e.name === 'UpdateLayoutTree')
+    .map((e) => e.args?.elementCount ?? 0);
+  console.log(
+    `elements in the pane: ${rows}; restyled: ${counts.filter((n) => n > 50).join(', ')}`,
+  );
+  // (Once: as they're built. It was four times.)
+  expect(counts.filter((n) => n > rows * 0.8).length).toBeLessThanOrEqual(1);
 });
