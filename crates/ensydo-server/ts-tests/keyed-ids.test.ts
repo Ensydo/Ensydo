@@ -24,7 +24,6 @@ import {
   setNotifyLevel,
   setPlacement,
   settingsRecordId,
-  sodium,
   storeSpaceKey,
   SyncEngine,
   SYNC_PROTOCOL,
@@ -40,6 +39,7 @@ import {
   type Transport,
   type UserInfo,
 } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 import type { ForgetResponse, PullResponse, PushResponse } from '@ensydo/kernel/protocol';
 import { decodeWire, encodeWire, WIRE_TYPE } from '@ensydo/kernel/wire';
 import { describe, expect, it } from 'vitest';

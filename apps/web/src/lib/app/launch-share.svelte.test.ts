@@ -7,11 +7,11 @@ import {
   NUDGE_ITEM,
   orderBetween,
   reminderTokenWith,
-  sodium,
   SyncEngine,
   type LocalRecord,
   type Transport,
 } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // (The real ones reach SvelteKit's runtime.)

@@ -3,7 +3,7 @@ import { cwd, env } from 'node:process';
 import { describe, expect, it } from 'vitest';
 import { fromBase64, fromUtf8, toBase64, utf8 } from '@ensydo/kernel';
 import { decryptFile, encryptedSize, encryptFile, FILE_CHUNK } from '@ensydo/kernel';
-import { sodium } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 
 /**
  * The Rust kernel's attachment fixtures (crates/ensydo-kernel, `tests/files.rs`): libsodium's

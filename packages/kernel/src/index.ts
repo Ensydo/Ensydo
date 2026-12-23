@@ -1644,7 +1644,6 @@ export { readBackup, writeBackup } from './shell/backup';
 export { concat, fromUtf8, utf8 } from './shell/encoding';
 export { reminderTokenWith } from './shell/keys';
 export { rememberReminderKey, storedOldReminderKey, storedReminderKey } from './shell/reminders';
-export { sodium } from './shell/sodium';
 export { pauseForPage } from './shell/sync/engine';
 export {
   MemoryStorage,

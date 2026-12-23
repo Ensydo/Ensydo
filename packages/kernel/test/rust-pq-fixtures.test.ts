@@ -14,7 +14,7 @@ import {
   sealForDevice,
   sealForUser,
 } from '@ensydo/kernel';
-import { sodium } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 
 /**
  * The Rust kernel's post-quantum fixtures (crates/ensydo-kernel `tests/pq.rs`): X-Wing as
