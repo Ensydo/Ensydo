@@ -2899,6 +2899,8 @@ struct Server {
     changed: Vec<(Method, String, Value)>,
     /// It can't invite by email (open sign-up without SMTP).
     no_mail: bool,
+    /// The user's agents (`GET /agents`): each one's id and public key.
+    agents: Vec<Value>,
 }
 
 impl Server {
@@ -2982,6 +2984,13 @@ impl Server {
                 return wire(&|| ensydo_types::wire::encode_wire(&response).unwrap());
             }
             "/instance" => return ok(json!({ "discovery": true })),
+            "/agents" if *method == Method::Post => {
+                let mut agent = sent();
+                agent["id"] = json!(format!("agent{}", self.agents.len() + 1));
+                self.agents.push(agent.clone());
+                return ok(json!({ "id": agent["id"] }));
+            }
+            "/agents" => return ok(json!({ "agents": self.agents })),
             _ => {}
         }
         if let Some(email) = path.strip_prefix("/users?email=") {
@@ -5682,4 +5691,137 @@ fn inviting_someone_to_an_area_seals_each_list_inside_it_for_them() {
             parent
         );
     }
+}
+
+/// The user's agent's master key, as its record in the user's space keeps it.
+fn agent_master(w: &World) -> Vec<u8> {
+    let key = w
+        .records
+        .values()
+        .find_map(|r| {
+            let p = r.payload.as_ref()?;
+            (p["type"] == "agent").then(|| p["fields"]["key"].as_str().unwrap().to_owned())
+        })
+        .unwrap();
+    ensydo_kernel::encoding::from_base64(&key).unwrap()
+}
+
+// @feature:share.agents
+#[test]
+fn an_agent_is_added_to_a_list_with_the_keys_derived_from_its_master_key_not_the_servers() {
+    use ensydo_core::features::access::Event as AccessEvent;
+    use ensydo_core::features::account::api::Failure;
+    use ensydo_core::features::sharing::{Call as SharingCall, Event as SharingEvent, SharingOp};
+    let mut w = World::new(&[]);
+    let list = w.list("Garden");
+    w.serving(&[(list.as_str(), vec![])]);
+    w.event(Event::Access(AccessEvent::AddAgent {
+        now: NOW,
+        name: "Claude".into(),
+    }));
+    w.settle();
+    assert_eq!(w.server().agents.len(), 1);
+    let add = |w: &mut World| {
+        w.sharing.clear();
+        w.event(Event::Sharing(SharingEvent::InviteAgent {
+            now: NOW,
+            list: list.clone(),
+            agent: "agent1".into(),
+        }));
+        w.settle();
+        let ends: Vec<_> = w
+            .sharing
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Sharing(SharingOp::Done { call, result }) => {
+                    Some((call.clone(), result.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ends.len(), 1, "{ends:?}");
+        let (call, result) = ends.into_iter().next().unwrap();
+        assert_eq!(
+            call,
+            SharingCall::InviteAgent {
+                list: list.clone(),
+                agent: "agent1".into(),
+            }
+        );
+        result
+    };
+    // The server says another key is the agent's: nothing is sent.
+    let real = w.server().agents[0]["publicKey"].clone();
+    let other = account("x", "x@example.com", 0x42);
+    w.server().agents[0]["publicKey"] = other["publicKey"].clone();
+    assert_eq!(add(&mut w), SharingOutcome::Failed(Failure::code("no_key")));
+    assert!(w.server().shares.is_empty());
+    // An agent the server doesn't list as the user's: neither.
+    let listed = std::mem::take(&mut w.server().agents);
+    assert_eq!(add(&mut w), SharingOutcome::Failed(Failure::code("no_key")));
+    assert!(w.server().shares.is_empty());
+    w.server().agents = listed;
+    w.server().agents[0]["publicKey"] = real;
+    // The server's KEM key is never used: another one there changes nothing.
+    w.server().agents[0]["kemPublicKey"] = other["kemPublicKey"].clone();
+    // Its own key: invited, the list's key sealed for the keys its master key gives.
+    assert_eq!(
+        add(&mut w),
+        SharingOutcome::Invited {
+            user_id: "agent1".into()
+        }
+    );
+    let master = agent_master(&w);
+    let identity = ensydo_kernel::keys::derive_identity(&master).unwrap();
+    let kem = ensydo_kernel::pq::derive_kem_identity(&master).unwrap();
+    assert_ne!(json!(kem.public_key), w.server().agents[0]["kemPublicKey"]);
+    // Trusted as verified, with the keys derived here (the web's `trustContact(…, true)`).
+    let contact = w
+        .records
+        .values()
+        .filter_map(|r| r.payload.as_ref())
+        .find(|p| p["type"] == "contact" && p["fields"]["userId"] == "agent1")
+        .expect("the agent's contact");
+    assert_eq!(contact["fields"]["verified"], json!(true));
+    assert_eq!(contact["fields"]["kemPublicKey"], json!(kem.public_key));
+    let me = ensydo_kernel::keys::derive_identity(&MASTER).unwrap();
+    let recipient = ensydo_kernel::pq::Recipient {
+        public_key: &identity.public_key,
+        secret_key: identity.secret_key.as_slice(),
+        kem_public_key: &kem.public_key,
+        kem_secret_key: kem.secret_key.as_slice(),
+    };
+    let shares = &w.server().shares;
+    assert_eq!(shares.len(), 1);
+    let (to, body) = &shares[0];
+    assert_eq!((to, &body["to"]), (&list, &json!("agent1")));
+    let text = ensydo_kernel::pq::open_from_user(
+        body["sealed"].as_str().unwrap(),
+        &me.public_key,
+        &recipient,
+    )
+    .unwrap();
+    let message: Value = serde_json::from_slice(&text).unwrap();
+    assert_eq!(message["spaceId"], json!(list));
+    // Once it's in the list, it isn't added again.
+    let agent = json!({ "id": "agent1", "email": null, "publicKey": identity.public_key,
+                        "kemPublicKey": kem.public_key, "agentOf": ME, "role": "editor" });
+    w.server()
+        .people
+        .insert(list.clone(), (vec![agent.clone()], vec![]));
+    w.server().shares.clear();
+    assert!(matches!(
+        add(&mut w),
+        SharingOutcome::Failed(f) if f.code == "already_member"
+    ));
+    assert!(w.server().shares.is_empty());
+    // Nor once it's invited.
+    w.server()
+        .people
+        .insert(list.clone(), (vec![], vec![agent]));
+    assert!(matches!(
+        add(&mut w),
+        SharingOutcome::Failed(f) if f.code == "already_member"
+    ));
+    assert!(w.server().shares.is_empty());
 }
