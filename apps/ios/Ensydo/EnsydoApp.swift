@@ -16,6 +16,7 @@ struct EnsydoApp: App {
           if Launch.demo, session.phase == .welcome {
             await session.startLocal()
             await session.fillDemo()
+            if Launch.routines { await session.fillDemoRoutines() }
           }
         }
         .onChange(of: scene, initial: true) { if scene != .inactive { session.visible(scene == .active) } }
@@ -44,10 +45,14 @@ enum Launch {
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).
   static let reminders = UserDefaults.standard.bool(forKey: "reminders")
-  /// `-tab lists`, `-list Home`, `-card "Water the plants"` (one on Today): where it opens.
+  /// `-tab lists`, `-tab routines`, `-list Home`, `-card "Water the plants"` (one on Today): where it opens.
   static let tab = UserDefaults.standard.string(forKey: "tab")
   static let list = UserDefaults.standard.string(forKey: "list")
   static let card = UserDefaults.standard.string(forKey: "card")
+  /// `-demo YES -routines YES`: the demo with routines too.
+  static let routines = UserDefaults.standard.bool(forKey: "routines")
+  /// `-routine Read`: that one's details, once it's on Today.
+  static let routine = UserDefaults.standard.string(forKey: "routine")
   /// `-when main`, `-when repeats`: that card with a page of its When sheet (`WhenPage`).
   static let when = UserDefaults.standard.string(forKey: "when")
   /// `-add "Buy milk tomorrow"`: a new task being typed.
