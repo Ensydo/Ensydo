@@ -152,7 +152,8 @@ async function layer(name, how, open, isOpen, path) {
 }
 
 const focusTimer = setInterval(() => {
-  const f = sh('dumpsys window | grep mCurrentFocus; true').trim();
+  let f;
+  try { f = sh('dumpsys window | grep mCurrentFocus; true').trim(); } catch { return; }
   if (f !== focusTimer.last) console.log(`note focus: ${(focusTimer.last = f)}`);
 }, 3000);
 try {
