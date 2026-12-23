@@ -68,5 +68,6 @@ describe('content from someone else', () => {
         // With room for a slow machine.
         expect(performance.now() - from, `${read.name} ${text.slice(0, 4)}`).toBeLessThan(1500);
       }
-  });
+    // The limit is each read's; together they may take longer than a test's usual 5 s.
+  }, 60_000);
 });
