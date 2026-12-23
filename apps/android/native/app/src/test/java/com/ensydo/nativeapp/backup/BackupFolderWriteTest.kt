@@ -173,6 +173,13 @@ class BackupFolderWriteTest {
         c.getSystemService(NotificationManager::class.java).cancelAll()
         BackupNotice.lost(c, "Backups")
         assertEquals("told once", 0, nm.allNotifications.size)
+        // Back by itself (a short outage): a later loss is told again.
+        dir.mkdirs()
+        assertNull(BackupFolder.lost(c, "ada"))
+        BackupFolder.backAgain(c)
+        dir.deleteRecursively()
+        BackupNotice.lost(c, "Backups")
+        assertEquals("told again", 1, nm.allNotifications.size)
         // Picked again: there, and a later loss is told again.
         dir.mkdirs()
         BackupFolder.chosen(c, tree, "ada")
@@ -194,9 +201,15 @@ class BackupFolderWriteTest {
     class FakeFolder : ContentProvider() {
         override fun onCreate() = true
 
+        /** A folder's children, or the folder itself (one row; a deleted one throws, as providers do). */
         override fun query(uri: Uri, projection: Array<String>?, s: String?, a: Array<String>?, o: String?): Cursor =
             MatrixCursor(projection!!).apply {
-                for (n in dir.list()!!) addRow(projection.map { n })
+                if (uri.lastPathSegment == "children") {
+                    for (n in dir.list()!!) addRow(projection.map { n })
+                } else {
+                    check(dir.isDirectory) { "no such folder" }
+                    addRow(projection.map { dir.name })
+                }
             }
 
         override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
