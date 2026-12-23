@@ -32,14 +32,14 @@ tap undo-toast-undo
 wait 1500
 record stop
 shot unnest-undone
-# Onto the Inbox in Browse: Show.
+# Onto the Inbox in Browse: Show. (Quickly off its button: at Browse's lower edge it scrolls.)
 record start to-inbox
 finger down "row:Books"
 wait 700
 finger move 88%,92% 900
 wait 1500
 shot browse-open
-finger move 40%,67.7% 700
+finger move 40%,67.7% 50
 wait 400
 shot browse-lit
 finger up
@@ -58,7 +58,7 @@ finger down "row:Kitchen boxes"
 wait 700
 finger move 88%,92% 900
 wait 1500
-finger move 40%,67.7% 700
+finger move 40%,67.7% 50
 wait 400
 finger up
 wait 600

@@ -65,7 +65,7 @@ shot three-moved
 back
 wait 900
 shot three-after
-# 4. At the screen's edge the list scrolls under the task.
+# 4. At the screen's edge the list scrolls under the task (left of Quick edit).
 tap nav-browse
 wait 800
 swipe 50%,70% 50%,15%
@@ -76,10 +76,10 @@ shot long-list
 record start edge
 finger down "row:Page 1: proofread"
 wait 700
-finger move 50%,84% 900
+finger move 12%,85% 900
 wait 2500
 shot edge-down
-finger move 50%,60% 600
+finger move 12%,60% 600
 wait 400
 finger up
 wait 1500
