@@ -7,8 +7,8 @@
 use ensydo_core::screens::routine_layers::LayerAct;
 use ensydo_core::screens::routines::Progress;
 use ensydo_core::screens::routines_page::{
-    GroupBy, GroupKind, Label, OftenSays, RECENT_DAYS, RoutineCard, RoutinesLook, RoutinesView,
-    details, page,
+    GroupBy, GroupKind, Label, OftenSays, RECENT_DAYS, RoutineCard, RoutinesDays, RoutinesLook,
+    RoutinesView, details, page,
 };
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
@@ -528,6 +528,67 @@ fn the_table_header_names_the_cards_days() {
         (first.date.as_str(), first.weekday, first.day),
         ("2026-12-03", 4, 3)
     );
+}
+
+/// The View options' Days (`routines-days.ts` `RoutinesDays`): the table carries that many days,
+/// today the last, header and cards alike; Auto the most that fit, 14. The details keep 14.
+// @feature:habits.table-swipe-days
+#[test]
+fn the_days_picked_are_the_tables() {
+    let fx = fixture();
+    let v = view(&fx);
+    let today = fx["today"].as_str().unwrap();
+    let cx = cx(today, &fx["cases"][0]);
+    for (days, n) in [
+        (RoutinesDays::Auto, 14),
+        (RoutinesDays::Seven, 7),
+        (RoutinesDays::Fourteen, 14),
+        (RoutinesDays::Thirty, 30),
+    ] {
+        let look = RoutinesLook {
+            days,
+            ..RoutinesLook::default()
+        };
+        let p = page(&v, &cx, &look, &|_| None, None, &[]);
+        assert_eq!(p.days.len(), n, "{days:?}");
+        assert_eq!(p.days_choice, days);
+        assert_eq!(p.days.last().unwrap().date, today);
+        assert!(p.days.last().unwrap().today);
+        for c in p.groups.iter().flat_map(|g| &g.routines) {
+            assert_eq!(c.recent.len(), n, "{days:?} {}", c.id);
+            let dates: Vec<_> = c.recent.iter().map(|d| &d.date).collect();
+            let head: Vec<_> = p.days.iter().map(|d| &d.date).collect();
+            assert_eq!(dates, head, "{days:?} {}", c.id);
+        }
+        let first = p.groups.iter().flat_map(|g| &g.routines).next().unwrap();
+        let d = details(&v, &cx, &first.id, &|_| None, &[], &|_| None).unwrap();
+        assert_eq!(d.card.recent.len(), 14, "the details' own days");
+        // Another view carries no table days, whatever was picked.
+        let week = RoutinesLook {
+            view: RoutinesView::Week,
+            ..look
+        };
+        let p = page(&v, &cx, &week, &|_| None, None, &[]);
+        assert_eq!(p.days.len(), 7);
+        assert!(
+            p.groups
+                .iter()
+                .flat_map(|g| &g.routines)
+                .all(|c| c.recent.is_empty())
+        );
+    }
+    // Kept as the web keeps it: "auto" (left out), "7", "14", "30".
+    for (s, d) in [
+        ("7", RoutinesDays::Seven),
+        ("14", RoutinesDays::Fourteen),
+        ("30", RoutinesDays::Thirty),
+    ] {
+        let l: RoutinesLook = serde_json::from_value(json!({ "days": s })).unwrap();
+        assert_eq!(l.days, d);
+        assert_eq!(serde_json::to_value(&l).unwrap(), json!({ "days": s }));
+    }
+    let auto: RoutinesLook = serde_json::from_value(json!({ "days": "auto" })).unwrap();
+    assert!(auto.is_empty());
 }
 
 /// The editor's and the card's `oftenLabel`: a preset says its own words, the rest by kind.

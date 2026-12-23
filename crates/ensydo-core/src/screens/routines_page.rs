@@ -90,6 +90,44 @@ impl RoutinesView {
     }
 }
 
+/// The Routines table's days (`routines-days.ts` `RoutinesDays`, the View options' Days, kept per
+/// device as `prefs.routinesDays`): Auto, as many as fit up to [`RECENT_DAYS`], or that many, the
+/// ones that don't fit moved into view sideways.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+pub enum RoutinesDays {
+    /// As many as fit beside the names, at most [`RECENT_DAYS`] (the shell shows the newest that fit).
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    /// A week.
+    #[serde(rename = "7")]
+    Seven,
+    /// Two weeks.
+    #[serde(rename = "14")]
+    Fourteen,
+    /// About a month.
+    #[serde(rename = "30")]
+    Thirty,
+}
+
+impl RoutinesDays {
+    fn is_default(&self) -> bool {
+        *self == Self::Auto
+    }
+
+    /// The days the table carries, today the last.
+    #[must_use]
+    pub const fn count(self) -> i64 {
+        match self {
+            Self::Auto | Self::Fourteen => RECENT_DAYS,
+            Self::Seven => 7,
+            Self::Thirty => 30,
+        }
+    }
+}
+
 /// How the page is shown: kept by the shell (the web's `prefs` and the settings record's
 /// `habitsHidden`). Changing it is a new [`super::ScreenKey::Routines`]: hide the old one.
 #[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -101,6 +139,9 @@ pub struct RoutinesLook {
     /// The view (`prefs.habitsView`, `prefs.habitsViewPhone`): what history the cards carry.
     #[serde(skip_serializing_if = "RoutinesView::is_default")]
     pub view: RoutinesView,
+    /// The table's days (`prefs.routinesDays`): how many days its cards carry in Table.
+    #[serde(skip_serializing_if = "RoutinesDays::is_default")]
+    pub days: RoutinesDays,
     /// Rows switched off: `mine`, `list:<id>`, `people`, `cat:<id>`, `cat:`, `cat:shared`
     /// (the settings record's `habitsHidden`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -252,8 +293,10 @@ pub struct RoutineCard {
     /// The 7 days ending today, oldest first: Week, and the details (empty in the other views).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub week: Vec<HistoryDay>,
-    /// The Routines table's days: the [`RECENT_DAYS`] ending today, oldest first (`routines-days.ts`
-    /// `tableDays`: the shell shows the last as many as fit, 5 to 14): Table, and the details.
+    /// The Routines table's days: the [`RoutinesLook::days`] ending today, oldest first
+    /// (`routines-days.ts` `tableDays`: Auto's [`RECENT_DAYS`], the shell shows the last as many as
+    /// fit, 5 to 14; a number picked, all of them, those that don't fit moved into view sideways):
+    /// Table, and the details (their [`RECENT_DAYS`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub recent: Vec<HistoryDay>,
     /// Month: this month's days, the 1st to its last (the days after today `none`, ahead);
@@ -519,10 +562,14 @@ pub struct RoutinesPage {
     pub view: RoutinesView,
     /// Today (`YYYY-MM-DD`): the day ringed in a card's history.
     pub today: String,
-    /// The days over the cards' days, oldest first: in Table the [`RECENT_DAYS`] ending today
-    /// (each card's `recent`; the shell shows the newest that fit), in Week the 7 ending today
+    /// The days over the cards' days, oldest first: in Table the [`RoutinesLook::days`] ending today
+    /// (each card's `recent`; the shell shows the newest that fit, the others sideways), in Week the 7 ending today
     /// (each card's `week`); empty in the others. The shell words the weekday.
     pub days: Vec<TableDay>,
+    /// The table's Days choice [`Self::days`] was filled for: Auto, the shell shows the newest
+    /// that fit; a number, all of them, those that don't fit moved into view sideways.
+    #[serde(default, skip_serializing_if = "RoutinesDays::is_default")]
+    pub days_choice: RoutinesDays,
     /// Month: the calendar's head, the same for every card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub month: Option<MonthHead>,
@@ -819,8 +866,8 @@ impl<'a> Switches<'a> {
 /// Which history a card carries.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum History {
-    /// The page's view.
-    View(RoutinesView),
+    /// The page's view, Table's days this many.
+    View(RoutinesView, i64),
     /// The details: the week and the recent days.
     Details,
 }
@@ -828,8 +875,16 @@ enum History {
 impl History {
     fn has(self, view: RoutinesView) -> bool {
         match self {
-            Self::View(v) => v == view,
+            Self::View(v, _) => v == view,
             Self::Details => matches!(view, RoutinesView::Week | RoutinesView::Table),
+        }
+    }
+
+    /// The table's days.
+    fn recent(self) -> i64 {
+        match self {
+            Self::View(_, n) => n,
+            Self::Details => RECENT_DAYS,
         }
     }
 }
@@ -984,7 +1039,7 @@ fn card(
             Vec::new()
         },
         recent: if history.has(RoutinesView::Table) {
-            days_to_today(&t, 1 - RECENT_DAYS, today, ws)
+            days_to_today(&t, 1 - history.recent(), today, ws)
         } else {
             Vec::new()
         },
@@ -1140,7 +1195,13 @@ pub fn page(
     };
     let card_of = |h: &Obj| {
         let ppl = list_of(h).and_then(people);
-        card(cx, h, label_of(h), ppl.as_deref(), History::View(look.view))
+        card(
+            cx,
+            h,
+            label_of(h),
+            ppl.as_deref(),
+            History::View(look.view, look.days.count()),
+        )
     };
 
     let mut groups: Vec<Group> = match look.by {
@@ -1286,10 +1347,11 @@ pub fn page(
         view: look.view,
         today: today.to_owned(),
         days: match look.view {
-            RoutinesView::Table => table_days(today, RECENT_DAYS),
+            RoutinesView::Table => table_days(today, look.days.count()),
             RoutinesView::Week => table_days(today, 7),
             _ => Vec::new(),
         },
+        days_choice: look.days,
         month: if look.view == RoutinesView::Month {
             month_head(today, cx.week_start)
         } else {
