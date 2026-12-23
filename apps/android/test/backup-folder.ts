@@ -100,7 +100,11 @@ async function backUp(page: Page) {
   await page.getByTestId('backup-done').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
   await done(page);
 }
-const install = (apk: string) => log(`install ${apk}: ${adb('install', '-r', `${APKS}/${apk}.apk`).trim().split('\n').pop()}`);
+function install(apk: string) {
+  log(`install ${apk}: ${adb('install', '-r', `${APKS}/${apk}.apk`).trim().split('\n').pop()}`);
+  // (Its question would cover the folder's.)
+  sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
+}
 const version = () => /versionName=(\S+)/.exec(sh(`dumpsys package ${PKG}`))?.[1];
 const plant = (n: string) => sh(`echo "another phone's ${n}" > "${DIR}/${n}"`);
 const minute = () => sleep(61_000 - (Date.now() % 60_000));
