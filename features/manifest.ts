@@ -318,7 +318,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.add', title: 'Add a task to a list, Inbox or view with the add row, header + or phone +', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.add-again', title: 'Keep adding tasks one after another (Shift+Enter) in order', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.add-card-picks', title: 'Set a new task\'s date, tags, priority, assignee and files on its card before adding it', web: 'done', android: 'partial:Xy5okTUc' },
-  { id: 'tasks.add-drag-plus', title: 'Drag + into a list, section, day, pinned group or calendar slot to add exactly there', web: 'done', android: 'partial:hkuvXXNi' },
+  { id: 'tasks.add-drag-plus', title: 'Drag + into a list, section, day, pinned group or calendar slot to add exactly there', web: 'done', android: 'partial:KJbfjQuW' },
   { id: 'tasks.add-hold-menu', title: 'Hold + to choose Task, Note, Routine, Section', web: 'done', android: 'done' },
   { id: 'tasks.add-to-calendar', title: 'Add a task to another calendar app or download it as .ics', web: 'done', android: 'done' },
   { id: 'tasks.assign', title: 'Assign a task to a member of a shared list', web: 'done', android: 'done' },
