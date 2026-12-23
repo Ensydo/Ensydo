@@ -41,7 +41,7 @@ def at(sorted_ms, share):
     return sorted_ms[min(len(sorted_ms) - 1, int(len(sorted_ms) * share))]
 
 
-def busiest(before, after, n=4):
+def busiest(before, after, n=6):
     spent = [(ns - before.get(tid, ("", 0))[1], name) for tid, (name, ns) in after.items()]
     return [(name, ns / 1e6) for ns, name in sorted(spent, reverse=True)[:n] if ns > 0]
 
