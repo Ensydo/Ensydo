@@ -1,0 +1,139 @@
+# Swiping routines, missed reminders and the Routines table's days (bv8xor1a), the screen's edge
+# (Back's), and the same with TalkBack.
+other add "Read the water meter" --start "yesterday 09:00" --remind 0
+other add "Return the library books" --start "yesterday 10:00" --remind 0
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap browse-routines
+wait 1200
+tap new-task
+wait 1200
+fill routine-editor-name "Read twenty pages"
+wait 500
+back
+wait 700
+tap routine-editor-save
+wait 1500
+tap new-task
+wait 1200
+fill routine-editor-name "Stretch"
+wait 500
+back
+wait 700
+tap routine-editor-save
+wait 1500
+shot routines
+# 1. A routine's row in Today: right checks in, left skips; let go early, nothing.
+tap nav-slot-1
+wait 1500
+shot today
+record start routine-swipe
+finger down list-habit
+finger move +15%,+0% 500
+shot swipe-short
+finger up
+wait 900
+finger down list-habit
+finger move +45%,+0% 700
+shot swipe-check
+finger up
+wait 1200
+record stop
+shot checked
+finger down list-habit[1]
+finger move -45%,+0% 700
+shot swipe-skip
+finger up
+wait 1200
+shot skipped
+# From the screen's edge, at the row's height, it's Back's and not the row's (back-start is at half height).
+finger down 0.5%,20.7%
+finger move +40%,+0% 500
+wait 400
+shot today-edge
+finger move -40%,+0% 400
+finger up
+wait 900
+shot today-edge-after
+actions today
+# 2. The Routines table with more days than fit.
+tap nav-browse
+wait 800
+tap browse-routines
+wait 1200
+tap view-options
+wait 1000
+shot view-menu
+# (The menu is a window of its own, its tags not in the tree: by its words, in English.)
+tap "14"
+wait 800
+back
+wait 1000
+shot table-14
+record start table-days
+finger down routine-days-window
+finger move +25%,+0% 900
+wait 300
+finger up
+wait 900
+record stop
+shot table-earlier
+actions table
+finger down 99.5%,19.7%
+finger move -40%,+0% 500
+wait 400
+shot table-edge
+finger move +40%,+0% 400
+finger up
+wait 900
+shot table-edge-after
+# A tap on the name opens the routine; no past day gets a check.
+tap routine-name
+wait 1500
+shot name-opens
+back
+wait 1200
+shot name-closed
+act "Later days"
+wait 900
+shot table-later
+# 3. A missed reminder: left lays Seen and Snooze open, right closes them.
+tap nav-browse
+wait 1000
+tap browse-reminders
+wait 1500
+shot reminders
+actions reminders
+finger down reminder-missed
+finger move -45%,+0% 700
+shot reminder-swiping
+finger up
+wait 900
+shot reminder-open
+finger down reminder-missed@70%,50%
+finger move +30%,+0% 500
+finger up
+wait 900
+shot reminder-closed
+finger down reminder-missed
+finger move -45%,+0% 500
+finger up
+wait 900
+tap reminder-swipe-seen
+wait 1500
+shot reminder-seen
+finger down reminder-missed
+finger move -45%,+0% 500
+finger up
+wait 900
+shot reminder-open-again
+finger down 99.5%,25.7%
+finger move -40%,+0% 500
+wait 400
+shot reminder-edge
+finger move +40%,+0% 400
+finger up
+wait 900
+shot reminder-edge-after
