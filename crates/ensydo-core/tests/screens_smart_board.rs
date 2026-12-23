@@ -288,9 +288,9 @@ fn change(core: &mut Core, record: LocalRecord) {
     .unwrap();
 }
 
-// @feature:views.smart-board
-#[test]
-fn todays_board_through_the_core_follows_its_tasks_and_their_subtasks() {
+/// A core started at noon on 2026-12-15 with Today's board shown, list `l1` (Work) and its tasks
+/// `a` (today) and `b` (this evening) read.
+fn board_core() -> Core {
     let mut core = Core::new();
     let out = core.update(ev(screens::Event::Start {
         now: NOON,
@@ -343,6 +343,13 @@ fn todays_board_through_the_core_follows_its_tasks_and_their_subtasks() {
         },
     )
     .unwrap();
+    core
+}
+
+// @feature:views.smart-board
+#[test]
+fn todays_board_through_the_core_follows_its_tasks_and_their_subtasks() {
+    let mut core = board_core();
     assert_eq!(
         columns(&core),
         [
@@ -359,6 +366,64 @@ fn todays_board_through_the_core_follows_its_tasks_and_their_subtasks() {
     // b moved off today: its column goes.
     change(&mut core, item("b", &json!({ "order": "a1" }), 2));
     assert_eq!(columns(&core).len(), 1);
+}
+
+/// The task open in the card stays in its column when it no longer belongs, up to date, until the
+/// card closes (dZMelzwY, the web's `#held`, on the board as in the list).
+// @feature:views.smart-board
+#[test]
+fn the_task_in_the_card_stays_on_the_board_until_the_card_closes() {
+    let mut core = board_core();
+    core.update(ev(screens::Event::CardTask {
+        id: Some("a".into()),
+    }));
+    // Moved off today while its card is open: still in its column, with its new title.
+    let tomorrow = json!({ "date": "2026-12-16", "time": null });
+    change(
+        &mut core,
+        item("a", &json!({ "start": tomorrow, "title": "Call Bo" }), 2),
+    );
+    assert_eq!(
+        columns(&core),
+        [
+            ("l1".to_owned(), vec!["a".to_owned()]),
+            ("evening".to_owned(), vec!["b".to_owned()])
+        ]
+    );
+    let Some(Screen::SmartBoard(b)) = core.screen(&board_key()) else {
+        panic!("no board")
+    };
+    assert_eq!(b.columns[0].rows[0].task.title, "Call Bo");
+    assert_eq!(b.columns[0].count, 1);
+    // The card closes: it leaves, and its column with it.
+    core.update(ev(screens::Event::CardTask { id: None }));
+    assert_eq!(
+        columns(&core),
+        [("evening".to_owned(), vec!["b".to_owned()])]
+    );
+}
+
+/// `Keep` while Today shows as a board keeps the board: it doesn't work out Today's list too.
+// @feature:views.smart-board
+#[test]
+fn keep_with_todays_board_shown_keeps_the_board_alone() {
+    let mut core = board_core();
+    let out = core.update(ev(screens::Event::Keep));
+    let value = out
+        .iter()
+        .find_map(|r| match &r.effect {
+            Effect::Storage(StorageOp::SetMeta { value, .. }) => Some(value.clone()),
+            _ => None,
+        })
+        .unwrap();
+    let kept: Value = serde_json::from_str(&value).unwrap();
+    let screens: Vec<&str> = kept["screens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|pair| pair[0]["screen"].as_str().unwrap())
+        .collect();
+    assert_eq!(screens, ["smartBoard"]);
 }
 
 #[test]
