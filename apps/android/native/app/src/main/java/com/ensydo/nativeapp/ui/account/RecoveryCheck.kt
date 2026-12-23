@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui.account
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,7 +92,7 @@ fun BoxScope.RecoveryCheckHost(state: RecoveryCheckState, bottom: Dp, actions: R
     val place = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = bottom)
     if (state.offered && !state.dialog) {
         Snackbar(place.testTag("recovery-check-offer")) {
-            Column {
+            Column(Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.rk_check_offer_title))
                 Text(stringResource(R.string.rk_check_offer_text_password))
                 Row(Modifier.align(Alignment.End)) {
