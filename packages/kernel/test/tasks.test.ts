@@ -360,6 +360,25 @@ describe('tags', () => {
     expect(allTags(viewOf(v.lists[0]!))).not.toBe(tags);
   });
 
+  it("counts only the tags of a list that changed, not every task's again (zQK6zDIE)", () => {
+    let reads = 0;
+    const counted = Object.defineProperty(t('a', { tags: [] }), 'tags', {
+      get: () => (reads++, ['Work']),
+      enumerable: true,
+    });
+    // (`list` copies its tasks, and the copy has no getter.)
+    const same = { ...list('l1', []), open: [counted] };
+    expect(allTags(viewOf(same, list('l2', [t('b')])))).toEqual([{ tag: 'Work', open: 1 }]);
+    const once = reads;
+    expect(once).toBeGreaterThan(0);
+    // (The list itself is made anew by every edit; its arrays aren't.)
+    expect(allTags(viewOf({ ...same }, list('l2', [t('b', { tags: ['work', 'zed'] })])))).toEqual([
+      { tag: 'Work', open: 2 },
+      { tag: 'zed', open: 1 },
+    ]);
+    expect(reads).toBe(once);
+  });
+
   it('finds open tasks with a tag or one inside it, by due date', () => {
     const v = viewOf(
       list('l1', [
