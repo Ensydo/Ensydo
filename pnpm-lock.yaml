@@ -174,7 +174,7 @@ overrides:
 
 patchedDependencies:
   '@dnd-kit/abstract@0.5.3': cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61
-  '@dnd-kit/dom@0.5.3': 0b8ab54905246f1b7dce2f0ed3296db088183645aed80645eb4dc40171cbb35d
+  '@dnd-kit/dom@0.5.3': 0924ff0aabee1301d7b8664bbeb76b0f7aa33be6c4f85851b37c0a668430ae7c
   '@tiptap/core@3.34.0': 2a851ffb65514bd9eca0e55c886efe6e7637f470667fd2ad9510ec0ccc0d05d4
   '@tiptap/extension-list@3.34.0': e709abef65f1edff967ed39db5d99353803095e4969e077025f97e44f33fd51f
   '@tiptap/markdown@3.34.0': 5eda48820340658125b3659e2a1132f97b57b9cab0a40d6321ca71a0aeef2abf
@@ -376,7 +376,7 @@ importers:
         version: 0.5.3(patch_hash=cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61)
       '@dnd-kit/dom':
         specifier: 0.5.3
-        version: 0.5.3(patch_hash=0b8ab54905246f1b7dce2f0ed3296db088183645aed80645eb4dc40171cbb35d)
+        version: 0.5.3(patch_hash=0924ff0aabee1301d7b8664bbeb76b0f7aa33be6c4f85851b37c0a668430ae7c)
       '@dnd-kit/helpers':
         specifier: 0.5.3
         version: 0.5.3
@@ -8711,7 +8711,7 @@ snapshots:
       '@dnd-kit/geometry': 0.5.3
       tslib: 2.8.1
 
-  '@dnd-kit/dom@0.5.3(patch_hash=0b8ab54905246f1b7dce2f0ed3296db088183645aed80645eb4dc40171cbb35d)':
+  '@dnd-kit/dom@0.5.3(patch_hash=0924ff0aabee1301d7b8664bbeb76b0f7aa33be6c4f85851b37c0a668430ae7c)':
     dependencies:
       '@dnd-kit/abstract': 0.5.3(patch_hash=cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61)
       '@dnd-kit/collision': 0.5.3
@@ -8737,7 +8737,7 @@ snapshots:
   '@dnd-kit/svelte@0.5.3(svelte@5.57.3(patch_hash=ea8b5953dfb3356f36525383d34580c175078df4f7f80de9735af3bbb5e74307)(@typescript-eslint/types@8.72.2))':
     dependencies:
       '@dnd-kit/abstract': 0.5.3(patch_hash=cbedeff76a39a43f4c3bf26a09b2e43b147d351a242dda2887dbfcd3d1a86d61)
-      '@dnd-kit/dom': 0.5.3(patch_hash=0b8ab54905246f1b7dce2f0ed3296db088183645aed80645eb4dc40171cbb35d)
+      '@dnd-kit/dom': 0.5.3(patch_hash=0924ff0aabee1301d7b8664bbeb76b0f7aa33be6c4f85851b37c0a668430ae7c)
       '@dnd-kit/state': 0.5.3
       svelte: 5.57.3(patch_hash=ea8b5953dfb3356f36525383d34580c175078df4f7f80de9735af3bbb5e74307)(@typescript-eslint/types@8.72.2)
       tslib: 2.8.1
