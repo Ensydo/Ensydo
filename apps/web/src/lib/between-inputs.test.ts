@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { betweenInputs } from './between-inputs';
+import { holdKeys } from './held-keys';
 
 // The frames: requestAnimationFrame's callbacks run when the test draws one.
 let frames: (() => void)[] = [];
@@ -60,6 +61,21 @@ describe('betweenInputs (ASzexEQa)', () => {
     draw();
     await vi.advanceTimersByTimeAsync(0);
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits out the frame of a key held back while a view loads, which it never hears of (EeVEKqK4)', async () => {
+    const page = new EventTarget();
+    const view = holdKeys(page, { replay: true });
+    const fn = vi.fn();
+    betweenInputs(fn);
+    page.dispatchEvent(new Event('keydown', { cancelable: true }));
+    draw();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fn).not.toHaveBeenCalled();
+    draw();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fn).toHaveBeenCalledTimes(1);
+    view.stop();
   });
 
   // (A tap before the frame registers the guard's frame after ours: its window would still be open.)

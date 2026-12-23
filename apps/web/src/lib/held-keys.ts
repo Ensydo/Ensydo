@@ -1,3 +1,5 @@
+import { heldInputs } from './input-events';
+
 /**
  * Keys pressed while a dialog the user just asked for is still loading (a lazy part,
  * lib/lazy.svelte.ts; oLwhlMyZ). They're meant for that dialog, so they don't reach the page's
@@ -44,11 +46,13 @@ export function holdKeys(target: EventTarget, keys: HoldKeys): Held {
     if (e.isComposing) return;
     if (keys.replay) {
       if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+      heldInputs.count++;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (!e.repeat) kept.push({ key: e.key, code: e.code, shiftKey: e.shiftKey });
       return;
     }
+    heldInputs.count++;
     e.preventDefault();
     e.stopImmediatePropagation();
     if (e.repeat && e.key !== 'Backspace') return;
