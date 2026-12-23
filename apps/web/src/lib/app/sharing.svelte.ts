@@ -245,7 +245,7 @@ export class Sharing {
     this.#roles();
     await this.refreshMembers();
     const sharer = { engine, api: api.sharing, me: this.host.me!.id };
-    // Lists from before owner and member records: noted once, as the server says now; and the
+    // Lists this device has no owner record for: their owner, noted once; and the
     // new owner of a list whose owner deleted their account (before rekeyLists: it may be us).
     await ensureOwners(sharer);
     // After the identity reset: the new keys of the people in shared lists, as they come.

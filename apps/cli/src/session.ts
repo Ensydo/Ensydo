@@ -625,7 +625,7 @@ export async function sync({ engine, api, storage, session }: Opened): Promise<v
     await registerIdentity(api.account, engine);
     await storage.setMeta(IDENTITY, '1');
   }
-  // Lists from before owner and member records: noted once, as the server says now (only the
+  // Lists this device has no owner record for: their owner, noted once (only the
   // owner's new keys are taken); and the new owner of a list whose owner deleted their account.
   await ensureOwners({ engine, api, me: session.userId });
   // After the identity reset: the new keys of the people in shared lists, as they come.

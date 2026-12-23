@@ -765,7 +765,7 @@ async fn remove_from<S: Sharer>(
         return Ok(false);
     };
     let was_member = people.members.iter().any(|p| p.user.id == user_id);
-    // Lists from before member records: noted as they are now, first.
+    // A list this device has no owner record for: noted first.
     ensure_owner(s, id, Some(&people)).await?;
     s.remove_member(id, user_id).await?;
     removed.insert(id.to_owned());
@@ -1340,11 +1340,10 @@ async fn older_keys_in<St: StorageAdapter, T: Transport, Sh: Shell>(
     Ok(false)
 }
 
-/// `ensureOwner`: notes a list's owner, and if it's this user's and shared, who's in it or
-/// invited, as the server says now: once, for a list from before these records. A list that has
-/// member records already takes the server's owner only if those records name them with the key
-/// the server gives for them. `people`: the list's members and invitations, if the caller has
-/// them. Whether it noted one.
+/// `ensureOwner`: notes a list's owner, once, on a device that has no owner record for it. The
+/// user themselves as the server says; someone else only once the list's member records name them
+/// with the key the server gives for them. The server's word never names anyone in a list.
+/// `people`: the list's members and invitations, if the caller has them. Whether it noted one.
 async fn ensure_owner<S: Sharer>(
     s: &S,
     id: &str,
@@ -1396,27 +1395,15 @@ async fn ensure_owner<S: Sharer>(
         set_list_owner(engine, id, &owner.id, None, None).await?;
         return Ok(true);
     }
-    for p in res.everyone() {
-        let p = &p.user;
-        if p.id == s.me() || p.public_key.is_empty() {
-            continue;
-        }
-        let status = check_key(engine, p).await?.status;
-        if status == KeyStatus::Changed {
-            continue;
-        }
-        if p.id == owner.id && status == KeyStatus::New {
-            trust_contact(engine, p, false).await?;
-        }
-        // A member notes only the owner (and themselves): the others note themselves.
-        if owner.id == s.me() || p.id == owner.id {
-            vouch(engine, id, &p.id, &p.public_key, false).await?;
-        }
+    // Nobody in the list says who's in it. This user's own list: the others name themselves with
+    // their next sync ([`confirm_key_versions`]). Someone else's: once its records name the owner.
+    if owner.id != s.me() {
+        return Ok(false);
     }
     if space.role != SpaceRole::Viewer {
         vouch_for_self(engine, id).await?;
     }
-    set_list_owner(engine, id, &owner.id, None, None).await?;
+    set_list_owner(engine, id, s.me(), None, None).await?;
     Ok(true)
 }
 
