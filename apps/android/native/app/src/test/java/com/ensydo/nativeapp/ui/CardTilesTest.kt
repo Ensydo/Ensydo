@@ -25,6 +25,7 @@ import java.io.File
 import java.util.Collections
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -274,8 +275,11 @@ class CardTilesTest : NotesComposeTest() {
     @Test
     fun theLastTileLeavingCancelsItsPreviewAndFreesItsSlot() = runBlocking {
         val r = Real()
-        val first = r.scope.async { r.previews.preview("task", pic(1)) }
-        val second = r.scope.async { r.previews.preview("task", pic(1)) }
+        // Both tiles wait for the one preview before either leaves: started undispatched, each has
+        // joined it when its async returns (dispatched, the second could join only after the first
+        // left, and start a preview of its own: a second open the test took for the later tile's).
+        val first = r.scope.async(start = CoroutineStart.UNDISPATCHED) { r.previews.preview("task", pic(1)) }
+        val second = r.scope.async(start = CoroutineStart.UNDISPATCHED) { r.previews.preview("task", pic(1)) }
         r.opens(1)
         // One tile still waits: the preview goes on.
         first.cancelAndJoin()
