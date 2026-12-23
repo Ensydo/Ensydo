@@ -11,8 +11,8 @@ use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 #[cfg(feature = "screens")]
 use crate::features::{
-    access, add, batch, calendar, checklist, comments, history, lists, reminder, routine, settings,
-    updates, usage, when,
+    access, add, batch, calendar, checklist, comments, groups, history, lists, reminder, routine,
+    settings, updates, usage, when,
 };
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
@@ -85,6 +85,9 @@ pub enum Event {
     /// [`access`]: API keys, agents and their keys (`screens` feature: only its shells do).
     #[cfg(feature = "screens")]
     Access(access::Event),
+    /// [`groups`]: groups of people to share with (`screens` feature: only its shells do).
+    #[cfg(feature = "screens")]
+    Groups(groups::Event),
     /// [`files`]: attachments.
     Files(files::Event),
 }
@@ -287,6 +290,8 @@ impl Core {
             Event::Sharing(e) => sharing::update(&self.sharing, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Access(e) => access::update(&self.sharing, &mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
+            Event::Groups(e) => groups::update(&self.sharing, &mut self.sync, e, &mut fx),
             Event::Files(e) => files::update(&mut self.sync, &self.files, e, &mut fx),
         }
         #[cfg(feature = "screens")]
@@ -294,6 +299,7 @@ impl Core {
             screens::follow(&mut self.screens, &mut fx, Vec::new());
             follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_invitations(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+            follow_groups(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
         }
         let out = fx.finish();
@@ -336,6 +342,7 @@ impl Core {
                     screens::follow(&mut self.screens, &mut fx, wrote);
                     follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_invitations(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+                    follow_groups(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
                     if let Some(now) = self.screens.upload_due() {
                         let upload = reminder::Event::Upload { now };
@@ -556,6 +563,22 @@ fn follow_invitations(
             sharing::Event::ReceiveShares { now, ask },
             fx,
         );
+    });
+}
+
+/// The shown Groups screen takes what a `Load` brought, and asks for the groups where they're
+/// stale ([`screens::groups::follow`]).
+#[cfg(feature = "screens")]
+fn follow_groups(
+    screens: &mut Screens,
+    sharing: &sharing::State,
+    sync: &mut sync::Host,
+    fx: &mut Effects<'_>,
+) {
+    screens::groups::follow(screens, fx, |ask, fx| {
+        let now = sync.now();
+        let ask = Some(ask);
+        groups::update(sharing, sync, groups::Event::Load { now, ask }, fx);
     });
 }
 

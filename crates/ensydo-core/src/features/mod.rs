@@ -17,6 +17,8 @@ pub mod comments;
 pub mod complete;
 pub mod files;
 #[cfg(feature = "screens")]
+pub mod groups;
+#[cfg(feature = "screens")]
 pub mod history;
 pub mod list;
 #[cfg(feature = "screens")]

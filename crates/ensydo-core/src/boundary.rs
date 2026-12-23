@@ -61,6 +61,9 @@ pub enum Effect {
     /// An access flow's notification ([`crate::features::access`], `screens` feature).
     #[cfg(feature = "screens")]
     Access(crate::features::access::AccessOp),
+    /// A groups flow's notification ([`crate::features::groups`], `screens` feature).
+    #[cfg(feature = "screens")]
+    Groups(crate::features::groups::GroupsOp),
     /// A files flow's notification ([`crate::features::files`]).
     Files(crate::features::files::FilesOp),
     /// Move file bytes between the shell's storage, the network and the core, a piece at a time
