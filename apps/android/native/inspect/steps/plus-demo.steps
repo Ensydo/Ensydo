@@ -1,0 +1,28 @@
+# + shows once, by itself, that it can be dragged (onboarding.plus-drag-demo): after the third task
+# added by tapping it; the tap after that doesn't play it again.
+tap nav-slot-0
+wait 1200
+record start demo
+tap new-task
+wait 900
+type "First"
+tap new-task-save
+wait 1800
+tap new-task
+wait 900
+type "Second"
+tap new-task-save
+wait 1800
+tap new-task
+wait 900
+type "Third"
+tap new-task-save
+wait 5000
+shot after
+tap new-task
+wait 900
+type "Fourth"
+tap new-task-save
+wait 4000
+record stop
+shot not-again

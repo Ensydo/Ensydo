@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalAutofillManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -361,7 +362,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     ui.newestAdded = { vm.addEnds.newest }
     LaunchedEffect(Unit) { vm.addEnds.added.collect { search.rememberTask(it, added = true) } }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val syncedNow = LocalSynced.current
+    SideEffect { ui.plusDemo.on = syncedNow.tips && !syncedNow.plusDragKnown }
+    PlusDemoKept(ui.plusDemo, remember { PlusDemoStore.prefs(appContext) })
+    BoxWithConstraints(Modifier.fillMaxSize().endsPlusDemo(ui)) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         val px = density.density

@@ -49,6 +49,7 @@ class PlusDragComposeTest : NotesComposeTest() {
     private val ui = Chrome()
     private lateinit var state: LazyListState
     private var taps = 0
+    private var opened = 0
 
     private fun row(id: String, title: String = id, depth: Int = 0, plus: Boolean = true) = PartRow(TaskRow(id, title, false, "work"), depth, plus = plus && depth == 0)
 
@@ -64,7 +65,7 @@ class PlusDragComposeTest : NotesComposeTest() {
     private fun page(model: ListModel = list, shape: BarShape = BarShape.Own, route: Route = Route.List("work")) = onPage(shape, route) {
         ListContent(
             ScreenState.Ready(model), emptySet(), ui, PageHead("Work", LucidePaths.List, LocalColors.current.foreground), "route-list", state,
-            {}, { _, _ -> }, {}, {}, {}, {}, {},
+            { opened++ }, { _, _ -> }, {}, {}, {}, {}, {},
         )
     }
 
@@ -74,7 +75,7 @@ class PlusDragComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 CompositionLocalProvider(LocalBarShape provides shape) {
-                    Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                    Box(Modifier.fillMaxSize().endsPlusDemo(ui).background(LocalColors.current.background)) {
                         val scope = rememberCoroutineScope()
                         state = rememberLazyListState()
                         content()
@@ -430,5 +431,121 @@ class PlusDragComposeTest : NotesComposeTest() {
     private fun drag2(p: Offset) {
         dragNow2(p)
         rule.waitForIdle()
+    }
+
+    private val kept = mutableListOf<Int>()
+
+    /** Three taps of +, and the clock stands still as the third is let go. */
+    private fun thirdTap() {
+        ui.plusDemo.read(0) { kept += it }
+        repeat(2) { tapPlus() }
+        rule.mainClock.autoAdvance = false
+        tapPlus()
+    }
+
+    private fun tapPlus() {
+        rule.onNodeWithTag("new-task").performTouchInput { down(center); up() }
+        if (rule.mainClock.autoAdvance) rule.waitForIdle()
+    }
+
+    /** After the third tap + shows once by itself that it can be dragged: up into the list, where the rows part, and back; nothing is added. */
+    // @feature:onboarding.plus-drag-demo
+    @Test
+    fun after_three_taps_it_shows_itself_dragged_once() {
+        page()
+        thirdTap()
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals("not at once", false, ui.plusDemo.playing)
+        rule.mainClock.advanceTimeBy(1800)
+        assertTrue(ui.plusDemo.playing)
+        assertNotNull(ui.plus.drop)
+        rule.onNodeWithTag("plus-drop").assertExists()
+        rule.mainClock.advanceTimeBy(1500)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(false, ui.plusDemo.playing)
+        assertNull(ui.plus.at)
+        rule.onNodeWithTag("plus-drop").assertDoesNotExist()
+        assertNull(ui.card)
+        assertEquals(3, taps)
+        assertEquals(listOf(1, 2, 3, PlusDemo.DONE), kept)
+        repeat(4) { tapPlus() }
+        assertEquals("never again", 4, kept.size)
+    }
+
+    /** A touch ends it, and does what it does. */
+    // @feature:onboarding.plus-drag-demo
+    @Test
+    fun a_touch_ends_the_demo() {
+        page()
+        thirdTap()
+        rule.mainClock.advanceTimeBy(2300)
+        assertTrue(ui.plusDemo.playing)
+        rule.onNodeWithTag("tasks").performTouchInput { down(topLeft + Offset(4f, 4f)) }
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals(false, ui.plusDemo.playing)
+        assertNull(ui.plus.at)
+        assertNull(ui.card)
+        rule.onNodeWithTag("tasks").performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+    }
+
+    /** Touched while it glides, + goes back and stays there; touched itself, it opens nothing under it. */
+    // @feature:onboarding.plus-drag-demo
+    @Test
+    fun a_touch_while_it_glides_ends_it_for_good() {
+        page()
+        thirdTap()
+        while (ui.plus.follow.y > -200f) rule.mainClock.advanceTimeByFrame()
+        val at = ui.plus.home.translate(ui.plus.follow).center
+        rule.onNodeWithTag("route-list").performTouchInput { down(at) }
+        rule.mainClock.advanceTimeBy(200)
+        assertEquals(false, ui.plusDemo.playing)
+        assertNull(ui.plus.at)
+        assertNull(ui.plus.drop)
+        rule.onNodeWithTag("route-list").performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertNull(ui.card)
+        assertEquals("no task under it opened, none added", 3 to 0, taps to opened)
+    }
+
+    /** With tips off, or once it's known on another device, it isn't shown. */
+    // @feature:onboarding.plus-drag-demo
+    @Test
+    fun with_tips_off_it_never_plays() {
+        page()
+        ui.plusDemo.on = false
+        ui.plusDemo.read(0) { kept += it }
+        repeat(4) { tapPlus() }
+        assertEquals(emptyList<Int>(), kept)
+        assertEquals(false, ui.plusDemo.due)
+    }
+
+    /** The count outlives the app: it's kept on the device. */
+    // @feature:onboarding.plus-drag-demo
+    @Test
+    fun the_count_is_kept() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        rule.setContent { PlusDemoKept(ui.plusDemo, remember { PlusDemoStore.prefs(app) }) }
+        rule.waitForIdle()
+        await {
+            ui.plusDemo.tapped()
+            PlusDemoStore.prefs(app).load() > 0
+        }
+    }
+
+    /** Who has dragged it into the list knows. */
+    // @feature:onboarding.plus-drag-demo
+    @Test
+    fun dragged_before_it_never_plays() {
+        page()
+        ui.plusDemo.read(2) { kept += it }
+        drag(Offset(200f, bounds("task-a3").top + 2f))
+        drop()
+        ui.card = null
+        tapPlus()
+        assertEquals(listOf(PlusDemo.DONE), kept)
+        assertEquals(false, ui.plusDemo.due)
     }
 }

@@ -41,6 +41,9 @@ class Chrome {
     /** + while it's dragged into the list. */
     val plus = PlusDrag()
 
+    /** + shows once, by itself, that it can be dragged. */
+    val plusDemo = PlusDemo()
+
     /** + can be dragged into the rows on screen: [onPlusDrop] opens a new task's or note's card there (null: in the Inbox, whose target shows where [plusToInbox]). */
     var plusDrops = false
     var plusToInbox = false
