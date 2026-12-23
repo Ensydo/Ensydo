@@ -227,7 +227,7 @@ impl<'v> DateSort<'v> {
 }
 
 /// `localDate(new Date(iso))` in the user's zone.
-fn day_of(cx: &Cx, iso: &str) -> String {
+pub(super) fn day_of(cx: &Cx, iso: &str) -> String {
     #[expect(
         clippy::cast_precision_loss,
         reason = "ms since 1970 are far below 2^53"

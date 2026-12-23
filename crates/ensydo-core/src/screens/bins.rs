@@ -1,7 +1,9 @@
 //! The Archive and the Trash (`apps/web` `ArchiveView.svelte` over `view.archivedLists`,
 //! `TrashView.svelte` over `view.trashedLists` and `view.trashedTasks`). Facts only: the shell
 //! words the counts and the days left, restores a list with the lists feature's `archive`
-//! (`archived: false`) and `restore` events, and a task with the batch's `restore`.
+//! (`archived: false`) and `restore` events, and a task with the batch's `restore`; deletes for
+//! good with the history feature's `purgeItems` and `purgeList` (what the user owns, or can
+//! edit), and leaves a list someone else owns with sharing's `leave`.
 
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::repo::parse_date;
@@ -9,11 +11,13 @@ use ensydo_kernel::repo::write::TRASH_DAYS;
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::tasks::days_left;
 use ensydo_kernel::view::ViewData;
+use ensydo_types::protocol::{SpaceInfo, SpaceRole};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Cx;
 use super::browse::ListIcon;
+use super::routine_move::role_in;
 
 /// Which bin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +46,10 @@ pub struct BinList {
     /// In the Trash: whole days until it's deleted for good (`daysLeft(deletedAt, TRASH_DAYS)`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub days_left: Option<u32>,
+    /// In the Trash: the user owns it, so it can be deleted for good (`ownsList`); else only
+    /// left (`leaveTrashed`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub owned: bool,
 }
 
 /// A task in the Trash, in a list that isn't (`view.trashedTasks`).
@@ -58,6 +66,9 @@ pub struct BinTask {
     pub list: Option<String>,
     /// Whole days until it's deleted for good.
     pub days_left: u32,
+    /// The user may delete it for good: not a viewer of its list (`canPurgeTask`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_purge: bool,
 }
 
 /// The Archive's or the Trash's model.
@@ -69,6 +80,9 @@ pub struct Bin {
     /// The Trash's tasks, newest deletion first; none in the Archive.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<BinTask>,
+    /// The Trash: how many days what's deleted stays in it (`TRASH_DAYS`, its note).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_days: Option<u32>,
 }
 
 /// Whole days until something deleted at `at` (ISO) is deleted for good.
@@ -100,7 +114,7 @@ fn ids(view: &ViewData, which: Which) -> impl Iterator<Item = &String> {
 
 /// Bin `which`'s model.
 #[must_use]
-pub fn build(view: &ViewData, cx: &Cx, which: Which) -> Bin {
+pub fn build(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo], which: Which) -> Bin {
     let lists = ids(view, which)
         .filter_map(|id| view.all_lists.get(id).map(|l| (id, l)))
         .map(|(id, l)| {
@@ -129,6 +143,7 @@ pub fn build(view: &ViewData, cx: &Cx, which: Which) -> Bin {
                 color: stored("color"),
                 tasks: u32::try_from(tasks).unwrap_or(u32::MAX),
                 days_left,
+                owned: which == Which::Trash && role_in(spaces, id) == SpaceRole::Owner,
             }
         })
         .collect();
@@ -155,11 +170,22 @@ pub fn build(view: &ViewData, cx: &Cx, which: Which) -> Bin {
                     title: str_at("title").to_owned(),
                     list,
                     days_left: left(str_at("deletedAt"), cx),
+                    can_purge: role_in(spaces, list_id) != SpaceRole::Viewer,
                 }
             })
             .collect(),
     };
-    Bin { lists, tasks }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a whole number of days"
+    )]
+    let keep_days = (which == Which::Trash).then_some(TRASH_DAYS as u32);
+    Bin {
+        lists,
+        tasks,
+        keep_days,
+    }
 }
 
 /// Whether task `t` (as it was or is now) can change bin `which`: one of its lists' tasks, or in
