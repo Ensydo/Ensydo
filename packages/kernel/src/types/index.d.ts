@@ -24,7 +24,6 @@ export * from './record-crypto';
 export * from './reminders';
 export * from './repeat';
 export * from './schema';
-export { sodium } from './sodium';
 export * from './repo';
 export * from './sync/engine';
 export * from './sync/open';

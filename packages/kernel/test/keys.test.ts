@@ -41,7 +41,7 @@ import {
   newLoginKeys,
   PARAMS_BEFORE,
 } from '@ensydo/kernel';
-import { sodium } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 import { newId } from '@ensydo/kernel';
 import { legacyRecordIds } from '@ensydo/kernel';
 import * as v from 'valibot';

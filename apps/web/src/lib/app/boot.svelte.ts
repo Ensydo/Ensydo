@@ -1,4 +1,4 @@
-import { readHot, sodium, type LocalRecord, type Me, type SyncEngine } from '@ensydo/kernel';
+import { readHot, type LocalRecord, type Me, type SyncEngine } from '@ensydo/kernel';
 import Dexie from 'dexie';
 import * as api from '../api';
 import type { AppMe } from '../app.svelte';
@@ -123,17 +123,14 @@ export class Boot {
   }
 
   /**
-   * What a known user's start needs, begun as soon as the app's code runs: libsodium (~0.1 s to
-   * load, else only after /me answered), and in the Android app the token from the Keystore, the
-   * server's answers and the local data, while the native parts start before `boot` (native/index).
-   * The web's app.html asks the server itself; `boot` reads the local data there.
+   * What a known user's start needs in the Android app, begun as soon as the app's code runs: the
+   * token from the Keystore, the server's answers and the local data, while the native parts start
+   * before `boot` (native/index). The web's app.html asks the server itself; `boot` reads the local data there.
    */
   prepare() {
-    if (isMotionStage()) return;
+    if (!isNative || isMotionStage()) return;
     const known = knownMe();
-    if (!known) return;
-    void sodium();
-    if (!isNative || known.local) return;
+    if (!known || known.local) return;
     this.readEarly();
     void loadToken()
       .then(() => api.askEarly())

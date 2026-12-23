@@ -59,7 +59,7 @@ import {
   oldPersonalAreaIds,
 } from '@ensydo/kernel';
 import type { KdfParams } from '../src/types/protocol';
-import { sodium } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 
 /**
  * The Rust kernel's fixtures (crates/ensydo-kernel, `tests/keys.rs`): what TS computes for fixed

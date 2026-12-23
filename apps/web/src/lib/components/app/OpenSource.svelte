@@ -52,7 +52,7 @@
     ['Tiptap', 'https://tiptap.dev'],
     ['dnd-kit', 'https://dndkit.com'],
     ['Dexie.js', 'https://dexie.org'],
-    ['libsodium', 'https://libsodium.org'],
+    ['RustCrypto', 'https://github.com/RustCrypto'],
     ['Hono', 'https://hono.dev'],
     ['Node.js', 'https://nodejs.org'],
     ['PostgreSQL', 'https://www.postgresql.org'],

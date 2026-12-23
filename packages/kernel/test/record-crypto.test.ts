@@ -13,7 +13,7 @@ import {
 } from '@ensydo/kernel';
 import type { RecordAddress } from '../src/types/record-crypto';
 import { RECORD_DICTIONARY } from '../../test-support/src/record-dictionary';
-import { sodium } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 
 async function setup() {
   const key = await generateKey();

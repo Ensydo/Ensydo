@@ -41,8 +41,8 @@ crate's `lib.rs` starts with `#![forbid(unsafe_code)]`. A new rule gets its cana
   rusqlite, openssl, ring, sodiumoxide): IO belongs to the shells. A shell or server crate that
   needs one adds itself to that crate's `wrappers`, with the reason in its pull request.
 - **Crypto** only from RustCrypto, with `zeroize` for key material and `subtle` for comparisons;
-  never our own primitives. Its output must match libsodium's byte for byte (the TS apps keep
-  libsodium until they move over; [decision](../../docs/decisions/rust-core-guardrails.md)). The ban
+  never our own primitives. Its output must match libsodium's byte for byte (the tests
+  compare the two; [decision](../../docs/decisions/rust-core-guardrails.md)). The ban
   list keeps the other stacks (libsodium bindings, openssl, ring) out.
 - **Supply chain** (`deny.toml`): licenses compatible with AGPL-3.0-only, no known advisories or
   yanked crates, one version of each crate, crates.io only (no git dependencies), `Cargo.lock`

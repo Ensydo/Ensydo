@@ -67,7 +67,7 @@ describe('appLoginSecret', () => {
     expect(a.challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(a.verifier).not.toBe(b.verifier);
     // Known SHA-256 vector, to pin the encoding.
-    const { sodium } = await import('@ensydo/kernel');
+    const { sodium } = await import('@ensydo/kernel/sodium');
     const s = await sodium();
     expect(s.to_base64(s.crypto_hash_sha256('abc'), s.base64_variants.URLSAFE_NO_PADDING)).toBe(
       'ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0',

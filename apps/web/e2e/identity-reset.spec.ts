@@ -7,12 +7,12 @@ import {
   inviteToList,
   joinList,
   registerIdentity,
-  sodium,
   toBase64,
   trustContact,
   type SyncEngine,
   type UserInfo,
 } from '@ensydo/kernel';
+import { sodium } from '@ensydo/kernel/sodium';
 import {
   addTask,
   emailOf,
