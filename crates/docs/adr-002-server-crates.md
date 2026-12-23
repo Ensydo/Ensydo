@@ -50,112 +50,57 @@ AGPL-compatible licenses, no OpenSSL or libsodium bindings, data crypto from Rus
 - A route group that needs a crate from the _later_ rows adds it in its pull request, with the
   reason there and a line here.
 
-## Known differences from the TypeScript server it replaced
+## Behaviour to know about
 
-Where the server behaves differently from the TypeScript server before it ("TS" below):
+The Rust server's own behaviour is the definition. What isn't obvious from the code or the API:
 
-- Passkey registration: an attestation statement in a format other than `none` (`packed`, `tpm`,
-  ...) is accepted without checking its certificates, where simplewebauthn verifies them. The
-  options ask for `none` and neither server keeps the attestation. An ES256 key must be on P-256
-  (the library would also take P-384 and P-521 with alg -7), with a strict DER signature (its
-  ASN.1 reader also takes non-minimal integers), and ML-DSA-44 keys (which the library takes on
-  a Node with post-quantum support) are refused. The options ask for none of these.
+**Requests**
 
-- A schema error's 400 body is `{"success":false,"issues":[{"kind":"schema","message":…}]}`,
-  not valibot's full issue list. No client reads `issues`.
-- A cross-origin cookie write that is also over 64 KiB gets 403 (origin check first), TS 413.
-- `ENSYDO_DATA_KEY` in base64 with non-zero trailing bits (which Node accepts) is refused.
-  Generated keys never have them.
-- Cookie values aren't `decodeURIComponent`-ed: session tokens are base64url.
-- A feedback screenshot in base64 with non-zero trailing bits (which Node decodes) is a 400.
-  Browsers never write one.
-- The feedback inbox's admin-only routes (`reply`, `status`) refuse a non-admin at the policy
-  gate (403 `not_admin`, also with feedback off; an admin's API-key session 403 `api_key`), where
-  TS answers 404 with feedback off and 403 `not_allowed` otherwise.
-- A lone UTF-16 surrogate in a JSON body (`\ud83d` without its pair, which `JSON.parse` takes)
-  is read as U+FFFD, what Node's UTF-8 makes of it when it seals or logs the text. Stored device
-  info keeps it in TS and answers it back; Rust answers U+FFFD.
-- JSON that `JSON.parse` reads but serde_json doesn't is a 400 `Malformed JSON`: numbers past
-  `f64` (`1e400`, Infinity in TS) and nesting deeper than 128.
-- A chunked body (no content-length) over 64 KiB sent signed out to a route with the default limit
-  is a 401; TS reads the stream first and answers 413.
-- The feedback backfill (`backfillFeedback`, sealing rows from before 054) isn't ported: the
-  Rust routes read only the sealed columns.
-- A free plan's `until` that valibot passes but JavaScript's `Date` can't read (`T…+01` without
-  minutes, a space before the offset after `T`) is a 400; TS answered 500. The rest is read as `Date`
-  reads it (days past the month's end, offsets to 23:59), but not its fallback parser's quirks:
-  `0000-01-01 00:00:00Z`, with a space, is year 0 here and 2000 in TS.
-- The limits TS keeps in memory (feedback, usage, client errors) count per Rust process too, apart
-  from the TS server's.
-- Postgres TLS: `PGSSLMODE` and the other `PG*` variables (which postgres.js reads) aren't.
-  `DATABASE_URL` must be a `postgres://` URL (postgres.js takes nothing else either);
-  tokio-postgres' key=value strings are refused. Without TLS on the server, `prefer`/`allow` go
-  on in plain text, as postgres.js. `sslrootcert`, `sslcert` and `sslkey` are read as
-  postgres.js' `certificates` does (`DATABASE_CA` wins over `sslrootcert`, as db.ts' `ssl` over
-  the file); an encrypted key file is refused.
-- `DATABASE_URL`'s other keys: postgres.js' pool and driver options other than `max` (the pool's
-  size), `connect_timeout`, `channel_binding`, `sslnegotiation`, `target_session_attrs`, `host` and
-  `port` (`idle_timeout`, `prepare`, `keep_alive`, ...) are ignored with a warning at start.
-  `target_session_attrs` other than `read-write`/`read-only` (`primary`, `standby`,
-  `prefer-standby`) is refused at start. A `host` in the query is tried after the URL's own, where
-  postgres.js uses it instead. Every other key is a setting for the session, as postgres.js'
-  startup parameters (`-c key=value` in `options`; `application_name`, `user` and `database` as
-  such).
-- SMTP: an `SMTP_URL` other than `smtp://` or `smtps://` (nodemailer's `direct:`, or a `secure`
-  query on an unknown scheme) is refused at start. Of the URL's options only `requireTLS`,
-  `ignoreTLS`, `port`, `host` and `tls.rejectUnauthorized=false` count; `opportunisticTLS` (plain
-  text after a failed STARTTLS), `tls.servername`, `name`, the timeouts and `service` are ignored.
-  lettre has one timeout (30 s) for nodemailer's three.
-- Log lines (`ENSYDO_LOG_FORMAT`): `level=… msg="…"` as log-format.ts; an event's fields and its
-  spans' follow as `key="…"` (TS's console lines have none), and `trace` is `debug`.
-  `ENSYDO_LOG_FORMAT=text` is tracing's plain format (time, level, target), not Node's bare line.
-- Google's Pub/Sub push tokens are checked with Google's keys read as JWKs (`oauth2/v3/certs`),
-  where google-auth-library reads the same keys as PEM certificates; the checks are its
-  `verifySignedJwtWithCertsAsync`'s. A key list's `max-age` counts for at most a day.
-- OpenTelemetry goes out as OTLP http/protobuf, where TS's exporters send http/json: every
-  collector takes protobuf (the OTLP baseline), and JSON would add a second `base64`. Not
-  ported: the host metrics (`system.*`, `process.*` from `@opentelemetry/host-metrics`, which
-  would need a system-info crate), db-trace.ts' span per query (tokio-postgres has no hook for
-  it), and W3C baggage (only `traceparent` is read). A log record's body carries the event's
-  fields after the message (`key="…"`), redacted like the message.
-- A JSON body that is an array gets 400. valibot's `v.object` takes an array as an object
-  without its keys, so TS reads `[]` as `{}` (on `POST /api/me/delete` that's 401
-  `invalid_credentials`). No client sends one.
-- Changes wake sleeping phones (`onChange`, `changes::notify` and the sync push). The change's
-  author (`by`, high urgency for anyone else) is the pusher, or the user of the session that made
-  it; the two TS calls that name an author without a session (sharing a list, inviting to a group)
-  wake at normal urgency until they call `changes::notify_by`.
-- A setup token still set once an admin exists isn't warned about at startup.
-- `PUT /api/agents/:id/feedback` is gated as the policy table says (`admin`) before its path and
-  body are read: a person who isn't an admin gets 403 `not_admin` whatever they send, where TS
-  first answers a malformed id (404) or body (400).
-- Push sends reminders (Web Push and email) and wakes phones over UnifiedPush and FCM
-  (`crate::push`; FCM as wake.ts `fcmSender`, with an access token from `google_auth`, a port of
-  google-auth-library's service-account sign-in). A service account key that can't be read doesn't
-  stop the server (TS only fails at the first send): a warning at startup, and FCM devices are
-  skipped and keep their subscription. The token request has its own 10 s limit (TS has none) on
-  top of the 15 s of the FCM request itself.
-- A calendar fetch or link title whose client hangs up stops at once and frees its place among
-  the user's four at a time; TS finishes the fetch first. Their connections are pooled per host
-  (each checked for a private address when it connects), where TS opens a fresh one per request.
-- Without readable CA certificates every calendar fetch and link title is `unreachable`, plain
-  http included; TS still fetches http.
-  The release routes answer 502 `unavailable` then (with `ANDROID_RELEASES` set).
-- A path parameter that doesn't percent-decode (`%FF`) is a plain-text 400 from axum's `Path`,
-  where Hono goes on with it as it came. The release routes read theirs as Hono does
-  (`routes::params::hono_param`), and so does the telemetry forward; the other routes don't yet.
-- The telemetry forward doesn't follow a collector's redirect (502), where fetch does; without
-  readable CA certificates it answers 502 too. It sends none of fetch's default headers
-  (`user-agent: node`, `accept`, ...), and the configured ones in name order. A client's OTLP
-  that `JSON.parse` reads but serde_json doesn't (nesting deeper than 128, a number past the
-  double range such as `1e400`) is a 400 `bad_request`; a lone surrogate escape goes on as
-  U+FFFD, where TS keeps it. An unknown signal with a declared length over 512 KiB is a 413
-  (the length is checked before the handler), where TS answers 404.
-- Base64 in bodies (valibot's `v.base64()`) is checked with the ASCII alphabet: valibot's
-  case-insensitive Unicode regex also takes `ſ` (U+017F) and `K` (U+212A) as letters, which no
-  client sends; Rust answers 400 to them.
-- A sync body (`/api/sync/pull`, `push`, `forget`) over its limit and not sent as MessagePack gets
-  413 (the gate's body limit first), TS 415. The sync rate limits are per process, as in TS.
-- Without billing, no account is on the attachments trial's smaller quota (`TRIAL_FILES_MB`).
-- S3 requests are signed in the query (rusty-s3's presigned URLs, valid 5 minutes to start), not
-  in an `Authorization` header as aws4fetch signs them; S3, R2 and MinIO take both.
+- A schema error's 400 body is `{"success":false,"issues":[{"kind":"schema","message":…}]}`. No
+  client reads `issues`.
+- JSON with numbers past `f64` (`1e400`) or nesting deeper than 128 is a 400 `Malformed JSON`, and
+  so is an array where an object is expected. A lone UTF-16 surrogate (`\ud83d` without its pair)
+  is read as U+FFFD.
+- Checks run from the outside in: origin (403), then the route's policy (403 `not_admin`,
+  `api_key`), then the body's size (413), type (415) and content (400).
+- A path parameter that doesn't percent-decode (`%FF`) is a plain-text 400 from axum's `Path`. The
+  release and model routes and the telemetry forward take it as it came
+  (`routes::params::hono_param`).
+- Base64 is strict: ASCII alphabet, no non-zero trailing bits (`ENSYDO_DATA_KEY`, feedback
+  screenshots, bodies).
+- Limits kept in memory (sync, feedback, usage, client errors) count per process.
+- Passkeys: an attestation statement other than `none` is accepted without checking its
+  certificates (the options ask for `none`, and none is kept). ES256 keys must be on P-256 with a
+  strict DER signature.
+
+**Configuration**
+
+- `DATABASE_URL` must be a `postgres://` URL; the `PG*` variables aren't read. Without TLS on the
+  server, `prefer` and `allow` go on in plain text. `DATABASE_CA` wins over `sslrootcert`; an
+  encrypted key file is refused. Of the pool and driver options, `max` (the pool's size),
+  `connect_timeout`, `channel_binding`, `sslnegotiation`, `target_session_attrs` (`read-write` and
+  `read-only` only), `host` and `port` count; others (`idle_timeout`, `prepare`, `keep_alive`, ...)
+  are ignored with a warning at start. A `host` in the query is tried after the URL's own. Every
+  other key is a setting for the session.
+- `SMTP_URL` must be `smtp://` or `smtps://`. Of its options only `requireTLS`, `ignoreTLS`,
+  `port`, `host` and `tls.rejectUnauthorized=false` count. One timeout (30 s) covers a send.
+- A push service account key that can't be read doesn't stop the server: it warns at startup, and
+  FCM devices are skipped and keep their subscription.
+- `ENSYDO_LOG_FORMAT`: lines are `level=… msg="…"`, then an event's fields and its spans' as
+  `key="…"`; `trace` is logged as `debug`. `text` is tracing's plain format.
+
+**Outgoing requests**
+
+- Without readable CA certificates every calendar fetch and link title is `unreachable`, plain http
+  included; the release routes (with `ANDROID_RELEASES`) and the telemetry forward answer 502.
+- A calendar fetch or link title whose client hangs up stops at once and frees its place among the
+  user's four at a time. Connections are pooled per host, each checked for a private address when
+  it connects.
+- The telemetry forward doesn't follow a collector's redirect (502).
+- OpenTelemetry goes out as OTLP http/protobuf. There are no host metrics and no span per query
+  (tokio-postgres has no hook for it), and only `traceparent` is read, not W3C baggage. A log
+  record's body carries the event's fields after the message, redacted like it.
+- S3 requests are signed in the query (rusty-s3's presigned URLs, valid 5 minutes to start), not in
+  an `Authorization` header; S3, R2 and MinIO take both.
+- Google's Pub/Sub push tokens are checked with Google's keys read as JWKs; a key list's `max-age`
+  counts for at most a day.
