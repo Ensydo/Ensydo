@@ -238,7 +238,9 @@ pub fn order_at_end(
 
 const DAY: f64 = 24.0 * 3600.0 * 1000.0;
 
-/// `daysLeft`: whole days until something deleted at `deleted_ms` is purged.
+/// `daysLeft`: whole days until something deleted at `deleted_ms` is purged. Never more than it
+/// stays: `now` can be from just before the deletion (a page's last look at the clock), or the
+/// device that deleted it runs ahead.
 #[must_use]
 pub fn days_left(deleted_ms: f64, trash_days: f64, now: f64) -> f64 {
     let ms = deleted_ms + trash_days * DAY - now;
@@ -247,7 +249,7 @@ pub fn days_left(deleted_ms: f64, trash_days: f64, now: f64) -> f64 {
     if days.is_nan() {
         f64::NAN
     } else {
-        days.max(0.0)
+        days.min(trash_days).max(0.0)
     }
 }
 
