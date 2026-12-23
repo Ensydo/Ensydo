@@ -18,6 +18,7 @@ import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.ListChecks
+import com.ensydo.nativeapp.ui.lucide.MessageSquarePlus
 import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.User
@@ -26,8 +27,9 @@ import com.ensydo.nativeapp.ui.lucide.User
  * The detail actions chosen for the card's band (Settings › Appearance, the core's
  * `detailShown`) that are entries of the card's ⋯ here, by the web's id (TaskDetailFooter.svelte's
  * `quickAction`), split around the checklist toggle as the web's row has them: [before] it
- * (priority, assign, tags) and [after] it (follow, pin, copy link, duplicate). When, deadline,
- * checklist and attach are the band's own buttons; one ⋯ doesn't offer here isn't drawn.
+ * (priority, assign, tags, subtask) and [after] it (comment, activity, follow, pin, copy link,
+ * duplicate). When, deadline, checklist and attach are the band's own buttons; one ⋯ doesn't offer
+ * here (or offers greyed out: a note's Subtask) isn't drawn.
  */
 data class CardQuick(val before: List<Pair<String, CardMenuEntry>>, val after: List<Pair<String, CardMenuEntry>>) {
     companion object {
@@ -36,25 +38,30 @@ data class CardQuick(val before: List<Pair<String, CardMenuEntry>>, val after: L
             "priority" to "priority",
             "assign" to "assign",
             "tags" to "tags",
+            "subtask" to "subtask",
+            "comment" to "comment",
+            "activity" to "activity",
             "follow" to "follow",
             "pin" to "pin",
             "link" to "copy-link",
             "duplicate" to "duplicate",
         )
-        private val BEFORE = setOf("priority", "assign", "tags")
+        private val BEFORE = setOf("priority", "assign", "tags", "subtask")
 
         /**
          * The detail actions this card draws, as its band's own buttons (When, deadline, checklist,
-         * attach) or as [CardQuick] buttons. Settings › Appearance offers only these: the web's
-         * subtask, comment and activity buttons aren't on this card yet.
+         * attach) or as [CardQuick] buttons: all of the web's. Settings › Appearance offers only these.
          */
         val DRAWN = setOf("due", "deadline", "checklist", "attach") + ENTRY.keys
 
-        /** [shown] drawn from [entries] (the first of each id); a done task's Pin isn't (as on the web). */
+        /**
+         * [shown] drawn from [entries] (the first of each id that can be done: one ⋯ greys out isn't);
+         * a done task's Pin isn't (as on the web).
+         */
         fun of(shown: List<String>, entries: List<CardMenuEntry>, done: Boolean): CardQuick {
             val picked = shown.mapNotNull { id ->
                 if (id == "pin" && done) return@mapNotNull null
-                val entry = ENTRY[id]?.let { e -> entries.firstOrNull { it.id == e } } ?: return@mapNotNull null
+                val entry = ENTRY[id]?.let { e -> entries.firstOrNull { it.id == e && it.enabled } } ?: return@mapNotNull null
                 id to entry
             }
             return CardQuick(picked.filter { it.first in BEFORE }, picked.filter { it.first !in BEFORE })
@@ -81,7 +88,8 @@ fun CardQuickButtons(entries: List<Pair<String, CardMenuEntry>>, onPick: (CardMe
 
 /**
  * The card's [CardQuick] buttons (Settings › Appearance's chosen ones): priority, who and tags as
- * the band shows them (a set priority's flag in its colour), the rest picked from its ⋯ [menu].
+ * the band shows them (a set priority's flag in its colour) and Add a comment (⋯ offers it only in
+ * its developer order), the rest picked from its ⋯ [menu]: Subtask, Activity, Follow, ….
  */
 // @feature:tasks.detail-actions
 @Composable
@@ -94,12 +102,15 @@ fun cardQuick(
     onPriority: () -> Unit,
     onAssignee: (() -> Unit)?,
     onTags: (() -> Unit)?,
+    /** Starts a comment (⋯'s Comment); null: the task has no comments here (a new task). */
+    onComment: (() -> Unit)? = null,
 ): CardQuick {
     val c = LocalColors.current
     val own = listOfNotNull(
         priority?.let { p -> CardMenuEntry("priority", stringResource(R.string.priority), LucidePaths.Flag, tint = c.priority(p).takeIf { p > 0 }, onClick = onPriority) },
         onAssignee?.let { CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, onClick = it) },
         onTags?.let { CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, onClick = it) },
+        onComment?.let { CardMenuEntry("comment", stringResource(R.string.comment_add), LucidePaths.MessageSquarePlus, onClick = it) },
     )
     return CardQuick.of(shown, own + menu, done)
 }
