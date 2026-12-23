@@ -989,7 +989,7 @@ private fun PartHeading(
 ) {
     val head = part.head ?: return
     // @feature:areas.page
-    if (head is PartHead.Sublist) return com.ensydo.nativeapp.screens.area.SublistHeading(head, modifier)
+    if (head is PartHead.Sublist) return com.ensydo.nativeapp.screens.area.SublistHeading(head, part.open, modifier)
     val key = foldKey(model, part)
     val isFolded = key != null && key in folded
     val section = (head as? PartHead.Section)?.takeIf { menus != null }
@@ -1058,13 +1058,17 @@ internal fun PartHeadingRow(
     /** The name's colour for a section of a list (the list's own colour, [sectionTone]). */
     tone: Color? = null,
     folds: Boolean = onTap != null,
+    /** The count after its name (an area's list: its open tasks); null or 0: none. */
+    count: Int? = null,
+    /** What TalkBack says tapping it does (an area's list: Open …). */
+    tapLabel: String? = null,
 ) {
     val look = groupLook(head)
     val hint = if (head is PartHead.Group && head.kind == "day") dayHint(head) else null
     HeadingRow(
         headingText(head), folded, onTap, modifier,
         icon = look.icon, iconColor = look.iconColor, iconFill = look.fill, tone = look.tone ?: tone, hint = hint,
-        title = title, end = end, background = background, lead = lead, folds = folds,
+        title = title, end = end, background = background, lead = lead, folds = folds, count = count, tapLabel = tapLabel,
     )
 }
 
@@ -1101,6 +1105,10 @@ internal fun HeadingRow(
     lead: (@Composable () -> Unit)? = null,
     /** Whether [onTap] folds its rows away (an area's list opens instead). */
     folds: Boolean = onTap != null,
+    /** The count after [name] (`SublistSections.svelte`'s `top.length || ''`); null or 0: none. */
+    count: Int? = null,
+    /** What TalkBack says tapping it does. */
+    tapLabel: String? = null,
 ) {
     val c = LocalColors.current
     // In groups (P8CiNqqg): over its group in line with the rows, or on it as its top.
@@ -1119,7 +1127,7 @@ internal fun HeadingRow(
             .fillMaxWidth()
             .height(headingHeight(ground != null))
             .then(if (ground == null) Modifier.background(background) else Modifier)
-            .then(if (onTap != null) Modifier.tap(onClick = onTap) else Modifier)
+            .then(if (onTap != null) Modifier.tap(label = tapLabel, onClick = onTap) else Modifier)
             // TalkBack: a heading to jump by, that says whether its rows are folded away.
             // (A name being edited is a field of its own.)
             .then(
@@ -1149,6 +1157,10 @@ internal fun HeadingRow(
         // The name and its hint on one baseline; a long name is cut, not what follows it.
         Row(Modifier.weight(1f)) {
             Txt(name, Type.listSection, nameInk, Modifier.weight(1f, fill = false).alignByBaseline().testTag("heading-name"))
+            if (count != null && count > 0) {
+                Spacer(Modifier.width(6.dp))
+                Txt(count.toString(), Type.xs, quiet, Modifier.alignByBaseline().testTag("heading-count"))
+            }
             if (hint != null) {
                 Spacer(Modifier.width(6.dp))
                 Txt(hint, Type.xs, quiet, Modifier.alignByBaseline())

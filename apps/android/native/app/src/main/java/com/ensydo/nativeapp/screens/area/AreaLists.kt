@@ -50,16 +50,21 @@ import com.ensydo.nativeapp.ui.lucide.ChevronRight
 /** Opens a list from its heading on an area's page; null: nowhere to go (previews). */
 val LocalOpenList = staticCompositionLocalOf<((String) -> Unit)?> { null }
 
-/** A list's heading on its area's page (the web's sublist heading): its mark, name and a chevron; it opens the list. */
+/**
+ * A list's heading on its area's page (the web's sublist heading): its mark, name, the count of
+ * its [open] top-level tasks and a chevron; it opens the list (TalkBack: Open …).
+ */
 // @feature:areas.page
 @Composable
-internal fun SublistHeading(head: PartHead.Sublist, modifier: Modifier = Modifier) {
-    val open = LocalOpenList.current
+internal fun SublistHeading(head: PartHead.Sublist, open: Int, modifier: Modifier = Modifier) {
+    val opens = LocalOpenList.current
     PartHeadingRow(
         head,
         folded = false,
-        onTap = open?.let { o -> { o(head.id) } },
+        onTap = opens?.let { o -> { o(head.id) } },
         folds = false,
+        count = open,
+        tapLabel = stringResource(R.string.sublist_open, sublistName(head)),
         // Its own tag first: the outer one is what tests see.
         modifier = Modifier.testTag("area-list-" + head.id).then(modifier),
         end = { Ico(LucidePaths.ChevronRight, LocalColors.current.subtleForeground, headingMark()) },
