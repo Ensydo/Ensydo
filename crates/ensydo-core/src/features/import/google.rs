@@ -26,7 +26,7 @@ use super::{ImportList, ImportTask, TaskKind};
 use crate::screens::zone::Tz;
 
 /// `MAX_JSON`: more than any real Tasks.json; the shell doesn't send a bigger zip entry (64 MiB
-/// unpacked).
+/// unpacked), nor more than that of one zip's entries in all.
 pub const MAX_JSON: usize = 64 * 1024 * 1024;
 
 /// A task as the file has it, only its fields of the right type (`taskOf`): a broken or

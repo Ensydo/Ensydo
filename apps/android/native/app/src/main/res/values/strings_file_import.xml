@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Import from a file (fYlVvK8D): the web's messages for FileImport.svelte and ImportPage.svelte (apps/web/messages/en.json). -->
+<resources>
+    <string name="import_file">Your export file</string>
+    <string name="import_file_go">Choose…</string>
+    <string name="import_ticktick_desc">In TickTick\'s web app, Settings → Account → Generate backup, then choose that CSV file here.</string>
+    <string name="import_choose">Choose TickTick backup…</string>
+    <string name="import_not_ticktick">That doesn\'t look like a TickTick backup (a CSV file from Settings → Account → Generate backup).</string>
+    <string name="import_ticktick_note">TickTick\'s backup doesn\'t say which lists are archived or which tasks are pinned. Choose below what happens to each list.</string>
+    <string name="import_google_desc">On takeout.google.com, deselect all, select Tasks and export. Then choose the zip file you get here, as it is.</string>
+    <string name="import_google_choose">Choose Google Takeout…</string>
+    <string name="import_not_google">That doesn\'t look like a Google Tasks export (the zip from takeout.google.com with Tasks selected).</string>
+    <string name="import_ics">Calendar tasks (.ics)</string>
+    <string name="import_ics_desc">From Nextcloud Tasks, Tasks.org, Thunderbird or another CalDAV app: export a task list as an .ics file and choose it here. Several files become several lists.</string>
+    <string name="import_ics_choose">Choose .ics files…</string>
+    <string name="import_ics_invalid">%1$s isn\'t an iCalendar file (.ics).</string>
+    <string name="import_ics_no_tasks">%1$s has no tasks, only events.</string>
+    <string name="import_clash_desc">You already have lists with these names. Add the tasks to yours, or keep both?</string>
+    <string name="import_merge">Add to mine</string>
+    <string name="import_keep_both">Keep both</string>
+    <string name="import_list_keep">Keep</string>
+    <string name="import_list_omit">Omit</string>
+    <string name="import_list_archive">Archive</string>
+    <!-- import_lists: the heading of the lists without a folder (import_lists here is the count). -->
+    <string name="import_lists_heading">Lists</string>
+    <plurals name="import_list_tasks">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+</resources>

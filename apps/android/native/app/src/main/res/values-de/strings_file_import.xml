@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Import from a file (fYlVvK8D): the web's messages for FileImport.svelte and ImportPage.svelte (apps/web/messages/de.json). -->
+<resources>
+    <string name="import_file">Deine Exportdatei</string>
+    <string name="import_file_go">Auswählen…</string>
+    <string name="import_ticktick_desc">In TickTicks Web-App unter Einstellungen → Konto → Backup erstellen, dann diese CSV-Datei hier wählen.</string>
+    <string name="import_choose">TickTick-Backup wählen…</string>
+    <string name="import_not_ticktick">Das sieht nicht nach einem TickTick-Backup aus (eine CSV-Datei aus Einstellungen → Konto → Backup erstellen).</string>
+    <string name="import_ticktick_note">TickTicks Backup enthält nicht, welche Listen archiviert und welche Aufgaben angeheftet sind. Wähle unten, was mit jeder Liste passiert.</string>
+    <string name="import_google_desc">Auf takeout.google.com alle abwählen, Tasks auswählen und exportieren. Dann die ZIP-Datei, die du bekommst, hier wählen, so wie sie ist.</string>
+    <string name="import_google_choose">Google Takeout wählen…</string>
+    <string name="import_not_google">Das sieht nicht nach einem Google-Tasks-Export aus (die ZIP-Datei von takeout.google.com mit ausgewähltem Tasks).</string>
+    <string name="import_ics">Kalenderaufgaben (.ics)</string>
+    <string name="import_ics_desc">Aus Nextcloud Tasks, Tasks.org, Thunderbird oder einer anderen CalDAV-App: eine Aufgabenliste als .ics-Datei exportieren und hier wählen. Mehrere Dateien werden mehrere Listen.</string>
+    <string name="import_ics_choose">.ics-Dateien wählen…</string>
+    <string name="import_ics_invalid">%1$s ist keine iCalendar-Datei (.ics).</string>
+    <string name="import_ics_no_tasks">%1$s enthält keine Aufgaben, nur Termine.</string>
+    <string name="import_clash_desc">Listen mit diesen Namen gibt es schon. Die Aufgaben zu deinen hinzufügen oder beide behalten?</string>
+    <string name="import_merge">Zu meiner</string>
+    <string name="import_keep_both">Beide behalten</string>
+    <string name="import_list_keep">Behalten</string>
+    <string name="import_list_omit">Weglassen</string>
+    <string name="import_list_archive">Archivieren</string>
+    <!-- import_lists: the heading of the lists without a folder (import_lists here is the count). -->
+    <string name="import_lists_heading">Listen</string>
+    <plurals name="import_list_tasks">
+        <item quantity="one">%d Aufgabe</item>
+        <item quantity="other">%d Aufgaben</item>
+    </plurals>
+</resources>
