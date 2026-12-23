@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.ColorChoice
 import com.ensydo.nativeapp.ui.ColorPanel
 import com.ensydo.nativeapp.ui.ColorPick
@@ -65,7 +66,7 @@ class CalendarsComposeTest : NotesComposeTest() {
 
     private fun open(): Fake {
         val screens = Fake()
-        rule.setContent { EnsydoTheme { CalendarsScreen(CalendarsViewModel(screens), onBack = {}, onRemove = { removed.add(it) }, colors = colors) } }
+        rule.setContent { EnsydoTheme { CalendarsScreen(CalendarsViewModel(screens), Chrome(), onBack = {}, onRemove = { removed.add(it) }, colors = colors) } }
         // The core's first frame, not just an idle UI.
         await { count("calendar-home") > 0 }
         return screens
@@ -79,6 +80,7 @@ class CalendarsComposeTest : NotesComposeTest() {
     @Test
     fun a_link_is_sent_to_the_core_to_check_and_add() {
         val screens = open()
+        rule.onNodeWithTag("tasks").performScrollToNode(hasTestTag("calendars-add"))
         tap("calendars-add")
         await { shown("calendar-url") }
         rule.onNodeWithTag("calendar-url", useUnmergedTree = true).performTextInput("webcal://cal.example/new.ics")
@@ -177,12 +179,12 @@ class CalendarsComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 CompositionLocalProvider(LocalSynced provides SettingsModel(weekStart = "mon", planHours = hours)) {
-                    CalendarsScreen(CalendarsViewModel(Fake()), onBack = {}, onRemove = {}, colors = colors, onPlanHours = { set.add(it) })
+                    CalendarsScreen(CalendarsViewModel(Fake()), Chrome(), onBack = {}, onRemove = {}, colors = colors, onPlanHours = { set.add(it) })
                 }
             }
         }
-        await { count("plan-hours") > 0 }
-        rule.onNodeWithTag("calendar-list").performScrollToNode(hasTestTag("plan-day-0"))
+        await { count("calendar-home") > 0 }
+        rule.onNodeWithTag("tasks").performScrollToNode(hasTestTag("plan-day-0"))
         // Monday comes first; Saturday has no times.
         assertEquals(0, count("plan-hours-from-6"))
         rule.onNodeWithTag("plan-hours-from-1", useUnmergedTree = true).performScrollTo().performClick()

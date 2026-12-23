@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.ColorChoice
 import com.ensydo.nativeapp.ui.ColorPanel
 import com.ensydo.nativeapp.ui.ColorPick
@@ -43,7 +44,7 @@ class CalendarsScreenshotTest {
         }
     }
 
-    private fun page(name: String) = capture(name) { CalendarsContent(ScreenState.Ready(model), {}, {}, {}, {}) }
+    private fun page(name: String) = capture(name) { CalendarsContent(ScreenState.Ready(model), Chrome(), {}, {}, {}, {}) }
 
     /** The sheet's body on the sheet's colour, with the core's check of a link that isn't one. */
     private fun add(name: String) = capture(name) {

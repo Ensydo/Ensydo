@@ -602,7 +602,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     // A strip's place (a place slid right, Search slid left) opens as a place does.
                     peek = if (trial) emptyList() else bar.peek,
                     fixed = trial,
-                    plus = FirstSyncView.of(route, state) == null && !ui.barOverPlus,
+                    plus = FirstSyncView.of(route, state) == null && !ui.barOverPlus && !inSettings(shown),
                     recent = bar.recent,
                     onStrip = { choice -> if (!(choice.value == "today" && shown == Route.Today)) openSlot(choice) },
                     picker = {
@@ -1306,3 +1306,6 @@ private fun Destination(
 
 /** A screen with its own bar (the task card, Settings' pages): the nav pill and the bulk bar stay away. */
 private val Route.fullScreen: Boolean get() = this is Route.Card || this == Route.Calendars
+
+/** Settings and its pages: no + there (the web's Settings is a sheet over the page, which covers it). */
+private fun inSettings(route: Route) = route == Route.Settings || route is Route.SettingsPage || route == Route.Calendars || route == Route.Licenses

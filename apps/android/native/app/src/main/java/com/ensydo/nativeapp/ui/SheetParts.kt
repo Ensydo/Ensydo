@@ -234,9 +234,9 @@ internal fun SecondaryButton(text: String, tag: String, enabled: Boolean = true,
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag(tag)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .border(1.dp, c.outline, shape),
+            .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
         shape = shape,
+        fill = c.fillQuiet,
     ) {
         Txt(text, Type.rowSemibold, c.foreground, Modifier.padding(horizontal = 16.dp))
     }

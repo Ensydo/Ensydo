@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -167,15 +166,16 @@ fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> 
     }
 }
 
-/** One of [RecoveryKeyActions]' buttons: outlined, its label in up to two lines (the web's tall outline buttons). */
+/** One of [RecoveryKeyActions]' buttons: grey ([OutlinedButton]'s fill), its label in up to two lines. */
 @Composable
 private fun KeyAction(label: String, tag: String, modifier: Modifier, onClick: () -> Unit) {
     val c = LocalColors.current
     val shape = RoundedCornerShape(Radii.radiusControl)
     PressBox(
         onClick = onClick,
-        modifier = modifier.heightIn(min = ControlsTouch.control).border(1.dp, c.outline, shape).testTag(tag),
+        modifier = modifier.heightIn(min = ControlsTouch.control).testTag(tag),
         shape = shape,
+        fill = c.fillQuiet,
     ) {
         Column(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Txt(label, Type.rowMedium, c.foreground, maxLines = 2)
