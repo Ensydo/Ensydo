@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.semantics.heading
 import com.ensydo.nativeapp.screens.invitations.InvitationBanner
@@ -47,10 +48,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -209,8 +212,8 @@ fun Page(
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
-    val dragged by listState.interactionSource.collectIsDraggedAsState()
-    LaunchedEffect(ui, dragged) { ui.listDragging = dragged }
+    FingerScrolls(listState) { ui.listDragging = it }
+    val back = steppedBack(ui)
 
     // The header's title (icon and name), where it is in the page, and where it was when the
     // pill came: in the pill it's the same title, moved and shrunk into it (shared-element style).
@@ -373,7 +376,7 @@ fun Page(
                         layout(p.width, h) { p.place(0, 0) }
                     }
                     .graphicsLayer {
-                        alpha = pillFade
+                        alpha = pillFade * back.value
                         val s = 0.94f + 0.06f * pillT
                         scaleX = s
                         scaleY = s
@@ -422,6 +425,7 @@ fun Page(
                     .width(with(density) { titleSize.width.toDp() })
                     .graphicsLayer {
                         transformOrigin = TransformOrigin(0f, 0f)
+                        alpha = back.value
                         val s = lerp(1f, PILL_TITLE_SCALE, pillT)
                         scaleX = s
                         scaleY = s
@@ -445,6 +449,28 @@ fun Page(
         }
     }
 }
+
+/** [on] while a finger scrolls [list]: from its first move until it's up, not a fling's rest nor a scroll the app makes. */
+@Composable
+internal fun FingerScrolls(list: LazyListState, on: (Boolean) -> Unit) {
+    val dragged by list.interactionSource.collectIsDraggedAsState()
+    // (A list that fits doesn't move.)
+    val moves by remember(list) { derivedStateOf { list.canScrollForward || list.canScrollBackward } }
+    val now by rememberUpdatedState(on)
+    LaunchedEffect(list, dragged && moves) { now(dragged && moves) }
+}
+
+/** How clearly the header's pill and the jump menu's button show: they step back as the bar does while a finger scrolls the list, so its rows read under them (the web's scroll-chrome.ts). */
+// @feature:views.phone-chrome-fade
+@Composable
+internal fun steppedBack(ui: Chrome): State<Float> = animateFloatAsState(
+    if (ui.listDragging) STEPPED_BACK else 1f,
+    LocalMotion.current.tween(EnsydoTokens.duration.quick, easing = LinearEasing),
+    label = "steppedBack",
+)
+
+/** What's left of the bar, the pill and the jump menu's button while a finger scrolls the list (the web's). */
+internal const val STEPPED_BACK = 0.4f
 
 /** The pill's height, and its height with the section row (C3b). */
 internal val PILL_HEIGHT = 52.dp
