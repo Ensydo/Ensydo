@@ -336,4 +336,159 @@ describe('when a change brought over to a moved task counts as made', () => {
         title: 'from C',
       });
   });
+
+  /** A changes a task and its comment, syncs, and changes them again; B, which hasn't heard of
+   * either, moves the task and brings the first change over before A syncs the second. */
+  async function twoEdits(pushed: boolean) {
+    const s = await setup(3);
+    const [a, b] = s.devices as [SyncEngine, SyncEngine];
+    const x = await createItem(a, s.from, { title: 'x', order: 'a0' });
+    const note = await createComment(a, x, { body: 'note', author: userId });
+    await settle(s.server, s.devices);
+    s.wait();
+    const change = async (text: string, completedAt: string | null) => {
+      await updateItem(a, x, { title: text, completedAt });
+      await editComment(a, note, text);
+      s.wait();
+    };
+    await change('first', '2026-12-01T12:00:00.000Z');
+    await a.sync();
+    if (!pushed) await change('second', null);
+    const copy = await moveTree(b, x, s.to);
+    s.wait();
+    let pushes = 0;
+    setTransport(
+      b,
+      s.server.transport({
+        beforePush: async () => {
+          // After B brought the first change over, and before its purge of the task
+          if (++pushes !== 2 || !pushed) return;
+          await change('second', null);
+          await a.sync();
+        },
+      }),
+    );
+    await b.sync();
+    s.wait();
+    await settle(s.server, s.devices);
+    return { ...s, copy };
+  }
+
+  it.each([false, true])(
+    'the second of two edits made before the move stays, the first brought over already (second pushed: %s)',
+    async (pushed) => {
+      const { devices, copy } = await twoEdits(pushed);
+      for (const e of devices) {
+        expect(await fieldsOf(e, copy)).toMatchObject({ title: 'second' });
+        expect((await fieldsOf(e, copy))?.completedAt ?? null).toBeNull();
+        expect(await commentsOn(e, copy)).toMatchObject([{ body: 'second' }]);
+      }
+    },
+  );
+
+  it('a value set back on the copy stays, by the device that wrote it first too', async () => {
+    const { server, devices, from, to, wait } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', priority: 1, order: 'a0' });
+    await settle(server, devices);
+    await updateItem(b, x, { title: 'from B', priority: 3 });
+    wait();
+    const copy = await moveTree(a, x, to);
+    wait();
+    await updateItem(a, copy, { title: 'oops', priority: 2 });
+    wait();
+    await updateItem(a, copy, { title: 'x', priority: 1 });
+    wait();
+    await settle(server, devices);
+    for (const e of devices)
+      expect(await fieldsOf(e, copy)).toMatchObject({ title: 'x', priority: 1 });
+  });
+
+  it("a value brought over and then set back stays, whatever the original's later changes", async () => {
+    const { server, devices, from, to, wait } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await settle(server, devices);
+    await updateItem(a, x, { title: 'first' });
+    await a.sync();
+    wait();
+    await updateItem(a, x, { title: 'second' });
+    wait();
+    const copy = await moveTree(b, x, to);
+    await b.sync();
+    expect((await fieldsOf(b, copy))?.title).toBe('first');
+    wait();
+    await updateItem(b, copy, { title: 'oops' });
+    wait();
+    await updateItem(b, copy, { title: 'first' });
+    wait();
+    await settle(server, devices);
+    for (const e of devices) expect((await fieldsOf(e, copy))?.title).toBe('first');
+  });
+
+  it('the second of two edits stays when a pull brought something newer in between', async () => {
+    const { server, devices, from, to, wait } = await setup(3);
+    const [a, b, c] = devices as [SyncEngine, SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await settle(server, devices);
+    await updateItem(a, x, { title: 'first' });
+    await a.sync();
+    wait();
+    await updateItem(a, x, { title: 'second' });
+    wait();
+    await updateItem(c, x, { priority: 1 });
+    await c.sync();
+    await syncCutOff(server, a, false);
+    wait();
+    const copy = await moveTree(b, x, to);
+    await b.sync();
+    wait();
+    await settle(server, devices);
+    for (const e of devices)
+      expect(await fieldsOf(e, copy)).toMatchObject({ title: 'second', priority: 1 });
+  });
+
+  it("the second of two edits stays when the answer to the first one's push was lost, and the copy is moved on", async () => {
+    const { server, devices, from, to, wait } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await settle(server, devices);
+    await updateItem(a, x, { title: 'first' });
+    await syncCutOff(server, a, true);
+    wait();
+    await updateItem(a, x, { title: 'second' });
+    wait();
+    const copy = await moveTree(b, x, to);
+    await b.sync();
+    wait();
+    const next = await moveTree(b, copy, from);
+    await b.sync();
+    wait();
+    await settle(server, devices);
+    for (const e of devices) expect((await fieldsOf(e, next))?.title).toBe('second');
+  });
+  it('the last edit stays when it sets the value the first one brought over had', async () => {
+    const { server, devices, from, to, wait } = await setup(3);
+    const [a, b, c] = devices as [SyncEngine, SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0', priority: 1 });
+    await settle(server, devices);
+    await updateItem(a, x, { priority: 2 });
+    await a.sync();
+    wait();
+    await updateItem(c, x, { priority: 3 });
+    wait();
+    await updateItem(a, x, { priority: 1 });
+    wait();
+    await updateItem(a, x, { priority: 2 });
+    wait();
+    const copy = await moveTree(b, x, to);
+    await b.sync();
+    wait();
+    await a.sync();
+    wait();
+    await c.sync();
+    wait();
+    await settle(server, devices);
+    for (const e of devices) expect((await fieldsOf(e, copy))?.priority).toBe(2);
+  });
 });

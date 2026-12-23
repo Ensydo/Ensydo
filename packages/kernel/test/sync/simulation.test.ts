@@ -82,6 +82,9 @@ const SKEWED_SEEDS = [
   // Two devices brought a description over with a time each; the next line, written on the one
   // whose clock was behind, was lost (PRGjCC2M).
   1707654212,
+  // The second of two edits of a comment, the first brought over to the moved task before it, was
+  // lost (BN754RI5).
+  692121114,
 ];
 const STEPS = 160;
 const DEVICES = 3;

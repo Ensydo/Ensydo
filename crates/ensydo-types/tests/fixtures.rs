@@ -128,6 +128,22 @@ fn key_order_counts() {
     );
 }
 
+/// The times in `broughtAt` count for a record's newest one, so one that isn't a time makes only
+/// that record unreadable, instead of stopping every sync that merges it.
+#[test]
+fn the_times_values_were_brought_over_at_are_checked() {
+    let item = |t: &str| {
+        let text = format!(
+            r#"{{"type":"item","schema":4,"t":"0mfxb1ib5000dev1","fields":{{"title":"a","order":"a0","broughtAt":{{"title":{{"t":"{t}","fields":{{"at":"0mfxb1ib4000dev2"}}}}}}}}}}"#
+        );
+        parse_payload(&text, now()).map(|p| serde_json::to_string(&p).unwrap() == text)
+    };
+    assert!(item("0mfxb1ib5000dev1").unwrap());
+    assert!(item("zzz").is_err());
+    // Well formed, but far in the future.
+    assert!(item("zzzzzzzzz000a").is_err());
+}
+
 #[test]
 fn payload_enum_reads_what_parse_payload_reads() {
     for (name, bytes) in read_fixtures().unwrap() {
