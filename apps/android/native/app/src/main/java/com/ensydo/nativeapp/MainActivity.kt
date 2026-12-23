@@ -39,6 +39,7 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
 import com.ensydo.nativeapp.ui.isDark
+import com.ensydo.nativeapp.ui.isPaletteKey
 import com.ensydo.nativeapp.ui.isUndoKey
 import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
@@ -170,6 +171,10 @@ class MainActivity : ComponentActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_M && event.hasNoModifiers() && event.repeatCount == 0) {
             ViewModelProvider(this)[AppViewModel::class.java].moveKey.tryEmit(Unit)
+            return true
+        }
+        if (isPaletteKey(keyCode, event)) {
+            ViewModelProvider(this)[AppViewModel::class.java].paletteKey.tryEmit(Unit)
             return true
         }
         if (isUndoKey(keyCode, event) && ViewModelProvider(this)[AppViewModel::class.java].undoLatest()) return true
