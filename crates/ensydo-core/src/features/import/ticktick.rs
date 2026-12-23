@@ -58,7 +58,7 @@ pub fn parse_csv(text: &str) -> Vec<Vec<String>> {
 }
 
 /// JS's `Number(s)` of a cell: empty is 0, what isn't a number NaN.
-fn js_number(s: &str) -> f64 {
+pub(super) fn js_number(s: &str) -> f64 {
     let t = js_trim(s);
     if t.is_empty() {
         return 0.0;

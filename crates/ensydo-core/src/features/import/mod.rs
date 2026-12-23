@@ -1,8 +1,8 @@
 //! Settings › Import (fYlVvK8D): pasted text or Markdown into a list (`PastedImport.svelte` over
 //! `pasted.ts` and `import.ts` `importPasted`), and a Todoist account read with an API token
 //! (`TodoistImport.svelte` over `todoist.ts` and `todoist-import.ts` `importTodoist`), and a file
-//! another app wrote ([`file`]: `FileImport.svelte` over `ticktick.ts`, `google-tasks.ts` and
-//! `import.ts` `importTickTick`). The web does them in TS; the native apps through these events (DR-2), the
+//! another app wrote ([`file`]: `FileImport.svelte` over `ticktick.ts`, `google-tasks.ts`, `vtodo.ts`
+//! and `import.ts` `importTickTick`). The web does them in TS; the native apps through these events (DR-2), the
 //! same steps through the kernel's writes: `create_area`, `create_list`, `update_list`,
 //! `set_placement`, `create_section`, `create_item` and `create_comment`.
 //!
@@ -17,6 +17,7 @@
 pub mod emoji;
 pub mod file;
 pub mod google;
+pub mod ics;
 pub mod pasted;
 pub mod ticktick;
 pub mod todoist;
@@ -82,6 +83,8 @@ pub struct ImportTask {
     pub order: usize,
     /// The deadline.
     pub deadline: Option<Due>,
+    /// Reminders, minutes before the deadline (an iCalendar file's).
+    pub deadline_reminders: Vec<i64>,
     /// Today's "This Evening" part.
     pub evening: bool,
     /// A task or a note (TickTick's notes: no date, priority or completion).
@@ -847,6 +850,9 @@ async fn fill(
             v.insert("pinnedAt".into(), json!(t.pinned_at));
             if let Some(d) = &t.deadline {
                 v.insert("deadline".into(), json!(d));
+                if !t.deadline_reminders.is_empty() {
+                    v.insert("deadlineReminders".into(), json!(t.deadline_reminders));
+                }
             }
             if t.evening && t.start.is_some() {
                 v.insert("evening".into(), json!(true));
