@@ -107,6 +107,9 @@ class Chrome {
     /** After how many lines each row cuts its title (0: never), for the card that grows out of it. */
     val rowLines = HashMap<String, Int>()
 
+    /** The newest task added here ([com.ensydo.nativeapp.AddEnds.newest]), read as its row comes into the list. */
+    var newestAdded: () -> String? = { null }
+
     /** A row to flash (task id, nonce): the card just closed into it. */
     var flash by mutableStateOf<Pair<String, Long>?>(null)
 

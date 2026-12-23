@@ -204,6 +204,9 @@ private const val TITLE_X = 42f
 /** How long a confirmed new task's card waits for its id, then for its row, before it goes back into the + instead. */
 private const val ADDED_WAIT_MS = 250L
 
+/** The same for a card dropped into the list on screen (+ dragged in): it has no + to go back into, and its row is where it was dropped, so it waits longer for it. */
+private const val DROPPED_WAIT_MS = 1000L
+
 enum class CardPhase { Opening, Rest, Drag, Full, Closing }
 
 private enum class Landing { Full, Card, Closed }
@@ -591,10 +594,12 @@ fun TaskCardOverlay(
             val top = statusInsets.getTop(density) + 56f * px
             val bottom = geo.screenH - rowsEnd.value * px
             // (Its time runs from the add, not from the tap: the notes may take a moment before it.)
-            val added = adding?.let { withTimeoutOrNull(ADDED_WAIT_MS) { it.await() } }
+            val dropped = req.origin is CardOrigin.None && req.at == null && !req.inbox
+            val wait = if (dropped) DROPPED_WAIT_MS else ADDED_WAIT_MS
+            val added = adding?.let { withTimeoutOrNull(wait) { it.await() } }
             adding?.cancel()
             val addedRow = added?.let { id ->
-                withTimeoutOrNull(ADDED_WAIT_MS) {
+                withTimeoutOrNull(wait) {
                     var r = rowRect(id)
                     while (r == null || r.top < top || r.bottom > bottom) {
                         delay(16)

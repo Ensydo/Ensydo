@@ -123,6 +123,7 @@ import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.pageInset
 import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.rememberPageGroups
+import com.ensydo.nativeapp.ui.rowArrives
 import com.ensydo.nativeapp.ui.rowLeaves
 
 /** Upcoming's page header: its name, icon and colour, and what it holds. */
@@ -647,7 +648,7 @@ private fun LazyListScope.upcoming(
                 onCheck = onCheck,
                 modifier = Modifier
                     .animateItem(
-                        fadeInSpec = null,
+                        fadeInSpec = rowArrives(ui, row.task.id),
                         placementSpec = if (gap.landing.value) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out),
                         fadeOutSpec = rowLeaves(groups, gap.landing.value),
                     )
