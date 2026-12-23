@@ -171,4 +171,42 @@ class ReminderActionsTest {
         offMain { Notices.clear(c) }
         assertTrue(pending().isEmpty())
     }
+
+    @Test
+    fun aNotificationsDoneDoesntWaitLongBehindAHeldGate() {
+        // A background sync's core holds the store (and doesn't end: the worst case).
+        val holding = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = Thread {
+            ReminderActions.gate.lock()
+            holding.countDown()
+            release.await(30, java.util.concurrent.TimeUnit.SECONDS)
+            ReminderActions.gate.unlock()
+        }.apply { start() }
+        holding.await(5, java.util.concurrent.TimeUnit.SECONDS)
+        try {
+            var waiting = false
+            val watcher = Thread {
+                // The run sees a reminder's action waiting: its stop.
+                val end = System.currentTimeMillis() + 5_000
+                while (!waiting && System.currentTimeMillis() < end) {
+                    waiting = ReminderActions.actionWaiting.get() > 0
+                    Thread.sleep(5)
+                }
+            }.apply { start() }
+            val started = System.currentTimeMillis()
+            offMain { ReminderActions.run(c, done("t1", "2026-12-22")) }
+            val took = System.currentTimeMillis() - started
+            watcher.join()
+            assertTrue("a background sync holding the gate is asked to end", waiting)
+            // Well inside the receiver's ~10 s, the Done kept on disk for the job.
+            assertTrue("took $took ms", took < 5_000)
+            assertEquals("t1", pending().single().event.getString("id"))
+            assertEquals(WorkInfo.State.ENQUEUED, job()?.state)
+            assertEquals(0, ReminderActions.actionWaiting.get())
+        } finally {
+            release.countDown()
+            holder.join()
+        }
+    }
 }
