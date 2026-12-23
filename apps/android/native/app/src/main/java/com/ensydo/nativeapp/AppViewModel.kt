@@ -5024,6 +5024,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { SearchStore.forget(app) }
             // That it synced: the next account's guide waits for its own first sync.
             runCatching { GetStartedViewModel.forgetSynced(app) }
+            // The backup folder and its daily job were this account's: the next one picks its own
+            // (the backups there stay).
+            runCatching { BackupFolder.forget(app) }
+            runCatching { BackupWork.cancel(app) }
             forgetFiles(app)
             runCatching { wake(app) }
         }
