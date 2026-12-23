@@ -375,6 +375,21 @@ pub fn unnamed(view: &ViewData, emails: &Emails, me: Option<&str>, user: &str) -
         && !emails.contains_key(user)
 }
 
+/// The names of the profiles the user's contacts share, by user id (`Profiles.of(id).name`);
+/// empty where a profile has none.
+#[must_use]
+pub fn profile_names(view: &ViewData) -> std::collections::BTreeMap<String, String> {
+    view.profile_spaces
+        .keys()
+        .map(|user| {
+            (
+                user.clone(),
+                text(profile_of(view, user), "name").to_owned(),
+            )
+        })
+        .collect()
+}
+
 /// A person as a row names them (`nameOf`, `MemberAvatar.svelte`): their name, their address
 /// when it isn't the name, and their circle.
 pub(crate) fn person_named(

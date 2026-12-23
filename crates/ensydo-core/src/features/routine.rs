@@ -393,7 +393,7 @@ fn share_end(
                     fingerprint: fingerprint.clone(),
                 });
             }
-            (sharing::Outcome::NoAccount { email }, _) if !list.is_empty() => {
+            (sharing::Outcome::NoAccount { email, .. }, _) if !list.is_empty() => {
                 asks.push(ShareAsk::NoAccount {
                     list,
                     list_name,
