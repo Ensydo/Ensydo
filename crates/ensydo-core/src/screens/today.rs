@@ -111,6 +111,30 @@ pub struct Today {
     pub reschedule: usize,
 }
 
+/// How many tasks Today has to do ([`super::ScreenKey::TodayCount`]): its open tasks, notes
+/// aside, for the Android quick-add notification's "3 tasks today".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TodayCount {
+    /// How many.
+    pub count: usize,
+    /// When the day changes (ms): the count is of another day from then on.
+    pub next_day_at: Option<i64>,
+}
+
+/// Today's count from its picks.
+pub(super) fn count(view: &ViewData, cx: &Cx, picks: &TodayPicks) -> TodayCount {
+    TodayCount {
+        count: picks
+            .open
+            .iter()
+            .filter_map(|id| view.tasks.get(id))
+            .filter(|t| t.get("kind").and_then(Value::as_str) != Some("note"))
+            .count(),
+        next_day_at: cx.tz.next_midnight(cx.now),
+    }
+}
+
 /// `{ date: today, time: null }`.
 fn today_due(today: &str) -> Obj {
     let mut o = Map::new();

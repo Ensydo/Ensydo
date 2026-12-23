@@ -326,7 +326,7 @@ impl Screens {
         if touched.is_none_or(|t| t.tasks.iter().any(tag_picker::tagged)) {
             self.tags.borrow_mut().take();
         }
-        if self.shown.keys().any(ScreenKey::shows_today) {
+        if self.shown.keys().any(ScreenKey::keeps_today_picks) {
             self.pick_today();
         }
         self.pick_views(None);

@@ -179,6 +179,7 @@ fn shown() -> Vec<ScreenKey> {
         },
         ScreenKey::ListProgress,
         ScreenKey::Tiles,
+        ScreenKey::TodayCount,
         ScreenKey::Archive,
         ScreenKey::Trash,
         ScreenKey::Search {
@@ -411,4 +412,68 @@ fn every_screen_is_as_read_afresh_after_each_change() {
     for seed in [1, 3, 7] {
         changes(seed, 400);
     }
+}
+
+/// Today's count (the Android quick-add notification's): its open tasks, notes, done, someday and
+/// later ones aside, and when the day changes; a task coming due is told.
+#[test]
+fn todays_count_is_its_open_tasks() {
+    let due = |kind: &str, date: &str| {
+        let mut f = Map::new();
+        f.insert("kind".into(), json!(kind));
+        f.insert("title".into(), json!("t"));
+        f.insert("order".into(), json!("b"));
+        f.insert("start".into(), json!({ "date": date, "time": null }));
+        f
+    };
+    let mut done = due("task", "2026-12-15");
+    done.insert("completedAt".into(), json!("2026-12-15T09:00:00.000Z"));
+    let mut later = due("task", "2026-12-20");
+    let mut tasks = vec![
+        (0, due("task", "2026-12-15"), 1),
+        (1, due("task", "2026-12-10"), 1),
+        (0, due("note", "2026-12-15"), 1),
+        (0, done, 1),
+        (2, later.clone(), 1),
+    ];
+    let mut core = Core::new();
+    let (id, _) = asked(&started(&mut core, start()));
+    core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::TodayCount,
+    }));
+    core.resolve(
+        id,
+        Answer::Records {
+            records: records(&tasks),
+        },
+    )
+    .unwrap();
+    let count = |core: &Core| match core.screens().shown().get(&ScreenKey::TodayCount) {
+        Some(screens::Screen::TodayCount(c)) => c.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(count(&core).count, 2);
+    // Midnight in Berlin.
+    assert_eq!(count(&core).next_day_at, Some(1_797_375_600_000));
+
+    later.insert(
+        "start".into(),
+        json!({ "date": "2026-12-15", "time": null }),
+    );
+    tasks[4] = (2, later, 2);
+    let (id, _) = asked(&core.update(Event::Screens(screens::Event::Changed {
+        ids: vec!["task4".into()],
+    })));
+    let read = records(&tasks).into_iter().find(|r| r.id == "task4");
+    let told = core
+        .resolve(
+            id,
+            Answer::Many {
+                records: vec![read],
+            },
+        )
+        .unwrap();
+    assert!(told.iter().any(|r| matches!(&r.effect,
+        Effect::Screens { changed } if changed.contains(&ScreenKey::TodayCount))));
+    assert_eq!(count(&core).count, 3);
 }

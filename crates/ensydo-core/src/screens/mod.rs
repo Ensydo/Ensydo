@@ -299,6 +299,9 @@ pub enum ScreenKey {
     ListProgress,
     /// What the phone's Browse says on its Routines and Calendar tiles ([`tiles`]).
     Tiles,
+    /// How many tasks Today has to do, for the Android quick-add notification
+    /// ([`today::TodayCount`]).
+    TodayCount,
     /// The phone bar's four places and its place picker ([`bar`]).
     Bar {
         /// The places as this device stores them (`ensydo:bar-slots`); missing ones take their
@@ -552,6 +555,13 @@ impl ScreenKey {
                 }
         )
     }
+
+    /// Whether it's worked out from Today's picks ([`Screens::today_picks`]): Today's screens
+    /// and its count.
+    #[must_use]
+    pub const fn keeps_today_picks(&self) -> bool {
+        self.shows_today() || matches!(self, Self::TodayCount)
+    }
 }
 
 /// A screen that keeps what it picks from each list ([`views::ViewPicks`]).
@@ -635,6 +645,8 @@ pub enum Screen {
     ListProgress(Box<list_progress::ListProgress>),
     /// [`ScreenKey::Tiles`].
     Tiles(Box<tiles::Tiles>),
+    /// [`ScreenKey::TodayCount`].
+    TodayCount(today::TodayCount),
     /// [`ScreenKey::Bar`].
     Bar(Box<bar::Bar>),
     /// [`ScreenKey::Archive`].
@@ -1134,6 +1146,9 @@ impl Screens {
             ScreenKey::Tiles => {
                 Screen::Tiles(Box::new(tiles::build(v, cx, &self.calendars, &people)))
             }
+            ScreenKey::TodayCount => {
+                Screen::TodayCount(today::count(v, cx, &self.today_picks_of(v, cx)))
+            }
             ScreenKey::Bar {
                 slots,
                 opens,
@@ -1358,6 +1373,8 @@ impl Screens {
             ScreenKey::CalendarEvent { .. } => false,
             // Lists, routines and calendars: never a task.
             ScreenKey::CalendarLayers | ScreenKey::Tiles => false,
+            // Only a task Today picks (as it was or is now).
+            ScreenKey::TodayCount => any(&|t| today::concerns(cx, t)),
             _ => true,
         }
     }
