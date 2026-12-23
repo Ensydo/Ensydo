@@ -53,20 +53,20 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(5))
         rule.onNodeWithTag("notes-row-0").performTextInput("!")
         settle(1)
-        assertEquals("- [ ] milk!\n\n", heard.last())
+        assertEquals("- [ ] milk!", heard.last())
 
         rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Enter) }
         settle(2)
-        assertEquals("- [ ] milk!\n- [ ] \n\n", heard.last())
+        assertEquals("- [ ] milk!\n- [ ] ", heard.last())
         // The caret went to the new row: typing goes there.
         await { count("notes-row-1") > 0 }
         rule.onNodeWithTag("notes-row-1").performTextInput("eggs")
         settle(3)
-        assertEquals("- [ ] milk!\n- [ ] eggs\n\n", heard.last())
+        assertEquals("- [ ] milk!\n- [ ] eggs", heard.last())
 
         rule.onNodeWithTag("notes-check-1").performClick()
         settle(4)
-        assertEquals("- [ ] milk!\n- [x] eggs\n\n", heard.last())
+        assertEquals("- [ ] milk!\n- [x] eggs", heard.last())
     }
 
     // The core finds the links to the signed-in server's tasks; a tap on one opens that task.
@@ -106,7 +106,7 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.onNodeWithTag("notes-row-0").performTextInput(" ")
         rule.onNodeWithTag("notes-row-0").performTextInput("Title")
         // (Not a count: an answer that a newer keystroke has overtaken isn't heard.)
-        await { heard.lastOrNull() == "# Title\n\n" }
+        await { heard.lastOrNull() == "# Title" }
     }
 
     // Backspace right after an input rule undoes it, as on the web: the text as typed, the rule not run.
@@ -130,15 +130,16 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         show("")
         rule.onNodeWithTag("notes-row-0").performTextInput("-")
         settle(1)
+        // The list it makes is written as the "-" that was there: nothing new to save.
         rule.onNodeWithTag("notes-row-0").performTextInput(" ")
-        settle(2)
-        assertEquals("-\n\n", heard.last())
+        await { rule.onNodeWithTag("notes-row-0").fetchSemanticsNode().config[SemanticsProperties.EditableText].text.drop(1).isEmpty() }
+        assertEquals(listOf("-"), heard)
         rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Backspace) }
-        settle(3)
+        settle(2)
         assertEquals("- ", heard.last())
         // Only the very next key: typing goes on in the paragraph.
         rule.onNodeWithTag("notes-row-0").performTextInput("a")
-        settle(4)
+        settle(3)
         assertEquals("- a", heard.last())
     }
 
@@ -169,7 +170,7 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(11))
         rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Enter) }
         settle(1)
-        assertEquals("```\nlet a = 1;\n\n```\n\n", heard.last())
+        assertEquals("```\nlet a = 1;\n\n```", heard.last())
     }
 
     // The link menu's Remove and Save go through the core's edits (setLink, unlink) and write the web's Markdown.
