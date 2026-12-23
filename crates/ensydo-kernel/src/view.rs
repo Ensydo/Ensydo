@@ -584,16 +584,15 @@ fn list_meta_of(r: &Record) -> Obj {
     o
 }
 
-/// A task's record as the builder keeps it: `t` its newest time (`touched`), without each field's
-/// own time and the fields that are `null`, which are most of what a task takes and nothing here
-/// reads (docs/decisions/2026-12-21-memory-ceiling.md). `title` and `order` stay as they are: a
-/// task shows a `null` there as `null`. Of history, which the view has no part of, only its type.
-/// Any other record is kept whole.
-fn compact(mut r: Record) -> Record {
-    if r.kind() == Some("log") {
-        r.payload = Some(Obj::from_iter([("type".to_owned(), "log".into())]));
-        return r;
-    }
+/// A record as a builder whose records nobody reads back may keep it (the web's: its history,
+/// reminders and the rest read the store's own records): a task without each field's own time (`t`
+/// its newest, `touched`) and without the fields that are `null`, which are most of what it takes
+/// and the view doesn't read (docs/decisions/2026-12-21-memory-ceiling.md). `title` and `order`
+/// stay as they are: a task shows a `null` there as `null`. Any other record stays whole. The
+/// screens of the native apps read their builder's records (Updates tells when a task was made by
+/// its fields' times), so they add them as they are.
+#[must_use]
+pub fn compact(mut r: Record) -> Record {
     if r.kind() != Some("item") {
         return r;
     }
@@ -689,7 +688,6 @@ impl ViewBuilder {
 
     /// A record is new or changed.
     pub fn add(&mut self, r: Record) {
-        let r = compact(r);
         if self.personal_guess.is_none() && r.kind().is_some_and(is_personal_only) {
             self.personal_guess = Some(r.space_id.clone());
         }

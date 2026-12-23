@@ -614,7 +614,8 @@ impl ViewBuilder {
                     let concerns =
                         ensydo_kernel::reminders::concerns_reminders(record.payload.as_ref());
                     self.records.insert(id.clone(), r.clone());
-                    kernel.add(record);
+                    // (Nobody reads the kernel's records back here: `self.records` are the whole ones.)
+                    kernel.add(ensydo_kernel::view::compact(record));
                     if concerns {
                         self.reminders.insert(id, r.clone());
                         self.reminders_changed = true;
