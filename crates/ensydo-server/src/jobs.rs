@@ -25,12 +25,12 @@ use crate::http::AppState;
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
-/// core `TRASH_DAYS`: how long the apps show a task in the trash.
+/// core `TRASH_DAYS`: how long the apps show a task in the trash. What's been there longer goes on
+/// the server too; what a device restored offline before that it keeps itself (KtONo5vH).
 pub const TRASH_DAYS: i64 = 30;
-/// `TRASH_MARGIN_DAYS`: a device that was offline gets this many days more to sync.
-pub const TRASH_MARGIN_DAYS: i64 = 3;
-/// `SERVER_TRASH_DAYS`: what's been in the trash longer goes on the server.
-pub const SERVER_TRASH_DAYS: i64 = TRASH_DAYS + TRASH_MARGIN_DAYS;
+/// How long the trash isn't emptied after the sync epoch began (a restored dump, a new server):
+/// the time devices have to sync first ([`empty_trash`]).
+pub const RESTORED_DAYS: i32 = 3;
 /// usage.ts `USAGE_KEEP_DAYS`: the anonymous usage statistics are kept 30 days (privacy policy).
 pub const USAGE_KEEP_DAYS: i32 = 30;
 
@@ -43,13 +43,13 @@ pub fn start(state: &Arc<AppState>) {
         locks::TRASH_PURGE,
         HOUR,
         |pool| async move {
-            let n = purge_trash(&pool, jiff::Timestamp::now().as_millisecond(), 500).await?;
+            let n = empty_trash(&pool).await?;
             Ok((n.lists > 0 || n.records > 0).then(|| {
-            format!(
-                "trash purge: {} list(s), {} record(s) trashed over {SERVER_TRASH_DAYS} days ago",
-                n.lists, n.records
-            )
-        }))
+                format!(
+                    "trash purge: {} list(s), {} record(s) trashed over {TRASH_DAYS} days ago",
+                    n.lists, n.records
+                )
+            }))
         },
     );
     every(
@@ -169,11 +169,38 @@ pub struct TrashPurged {
     pub records: u64,
 }
 
+/// The trash purge's tick: [`purge_trash`] by the database's clock, which wrote `trashed_at` (this
+/// process's own may be off). Nothing goes in the first [`RESTORED_DAYS`] of a sync epoch: after a
+/// restored dump, what people took out of the trash since is marked trashed again here until
+/// their devices have pushed it.
+///
+/// # Errors
+/// The database fails.
+pub async fn empty_trash(pool: &Pool) -> Result<TrashPurged, ApiError> {
+    let now: i64 = {
+        let db = pool.get().await?;
+        // A dump leaves the epoch out: made here when no device has pulled yet.
+        crate::sync::sync_epoch(&**db).await?;
+        let row = db
+            .query_opt(
+                "select floor(extract(epoch from now()) * 1000)::int8 as now from sync_epoch
+                 where created_at <= now() - $1::int * interval '1 day'",
+                &[&RESTORED_DAYS],
+            )
+            .await?;
+        match row {
+            Some(row) => row.try_get("now")?,
+            None => return Ok(TrashPurged::default()),
+        }
+    };
+    purge_trash(pool, now, 500).await
+}
+
 /// `$1` as a time: milliseconds since the epoch.
 const CUTOFF: &str = "(to_timestamp(0) + $1::int8 * interval '1 millisecond')";
 
 /// trash.ts `purgeTrash` (5iguuKMi): what was marked trashed (`records.trashed_at`, the server's
-/// time of the first push that trashed it, migration 056) more than [`SERVER_TRASH_DAYS`] before
+/// time of the first push that trashed it, migration 056) more than [`TRASH_DAYS`] before
 /// `now_ms` goes, as a client's purge would do it. A list whose own record is trashed is deleted
 /// whole ([`crate::sync::delete_list_space`]); any other record becomes a tombstone with the next
 /// seq of its space, so devices drop it on their next pull. At most `batch` per transaction; the
@@ -182,7 +209,7 @@ const CUTOFF: &str = "(to_timestamp(0) + $1::int8 * interval '1 millisecond')";
 /// # Errors
 /// The database fails.
 pub async fn purge_trash(pool: &Pool, now_ms: i64, batch: i64) -> Result<TrashPurged, ApiError> {
-    let cutoff = now_ms - SERVER_TRASH_DAYS * DAY_MS;
+    let cutoff = now_ms - TRASH_DAYS * DAY_MS;
     let mut out = TrashPurged::default();
     let mut db = pool.get().await?;
     // Lists first: their records go with them.

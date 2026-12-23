@@ -256,7 +256,7 @@ export const PushRecordSchema = v.object({
   /**
    * The record is in the trash: its own `deletedAt`, or its task's or habit's for comments and
    * habit logs and prefs (trashMark in sync/trash-mark.ts). The server notes since when (its
-   * own clock) and empties the trash past TRASH_DAYS plus a margin (5iguuKMi). Missing (an older
+   * own clock) and empties the trash past TRASH_DAYS (5iguuKMi). Missing (an older
    * app) counts as not trashed: the mark goes and the record waits for a client's purge.
    */
   trashed: v.optional(v.boolean()),
