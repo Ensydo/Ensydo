@@ -79,27 +79,13 @@ class RemindersViewModel(
 
     /** Missed ones marked seen (`markReminderSeen`, the page passes those not seen yet): their dots go on every device. */
     // @feature:reminders.missed
-    fun seen(missed: List<MissedReminder>) {
-        val now = System.currentTimeMillis()
-        for (m in missed) {
-            screens.send {
-                JSONObject().put("feature", "reminder").put("event", "seen").put("now", now)
-                    .put("ids", JSONArray().put(m.last.id)).put("at", m.last.at)
-            }
-        }
-    }
+    fun seen(missed: List<MissedReminder>) = sendSeen(screens, missed)
 
     /** The box: a task done (its occurrence), a routine checked in for its day, as a notification's Done. */
-    fun done(r: ReminderRow) {
-        val now = System.currentTimeMillis()
-        screens.send { JSONObject().put("feature", "reminder").put("event", "done").put("now", now).put("id", r.id).put("occ", r.occ) }
-    }
+    fun done(r: ReminderRow) = sendDone(screens, r)
 
     /** Snoozed for a short while, as a notification's Snooze. */
-    fun snooze(r: ReminderRow) {
-        val now = System.currentTimeMillis()
-        screens.send { JSONObject().put("feature", "reminder").put("event", "snooze").put("now", now).put("id", r.id).put("until", "short") }
-    }
+    fun snooze(r: ReminderRow) = sendSnooze(screens, r)
 
     private fun tick() {
         val now = System.currentTimeMillis()
@@ -148,4 +134,27 @@ class RemindersViewModel(
         /** A moment after the change, so the core's clock is surely past it. */
         const val TICK_LATE_MS = 1_000L
     }
+}
+
+/** Missed ones marked seen (the reminder feature's `seen`), from the Reminders tool or For you. */
+internal fun sendSeen(screens: ScreenSource, missed: List<MissedReminder>) {
+    val now = System.currentTimeMillis()
+    for (m in missed) {
+        screens.send {
+            JSONObject().put("feature", "reminder").put("event", "seen").put("now", now)
+                .put("ids", JSONArray().put(m.last.id)).put("at", m.last.at)
+        }
+    }
+}
+
+/** A reminder's box: done (the reminder feature's `done`). */
+internal fun sendDone(screens: ScreenSource, r: ReminderRow) {
+    val now = System.currentTimeMillis()
+    screens.send { JSONObject().put("feature", "reminder").put("event", "done").put("now", now).put("id", r.id).put("occ", r.occ) }
+}
+
+/** A task's reminder snoozed for a short while (the reminder feature's `snooze`). */
+internal fun sendSnooze(screens: ScreenSource, r: ReminderRow) {
+    val now = System.currentTimeMillis()
+    screens.send { JSONObject().put("feature", "reminder").put("event", "snooze").put("now", now).put("id", r.id).put("until", "short") }
 }

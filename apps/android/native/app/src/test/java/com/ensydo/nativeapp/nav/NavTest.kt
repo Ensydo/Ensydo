@@ -25,6 +25,18 @@ class NavTest {
         assertEquals(Route.Today, nav.current)
     }
 
+    // @feature:updates.for-you
+    @Test
+    fun aToolsTabTakesThePlaceOfTheOneShownSoBackSkipsTheTabs() {
+        val nav = Nav(Route.Today)
+        nav.go(Route.Updates)
+        nav.swap(Route.Reminders)
+        nav.swap(Route.Updates)
+        assertEquals(stack(Route.Today, Route.Updates), nav.stack.value)
+        nav.swap(Route.Updates)
+        assertEquals(stack(Route.Today, Route.Updates), nav.stack.value)
+    }
+
     // @feature:views.url-links
     @Test
     fun backReturnsToTheViewsBeforeInTheirOrder() {
@@ -135,7 +147,7 @@ class NavTest {
     @Test
     fun everyRouteComesBackFromTheSavedState() {
         val all = listOf(
-            Route.Inbox, Route.Today, Route.Upcoming, Route.Routines, Route.Calendar, Route.Reminders, Route.Archive, Route.Trash,
+            Route.Inbox, Route.Today, Route.Upcoming, Route.Routines, Route.Calendar, Route.Reminders, Route.Updates, Route.Archive, Route.Trash,
             Route.Settings, Route.Licenses, Route.Calendars, Route.SettingsPage("account"), garden, Route.Area("a1"),
             Route.Tag("home:garden, back"), Route.View(Route.ViewKind.Someday), Route.Filter("f1"), Route.Card("t1"),
         )

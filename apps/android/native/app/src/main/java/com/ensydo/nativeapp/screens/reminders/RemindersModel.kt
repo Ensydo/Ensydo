@@ -111,14 +111,7 @@ data class RemindersModel(
     companion object {
         /** Parses the core's model; off the main thread ([RemindersViewModel]). */
         fun parse(json: JSONObject): RemindersModel = RemindersModel(
-            missed = json.objects("missed").map { m ->
-                MissedReminder(
-                    last = reminder(m.getJSONObject("last")),
-                    occs = m.optJSONArray("occs")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
-                    seen = m.optBoolean("seen"),
-                    today = m.optBoolean("today"),
-                )
-            },
+            missed = missed(json.optJSONArray("missed")),
             unseen = json.optInt("unseen"),
             days = json.objects("days").map { d ->
                 ReminderDay(d.getString("date"), d.optBoolean("today"), d.objects("reminders").map(::reminder))
@@ -128,6 +121,17 @@ data class RemindersModel(
             },
             nextChangeAt = if (json.isNull("nextChangeAt")) null else json.optDouble("nextChangeAt").toLong(),
         )
+
+        /** The core's missed reminders (`Missed`), as the Reminders tool and Updates › For you list them. */
+        fun missed(a: JSONArray?): List<MissedReminder> =
+            (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }.map { m ->
+                MissedReminder(
+                    last = reminder(m.getJSONObject("last")),
+                    occs = m.optJSONArray("occs")?.let { o -> (0 until o.length()).map { o.getString(it) } }.orEmpty(),
+                    seen = m.optBoolean("seen"),
+                    today = m.optBoolean("today"),
+                )
+            }
 
         private fun JSONObject.objects(key: String): List<JSONObject> =
             optJSONArray(key)?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()

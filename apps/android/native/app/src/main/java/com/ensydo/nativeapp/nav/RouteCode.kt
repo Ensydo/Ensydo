@@ -8,7 +8,7 @@ object RouteCode {
     /** The routes without an argument, by their tag. */
     private val PLAIN by lazy {
         listOf(
-            Route.Inbox, Route.Today, Route.Upcoming, Route.Routines, Route.Calendar, Route.Reminders,
+            Route.Inbox, Route.Today, Route.Upcoming, Route.Routines, Route.Calendar, Route.Reminders, Route.Updates,
             Route.Archive, Route.Trash, Route.Settings, Route.Licenses, Route.Calendars,
         ).associateBy { it.tag }
     }

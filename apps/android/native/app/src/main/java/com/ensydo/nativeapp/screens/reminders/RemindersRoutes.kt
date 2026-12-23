@@ -20,6 +20,8 @@ fun RouteScope.remindersRoutes() {
                 ui.openRoutine = id
                 vm.nav.go(Route.Routines)
             },
+            // The Updates tool's tabs (the web's Updates › Reminders).
+            onTab = { tab -> vm.nav.swap(tab.route) },
         )
     }
 }

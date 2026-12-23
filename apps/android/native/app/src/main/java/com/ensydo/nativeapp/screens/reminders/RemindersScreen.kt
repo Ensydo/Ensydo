@@ -53,6 +53,8 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.routines.RoutineIcon
+import com.ensydo.nativeapp.screens.updates.UpdatesTab
+import com.ensydo.nativeapp.screens.updates.UpdatesTabs
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -107,6 +109,8 @@ class ReminderActions(
     val onDone: (ReminderRow) -> Unit = {},
     /** A task's reminder snoozed (its ⋯). */
     val onSnooze: (ReminderRow) -> Unit = {},
+    /** The Updates tool's other tab; null: the page stands alone (no tabs, its own title). */
+    val onTab: ((UpdatesTab) -> Unit)? = null,
 )
 
 /** The Reminders tool, from its view model: the screen's state in, taps out. */
@@ -116,6 +120,7 @@ fun RemindersScreen(
     ui: Chrome,
     onOpenTask: (id: String, title: String) -> Unit,
     onOpenRoutine: (id: String) -> Unit,
+    onTab: ((UpdatesTab) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     // The now line's clock: once a minute, on the minute (only the line's text changes).
@@ -126,8 +131,8 @@ fun RemindersScreen(
             value = LocalTime.now().withSecond(0).withNano(0)
         }
     }
-    val actions = remember(vm, onOpenTask, onOpenRoutine) {
-        ReminderActions(onOpenTask, onOpenRoutine, vm::toggle, vm::seen, vm::done, vm::snooze)
+    val actions = remember(vm, onOpenTask, onOpenRoutine, onTab) {
+        ReminderActions(onOpenTask, onOpenRoutine, vm::toggle, vm::seen, vm::done, vm::snooze, onTab)
     }
     RemindersContent(state, "%02d:%02d".format(Locale.ROOT, now.hour, now.minute), ui, rememberLazyListState(), actions)
 }
@@ -147,8 +152,10 @@ fun RemindersContent(
     actions: ReminderActions,
 ) {
     val c = LocalColors.current
-    val head = PageHead(stringResource(R.string.tool_reminders), LucidePaths.Bell, c.mutedForeground)
+    val onTab = actions.onTab
+    val head = PageHead(stringResource(if (onTab != null) R.string.tool_updates else R.string.tool_reminders), LucidePaths.Bell, c.mutedForeground)
     Page(head, ui, listState, Modifier.testTag(Route.Reminders.tag)) {
+        if (onTab != null) item(key = "tabs", contentType = "tabs") { UpdatesTabs(UpdatesTab.Reminders, onTab) }
         val model = (state as? ScreenState.Ready)?.model ?: return@Page
         if (model.kinds.isNotEmpty()) {
             item(key = "filter", contentType = "filter") { KindFilter(model.kinds, actions.onKind) }
@@ -391,7 +398,7 @@ private fun ComingRow(r: ReminderRow, actions: ReminderActions) {
 /** A missed one (`reminder-missed`): the box with its dot until seen, its name on up to two lines, its time (or weekday) and what for, and ⋯. */
 // @feature:reminders.missed
 @Composable
-private fun MissedRow(m: MissedReminder, actions: ReminderActions) {
+internal fun MissedRow(m: MissedReminder, actions: ReminderActions) {
     val c = LocalColors.current
     val r = m.last
     val words = currentRowWords()

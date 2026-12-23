@@ -235,7 +235,7 @@ private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit
                 }
             }
         }
-        val label = stringResource(R.string.tool_reminders)
+        val label = stringResource(R.string.tool_updates)
         // The Reminders tool, as the desktop sidebar's head has its bell.
         // @feature:reminders.page
         PressBox(
