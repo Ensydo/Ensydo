@@ -29,8 +29,15 @@ pub fn serialize(doc: &Node) -> String {
     }
 }
 
+/// One block of a document as [`serialize`] writes it, empty when there is none.
+pub(super) fn serialize_block(doc: &Node, index: usize) -> String {
+    doc.content
+        .get(index)
+        .map_or_else(String::new, |block| render_child(doc, block, index, 0))
+}
+
 /// `MarkdownManager.isEmptyOutput`: nothing but spaces and the `&nbsp;` of empty paragraphs.
-fn is_empty_output(markdown: &str) -> bool {
+pub(super) fn is_empty_output(markdown: &str) -> bool {
     if js_trim(markdown).is_empty() {
         return true;
     }

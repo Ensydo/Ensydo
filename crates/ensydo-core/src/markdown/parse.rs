@@ -24,6 +24,7 @@ use self::inline::{
     Inl, autolinks, build, inline_depth, literal_html, nodes, protect_urls, restore, with_blanks,
 };
 use super::Node;
+use super::source::Piece;
 
 /// How deep containers (block quotes, list items) nest before the rest is read as plain text.
 pub(super) const MAX_DEPTH: usize = 16;
@@ -37,6 +38,11 @@ fn options() -> Options {
 /// Fixtures: `fixtures/markdown/corpus.json` (`doc`).
 #[must_use]
 pub fn parse(markdown: &str) -> Node {
+    read(markdown).1
+}
+
+/// [`parse`], with the text its line ends made one (`\n`) and where each block is in that.
+pub(super) fn read(markdown: &str) -> (String, Node, Vec<Piece>) {
     // `Lexer.lex`: line ends are `\n`.
     let src = markdown.replace("\r\n", "\n").replace('\r', "\n");
     // `marked` reads a lone marker with spaces after it as text, not as an empty item.
@@ -47,13 +53,19 @@ pub fn parse(markdown: &str) -> Node {
         && chars.all(|c| c == ' ')
     {
         let text = Node::text(&src, vec![]);
-        return Node::new("doc")
-            .with_content(vec![Node::new("paragraph").with_content(vec![text])]);
+        let doc =
+            Node::new("doc").with_content(vec![Node::new("paragraph").with_content(vec![text])]);
+        let piece = Piece {
+            text: 0..src.len(),
+            nodes: 0..1,
+        };
+        return (src, doc, vec![piece]);
     }
     let blocks = lex(&src, 0);
-    let mut doc = Node::new("doc").with_content(assemble(&src, &blocks, false, true));
+    let mut pieces = vec![];
+    let mut doc = Node::new("doc").with_content(assemble(&src, &blocks, false, true, &mut pieces));
     restore(&mut doc);
-    doc
+    (src, doc, pieces)
 }
 
 /// `lexer.blockTokens` with Tiptap's tokenizers: the blocks of `src`, where they are in it.
@@ -521,7 +533,7 @@ impl<'a> Reader<'a> {
         self.depth -= 1;
         self.indent = before;
         self.end_tag();
-        let content = assemble(self.src, &kids, true, true);
+        let content = assemble(self.src, &kids, true, true, &mut vec![]);
         let node = Node::new("blockquote").with_content(content);
         self.blk(Kind::Quote, vec![node], range)
     }
@@ -884,7 +896,7 @@ impl<'a> Reader<'a> {
             kids
         };
         let kids = self.item_blocks(kids, ordered || task, range);
-        let mut content = assemble(self.src, &kids, true, !task);
+        let mut content = assemble(self.src, &kids, true, !task, &mut vec![]);
         if !task {
             trim_last_paragraph(&mut content);
         }
@@ -1031,7 +1043,14 @@ impl<'a> Reader<'a> {
 
 /// The nodes of sibling blocks, with the empty paragraphs the blank lines between them make
 /// (`createImplicitEmptyParagraphsFromSpace`); a document also gets the ones at its ends.
-fn assemble(src: &str, blocks: &[Blk], nested: bool, implicit: bool) -> Vec<Node> {
+/// `pieces` gets where each block is, its spaces at the end with it.
+fn assemble(
+    src: &str,
+    blocks: &[Blk],
+    nested: bool,
+    implicit: bool,
+    pieces: &mut Vec<Piece>,
+) -> Vec<Node> {
     let mut out = vec![];
     let top = !nested;
     if top {
@@ -1047,6 +1066,21 @@ fn assemble(src: &str, blocks: &[Blk], nested: bool, implicit: bool) -> Vec<Node
             for _ in 0..separators(gap, nested).saturating_sub(1) {
                 out.push(Node::new("paragraph"));
             }
+        }
+        if !blk.nodes.is_empty() {
+            let line = slice(src, blk.end..src.len())
+                .split('\n')
+                .next()
+                .unwrap_or("");
+            let spaces = if line.trim().is_empty() {
+                line.len()
+            } else {
+                0
+            };
+            pieces.push(Piece {
+                text: blk.start..blk.end + spaces,
+                nodes: out.len()..out.len() + blk.nodes.len(),
+            });
         }
         out.extend(blk.nodes.iter().cloned());
         previous = Some(blk);
