@@ -50,6 +50,8 @@ data class NoteLink(
     val text: String? = null,
     /** It points to one of the server's tasks or lists: the app opens it itself, not the browser. */
     val app: Boolean = false,
+    /** The code of the task's comment it points to (`#c-<code>`): opened, the card shows that one, lit. */
+    val comment: String? = null,
 )
 
 /** Where a table cell's row sits (the core's `CellPlace`): [table] is the table's path, [align] the column's. */
@@ -288,6 +290,7 @@ data class NotesModel(
             if (o.isNull("task")) null else o.getString("task"),
             o.optBoolean("bare"),
             app = o.optBoolean("app"),
+            comment = if (o.isNull("comment")) null else o.getString("comment"),
         )
 
         private fun parseSpan(o: JSONObject): NoteSpan {

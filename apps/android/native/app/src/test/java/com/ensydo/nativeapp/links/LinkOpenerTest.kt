@@ -37,7 +37,11 @@ class LinkOpenerTest {
         override fun link(input: String): String {
             if (loadingFor-- > 0) return """{"loading":true}"""
             return when (Uri.parse(JSONObject(input).getString("url")).path) {
-                "/t/M1lkM1lk" -> """{"view":"list","id":"l1","task":"t1","row":{"id":"t1","title":"Milk","done":false,"listId":"l1"}}"""
+                "/t/M1lkM1lk" -> if (JSONObject(input).getString("url").endsWith("#c-C0mment1")) {
+                    """{"view":"list","id":"l1","task":"t1","comment":"C0mment1","row":{"id":"t1","title":"Milk","done":false,"listId":"l1"}}"""
+                } else {
+                    """{"view":"list","id":"l1","task":"t1","row":{"id":"t1","title":"Milk","done":false,"listId":"l1"}}"""
+                }
                 "/today" -> """{"view":"today"}"""
                 "/settings/account" -> """{"view":"settings","section":"account"}"""
                 "/t/AAAAAAAA" -> """{"unknown":true}"""
@@ -68,6 +72,21 @@ class LinkOpenerTest {
         assertEquals(listOf(Route.Upcoming, Route.Tag("home"), Route.Today), nav.stack.value)
         assertTrue(nav.back())
         assertEquals(listOf(Route.Upcoming, Route.Tag("home")), nav.stack.value)
+    }
+
+    // @feature:comments.links
+    @Test
+    fun aCommentsLinkOpensItsTaskAndAsksForTheCommentUntilItsShown() = runBlocking {
+        val opener = LinkOpener(Core(), Nav()) {}
+        assertTrue(opener.open("https://app.ensydo.com/t/M1lkM1lk#c-C0mment1", fresh = false))
+        assertEquals("Milk", opener.card.value?.title)
+        assertEquals(CommentAim("t1", "C0mment1"), opener.aim.value)
+        opener.aimed()
+        assertNull(opener.aim.value)
+        // A link to the task alone asks for no comment (and drops one asked for before).
+        opener.aimAt("t1", "Other111")
+        assertTrue(opener.open("https://app.ensydo.com/t/M1lkM1lk", fresh = false))
+        assertNull(opener.aim.value)
     }
 
     // @feature:views.url-links @feature:tasks.copy-link
