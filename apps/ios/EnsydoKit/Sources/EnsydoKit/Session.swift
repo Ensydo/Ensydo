@@ -231,6 +231,9 @@ public final class Session {
   /// The places, on show for as long as the session: the core adds a task to a list it has read.
   public let browse: ScreenModel<Browse>
   @ObservationIgnored private var browsing: Task<Void, Never>?
+  /// The synced settings, on show for as long as the session: every page tells times by them.
+  public let settings: ScreenModel<Settings>
+  @ObservationIgnored private var setting: Task<Void, Never>?
   /// The reminders to come, on show for as long as the session too.
   @ObservationIgnored private let alarms: ScreenModel<Alarms>
   @ObservationIgnored private var alarming: Task<Void, Never>?
@@ -294,6 +297,8 @@ public final class Session {
     /// The account's server and session; none in local mode.
     var server: URL?
     var token: String?
+    /// What it was signed in with.
+    var email: String?
     /// Opens the store.
     let storageKey: String
     /// Its first start went through. Until then a start does it again: the core keeps what's there.
@@ -310,6 +315,7 @@ public final class Session {
     self.clock = clock
     hub = ScreenHub()
     browse = ScreenModel(.browse, hub)
+    settings = ScreenModel(.settings, hub)
     alarms = ScreenModel(.alarms, hub)
     reminders = notices.map { 
       Reminders(
@@ -489,6 +495,7 @@ public final class Session {
       p.http.token = token
       p.profile.userId = userId
       p.profile.token = token
+      p.profile.email = p.email
       p.profile.begun = true
       do {
         try keep(p.profile)
@@ -567,6 +574,8 @@ public final class Session {
 
   /// The account's server; nil in local mode.
   public var server: URL? { kept?.server }
+  /// What it was signed in with; nil in local mode, and for a sign-in from before it was kept.
+  public var email: String? { kept?.email }
 
   /// Syncs now; false when it failed (the next try comes by itself).
   @discardableResult
@@ -657,6 +666,7 @@ public final class Session {
     tell(profile.userId)
     hub.attach(driver)
     browsing = Task { [browse] in await browse.run() }
+    setting = Task { [settings] in await settings.run() }
     if reminders != nil { alarming = Task { [alarms] in await alarms.run() } }
   }
 
@@ -769,6 +779,7 @@ public final class Session {
     stopSync()
     http = nil
     browsing?.cancel()
+    setting?.cancel()
     alarming?.cancel()
     hub.attach(nil)
     driver?.close()
@@ -974,6 +985,22 @@ public final class Session {
 
   private static func madeList(_ end: JSON) -> Bool {
     end["made"]?.string != nil && end["madeInbox"]?.bool != true
+  }
+
+  /// Sets these of the synced settings; the others stay.
+  public func set(_ changes: [String: JSON]) {
+    send("settings", "update", ["changes": .object(changes)])
+  }
+
+  /// On every task that has it, with the tags inside it; onto one that exists, they merge.
+  public func renameTag(_ tag: String, to name: String) {
+    send("batch", "renameTag", ["from": .string(tag), "to": .string(name)])
+  }
+  /// Off every task that has it.
+  public func removeTag(_ tag: String) { send("batch", "removeTag", ["tag": .string(tag)]) }
+  /// nil: back to its own.
+  public func colorTag(_ tag: String, _ color: String?) {
+    send("batch", "colorTag", ["tag": .string(tag), "color": JSON(color)])
   }
 
   /// `color` is sent only when it's another: one set on another device meanwhile stays.

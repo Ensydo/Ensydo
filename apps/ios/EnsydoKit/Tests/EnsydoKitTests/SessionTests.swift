@@ -61,6 +61,33 @@ struct SessionTests {
     #expect(list.parts.flatMap(\.rows).map(\.task.title) == ["Look into a standing desk"])
   }
 
+  @Test func theSettingsAndTheTagsChange() async throws {
+    let s = try await started()
+    await s.add("Call the plumber #home", from: .other)
+    let first = try await screen(s, .settings, as: Settings.self) { !$0.tags.isEmpty }
+    #expect(first.timeFormat == "auto")
+    #expect(first.prefs.showCounts)
+    #expect(first.reminderWords.choices.count == first.notify.reminders.count)
+    #expect(first.tags.map(\.tag) == ["home"])
+    #expect(first.tags.first?.picked == false)
+
+    s.set(["timeFormat": "24", "weekStart": "sun", "showCounts": false, "defaultReminder": nil])
+    let second = try await screen(s, .settings, as: Settings.self) { $0.timeFormat == "24" }
+    #expect(second.weekStart == "sun")
+    #expect(!second.prefs.showCounts)
+    #expect(second.notify.reminder == nil)
+
+    s.colorTag("home", "green")
+    s.renameTag("home", to: "house")
+    let third = try await screen(s, .settings, as: Settings.self) { $0.tags.first?.tag == "house" }
+    #expect(third.tags.count == 1)
+    #expect(third.tags.first?.open == 1)
+    #expect(third.tags.first?.color == "green")
+
+    s.removeTag("house")
+    _ = try await screen(s, .settings, as: Settings.self) { $0.tags.isEmpty }
+  }
+
   @Test func aKeyThatDoesNotOpenTheStoreKeepsTheData() async throws {
     _ = try await started()
     let kept = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()

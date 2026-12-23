@@ -596,3 +596,45 @@ public struct QuickAdd: Hashable, Sendable, Decodable {
   /// What to mark in the field.
   public let spans: [Span]
 }
+
+/// The synced settings this app has a page for.
+public struct Settings: Hashable, Sendable, Decodable {
+  public struct Prefs: Hashable, Sendable, Decodable {
+    /// Counts beside the lists.
+    public let showCounts: Bool
+  }
+  /// When the overdue digest comes: `daily`, `weekdays` or `off`, and its time.
+  public struct Nudge: Hashable, Sendable, Decodable {
+    public let days: String
+    public let time: String?
+  }
+  public struct Notify: Hashable, Sendable, Decodable {
+    /// In minutes from the task's time; nil: none.
+    public let reminders: [Int?]
+    public let reminder: Int?
+    public let nudges: [Nudge]
+    public let nudge: Nudge
+  }
+  public struct ReminderWords: Hashable, Sendable, Decodable {
+    /// Of each of `Notify.reminders`.
+    public let choices: [ReminderWord?]
+    public let picked: ReminderWord?
+  }
+  public struct Tag: Hashable, Sendable, Decodable, Identifiable {
+    public let tag: String
+    /// The open tasks that have it.
+    public let open: Double
+    public let color: String
+    /// The colour was chosen, else it's the tag's own.
+    public let picked: Bool
+    public var id: String { tag }
+  }
+  public let prefs: Prefs
+  /// `auto`, `12` or `24`.
+  public let timeFormat: String
+  /// `auto`, `mon` or `sun`.
+  public let weekStart: String
+  public let notify: Notify
+  public let reminderWords: ReminderWords
+  public let tags: [Tag]
+}

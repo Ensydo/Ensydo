@@ -18,3 +18,9 @@ search|-tab search
 search-results|-tab search -search web
 list-view|-list 'Website relaunch' -view YES
 list-edit|-list 'Website relaunch' -edit YES
+account|-tab lists -settings account
+settings|-tab lists -settings all
+settings-appearance|-tab lists -settings appearance
+settings-notifications|-tab lists -settings notifications
+settings-region|-tab lists -settings general
+settings-tags|-tab lists -settings tags

@@ -7,6 +7,7 @@ public enum ScreenKey: Hashable, Sendable {
   case upcoming
   case browse
   case alarms
+  case settings
   case task(String)
   /// How this device shows it is part of which screen it is.
   case list(String, ListLook = .init())
@@ -19,6 +20,7 @@ public enum ScreenKey: Hashable, Sendable {
     case .upcoming: ["screen": "upcoming"]
     case .browse: ["screen": "browse"]
     case .alarms: ["screen": "alarms"]
+    case .settings: ["screen": "settings"]
     case .task(let id): ["screen": "task", "id": .string(id)]
     case .list(let id, let look):
       look.json.map { ["screen": "list", "id": .string(id), "look": $0] }
