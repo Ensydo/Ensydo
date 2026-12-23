@@ -19,6 +19,8 @@ data class DropSlot(
      * subtask and nothing is dropped (the web's `staysNested`).
      */
     val stays: Boolean = false,
+    /** A place among the part's rows; false: wherever its sorting puts it (a smart view's board's other column). */
+    val placed: Boolean = true,
 )
 
 /** A laid-out item of the list's page: its key, top and bottom in the list's offset space. */

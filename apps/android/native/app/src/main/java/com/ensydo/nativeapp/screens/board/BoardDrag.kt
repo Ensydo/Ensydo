@@ -69,19 +69,20 @@ class BoardDrag {
         val lifted = card ?: return null
         val column = columns.firstOrNull { c -> bounds[c.key]?.let { finger.x in it.left..it.right } == true } ?: return null
         val top = bounds[column.key]?.top ?: return null
-        // A smart view's board: into another column that takes drops, its field set by the core
-        // (no place among its cards: the sorting puts it); the slot's part is the column's key.
-        if (column.part == null) {
-            val group = column.group?.takeIf { column.drops && column.key != from } ?: return null
-            return BoardSlot(column.key, DropSlot(group, null, 0), top)
+        // A smart view's board: the slot's part is the column's key; another column takes it only
+        // when it takes drops, its field set by the core (the web's `#groupPlan`).
+        val own = column.key == from
+        val part = if (column.part == null) {
+            column.group?.takeIf { own || column.drops } ?: return null
+        } else {
+            column.part
         }
-        val part = column.part
         val list = lists[column.key] ?: return null
         // As a list's part (dropSlots): sorted by hand, any place; by date or priority, any place in
-        // its own column (it takes a neighbour's); else into another column only, at its top.
-        val own = column.key == from
+        // its own column (it takes a neighbour's); else into another column only, at its top (on a
+        // smart view's board, where its sorting puts it).
         val every = sort == "manual" || (own && (sort == "due" || sort == "priority"))
-        if (!every) return if (own) null else BoardSlot(column.key, DropSlot(part, null, 0), top)
+        if (!every) return if (own) null else BoardSlot(column.key, DropSlot(part, null, 0, placed = column.part != null), top)
         val info = list.layoutInfo
         val visible = info.visibleItemsInfo
         // The finger in the list's item space; the first card under it: past every laid-out card

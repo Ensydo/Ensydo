@@ -19,6 +19,7 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.screens.routines.ShareAsks
 import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.core.Downloads
 import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.core.nextSyncLimit
@@ -2458,14 +2459,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Task [id] let go in another column of a smart view's board: the core's batch `dropColumn`
-     * out of column [from] into [to] (the board's column keys, as JSON) sets that column's field.
+     * A card let go on a smart view's board: the core's batch `dropColumn` out of its column into
+     * the slot's (the board's column keys, as JSON) sets that column's field; at a place among its
+     * cards, it takes a neighbour's value or its order there as the board's sorting allows.
      */
     // @feature:views.smart-board
-    fun dropColumn(id: String, from: String, to: String) {
+    fun dropColumn(drop: ColumnDrop) {
         if (unlockedAs == null) return
         val at = now()
-        driver?.send { event("batch", "dropColumn").put("now", at).put("id", id).put("from", JSONObject(from)).put("to", JSONObject(to)) }
+        val slot = drop.slot
+        driver?.send {
+            event("batch", "dropColumn").put("now", at).put("id", drop.id).put("from", JSONObject(drop.from)).put("to", JSONObject(slot.part)).apply {
+                // The core's `Place` among the column's cards: "start", "end", or {"before": id}; none where the sorting puts it.
+                if (slot.placed) put("place", slot.before?.let { JSONObject().put("before", it) } ?: if (slot.end) "end" else "start")
+                drop.of?.let { put("of", JSONObject(it)) }
+            }
+        }
     }
 
     /**
