@@ -21,6 +21,14 @@ enum Words {
     return at.formatted(date: .omitted, time: .shortened)
   }
 
+  /// `1 h 15 min`, `3 days`.
+  static func length(_ length: TaskCard.Length.Word) -> String {
+    let whole = Duration.seconds(
+      ((length.days * 24 + length.hours) * 60 + length.minutes) * 60)
+    return whole.formatted(
+      .units(allowed: length.days > 0 ? [.days] : [.hours, .minutes], width: .abbreviated))
+  }
+
   static func when(_ when: RowDate) -> String {
     switch when.said {
     case .nothing: return ""
@@ -152,7 +160,45 @@ enum Words {
       String(
         localized: "\(done.count) tasks moved to \(done.list ?? String(localized: "Inbox"))")
     case "rescheduled": String(localized: "\(done.count) tasks rescheduled")
+    case "listArchived":
+      done.archived
+        ? String(localized: "“\(listName(done))” archived")
+        : String(localized: "“\(listName(done))” is back from the archive")
+    case "listTrashed": String(localized: "“\(listName(done))” moved to the trash")
     default: nil
+    }
+  }
+
+  private static func listName(_ done: Undoable) -> String {
+    if let name = done.name, !name.isEmpty { name } else { String(localized: "Untitled") }
+  }
+
+  /// A palette colour, for who doesn't see it.
+  static func color(_ name: String) -> String {
+    switch name {
+    case "red": String(localized: "Red")
+    case "orange": String(localized: "Orange")
+    case "amber": String(localized: "Amber")
+    case "yellow": String(localized: "Yellow")
+    case "lime": String(localized: "Lime")
+    case "green": String(localized: "Green")
+    case "emerald": String(localized: "Emerald")
+    case "teal": String(localized: "Teal")
+    case "cyan": String(localized: "Cyan")
+    case "sky": String(localized: "Sky")
+    case "blue": String(localized: "Blue")
+    case "indigo": String(localized: "Indigo")
+    case "violet": String(localized: "Violet")
+    case "purple": String(localized: "Purple")
+    case "magenta": String(localized: "Magenta")
+    case "pink": String(localized: "Pink")
+    case "rose": String(localized: "Rose")
+    case "sand": String(localized: "Sand")
+    case "sage": String(localized: "Sage")
+    case "slate": String(localized: "Slate")
+    case "mauve": String(localized: "Mauve")
+    case "gray": String(localized: "Gray")
+    default: name
     }
   }
 

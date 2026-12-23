@@ -21,6 +21,8 @@ struct PageTitle<Mark: View>: View {
   var about: String?
   /// Less under a bar with buttons, which has air of its own.
   var top: CGFloat = 12
+  /// Its buttons, at the end of the line.
+  var tools: AnyView?
   @ViewBuilder let mark: Mark
 
   var body: some View {
@@ -29,6 +31,10 @@ struct PageTitle<Mark: View>: View {
         mark
         Text(title).type(Typography.title).foregroundStyle(Tone.foreground).lineLimit(2)
           .accessibilityAddTraits(.isHeader)
+        if let tools {
+          Spacer(minLength: 0)
+          tools
+        }
       }
       .frame(minHeight: 44)
       if let about, !about.isEmpty {

@@ -43,6 +43,11 @@ struct SessionTests {
     return try #require(model.shown.model)
   }
 
+  /// Up to five seconds; what isn't there by then fails the check after it.
+  private func until(_ what: () -> Bool) async {
+    for _ in 0..<500 where !what() { try? await Task.sleep(for: .milliseconds(10)) }
+  }
+
   @Test func localModeStartsWithAnInboxAndOpensAgain() async throws {
     let s = try await started()
     let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
@@ -275,6 +280,85 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  @Test func aListIsShownAsThisDeviceChose() async throws {
+    let s = try await started()
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let home = try #require(await s.createList("Home"))
+    for title in ["Pears", "Apples", "Quinces !high"] { await s.add(title, from: .list(home)) }
+    let done = try #require(await s.add("Plums", from: .list(home)))
+    s.complete([done])
+
+    let page = Listing(home, s.hub, kept: kept)
+    var titles: [String] {
+      page.shown.model?.parts.flatMap(\.rows).map(\.task.title) ?? []
+    }
+    // As the page's `.task(id:)` does it.
+    func shows(_ wanted: [String]) async {
+      let run = Task { await page.run() }
+      await until { titles == wanted }
+      #expect(titles == wanted)
+      run.cancel()
+      await run.value
+    }
+    await shows(["Pears", "Apples", "Quinces"])
+    #expect(page.shown.model?.options.changed == [])
+    page.choose("sort", "title")
+    await shows(["Apples", "Pears", "Quinces"])
+    page.choose("dir", "desc")
+    page.choose("group", "none")
+    await shows(["Quinces", "Pears", "Apples"])
+    page.showsDone = true
+    await shows(["Quinces", "Pears", "Apples", "Plums"])
+    // A change on the page as chosen reaches it.
+    let run = Task { await page.run() }
+    await s.add("Zucchini", from: .list(home))
+    await until { titles.first == "Zucchini" }
+    #expect(titles.first == "Zucchini")
+    run.cancel()
+    await run.value
+
+    // Kept, for the next start and, once said, for other lists.
+    #expect(Listing(home, s.hub, kept: kept).look == page.look)
+    page.useForNewLists()
+    let work = try #require(await s.createList("Work"))
+    let other = Listing(work, s.hub, kept: kept)
+    let second = Task { await other.run() }
+    await until { other.shown.model != nil }
+    #expect(other.shown.model?.options.sort == "title")
+    second.cancel()
+    await second.value
+
+    page.reset()
+    await shows(["Zucchini", "Quinces", "Pears", "Apples", "Plums"])
+    #expect(s.problem == nil)
+  }
+
+  @Test func aListIsEditedCopiedArchivedAndDeleted() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home", icon: "lucide:house", color: "green"))
+    await s.add("Water the plants", from: .list(home))
+    s.editList(home, name: "Flat", color: "red")
+    let flat = try await screen(s, .list(home), as: ListScreen.self) { $0.name == "Flat" }
+    #expect(flat.color == "red")
+    #expect(flat.icon == .lucide("house"))
+
+    let copy = try #require(await s.duplicateList(home, name: "Flat (copy)"))
+    let copied = try await screen(s, .list(copy), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
+    #expect(copied.name == "Flat (copy)")
+    #expect(copied.parts.flatMap(\.rows).map(\.task.title) == ["Water the plants"])
+
+    s.archiveList(copy)
+    await until { s.undoable?.kind == "listArchived" }
+    #expect(s.undoable?.name == "Flat (copy)")
+    #expect(s.undoable?.archived == true)
+    s.trashList(home)
+    await until { s.undoable?.kind == "listTrashed" }
+    _ = try await screen(s, .browse, as: Browse.self) { $0.areas.flatMap(\.lists).isEmpty }
+    s.undo(try #require(s.undoable))
+    _ = try await screen(s, .browse, as: Browse.self) { $0.areas.flatMap(\.lists).map(\.id) == [home] }
+    #expect(s.problem == nil)
+  }
+
   @Test func whatIsOverdueMovesToToday() async throws {
     let s = try await started()
     await s.add("Water the plants yesterday", from: .other)
@@ -332,6 +416,7 @@ struct SessionTests {
     }
     #expect(ticked.checklistDone.map(\.text) == ["Buy flowers"])
     s.checklist(id, .delete(line: card.checklist[1].id))
+    s.when(id, .clearTime)
     s.when(id, .clear)
     let cleared = try await screen(s, .task(id), as: TaskCard.self) {
       $0.checklist.isEmpty && $0.when.chip == nil

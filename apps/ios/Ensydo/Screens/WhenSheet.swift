@@ -37,7 +37,7 @@ struct WhenSheet: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
               bar(at == .deadline && deadline != nil ? "Remove deadline" : nil, id: "remove-deadline") {
                 edit(.deadline(nil))
-                path.removeLast()
+                if !path.isEmpty { path.removeLast() }
               }
             }
         }
@@ -207,11 +207,16 @@ private struct MainPage: View {
     }
   }
 
+  private var time: String? { card.when.chip?.start?.time.map(Words.time) }
+  private var length: String? { card.picker.length.picked.map(Words.length) }
+
   private var tiles: some View {
     TilePairs {
       PageTile(
-        icon: .clock, label: "Start time", value: card.when.chip?.start?.time.map(Words.time),
-        clear: { edit(.time(nil, ofDeadline: false)) }
+        icon: .clock, label: time == nil && length != nil ? "Duration" : "Start time",
+        value: time == nil && length == nil
+          ? nil : [time, length].compactMap { $0 }.joined(separator: " · "),
+        clear: { edit(.clearTime) }
       ) { show(.time) }
       .disabled(start == nil)
       .accessibilityIdentifier("tile time")

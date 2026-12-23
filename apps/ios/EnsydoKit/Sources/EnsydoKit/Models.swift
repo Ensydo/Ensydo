@@ -209,6 +209,18 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
     /// The weekdays in the order the user's week runs, 0 Sunday … 6 Saturday.
     public let week: [Int]
     public let `repeat`: RepeatFacts?
+    /// How long the task takes.
+    public let length: Length
+  }
+  public struct Length: Hashable, Sendable, Decodable {
+    /// Whole days from two on, else hours and minutes.
+    public struct Word: Hashable, Sendable, Decodable {
+      public let days: Int
+      public let hours: Int
+      public let minutes: Int
+    }
+    /// Nil: no length.
+    public let picked: Word?
   }
   /// A reminder that's set.
   public struct Reminder: Hashable, Sendable, Decodable {
@@ -350,6 +362,52 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable {
   public let color: String?
   /// The page from top to bottom, finished tasks last.
   public let parts: [Part]
+  public let options: ListOptions
+  public let archived: Bool
+  /// The areas it can go to; none: it can't be moved.
+  public let moveTargets: [MoveTarget]?
+  /// Someone else's, shared with the user: not theirs to archive or delete.
+  public let member: Bool?
+  /// An area, not a list.
+  public let area: Bool?
+}
+
+/// A list's view options: what applies and what there is to choose, in order.
+public struct ListOptions: Hashable, Sendable, Decodable {
+  /// `none`, `section`, `due`, `priority`, `tag`, …
+  public let group: String
+  /// `manual`, `due`, `priority`, `title`, `changed`
+  public let sort: String
+  /// `asc`: the sorting's natural order.
+  public let dir: String
+  /// The sorting has a direction to choose.
+  public let dirApplies: Bool
+  public let groupings: [String]
+  public let sortings: [String]
+  /// A title's most lines, 0 for all.
+  public let lines: Int
+  public let lineChoices: [Int]
+  /// Rows show their notes' first lines.
+  public let notes: Bool
+  /// What's unlike this device's defaults (`sort`, `group`, `titleLines`, …).
+  public let changed: [String]
+  let view: JSON
+  let reset: JSON?
+}
+
+/// An area a list can go to.
+public struct MoveTarget: Hashable, Sendable, Decodable, Identifiable {
+  /// The move changes who sees the list, so the user is asked first.
+  public struct Ask: Hashable, Sendable, Decodable {
+    /// `share`: its people get the list; `unshare`: it leaves the shared `area`.
+    public let kind: String
+    public let area: String?
+  }
+  public let id: String
+  public let name: String
+  /// It's there now.
+  public let here: Bool?
+  public let ask: Ask?
 }
 
 public struct Browse: Hashable, Sendable, Decodable {
@@ -364,13 +422,17 @@ public struct Browse: Hashable, Sendable, Decodable {
     public let icon: ListIcon
     public let color: String?
 
+    public init(id: String, name: String, icon: ListIcon, color: String?) {
+      self.id = id
+      self.name = name
+      count = Count(late: 0, today: 0)
+      self.icon = icon
+      self.color = color
+    }
+
     /// A list search found: it can be one Browse doesn't show (archived).
     public init(_ found: SearchResults.ListHit) {
-      id = found.id
-      name = found.name
-      count = Count(late: 0, today: 0)
-      icon = found.icon
-      color = found.color
+      self.init(id: found.id, name: found.name, icon: found.icon, color: found.color)
     }
   }
   public struct Smart: Hashable, Sendable, Decodable, Identifiable {

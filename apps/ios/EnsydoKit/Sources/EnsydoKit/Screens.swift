@@ -8,7 +8,8 @@ public enum ScreenKey: Hashable, Sendable {
   case browse
   case alarms
   case task(String)
-  case list(String)
+  /// How this device shows it is part of which screen it is.
+  case list(String, ListLook = .init())
   /// What's typed; the tasks opened last here come first while nothing is.
   case search(String, opened: [String] = [])
 
@@ -19,7 +20,9 @@ public enum ScreenKey: Hashable, Sendable {
     case .browse: ["screen": "browse"]
     case .alarms: ["screen": "alarms"]
     case .task(let id): ["screen": "task", "id": .string(id)]
-    case .list(let id): ["screen": "list", "id": .string(id)]
+    case .list(let id, let look):
+      look.json.map { ["screen": "list", "id": .string(id), "look": $0] }
+        ?? ["screen": "list", "id": .string(id)]
     case .search(let query, let opened):
       // As the core writes the key, which is how its changes are matched: nothing for none.
       opened.isEmpty
@@ -110,6 +113,8 @@ public final class ScreenModel<Model: Decodable & Sendable> {
   @ObservationIgnored private let hub: ScreenHub
   /// Told of each new model.
   @ObservationIgnored var onModel: ((Model) -> Void)?
+  /// Told that it's gone.
+  @ObservationIgnored var onMissing: (() -> Void)?
 
   public init(_ key: ScreenKey, _ hub: ScreenHub) {
     self.key = key.json.text
@@ -128,7 +133,7 @@ public final class ScreenModel<Model: Decodable & Sendable> {
       if Task.isCancelled { return }
       if let next {
         shown = next
-        if let model = next.model { onModel?(model) }
+        if let model = next.model { onModel?(model) } else { onMissing?() }
       }
     }
   }

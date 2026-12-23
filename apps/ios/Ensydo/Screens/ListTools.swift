@@ -1,0 +1,385 @@
+import EnsydoKit
+import SwiftUI
+
+/// Beside a list's name: how it's shown, and what can be done with it.
+struct ListTools: View {
+  let page: Listing
+  let list: ListScreen
+  @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
+  @State private var viewing = Launch.view
+  @State private var editing = false
+  @State private var asking: MoveTarget?
+  /// Its copy, opened once it's made.
+  @State private var copy: Browse.Place?
+
+  private var name: String { list.name.isEmpty ? String(localized: "Untitled") : list.name }
+
+  var body: some View {
+    HStack(spacing: 0) {
+      Button { viewing = true } label: { tool(.view) }
+        .buttonStyle(.plain)
+        .accessibilityLabel("View")
+        .accessibilityIdentifier("view options")
+        .popover(isPresented: $viewing, arrowEdge: .top) {
+          ViewCard(page: page).presentationCompactAdaptation(.popover)
+        }
+      if list.area != true {
+        Menu { items } label: { tool(.more) }
+          .buttonStyle(.plain)
+          .accessibilityLabel("More")
+          .accessibilityIdentifier("list menu")
+      }
+    }
+    .foregroundStyle(Tone.foreground)
+    // The icons end where the rows do, their tap areas past them.
+    .padding(.trailing, -12)
+    .sheet(isPresented: $editing) { EditList(list: list) }
+    .navigationDestination(item: $copy) { ListPage(place: $0, hub: session.hub) }
+    .alert(
+      asking?.ask?.kind == "unshare" ? "Stop sharing “\(name)”?" : "Share “\(name)”?",
+      isPresented: .init(get: { asking != nil }, set: { if !$0 { asking = nil } }),
+      presenting: asking
+    ) { to in
+      if to.ask?.kind == "unshare" {
+        Button("Keep sharing") { session.moveList(list.id, toArea: to.id) }
+        Button("Stop sharing", role: .destructive) {
+          session.moveList(list.id, toArea: to.id, stop: true)
+        }
+      } else {
+        Button("Share") { session.moveList(list.id, toArea: to.id) }
+      }
+      Button("Cancel", role: .cancel) {}
+    } message: { to in
+      if to.ask?.kind == "unshare" {
+        Text(
+          "It’s shared because it’s in \(area(to.ask?.area)). If you move it out, you can keep sharing it with the same people or keep it just for you."
+        )
+      } else {
+        Text("Everyone in \(area(to.name)) will see “\(name)” and its tasks.")
+      }
+    }
+  }
+
+  private func area(_ name: String?) -> String {
+    if let name, !name.isEmpty { name } else { String(localized: "Untitled") }
+  }
+
+  private func tool(_ icon: Icon) -> some View {
+    Glyph(icon, 20).frame(width: 44, height: 44).contentShape(.rect)
+  }
+
+  @ViewBuilder private var items: some View {
+    if !list.inbox {
+      Button { editing = true } label: { label("Edit list", .edit) }
+    }
+    if let areas = list.moveTargets, !areas.isEmpty {
+      Menu {
+        ForEach(areas) { to in
+          Toggle(
+            area(to.name),
+            isOn: .init(
+              get: { to.here == true },
+              set: { on in
+                guard on else { return }
+                if to.ask == nil { session.moveList(list.id, toArea: to.id) } else { asking = to }
+              }))
+        }
+      } label: {
+        label("Move to area", .move)
+      }
+    }
+    if !list.archived {
+      Button {
+        Task {
+          let copied = String(localized: "\(name) (copy)")
+          guard let id = await session.duplicateList(list.id, name: copied) else { return }
+          copy = .init(id: id, name: copied, icon: list.icon, color: list.color)
+        }
+      } label: {
+        label("Duplicate", .copy)
+      }
+    }
+    if !list.inbox, list.member != true {
+      Button {
+        session.archiveList(list.id, !list.archived)
+        if !list.archived { dismiss() }
+      } label: {
+        label(list.archived ? "Take out of the archive" : "Archive", .archive)
+      }
+      Button(role: .destructive) {
+        session.trashList(list.id)
+        dismiss()
+      } label: {
+        label("Delete", .trash)
+      }
+    }
+  }
+
+  private func label(_ name: LocalizedStringKey, _ icon: Icon) -> some View {
+    Label { Text(name) } icon: { icon.image() }
+  }
+}
+
+/// A list's view options: how it's sorted and grouped, how much of a task shows, and how that
+/// stands against this device's defaults. They apply at once, on the page behind.
+private struct ViewCard: View {
+  let page: Listing
+  @State private var more = false
+
+  var body: some View {
+    if let o = page.shown.model?.options {
+      VStack(alignment: .leading, spacing: 12) {
+        field("Sort") {
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { sorting(o) }
+            VStack(spacing: 6) { sorting(o) }
+          }
+        }
+        if !o.groupings.isEmpty {
+          field("Group") {
+            choice("Group", o.groupings, o.group, Self.grouping, id: "group") {
+              page.choose("group", .string($0))
+            }
+          }
+        }
+        Toggle("Show completed", isOn: Bindable(page).showsDone).type(Typography.row)
+          .padding(.horizontal, 2)
+        Button {
+          withAnimation(.snappy) { more.toggle() }
+        } label: {
+          HStack(spacing: 4) {
+            Text("More").type(Typography.xs)
+            Glyph(.chevronDown, 14).rotationEffect(.degrees(more ? 180 : 0))
+          }
+          .foregroundStyle(Tone.mutedForeground)
+          .frame(minHeight: 32)
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("view more")
+        if more {
+          field("Title lines") {
+            Picker(
+              "Title lines",
+              selection: .init(get: { o.lines }, set: { page.choose("lines", .int(Int64($0))) })
+            ) {
+              ForEach(o.lineChoices, id: \.self) {
+                if $0 == 0 { Text("All") } else { Text(verbatim: "\($0)") }
+              }
+            }
+            .pickerStyle(.segmented)
+          }
+          Toggle(
+            "Description",
+            isOn: .init(get: { o.notes }, set: { page.choose("notes", .bool($0)) })
+          )
+          .type(Typography.row)
+          .padding(.horizontal, 2)
+        }
+        defaults(o)
+      }
+      .foregroundStyle(Tone.foreground)
+      .tint(Tone.primary)
+      .padding(16)
+      .frame(width: 320)
+    }
+  }
+
+  @ViewBuilder private func sorting(_ o: ListOptions) -> some View {
+    choice("Sort", o.sortings, o.sort, Self.sorting, id: "sort") { page.choose("sort", .string($0)) }
+    if o.dirApplies {
+      let words = Self.direction(o.sort, up: o.dir == "asc")
+      Button {
+        page.choose("dir", o.dir == "asc" ? "desc" : "asc")
+      } label: {
+        HStack(spacing: 6) {
+          Glyph(o.dir == "asc" ? .ascending : .descending, 16)
+          Text(words).type(Typography.body).lineLimit(1).fixedSize()
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: 44)
+        .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Order")
+      .accessibilityValue(words)
+      .accessibilityIdentifier("view order")
+    }
+  }
+
+  @ViewBuilder private func defaults(_ o: ListOptions) -> some View {
+    let changed = o.changed.compactMap(Self.changed)
+    if changed.isEmpty {
+      Text("Same as your defaults").type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+    } else {
+      VStack(alignment: .leading, spacing: 4) {
+        Text("Changed: \(changed.formatted(.list(type: .and)))")
+          .type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+        HStack(spacing: 20) {
+          Button("Reset") { page.reset() }
+          Button("Use for new lists") { page.useForNewLists() }.foregroundStyle(Tone.primaryText)
+        }
+        .buttonStyle(.plain)
+        .type(Typography.body)
+        .frame(minHeight: 36)
+      }
+    }
+  }
+
+  private func field(_ name: LocalizedStringKey, @ViewBuilder _ content: () -> some View)
+    -> some View
+  {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(name).type(Typography.xs).foregroundStyle(Tone.mutedForeground).padding(.horizontal, 2)
+        .accessibilityHidden(true)
+      content()
+    }
+  }
+
+  /// One of several: a quiet field with a menu of them.
+  private func choice(
+    _ name: LocalizedStringKey, _ all: [String], _ now: String,
+    _ word: @escaping (String) -> (String, Icon), id: String, pick: @escaping (String) -> Void
+  ) -> some View {
+    let (text, icon) = word(now)
+    return Menu {
+      Picker(name, selection: .init(get: { now }, set: { if $0 != now { pick($0) } })) {
+        ForEach(all, id: \.self) { one in
+          let (text, icon) = word(one)
+          Label { Text(text) } icon: { icon.image() }.tag(one)
+        }
+      }
+    } label: {
+      HStack(spacing: 8) {
+        Glyph(icon, 16).foregroundStyle(Tone.mutedForeground)
+        Text(text).type(Typography.row).lineLimit(1).foregroundStyle(Tone.foreground)
+        Spacer(minLength: 0)
+        Glyph(.chevronDown, 16).foregroundStyle(Tone.mutedForeground)
+      }
+      .padding(.horizontal, 12)
+      .frame(minHeight: 44)
+      .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(name)
+    .accessibilityValue(text)
+    .accessibilityIdentifier("view \(id)")
+  }
+
+  private static func sorting(_ sort: String) -> (String, Icon) {
+    switch sort {
+    case "manual": (String(localized: "Manual"), .grip)
+    case "due": (String(localized: "Date"), .calendarClock)
+    case "priority": (String(localized: "Priority"), .flag)
+    case "title": (String(localized: "Title"), .alphabet)
+    default: (String(localized: "Last changed"), .history)
+    }
+  }
+
+  private static func grouping(_ group: String) -> (String, Icon) {
+    switch group {
+    case "section": (String(localized: "Section"), .section)
+    case "due": (String(localized: "Date"), .calendar)
+    case "priority": (String(localized: "Priority"), .flag)
+    case "tag": (String(localized: "Tag"), .tag)
+    case "list": (String(localized: "List"), .list)
+    case "changed": (String(localized: "Last changed"), .history)
+    default: (String(localized: "None"), .none)
+    }
+  }
+
+  private static func direction(_ sort: String, up: Bool) -> String {
+    switch sort {
+    case "due": up ? String(localized: "Earliest first") : String(localized: "Latest first")
+    case "priority": up ? String(localized: "Highest first") : String(localized: "Lowest first")
+    case "title": up ? "A→Z" : "Z→A"
+    default: up ? String(localized: "Newest first") : String(localized: "Oldest first")
+    }
+  }
+
+  /// Nil for one iOS has nothing to choose for: a board's.
+  private static func changed(_ option: String) -> String? {
+    switch option {
+    case "sort": String(localized: "Sort")
+    case "group": String(localized: "Group")
+    case "titleLines": String(localized: "Title lines")
+    case "description": String(localized: "Description")
+    default: nil
+    }
+  }
+}
+
+/// A list's name and colour.
+private struct EditList: View {
+  let list: ListScreen
+  @Environment(Session.self) private var session
+  @Environment(\.dismiss) private var dismiss
+  @State private var name: String
+  @State private var color: String?
+
+  init(list: ListScreen) {
+    self.list = list
+    _name = State(initialValue: list.name)
+    _color = State(initialValue: list.color)
+  }
+
+  private var named: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 20) {
+          HStack(spacing: 10) {
+            ListIconView(icon: list.icon, color: Tone.list(color), size: 22)
+            TextField("Name", text: $name)
+              .type(Typography.row)
+              .submitLabel(.done)
+              .onSubmit { if !named.isEmpty { save() } }
+              .accessibilityIdentifier("list name")
+          }
+          .padding(.horizontal, 14)
+          .frame(minHeight: 48)
+          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+          LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
+            swatch(nil, String(localized: "No colour"))
+            ForEach(Tints.names, id: \.self) { swatch($0, Words.color($0)) }
+          }
+        }
+        .padding(16)
+      }
+      .background(Tone.background)
+      .navigationTitle("Edit list")
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Save", action: save).disabled(named.isEmpty)
+        }
+      }
+    }
+    .presentationDetents([.medium, .large])
+  }
+
+  private func swatch(_ value: String?, _ word: String) -> some View {
+    Button {
+      color = value
+    } label: {
+      Circle().fill(Tone.list(value)).frame(width: 26, height: 26)
+        .padding(5)
+        .overlay {
+          if color == value { Circle().strokeBorder(Tone.foreground, lineWidth: 2) }
+        }
+        .frame(width: 44, height: 44)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(word)
+    .accessibilityAddTraits(color == value ? .isSelected : [])
+  }
+
+  private func save() {
+    session.editList(list.id, name: named, color: color)
+    dismiss()
+  }
+}

@@ -43,6 +43,8 @@ struct TaskRowView: View {
   var depth = 0
   /// Its notes' first lines, where a list shows them.
   var description: String?
+  /// Its title's most lines, 0 for all.
+  var lines = 2
   /// Ticked here, until the core's screen says so.
   @State private var ticked = false
   /// The box's place: as high as the title's first line with the air around it.
@@ -79,7 +81,7 @@ struct TaskRowView: View {
             .italic(task.title.isEmpty)
             .foregroundStyle(done || task.title.isEmpty ? Tone.mutedForeground : Tone.foreground)
             .strikethrough(task.cancelled)
-            .lineLimit(2)
+            .lineLimit(lines == 0 ? nil : lines)
           TaskDetails(task: task, showList: showList, described: description != nil)
         }
         if let description, !description.isEmpty {

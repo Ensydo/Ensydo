@@ -4,8 +4,10 @@ import SwiftUI
 /// lucide.json into glyphs.json, which is small enough to read before the first frame.
 enum Icon: String, CaseIterable {
   case add = "plus"
+  case alphabet = "arrow-down-a-z"
   case archive = "archive"
   case arrowUp = "arrow-up"
+  case ascending = "arrow-up-narrow-wide"
   case attachment = "paperclip"
   case bell = "bell"
   case calendar = "calendar-days"
@@ -22,16 +24,23 @@ enum Icon: String, CaseIterable {
   case comment = "message-square"
   case commentUnread = "message-square-dot"
   case completed = "circle-check"
+  case copy = "copy"
   case deadline = "hourglass"
+  case descending = "arrow-down-wide-narrow"
   case description = "notebook-text"
+  case edit = "pencil"
   case file = "file"
   case flag = "flag"
+  case grip = "grip-vertical"
+  case history = "history"
   case inbox = "inbox"
   case list = "list"
   case menu = "menu"
   case more = "ellipsis"
   case moon = "moon"
+  case move = "folder-input"
   case nextWeek = "calendar-arrow-right"
+  case none = "minus"
   case notes = "text-align-start"
   case overdue = "clock-alert"
   case person = "user"
@@ -45,6 +54,7 @@ enum Icon: String, CaseIterable {
   case sunrise = "sunrise"
   case tag = "tag"
   case trash = "trash-2"
+  case view = "settings-2"
 
   /// Its shapes, on a 24 × 24 field.
   @MainActor var path: Path { Self.paths[rawValue] ?? Path() }

@@ -28,6 +28,13 @@ extension Tints {
     "gray": (285, "gray"),
   ]
 
+  /// Its names in the order they're offered.
+  static let names = [
+    "red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue",
+    "indigo", "violet", "purple", "magenta", "pink", "rose", "sand", "sage", "slate", "mauve",
+    "gray",
+  ]
+
   /// A list's or tag's colour as stored (`green`, `hue:200`, `hue:200:soft`); without one, blue.
   static func color(_ stored: String?) -> Color {
     var (hue, strength) = palette[stored ?? ""] ?? (255, "")
