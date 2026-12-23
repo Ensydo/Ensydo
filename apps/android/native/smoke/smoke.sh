@@ -23,6 +23,10 @@ runs=${SMOKE_RUNS:-5}
 
 new_account
 "${cli[@]}" add "Task from the CLI"
+# The test files for step 5b, made while the emulator boots.
+# shellcheck source=attachments.sh
+. "$SMOKE/attachments.sh"
+media_start
 
 boot_emulator
 adb shell settings put global window_animation_scale 0
@@ -183,8 +187,6 @@ fi
 
 # 5b. Files on a card (attachments.sh): a voice memo and an .mp3 play with their waveforms, a picture
 # another app copied pastes into the card and a comment, and a card of 30 photos scrolls, measured.
-# shellcheck source=attachments.sh
-. "$SMOKE/attachments.sh"
 attachments
 
 # 6. Log out from the account sheet (Browse's head): the start screen comes back. Just after its
