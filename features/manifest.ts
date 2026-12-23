@@ -401,7 +401,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done' },
   { id: 'views.kind-filter', title: 'Filter a view by type: tasks, notes, routines', web: 'done', android: 'done' },
   { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'done' },
-  { id: 'views.options', title: 'View options: sort, order, group, widths, title lines, description, completed, overdue placement, reset or use for new lists', web: 'done', android: 'partial:78NKy952' },
+  { id: 'views.options', title: 'View options: sort, order, group, widths, title lines, description, completed, overdue placement, reset or use for new lists', web: 'done', android: 'done' }, // Android: widths, alignment and a board's details placement are the web's desktop ones; a task opens as the card that grows from its row (Android's own), so there's no phone "Tasks open" choice
   { id: 'views.page-filter', title: 'Filter the tasks shown by typing (F)', web: 'done', android: 'done' },
   { id: 'views.phone-arrange', title: 'Arrange lists and areas on a phone and create new ones', web: 'done', android: 'done' },
   { id: 'views.phone-bar', title: 'Phone bottom bar: four places, slide to choose, Browse sheet, Search', web: 'done', android: 'done' },
