@@ -513,6 +513,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             routines: t.routines.clone(),
             events: t.events.clone(),
             empty: t.empty.clone(),
+            reschedule: t.reschedule,
         })),
         Screen::Notes(n) => Screen::Notes(Box::new(NotesScreen {
             options: n.options.clone(),

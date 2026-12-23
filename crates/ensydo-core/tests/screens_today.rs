@@ -405,3 +405,24 @@ fn grouped_otherwise_a_drag_shows_only_the_evening_before_an_overdue_at_the_bott
         (&TodayDrop::Evening, 1)
     );
 }
+
+/// Overdue's Reschedule moves the tasks Today shows overdue, pinned ones too, not notes.
+// @feature:tasks.reschedule
+#[test]
+fn reschedule_counts_the_overdue_tasks_pinned_too_not_notes() {
+    let mut r = base();
+    r.push(task("late", "work", &json!({ "start": day("2026-12-01") })));
+    r.push(task(
+        "pinned",
+        "work",
+        &json!({ "deadline": day("2026-12-14"), "pinnedAt": "2026-12-01T00:00:00.000Z" }),
+    ));
+    r.push(task(
+        "note",
+        "work",
+        &json!({ "kind": "note", "start": day("2026-12-01") }),
+    ));
+    r.push(task("now", "work", &json!({ "start": day(TODAY) })));
+    assert_eq!(today_of(r).reschedule, 2);
+    assert_eq!(today_of(base()).reschedule, 0);
+}
