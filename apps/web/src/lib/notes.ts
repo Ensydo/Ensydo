@@ -1,5 +1,5 @@
 import { plainTitle } from './links';
-import { anyAddress, replaceLinks, replaceMarks } from './text-marks';
+import { anyAddress, asRead, hideEscapes, replaceLinks, replaceMarks } from './text-marks';
 
 const SIGNS = ['**', '__', '*', '_', '~~', '`'];
 
@@ -13,7 +13,7 @@ export function notePreview(body: string, lines = 2): string[] {
     if (out.length >= lines) break;
     // Code fences and rules: no text of their own.
     if (/^\s*(---+|\*\*\*+|```.*)\s*$/.test(raw)) continue;
-    const text = raw
+    const text = hideEscapes(raw)
       .replace(/^\s*(#{1,6}\s+|>\s*)+/, '')
       .replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, '');
     const pictures = replaceLinks(
@@ -21,8 +21,8 @@ export function notePreview(body: string, lines = 2): string[] {
       { loose: true, pictures: 'only', address: anyAddress() },
       (label) => label,
     );
-    const line = plainTitle(
-      replaceMarks(pictures, { signs: SIGNS, long: true }, (inside) => inside),
+    const line = asRead(
+      plainTitle(replaceMarks(pictures, { signs: SIGNS, long: true }, (inside) => inside)),
     ).trim();
     if (line) out.push(line);
   }

@@ -94,13 +94,13 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         // At a caret: for what is typed next, until the caret goes elsewhere.
         rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(9))
         ctrl(Key.I)
-        rule.onNodeWithTag("notes-row-0").performTextInput("!")
-        await { heard.last() == "buy milk*!*" }
+        rule.onNodeWithTag("notes-row-0").performTextInput("y")
+        await { heard.last() == "buy milk*y*" }
         ctrl(Key.I)
         rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(4))
         rule.onNodeWithTag("notes-row-0").performTextInput("s")
-        await { heard.last() == "buys milk*!*" }
-        assertEquals("buys milk!", text("notes-row-0"))
+        await { heard.last() == "buys milk*y*" }
+        assertEquals("buys milky", text("notes-row-0"))
     }
 
     // The core finds the links to the signed-in server's tasks; a tap on one opens that task.
@@ -188,17 +188,19 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         show("")
         rule.onNodeWithTag("notes-row-0").performTextInput("-")
         settle(1)
-        // The list it makes is written as the "-" that was there: nothing new to save.
+        // (A "-" typed as text is written so that it stays text, the list it makes as a list.)
+        assertEquals("\\-", heard.last())
         rule.onNodeWithTag("notes-row-0").performTextInput(" ")
         await { rule.onNodeWithTag("notes-row-0").fetchSemanticsNode().config[SemanticsProperties.EditableText].text.drop(1).isEmpty() }
-        assertEquals(listOf("-"), heard)
-        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Backspace) }
         settle(2)
-        assertEquals("- ", heard.last())
+        assertEquals(listOf("\\-", "-"), heard)
+        rule.onNodeWithTag("notes-row-0").performKeyInput { pressKey(Key.Backspace) }
+        settle(3)
+        assertEquals("\\- ", heard.last())
         // Only the very next key: typing goes on in the paragraph.
         rule.onNodeWithTag("notes-row-0").performTextInput("a")
-        settle(3)
-        assertEquals("- a", heard.last())
+        settle(4)
+        assertEquals("\\- a", heard.last())
     }
 
     // Tab goes to the next cell with its text selected, and Tab in the last cell adds a row, as on the web.

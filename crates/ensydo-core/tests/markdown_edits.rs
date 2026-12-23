@@ -13,6 +13,8 @@ use ensydo_core::markdown::{
 use serde::Deserialize;
 
 const CARET: char = '\u{2038}';
+/// The caret while it's written: no sign, which a mark's edge treats in its own way.
+const PLACED: char = '\u{e000}';
 
 /// A step: an edit, or a copy (which changes nothing; the scenario says what it copied).
 #[derive(Deserialize, serde::Serialize)]
@@ -192,12 +194,12 @@ fn written(doc: &Node, caret: &Caret) -> String {
             }
             let (head, tail) = text.split_at(cut);
             content.push(Node::text(head, child.marks.clone()));
-            content.push(Node::text(&CARET.to_string(), marks.clone()));
+            content.push(Node::text(&PLACED.to_string(), marks.clone()));
             content.push(Node::text(tail, child.marks.clone()));
             placed = true;
         } else {
             if !placed && pos >= caret.offset {
-                content.push(Node::text(&CARET.to_string(), marks.clone()));
+                content.push(Node::text(&PLACED.to_string(), marks.clone()));
                 placed = true;
             }
             content.push(child);
@@ -205,11 +207,11 @@ fn written(doc: &Node, caret: &Caret) -> String {
         pos += n;
     }
     if !placed {
-        content.push(Node::text(&CARET.to_string(), marks));
+        content.push(Node::text(&PLACED.to_string(), marks));
     }
     normalize(&mut content);
     node.content = content;
-    serialize(&doc)
+    serialize(&doc).replace(PLACED, &CARET.to_string())
 }
 
 #[test]
@@ -546,7 +548,8 @@ fn an_undo_is_made_only_at_the_caret_the_rule_left() {
     let (doc, caret) = apply(&doc, &start, &space).unwrap();
     assert_eq!(caret.path, vec![0, 0, 0]);
     let (undone, _) = apply(&doc, &caret, &Edit::Backspace).unwrap();
-    assert_eq!(serialize(&undone), "- ");
+    // The text "- ", which would be a list again without its backslash (6oMzaW6t).
+    assert_eq!(serialize(&undone), r"\- ");
     // Backspace with the caret in another textblock (the empty line below the list) is that
     // textblock's: it joins the list, the rule stays.
     let below = Caret {

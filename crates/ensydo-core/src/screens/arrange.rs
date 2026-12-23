@@ -410,6 +410,59 @@ pub fn plain_title(title: &str) -> String {
     out
 }
 
+/// Where `hide_escapes` keeps the signs: characters nothing looks for.
+const HIDDEN: u32 = 0xe000;
+
+/// `hideEscapes`: the signs with a backslash as characters nothing looks for: `24\. Dec` and
+/// `a\_b` have no marks in them. `as_read` makes them signs again.
+pub(super) fn hide_escapes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let hidden = chars
+            .next_if(|next| c == '\\' && next.is_ascii_punctuation())
+            .and_then(|sign| char::from_u32(HIDDEN + u32::from(sign)));
+        out.push(hidden.unwrap_or(c));
+    }
+    out
+}
+
+/// `asRead`: what's left of a line of Markdown without its marks as it reads: the signs
+/// `hide_escapes` hid, and the ones the editor writes in words (`Milk &amp; eggs`, 6oMzaW6t).
+pub(super) fn as_read(text: &str) -> String {
+    const WORDS: [(&str, &str); 9] = [
+        ("<strong>", ""),
+        ("</strong>", ""),
+        ("<em>", ""),
+        ("</em>", ""),
+        ("&amp;", "&"),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&nbsp;", "\u{a0}"),
+        ("&#32;", " "),
+    ];
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let word = WORDS
+            .iter()
+            .filter(|_| matches!(c, '<' | '&'))
+            .find_map(|(word, read)| rest.strip_prefix(word).map(|after| (after, *read)));
+        if let Some((after, read)) = word {
+            out.push_str(read);
+            rest = after;
+            continue;
+        }
+        let sign = u32::from(c)
+            .checked_sub(HIDDEN)
+            .and_then(char::from_u32)
+            .filter(char::is_ascii_punctuation);
+        out.push(sign.unwrap_or(c));
+        rest = rest.get(c.len_utf8()..).unwrap_or_default();
+    }
+    out
+}
+
 /// Whether an address starts as one the app opens (`safeHref`).
 fn opens(address: &str) -> bool {
     ["http://", "https://", "mailto:", "www."].iter().any(|p| {

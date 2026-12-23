@@ -303,7 +303,7 @@ fn code_point(number: u32) -> char {
 
 /// Raw HTML as `parseInlineTokens` reads it: an opening tag with its closing one (and what's
 /// between them, as written) is one fragment, every fragment is literal text, and what is only
-/// white space is dropped.
+/// white space is dropped. `<em>` and `<strong>`, which the editors write, are marks.
 pub(super) fn literal_html(src: &str, inls: &[Inl]) -> Vec<Inl> {
     // Where the closing tags are, by the names they close: found once, so the search for the
     // closing tag of each opening one is a lookup (and the whole read stays linear).
@@ -327,6 +327,28 @@ pub(super) fn literal_html(src: &str, inls: &[Inl]) -> Vec<Inl> {
                     let first = list.partition_point(|index| *index < at);
                     list.get(first).copied()
                 });
+                // (The tags the editors write where bold and italic overlap, "**a *b*** <em>c</em>".
+                // Not with more tags in them: reading stays linear.)
+                let kind = match raw {
+                    "<strong>" => Some("bold"),
+                    "<em>" => Some("italic"),
+                    _ => None,
+                };
+                if let Some(kind) = kind
+                    && let Some(j) = close
+                    && let Some(end) = inls.get(j).map(|l| l.range().end)
+                    && let Some(kids) = inls.get(at..j)
+                    && !kids.is_empty()
+                    && !kids.iter().any(|kid| matches!(kid, Inl::Html(_)))
+                {
+                    out.push(Inl::Mark(
+                        Mark::new(kind),
+                        literal_html(src, kids),
+                        range.start..end,
+                    ));
+                    at = j + 1;
+                    continue;
+                }
                 let end = match close.and_then(|j| inls.get(j).map(|l| (j, l.range().end))) {
                     Some((j, end)) => {
                         at = j + 1;
@@ -658,7 +680,8 @@ enum Piece {
 /// a run of punctuation); the pieces are cut once and the passes only look at the end of them.
 /// `last_close` is where the last `)` in `url` is.
 fn backpedal(url: &str, last_close: Option<usize>) -> usize {
-    const PUNCT: &[u8] = b"?!.,:;*_'\"~)";
+    // (`>` too: the web sees it as the `&gt;` the editor writes, which it leaves out.)
+    const PUNCT: &[u8] = b"?!.,:;*_'\"~)>";
     let bytes = url.as_bytes();
     // (piece, where it starts, where it ends)
     let mut pieces: Vec<(Piece, usize, usize)> = vec![];

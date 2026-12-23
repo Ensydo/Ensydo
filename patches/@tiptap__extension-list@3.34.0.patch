@@ -1,8 +1,18 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f066b4d31c 100644
+index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..6197fcdd88a0353ddbfe2b0f66d79f98e7bc529d 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -501,7 +501,7 @@ const ListItem = _tiptap_core.Node.create({
+@@ -249,7 +249,8 @@ const ALPHA_NUMERALS = "abcdefghijklmnopqrstuvwxyz";
+ * Marker segment for ordered list lines: numeric, roman, or 1–2 letter alpha.
+ * Roman is matched before alpha so "iii" is roman; invalid romans like "aa" fall through to alpha.
+ */
+-const ORDERED_LIST_MARKER_PATTERN = String.raw`\d+|[ivxlcdmIVXLCDM]+|${"[a-zA-Z]{1,2}"}`;
++const ROMAN_PATTERN = "(?=[ivxlcdm])m*(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})";
++const ORDERED_LIST_MARKER_PATTERN = `\\d+|[a-z]{1,2}|[A-Z]{1,2}|${ROMAN_PATTERN}|${ROMAN_PATTERN.replace(/[a-z]/g, (c) => c.toUpperCase())}`;
+ /**
+ * Convert a number to lowercase roman numerals.
+ * @example toRoman(1) // 'i'
+@@ -501,7 +502,7 @@ const ListItem = _tiptap_core.Node.create({
  				}];
  				if (token.tokens.length > 1) {
  					const additionalContent = parseBlockChildren(token.tokens.slice(1));
@@ -11,7 +21,16 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  				}
  			} else content = parseBlockChildren(token.tokens);
  		}
-@@ -817,11 +817,19 @@ function isBlockContentLine(line) {
+@@ -791,6 +792,8 @@ const ListKeymap = _tiptap_core.Extension.create({
+ * Examples: "1. Item", "  a) Nested item", "    I. Roman item", "iii. Another", "aa. Item 27"
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
++// "ca. 5", "nr. 5": no list starts with two letters, but a numeral, "aa" or one that goes on from "z".
++const WORD_LINE_REGEX = /^\s*(?![ivxlcdm]{2}|([a-z])\1)[b-z][a-z][.)]/i;
+ /**
+ * Matches any line that starts with whitespace (indented content).
+ * Used to identify continuation content that belongs to a list item.
+@@ -817,11 +820,28 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
@@ -23,6 +42,15 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
 +	for (; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return i;
 +	return more && i === lines.length ? i : 0;
 +}
++function placeAfter(items, indent, marker, type, number) {
++	const own = { type, number };
++	const top = items.length ? items[0].indent : -1;
++	if (indent > top) return own;
++	const { place } = items.findLast((item) => item.indent <= top);
++	if (!type && !place.type) return own;
++	const next = place.number + 1;
++	return startToMarker(place.type || "numeric", next) === marker ? { type: place.type, number: next } : null;
++}
  function splitItemContent(contentLines) {
  	const paragraphLines = [];
  	const blockLines = [];
@@ -32,7 +60,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -831,7 +839,7 @@ function splitItemContent(contentLines) {
+@@ -831,7 +851,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -41,7 +69,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -851,7 +859,7 @@ function splitItemContent(contentLines) {
+@@ -851,7 +871,7 @@ function splitItemContent(contentLines) {
  * @param lines - Array of source lines to parse
  * @returns Tuple of [listItems array, number of lines consumed]
  */
@@ -50,7 +78,13 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  	const listItems = [];
  	let currentLineIndex = 0;
  	let consumed = 0;
-@@ -868,22 +876,30 @@ function collectOrderedListItems(lines) {
+@@ -864,26 +884,36 @@ function collectOrderedListItems(lines) {
+ 		const number = parseInt(marker, 10);
+ 		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
+ 		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
++		const place = placeAfter(listItems, indentLevel, marker, markerType, itemNumber);
++		if (!place) break;
+ 		const itemContentLines = [content];
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -85,7 +119,17 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -949,7 +965,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -895,7 +925,8 @@ function collectOrderedListItems(lines) {
+ 			type: markerType,
+ 			content: itemContentLines.join("\n").trim(),
+ 			contentLines: itemContentLines,
+-			raw: itemLines.join("\n")
++			raw: itemLines.join("\n"),
++			place
+ 		});
+ 		consumed = nextLineIndex;
+ 		currentLineIndex = nextLineIndex;
+@@ -949,7 +980,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -95,7 +139,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -961,24 +978,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -961,24 +993,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			const additionalContent = blockLines.join("\n").trim();
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
@@ -127,7 +171,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  			}
  			result.push({
  				type: "list_item",
-@@ -986,7 +1003,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -986,7 +1018,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -136,7 +180,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  	}
  	return result;
  }
-@@ -1003,7 +1020,7 @@ function parseListItems(items, helpers) {
+@@ -1003,7 +1035,7 @@ function parseListItems(items, helpers) {
  		if (item.type !== "list_item") return helpers.parseChildren([item])[0];
  		const content = [];
  		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
@@ -145,7 +189,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  			else if (itemToken.type === "text" && itemToken.tokens) {
  				const inlineContent = helpers.parseChildren([itemToken]);
  				content.push({
-@@ -1012,7 +1029,7 @@ function parseListItems(items, helpers) {
+@@ -1012,7 +1044,7 @@ function parseListItems(items, helpers) {
  				});
  			} else {
  				const parsed = helpers.parseChildren([itemToken]);
@@ -154,7 +198,15 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  			}
  		});
  		return {
-@@ -1057,11 +1074,11 @@ function collectOrderedListItemsFromSource(source) {
+@@ -1050,18 +1082,18 @@ function takeLines(source, max) {
+ function collectOrderedListItemsFromSource(source) {
+ 	const firstLineEnd = source.indexOf("\n");
+ 	const firstLine = firstLineEnd === -1 ? source : source.slice(0, firstLineEnd);
+-	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine)) return [
++	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine) || WORD_LINE_REGEX.test(firstLine)) return [
+ 		[],
+ 		0,
+ 		[]
  	];
  	let windowSize = ORDERED_LIST_SCAN_WINDOW;
  	let lines = takeLines(source, windowSize);
@@ -168,7 +220,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  	}
  	return [
  		collected[0],
-@@ -1331,7 +1348,7 @@ const TaskItem = _tiptap_core.Node.create({
+@@ -1331,7 +1363,7 @@ const TaskItem = _tiptap_core.Node.create({
  		else content.push(h.createNode("paragraph", {}, []));
  		if (token.nestedTokens && token.nestedTokens.length > 0) {
  			const nestedContent = h.parseChildren(token.nestedTokens);
@@ -177,7 +229,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  		}
  		return h.createNode("taskItem", { checked: token.checked || false }, content);
  	},
-@@ -1506,7 +1523,7 @@ const TaskList = _tiptap_core.Node.create({
+@@ -1506,7 +1538,7 @@ const TaskList = _tiptap_core.Node.create({
  						tokens: lexer.inlineTokens(data.mainContent),
  						nestedTokens
  					}),
@@ -186,7 +238,7 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  				}, lexer);
  				if (nestedResult) {
  					const taskListToken = {
-@@ -1537,7 +1554,7 @@ const TaskList = _tiptap_core.Node.create({
+@@ -1537,7 +1569,7 @@ const TaskList = _tiptap_core.Node.create({
  					tokens: lexer.inlineTokens(data.mainContent),
  					nestedTokens
  				}),
@@ -196,10 +248,20 @@ index d7bc26c3d857ee36af9662b7edd9f4691498bfb2..cdc572f4f688194eab2157152a4214f0
  			if (!result) return;
  			return {
 diff --git a/dist/index.js b/dist/index.js
-index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b352a07e9f3 100644
+index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..df18a4904ea9d90b438b8ec709b5c1dbab5644d6 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -489,7 +489,7 @@ const ListItem = Node.create({
+@@ -237,7 +237,8 @@ const ALPHA_NUMERALS = "abcdefghijklmnopqrstuvwxyz";
+ * Marker segment for ordered list lines: numeric, roman, or 1–2 letter alpha.
+ * Roman is matched before alpha so "iii" is roman; invalid romans like "aa" fall through to alpha.
+ */
+-const ORDERED_LIST_MARKER_PATTERN = String.raw`\d+|[ivxlcdmIVXLCDM]+|${"[a-zA-Z]{1,2}"}`;
++const ROMAN_PATTERN = "(?=[ivxlcdm])m*(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})";
++const ORDERED_LIST_MARKER_PATTERN = `\\d+|[a-z]{1,2}|[A-Z]{1,2}|${ROMAN_PATTERN}|${ROMAN_PATTERN.replace(/[a-z]/g, (c) => c.toUpperCase())}`;
+ /**
+ * Convert a number to lowercase roman numerals.
+ * @example toRoman(1) // 'i'
+@@ -489,7 +490,7 @@ const ListItem = Node.create({
  				}];
  				if (token.tokens.length > 1) {
  					const additionalContent = parseBlockChildren(token.tokens.slice(1));
@@ -208,7 +270,16 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  				}
  			} else content = parseBlockChildren(token.tokens);
  		}
-@@ -805,11 +805,19 @@ function isBlockContentLine(line) {
+@@ -779,6 +780,8 @@ const ListKeymap = Extension.create({
+ * Examples: "1. Item", "  a) Nested item", "    I. Roman item", "iii. Another", "aa. Item 27"
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
++// "ca. 5", "nr. 5": no list starts with two letters, but a numeral, "aa" or one that goes on from "z".
++const WORD_LINE_REGEX = /^\s*(?![ivxlcdm]{2}|([a-z])\1)[b-z][a-z][.)]/i;
+ /**
+ * Matches any line that starts with whitespace (indented content).
+ * Used to identify continuation content that belongs to a list item.
+@@ -805,11 +808,28 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
@@ -220,6 +291,15 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
 +	for (; i < lines.length && lines[i].trim() !== ""; i += 1) if (ORDERED_LIST_ITEM_REGEX.test(lines[i])) return i;
 +	return more && i === lines.length ? i : 0;
 +}
++function placeAfter(items, indent, marker, type, number) {
++	const own = { type, number };
++	const top = items.length ? items[0].indent : -1;
++	if (indent > top) return own;
++	const { place } = items.findLast((item) => item.indent <= top);
++	if (!type && !place.type) return own;
++	const next = place.number + 1;
++	return startToMarker(place.type || "numeric", next) === marker ? { type: place.type, number: next } : null;
++}
  function splitItemContent(contentLines) {
  	const paragraphLines = [];
  	const blockLines = [];
@@ -229,7 +309,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -819,7 +827,7 @@ function splitItemContent(contentLines) {
+@@ -819,7 +839,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -238,7 +318,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -839,7 +847,7 @@ function splitItemContent(contentLines) {
+@@ -839,7 +859,7 @@ function splitItemContent(contentLines) {
  * @param lines - Array of source lines to parse
  * @returns Tuple of [listItems array, number of lines consumed]
  */
@@ -247,7 +327,13 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  	const listItems = [];
  	let currentLineIndex = 0;
  	let consumed = 0;
-@@ -856,22 +864,30 @@ function collectOrderedListItems(lines) {
+@@ -852,26 +872,36 @@ function collectOrderedListItems(lines) {
+ 		const number = parseInt(marker, 10);
+ 		const markerType = isNaN(number) ? detectMarkerType(marker) : void 0;
+ 		const itemNumber = isNaN(number) ? markerToStart(marker) : number;
++		const place = placeAfter(listItems, indentLevel, marker, markerType, itemNumber);
++		if (!place) break;
+ 		const itemContentLines = [content];
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -282,7 +368,17 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -937,7 +953,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -883,7 +913,8 @@ function collectOrderedListItems(lines) {
+ 			type: markerType,
+ 			content: itemContentLines.join("\n").trim(),
+ 			contentLines: itemContentLines,
+-			raw: itemLines.join("\n")
++			raw: itemLines.join("\n"),
++			place
+ 		});
+ 		consumed = nextLineIndex;
+ 		currentLineIndex = nextLineIndex;
+@@ -937,7 +968,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -292,7 +388,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -949,24 +966,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -949,24 +981,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			const additionalContent = blockLines.join("\n").trim();
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
@@ -324,7 +420,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  			}
  			result.push({
  				type: "list_item",
-@@ -974,7 +991,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -974,7 +1006,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -333,7 +429,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  	}
  	return result;
  }
-@@ -991,7 +1008,7 @@ function parseListItems(items, helpers) {
+@@ -991,7 +1023,7 @@ function parseListItems(items, helpers) {
  		if (item.type !== "list_item") return helpers.parseChildren([item])[0];
  		const content = [];
  		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
@@ -342,7 +438,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  			else if (itemToken.type === "text" && itemToken.tokens) {
  				const inlineContent = helpers.parseChildren([itemToken]);
  				content.push({
-@@ -1000,7 +1017,7 @@ function parseListItems(items, helpers) {
+@@ -1000,7 +1032,7 @@ function parseListItems(items, helpers) {
  				});
  			} else {
  				const parsed = helpers.parseChildren([itemToken]);
@@ -351,7 +447,15 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  			}
  		});
  		return {
-@@ -1045,11 +1062,11 @@ function collectOrderedListItemsFromSource(source) {
+@@ -1038,18 +1070,18 @@ function takeLines(source, max) {
+ function collectOrderedListItemsFromSource(source) {
+ 	const firstLineEnd = source.indexOf("\n");
+ 	const firstLine = firstLineEnd === -1 ? source : source.slice(0, firstLineEnd);
+-	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine)) return [
++	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine) || WORD_LINE_REGEX.test(firstLine)) return [
+ 		[],
+ 		0,
+ 		[]
  	];
  	let windowSize = ORDERED_LIST_SCAN_WINDOW;
  	let lines = takeLines(source, windowSize);
@@ -365,7 +469,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  	}
  	return [
  		collected[0],
-@@ -1319,7 +1336,7 @@ const TaskItem = Node.create({
+@@ -1319,7 +1351,7 @@ const TaskItem = Node.create({
  		else content.push(h.createNode("paragraph", {}, []));
  		if (token.nestedTokens && token.nestedTokens.length > 0) {
  			const nestedContent = h.parseChildren(token.nestedTokens);
@@ -374,7 +478,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  		}
  		return h.createNode("taskItem", { checked: token.checked || false }, content);
  	},
-@@ -1494,7 +1511,7 @@ const TaskList = Node.create({
+@@ -1494,7 +1526,7 @@ const TaskList = Node.create({
  						tokens: lexer.inlineTokens(data.mainContent),
  						nestedTokens
  					}),
@@ -383,7 +487,7 @@ index 6c8031ff98dc8419e895ad6e7a1e03d9cdd15743..444bdedbb400c4a8c5ca716baf3e0b35
  				}, lexer);
  				if (nestedResult) {
  					const taskListToken = {
-@@ -1525,7 +1542,7 @@ const TaskList = Node.create({
+@@ -1525,7 +1557,7 @@ const TaskList = Node.create({
  					tokens: lexer.inlineTokens(data.mainContent),
  					nestedTokens
  				}),
@@ -419,7 +523,7 @@ index 2e275988f53f1149bd9974644b8a41d9874d85d2..a1a7b998d4a50755973a4b0b4e817fed
  			} else content = parseBlockChildren(token.tokens);
  		}
 diff --git a/dist/kit/index.cjs b/dist/kit/index.cjs
-index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae437758706cdb1b3 100644
+index aea99783693df7fecdf0f25d7bd132d91779fb7a..369b47191a234286dac567395cda6cd9b8dd484d 100644
 --- a/dist/kit/index.cjs
 +++ b/dist/kit/index.cjs
 @@ -489,7 +489,7 @@ const ListItem = _tiptap_core.Node.create({
@@ -431,7 +535,16 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  				}
  			} else content = parseBlockChildren(token.tokens);
  		}
-@@ -759,11 +759,19 @@ function isBlockContentLine(line) {
+@@ -733,6 +733,8 @@ const ListKeymap = _tiptap_core.Extension.create({
+ * Examples: "1. Item", "  a) Nested item", "    I. Roman item", "iii. Another", "aa. Item 27"
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
++// "ca. 5", "nr. 5": no list starts with two letters, but a numeral, "aa" or one that goes on from "z".
++const WORD_LINE_REGEX = /^\s*(?![ivxlcdm]{2}|([a-z])\1)[b-z][a-z][.)]/i;
+ /**
+ * Matches any line that starts with whitespace (indented content).
+ * Used to identify continuation content that belongs to a list item.
+@@ -759,11 +761,19 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
@@ -452,7 +565,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -773,7 +781,7 @@ function splitItemContent(contentLines) {
+@@ -773,7 +783,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -461,7 +574,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -793,7 +801,7 @@ function splitItemContent(contentLines) {
+@@ -793,7 +803,7 @@ function splitItemContent(contentLines) {
  * @param lines - Array of source lines to parse
  * @returns Tuple of [listItems array, number of lines consumed]
  */
@@ -470,7 +583,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  	const listItems = [];
  	let currentLineIndex = 0;
  	let consumed = 0;
-@@ -810,22 +818,30 @@ function collectOrderedListItems(lines) {
+@@ -810,22 +820,30 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -505,7 +618,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -891,7 +907,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -891,7 +909,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -515,7 +628,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -903,24 +920,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -903,24 +922,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			const additionalContent = blockLines.join("\n").trim();
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
@@ -547,7 +660,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  			}
  			result.push({
  				type: "list_item",
-@@ -928,7 +945,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -928,7 +947,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -556,7 +669,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  	}
  	return result;
  }
-@@ -945,7 +962,7 @@ function parseListItems(items, helpers) {
+@@ -945,7 +964,7 @@ function parseListItems(items, helpers) {
  		if (item.type !== "list_item") return helpers.parseChildren([item])[0];
  		const content = [];
  		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
@@ -565,7 +678,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  			else if (itemToken.type === "text" && itemToken.tokens) {
  				const inlineContent = helpers.parseChildren([itemToken]);
  				content.push({
-@@ -954,7 +971,7 @@ function parseListItems(items, helpers) {
+@@ -954,7 +973,7 @@ function parseListItems(items, helpers) {
  				});
  			} else {
  				const parsed = helpers.parseChildren([itemToken]);
@@ -574,7 +687,15 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  			}
  		});
  		return {
-@@ -999,11 +1016,11 @@ function collectOrderedListItemsFromSource(source) {
+@@ -992,18 +1011,18 @@ function takeLines(source, max) {
+ function collectOrderedListItemsFromSource(source) {
+ 	const firstLineEnd = source.indexOf("\n");
+ 	const firstLine = firstLineEnd === -1 ? source : source.slice(0, firstLineEnd);
+-	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine)) return [
++	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine) || WORD_LINE_REGEX.test(firstLine)) return [
+ 		[],
+ 		0,
+ 		[]
  	];
  	let windowSize = ORDERED_LIST_SCAN_WINDOW;
  	let lines = takeLines(source, windowSize);
@@ -588,7 +709,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  	}
  	return [
  		collected[0],
-@@ -1273,7 +1290,7 @@ const TaskItem = _tiptap_core.Node.create({
+@@ -1273,7 +1292,7 @@ const TaskItem = _tiptap_core.Node.create({
  		else content.push(h.createNode("paragraph", {}, []));
  		if (token.nestedTokens && token.nestedTokens.length > 0) {
  			const nestedContent = h.parseChildren(token.nestedTokens);
@@ -597,7 +718,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  		}
  		return h.createNode("taskItem", { checked: token.checked || false }, content);
  	},
-@@ -1448,7 +1465,7 @@ const TaskList = _tiptap_core.Node.create({
+@@ -1448,7 +1467,7 @@ const TaskList = _tiptap_core.Node.create({
  						tokens: lexer.inlineTokens(data.mainContent),
  						nestedTokens
  					}),
@@ -606,7 +727,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  				}, lexer);
  				if (nestedResult) {
  					const taskListToken = {
-@@ -1479,7 +1496,7 @@ const TaskList = _tiptap_core.Node.create({
+@@ -1479,7 +1498,7 @@ const TaskList = _tiptap_core.Node.create({
  					tokens: lexer.inlineTokens(data.mainContent),
  					nestedTokens
  				}),
@@ -616,7 +737,7 @@ index aea99783693df7fecdf0f25d7bd132d91779fb7a..ac0eec5e499dbc3121cda86ae4377587
  			if (!result) return;
  			return {
 diff --git a/dist/kit/index.js b/dist/kit/index.js
-index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20e2014af3 100644
+index d53a655cd299711fce0e6d10f7ede97c5a682ebf..ab542c5c8f7379f012ce3aa8a5b3501552a1404f 100644
 --- a/dist/kit/index.js
 +++ b/dist/kit/index.js
 @@ -488,7 +488,7 @@ const ListItem = Node.create({
@@ -628,7 +749,16 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  				}
  			} else content = parseBlockChildren(token.tokens);
  		}
-@@ -758,11 +758,19 @@ function isBlockContentLine(line) {
+@@ -732,6 +732,8 @@ const ListKeymap = Extension.create({
+ * Examples: "1. Item", "  a) Nested item", "    I. Roman item", "iii. Another", "aa. Item 27"
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
++// "ca. 5", "nr. 5": no list starts with two letters, but a numeral, "aa" or one that goes on from "z".
++const WORD_LINE_REGEX = /^\s*(?![ivxlcdm]{2}|([a-z])\1)[b-z][a-z][.)]/i;
+ /**
+ * Matches any line that starts with whitespace (indented content).
+ * Used to identify continuation content that belongs to a list item.
+@@ -758,11 +760,19 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
@@ -649,7 +779,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -772,7 +780,7 @@ function splitItemContent(contentLines) {
+@@ -772,7 +782,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -658,7 +788,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -792,7 +800,7 @@ function splitItemContent(contentLines) {
+@@ -792,7 +802,7 @@ function splitItemContent(contentLines) {
  * @param lines - Array of source lines to parse
  * @returns Tuple of [listItems array, number of lines consumed]
  */
@@ -667,7 +797,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  	const listItems = [];
  	let currentLineIndex = 0;
  	let consumed = 0;
-@@ -809,22 +817,30 @@ function collectOrderedListItems(lines) {
+@@ -809,22 +819,30 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -702,7 +832,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -890,7 +906,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -890,7 +908,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -712,7 +842,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -902,24 +919,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -902,24 +921,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			const additionalContent = blockLines.join("\n").trim();
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
@@ -744,7 +874,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  			}
  			result.push({
  				type: "list_item",
-@@ -927,7 +944,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -927,7 +946,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -753,7 +883,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  	}
  	return result;
  }
-@@ -944,7 +961,7 @@ function parseListItems(items, helpers) {
+@@ -944,7 +963,7 @@ function parseListItems(items, helpers) {
  		if (item.type !== "list_item") return helpers.parseChildren([item])[0];
  		const content = [];
  		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
@@ -762,7 +892,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  			else if (itemToken.type === "text" && itemToken.tokens) {
  				const inlineContent = helpers.parseChildren([itemToken]);
  				content.push({
-@@ -953,7 +970,7 @@ function parseListItems(items, helpers) {
+@@ -953,7 +972,7 @@ function parseListItems(items, helpers) {
  				});
  			} else {
  				const parsed = helpers.parseChildren([itemToken]);
@@ -771,7 +901,15 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  			}
  		});
  		return {
-@@ -998,11 +1015,11 @@ function collectOrderedListItemsFromSource(source) {
+@@ -991,18 +1010,18 @@ function takeLines(source, max) {
+ function collectOrderedListItemsFromSource(source) {
+ 	const firstLineEnd = source.indexOf("\n");
+ 	const firstLine = firstLineEnd === -1 ? source : source.slice(0, firstLineEnd);
+-	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine)) return [
++	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine) || WORD_LINE_REGEX.test(firstLine)) return [
+ 		[],
+ 		0,
+ 		[]
  	];
  	let windowSize = ORDERED_LIST_SCAN_WINDOW;
  	let lines = takeLines(source, windowSize);
@@ -785,7 +923,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  	}
  	return [
  		collected[0],
-@@ -1272,7 +1289,7 @@ const TaskItem = Node.create({
+@@ -1272,7 +1291,7 @@ const TaskItem = Node.create({
  		else content.push(h.createNode("paragraph", {}, []));
  		if (token.nestedTokens && token.nestedTokens.length > 0) {
  			const nestedContent = h.parseChildren(token.nestedTokens);
@@ -794,7 +932,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  		}
  		return h.createNode("taskItem", { checked: token.checked || false }, content);
  	},
-@@ -1447,7 +1464,7 @@ const TaskList = Node.create({
+@@ -1447,7 +1466,7 @@ const TaskList = Node.create({
  						tokens: lexer.inlineTokens(data.mainContent),
  						nestedTokens
  					}),
@@ -803,7 +941,7 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  				}, lexer);
  				if (nestedResult) {
  					const taskListToken = {
-@@ -1478,7 +1495,7 @@ const TaskList = Node.create({
+@@ -1478,7 +1497,7 @@ const TaskList = Node.create({
  					tokens: lexer.inlineTokens(data.mainContent),
  					nestedTokens
  				}),
@@ -813,10 +951,19 @@ index d53a655cd299711fce0e6d10f7ede97c5a682ebf..81abae13023163de05bba4f4fa278d20
  			if (!result) return;
  			return {
 diff --git a/dist/ordered-list/index.cjs b/dist/ordered-list/index.cjs
-index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230cc47cb79 100644
+index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..af5ea756fee3aaa292d8ec16820358b691195312 100644
 --- a/dist/ordered-list/index.cjs
 +++ b/dist/ordered-list/index.cjs
-@@ -215,11 +215,19 @@ function isBlockContentLine(line) {
+@@ -189,6 +189,8 @@ function getListMarker(type, index, separator = ". ") {
+ * Examples: "1. Item", "  a) Nested item", "    I. Roman item", "iii. Another", "aa. Item 27"
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
++// "ca. 5", "nr. 5": no list starts with two letters, but a numeral, "aa" or one that goes on from "z".
++const WORD_LINE_REGEX = /^\s*(?![ivxlcdm]{2}|([a-z])\1)[b-z][a-z][.)]/i;
+ /**
+ * Matches any line that starts with whitespace (indented content).
+ * Used to identify continuation content that belongs to a list item.
+@@ -215,11 +217,19 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
@@ -837,7 +984,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -229,7 +237,7 @@ function splitItemContent(contentLines) {
+@@ -229,7 +239,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -846,7 +993,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -249,7 +257,7 @@ function splitItemContent(contentLines) {
+@@ -249,7 +259,7 @@ function splitItemContent(contentLines) {
  * @param lines - Array of source lines to parse
  * @returns Tuple of [listItems array, number of lines consumed]
  */
@@ -855,7 +1002,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230
  	const listItems = [];
  	let currentLineIndex = 0;
  	let consumed = 0;
-@@ -266,22 +274,30 @@ function collectOrderedListItems(lines) {
+@@ -266,22 +276,30 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -890,7 +1037,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -347,7 +363,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -347,7 +365,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -900,7 +1047,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -359,24 +376,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -359,24 +378,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			const additionalContent = blockLines.join("\n").trim();
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
@@ -932,7 +1079,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230
  			}
  			result.push({
  				type: "list_item",
-@@ -384,7 +401,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -384,7 +403,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -941,7 +1088,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230
  	}
  	return result;
  }
-@@ -401,7 +418,7 @@ function parseListItems(items, helpers) {
+@@ -401,7 +420,7 @@ function parseListItems(items, helpers) {
  		if (item.type !== "list_item") return helpers.parseChildren([item])[0];
  		const content = [];
  		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
@@ -950,7 +1097,7 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230
  			else if (itemToken.type === "text" && itemToken.tokens) {
  				const inlineContent = helpers.parseChildren([itemToken]);
  				content.push({
-@@ -410,7 +427,7 @@ function parseListItems(items, helpers) {
+@@ -410,7 +429,7 @@ function parseListItems(items, helpers) {
  				});
  			} else {
  				const parsed = helpers.parseChildren([itemToken]);
@@ -959,7 +1106,15 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230
  			}
  		});
  		return {
-@@ -455,11 +472,11 @@ function collectOrderedListItemsFromSource(source) {
+@@ -448,18 +467,18 @@ function takeLines(source, max) {
+ function collectOrderedListItemsFromSource(source) {
+ 	const firstLineEnd = source.indexOf("\n");
+ 	const firstLine = firstLineEnd === -1 ? source : source.slice(0, firstLineEnd);
+-	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine)) return [
++	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine) || WORD_LINE_REGEX.test(firstLine)) return [
+ 		[],
+ 		0,
+ 		[]
  	];
  	let windowSize = ORDERED_LIST_SCAN_WINDOW;
  	let lines = takeLines(source, windowSize);
@@ -974,10 +1129,19 @@ index c24ddec9cc77b4cb72e5be36fa6f0b0edeefb50f..1ca87b805067057c82de538134913230
  	return [
  		collected[0],
 diff --git a/dist/ordered-list/index.js b/dist/ordered-list/index.js
-index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..394508b9c2336b5c9cd8ae89eeccef296fca4078 100644
+index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..887dc43a6955f953b03f20743b4ba8fb318e771f 100644
 --- a/dist/ordered-list/index.js
 +++ b/dist/ordered-list/index.js
-@@ -214,11 +214,19 @@ function isBlockContentLine(line) {
+@@ -188,6 +188,8 @@ function getListMarker(type, index, separator = ". ") {
+ * Examples: "1. Item", "  a) Nested item", "    I. Roman item", "iii. Another", "aa. Item 27"
+ */
+ const ORDERED_LIST_ITEM_REGEX = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})([.)])\\s+(.*)$`);
++// "ca. 5", "nr. 5": no list starts with two letters, but a numeral, "aa" or one that goes on from "z".
++const WORD_LINE_REGEX = /^\s*(?![ivxlcdm]{2}|([a-z])\1)[b-z][a-z][.)]/i;
+ /**
+ * Matches any line that starts with whitespace (indented content).
+ * Used to identify continuation content that belongs to a list item.
+@@ -214,11 +216,19 @@ function isBlockContentLine(line) {
  function interruptsLazyContinuation(line) {
  	return Object.values(PARAGRAPH_INTERRUPTERS).some((pattern) => pattern.test(line));
  }
@@ -998,7 +1162,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..394508b9c2336b5c9cd8ae89eeccef29
  		if (reachedBlockBoundary) {
  			blockLines.push(line);
  			return;
-@@ -228,7 +236,7 @@ function splitItemContent(contentLines) {
+@@ -228,7 +238,7 @@ function splitItemContent(contentLines) {
  			blockLines.push(line);
  			return;
  		}
@@ -1007,7 +1171,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..394508b9c2336b5c9cd8ae89eeccef29
  			reachedBlockBoundary = true;
  			blockLines.push(line);
  			return;
-@@ -248,7 +256,7 @@ function splitItemContent(contentLines) {
+@@ -248,7 +258,7 @@ function splitItemContent(contentLines) {
  * @param lines - Array of source lines to parse
  * @returns Tuple of [listItems array, number of lines consumed]
  */
@@ -1016,7 +1180,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..394508b9c2336b5c9cd8ae89eeccef29
  	const listItems = [];
  	let currentLineIndex = 0;
  	let consumed = 0;
-@@ -265,22 +273,30 @@ function collectOrderedListItems(lines) {
+@@ -265,22 +275,30 @@ function collectOrderedListItems(lines) {
  		let nextLineIndex = currentLineIndex + 1;
  		const itemLines = [line];
  		let sawBlankLine = false;
@@ -1051,7 +1215,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..394508b9c2336b5c9cd8ae89eeccef29
  				itemLines.push(nextLine);
  				itemContentLines.push(nextLine);
  				nextLineIndex += 1;
-@@ -346,7 +362,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -346,7 +364,8 @@ function buildNestedStructure(items, baseIndent, lexer) {
  	let currentIndex = 0;
  	while (currentIndex < items.length) {
  		const item = items[currentIndex];
@@ -1061,7 +1225,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..394508b9c2336b5c9cd8ae89eeccef29
  			const { paragraphLines, blockLines } = splitItemContent(item.contentLines);
  			const mainText = paragraphLines.join("\n").trim();
  			const tokens = [];
-@@ -358,24 +375,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -358,24 +377,24 @@ function buildNestedStructure(items, baseIndent, lexer) {
  			const additionalContent = blockLines.join("\n").trim();
  			if (additionalContent) {
  				const blockTokens = lexer.blockTokens(additionalContent);
@@ -1093,7 +1257,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..394508b9c2336b5c9cd8ae89eeccef29
  			}
  			result.push({
  				type: "list_item",
-@@ -383,7 +400,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
+@@ -383,7 +402,7 @@ function buildNestedStructure(items, baseIndent, lexer) {
  				tokens
  			});
  			currentIndex = lookAheadIndex;
@@ -1102,7 +1266,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..394508b9c2336b5c9cd8ae89eeccef29
  	}
  	return result;
  }
-@@ -400,7 +417,7 @@ function parseListItems(items, helpers) {
+@@ -400,7 +419,7 @@ function parseListItems(items, helpers) {
  		if (item.type !== "list_item") return helpers.parseChildren([item])[0];
  		const content = [];
  		if (item.tokens && item.tokens.length > 0) item.tokens.forEach((itemToken) => {
@@ -1111,7 +1275,7 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..394508b9c2336b5c9cd8ae89eeccef29
  			else if (itemToken.type === "text" && itemToken.tokens) {
  				const inlineContent = helpers.parseChildren([itemToken]);
  				content.push({
-@@ -409,7 +426,7 @@ function parseListItems(items, helpers) {
+@@ -409,7 +428,7 @@ function parseListItems(items, helpers) {
  				});
  			} else {
  				const parsed = helpers.parseChildren([itemToken]);
@@ -1120,7 +1284,15 @@ index ecc0efa7e872661d5d6e7b4c0c20475e99e1d611..394508b9c2336b5c9cd8ae89eeccef29
  			}
  		});
  		return {
-@@ -454,11 +471,11 @@ function collectOrderedListItemsFromSource(source) {
+@@ -447,18 +466,18 @@ function takeLines(source, max) {
+ function collectOrderedListItemsFromSource(source) {
+ 	const firstLineEnd = source.indexOf("\n");
+ 	const firstLine = firstLineEnd === -1 ? source : source.slice(0, firstLineEnd);
+-	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine)) return [
++	if (!ORDERED_LIST_ITEM_REGEX.test(firstLine) || WORD_LINE_REGEX.test(firstLine)) return [
+ 		[],
+ 		0,
+ 		[]
  	];
  	let windowSize = ORDERED_LIST_SCAN_WINDOW;
  	let lines = takeLines(source, windowSize);
@@ -1217,6 +1389,29 @@ index 6e32558814eb0d4e0cf6eac1a306f676acb97350..69e0d94a8c38f9ea5eacf1302767ff2e
            }
          } else {
            // Fallback: parse all tokens as block elements
+diff --git a/src/ordered-list/collectOrderedListItemsFromSource.ts b/src/ordered-list/collectOrderedListItemsFromSource.ts
+index 976085ebfb22eab903ad8480aa6f962510b8d99b..e0dbd04367e6b185bc4e43f88d8e6f8da604e0bf 100644
+--- a/src/ordered-list/collectOrderedListItemsFromSource.ts
++++ b/src/ordered-list/collectOrderedListItemsFromSource.ts
+@@ -3,6 +3,9 @@ import { collectOrderedListItems, ORDERED_LIST_ITEM_REGEX } from './utils.js'
+ 
+ const ORDERED_LIST_SCAN_WINDOW = 64
+ 
++// "ca. 5", "nr. 5": no list starts with two letters, but a numeral, "aa" or one that goes on from "z".
++const WORD_LINE_REGEX = /^\s*(?![ivxlcdm]{2}|([a-z])\1)[b-z][a-z][.)]/i
++
+ // Fewer than `max` lines means `source` ended.
+ function takeLines(source: string, max: number): string[] {
+   const lines: string[] = []
+@@ -39,7 +42,7 @@ export function collectOrderedListItemsFromSource(
+   const firstLine = firstLineEnd === -1 ? source : source.slice(0, firstLineEnd)
+ 
+   // Every block start is offered here, so reject non-lists before reading further.
+-  if (!ORDERED_LIST_ITEM_REGEX.test(firstLine)) {
++  if (!ORDERED_LIST_ITEM_REGEX.test(firstLine) || WORD_LINE_REGEX.test(firstLine)) {
+     return [[], 0, []]
+   }
+ 
 diff --git a/src/ordered-list/utils.ts b/src/ordered-list/utils.ts
 index d0a3b84aa4c0ccb7bae75384aef5897fae102c70..da3abdb3d7862feffbc30446dfa477a7a9ac6c8c 100644
 --- a/src/ordered-list/utils.ts
