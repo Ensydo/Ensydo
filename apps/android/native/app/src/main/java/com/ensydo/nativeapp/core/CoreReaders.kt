@@ -36,6 +36,12 @@ interface CoreReaders {
     fun draftCard(input: String): String? = reading("core.draftCard", "the draft card couldn't be read") { it.draftCard(input) }
 
     /**
+     * A new task's notes and checklist after its checklist button (`{"on":…,"body":…,
+     * "checklist":[{"text":…,"done":…}]}`), the same shape back.
+     */
+    fun draftChecklist(input: String): String? = reading("core.draftChecklist", "the draft's checklist couldn't be changed") { it.draftChecklist(input) }
+
+    /**
      * Where a link the app was opened with leads (`{"url":…}`): a view, a task in
      * it, Settings' section, or a task or list this device doesn't have.
      */
@@ -96,6 +102,12 @@ interface ScreenReaders {
      * its picks after a tap, and the card that shows them.
      */
     fun draftCard(input: String): String? = readers?.draftCard(input)
+
+    /**
+     * A new task's notes and checklist after its checklist button (`{"on":…,"body":…,
+     * "checklist":[{"text":…,"done":…}]}`), the same shape back.
+     */
+    fun draftChecklist(input: String): String? = readers?.draftChecklist(input)
 
     /**
      * Where a link the app was opened with leads (`{"url":…}`): a view, a task in
