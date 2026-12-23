@@ -49,3 +49,5 @@ apps/site/src/data/mcp-tools.json
 apps/site/src/generated/
 # The releases from before the public history (docs/landing.md, "The squash"), written once
 apps/site/src/changelog-archive.json
+# Written by the core's test (crates/ensydo-core/tests/screens_smart_board.rs, UPDATE_FIXTURES=1)
+apps/android/native/app/src/test/resources/smart-board-today.json
