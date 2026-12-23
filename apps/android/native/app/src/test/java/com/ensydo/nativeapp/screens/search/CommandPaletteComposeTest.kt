@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -87,7 +88,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         }
     }
 
-    private fun shown(id: String) = rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("search-command-$id")).fetchSemanticsNodes().isNotEmpty() }
+    private fun shown(id: String) = rule.await { rule.onAllNodes(hasTestTag("search-command-$id")).fetchSemanticsNodes().isNotEmpty() }
 
     // @feature:views.command-palette
     @Test
@@ -127,7 +128,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("search-input").performTextInput("new")
         shown("new-task")
         rule.onNodeWithTag("search-input").performTextReplacement("qqqzz")
-        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("search-command-new-task")).fetchSemanticsNodes().isEmpty() }
+        rule.await { rule.onAllNodes(hasTestTag("search-command-new-task")).fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithTag("search-results").assertDoesNotExist()
     }
 
