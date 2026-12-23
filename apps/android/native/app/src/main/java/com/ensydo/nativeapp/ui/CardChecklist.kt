@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -332,8 +333,9 @@ private fun keep(line: CheckLine, typed: String, onTap: (ChecklistTap) -> Unit) 
 }
 
 /**
- * A line: its box, its text to edit in place, an open line's grip ([grip]); a swipe either way
- * deletes it (stock Material 3 swipe, the card's own row).
+ * A line: its box, its text to edit in place, an open line's grip ([grip]); a swipe to the left
+ * deletes it (stock Material 3 swipe, the card's own row), past 110 dp or 35 % of its width as on
+ * the web (or with Material's flick), and not while it's being typed in (the finger moves the caret then).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -352,7 +354,8 @@ private fun Line(
     var focused by remember { mutableStateOf(false) }
     // Another device's edit shows, unless this line is being typed in.
     LaunchedEffect(line.text) { if (!focused) typed = line.text }
-    val swipe = rememberSwipeToDismissBoxState()
+    val most = with(LocalDensity.current) { 110.dp.toPx() }
+    val swipe = rememberSwipeToDismissBoxState(positionalThreshold = { width -> minOf(most, width * 0.35f) })
     val tap by rememberUpdatedState(onTap)
     LaunchedEffect(swipe.currentValue) {
         if (swipe.currentValue != SwipeToDismissBoxValue.Settled) {
@@ -363,10 +366,12 @@ private fun Line(
     SwipeToDismissBox(
         state = swipe,
         modifier = modifier.testTag("checklist-item"),
+        enableDismissFromStartToEnd = false,
+        gesturesEnabled = !focused,
         backgroundContent = {
             Row(
                 Modifier.fillMaxSize().background(c.destructiveSoft, RoundedCornerShape(Radii.radiusItem)).padding(horizontal = 12.dp),
-                horizontalArrangement = if (swipe.dismissDirection == SwipeToDismissBoxValue.StartToEnd) Arrangement.Start else Arrangement.End,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) { Ico(LucidePaths.Trash2, c.destructive, 18.dp) }
         },

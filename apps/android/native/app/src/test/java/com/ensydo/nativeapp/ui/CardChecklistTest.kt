@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.performTextInput
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
@@ -248,6 +249,29 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-text-c2").performTouchInput { swipeLeft() }
         compose.waitForIdle()
         assertEquals(listOf("t1:Delete(line=c2)"), heard)
+    }
+
+    // Only to the left, past a third of the line, and not while it's typed in (B7IuJ8sg).
+    // @feature:tasks.checklist-swipe
+    @Test
+    fun aSwipeTheOtherWayOrWhileTypingDeletesNothing() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c2").performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        // A slow short pull springs back.
+        compose.onNodeWithTag("checklist-text-c2").performTouchInput {
+            down(centerRight)
+            moveBy(androidx.compose.ui.geometry.Offset(-width * 0.2f, 0f))
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset.Zero, delayMillis = 50) }
+            up()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c2").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-text-c2").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), heard)
     }
 
     // Dragging a line's grip below the next sends the core where it went, not an order (gohxtBNy).

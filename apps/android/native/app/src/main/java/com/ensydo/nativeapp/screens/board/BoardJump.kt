@@ -15,6 +15,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +35,11 @@ import com.ensydo.nativeapp.screens.list.Arrow
 import com.ensydo.nativeapp.screens.list.JumpButton
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.headingText
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.Bar
+import com.ensydo.nativeapp.ui.BarSections
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.BarShape
 import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -67,21 +73,19 @@ internal fun columnIndex(board: BoardModel, column: Int): Int = column + if (boa
  * round button, there while the board is wider than the screen ([state] is its row of columns,
  * [BoardColumns]' `state`). A tap opens a stock Material 3 menu: the columns with their counts (a
  * tap brings one to the middle, where a swipe snaps it), then to the first and to the last column
- * (greyed when there's nowhere to go).
+ * (greyed when there's nowhere to go). With [ui], Browse slid left offers the same columns.
  */
 // @feature:views.jump-menu
 @Composable
-fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = Modifier) {
+fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = Modifier, ui: Chrome? = null) {
     val shows by remember(state) { derivedStateOf { state.canScrollBackward || state.canScrollForward } }
     var open by remember { mutableStateOf(false) }
     val c = LocalColors.current
     val motion = LocalMotion.current
     val seen = animateFloatAsState(if (shows || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "board-jump")
     val scope = rememberCoroutineScope()
-    val there by remember { derivedStateOf { seen.value > 0f } }
     // The board as it is now: a tap that lands after it changed goes by it, not the menu's.
     val now by rememberUpdatedState(board)
-    if (!there) return
     // To a column: in one move to the middle, where a swipe's snap leaves it ([center]); to the
     // first or the last: to the board's end. Nothing while the row isn't laid out (it left the
     // screen) or past its end.
@@ -96,6 +100,18 @@ fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = 
     }
     val untitled = stringResource(R.string.untitled)
     val noSection = if (board.hasSections) stringResource(R.string.no_section) else board.name
+    val names = board.columns.map { col -> col.head?.let { if (it is PartHead.Section) it.name.ifEmpty { untitled } else headingText(it) } ?: noSection }
+    val goNow by rememberUpdatedState<(Int) -> Unit> { go(it, center = true) }
+    // @feature:views.phone-bar-strips
+    DisposableEffect(ui, board, names) {
+        val mine = BarSections(board.columns.mapIndexed { i, col -> BarChoice(col.key, ChoiceKind.Section, names[i]) }) { key ->
+            board.columns.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { goNow(columnIndex(board, it)) }
+        }
+        ui?.barSections = mine
+        onDispose { if (ui?.barSections === mine) ui?.barSections = null }
+    }
+    val there by remember { derivedStateOf { seen.value > 0f } }
+    if (!there) return
     // The column in the middle when it opens: marked (the web's `here`).
     val here = if (open) {
         val info = state.layoutInfo
@@ -119,7 +135,7 @@ fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = 
                     val at = now.columns.indexOfFirst { it.key == col.key }
                     if (at < 0) open = false else go(columnIndex(now, at), center = true)
                 }
-                val name = col.head?.let { if (it is PartHead.Section) it.name.ifEmpty { untitled } else headingText(it) } ?: noSection
+                val name = names[i]
                 val on = index == here
                 DropdownMenuItem(
                     text = { Txt(name, if (on) Type.rowSemibold else Type.row, c.foreground) },

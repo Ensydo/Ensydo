@@ -45,6 +45,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -338,6 +340,12 @@ fun GlyphMark(glyph: ListGlyph, tint: Color, size: Dp = 20.dp, modifier: Modifie
             BasicText(glyph.emoji, style = TextStyle(fontSize = sp, lineHeight = sp, textAlign = TextAlign.Center))
         }
     }
+}
+
+/** What dragging a sheet's or card's grip does, for TalkBack: Expand while it's low, Collapse while it's [tall]. */
+internal fun Modifier.gripActions(label: String, tall: Boolean, onStand: (tall: Boolean) -> Unit): Modifier = semantics {
+    contentDescription = label
+    if (tall) collapse { onStand(false); true } else expand { onStand(true); true }
 }
 
 /** The 40×4 grip on sheets and cards. */

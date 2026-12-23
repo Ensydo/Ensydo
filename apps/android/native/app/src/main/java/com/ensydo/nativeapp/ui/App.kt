@@ -291,7 +291,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             Route.Inbox -> openPlace(Place.Inbox)
             Route.Today -> {
                 // (Upcoming has its own place in the trial.)
-                val again = cycle && !trial && stack.first() == Route.Today
+                val again = cycle && !trial && stack.size == 1 && stack.first() == Route.Today
                 cycledToUpcoming = again
                 openPlace(if (again) Place.Upcoming else Place.Today)
             }
@@ -514,21 +514,23 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             // The lit place: the card's button, else the place the stack's first route shows
             // (Upcoming: Today's place when it came from there, else an Upcoming place; the new navigation's: [BarTrial.placeOf]).
             // @feature:views.phone-bar
+            val shown = if (stack.first() == Route.Upcoming && cycledToUpcoming) "today" else (if (trial) BarTrial.placeOf(stack) else null) ?: shownPlace(stack.first(), state.inboxId)
+            // (Today's place, cycled, is drawn as Upcoming but still Today's.)
+            val root = places.indexOfFirst { it.isPlace(shown) }.takeIf { it >= 0 }
+            // (A page opened on top of the place isn't the place: a tap there goes back to it.)
+            val here = root.takeIf { stack.size == 1 }
             val current = when (ui.barCard) {
                 BarCard.Browse -> places.size
                 BarCard.Search -> places.indexOfFirst { it.kind == ChoiceKind.Search }.takeIf { it >= 0 }
                 BarCard.Places -> ui.slotPicking
-                null -> {
-                    val shown = if (stack.first() == Route.Upcoming && cycledToUpcoming) "today" else (if (trial) BarTrial.placeOf(stack) else null) ?: shownPlace(stack.first(), state.inboxId)
-                    // (Today's place, cycled, is drawn as Upcoming but still Today's.)
-                    places.indexOfFirst { it.isPlace(shown) }.takeIf { it >= 0 }
-                }
+                null -> root
             }
             if (barAlpha > 0f) {
                 BarLayer(
                     ui = ui,
                     cards = cards,
                     current = current,
+                    here = here,
                     barAlpha = barAlpha,
                     barSink = barSink,
                     places = drawnPlaces(places, cycledToUpcoming && stack.first() == Route.Upcoming),
