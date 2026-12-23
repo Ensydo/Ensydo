@@ -445,6 +445,7 @@ PY
     state) # everything open and done, as the account's other device has it
       "${cli[@]}" lists --json > "$OUT/state-$1-lists.json" && "${cli[@]}" ls --all --json > "$OUT/state-$1.json" &&
         python3 -c 'import json,sys;print(len(json.load(open(sys.argv[1]))), "tasks")' "$OUT/state-$1.json" ;;
+    special) . "$INSPECT/special.sh" ;;
     pulled) # what the app saved under Downloads
       mkdir -p "$OUT/pulled-$1" && adb pull /sdcard/Download/. "$OUT/pulled-$1" > /dev/null && ls -l "$OUT/pulled-$1" ;;
     offline) # no network at all, and back; airplane mode leaves adb's tunnel (sign_in), so that goes too
