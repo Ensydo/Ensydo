@@ -4,6 +4,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,5 +39,14 @@ class NewNoteTest {
     fun itsTitleIsNewNoteAndTheDate() {
         val title = newNoteTitle("New note", Date(0))
         assertTrue(title, title.startsWith("New note ") && title.any(Char::isDigit))
+    }
+
+    // It opened as a task: with a check box, which completed the note.
+    // @feature:notes.notebook
+    @Test
+    fun itsCardIsANotesAtOnce() {
+        val card = newNoteCard("n1", "New note 12/23/26", "l1")
+        assertEquals("note", card.task?.kind)
+        assertTrue(card.selectTitle)
     }
 }
