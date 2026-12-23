@@ -325,6 +325,13 @@ jobs:
         with:
           name: ensydo-native-apk
           path: ${{ runner.temp }}
+      - name: KVM
+        timeout-minutes: 2
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -c /dev/kvm && echo "/dev/kvm is there"
       - name: The backup path on the emulator
         timeout-minutes: 50
         run: apps/android/native/smoke/backup.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
