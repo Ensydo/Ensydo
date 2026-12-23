@@ -176,13 +176,18 @@ pub enum AddedFrom {
         place: Option<Place>,
     },
     /// The calendar's hours or a day (the web's `calendar-page/place.svelte.ts` `newTask`): the
-    /// Inbox, on `date`, at the half hour `minute` is in ([`calendar::new_at`]), or all day.
+    /// Inbox, on `date`, at the half hour `minute` is in ([`calendar::new_at`]), or all day;
+    /// dragged down to `end`, that long ([`calendar::new_length`], `startMaking`).
     Calendar {
         /// `YYYY-MM-DD`.
         date: String,
         /// Minutes from midnight where the finger was, unsnapped; none: the day, no time.
         #[serde(default)]
         minute: Option<i64>,
+        /// Minutes from midnight where a drag from `minute` was let go, unsnapped; none: a tap
+        /// (no length).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end: Option<i64>,
     },
     /// An area's page: the Inbox, or the list of the task it's written beside ([`Self::Group`]).
     Area,
@@ -467,7 +472,7 @@ pub fn plan(
     let default_due = in_group.unwrap_or_else(|| match from {
         AddedFrom::Today => Some(json!({ "date": today, "time": null })),
         AddedFrom::Upcoming => Some(json!({ "date": add_days(&today, 1.0), "time": null })),
-        AddedFrom::Calendar { date, minute } => Some(json!({
+        AddedFrom::Calendar { date, minute, .. } => Some(json!({
             "date": date,
             "time": minute.map(|m| calendar::hhmm(calendar::new_at(m))),
         })),
@@ -561,6 +566,18 @@ pub fn plan(
     values.insert("repeat".into(), repeat);
     values.insert("deadline".into(), deadline);
     values.insert("deadlineReminders".into(), json!([]));
+    // The hours dragged over (`draft.duration`, kept whatever date is typed).
+    if let AddedFrom::Calendar {
+        minute: Some(minute),
+        end: Some(end),
+        ..
+    } = from
+    {
+        values.insert(
+            "duration".into(),
+            json!(calendar::new_length(*minute, *end)),
+        );
+    }
     if evening && !start.is_null() {
         values.insert("evening".into(), json!(true));
     }

@@ -132,6 +132,16 @@ class CalendarViewModel(
         }
     }
 
+    /** Task [id] let go on [date] in the month: its time kept (`keep`, the web's month `grab`). */
+    // @feature:calendar.drag-move
+    fun moveToDay(id: String, date: String) {
+        val now = System.currentTimeMillis()
+        screens.send {
+            JSONObject().put("feature", "calendar").put("event", "move").put("now", now)
+                .put("id", id).put("date", date).put("keep", true)
+        }
+    }
+
     /** Task [id]'s bottom edge let go at [end] minutes from midnight (unsnapped). */
     fun resize(id: String, end: Int) {
         val now = System.currentTimeMillis()
