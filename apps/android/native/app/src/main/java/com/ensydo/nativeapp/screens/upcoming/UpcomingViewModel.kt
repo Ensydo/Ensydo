@@ -16,7 +16,9 @@ import com.ensydo.nativeapp.screens.smart.SmartView
 import com.ensydo.nativeapp.screens.tickAtDayEnd
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import com.ensydo.nativeapp.screens.list.KeptFold
 import com.ensydo.nativeapp.screens.list.ListLook
+import com.ensydo.nativeapp.screens.list.ListStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -38,6 +40,8 @@ class UpcomingViewModel(
     io: CoroutineDispatcher = Dispatchers.IO,
     /** The new tasks' ids, as their adds end (the app's `AddEnds.added`): kept shown while filtering. */
     tasksAdded: Flow<String> = emptyFlow(),
+    /** This device's folded keys (the Schedule's fold); null: kept on this page only. */
+    store: ListStore? = null,
 ) : ViewModel() {
     private val screen = LookedScreen(
         viewModelScope, screens, Route.Upcoming::keyOf, looks?.let { KeptLook(it, SmartView.Upcoming) }, io, { UpcomingModel.parse(it) }, { it.count }, tasksAdded,
@@ -45,6 +49,10 @@ class UpcomingViewModel(
     )
 
     val state: StateFlow<ScreenState<UpcomingModel>> = screen.state
+
+    /** The Schedule's block folded: `schedule:upcoming` in the folded keys (the web's `ScheduleBlock`). */
+    // @feature:calendars.events-in-today
+    val scheduleFold = KeptFold(store, SCHEDULE_FOLD, viewModelScope, io)
 
     /** The look the key carries now (its filter's query is what's typed in the page filter). */
     val look: StateFlow<ListLook?> = screen.look
@@ -113,5 +121,10 @@ class UpcomingViewModel(
 
     override fun onCleared() {
         events.close()
+    }
+
+    companion object {
+        /** Upcoming's Schedule's fold key (the web's `schedule:upcoming`). */
+        const val SCHEDULE_FOLD = "schedule:upcoming"
     }
 }

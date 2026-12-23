@@ -156,6 +156,7 @@ fun UpcomingScreen(
     val asBoard = vm.showsBoard.collectAsState().value
     // @feature:board.column-width
     val columnWidth by vm.columnWidth.collectAsState()
+    val scheduleFolded by vm.scheduleFold.folded.collectAsState()
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     Box(Modifier.fillMaxSize()) {
@@ -171,6 +172,8 @@ fun UpcomingScreen(
             )
         } else UpcomingContent(
             state, ui, listState, onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },
+            scheduleFolded = scheduleFolded,
+            onFoldSchedule = vm.scheduleFold::toggle,
             onView = { ui.headerMenu = HeaderMenu.View },
             onCycleDone = vm::cycleDone,
             switcher = switcher,
@@ -211,6 +214,10 @@ fun UpcomingContent(
     onWindow: (Int, Int) -> Unit = { _, _ -> },
     now: Long? = null,
     onOpenEvent: (String) -> Unit = {},
+    /** The Schedule's days folded away under its heading (the web's `schedule:upcoming`). */
+    scheduleFolded: Boolean = false,
+    /** The Schedule's heading tapped: folds or unfolds it; null: it doesn't fold. */
+    onFoldSchedule: (() -> Unit)? = null,
     /** A task let go on another group: the core's batch `dropDay` value for it ([UpcomingModel.drops]). */
     onDropDay: ((id: String, day: Any) -> Unit)? = null,
     /** The header's View button (View options); null: none. */
@@ -264,7 +271,7 @@ fun UpcomingContent(
     val insetPx = with(density) { inset.roundToPx() }
     // The section under the pill names itself there (C3b, 3KkysFsI): only its key is read here.
     val linePx = with(density) { line.roundToPx() }
-    val starts = remember(model) { model?.let(::headStarts).orEmpty() }
+    val starts = remember(model, scheduleFolded) { model?.let { headStarts(it, scheduleFolded) }.orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
     }
@@ -276,11 +283,12 @@ fun UpcomingContent(
 
     // Which of the core's items the rows on screen are, for the view model to read around them.
     val shown by rememberUpdatedState(model)
+    val folded by rememberUpdatedState(scheduleFolded)
     LaunchedEffect(listState) {
         snapshotFlow {
             val m = shown?.takeIf { it.windowed }
             val visible = listState.layoutInfo.visibleItemsInfo
-            if (m == null || visible.isEmpty()) null else coreRange(m, visible.first().index, visible.last().index)
+            if (m == null || visible.isEmpty()) null else coreRange(m, visible.first().index, visible.last().index, folded)
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
 
@@ -301,13 +309,13 @@ fun UpcomingContent(
         val date = goal?.date ?: return@LaunchedEffect
         // A heading that comes with the tap is laid out first.
         withFrameNanos {}
-        val index = shown?.let { placeOf(it, date) } ?: return@LaunchedEffect
+        val index = shown?.let { placeOf(it, date, folded) } ?: return@LaunchedEffect
         val offset = if (index == 0) 0 else -linePx
         if (reduced) listState.scrollToItem(index, offset) else listState.animateScrollToItem(index, offset)
     }
     fun pick(day: StripDay) {
         val m = ready ?: return
-        val listed = hasPlace(m, day.date)
+        val listed = hasPlace(m, day.date, scheduleFolded)
         // Beyond the week ahead, its tasks are under Later.
         val later = day.tasks && UpcomingModel.dayKey(day.date) !in m.drops && m.parts.any { it.key == UpcomingModel.LATER }
         // Nowhere on the page (grouped by something else, it has only the Schedule's days): the calendar has it.
@@ -512,7 +520,7 @@ fun UpcomingContent(
                 if (model.doneChip) {
                     item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
                 }
-                schedule(model.events, now, onOpenEvent, groups)
+                schedule(model.events, now, onOpenEvent, groups, scheduleFolded, onFoldSchedule)
                 upcoming(model, ui, onOpenTask, onCheck, groups, gap, emptyDay?.let { UpcomingModel.dayKey(it) })
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
@@ -557,7 +565,7 @@ internal fun daySlots(model: UpcomingModel, from: String, items: List<LaidOut>):
  * then each day with events under its own heading, as one item each.
  */
 // @feature:calendars.events-in-today
-private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (String) -> Unit, groups: PageGroups?) {
+private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (String) -> Unit, groups: PageGroups?, folded: Boolean, onFold: (() -> Unit)?) {
     if (events.count == 0) return
     item(key = "head:schedule", contentType = "head") {
         Column {
@@ -565,14 +573,15 @@ private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (
             // (In groups each day is one, so this heading stands on the page over them.)
             HeadingRow(
                 stringResource(R.string.schedule),
-                folded = false,
-                onTap = null,
+                folded = folded,
+                onTap = onFold,
                 modifier = Modifier.testTag("section-schedule"),
                 icon = LucidePaths.CalendarDays,
                 iconColor = LocalColors.current.mutedForeground,
             )
         }
     }
+    if (folded) return
     events.days.forEachIndexed { i, d ->
         item(key = "schedule:" + d.date, contentType = "schedule-day") {
             Box(Modifier.padding(top = if (i > 0) DAY_GAP else 0.dp)) {
@@ -584,8 +593,8 @@ private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (
     }
 }
 
-/** The items [schedule] adds: its heading and a day each, or none. */
-private fun scheduleItems(events: UpcomingEvents) = if (events.count == 0) 0 else 1 + events.days.size
+/** The items [schedule] adds: its heading and a day each (folded: none), or none. */
+private fun scheduleItems(events: UpcomingEvents, folded: Boolean) = if (events.count == 0) 0 else 1 + if (folded) 0 else events.days.size
 
 /** The room between the Schedule's days (the web's gap-2). */
 private val DAY_GAP = 8.dp
@@ -669,11 +678,11 @@ private val PINNED_LINE = 8.dp
 private val SECTION_GAP = 20.dp
 
 /** The items above the first part: the page's header, the Completed chip, the Schedule's, and the empty state when there is one. */
-private fun itemsAbove(model: UpcomingModel) = 1 + (if (model.doneChip) 1 else 0) + scheduleItems(model.events) + if (model.empty) 1 else 0
+private fun itemsAbove(model: UpcomingModel, folded: Boolean) = 1 + (if (model.doneChip) 1 else 0) + scheduleItems(model.events, folded) + if (model.empty) 1 else 0
 
 /** Calls [on] with each part and the list index of its heading (or first row), as [upcoming] lays the items out. */
-private inline fun walk(model: UpcomingModel, on: (ListPart, Int) -> Unit) {
-    var i = itemsAbove(model)
+private inline fun walk(model: UpcomingModel, folded: Boolean, on: (ListPart, Int) -> Unit) {
+    var i = itemsAbove(model, folded)
     for (part in model.parts) {
         if (part.head != null) i++ // the gap
         on(part, i)
@@ -683,9 +692,9 @@ private inline fun walk(model: UpcomingModel, on: (ListPart, Int) -> Unit) {
 }
 
 /** Each heading's list item index and its part's key, in order: where each section starts. */
-internal fun headStarts(model: UpcomingModel): List<Pair<Int, String>> {
+internal fun headStarts(model: UpcomingModel, scheduleFolded: Boolean = false): List<Pair<Int, String>> {
     val out = ArrayList<Pair<Int, String>>()
-    walk(model) { part, i -> if (part.head != null) out.add(i to part.key) }
+    walk(model, scheduleFolded) { part, i -> if (part.head != null) out.add(i to part.key) }
     return out
 }
 
@@ -693,10 +702,10 @@ internal fun headStarts(model: UpcomingModel): List<Pair<Int, String>> {
  * The core's items (`ListPart.at` on) the rows among list items [first] to [last] are, as
  * [upcoming] lays them out; null when none is a row.
  */
-internal fun coreRange(model: UpcomingModel, first: Int, last: Int): IntRange? {
+internal fun coreRange(model: UpcomingModel, first: Int, last: Int, scheduleFolded: Boolean = false): IntRange? {
     var lo = Int.MAX_VALUE
     var hi = -1
-    walk(model) { part, i ->
+    walk(model, scheduleFolded) { part, i ->
         val rowsAt = if (part.head != null) i + 1 else i
         val a = maxOf(first, rowsAt)
         val b = minOf(last, rowsAt + part.rows.size - 1)
@@ -712,23 +721,23 @@ internal fun coreRange(model: UpcomingModel, first: Int, last: Int): IntRange? {
 private class StripGoal(val date: String)
 
 /**
- * Whether the list has a place of its own for [date]: its day in the Schedule and, grouped by day,
+ * Whether the list has a place of its own for [date]: its day in the Schedule (unless folded) and, grouped by day,
  * its group, or the top for today.
  */
-internal fun hasPlace(model: UpcomingModel, date: String): Boolean =
-    model.events.days.any { it.date == date } ||
+internal fun hasPlace(model: UpcomingModel, date: String, scheduleFolded: Boolean = false): Boolean =
+    !scheduleFolded && model.events.days.any { it.date == date } ||
         model.options.group == "due" && (date == model.today || model.parts.any { it.key == UpcomingModel.dayKey(date) })
 
 /**
  * The list item [date] is at, as [schedule] and [upcoming] lay them out: its group's heading, else
- * its day in the Schedule, else the top for today and Later for a day beyond the week.
+ * its day in the Schedule (unless folded), else the top for today and Later for a day beyond the week.
  */
-internal fun placeOf(model: UpcomingModel, date: String): Int? {
-    val starts = headStarts(model)
+internal fun placeOf(model: UpcomingModel, date: String, scheduleFolded: Boolean = false): Int? {
+    val starts = headStarts(model, scheduleFolded)
     starts.firstOrNull { it.second == UpcomingModel.dayKey(date) }?.let { return it.first }
-    val event = model.events.days.indexOfFirst { it.date == date }
+    val event = if (scheduleFolded) -1 else model.events.days.indexOfFirst { it.date == date }
     return when {
-        event >= 0 -> itemsAbove(model) - (if (model.empty) 1 else 0) - model.events.days.size + event
+        event >= 0 -> itemsAbove(model, false) - (if (model.empty) 1 else 0) - model.events.days.size + event
         date == model.today -> 0
         else -> starts.firstOrNull { it.second == UpcomingModel.LATER }?.first
     }

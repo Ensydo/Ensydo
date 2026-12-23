@@ -171,6 +171,7 @@ fun TodayScreen(
     val state by vm.state.collectAsState()
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val folded by vm.routinesFolded.collectAsState()
+    val scheduleFolded by vm.scheduleFold.folded.collectAsState()
     // Today as a board (View options' Layout, Sk7dTdLv): the core's columns in place of the day's list.
     // @feature:views.smart-board
     val boardState by vm.board.collectAsState()
@@ -216,6 +217,8 @@ fun TodayScreen(
             taps,
             folded,
             vm::toggleRoutines,
+            scheduleFolded = scheduleFolded,
+            onFoldSchedule = vm.scheduleFold::toggle,
             now = now,
             onOpenEvent = { openEvent = it },
             onWindow = vm::window,
@@ -264,6 +267,10 @@ fun TodayContent(
     routineTaps: RoutineTaps = RoutineTaps(),
     routinesFolded: Boolean = false,
     onFoldRoutines: () -> Unit = {},
+    /** The Schedule's events folded away under its heading (the web's `schedule:today`). */
+    scheduleFolded: Boolean = false,
+    /** The Schedule's heading tapped: folds or unfolds it; null: it doesn't fold. */
+    onFoldSchedule: (() -> Unit)? = null,
     now: Long = System.currentTimeMillis(),
     onOpenEvent: (String) -> Unit = {},
     onWindow: (Int, Int) -> Unit = { _, _ -> },
@@ -310,7 +317,7 @@ fun TodayContent(
     val oneItem = routinesFolded || onAllRoutines != null
     val circles = onAllRoutines?.let { all -> Circles(all, noneDue, onCloseHint) }
     val empty = circles != null && noneDue != NoneDue.Hidden
-    val layout = remember(model, oneItem, now, empty) { model?.let { todayLayout(it, oneItem, now, empty) } }
+    val layout = remember(model, oneItem, now, empty, scheduleFolded) { model?.let { todayLayout(it, oneItem, now, empty, scheduleFolded) } }
     val heads = layout?.heads.orEmpty()
     val currentKey by remember(model, linePx, gapPx) {
         derivedStateOf { model?.let { m -> sectionAt(listState.layoutInfo.visibleItemsInfo, linePx - gapPx) { _, key -> todaySectionOf(m, key) } } }
@@ -357,7 +364,7 @@ fun TodayContent(
                 if (model.doneChip) {
                     item(key = "filter-bar", contentType = "filter-bar") { DoneChipBar(model.doneCount, model.options.doneMode, onCycleDone) }
                 }
-                schedule(model.events, now, onOpenEvent, groups)
+                schedule(model.events, now, onOpenEvent, groups, scheduleFolded, onFoldSchedule)
                 today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup }, reschedule)
             }
         }
@@ -655,7 +662,7 @@ internal fun todaySectionOf(model: TodayModel, key: Any): String? {
 @Immutable
 internal class TodayLayout(val heads: Map<String, Int>, val rowsAt: Map<String, Int>, val order: List<String>)
 
-internal fun todayLayout(model: TodayModel, routinesFolded: Boolean, now: Long, noneDue: Boolean = false): TodayLayout {
+internal fun todayLayout(model: TodayModel, routinesFolded: Boolean, now: Long, noneDue: Boolean = false, scheduleFolded: Boolean = false): TodayLayout {
     val heads = HashMap<String, Int>()
     val rowsAt = HashMap<String, Int>()
     val order = ArrayList<String>()
@@ -665,7 +672,7 @@ internal fun todayLayout(model: TodayModel, routinesFolded: Boolean, now: Long, 
     if (ev.count > 0) {
         heads[SCHEDULE] = i
         order.add(SCHEDULE)
-        i += 1 + ev.chips.size + ev.rows.size + ev.rows.indices.count { nowBefore(ev.rows, it, now) }
+        i += 1 + if (scheduleFolded) 0 else ev.chips.size + ev.rows.size + ev.rows.indices.count { nowBefore(ev.rows, it, now) }
     }
     fun groups(from: Int, to: Int) {
         for (g in model.groups.subList(from, to)) {
@@ -784,16 +791,18 @@ private fun RoutinesHead(folded: Boolean, onFold: () -> Unit, add: (() -> Unit)?
  * whole day, then the day's rows with the "now" line before the first that starts after [now].
  */
 // @feature:calendars.events-in-today
-private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (String) -> Unit, groups: PageGroups?) {
+private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (String) -> Unit, groups: PageGroups?, folded: Boolean, onFold: (() -> Unit)?) {
     if (events.count == 0) return
     item(key = "head:schedule", contentType = "head") {
-        GroupHead(groups, SCHEDULE, alone = false) {
+        // Folded, the heading stands alone (its group's look: a block of its own).
+        GroupHead(groups, SCHEDULE, alone = folded) {
             HeadingRow(
-                stringResource(R.string.schedule), folded = false, onTap = null, modifier = Modifier.testTag("section-schedule"),
+                stringResource(R.string.schedule), folded = folded, onTap = onFold, modifier = Modifier.testTag("section-schedule"),
                 icon = LucidePaths.CalendarDays, iconColor = LocalColors.current.mutedForeground,
             )
         }
     }
+    if (folded) return
     val size = events.chips.size + events.rows.size
     val headed = groups?.look?.headed == true
     itemsIndexed(events.chips, key = { _, it -> "event:" + it.key }, contentType = { _, _ -> "event" }) { i, e ->
