@@ -349,10 +349,27 @@ pub fn all_tags(view: &JsValue) -> Result<JsValue, JsValue> {
     })
 }
 
-/// A Rust sorter for `Picks`: by the kernel's order of the tasks' readings.
+/// What the views' `keeper`s and `sorter`s read of a task, whichever they are: not its notes and
+/// comments, which were most of opening Today or Upcoming with many tasks (kqIAHkga).
+const VIEW_KEYS: [&str; 12] = [
+    "id",
+    "kind",
+    "start",
+    "deadline",
+    "date",
+    "time",
+    "someday",
+    "priority",
+    "order",
+    "tags",
+    "touched",
+    "completedAt",
+];
+
+/// A Rust sorter for `Picks`: by the kernel's order of the tasks' readings ([`VIEW_KEYS`]).
 fn sorter(by: impl Fn(&Obj, &Obj) -> Ordering) -> impl Fn(&Array) -> Result<Array, JsValue> {
     move |flat: &Array| {
-        let o = Objs::from_items(flat.iter().collect())?;
+        let o = Objs::with_keys(flat, &VIEW_KEYS)?;
         let mut idx: Vec<usize> = (0..o.js.len()).collect();
         idx.sort_by(|&a, &b| match (o.obj.get(a), o.obj.get(b)) {
             (Some(a), Some(b)) => by(a, b),
@@ -362,9 +379,10 @@ fn sorter(by: impl Fn(&Obj, &Obj) -> Ordering) -> impl Fn(&Array) -> Result<Arra
     }
 }
 
-/// A `keep` over the kernel's reading of a task.
+/// A `keep` over the kernel's reading of a task ([`VIEW_KEYS`]).
 fn keeper(f: impl Fn(&Obj) -> bool) -> impl FnMut(&JsValue, &JsValue) -> Result<bool, JsValue> {
-    move |t: &JsValue, _l: &JsValue| Ok(f(&obj(t)?))
+    let keys = key_list(&VIEW_KEYS);
+    move |t: &JsValue, _l: &JsValue| Ok(f(&obj_keys(t, &keys)?))
 }
 
 macro_rules! picks {
