@@ -240,6 +240,24 @@ step() {
           compile && open_app ;;
         home) device input keyevent KEYCODE_HOME ;;
       esac ;;
+    account)
+      case $1 in
+        invited) # another person shares a list with the account
+          (
+            guest="guest-$(date +%s)-$RANDOM@example.test"
+            export XDG_CONFIG_HOME="$OUT/cli-home/guest" ENSYDO_PASSWORD="Guest$RANDOM$RANDOM$RANDOM"
+            mkdir -p "$XDG_CONFIG_HOME"
+            "${cli[@]}" signup "$host_server" "$guest" < /dev/null &&
+              "${cli[@]}" list add "Summer at the lake" &&
+              "${cli[@]}" add "Book the cabin" --list "Summer at the lake" &&
+              "${cli[@]}" share "Summer at the lake" "$email"
+          ) ;;
+        new) # signed out (tap logout): an account with nothing in it, and the app signed in to it
+          export XDG_CONFIG_HOME="$OUT/cli-home/new"
+          mkdir -p "$XDG_CONFIG_HOME"
+          email="new-$(date +%s)-$RANDOM@example.test"
+          "${cli[@]}" signup "$host_server" "$email" < /dev/null && sign_in "" Inbox ;;
+      esac ;;
     other) # the account's other device; task:<title> stands for that task's id
       local words=() word
       for word in "$@"; do

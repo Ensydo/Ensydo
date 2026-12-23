@@ -63,6 +63,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `frames start <name>`, `frames stop`                 | what this stretch costs the app's threads (see "Smoothness")                |
 | `profile start <name>`, `profile stop`               | which functions its busiest threads run meanwhile                           |
 | `other <CLI command>`                                | the account's other device: `other add "Käse" --list Groceries` (see below) |
+| `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account     |
 
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one
 (`~Website`), a task by its title (`"row:Call the dentist"`, `"check:Call the dentist"` for its box), a

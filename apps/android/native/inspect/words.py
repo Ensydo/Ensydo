@@ -46,6 +46,7 @@ VERBS = {
     "language": [(LANGUAGE,)],
     "app": [(r"start|stop|home|compile",)],
     "other": [(CLI, ...)],
+    "account": [(r"invited|new",)],
 }
 
 
