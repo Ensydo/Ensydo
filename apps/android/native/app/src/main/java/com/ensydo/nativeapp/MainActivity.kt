@@ -166,6 +166,7 @@ class MainActivity : ComponentActivity() {
                 LocalDev provides (dev ?: DevState()),
                 LocalMakeRoutine provides makeRoutine,
                 LocalAttachLaunchers provides launchers,
+                com.ensydo.nativeapp.ui.LocalAudio provides vm.audio,
                 LocalKeyRouter provides keys,
             ) {
                 EnsydoTheme(look, scaleText = false) {

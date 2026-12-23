@@ -100,8 +100,7 @@ export const FEATURES: Feature[] = [
   { id: 'attachments.text-search', title: 'Search finds words inside attached PDFs, text files and OCR-read pictures', web: 'done', android: 'partial:m6z6i52m' },
   // Android: each file's bar on the card, a picture as its tile from its own bytes (hb4sVXgG), the comment's send, and the row's ring once the card is closed (c0Z8SoSs).
   { id: 'attachments.upload-progress', title: 'See upload progress for a task or comment', web: 'done', android: 'done' },
-  // Android left to build: audio playing inline in the task with a waveform and tap-to-seek.
-  { id: 'attachments.viewer', title: 'Open pictures, PDFs, video and audio in the app viewer with zoom and actions', web: 'done', android: 'partial:F5Jo95EE' },
+  { id: 'attachments.viewer', title: 'Open pictures, PDFs, video and audio in the app viewer with zoom and actions', web: 'done', android: 'done' },
   { id: 'attachments.viewer-swipe-close', title: 'Swipe a viewed file up or down to close the viewer', web: 'done', android: 'done' },
   { id: 'backup.auto-folder', title: 'Daily automatic backups into a chosen folder, keep last two, Back up now', web: 'done', android: 'gap:fYlVvK8D' },
   { id: 'backup.download', title: 'Download an encrypted backup file', web: 'done', android: 'done' },
