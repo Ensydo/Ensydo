@@ -380,6 +380,8 @@ internal fun attachFailedWord(code: String?): Int? = when (code) {
     // @feature:attachments.camera-scan
     FilesHub.SCAN_FAILED -> R.string.attach_scan_failed
     FilesHub.CAMERA_FAILED -> R.string.attach_camera_failed
+    // @feature:attachments.edit-picture
+    FilesHub.EDIT_FAILED -> R.string.picture_save_failed
     else -> R.string.attachment_failed
 }
 
@@ -387,7 +389,7 @@ internal fun attachFailedWord(code: String?): Int? = when (code) {
 internal fun attachErrorWord(e: FilesNote.Done): Int? {
     if (e.outcome != "failed") return null
     return when (e.call) {
-        "attach" -> attachFailedWord(e.code)
+        "attach", "replace" -> attachFailedWord(e.code)
         // @feature:attachments.viewer
         "open" -> when (e.code) {
             "cancelled" -> null

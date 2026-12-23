@@ -127,9 +127,9 @@ class FilesHub {
             is FilesNote.Sealed -> Unit
             is FilesNote.Done -> {
                 if (note.call == "open") note.transfer?.let(quiet::remove)?.let { return it(note) }
-                if (note.call == "attach") {
+                if (note.call == "attach" || note.call == "replace") {
                     running.update { list -> list.filterNot { it.transfer == note.transfer } }
-                    note.transfer?.let { afterEnd.remove(it)?.invoke(note.outcome == "attached") }
+                    note.transfer?.let { afterEnd.remove(it)?.invoke(note.outcome == "attached" || note.outcome == "replaced") }
                 }
                 ends.tryEmit(note)
             }
@@ -143,6 +143,9 @@ class FilesHub {
         /** [takeFailed]'s codes: the shell's, not the core's. */
         const val SCAN_FAILED = "scan_failed"
         const val CAMERA_FAILED = "camera_failed"
+
+        /** An edited picture that couldn't be made: the shell's too. */
+        const val EDIT_FAILED = "edit_failed"
 
         /** The uploads under way to [item], from [uploads]. */
         fun of(uploads: List<Upload>, item: String): List<Upload> = uploads.filter { it.item == item }
