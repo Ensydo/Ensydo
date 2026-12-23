@@ -58,7 +58,7 @@ pub fn checklist_items(lines: Option<&Map<String, Value>>) -> Vec<Value> {
             Some(item)
         })
         .collect();
-    items.sort_by(|a, b| {
+    sort_shared(&mut items, |a, b| {
         cmp_values(a.get("order"), b.get("order"))
             .then_with(|| cmp_values(a.get("id"), b.get("id")))
     });
@@ -102,7 +102,9 @@ pub fn attachments_of(entries: Option<&Map<String, Value>>) -> Vec<Value> {
             Some(x)
         })
         .collect();
-    out.sort_by(|a, b| cmp_values(a.get("addedAt"), b.get("addedAt")));
+    sort_shared(&mut out, |a, b| {
+        cmp_values(a.get("addedAt"), b.get("addedAt"))
+    });
     out.into_iter().map(Value::Object).collect()
 }
 
@@ -753,7 +755,7 @@ impl ViewBuilder {
             .filter(|c| c.space_id == t.list_id)
             .map(|c| comment_of(c, &t.id))
             .collect();
-        comments.sort_by(|a, b| {
+        sort_shared(&mut comments, |a, b| {
             cmp_values(a.get("createdAt"), b.get("createdAt"))
                 .then_with(|| cmp_values(a.get("id"), b.get("id")))
         });
@@ -794,7 +796,7 @@ impl ViewBuilder {
             .records(under(&self.index.sections_of, list))
             .map(section_of)
             .collect();
-        sections.sort_by(by_order);
+        sort_shared(&mut sections, by_order);
         Value::Array(sections.into_iter().map(Value::Object).collect())
     }
 
@@ -858,7 +860,7 @@ impl ViewBuilder {
 
         let sorted = |bag: &Bag, of: fn(&Record) -> Obj| {
             let mut v: Vec<Obj> = self.records(in_order(Some(bag))).map(of).collect();
-            v.sort_by(by_order);
+            sort_shared(&mut v, by_order);
             v
         };
         out.calendars = sorted(&self.index.calendars, calendar_of);
@@ -973,7 +975,7 @@ impl ViewBuilder {
             parents.insert((*id).to_owned(), parent.map(str::to_owned));
         }
         let mut ids: Vec<String> = parents.keys().cloned().collect();
-        ids.sort_by(|a, b| cmp_utf16(a, b));
+        sort_shared(&mut ids, |a, b| cmp_utf16(a, b));
         for id in ids {
             let mut seen = vec![id.clone()];
             let mut p = parents.get(&id).cloned().flatten();
@@ -1024,11 +1026,11 @@ impl ViewBuilder {
         let mut habits: Vec<Obj> = in_order(Some(&self.index.habits))
             .filter_map(|id| cache.get(id).cloned())
             .collect();
-        habits.sort_by(by_order);
+        sort_shared(&mut habits, by_order);
         let (mut archived, active): (Vec<Obj>, Vec<Obj>) = habits
             .into_iter()
             .partition(|h| truthy(h.get("archivedAt")));
-        archived.sort_by(|a, b| newest_first("archivedAt", a, b));
+        sort_shared(&mut archived, |a, b| newest_first("archivedAt", a, b));
         (active, archived)
     }
 
@@ -1038,7 +1040,7 @@ impl ViewBuilder {
             .records(in_order(Some(&self.index.categories)))
             .map(category_of)
             .collect();
-        categories.sort_by(by_order);
+        sort_shared(&mut categories, by_order);
         categories
     }
 
@@ -1183,7 +1185,7 @@ fn lists_in_order(out: &mut ViewData) {
         .filter(|id| !is(id, "deletedAt"))
         .cloned()
         .collect();
-    not_trashed.sort_by(&by);
+    sort_shared(&mut not_trashed, by);
     // The Inbox can't be archived.
     let active: Vec<String> = not_trashed
         .iter()
@@ -1198,9 +1200,9 @@ fn lists_in_order(out: &mut ViewData) {
         .filter(|id| is(id, "archivedAt") && !is(id, "inbox"))
         .cloned()
         .collect();
-    archived.sort_by(newest("archivedAt"));
+    sort_shared(&mut archived, newest("archivedAt"));
     let mut trashed: Vec<String> = all.into_iter().filter(|id| is(id, "deletedAt")).collect();
-    trashed.sort_by(newest("deletedAt"));
+    sort_shared(&mut trashed, newest("deletedAt"));
     out.inbox = inbox;
     out.lists = lists;
     out.archived_lists = archived;

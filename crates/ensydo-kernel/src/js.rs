@@ -346,7 +346,7 @@ pub fn js_order(map: &mut Map<String, Value>) {
             }
         }
     }
-    indices.sort_by_key(|(n, _, _)| *n);
+    crate::sorted::sort_shared(&mut indices, |a, b| a.0.cmp(&b.0));
     for (_, k, v) in indices {
         map.insert(k, v);
     }
