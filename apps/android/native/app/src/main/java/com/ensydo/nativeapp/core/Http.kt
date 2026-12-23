@@ -5,6 +5,12 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+/**
+ * How the app names itself to its server, which lists it by that under Signed in ("Android app";
+ * crates/ensydo-kernel/src/devices.rs `device_of`). Android's own agent would read as a browser.
+ */
+internal const val APP_AGENT = "Android app"
+
 /** What came back from the server: any status, with its body. */
 class HttpResponse(val status: Int, val body: ByteArray) {
     val text: String get() = body.toString(Charsets.UTF_8)
@@ -29,6 +35,7 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
             conn.readTimeout = 120_000
             conn.instanceFollowRedirects = false
             token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            conn.setRequestProperty("User-Agent", APP_AGENT)
             for ((name, value) in headers) conn.setRequestProperty(name, value)
             val total = file.length()
             conn.doOutput = true
@@ -75,6 +82,7 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
             conn.readTimeout = 120_000
             conn.instanceFollowRedirects = false
             token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            conn.setRequestProperty("User-Agent", APP_AGENT)
             for ((name, value) in headers) conn.setRequestProperty(name, value)
             val status = conn.responseCode
             if (status !in 200..299) {
@@ -114,6 +122,7 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
             conn.readTimeout = 60_000
             conn.instanceFollowRedirects = false
             token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            conn.setRequestProperty("User-Agent", APP_AGENT)
             for ((name, value) in headers) conn.setRequestProperty(name, value)
             if (body != null && method != "GET") {
                 conn.doOutput = true
