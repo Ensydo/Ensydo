@@ -1189,8 +1189,7 @@ fn plan_subtask(
     text: &str,
 ) -> Option<SubtaskPlan> {
     let task = view.tasks.get(parent).filter(|t| {
-        !t.get("deletedAt").is_some_and(truthy)
-            && t.get("kind").and_then(Value::as_str) != Some("note")
+        !truthy(t.get("deletedAt")) && t.get("kind").and_then(Value::as_str) != Some("note")
     })?;
     let list_id = task.get("listId").and_then(Value::as_str)?.to_owned();
     let zone = quickadd::Zone::new(cx.tz.clone());
@@ -1213,9 +1212,7 @@ fn plan_subtask(
         .into_iter()
         .flatten()
         .filter_map(|id| view.tasks.get(id))
-        .filter(|k| {
-            !k.get("completedAt").is_some_and(truthy) && !k.get("deletedAt").is_some_and(truthy)
-        })
+        .filter(|k| !truthy(k.get("completedAt")) && !truthy(k.get("deletedAt")))
         .filter_map(|k| k.get("order").and_then(Value::as_str))
         .max_by(|a, b| cmp_utf16(a, b))
         .map(str::to_owned);
