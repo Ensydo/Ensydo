@@ -546,8 +546,11 @@ pub enum Toast {
         count: usize,
     },
     /// A calendar event made a task in the Inbox: `event_task_made` (its Undo takes it out
-    /// again).
-    TaskMade,
+    /// again; its Show opens `task`, the web's `to`).
+    TaskMade {
+        /// The new task.
+        task: String,
+    },
     /// Subtasks made tasks: one, `toast_unnested` (its parent named, plain; none: `untitled`);
     /// more, `toast_batch_unnested`.
     Unnested {

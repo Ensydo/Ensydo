@@ -923,7 +923,7 @@ fn an_event_becomes_a_task_at_the_end_of_the_inbox() {
     let notes = w.calendar(make("cal/a"));
     let ids = wrote(&notes);
     let [id] = &ids[..] else { panic!("{ids:?}") };
-    // Its toast says so, with an Undo.
+    // Its toast says so, with an Undo, and its Show opens the new task.
     let Some(SyncOp::Done {
         call: Call::Batch {
             undo: Some(undo), ..
@@ -935,7 +935,7 @@ fn an_event_becomes_a_task_at_the_end_of_the_inbox() {
     };
     assert_eq!(
         serde_json::to_value(&undo.toast).unwrap(),
-        json!({ "kind": "taskMade" })
+        json!({ "kind": "taskMade", "task": id })
     );
     let undo = undo.undo;
     let f = w.fields(id);
