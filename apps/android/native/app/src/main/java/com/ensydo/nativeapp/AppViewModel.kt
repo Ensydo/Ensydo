@@ -858,6 +858,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         override fun add(title: String, until: Long): Boolean? = runBlocking(Dispatchers.Main) {
             addEnds.quickAdd(until, { unlockedNow.first { it != null } }) { addTask(title, inbox = true) }
         }
+
+        // Others' news swiped away (ActivityNotices): sent as a reminder's is, once unlocked.
+        override fun send(event: JSONObject) = reminder(event)
     }
 
     /** The session whose wake subscription this start kept up ([wakeOnce]); main thread only. */

@@ -110,6 +110,9 @@ object ReminderActions {
          * won't be, null when it was sent and its end didn't come in time ([com.ensydo.nativeapp.quickAdd]).
          */
         fun add(title: String, until: Long): Boolean? = false
+
+        /** Sends an event that isn't a reminder's (a notification of others' news swiped away) once the core is unlocked. */
+        fun send(event: JSONObject) = Unit
     }
 
     @Volatile
@@ -253,6 +256,46 @@ object ReminderActions {
         }
         if (wrote != false) Notices.arm(c)
         return wrote
+    }
+
+    /**
+     * Others' news swiped away ([ActivityNotices]): [event] (`updates.seen`) to the app's core when
+     * it's open, else written with a core of its own and pushed, within a receiver's time. Not
+     * kept for later: a swipe that isn't written in time leaves the news unseen elsewhere.
+     */
+    // @feature:updates.shared-notices
+    fun seen(c: Context, event: JSONObject) {
+        OffMain.check("ReminderActions.seen")
+        val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
+        live?.let { return it.send(event) }
+        actionWaiting.incrementAndGet()
+        val locked = try {
+            gate.tryLock(GATE_WAIT_MS, TimeUnit.MILLISECONDS)
+        } finally {
+            actionWaiting.decrementAndGet()
+        }
+        if (!locked) return
+        try {
+            // The app may have opened while this waited.
+            live?.let { return it.send(event) }
+            val session = DeviceKeys(c).session() ?: return
+            val notes = Notes(deadline)
+            val d = open(c, session, notes) ?: return
+            try {
+                d.send { event }
+                val done = notes.await(STEP_MS) { n -> n.takeIf { (it is SyncNote.Ended && it.call == "batch") || (it is SyncNote.Failed && it.call == "batch") } }
+                if (done !is SyncNote.Ended) {
+                    Log.w(TAG, "a swiped notice wasn't marked seen: ${(done as? SyncNote.Failed)?.error ?: "timeout"}")
+                } else if (!session.local) {
+                    d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
+                    notes.await(PUSH_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
+                }
+            } finally {
+                d.closeAndWait(closing)
+            }
+        } finally {
+            gate.unlock()
+        }
     }
 
     /** The core's `add` of [title] for the Inbox, as the app's add sends it from elsewhere. */

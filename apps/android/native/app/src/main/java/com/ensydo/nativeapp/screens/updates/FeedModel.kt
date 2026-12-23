@@ -114,22 +114,23 @@ data class FeedCard(
 object FeedParse {
     fun cards(a: JSONArray?): List<FeedCard> = a.objects().map(::card)
 
+    /** A list as a card names it (the core's `FeedList`). */
+    fun list(l: JSONObject) = FeedList(
+        id = l.getString("id"),
+        name = l.optString("name"),
+        mark = l.optJSONObject("mark")?.let { m ->
+            m.optJSONObject("icon")?.let { HitMark(listGlyph(it), m.text("color"), m.optBoolean("inbox")) }
+        },
+        trashed = l.optBoolean("trashed"),
+    )
+
     private fun card(j: JSONObject) = FeedCard(
         key = j.getString("key"),
         item = j.getString("item"),
         day = TaskRow.date(j.getJSONObject("day")),
         firstOfDay = j.optBoolean("firstOfDay"),
         task = j.optJSONObject("task")?.let { TaskRow.parse(it) },
-        list = j.optJSONObject("list")?.let { l ->
-            FeedList(
-                id = l.getString("id"),
-                name = l.optString("name"),
-                mark = l.optJSONObject("mark")?.let { m ->
-                    m.optJSONObject("icon")?.let { HitMark(listGlyph(it), m.text("color"), m.optBoolean("inbox")) }
-                },
-                trashed = l.optBoolean("trashed"),
-            )
-        },
+        list = j.optJSONObject("list")?.let(::list),
         title = j.text("title"),
         onList = j.optBoolean("onList"),
         lines = j.optJSONArray("lines").objects().map(::line),

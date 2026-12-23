@@ -5,6 +5,8 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.reminders.AlarmReceiver
+import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.ui.account.DeviceName
 import java.util.concurrent.CopyOnWriteArrayList
 import org.json.JSONObject
@@ -25,8 +27,10 @@ import org.robolectric.Shadows
 class NoticesModelTest {
     private val ana = """{"id":"ana","name":"Ana","you":false,"avatar":{"picture":null,"color":"teal","letters":"A"}}"""
 
+    private val trip = """{"id":"l1","name":"Trip","mark":{"icon":{"kind":"lucide","name":"plane"},"color":"teal","inbox":false},"trashed":false}"""
+
     private fun notice(key: String, kind: String, subject: String, line: String? = null, live: Boolean = true) = """
-        {"key":"$key","kind":"$kind","cancelled":false,"listId":"l1","taskId":"t-$key","by":$ana,"subject":"$subject",
+        {"key":"$key","kind":"$kind","cancelled":false,"listId":"l1","list":$trip,"taskId":"t-$key","by":$ana,"subject":"$subject",
          ${line?.let { "\"line\":\"$it\"," } ?: ""}"at":1766400000000,"live":$live,"told":{"space":"l1","seq":7},
          "link":"https://app.example/t/abc"}
     """.trimIndent()
@@ -50,6 +54,8 @@ class NoticesModelTest {
         assertEquals("See you there", n.line)
         assertEquals(Told("l1", 7), n.told)
         assertEquals("https://app.example/t/abc", n.link)
+        assertEquals("Trip", n.list?.name)
+        assertEquals("teal", n.list?.mark?.color)
         assertTrue(n.live)
         assertNull(m.summary)
         assertNull(m.own)
@@ -69,10 +75,11 @@ class NoticesModelTest {
         val m = NoticesModel.parse(
             JSONObject(
                 """{"events":[${notice("a", "completed", "Shop")},${notice("b", "completed", "Cook")}],
-                 "summary":{"same":true,"count":2,"by":$ana,"listId":"l1","taskIds":["t-a","t-b"]}}""",
+                 "summary":{"same":true,"count":2,"by":$ana,"listId":"l1","list":$trip,"taskIds":["t-a","t-b"]}}""",
             ),
         )!!
         val s = m.summary!!
+        assertEquals("Trip", s.list?.name)
         assertEquals("Ana completed 2 tasks", NoticeWords.summaryTitle(res, s, m.events))
         assertEquals("“Shop”, “Cook”", NoticeWords.summaryBody(res, s, m.events))
         assertEquals("One update while you were away", NoticeWords.awayTitle(res, 1))
@@ -134,6 +141,53 @@ class NoticesModelTest {
         assertNull(watch.others.value)
         assertNull(watch.own.value)
         assertEquals(listOf("noticesTold", "ownGone"), core.sent.map { it.getString("event") })
+        watch.close()
+    }
+
+    // @feature:updates.shared-notices
+    @Test
+    fun aSwipedNotificationMarksItsNewsSeen() {
+        val c = ApplicationProvider.getApplicationContext<Context>()
+        val watch = ActivityWatch(c, Core(""), { false }) { it.run() }
+        val m = NoticesModel.parse(JSONObject("""{"events":[${notice("c1", "comment", "Plan")}]}"""))!!
+        Thread { watch.take(m, inView = false) }.apply { start() }.join()
+        val posted = Shadows.shadowOf(c.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        val swipe = Shadows.shadowOf(posted.deleteIntent).savedIntent
+        assertEquals(AlarmReceiver.ACTIVITY_SEEN, swipe.action)
+        // The swipe's broadcast sends the core its news' place, to the app's core when it's open.
+        val sent = CopyOnWriteArrayList<JSONObject>()
+        val before = ReminderActions.live
+        ReminderActions.live = object : ReminderActions.Live {
+            override fun reminder(event: JSONObject) = Unit
+            override fun send(event: JSONObject) {
+                sent += event
+            }
+        }
+        try {
+            Thread { AlarmReceiver.handle(c, swipe, swipe.action!!) }.apply { start() }.join()
+        } finally {
+            ReminderActions.live = before
+        }
+        val e = sent.single()
+        assertEquals("updates" to "seen", e.getString("feature") to e.getString("event"))
+        val told = e.getJSONArray("told").getJSONObject(0)
+        assertEquals("l1" to 7L, told.getString("space") to told.getLong("seq"))
+        watch.close()
+    }
+
+    // @feature:updates.shared-notices
+    @Test
+    fun newsSeenElsewhereTakesItsNotificationBack() {
+        val c = ApplicationProvider.getApplicationContext<Context>()
+        val watch = ActivityWatch(c, Core(""), { false }) { it.run() }
+        val m = NoticesModel.parse(JSONObject("""{"events":[${notice("c1", "comment", "Plan")}]}"""))!!
+        Thread { watch.take(m, inView = false) }.apply { start() }.join()
+        val nm = Shadows.shadowOf(c.getSystemService(NotificationManager::class.java))
+        assertEquals(1, nm.allNotifications.size)
+        val seen = NoticesModel.parse(JSONObject("""{"events":[],"retract":["t-c1"]}"""))!!
+        assertEquals(listOf("t-c1"), seen.retract)
+        Thread { watch.take(seen, inView = false) }.apply { start() }.join()
+        assertEquals(0, nm.allNotifications.size)
         watch.close()
     }
 }

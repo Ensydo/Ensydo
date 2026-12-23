@@ -55,6 +55,8 @@ class ActivityWatch(
 
     /** What the model says to tell, as the app is ([inView]) now. */
     internal fun take(model: NoticesModel, inView: Boolean) {
+        // (The web's `retractSeen`: seen since, here or on another device.)
+        for (task in model.retract) runCatching { ActivityNotices.cancel(context, task) }
         if (model.events.isNotEmpty()) {
             if (inView) {
                 _others.value = OthersCard(ids.incrementAndGet(), model.events, model.summary)

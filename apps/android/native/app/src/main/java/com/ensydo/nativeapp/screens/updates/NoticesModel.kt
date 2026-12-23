@@ -18,6 +18,8 @@ data class Notice(
     val kind: String,
     val cancelled: Boolean,
     val listId: String,
+    /** The list, as the card names it; null when the core hasn't it. */
+    val list: FeedList?,
     val taskId: String,
     /** Who; null: "Someone". */
     val by: CardAssignee?,
@@ -42,6 +44,8 @@ data class NoticeSummary(
     val by: CardAssignee?,
     /** Their list when all are in one. */
     val listId: String?,
+    /** That list. */
+    val list: FeedList?,
     val taskIds: List<String>,
 )
 
@@ -70,7 +74,13 @@ data class OwnCard(
 
 /** The core's notices screen (`{"screen":"notices"}`): what a sync just brought in to tell. */
 @Immutable
-data class NoticesModel(val events: List<Notice>, val summary: NoticeSummary?, val own: OwnCard?) {
+data class NoticesModel(
+    val events: List<Notice>,
+    val summary: NoticeSummary?,
+    val own: OwnCard?,
+    /** Tasks whose notification goes: their news was seen since, here or on another device. */
+    val retract: List<String> = emptyList(),
+) {
     companion object {
         const val KEY = """{"screen":"notices"}"""
 
@@ -87,10 +97,12 @@ data class NoticesModel(val events: List<Notice>, val summary: NoticeSummary?, v
                         count = s.optInt("count"),
                         by = s.optJSONObject("by")?.let(::person),
                         listId = s.text("listId"),
+                        list = s.optJSONObject("list")?.let(FeedParse::list),
                         taskIds = s.optJSONArray("taskIds").strings(),
                     )
                 },
                 own = json.optJSONObject("own")?.let(::own),
+                retract = json.optJSONArray("retract").strings(),
             )
         }
 
@@ -101,6 +113,7 @@ data class NoticesModel(val events: List<Notice>, val summary: NoticeSummary?, v
             kind = j.optString("kind"),
             cancelled = j.optBoolean("cancelled"),
             listId = j.optString("listId"),
+            list = j.optJSONObject("list")?.let(FeedParse::list),
             taskId = j.optString("taskId"),
             by = j.optJSONObject("by")?.let(::person),
             subject = j.optString("subject"),
