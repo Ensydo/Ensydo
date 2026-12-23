@@ -30,7 +30,9 @@ use super::emoji::{key_of, split_emoji};
 use super::google::parse_google_tasks;
 use super::ics::parse_vtodo;
 use super::ticktick::parse_ticktick;
-use super::{ImportList, There, fields, fill, is_area, last_order, ms, new_list, str_of, there};
+use super::{
+    ImportList, Made, There, fields, fill, is_area, last_order, ms, new_list, str_of, there,
+};
 use crate::boundary::{Effect, SyncOp};
 use crate::features::sync::Engine;
 use crate::features::sync::host::Bridge;
@@ -401,13 +403,15 @@ pub(super) fn file_plan(
 /// archived ones archived (Unarchive puts them back in their folder's area); then their sections
 /// and tasks, with subtasks and checklists (a merged list gets them after its own). The user's
 /// "Personal" area first when a folder makes an area and they have none of their own, as a new
-/// area does. (lists made, tasks made); tells the shell each task made of `total`.
+/// area does. `made` counts the lists and tasks made, on an error too; tells the shell each task
+/// made of `total`.
 pub(super) async fn import_file(
     engine: &Rc<Engine>,
     plan: FilePlan,
     now: i64,
     bridge: &Rc<Bridge>,
-) -> Result<(usize, usize), String> {
+    made: &mut Made,
+) -> Result<(), String> {
     let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
     let total = plan.total();
     let archived_at = iso_string(ms(now)).map_err(|e| e.to_string())?;
@@ -450,8 +454,8 @@ pub(super) async fn import_file(
         };
         areas.insert(folder.clone(), id);
     }
-    let (mut created, mut tasks, mut count) = (0, 0, 0);
-    let mut made = || {
+    let mut count = 0;
+    let mut told = || {
         count += 1;
         bridge.tell(Effect::Sync(SyncOp::ImportProgress { count, total }));
     };
@@ -460,7 +464,7 @@ pub(super) async fn import_file(
             Some(t) => t.id.clone(),
             None => {
                 let id = new_list(engine, &l.name, &mut last).await?;
-                created += 1;
+                made.lists += 1;
                 if let Some(area) = l.folder.as_ref().and_then(|f| areas.get(f)) {
                     set_placement(engine.as_ref(), &id, Some(area))
                         .await
@@ -472,18 +476,19 @@ pub(super) async fn import_file(
                 id
             }
         };
-        tasks += fill(
+        fill(
             engine,
             &id,
             there.as_ref(),
             l,
             &Value::Null,
             &mut BTreeMap::new(),
-            &mut made,
+            &mut told,
+            &mut made.tasks,
         )
         .await?;
     }
-    Ok((created, tasks))
+    Ok(())
 }
 
 /// Archives list or area `id` at `at` (ISO).
