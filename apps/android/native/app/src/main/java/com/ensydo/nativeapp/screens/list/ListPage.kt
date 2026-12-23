@@ -857,6 +857,8 @@ internal fun EnsydoColors.partTone(head: PartHead?, color: String?): Color? = wh
     head is PartHead.Group && head.kind == "overdue" -> destructive
     head is PartHead.Group && head.kind == "priority" -> priority(head.priority) ?: mutedForeground
     head is PartHead.Group && (head.kind == "noTag" || head.kind == "noDate") -> mutedForeground
+    // An area's list: its own colour.
+    head is PartHead.Sublist -> tone(head.color)?.fill
     else -> tone(color)?.fill
 }
 
