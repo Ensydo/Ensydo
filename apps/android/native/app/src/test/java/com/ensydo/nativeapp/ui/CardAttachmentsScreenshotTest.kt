@@ -188,6 +188,32 @@ class CardAttachmentsScreenshotTest {
     @Config(qualifiers = "w412dp-h500dp-night-xxhdpi")
     fun audioDark() = captureAudio("card-attachments-audio-dark")
 
+    /** A new task's card, before it's added: its picked files from their own bytes (F5Jo95EE); a recording keeps its row. */
+    // @feature:tasks.add-card-picks
+    private fun captureNew(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme(Appearance(animations = AnimationsChoice.Off)) {
+            CompositionLocalProvider(LocalAudio provides player) {
+                CardAttachments(
+                    listOf(attachments[0], attachments[1], attachments[2], attachments[3], recordings[0]),
+                    emptyList(),
+                    onOpen = null,
+                    onRemove = {},
+                    item = "new:u1:card",
+                    previews = previews,
+                    modifier = Modifier.fillMaxWidth().background(LocalColors.current.taskCard).padding(12.dp),
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h700dp-xxhdpi")
+    fun newCardLight() = captureNew("card-attachments-new-light")
+
+    @Test
+    @Config(qualifiers = "w412dp-h700dp-night-xxhdpi")
+    fun newCardDark() = captureNew("card-attachments-new-dark")
+
     // @feature:attachments.add
     @Test
     fun parsesTheCoresAttachments() {

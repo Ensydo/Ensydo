@@ -20,6 +20,7 @@ import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.reading.FileTexts
 import java.io.File
 import java.io.InputStream
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -80,6 +81,19 @@ interface PreviewSource {
     suspend fun local(transfer: String, source: String): Preview?
 }
 
+/** What becomes of a new task's card's previews as its files go ([AttachActions]): taken off, or up with their task. */
+// @feature:tasks.add-card-picks
+interface StagedPreviews {
+    /** Staged file [id] was taken off its card, or its card went without it. */
+    fun dropStaged(id: String)
+
+    /** Staged file [id] goes up as [transfer]. */
+    fun carry(id: String, transfer: String)
+
+    /** [transfer] wasn't taken by a core. */
+    fun dropComing(transfer: String)
+}
+
 /**
  * The cards' previews (the web's previews.ts): made only for the tiles about to be seen (they ask),
  * at most [RUNNING] at a time, from the file the core opens and decrypts ([open], as the viewer
@@ -108,7 +122,9 @@ class AttachPreviews(
     /** Whether the network costs by the byte: files over [FileTexts.METERED_MAX] wait for another one. */
     private val metered: () -> Boolean = { false },
     cacheBytes: Int = defaultCacheBytes(),
-) : PreviewSource {
+    /** A staged file's preview of [kind] from its own bytes at [source] (a `content:` URI); null when it has none. Blocking. */
+    private val makeLocal: (kind: String, source: String) -> Preview? = { kind, source -> if (kind == "image") readLocal(source)?.let { Preview(ready(it)) } else null },
+) : PreviewSource, StagedPreviews {
     private val cache = object : LruCache<String, Preview>(cacheBytes) {
         override fun sizeOf(key: String, value: Preview) = value.bytes
     }
@@ -125,6 +141,9 @@ class AttachPreviews(
 
     @Volatile
     private var jobs: Job = SupervisorJob()
+
+    /** Staged files taken off their card or gone up with their task: what's made for them after isn't kept. */
+    private val gone = ConcurrentHashMap.newKeySet<String>()
 
     /** Pictures on their way, by transfer: their own bytes' thumbnails. */
     private val coming = ConcurrentHashMap<String, Preview>()
@@ -143,12 +162,15 @@ class AttachPreviews(
 
     override fun known(id: String): Preview? = cache.get(id)
 
-    override suspend fun preview(item: String, a: CardAttachment): Preview? {
+    override suspend fun preview(item: String, a: CardAttachment): Preview? = shared(a) { one(item, a) }
+
+    /** [a]'s preview from memory, else made once by [work] for all the tiles that ask, in one of the [RUNNING] lanes. */
+    private suspend fun shared(a: CardAttachment, work: suspend () -> Preview?): Preview? {
         cache.get(a.id)?.let { return it }
         if (!previewable(a) || a.id in none) return null
         var made: Making? = null
         val m = making.compute(a.id) { _, old ->
-            (old ?: Making(scope.async(jobs + io, CoroutineStart.LAZY) { lane.withPermit { cache.get(a.id) ?: one(item, a) } }).also { made = it })
+            (old ?: Making(scope.async(jobs + io, CoroutineStart.LAZY) { lane.withPermit { cache.get(a.id) ?: work() } }).also { made = it })
                 .also { it.waiters++ }
         }!!
         made?.let { n ->
@@ -163,6 +185,66 @@ class AttachPreviews(
             making.compute(a.id) { _, cur -> if (cur === m && --cur.waiters == 0) null.also { last = true } else cur }
             if (last) m.job.cancel()
         }
+    }
+
+    // @feature:tasks.add-card-picks
+    /**
+     * The previews of a new task's card's staged files ([file] by its id, as the card holds it
+     * now; its tiles ask for them by the files' ids): made from their own bytes on this device
+     * ([makeLocal]), as a task's are, and kept by the file's id until it's taken off the card
+     * ([dropStaged]) or goes up with its task ([carry]).
+     */
+    fun staged(file: (id: String) -> DraftFile?): PreviewSource =
+        object : PreviewSource {
+            override fun known(id: String): Preview? = cache.get(id)
+
+            override suspend fun preview(item: String, a: CardAttachment): Preview? = file(a.id)?.let { f -> shared(a) { stagedOne(f, a) } }
+
+            override fun knownLocal(transfer: String): Preview? = this@AttachPreviews.knownLocal(transfer)
+
+            override suspend fun local(transfer: String, source: String): Preview? = this@AttachPreviews.local(transfer, source)
+        }
+
+    /** Staged file [id] was taken off its card, or its card went: its preview goes, and one being made isn't kept. */
+    override fun dropStaged(id: String) {
+        gone.add(id)
+        cache.remove(id)
+    }
+
+    /** Staged file [id] goes up as [transfer] (its task was added): its preview is the upload's, then the attachment's, so nothing is made again. */
+    override fun carry(id: String, transfer: String) {
+        gone.add(id)
+        cache.remove(id)?.let { coming[transfer] = it }
+    }
+
+    /** No core took [transfer]: no end will take its preview out of [coming]. */
+    override fun dropComing(transfer: String) {
+        coming.remove(transfer)
+    }
+
+    /** [f]'s preview made now from its own bytes; null when it has none. Off the main thread, in a lane. */
+    private suspend fun stagedOne(f: DraftFile, a: CardAttachment): Preview? {
+        if (f.id in gone) return null
+        val source = f.uri.toString()
+        // A PDF whose rendering ended the app before isn't tried again (keyed by its place, not named in the record).
+        val guard = if (a.kind == "pdf") trying?.let { "local:" + digest(source) } else null
+        if (guard != null && trying?.has(guard) == true) {
+            none.add(f.id)
+            return null
+        }
+        guard?.let { trying?.start(it) }
+        val p = runCatching { makeLocal(a.kind, source) }.getOrNull()
+        guard?.let { trying?.done(it) }
+        // Reset, or no one waits any more: nothing of it is kept.
+        currentCoroutineContext().ensureActive()
+        if (p == null) {
+            none.add(f.id)
+            return null
+        }
+        cache.put(f.id, p)
+        // Taken off meanwhile: not kept.
+        if (f.id in gone) cache.remove(f.id)
+        return p
     }
 
     override fun knownLocal(transfer: String): Preview? = coming[transfer]
@@ -200,6 +282,7 @@ class AttachPreviews(
         cache.evictAll()
         none.clear()
         coming.clear()
+        gone.clear()
     }
 
     /** [a]'s preview made now; null when there's none (kept so) or it couldn't be had now (tried again later). */
@@ -282,7 +365,7 @@ class AttachPreviews(
             "video" -> videoPreview(file)
             "audio" -> AudioWave.of(file)
             "pdf" -> pdfPreview(file)
-            "text" -> FileTexts.startOf(file).takeIf { it.isNotEmpty() }?.let { t -> Preview(lines = t.lineSequence().take(TEXT_LINES).map { it.take(TEXT_CHARS) }.toList()) }
+            "text" -> textPreview(FileTexts.startOf(file))
             else -> null
         }
 
@@ -322,10 +405,34 @@ class AttachPreviews(
             return Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true).also { if (it !== decoded) decoded.recycle() }
         }
 
-        private fun videoPreview(file: File): Preview? {
+        /**
+         * A staged file's preview of [kind] from its own bytes at [source] (a `content:` URI on this
+         * device: picked, taken or pasted); null when it has none. Blocking: off the main thread.
+         */
+        fun localPreview(resolver: ContentResolver, kind: String, source: String): Preview? {
+            val uri = Uri.parse(source)
+            return when (kind) {
+                "image" -> thumbOf(resolver, source)?.let { Preview(ready(it)) }
+                "video" -> resolver.openFileDescriptor(uri, "r")?.use { fd -> videoPreview { it.setDataSource(fd.fileDescriptor) } }
+                "pdf" -> resolver.openFileDescriptor(uri, "r")?.use(::pdfPreview)
+                "text" -> resolver.openInputStream(uri)?.use { textPreview(FileTexts.startOf(it)) }
+                else -> null
+            }
+        }
+
+        /** A key for [source] that doesn't name it (the PDF guard's, kept on disk). */
+        internal fun digest(source: String): String =
+            MessageDigest.getInstance("SHA-256").digest(source.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
+
+        private fun textPreview(t: String): Preview? =
+            t.takeIf { it.isNotEmpty() }?.let { Preview(lines = it.lineSequence().take(TEXT_LINES).map { l -> l.take(TEXT_CHARS) }.toList()) }
+
+        private fun videoPreview(file: File): Preview? = videoPreview { it.setDataSource(file.path) }
+
+        private fun videoPreview(from: (MediaMetadataRetriever) -> Unit): Preview? {
             val r = MediaMetadataRetriever()
             try {
-                r.setDataSource(file.path)
+                from(r)
                 val duration = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 val frame = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                     r.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, THUMB, THUMB)
@@ -343,19 +450,21 @@ class AttachPreviews(
         }
 
         private fun pdfPreview(file: File): Preview? =
-            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
-                PdfRenderer(fd).use { r ->
-                    if (r.pageCount < 1) return null
-                    val bitmap = r.openPage(0).use { page ->
-                        val w = THUMB
-                        val h = (w.toLong() * page.height / page.width.coerceAtLeast(1)).toInt().coerceIn(1, THUMB * 4)
-                        Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
-                            b.eraseColor(Color.WHITE)
-                            page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        }
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use(::pdfPreview)
+
+        /** Closes [fd] with the renderer. */
+        private fun pdfPreview(fd: ParcelFileDescriptor): Preview? =
+            PdfRenderer(fd).use { r ->
+                if (r.pageCount < 1) return null
+                val bitmap = r.openPage(0).use { page ->
+                    val w = THUMB
+                    val h = (w.toLong() * page.height / page.width.coerceAtLeast(1)).toInt().coerceIn(1, THUMB * 4)
+                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
+                        b.eraseColor(Color.WHITE)
+                        page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     }
-                    Preview(ready(bitmap), pages = r.pageCount)
                 }
+                Preview(ready(bitmap), pages = r.pageCount)
             }
     }
 }
