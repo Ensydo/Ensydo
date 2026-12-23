@@ -12,6 +12,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import org.junit.Test
 import java.time.YearMonth
 import androidx.compose.runtime.getValue
@@ -39,10 +41,13 @@ class MonthPickerTest : NotesComposeTest() {
 
     // @feature:tasks.date-picker-swipe
     @Test
-    fun theGridsActionsAndTheButtonsTurnTheMonth() {
+    fun theTitlesActionsAndTheButtonsTurnTheMonth() {
         show("2026-12-23")
         rule.onNodeWithText("December 2026").assertExists()
-        val actions = rule.onNodeWithTag("cal-days").fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        // On the month's name, a node TalkBack lands on (the grid isn't one).
+        val title = rule.onNodeWithTag("cal-title").fetchSemanticsNode()
+        assertTrue(title.config.contains(SemanticsProperties.Heading))
+        val actions = title.config[SemanticsActions.CustomActions]
         assertEquals(listOf("Previous month", "Next month"), actions.map { it.label })
         rule.runOnIdle { actions[1].action() }
         rule.onNodeWithText("January 2027").assertExists()
@@ -66,6 +71,32 @@ class MonthPickerTest : NotesComposeTest() {
         rule.runOnIdle { selected = "2027-03-02" }
         rule.onNodeWithText("March 2027").assertExists()
         rule.onNodeWithTag("cal-day-2027-03-02").assertIsSelected()
+    }
+
+    // @feature:tasks.due-date
+    @Test
+    fun todayTheStartAndTheDeadlineAreSaid() {
+        rule.setContent {
+            EnsydoTheme { Calendar("2026-12-28", deadline = true, tag = "cal", today = "2026-12-23", start = "2026-12-24", due = "2026-12-28") { picked += it } }
+        }
+        fun state(day: String) = rule.onNodeWithTag("cal-day-$day").fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.StateDescription) { null }
+        assertEquals("Today", state("2026-12-23"))
+        assertEquals("Start", state("2026-12-24"))
+        assertEquals("Deadline", state("2026-12-28"))
+        assertEquals(null, state("2026-12-25"))
+    }
+
+    /** Turned to another month, then the phone turned: still that month (the pick doesn't take it back). */
+    // @feature:tasks.due-date
+    @Test
+    fun aRotationKeepsTheMonthBrowsed() {
+        val restore = StateRestorationTester(rule)
+        restore.setContent { EnsydoTheme { Calendar("2026-12-23", deadline = false, tag = "cal", today = "2026-12-23") { picked += it } } }
+        rule.onNodeWithTag("cal-next").performClick()
+        rule.onNodeWithTag("cal-next").performClick()
+        rule.onNodeWithText("February 2027").assertExists()
+        restore.emulateSavedInstanceStateRestore()
+        rule.onNodeWithText("February 2027").assertExists()
     }
 
     @Test
