@@ -269,10 +269,9 @@ internal fun JoinPill(tag: String = "list-habit-join", onClick: () -> Unit) {
         onClick,
         Modifier
             .heightIn(min = 32.dp)
-            .border(1.dp, c.border, shape)
             .testTag(tag),
         shape = shape,
-        fill = c.background,
+        fill = c.fillQuiet,
     ) {
         Txt(stringResource(R.string.habit_join), Type.rowMedium, c.foreground, Modifier.padding(horizontal = 12.dp))
     }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Button as M3Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.FilledTonalButton as M3FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -275,7 +276,7 @@ internal fun Button(
 internal fun FilledTonalButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
     M3FilledTonalButton(onClick, modifier, enabled = enabled, shape = buttonShape, content = content)
 
-/** The stock outlined button with [buttonShape] and its text in the foreground (the web's `outline` Button), not the primary. Use this one, never M3's own. */
+/** The app's second button (the web's `outline` Button): a quiet grey fill instead of an outline, its text in the foreground, not the primary (XO1VF66T). Use this one, never M3's own. */
 @Composable
 internal fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
     M3OutlinedButton(
@@ -283,13 +284,13 @@ internal fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, 
         modifier,
         enabled = enabled,
         shape = buttonShape,
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalColors.current.foreground),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = LocalColors.current.fillQuiet, contentColor = LocalColors.current.foreground),
+        border = null,
         content = content,
     )
 
 /**
- * The stock round outlined icon button with [OutlinedButton]'s outline (the web's `outline` icon Button): M3 draws
- * it in the icon's own colour, a hard black ring. [label] is what TalkBack says. Use this one, never M3's own.
+ * The round icon button with [OutlinedButton]'s grey fill, no outline (XO1VF66T). [label] is what TalkBack says. Use this one, never M3's own.
  */
 @Composable
 internal fun OutlinedIconButton(icon: List<String>, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
@@ -298,7 +299,8 @@ internal fun OutlinedIconButton(icon: List<String>, label: String, onClick: () -
         onClick,
         modifier.semantics { contentDescription = label },
         enabled = enabled,
-        border = ButtonDefaults.outlinedButtonBorder(enabled),
+        colors = IconButtonDefaults.outlinedIconButtonColors(containerColor = c.fillQuiet),
+        border = null,
     ) { Ico(icon, if (enabled) c.foreground else c.foreground.copy(alpha = 0.38f), 18.dp) }
 }
 

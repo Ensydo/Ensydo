@@ -6,7 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -197,7 +196,7 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                         maxLines = Int.MAX_VALUE,
                     )
                     Txt(stringResource(detail), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
-                    // The web's outline xs button: the page's fill and an outline on the red card.
+                    // The web's xs button, without an outline: lighter than the red card it lies on, in both themes.
                     // Too old for the server: Update instead of Sync now, which can't get through
                     // until the app is newer (the web's update-now.ts).
                     // @feature:sync.update-required
@@ -207,10 +206,9 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                     PressBox(
                         onClick = if (update) actions.onUpdate ?: { openUpdate(context) } else actions.onSync,
                         modifier = Modifier.padding(top = 6.dp).heightIn(min = ControlsTouch.controlXs)
-                            .border(1.dp, c.outline, shape)
                             .testTag(if (update) "sync-update" else "account-sync-now"),
                         shape = shape,
-                        fill = c.background,
+                        fill = if (c.dark) c.fillQuiet else c.background,
                     ) {
                         Txt(
                             if (update) stringResource(R.string.update_app_short) else syncNow,

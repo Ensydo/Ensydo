@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.screens.routines
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -182,7 +181,7 @@ private fun Choice(avatar: PersonAvatar?, label: String, desc: String, c: Ensydo
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .border(1.dp, c.border, shape)
+            .background(c.fillQuiet)
             .tap(onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -209,8 +208,7 @@ private fun Change(d: RoutineDayModel, c: EnsydoColors, onPick: (String) -> Unit
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(shape)
-                    .then(if (on) Modifier.background(c.selection) else Modifier)
-                    .border(1.dp, if (on) c.state else c.border, shape)
+                    .background(if (on) c.selection else c.fillQuiet)
                     .tap(role = Role.RadioButton) { onPick(p.id) }
                     .semantics { selected = on }
                     .padding(horizontal = 12.dp)

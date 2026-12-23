@@ -5,29 +5,21 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,12 +40,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -61,6 +50,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.calendar.eventLook
 import com.ensydo.nativeapp.screens.search.Ago
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.ColorChoice
 import com.ensydo.nativeapp.ui.ColorPanel
 import com.ensydo.nativeapp.ui.ColorPick
@@ -70,16 +60,18 @@ import com.ensydo.nativeapp.ui.CoreColorPicker
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
-import com.ensydo.nativeapp.ui.GreyPage
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.TextAction
+import com.ensydo.nativeapp.ui.QuietAction
+import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.SwitchRow
+import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -87,17 +79,15 @@ import com.ensydo.nativeapp.ui.dates.ReminderWord
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
-import com.ensydo.nativeapp.ui.menuItemColors
-import com.ensydo.nativeapp.ui.timeLabel
-import com.ensydo.nativeapp.ui.tokens.Radii
-import com.ensydo.nativeapp.ui.lucide.ArrowLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Info
-import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.timeAgo
+import com.ensydo.nativeapp.ui.timeLabel
+import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -113,6 +103,7 @@ import kotlinx.coroutines.sync.withLock
 @Composable
 fun CalendarsScreen(
     vm: CalendarsViewModel,
+    ui: Chrome,
     onBack: () -> Unit,
     onRemove: (String) -> Unit,
     colors: ColorPicker = CoreColorPicker,
@@ -122,7 +113,7 @@ fun CalendarsScreen(
     val model = (state as? ScreenState.Ready)?.model
     var adding by rememberSaveable { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    CalendarsContent(state, onBack, onAdd = { adding = true }, onOpen = { openId = it }, onRefreshAll = { vm.refresh(null) }, onPlanHours = onPlanHours)
+    CalendarsContent(state, ui, onBack, onAdd = { adding = true }, onOpen = { openId = it }, onRefreshAll = { vm.refresh(null) }, onPlanHours = onPlanHours)
 
     val addCheck = model?.check?.takeIf { it.id == null }
     // Added: the sheet closes, and the check is forgotten.
@@ -166,11 +157,11 @@ fun CalendarsScreen(
     }
 }
 
-/** The page: the app bar (back, Refresh calendars, Add calendar), the note that this app fetches them, the calendars. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The page: a settings page's head and way back, the note that this app fetches them, the calendars with Add and Refresh below them. */
 @Composable
 fun CalendarsContent(
     state: ScreenState<CalendarsModel>,
+    ui: Chrome,
     onBack: () -> Unit,
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
@@ -179,60 +170,33 @@ fun CalendarsContent(
 ) {
     val synced = LocalSynced.current
     val model = (state as? ScreenState.Ready)?.model
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    GreyPage { Column(Modifier.fillMaxSize().testTag(Route.Calendars.tag)) {
-        val c = LocalColors.current
-        val back = stringResource(R.string.action_back)
-        val refresh = stringResource(R.string.calendars_refresh_all)
-        val add = stringResource(R.string.calendars_add)
-        // A stock Material 3 app bar (ui/Material.kt styles it from the web's tokens).
-        TopAppBar(
-            title = { Text(stringResource(R.string.settings_calendars), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            navigationIcon = {
-                IconButton(onClick = onBack, modifier = Modifier.testTag("calendars-back").semantics { contentDescription = back }) {
-                    Ico(LucidePaths.ArrowLeft, c.foreground)
+    SettingsFrame { Page(sectionHead("calendars"), ui, rememberLazyListState(), Modifier.testTag(Route.Calendars.tag)) {
+        backToSettings(onBack)
+        if (model == null) return@Page
+        item(key = "direct", contentType = "note") { DirectNote() }
+        item(key = "calendars", contentType = "group") {
+            val c = LocalColors.current
+            Group(null) {
+                if (model.calendars.isEmpty()) {
+                    Txt(stringResource(R.string.calendars_none), Type.row, c.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("calendars-none"))
                 }
-            },
-            actions = {
-                // @feature:calendars.manage
-                IconButton(
-                    onClick = onRefreshAll,
-                    enabled = model != null && !model.refreshing && model.calendars.any { !it.hidden },
-                    modifier = Modifier.testTag("calendars-refresh-all").semantics { contentDescription = refresh },
+                model.calendars.forEach { cal -> CalendarRow(cal, model.notifyChoices) { onOpen(cal.id) } }
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Ico(LucidePaths.RefreshCw, if (model?.refreshing == true) c.mutedForeground else c.foreground)
-                }
-                // @feature:calendars.add-ics
-                IconButton(onClick = onAdd, enabled = model != null, modifier = Modifier.testTag("calendars-add").semantics { contentDescription = add }) {
-                    Ico(LucidePaths.Plus, c.foreground)
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = c.background,
-                titleContentColor = c.foreground,
-                navigationIconContentColor = c.foreground,
-                actionIconContentColor = c.foreground,
-            ),
-        )
-        if (model == null) return@Column
-        LazyColumn(Modifier.fillMaxSize().testTag("calendar-list"), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + nav)) {
-            item(key = "direct", contentType = "note") { DirectNote() }
-            if (model.calendars.isEmpty()) {
-                item(key = "none", contentType = "none") {
-                    Txt(stringResource(R.string.calendars_none), Type.row, c.mutedForeground, Modifier.padding(horizontal = 24.dp, vertical = 8.dp).testTag("calendars-none"))
-                }
-            } else {
-                item(key = "calendars", contentType = "group") {
-                    Group(null) {
-                        model.calendars.forEach { cal ->
-                            CalendarRow(cal, model.notifyChoices) { onOpen(cal.id) }
-                        }
+                    // @feature:calendars.add-ics
+                    QuietAction(stringResource(R.string.calendars_add), "calendars-add", onClick = onAdd)
+                    // @feature:calendars.manage
+                    if (model.calendars.any { !it.hidden }) {
+                        QuietAction(stringResource(R.string.calendars_refresh_all), "calendars-refresh-all", enabled = !model.refreshing, onClick = onRefreshAll)
                     }
                 }
             }
-            // @feature:calendar.plan-hours
-            item(key = "plan-hours", contentType = "plan-hours") { PlanHoursGroup(synced.planHours, synced.weekStart, onPlanHours) }
         }
+        // @feature:calendar.plan-hours
+        item(key = "plan-hours", contentType = "plan-hours") { PlanHoursGroup(synced.planHours, synced.weekStart, onPlanHours) }
     } }
 }
 
@@ -598,5 +562,5 @@ internal val SampleCalendars = CalendarsModel(
 @Preview(name = "Dark", widthDp = 412, showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun CalendarsContentPreview() {
-    EnsydoTheme { CalendarsContent(ScreenState.Ready(SampleCalendars), {}, {}, {}, {}) }
+    EnsydoTheme { CalendarsContent(ScreenState.Ready(SampleCalendars), Chrome(), {}, {}, {}, {}) }
 }
