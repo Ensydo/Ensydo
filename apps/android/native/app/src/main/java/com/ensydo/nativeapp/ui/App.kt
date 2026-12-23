@@ -227,7 +227,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     ui.listDrop.onMove = { task, list -> if (!ui.listDrop.alone && task in picked?.picked.orEmpty()) selection.move(list) else vm.moveTask(task, list, null) }
     ui.listDrop.onToday = { task -> vm.dropToday(task) }
     ui.listDrop.onQuick = { task, option ->
-        val all = picked?.picked.orEmpty()
+        val all = if (ui.listDrop.alone) emptySet() else picked?.picked.orEmpty()
         vm.quickDrop(task, option, all.toList())
         if (QuickDrop.clearsSelection(task, option, all)) selection.clear()
     }

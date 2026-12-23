@@ -455,7 +455,9 @@ private fun todayDrag(
         st = TodayDragState(
             start = { id, group ->
                 setDragging(id to group)
-                listDrop?.start(id)
+                // A subtask with a row of its own goes alone (the web's `#withOthers`).
+                val rows = held?.groups?.firstOrNull { it.key == group }?.rows
+                listDrop?.start(id, alone = rows?.firstOrNull { it.id == id }?.parent != null)
             },
             move = { p ->
                 st.finger = p.y

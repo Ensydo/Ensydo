@@ -25,26 +25,27 @@ import org.junit.Test
 class TodayDragComposeTest : NotesComposeTest() {
     private val drops = mutableListOf<Pair<String, String>>()
 
-    private fun row(id: String, list: String, done: Boolean = false) =
+    private fun row(id: String, list: String, done: Boolean = false, parent: String? = null) =
         """{"id":"$id","listId":"$list","listName":"L","kind":"task","title":"Task $id","done":$done,"cancelled":false,""" +
-            """"hasNotes":false,"priority":0,"pinned":false,"start":null,"deadline":null}"""
+            """"hasNotes":false,"priority":0,"pinned":false,"start":null,"deadline":null,"parent":${parent?.let { "\"$it\"" }}}"""
 
     /** View options with completed tasks in their section, so the completed row shows. */
     private val SECTION_OPTIONS = """{"group":"list","sort":"due","dir":"asc","dirApplies":true,"doneMode":"section","groupings":["none","list","due","priority","tag"],""" +
         """"sortings":["manual","due","priority","title","changed"],"lines":2,"lineChoices":[1,2,3,4,0],"notes":false,""" +
         """"view":{"group":"list","sort":"due","dir":"asc"},"changed":[],"columnWidth":288}"""
 
-    private val model = TodayModel.parse(
+    private fun model(more: String = "") = TodayModel.parse(
         JSONObject(
             """{"today":"2026-12-16","options":$SECTION_OPTIONS,"pinned":[],"overdue":[${row("o", "w")}],""" +
-                """"groups":[{"key":{"kind":"list","id":"w"},"list":{"listId":"w","name":"Work","inbox":false},"rows":[${row("a", "w")}],"drop":{"list":"w"}}],""" +
+                """"groups":[{"key":{"kind":"list","id":"w"},"list":{"listId":"w","name":"Work","inbox":false},"rows":[${row("a", "w")}$more],"drop":{"list":"w"}}],""" +
                 """"evening":[],"done":[${row("d", "w", true)}],"routines":[],""" +
                 """"empty":[{"list":null,"drop":"evening","before":2}]}""",
         ),
     )
 
-    private fun show() = rule.setContent {
-        val ui = Chrome()
+    private val ui = Chrome()
+
+    private fun show(model: TodayModel = model()) = rule.setContent {
         PhoneTouch { EnsydoTheme {
             CompositionLocalProvider(LocalListDrop provides ui.listDrop) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -95,5 +96,23 @@ class TodayDragComposeTest : NotesComposeTest() {
         }
         rule.waitForIdle()
         assertTrue(drops.isEmpty())
+    }
+
+    /** A subtask with a row of its own takes no other selected task along onto Browse or Quick edit (the web's `#withOthers`). */
+    // @feature:tasks.move
+    @Test
+    fun aSubtaskHeldGoesAlone() {
+        show(model("," + row("sub", "w", parent = "x")))
+        for ((id, alone) in listOf("sub" to true, "a" to false)) {
+            rule.onNodeWithTag("task-$id").performTouchInput {
+                down(Offset(300f, 20f))
+                advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+                moveBy(Offset(0f, 4f))
+            }
+            rule.waitForIdle()
+            assertEquals(id, alone, ui.listDrop.alone)
+            rule.onNodeWithTag("task-$id").performTouchInput { up() }
+            rule.waitForIdle()
+        }
     }
 }
