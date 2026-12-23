@@ -1298,6 +1298,13 @@ with one `Effect::Sharing(SharingOp::Done { call, result })`.
   `fingerprint`; `Accept` with `verified` needs `expectedFingerprint` equal to the fingerprint
   of the keys the share carries now, else it fails with `key_changed`. `Accept` reads the shares again
   and joins the one with that id (`share_gone` if it's none now); the shell syncs after it.
+- **The user's own agents** (`InviteAgent { list, agent }`, native only: feature `screens`; the
+  share dialog's "Your agents", `ShareDialog.svelte` `addAgent`): the agent's keys are derived
+  here from its master key kept in the user's space (`getAgent`, `deriveIdentity`,
+  `deriveKemIdentity`, as `agents.asUser`), and only if `GET /agents` lists it with that same
+  public key (else `no_key`): the server can't swap in its own. They're trusted as verified
+  (`trustContact(user, true)`) and the agent is invited with `inviteToList` like a person. It
+  ends with `Call::InviteAgent`; the shell lists the agents with access's `Agents`.
 - **Members:** a 404 for a list's members (not synced yet) is "just this user": empty, no error
   (the web's `load()`). `State::members(list)` keeps the last `Members` outcome for the members
   screen; a successful `Invite`, `InviteByEmail`, `WithdrawInvite`, `SetRole`, `Remove`,

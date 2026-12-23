@@ -27,6 +27,7 @@
 //! | [`Event::Accept`], [`Event::Decline`] | `SharingState.accept` and `decline` |
 //! | [`Event::Refresh`] | `SharingState.#sync`, the parts the kernel has |
 //! | [`Event::UpdateProfile`] | `ProfileSettings.svelte` `save`, `ask-name.svelte.ts` `saveName`, with `updateProfile` in the stored profile space |
+//! | `Event::InviteAgent` (feature `screens`) | `ShareDialog.svelte` `addAgent`, `agents.svelte.ts` `asUser`, with `trustContact` and `inviteToList` |
 //!
 //! **Which lists:** the flows that walk the lists inside a list (`inviteToList`, `setRole`,
 //! `removeFromList`, `makeOwner`, `leaveList`, the housekeeping) get them from the records the
@@ -283,6 +284,23 @@ pub enum Event {
         /// them.
         changes: serde_json::Map<String, Value>,
     },
+    /// Adds one of this user's agents to a list (the share dialog's "Your agents"): syncs first
+    /// (the list must be on the server), then takes the agent as the user whose keys are derived
+    /// from its master key kept in this user's space (`getAgent`, `deriveIdentity`,
+    /// `deriveKemIdentity`), only if the server lists it as this user's agent with that same
+    /// public key (`agents.asUser`: the server can't swap in its own), else `no_key`; trusts those
+    /// keys as verified (`trustContact(user, true)`) and invites it to the list and the lists
+    /// inside it (`inviteToList`, the server's default role). Refuses one that is a member
+    /// already.
+    #[cfg(feature = "screens")]
+    InviteAgent {
+        /// The time.
+        now: i64,
+        /// The list.
+        list: String,
+        /// The agent's user id.
+        agent: String,
+    },
 }
 
 /// The fields of a profile [`Event::UpdateProfile`] changes (`ProfileValues`), in the order it
@@ -307,6 +325,8 @@ impl Event {
             | Self::Decline { now, .. }
             | Self::Refresh { now }
             | Self::UpdateProfile { now, .. } => *now,
+            #[cfg(feature = "screens")]
+            Self::InviteAgent { now, .. } => *now,
         }
     }
 
@@ -343,6 +363,11 @@ impl Event {
             },
             Self::Refresh { .. } => Call::Refresh,
             Self::UpdateProfile { .. } => Call::UpdateProfile,
+            #[cfg(feature = "screens")]
+            Self::InviteAgent { list, agent, .. } => Call::InviteAgent {
+                list: list.clone(),
+                agent: agent.clone(),
+            },
         }
     }
 }
@@ -430,6 +455,14 @@ pub enum Call {
     Refresh,
     /// [`Event::UpdateProfile`]
     UpdateProfile,
+    /// `Event::InviteAgent`
+    #[cfg(feature = "screens")]
+    InviteAgent {
+        /// The list.
+        list: String,
+        /// The agent.
+        agent: String,
+    },
 }
 
 /// A contact: someone this user's devices remember (`Contact`, without the keys).
@@ -1020,6 +1053,10 @@ impl Flows {
             ) => {
                 self.kept.borrow_mut().remove(list);
             }
+            #[cfg(feature = "screens")]
+            (Call::InviteAgent { list, .. }, Outcome::Invited { .. }) => {
+                self.kept.borrow_mut().remove(list);
+            }
             // The shares changed: the invitations screen's next ask goes to the server.
             #[cfg(feature = "screens")]
             (Call::Accept { .. } | Call::Decline { .. }, _) => {
@@ -1098,6 +1135,8 @@ async fn run(
             Ok(people)
         }
         Event::Contacts { .. } => contacts(s).await,
+        #[cfg(feature = "screens")]
+        Event::InviteAgent { list, agent, .. } => invite_agent(s, &list, &agent).await,
         Event::SetRole {
             list, user, role, ..
         } => {
@@ -1559,6 +1598,74 @@ async fn invite_user(
             .map_err(|e| sharing_failure(&e.into()))?;
     }
     invite_to_list(s, &lists, nested, &user, role.map(Into::into))
+        .await
+        .map_err(|e| sharing_failure(&e))?;
+    Ok(Outcome::Invited { user_id: user.id })
+}
+
+/// `Event::InviteAgent`'s flow: the agent as a user with the keys derived here from the master
+/// key kept in this user's space, never the server's (`agents.svelte.ts` `asUser`).
+#[cfg(feature = "screens")]
+async fn invite_agent(s: &CoreSharer, list: &str, agent: &str) -> Result<Outcome, Failure> {
+    use ensydo_kernel::{agents::get_agent, keys::derive_identity, pq::derive_kem_identity};
+    s.engine
+        .sync()
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    let listed = s.api.ok(Method::Get, "/agents", None).await?;
+    let on_server = listed
+        .get("agents")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|a| a.get("id").and_then(Value::as_str) == Some(agent))
+        .and_then(|a| a.get("publicKey").and_then(Value::as_str));
+    let kept = get_agent(&s.engine, agent)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    let (Some(on_server), Some(kept)) = (on_server, kept) else {
+        return Err(Failure::code("no_key"));
+    };
+    let no_key = |_| Failure::code("no_key");
+    let public_key = derive_identity(&kept.master_key)
+        .map_err(no_key)?
+        .public_key;
+    if public_key != on_server {
+        return Err(Failure::code("no_key"));
+    }
+    let user = ensydo_kernel::sharing::UserInfo {
+        id: agent.to_owned(),
+        email: None,
+        public_key,
+        kem_public_key: Some(
+            derive_kem_identity(&kept.master_key)
+                .map_err(no_key)?
+                .public_key,
+        ),
+    };
+    // The master key isn't needed past the two keys: gone before the network calls.
+    drop(kept);
+    let people = s
+        .members(list)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    // In it or invited already (the web's `addable` leaves out both).
+    if people
+        .members
+        .iter()
+        .chain(&people.invited)
+        .any(|p| p.user.id == user.id)
+    {
+        return Err(Failure::code("already_member"));
+    }
+    let lists = lists_of(s).await?;
+    let Some(nested) = lists.iter().find(|l| l.id == list) else {
+        return Err(Failure::code("no_such_list"));
+    };
+    trust_contact(&s.engine, &user, true)
+        .await
+        .map_err(|e| sharing_failure(&e.into()))?;
+    invite_to_list(s, &lists, nested, &user, None)
         .await
         .map_err(|e| sharing_failure(&e))?;
     Ok(Outcome::Invited { user_id: user.id })

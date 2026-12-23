@@ -67,7 +67,8 @@ pub(super) fn changes_people<'a>(
             | O::Removed { .. }
             | O::OwnerMade { .. }
             | O::Left,
-        ) => Some(list),
+        )
+        | (C::InviteAgent { list, .. }, O::Invited { .. }) => Some(list),
         _ => None,
     }
 }
