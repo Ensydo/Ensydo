@@ -903,3 +903,84 @@ fn a_task_written_in_pinned_is_pinned() {
     assert!(add("Pin me")["pinnedAt"].is_string());
     assert!(add("Elsewhere ~shopping").get("pinnedAt").is_none());
 }
+
+/// Something shared from another app is a new Inbox task: its title links to the page, the rest
+/// is its description, and nothing in it is read as a date or a tag (capture.share-target).
+// @feature:capture.share-target
+#[test]
+fn a_shared_page_is_an_inbox_task_with_its_title_as_shared() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    w.event(Event::Add(AddEvent::Shared {
+        now,
+        title: "Dentist tomorrow 3pm #health".into(),
+        text: "Read this https://example.com/page".into(),
+        url: String::new(),
+        files: vec![],
+    }));
+    w.settle_from(true);
+    let ids = added_ids(&std::mem::take(&mut w.notes));
+    assert_eq!(ids.len(), 1);
+    let record = &w.records[&ids[0]];
+    let fields = &record.payload.as_ref().unwrap()["fields"];
+    assert_eq!(
+        fields["title"],
+        "[Dentist tomorrow 3pm #health](https://example.com/page)"
+    );
+    assert_eq!(fields["body"], "Read this");
+    assert!(fields["start"].is_null(), "no date read: {fields}");
+    assert!(fields["tags"].is_null(), "no tag read: {fields}");
+    // In the Inbox, where the web's `saveShared` puts it.
+    assert_eq!(record.space_id, c["made"][0]["listId"]);
+}
+
+// @feature:capture.share-target
+#[test]
+fn shared_files_alone_are_named_by_them_and_nothing_shared_adds_nothing() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    w.event(Event::Add(AddEvent::Shared {
+        now,
+        title: String::new(),
+        text: String::new(),
+        url: String::new(),
+        files: vec!["Receipt.jpg".into()],
+    }));
+    w.settle_from(true);
+    let ids = added_ids(&std::mem::take(&mut w.notes));
+    assert_eq!(ids.len(), 1);
+    assert_eq!(
+        w.records[&ids[0]].payload.as_ref().unwrap()["fields"]["title"],
+        "Receipt.jpg"
+    );
+    w.event(Event::Add(AddEvent::Shared {
+        now,
+        title: " ".into(),
+        text: String::new(),
+        url: String::new(),
+        files: vec![],
+    }));
+    w.settle_from(true);
+    assert_eq!(
+        added(&std::mem::take(&mut w.notes)),
+        Err("nothing to add: no title".to_owned())
+    );
+}
+
+#[test]
+fn the_shared_event_as_json() {
+    let e: AddEvent = serde_json::from_value(json!({
+        "event": "shared", "now": 5, "text": "hi", "files": ["a.jpg"]
+    }))
+    .unwrap();
+    assert_eq!(
+        e,
+        AddEvent::Shared {
+            now: 5,
+            title: String::new(),
+            text: "hi".into(),
+            url: String::new(),
+            files: vec!["a.jpg".into()],
+        }
+    );
+}

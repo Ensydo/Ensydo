@@ -23,6 +23,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.capture.SharedIn
 import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.reminders.SyncWork
@@ -77,6 +78,7 @@ class MainActivity : ComponentActivity() {
         holdFirstFrame()
         // A link that opened the app; not again when the activity is only made anew (a rotation).
         if (savedInstanceState == null) openLink(intent, started = true)
+        if (savedInstanceState == null) takeShare(intent)
         // Settings › Language starts the activity again in the new language: the screens follow.
         ViewModelProvider(this)[AppViewModel::class.java].languageShown()
         setContent {
@@ -159,6 +161,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openLink(intent)
+        takeShare(intent)
+    }
+
+    /** Text, a link or files shared from another app: an Inbox task of them (the core's), its card opened. */
+    // @feature:capture.share-target
+    private fun takeShare(intent: Intent?) {
+        val shared = SharedIn.read(intent, packageName, System.currentTimeMillis()) ?: return
+        ViewModelProvider(this)[AppViewModel::class.java].shareTarget.take(shared)
     }
 
     /**
