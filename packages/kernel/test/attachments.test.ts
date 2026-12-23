@@ -667,6 +667,30 @@ describe('deleteRemovedFiles (aFGY0hzv)', () => {
     expect([...store.files.keys()]).toEqual([`${list}/${kept}`]);
   });
 
+  it('reads every record only when there is a file to delete, and keeps one attached again (zQK6zDIE)', async () => {
+    const store = fileStore();
+    const { engine, list, state, attach, remove } = await online(store);
+    const a = await attach('a');
+    const storage = engine.storage as MemoryStorage;
+    const all = storage.all.bind(storage);
+    let read = 0;
+    storage.all = () => (read++, all());
+    let found = await all();
+    storage.trashedOrFiled = async () => found;
+    expect(await deleteRemovedFiles(engine, state.now + 2 * HOUR)).toBe(0);
+    expect(read).toBe(0);
+    // Removed as the clean-up read it, attached again by the time it would delete.
+    await remove(a);
+    found = await all();
+    await setAttachmentDeleted(engine, found.find((r) => r.id !== list && r.spaceId === list)!.id, a, null, state.now); // prettier-ignore
+    expect(await deleteRemovedFiles(engine, state.now + 2 * HOUR)).toBe(0);
+    expect(store.files.has(`${list}/${a}`)).toBe(true);
+    await remove(a);
+    found = await all();
+    expect(await deleteRemovedFiles(engine, state.now + 2 * HOUR)).toBe(1);
+    expect(store.files.has(`${list}/${a}`)).toBe(false);
+  });
+
   it('deletes the file of a removed attachment that became a tombstone', async () => {
     const store = fileStore();
     const { engine, list, item, state, attach, remove } = await online(store);

@@ -3458,6 +3458,32 @@ describe('SyncEngine', () => {
       expect(await a.storage.get(kept)).toBeDefined();
     });
 
+    it("empties the trash without reading every record; what's restored meanwhile stays (zQK6zDIE)", async () => {
+      const { a, list } = await twoDevices();
+      const later = Date.now() + 31 * 24 * 3600 * 1000;
+      const old = await createItem(a, list, { title: 'old', order: 'a0' });
+      const comment = await createComment(a, old, { body: 'on it', author: userId });
+      const back = await createItem(a, list, { title: 'back', order: 'a1' });
+      const backList = await createList(a, { name: 'Back', order: 'a1' });
+      await deleteItem(a, old);
+      await deleteItem(a, back);
+      await deleteList(a, backList);
+      expect(await purgeExpired(a)).toBe(0); // seen in the trash
+      const storage = a.storage as MemoryStorage;
+      const all = storage.all.bind(storage);
+      let read = 0;
+      storage.all = () => (read++, all());
+      // Read while they were in the trash; restored before they're purged.
+      const found = (await all()).filter((r) => r.id !== comment);
+      storage.trashedOrFiled = async () => found;
+      await updateItem(a, back, { deletedAt: null });
+      await updateList(a, backList, { deletedAt: null });
+      expect(await purgeExpired(a, later)).toBe(2); // the task and its comment
+      expect(read).toBe(0);
+      expect(await a.storage.getMany([old, comment])).toEqual([undefined, undefined]);
+      expect((await a.storage.getMany([back, backList])).map((r) => r?.id)).toEqual([back, backList]); // prettier-ignore
+    });
+
     it("a clock a month off can't empty the trash early", async () => {
       const { server, a, list, mk } = await twoDevices();
       const day = 24 * 3600 * 1000;

@@ -75,6 +75,14 @@ fn parse_seen(saved: Option<&str>) -> Obj {
     }
 }
 
+/// A payload's `deletedAt`, empty if it has none.
+fn deleted_at(p: &Obj) -> &str {
+    fields_of(p)
+        .get("deletedAt")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+}
+
 /// `purgeExpired`: purges what has been in the trash for more than TRASH_DAYS, by its
 /// `deletedAt` and by when this device first saw it there (`now`, ms, by this device's clock).
 /// Only where the user may: a shared list's owner deletes it, its editors purge in it. Spaces
@@ -124,7 +132,10 @@ pub async fn purge_expired<St: StorageAdapter, T: Transport, Sh: Shell>(
     };
     let mut items: Vec<String> = Vec::new();
     let mut lists: Vec<String> = Vec::new();
-    let records = engine.storage.all().await?;
+    let mut habits: Vec<String> = Vec::new();
+    // The `deletedAt` each one goes for.
+    let mut gone_at: BTreeMap<String, String> = BTreeMap::new();
+    let records = engine.storage.trashed_or_filed().await?;
     for r in &records {
         let Some(p) = r.payload.as_ref() else {
             continue;
@@ -133,20 +144,44 @@ pub async fn purge_expired<St: StorageAdapter, T: Transport, Sh: Shell>(
         if kind == "list" && r.id == r.space_id && expired(r, p) && role(&r.id) == SpaceRole::Owner
         {
             lists.push(r.id.clone());
+            gone_at.insert(r.id.clone(), deleted_at(p).to_owned());
         }
         if PURGED.contains(&kind) && expired(r, p) {
             items.push(r.id.clone());
+            gone_at.insert(r.id.clone(), deleted_at(p).to_owned());
         }
     }
+    // The records were read a while ago (`trashed_or_filed`): only what's in the trash still, as
+    // it was then, goes. One restored meanwhile stays.
+    let ids: Vec<String> = gone_at.keys().cloned().collect();
+    let mut still: BTreeMap<String, LocalRecord> = BTreeMap::new();
+    if !ids.is_empty() {
+        for r in engine.storage.get_many(&ids).await?.into_iter().flatten() {
+            let same = r
+                .payload
+                .as_ref()
+                .is_some_and(|p| gone_at.get(&r.id).map(String::as_str) == Some(deleted_at(p)));
+            if same {
+                if r.payload.as_ref().is_some_and(|p| type_of(p) == "habit") {
+                    habits.push(r.id.clone());
+                }
+                still.insert(r.id.clone(), r);
+            }
+        }
+    }
+    items.retain(|id| still.contains_key(id));
+    lists.retain(|id| still.contains_key(id));
     // Comments go with their task, logs and habitPrefs with their habit.
-    let comments: Vec<String> = comments_of(engine, &items, Some(&records))
+    let comments: Vec<String> = comments_of(engine, &items, None)
         .await?
         .into_iter()
         .map(|c| c.id)
         .collect();
     items.extend(comments);
-    let habit_records = habit_records_of(engine, &items, Some(&records)).await?;
-    items.extend(habit_records);
+    // (Reads every record: only when a habit goes.)
+    if !habits.is_empty() {
+        items.extend(habit_records_of(engine, &habits, None).await?);
+    }
     if !items.is_empty() {
         let unique: Vec<String> = items
             .iter()

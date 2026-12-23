@@ -1,4 +1,5 @@
 import {
+  pauseForPage,
   coldCutoff,
   commentTaskOf,
   completionDay,
@@ -172,10 +173,18 @@ function putNamed(table: EnsydoDb['records'], rows: StoredRecord[]) {
 
 /** Records per write of `modifyInSteps` */
 const MODIFY_PART = 100;
+/** Records per database read of `trashedOrFiled` */
+const CLEAN_PAGE = 500;
 /** Records per database read of `getManyInSteps` */
 const READ_STEP = 50;
 /** Sealed rows opened at once: a few hundred kB of text to parse */
 const OPEN_ROWS = 200;
+
+/** Whether the daily clean-ups look at a record (`trashedOrFiled`) */
+function trashedOrFiled(r: LocalRecord): boolean {
+  const fields = (r.payload as { fields?: Record<string, unknown> } | null)?.fields;
+  return !!fields && (!!fields.deletedAt || !!fields.attachments);
+}
 
 /**
  * Whether a row is still the one read before: sealed rows by their nonce (every write seals with
@@ -774,6 +783,28 @@ export class DexieStorage implements StorageAdapter {
       s,
       rows.filter((r) => !isSealedRow(r) || (!r.l && !(r.c && r.c < day))),
     ).filter((r) => isHotRecord(r, cutoff));
+  }
+  /**
+   * The records with a `deletedAt` or attachments: what core's daily clean-ups look at (the
+   * trash, files no task has). Every record is opened to tell, in pages and in steps with the
+   * page's turn between them: `all` for them was two frames of over 3 s at 19,000 tasks on a
+   * slow computer, a day's first ones (zQK6zDIE).
+   */
+  async trashedOrFiled(pause: () => Promise<void> = pauseForPage) {
+    const s = await this.sealer();
+    const records = this.db.records;
+    const found: LocalRecord[] = [];
+    let after: string | null = null;
+    for (;;) {
+      const page: StoredRecord[] = await (after === null
+        ? records.limit(CLEAN_PAGE).toArray()
+        : records.where(':id').above(after).limit(CLEAN_PAGE).toArray());
+      for (const r of await this.readAllInSteps(s, page, pause))
+        if (trashedOrFiled(r)) found.push(r);
+      if (page.length < CLEAN_PAGE) return found;
+      after = page[page.length - 1]!.id;
+      await pause();
+    }
   }
   async dirty() {
     const s = await this.sealer();

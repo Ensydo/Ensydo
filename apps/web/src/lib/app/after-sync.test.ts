@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runJobs, type AfterSyncJob } from './after-sync';
+import { emptyTrash, runJobs, type AfterSyncJob } from './after-sync';
 
 interface Ctx {
   log: string[];
@@ -99,5 +99,19 @@ describe('runJobs', () => {
     await run();
     expect(ctx.log).toEqual([]);
     expect(reported).toEqual([]);
+  });
+});
+
+describe('emptyTrash (zQK6zDIE)', () => {
+  it("waits until every comment has its task's tag, so none is left behind", async () => {
+    let untagged = true;
+    let purges = 0;
+    const storage = { untaggedLeft: async () => untagged };
+    const purge = async () => void purges++;
+    expect(await emptyTrash(storage, purge)).toBe(false);
+    expect(purges).toBe(0);
+    untagged = false;
+    expect(await emptyTrash(storage, purge)).toBe(true);
+    expect(purges).toBe(1);
   });
 });

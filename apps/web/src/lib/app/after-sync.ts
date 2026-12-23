@@ -26,3 +26,17 @@ export async function runJobs<C>(
     }
   }
 }
+
+/**
+ * Empties the trash (`purge`), unless comments from before version 12 don't have their task's tag
+ * yet (DexieStorage.tagLater, at idle after a start): a purged task's comments are found by it,
+ * and one missed would stay for good. Then a later sync does it (zQK6zDIE). Says whether it ran.
+ */
+export async function emptyTrash(
+  storage: { untaggedLeft(): Promise<boolean> },
+  purge: () => Promise<unknown>,
+): Promise<boolean> {
+  if (await storage.untaggedLeft()) return false;
+  await purge();
+  return true;
+}
