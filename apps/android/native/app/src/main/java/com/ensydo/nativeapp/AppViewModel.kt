@@ -500,6 +500,19 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("lists", "export").put("now", at).put("id", id).put("kind", kind) }
     }
 
+    // @feature:backup.export-json
+    /**
+     * Settings › Your data › Export (the web's `ExportData.svelte`): the core writes everything as
+     * one JSON file (every list, also archived and trashed, with every task, and the habits;
+     * `ensydo-<date>.json`), then it goes where the picker says as a list's Export does
+     * ([exportAsk], [saveExport]). Writes no records.
+     */
+    fun exportAll() {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "exportAll").put("now", at) }
+    }
+
     /**
      * The list's Save as template (the web's `saveTemplate`): the core keeps its look, sections and
      * open tasks with this device's layout and View options for it, named [name] (the list's, the

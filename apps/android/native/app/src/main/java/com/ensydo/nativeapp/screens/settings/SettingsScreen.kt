@@ -128,6 +128,7 @@ fun SettingsScreen(
     backup: (@Composable () -> Unit)? = null,
     /** The item a search result opens the page scrolled to (SettingsFocus.kt). */
     setting: String? = null,
+    onExport: () -> Unit = {},
 ) {
     val developer = dev?.state?.collectAsState()?.value
     val look by store.state.collectAsState()
@@ -190,6 +191,7 @@ fun SettingsScreen(
         onProfileName = onProfileName,
         safetyCode = safetyCode,
         backup = backup,
+        onExport = onExport,
     )
 }
 
@@ -254,6 +256,8 @@ fun SettingsContent(
     onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
     /** The item a search result opens the page scrolled to (SettingsFocus.kt). */
     setting: String? = null,
+    /** Your data's Export: everything as one JSON file. */
+    onExport: () -> Unit = {},
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
@@ -263,7 +267,7 @@ fun SettingsContent(
     SettingsFrame { Page(sectionHead(page), ui, list, Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }
