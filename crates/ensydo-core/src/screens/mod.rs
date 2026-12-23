@@ -1562,11 +1562,10 @@ impl Screens {
                     let draft = self.comment_drafts.of(id);
                     t.assignee
                         .take_if(|a| self.gone_from(&t.row.list_id, &a.id));
+                    t.view_only = routine_move::role_in(&self.spaces, &t.row.list_id)
+                        == ensydo_types::protocol::SpaceRole::Viewer;
                     // A viewer's device leaves reading files to a member who may change the task.
-                    if !self.spaces_read
-                        || routine_move::role_in(&self.spaces, &t.row.list_id)
-                            == ensydo_types::protocol::SpaceRole::Viewer
-                    {
+                    if !self.spaces_read || t.view_only {
                         t.nothing_unread();
                     }
                     self.note_lists(key, self.unnamed_on_card(v, cx, &t));

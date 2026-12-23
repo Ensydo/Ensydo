@@ -350,6 +350,10 @@ pub struct TaskCard {
     pub sections: Vec<SectionOption>,
     /// The user follows it: others' activity on it is told (`activity.ts` `follows`).
     pub following: bool,
+    /// Its list is shared with the user to look at only (a viewer): a drawing on it opens without
+    /// its tools (`TaskAttachments.svelte`'s `viewer()`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub view_only: bool,
     /// Who it's assigned to (`TaskDetailFooter.svelte`'s assignee chip): their name and avatar
     /// from the profile they share; `None` when nobody is, it's a note, or they're
     /// known not to be in the list any more ([`super::Screens::gone_from`]).
@@ -1193,6 +1197,7 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
             .me
             .as_deref()
             .is_some_and(|me| ensydo_kernel::activity::follows(&Activity(view), t, me)),
+        view_only: false,
         next_change_at: (choices.tonight && !choices.chips.is_empty()).then(|| {
             #[expect(clippy::cast_possible_truncation, reason = "ms, < 2^53")]
             let at = cx.tz.next_hour(cx.now) as i64;
