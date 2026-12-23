@@ -63,7 +63,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [update, second, update2, second2]
+        part: [update, update2, update3, second]
     if: ${{ !cancelled() && (needs.apk.result == 'success' || inputs.apks != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 55

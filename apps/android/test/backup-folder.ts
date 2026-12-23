@@ -64,29 +64,40 @@ async function tapText(words: string[], tries = 20): Promise<boolean> {
 }
 
 let device: Awaited<ReturnType<typeof _android.devices>>[number] | undefined;
+/** What never answers (a web view that went away) counts as failed. */
+const within = <T>(ms: number, what: string, p: Promise<T>): Promise<T> =>
+  Promise.race([
+    p,
+    sleep(ms).then(() => {
+      throw new Error(`${what}: no answer in ${ms / 1000} s`);
+    }),
+  ]);
 async function open(): Promise<Page> {
-  sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
-  await sleep(8000);
-  // A web view of the process before can still be listed after a restart: only one that keeps answering counts.
   for (let i = 0; ; i++) {
     try {
-      await device?.close().catch(() => {});
-      [device] = await _android.devices();
-      const page = await (await device!.webView({ pkg: PKG }, { timeout: 60_000 })).page();
-      await page.evaluate(() => document.readyState);
-      await sleep(4000);
+      await within(10_000, 'close', device?.close() ?? Promise.resolve()).catch(() => {});
+      sh(`am force-stop ${PKG}`);
+      await sleep(2000);
+      sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
+      await sleep(12_000);
+      [device] = await within(20_000, 'devices', _android.devices());
+      const view = await within(40_000, 'web view', device!.webView({ pkg: PKG }, { timeout: 35_000 }));
+      const page = await within(30_000, 'page', view.page());
+      await within(15_000, 'evaluate', page.evaluate(() => document.readyState));
       // The emulator's web view is older than the new version wants; it lasts for this start (sessionStorage).
       const anyway = page.locator('a.open');
-      if (await anyway.isVisible()) {
-        await anyway.click();
+      if (await within(15_000, 'visible', anyway.isVisible())) {
+        log('the page about an old web view: opening anyway');
+        await anyway.click({ timeout: 15_000 });
         await sleep(8000);
       }
-      if (await anyway.isVisible()) throw new Error('still the page about an old web view');
-      log(`open: ${await page.evaluate(() => location.pathname)}`);
+      if (await within(15_000, 'visible', anyway.isVisible())) throw new Error('still the page about an old web view');
+      log(`open: ${await within(15_000, 'evaluate', page.evaluate(() => location.pathname))}`);
       return page;
     } catch (e) {
+      log(`open, try ${i + 1}: ${String(e).split('\n')[0]}`);
+      shot(`open-${Date.now() % 1e6}`);
       if (i === 5) throw e;
-      await sleep(3000);
     }
   }
 }
