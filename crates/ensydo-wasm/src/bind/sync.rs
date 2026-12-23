@@ -470,6 +470,12 @@ impl StorageAdapter for JsStorage {
         self.records("childrenOf", &[&string_array(parents)]).await
     }
 
+    async fn trashed_or_filed(&self) -> Result<Vec<LocalRecord>, StorageError> {
+        let has = get(&self.obj, "trashedOrFiled").is_ok_and(|f| f.is_function());
+        self.records(if has { "trashedOrFiled" } else { "all" }, &[])
+            .await
+    }
+
     async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError> {
         self.records("dirty", &[]).await
     }
