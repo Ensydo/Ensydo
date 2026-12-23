@@ -134,11 +134,14 @@ internal fun SheetField(
                         Box(Modifier.weight(1f).padding(vertical = 11.dp)) {
                             if (placeholder != null && value.isEmpty()) {
                                 Txt(placeholder, style, c.mutedForeground, maxLines = 1)
-                            } else if (label == null && description != null) {
-                                // Unseen, but part of the field like a label: TalkBack says it after what's typed (a content description would replace that).
-                                Txt(description, style, Color.Transparent, maxLines = 1)
                             }
                             field()
+                            if (!(placeholder != null && value.isEmpty()) && label == null && description != null) {
+                                // Unseen, after what's typed, but part of the field like a label: the field's
+                                // text is what's typed and this its hint, which TalkBack says after it (a
+                                // content description would replace what's typed).
+                                Txt(description, style, Color.Transparent, maxLines = 1)
+                            }
                         }
                         end?.invoke()
                     }

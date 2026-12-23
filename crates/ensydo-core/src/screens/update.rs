@@ -45,6 +45,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.generation = s.generation.wrapping_add(1);
             s.loaded = false;
             s.spaces_read = false;
+            s.spaces_failed = false;
             s.load_failed = false;
             s.load_error = None;
             s.behind = false;
@@ -502,13 +503,19 @@ pub fn resolve(
                 return Ok(());
             }
             // A read that failed is read too, with the spaces known so far: what waits for them
-            // (the Routines page) doesn't wait for good.
-            let spaces = match answer {
-                Answer::Meta { value } => value
-                    .and_then(|v| serde_json::from_str(&v).ok())
-                    .unwrap_or_default(),
-                _ => s.spaces.clone(),
+            // (the Routines page) doesn't wait for good. Whose lists the others are isn't known
+            // then: writes on their routines are refused ([`Screens::watch_unknown`]) until a
+            // later read (after the next sync, or a screen shown again) works.
+            let (spaces, failed) = match answer {
+                Answer::Meta { value } => (
+                    value
+                        .and_then(|v| serde_json::from_str(&v).ok())
+                        .unwrap_or_default(),
+                    false,
+                ),
+                _ => (s.spaces.clone(), true),
             };
+            s.spaces_failed = failed;
             if spaces != s.spaces || !s.spaces_read {
                 // @feature:share.live
                 // Someone joined, left or got another role in a list whose people are shown (a

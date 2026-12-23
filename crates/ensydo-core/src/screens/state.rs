@@ -279,6 +279,17 @@ impl Screens {
         &self.spaces
     }
 
+    /// Routine `h` may be one the user only watches without the screens knowing: the last read
+    /// of the spaces failed, and its list isn't among the spaces known. Writes on it are refused
+    /// until a read works (the user's own routines, in no list, aren't).
+    pub(crate) fn watch_unknown(&self, h: &Obj) -> bool {
+        self.spaces_failed
+            && h.get("listId")
+                .and_then(serde_json::Value::as_str)
+                .filter(|l| !l.is_empty())
+                .is_some_and(|l| !self.spaces.iter().any(|s| s.id == l))
+    }
+
     /// What Make a task writes for calendar event `key`: the Inbox and the new task's values
     /// ([`super::calendar_event::task_of`]).
     pub(crate) fn event_task(
