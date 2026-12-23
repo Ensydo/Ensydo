@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcuts_title">Keyboard shortcuts</string>
+    <string name="shortcut_search">Search</string>
+    <string name="shortcut_commands">Command palette: search, go to, and act on the open task</string>
+    <string name="shortcut_move">Move the open task to a list</string>
+    <string name="shortcut_undo">Undo the last change (while its Undo shows)</string>
+</resources>

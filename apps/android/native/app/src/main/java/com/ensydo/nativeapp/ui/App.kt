@@ -317,6 +317,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     }
     // (Not while tasks are selected, as the bar: a result picked then would join the selection.)
     val pageSearch = startSearch.takeIf { trial && ready && picked == null }
+    // A phone's list pulled down from its top: the search the bar's Search opens (ui/PullSearch.kt).
+    val pullSearch = remember(ui, trial, startSearch) { { if (trial) startSearch() else { ui.barCard = null; ui.searchLifted = true } } }.takeIf { ready && picked == null }
     // Signed out: what this account searched for goes with it.
     LaunchedEffect(state.phase) { if (state.phase == com.ensydo.nativeapp.Phase.SignedOut) search.forget() }
     // (A lambda: a reference to the local function equals the first one, whatever it captured.)
@@ -418,7 +420,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val listState = remember(place, state.spaceId) { LazyListState() }
         PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
             CompositionLocalProvider(
-                LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch,
+                LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch,
                 LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
                 LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, vm::closeSyncNotice) },
             ) {
