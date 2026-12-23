@@ -99,12 +99,14 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import com.ensydo.nativeapp.screens.bins.Purges
 import com.ensydo.nativeapp.screens.share.SharingDone
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -126,6 +128,7 @@ import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.capture.QuickAddAsk
 import com.ensydo.nativeapp.capture.QuickAddNotice
+import com.ensydo.nativeapp.capture.SharedIn
 import com.ensydo.nativeapp.capture.TodayCount
 import com.ensydo.nativeapp.capture.ShareTarget
 import com.ensydo.nativeapp.core.ColdStart
@@ -582,10 +585,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     // @feature:tasks.draft-kept
     /** The new task given up last, for the next one (KeptDrafts.kt): on this device, sealed. */
-    val keptDrafts = KeptDrafts({ getApplication<Application>().noBackupFilesDir.resolve(KeptDrafts.FILE) }, viewModelScope).also { it.load() }
+    val keptDrafts = KeptDrafts({ getApplication<Application>().noBackupFilesDir.resolve(KeptDrafts.FILE) }, viewModelScope, dropped = { attachments.throwAway(it) }).also { it.load() }
+    // @feature:tasks.add-card-picks
+    /** The files on new tasks' cards, until the task is added. */
+    val draftFiles = DraftFiles()
 
     /** A task's attachment writes (attach, cancel, remove, restore). */
-    val attachments by lazy {
+    val attachments: AttachActions by lazy {
         val app = getApplication<Application>()
         AttachActions(
             app.contentResolver,
@@ -600,6 +606,15 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // A capture's result after a new start: once the core is unlocked, like the other writes (else it's kept, with Try again).
             ready = { withTimeoutOrNull(START_WAIT) { unlockedNow.first { it != null } } },
             forComment = commentFiles::add,
+            drafts = draftFiles,
+            // As files shared into the app: an Inbox task named after them; its card doesn't open over what's being written.
+            homeless = { account, staged, at ->
+                viewModelScope.launch {
+                    shareTarget.take(SharedIn("", "", staged.map { it.uri }, at), mine = { unlockedAs?.userId == account }, show = false) { task ->
+                        attachments.attachStaged(task, staged, at)
+                    }
+                }
+            },
         ) { e -> driver?.send(e) ?: false }
     }
 
@@ -881,7 +896,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         viewModelScope.launch { files.ended.collect(viewer::ended) }
         // @feature:attachments.remove
         // A removal the core did: its toast with the Undo (a failed one says nothing here).
-        viewModelScope.launch { files.ended.collect { e -> attachments.removed(e)?.let { _undo.value = it } } }
+        viewModelScope.launch { files.ended.collect { e -> (attachments.removed(e) ?: attachments.stagedFailed(e))?.let { _undo.value = it } } }
     }
 
     /** Opens the store and a core over it, off the main thread; null (and signed out) when it can't. */
@@ -1494,6 +1509,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             note is AccountNote.Unlocked || (note is AccountNote.Failed && note.code in SESSION_GONE) -> {
                 Log.w(TAG, "unlock failed: $note")
                 closeDriver()
+                // (The photos taken for them stay on the phone for the account, as its other unsent ones.)
+                draftFiles.letGo()
                 keptDrafts.signedOut()
                 val app = getApplication<Application>()
                 // No reminder of an account this phone can't open any more.
@@ -3144,7 +3161,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * or closing), so no add's end will come for it ([addEnds]).
      */
     fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false): Boolean {
-        if (title.isBlank() || unlockedAs == null) return false
+        if (title.isBlank() && draft?.filled != true || unlockedAs == null) return false
         val d = driver ?: return false
         val from = addedFrom(section, spot, beside, pinned, inbox)
         val at = now()
@@ -3155,6 +3172,28 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
         // (Counted once it's on its way: its end comes after, on this thread.)
         if (sent) addEnds.sent()
+        return sent
+    }
+
+    // @feature:tasks.add-card-picks
+    /** Opens a new task's card for files ([DraftFiles.open]), for the account signed in (a cold start's card opens before it's unlocked). */
+    fun openDraftFiles(): String = draftFiles.open((state.session ?: unlockedAs)?.userId.orEmpty())
+
+    /** Sends a new task's [add] ([addTask]); the files on its card ([key]) attach once the core has added it. False when nothing was sent: they get a task of their own. */
+    fun addWithFiles(key: String?, add: () -> Boolean): Boolean {
+        if (key == null) return add()
+        val account = DraftFiles.accountOf(key)
+        val at = now()
+        // Listened for before it's sent, so its end can't be missed.
+        val id = viewModelScope.async(start = CoroutineStart.UNDISPATCHED) { addEnds.next()?.takeIf { unlockedAs?.userId == account } }
+        val sent = add()
+        if (!sent) id.cancel()
+        val task = if (sent) id else CompletableDeferred<String?>(null)
+        val files = draftFiles.close(key, DraftFiles.Closed.Adding(task))
+        if (files.isNotEmpty()) viewModelScope.launch {
+            val added = task.await()
+            if (added != null) attachments.attachStaged(added, files, at) else attachments.rehome(key, files, at)
+        }
         return sent
     }
 

@@ -61,10 +61,6 @@ const COLD_DAYS: f64 = 7.0;
 const DAY_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
 /// What the shell asks of this feature.
-#[expect(
-    clippy::large_enum_variant,
-    reason = "one per add, sent and dropped: never kept in bulk"
-)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
     tag = "event",
@@ -92,7 +88,7 @@ pub enum Event {
         /// What the new task's card holds besides its title (the web's draft, `submit`): its
         /// notes and checklist. None: only its title (quick add).
         #[serde(default)]
-        draft: Option<Draft>,
+        draft: Option<Box<Draft>>,
     },
     /// Something shared from another app (the Android share sheet; the web's `saveShared`): a new
     /// Inbox task, its title and description made of what was shared ([`shared::shared_task`],
@@ -149,6 +145,23 @@ pub struct Draft {
     /// priority and assignee, over what the title's marks say (`shown`).
     #[serde(default)]
     pub picks: Obj,
+    /// How many files the shell attaches to it once it's added (`files`).
+    #[serde(default)]
+    pub files: usize,
+    /// The title it gets without one of its own while something else is written ([`Draft::filled`];
+    /// `unnamed_task`, `unnamed_note`, in the shell's words). Empty: nothing is added then.
+    #[serde(default)]
+    pub unnamed: String,
+}
+
+impl Draft {
+    /// Something is written besides a title (`filled`): a description, checklist lines, files.
+    /// Dates, tags and the like picked alone aren't.
+    fn filled(&self) -> bool {
+        !self.body.trim().is_empty()
+            || self.files > 0
+            || (self.checklist_mode && self.checklist.iter().any(|l| !l.text.trim().is_empty()))
+    }
 }
 
 /// A line of a new task's checklist.
@@ -1071,7 +1084,16 @@ pub fn update(
         } => {
             input.picked |= draft.as_ref().is_some_and(|d| picked_when(&d.picks));
             let cx = screens.cx_at(input.now);
-            let planned = plan(
+            // Without a title, but not empty: "Unnamed task", its words not read (`submit`).
+            let unnamed = draft
+                .as_ref()
+                .filter(|d| input.text.trim().is_empty() && d.filled())
+                .map(|d| one_line(&d.unnamed))
+                .filter(|t| !t.is_empty());
+            if unnamed.is_some() {
+                "-".clone_into(&mut input.text);
+            }
+            let mut planned = plan(
                 screens.view(),
                 &cx,
                 &input,
@@ -1079,7 +1101,10 @@ pub fn update(
                 &notebooks,
                 filter.as_ref(),
             );
-            (input, planned, draft)
+            if let (Some(title), Ok(p)) = (unnamed, &mut planned) {
+                p.values.insert("title".into(), json!(title));
+            }
+            (input, planned, draft.map(|d| *d))
         }
         Event::Shared {
             now,

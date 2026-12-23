@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import com.ensydo.nativeapp.AddFrom
+import com.ensydo.nativeapp.DraftFile
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.ui.dates.WhenEdit
 import kotlinx.coroutines.CoroutineScope
@@ -136,6 +137,22 @@ class DraftPicksTest {
         assertEquals(false, core.inputs[2].has("edit"))
         picks.restore("{}")
         assertEquals("", JSONObject(runBlocking { withTimeout(5_000) { picks.settled() } }).optString("taps"))
+        job.cancel()
+    }
+
+    /** Its files go to the core with every step: the card's rows are the core's. */
+    // @feature:tasks.add-card-picks
+    @Test
+    fun itsFilesGoAlong() {
+        val core = Core()
+        val job = Job()
+        val picks = DraftPicks(core, "l1", AddFrom { JSONObject().put("from", "today") }, CoroutineScope(job), now = { 1L })
+        picks.files(listOf(DraftFile("f1", android.net.Uri.EMPTY, "Offer.pdf", 7, "application/pdf")))
+        until { core.inputs.size == 2 }
+        picks.priority(2)
+        until { core.inputs.size == 3 }
+        val sent = core.inputs.last().getJSONArray("files").getJSONObject(0)
+        assertEquals(listOf("f1", "Offer.pdf", "application/pdf", 7), listOf("id", "name", "type", "size").map(sent::get))
         job.cancel()
     }
 }

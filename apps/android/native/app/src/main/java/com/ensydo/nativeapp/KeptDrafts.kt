@@ -31,9 +31,19 @@ data class KeptDraft(
     val lines: List<DraftLine> = emptyList(),
     val picks: String = "{}",
     val list: String? = null,
+    /**
+     * Its card's key in [DraftFiles], where its files wait (null: it had none), and whether there
+     * were any. In memory only: they aren't written with it, so a new process starts without them (a
+     * photo taken in the app gets a task of its own then, [AttachActions]).
+     */
+    val files: String? = null,
+    val hasFiles: Boolean = false,
 ) {
-    /** Whether there's anything in it worth keeping: text (`hasContent`). */
-    val hasContent: Boolean get() = title.isNotBlank() || body.isNotBlank() || lines.any { it.text.isNotBlank() }
+    /** Whether there's anything in it worth keeping: text or files (`hasContent`). */
+    val hasContent: Boolean get() = hasText || hasFiles
+
+    /** Whether there's text in it: what the file keeps. */
+    val hasText: Boolean get() = title.isNotBlank() || body.isNotBlank() || lines.any { it.text.isNotBlank() }
 
     /** The same text as [o] (its lines' ids, picks and list aside): unchanged since it was restored. */
     fun sameText(o: KeptDraft): Boolean = title == o.title && ignored == o.ignored && body == o.body &&
@@ -93,6 +103,8 @@ class KeptDrafts(
     private val scope: CoroutineScope,
     @OptIn(ExperimentalCoroutinesApi::class)
     private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+    /** A kept one is dropped or replaced: its files ([KeptDraft.files]) go with it. */
+    private val dropped: (files: String) -> Unit = {},
 ) {
     private val file: File? by lazy { fileOf?.invoke() }
 
@@ -125,11 +137,13 @@ class KeptDrafts(
         }
     }
 
-    /** Keeps [d] for [account]'s next new task; without text, keeps nothing (and drops what was kept). */
+    /** Keeps [d] for [account]'s next new task; without text or files, keeps nothing (and drops what was kept). */
     fun keep(d: KeptDraft, account: Int = this.account) {
         if (account != this.account) return
         if (!d.hasContent) return forget(account)
+        val old = kept.value?.files
         kept.value = d
+        if (old != null && old != d.files) dropped(old)
         write(d)
     }
 
@@ -137,7 +151,9 @@ class KeptDrafts(
     fun forget(account: Int = this.account) {
         if (account != this.account) return
         drops.incrementAndGet()
+        val old = kept.value?.files
         kept.value = null
+        old?.let(dropped)
         write(null)
     }
 
@@ -153,7 +169,7 @@ class KeptDrafts(
      * kept again.
      */
     fun save(d: KeptDraft, account: Int = this.account) {
-        if (account == this.account) write(if (d.hasContent) d else kept.value)
+        if (account == this.account) write(if (d.hasText) d else kept.value)
     }
 
     /** The new task being written was added or given up: the file holds what's kept again. */
@@ -168,7 +184,7 @@ class KeptDrafts(
         scope.launch(io + NonCancellable) {
             val f = file ?: return@launch
             runCatching {
-                if (d == null) {
+                if (d?.hasText != true) {
                     f.delete()
                 } else {
                     // Never in the clear: when the Keystore can't seal, nothing is written.

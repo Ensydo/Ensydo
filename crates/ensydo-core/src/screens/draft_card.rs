@@ -37,6 +37,26 @@ pub struct DraftInput {
     /// What was tapped; none: just the card.
     #[serde(default)]
     pub edit: Option<DraftEdit>,
+    /// The files that go with it once it's added (`files`), for the card's rows, in the order
+    /// picked.
+    #[serde(default)]
+    pub files: Vec<DraftFile>,
+}
+
+/// A file picked for a new task: the shell holds it until the task is added.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftFile {
+    /// The shell's name for it, its row's id.
+    pub id: String,
+    /// Its name.
+    pub name: String,
+    /// Its type, empty when unknown.
+    #[serde(default, rename = "type")]
+    pub media_type: String,
+    /// Its size in bytes, when known.
+    #[serde(default)]
+    pub size: Option<u64>,
 }
 
 /// The title as typed and the screen it's added from ([`crate::features::add::Event::Add`]'s).
@@ -131,6 +151,7 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
         list,
         now,
         edit,
+        files,
     } = input;
     let (base, goes, note) = title
         .map(|mut t| {
@@ -187,7 +208,15 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
             }
         }
     }
-    let task = as_task(&base, &picks, list.as_deref());
+    let mut task = as_task(&base, &picks, list.as_deref());
+    // As a task's record holds them, so its card shows them the same.
+    let files: Vec<Value> = files
+        .into_iter()
+        .filter_map(|f| serde_json::to_value(f).ok())
+        .collect();
+    if !files.is_empty() {
+        task.insert("attachments".into(), json!(files));
+    }
     DraftCard {
         card: card_of(view, cx, "", &task),
         picked: picked_when(&picks),

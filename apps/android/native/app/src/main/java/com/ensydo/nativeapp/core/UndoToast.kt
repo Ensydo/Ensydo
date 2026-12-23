@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `linkCopied`, `linkUnknown`, `startHidden` and `startDone`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `attachFailed`, `linkCopied`, `linkUnknown`, `startHidden` and `startDone`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -62,6 +62,8 @@ data class UndoToast(
     val filter: String = "",
     /** A note without an Undo, up for [com.ensydo.nativeapp.ui.NOTE_MS] (the web's `feedback.warn`): the shell's `exportFailed`. */
     val note: Boolean = false,
+    /** Why a new task's file didn't attach (`attachFailed`): the core's code. */
+    val code: String = "",
     /** A removed attachment's item (task or comment) and id (`files`). */
     val item: String = "",
     val attachment: String = "",

@@ -1,5 +1,15 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.collectAsState
+import com.ensydo.nativeapp.core.TakenFiles
+import com.ensydo.nativeapp.core.FilesHub
+import com.ensydo.nativeapp.DraftFiles
+import com.ensydo.nativeapp.DraftFile
+import com.ensydo.nativeapp.CardFiles
+import com.ensydo.nativeapp.AttachActions
+import androidx.test.core.app.ApplicationProvider
+import android.net.Uri
+import android.app.Application
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.CompositionLocalProvider
@@ -84,12 +94,14 @@ class KeptDraftCardTest : NotesComposeTest() {
     }
 
     /** [ownStart]: the notification's Speak (App.kt's `req.listen`); [picks]: each card's. */
-    private fun show(store: KeptDrafts, ownStart: Boolean = false, picks: () -> DraftPicks? = { null }, owner: LifecycleOwner? = null) = rule.setContent {
+    private fun show(store: KeptDrafts, files: (() -> CardFiles)? = null, ownStart: Boolean = false, picks: () -> DraftPicks? = { null }, owner: LifecycleOwner? = null) = rule.setContent {
         back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
         CompositionLocalProvider(LocalLifecycleOwner provides (owner ?: LocalLifecycleOwner.current)) {
             EnsydoTheme {
                 // A new card each time (App.kt's key of the request).
                 key(card) {
+                    val held = remember { files?.invoke() }
+                    val count = held?.let { h -> h.changes.collectAsState(h.ids()).value.size } ?: 0
                     TaskCardOverlay(
                         req = CardRequest(null, CardOrigin.Plus(Offset(360f, 800f))),
                         listName = "Inbox",
@@ -103,7 +115,8 @@ class KeptDraftCardTest : NotesComposeTest() {
                         onDone = { closed++ },
                         onCheckOff = {},
                         onUncheck = {},
-                        kept = remember { KeptDraftCard(store, "inbox", picks(), ownStart) },
+                        kept = remember { KeptDraftCard(store, "inbox", picks(), ownStart, held) },
+                        draftFiles = count,
                     )
                 }
             }
@@ -382,5 +395,33 @@ class KeptDraftCardTest : NotesComposeTest() {
             .assert(hasContentDescription("Start empty: drop the task kept from last time"))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
             .assert(!hasText("Draft restored"))
+    }
+
+    // Back with only a file on it: kept, the next card has the file, and ✓ adds it as an unnamed task.
+    // @feature:tasks.draft-kept
+    @Test
+    fun aFileAloneIsKeptAndAddedFromTheNextCard() {
+        val drafts = DraftFiles()
+        val hub = FilesHub()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val attach = AttachActions(app.contentResolver, hub, scope, TakenFiles(File(app.cacheDir, "taken")), { Uri.fromFile(it) }, drafts = drafts) { true }
+        val store = KeptDrafts(null, scope, dropped = attach::throwAway)
+        val keys = mutableListOf<String>()
+        show(store, files = { drafts.open("ada").let { keys += it; CardFiles(it, drafts, attach) } })
+        await { count("new-task-input") > 0 }
+        drafts.add(keys.single(), listOf(DraftFile("f1", Uri.EMPTY, "Offer.pdf", 7, "application/pdf")))
+        rule.waitForIdle()
+        rule.runOnIdle { back.onBackPressed() }
+        await { closed == 1 }
+        assertEquals(emptyList<Pair<String, NewTaskDraft>>(), added)
+        assertTrue(store.value.value!!.hasFiles)
+
+        next()
+        await { count("draft-restored") > 0 }
+        assertEquals(listOf("f1"), drafts.ids(keys.last()))
+        rule.onNode(hasTestTag("new-task-save") and inSight).performClick()
+        await { closed == 2 }
+        assertEquals(listOf("" to 1), added.map { it.first to it.second.files })
+        assertEquals(null, store.value.value)
     }
 }
