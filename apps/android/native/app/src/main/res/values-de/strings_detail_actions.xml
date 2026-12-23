@@ -6,4 +6,6 @@
     <string name="settings_detail_actions_desc">Werden als Symbole neben ⋯ unten in den Aufgabendetails gezeigt. Der Rest bleibt in ⋯. Auf allen deinen Geräten.</string>
     <string name="settings_detail_actions_choose">Buttons wählen</string>
     <string name="settings_detail_actions_shown">%1$d sichtbar</string>
+    <string name="detail_actions_expanded">ausgeklappt</string>
+    <string name="detail_actions_collapsed">eingeklappt</string>
 </resources>

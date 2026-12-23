@@ -75,6 +75,7 @@ internal fun LazyListScope.detailActions(synced: SettingsModel?, onSwitch: (id: 
     item(key = "detail-actions", contentType = "group") {
         val c = LocalColors.current
         var open by rememberSaveable { mutableStateOf(false) }
+        val state = stringResource(if (open) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
         Group(
             stringResource(R.string.settings_detail_actions),
             modifier = Modifier.padding(bottom = 24.dp).testTag("settings-detail-actions"),
@@ -85,7 +86,7 @@ internal fun LazyListScope.detailActions(synced: SettingsModel?, onSwitch: (id: 
                     .fillMaxWidth()
                     .heightIn(min = ControlsTouch.control)
                     .tap { open = !open }
-                    .semantics { stateDescription = if (open) "expanded" else "collapsed" }
+                    .semantics { stateDescription = state }
                     .testTag("detail-actions-toggle")
                     .padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
