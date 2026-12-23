@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.history
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.RowRefs
 import org.json.JSONObject
 
 /** A day of History's Completed (the core's `completed.rs` `CompletedDay`). */
@@ -33,6 +34,7 @@ data class CompletedModel(
         /** Parses the core's model; off the main thread ([CompletedViewModel]). */
         fun parse(json: JSONObject): CompletedModel {
             val days = json.getJSONArray("days")
+            val refs = RowRefs.of(json)
             return CompletedModel(
                 wontdo = json.optBoolean("wontdo"),
                 hasWontdo = json.optBoolean("hasWontdo"),
@@ -45,7 +47,7 @@ data class CompletedModel(
                         thisYear = d.optBoolean("thisYear"),
                         count = d.optInt("count"),
                         folded = d.optBoolean("folded"),
-                        rows = (0 until rows.length()).map { TaskRow.parse(rows.getJSONObject(it)) },
+                        rows = (0 until rows.length()).map { TaskRow.parse(rows.getJSONObject(it), refs) },
                     )
                 },
                 more = json.optBoolean("more"),

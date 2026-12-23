@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.ScreenState
@@ -758,6 +760,10 @@ private fun ContextLine(context: com.ensydo.nativeapp.screens.search.Context, mo
                     s.name.isEmpty() -> stringResource(R.string.comment_someone)
                     else -> s.name
                 }
+                s.face?.let {
+                    PersonAvatar(it, with(LocalDensity.current) { 16.sp.toDp() }, FaceLetters)
+                    Spacer(Modifier.width(4.dp))
+                }
                 Txt(name, Type.xs.copy(fontWeight = FontWeight.Medium), c.foreground, Modifier.widthIn(max = 128.dp))
                 Txt(" · " + timeAgo(s.ago), Type.xs, c.mutedForeground)
             }
@@ -915,7 +921,8 @@ private fun OptionRow(option: FilterOption, onPick: () -> Unit) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FoundMark(option.mark, kindIcon(option.kind))
+            val face = option.face
+            if (face != null) PersonAvatar(face, 16.dp, FaceLetters) else FoundMark(option.mark, kindIcon(option.kind))
             Spacer(Modifier.width(12.dp))
             Txt(filterName(option), Type.row, c.foreground, maxLines = 1)
         }

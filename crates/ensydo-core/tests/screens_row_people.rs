@@ -64,6 +64,15 @@ fn records() -> Vec<LocalRecord> {
     ]
 }
 
+/// A task of `own` completed at noon.
+fn done(id: &str, who: &str) -> LocalRecord {
+    let fields = json!({
+        "kind": "task", "title": "Paint", "order": id, "assignee": who,
+        "completedAt": "2026-12-15T10:00:00.000Z"
+    });
+    record(id, "own", "item", &fields, 1)
+}
+
 fn asked(requests: &[Request]) -> (u32, StorageOp) {
     requests
         .iter()
@@ -130,9 +139,15 @@ fn started_with(keys: &[ScreenKey], kept: Option<String>) -> (Core, u32) {
 }
 
 fn loaded_with(keys: &[ScreenKey]) -> Core {
+    loaded_and(keys, Vec::new())
+}
+
+/// [`loaded_with`], with `more` records.
+fn loaded_and(keys: &[ScreenKey], more: Vec<LocalRecord>) -> Core {
     let (mut core, id) = started_with(keys, None);
-    core.resolve(id, Answer::Records { records: records() })
-        .unwrap();
+    let mut records = records();
+    records.extend(more);
+    core.resolve(id, Answer::Records { records }).unwrap();
     core
 }
 
@@ -221,4 +236,39 @@ fn a_kept_screen_says_nobody_until_the_records_are_read() {
     assert_eq!(told(&out), vec![list("shared")]);
     let s = read(&core, &list("shared"));
     assert_eq!(s["rowPeople"]["u2"]["name"], json!("Bob Builder"));
+}
+
+// @feature:history.completed
+#[test]
+fn completed_says_who_its_tasks_are_assigned_to() {
+    let key: ScreenKey = serde_json::from_value(json!({ "screen": "completed" })).unwrap();
+    let core = loaded_and(std::slice::from_ref(&key), vec![done("d1", "u2")]);
+    let s = read(&core, &key);
+    assert_eq!(s["days"][0]["rows"][0]["assignee"], json!("u2"), "{s}");
+    assert_eq!(s["rowPeople"]["u2"]["name"], json!("Bob Builder"));
+}
+
+// Search shows who wrote a found comment and the people to filter by, not its tasks' assignees
+// (the web's `SearchDialog`).
+// @feature:search.search
+#[test]
+fn search_says_who_wrote_a_comment_and_whom_to_filter_by() {
+    let key = |query: &str| -> ScreenKey {
+        serde_json::from_value(json!({ "screen": "search", "query": query })).unwrap()
+    };
+    let comment = record(
+        "c1",
+        "shared",
+        "comment",
+        &json!({ "item": "t3", "author": "u2", "body": "The tap leaks", "at": "2026-12-15T10:00:00.000Z" }),
+        1,
+    );
+    let keys = [key("leaks"), key("nobody"), key("@bo")];
+    let core = loaded_and(&keys, vec![comment]);
+    let people = |k: &ScreenKey| read(&core, k)["rowPeople"].clone();
+    let found = people(&keys[0]);
+    assert_eq!(found["u2"]["avatar"]["letters"], json!("BB"));
+    assert_eq!(found.as_object().unwrap().len(), 1);
+    assert_eq!(people(&keys[1]), Value::Null);
+    assert_eq!(people(&keys[2])["u2"]["name"], json!("Bob Builder"));
 }

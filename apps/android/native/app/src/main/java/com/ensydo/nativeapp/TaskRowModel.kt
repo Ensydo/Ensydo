@@ -147,7 +147,7 @@ data class TaskRow(
                 )
             },
             assignee = r.text("assignee"),
-            who = r.text("assignee")?.let(linked.people::get),
+            who = r.text("assignee")?.let { linked.who(r.text("listId"), it) },
             parent = r.text("parent"),
             comments = r.optInt("comments"),
             unread = r.optInt("unread"),

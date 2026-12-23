@@ -28,6 +28,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.groups.forget();
                 // Nor the last one's spaces: the same user's stay, a good copy while a read fails.
                 s.spaces.clear();
+                s.were_in.clear();
                 s.spaces_good = false;
             }
             s.server = server;
@@ -37,6 +38,10 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
             let now = now as f64;
             s.notices.opened = now;
+            if s.cx.as_ref().is_some_and(|cx| cx.me != me) {
+                s.assigned_in.clear();
+                s.were_in.clear();
+            }
             s.cx = Some(Cx {
                 now,
                 today: tz.local_date(now),
@@ -230,7 +235,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             let today = (!s.shown.keys().any(ScreenKey::shows_today)).then(|| s.compute(&key));
             let shown = s.shown.iter().chain(today.as_ref().map(|t| (&key, t)));
             let spaces = s.spaces_good.then_some(s.spaces.as_slice());
-            if let Some(value) = kept::write(cx, &s.zone, shown, spaces) {
+            if let Some(value) = kept::write(cx, &s.zone, shown, spaces, &s.were_in) {
                 fx.ask(
                     Effect::Storage(StorageOp::SetMeta {
                         key: kept::KEY.to_owned(),
@@ -470,6 +475,9 @@ pub fn resolve(
             if let (Answer::Meta { value: Some(value) }, Some(cx)) = (answer, s.cx.as_ref()) {
                 let taken = kept::read(&value, cx, &s.zone);
                 s.kept = taken.screens.into_iter().collect();
+                for (list, people) in taken.people {
+                    s.were_in.entry(list).or_insert(people);
+                }
                 // The last run's spaces, unless this run read them already: a good copy while
                 // their read fails (a cold start).
                 if !s.spaces_good
@@ -595,6 +603,7 @@ pub fn resolve(
                 s.spaces = spaces;
                 s.browse.get_mut().take();
                 s.spaces_read = true;
+                s.find_assigned();
                 // Rows say their lists' areas, which follow who owns and shares them.
                 s.rows.get_mut().clear();
                 // The lists the user only watches are the view's: their routines change.

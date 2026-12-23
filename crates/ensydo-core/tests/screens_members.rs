@@ -204,6 +204,7 @@ impl Shell {
             StorageOp::All | StorageOp::Tagged { .. } | StorageOp::HabitLogs { .. } => {
                 all(&|_| true)
             }
+            StorageOp::Calendars => Answer::Calendars { calendars: vec![] },
             StorageOp::Versions => Answer::Versions {
                 versions: self
                     .records
@@ -1128,4 +1129,136 @@ fn a_list_isnt_handed_to_someone_without_room_for_it() {
         let (after, _) = hand_over(status);
         assert!(!after.is_empty(), "{status}");
     }
+}
+
+// Someone taken out of a shared list stays on its tasks' records: rows and the card show nobody
+// (the web's `assigneeOf`), without the list's people being shown anywhere.
+// @feature:share.assign
+#[test]
+fn someone_who_left_the_list_no_longer_shows_on_its_tasks() {
+    let mut s = Shell::new();
+    s.records.push(record(
+        "l1",
+        "l1",
+        &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Groceries", "order": "a" } }),
+    ));
+    s.records.push(task("t-bob", "u2"));
+    s.records.push(task("t-carol", "u3"));
+    s.members = (200, alice_owns());
+    pulled(&mut s, 4, "a");
+    let mut s = s.start();
+    let list = ScreenKey::List {
+        id: "l1".into(),
+        look: screens::list::ListLook::default(),
+    };
+    let card = ScreenKey::Task { id: "t-bob".into() };
+    for key in [&list, &card] {
+        s.event(Event::Screens(screens::Event::Show { key: key.clone() }));
+    }
+    let read = |s: &Shell| -> Value {
+        serde_json::from_str(&s.core.screens().shell_json(&list).unwrap().unwrap()).unwrap()
+    };
+    let assignee = |s: &Shell| match s.core.screen(&card) {
+        Some(Screen::Task(t)) => t.assignee.as_ref().map(|a| a.name.clone()),
+        other => panic!("not the card: {other:?}"),
+    };
+    assert_eq!(s.asked, 1, "asked once, whatever is shown");
+    let before = read(&s);
+    assert_eq!(before["rowPeople"]["u2"]["name"], json!("Bob Builder"));
+    assert!(before.get("rowGone").is_none(), "{before}");
+    assert_eq!(assignee(&s).as_deref(), Some("Bob Builder"));
+
+    // Bob is taken out on another device.
+    let mut people = alice_owns();
+    people["members"].as_array_mut().unwrap().remove(1);
+    s.members = (200, people);
+    pulled(&mut s, 3, "b");
+    s.told.clear();
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    assert_eq!(s.asked, 2);
+    for key in [&list, &card] {
+        assert!(s.told.iter().flatten().any(|k| k == key), "{:?}", s.told);
+    }
+    assert_eq!(read(&s)["rowGone"], json!({ "u2": ["l1"] }));
+    assert_eq!(assignee(&s), None);
+
+    // The list no longer shared: nobody, though the server can't be asked who is in it.
+    s.members = (503, json!({}));
+    pulled(&mut s, 1, "c");
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    assert_eq!(read(&s)["rowGone"], json!({ "u2": ["l1"], "u3": ["l1"] }));
+}
+
+/// The list `l1` as the shell reads it: who left it, by its rows' people.
+fn rows_gone(s: &Shell, list: &ScreenKey) -> Value {
+    let json = s.core.screens().shell_json(list).unwrap().unwrap();
+    serde_json::from_str::<Value>(&json).unwrap()["rowGone"].clone()
+}
+
+// Who left stays known for the next start without a server, and a task assigned to them that
+// comes in later asks who is in its list.
+// @feature:share.assign
+#[test]
+fn who_left_is_known_offline_and_for_tasks_that_come_later() {
+    let mut s = Shell::new();
+    s.records.push(record(
+        "l1",
+        "l1",
+        &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Groceries", "order": "a" } }),
+    ));
+    let mut people = alice_owns();
+    people["members"].as_array_mut().unwrap().remove(1);
+    s.members = (200, people);
+    pulled(&mut s, 3, "a");
+    let mut s = s.start();
+    let list = ScreenKey::List {
+        id: "l1".into(),
+        look: screens::list::ListLook::default(),
+    };
+    s.event(Event::Screens(screens::Event::Show { key: list.clone() }));
+    assert_eq!(s.asked, 0, "nobody assigned: nobody asked for");
+    // Someone's edit from before Bob was taken out comes in.
+    s.records.push(task("t-bob", "u2"));
+    s.event(Event::Screens(screens::Event::Changed {
+        ids: vec!["t-bob".into()],
+    }));
+    assert_eq!(s.asked, 1);
+    assert_eq!(rows_gone(&s, &list), json!({ "u2": ["l1"] }));
+
+    // To the background, and started again without the server.
+    s.event(Event::Screens(screens::Event::Keep));
+    let mut next = Shell::new();
+    next.records.clone_from(&s.records);
+    next.meta.clone_from(&s.meta);
+    next.members = (503, json!({}));
+    let mut next = next.start();
+    next.event(Event::Screens(screens::Event::Show { key: list.clone() }));
+    assert_eq!(rows_gone(&next, &list), json!({ "u2": ["l1"] }));
+}
+
+// Someone who accepted since the last pull and was just seen by the assign menu isn't hidden.
+// @feature:share.assign
+#[test]
+fn someone_who_just_joined_shows_before_the_next_pull() {
+    let mut s = Shell::new();
+    s.records.push(record(
+        "l1",
+        "l1",
+        &json!({ "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Groceries", "order": "a" } }),
+    ));
+    s.records.push(task("t-bob", "u2"));
+    s.members = (200, alice_owns());
+    pulled(&mut s, 1, "a");
+    let mut s = s.start();
+    let list = ScreenKey::List {
+        id: "l1".into(),
+        look: screens::list::ListLook::default(),
+    };
+    s.event(Event::Screens(screens::Event::Show { key: list.clone() }));
+    assert_eq!(rows_gone(&s, &list), json!({ "u2": ["l1"] }));
+    s.show();
+    assert_eq!(rows_gone(&s, &list), Value::Null);
 }

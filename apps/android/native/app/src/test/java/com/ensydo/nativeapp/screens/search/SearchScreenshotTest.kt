@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
@@ -59,7 +60,7 @@ class SearchScreenshotTest {
             Hit(
                 task("e", "Ask about the hose"),
                 emptyList(),
-                Context(Source.Comment("u2", "", "Bob Builder", ago = Ago(2, Ago.Unit.Day)), "The water tap leaks", listOf(Mark(4, 9))),
+                Context(Source.Comment("u2", "", "Bob Builder", ago = Ago(2, Ago.Unit.Day), face = CardAssignee("u2", "Bob Builder", false, "teal", "BB")), "The water tap leaks", listOf(Mark(4, 9))),
                 0,
             ),
             Hit(task("d", "Bills", done = true), emptyList(), Context(Source.File("water-bill.pdf"), "water-bill.pdf", listOf(Mark(0, 5))), 0),
