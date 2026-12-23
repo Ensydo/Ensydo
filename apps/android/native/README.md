@@ -36,12 +36,14 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   address; `links`: `url`, `task`, `bare`); a tap on a link opens it in the browser, a tap on a link
   to a task closes the open card (so a changed title is kept) and opens that task: in the card
   when it is in the open list, else in the read-only stub card route; a link to a task this device
-  doesn't have does nothing (never the browser), and a link to another page of the server (a list, a
-  view) opens that page in the app (`app`). The links in a list's description do the same. A pasted one is a chip with the task's title (the core's
+  doesn't have, or to a list of the server, opens in the app as a link from outside does (`app`; never the browser),
+  which says so when it isn't shared. The links in a list's description do the same. A pasted one is a chip with the task's title (the core's
   task card lists the titles, `linked`; a task this device doesn't have shows its code), as the web
   draws them until the caret touches one, when its address shows to edit it. The chip colours are
-  derived colours in `ui/Theme.kt` (`chip`, `chipQuiet`), mixed from the web's `.task-link` rule. Not yet: links in
-  comments, which show their Markdown as it is written.
+  derived colours in `ui/Theme.kt` (`chip`, `chipQuiet`), mixed from the web's `.task-link` rule. Ctrl and B, I, E or
+  Shift-S mark the selected text, or what is typed next (`toggleMark`, the core's stored marks).
+  `NotesView` draws a text that is only shown (a comment) the same way, its links with a menu to open
+  or copy them.
 - **Routines** (`screens/routines/`, AfFlrjpk): the web's Routines page at phone width, its Table:
   the core's `routines` screen in its groups (categories with their headings), each routine a row
   of its icon, name, streak and its last days, as many as fit beside the names (5 to 14, as
@@ -60,11 +62,12 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   View options and the shown-routines filter.
 - **Diagrams** (`notes/Diagram*.kt`, `app/src/main/assets/diagram/`, [the decision](../../../docs/decisions/the-native-android-app-draws-mermaid-in-a-hidden-offline-webview.md)):
   a ```mermaid code block (the core's row says `diagram`) is drawn as its diagram with a small Edit
-  button that shows its code with the diagram under it, Done to go back. One hidden WebView with
+  button that shows its code with the diagram under it, Done to go back. A tap on it shows it full
+  size in the attachments' viewer (`DiagramViewer`). One hidden WebView with
   the web's Mermaid (copied into the assets from `apps/web/node_modules` at build time: run
   `pnpm install --frozen-lockfile --filter @ensydo/web` first; the release job instead downloads the lockfile's tarball, checks its hash and passes `-PmermaidJs`) draws it offline and answers with a PNG;
-  `DiagramDrawer` keeps the pictures by text and theme and asks one at a time. Not yet: the full-size
-  viewer, diagrams in comments.
+  `DiagramDrawer` keeps the pictures by text and theme and asks one at a time. A comment's
+  diagrams have no Edit.
 - **Reminders** (`reminders/`, 9XB7nBy1): tasks' and routines' reminders fire as in the Capacitor
   app, with the app closed, offline, after a reboot and across time-zone changes: the core's
   `alarms` screen, sealed on the phone and armed through `Alarms` in `:shared` (one exact alarm).

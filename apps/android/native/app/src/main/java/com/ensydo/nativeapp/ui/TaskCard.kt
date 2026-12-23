@@ -103,6 +103,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow as Task
 import com.ensydo.nativeapp.notes.ChipTransformation
 import com.ensydo.nativeapp.notes.LinkTap
+import com.ensydo.nativeapp.notes.LocalNoteLinks
 import com.ensydo.nativeapp.notes.NoteLink
 import com.ensydo.nativeapp.notes.NoteLinkContext
 import com.ensydo.nativeapp.notes.NoteLinkMenu
@@ -1316,7 +1317,7 @@ private fun CardContent(
                     // Its files, 16 under the subtasks (the web's TaskAttachments after them).
                     attachments?.invoke(bodyAlpha.padding(top = 16.dp))
                     // Its comments, 24 under the rest (the web's mt-6).
-                    comments?.let { CompositionLocalProvider(LocalCommentsJump provides jump) { it(bodyAlpha.padding(start = 2.dp, top = 24.dp)) } }
+                    comments?.let { CompositionLocalProvider(LocalCommentsJump provides jump, LocalNoteLinks provides links) { it(bodyAlpha.padding(start = 2.dp, top = 24.dp)) } }
                     // (The web's chips sit 11.5 under the note.)
                     Spacer(Modifier.height(if (!chips) 14.dp else 11.5.dp + CARD_REACH))
                 }

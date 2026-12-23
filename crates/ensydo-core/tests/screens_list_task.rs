@@ -792,6 +792,28 @@ fn card_lists_the_tasks_its_title_links_to_too() {
     );
 }
 
+#[cfg(feature = "markdown")]
+#[test]
+fn card_lists_the_tasks_its_comments_link_to_too() {
+    use ensydo_kernel::links::link_code;
+    let id = "2f6c1b52-8a41-4d36-9a27-5e9d3c1b7a40";
+    let url = format!("https://app.ensydo.com/t/{}", link_code(id));
+    let shown = |body: &str| {
+        let comment = record(
+            "comment",
+            "c1",
+            "l",
+            &json!({ "item": "t", "author": "u2", "body": format!("See {url}"), "createdAt": "2026-12-14T10:00:00.000Z" }),
+        );
+        let trip = item(id, "l", &json!({ "title": "Trip" }));
+        card(&card_view(&json!({ "body": body }), vec![trip, comment])).linked
+    };
+    let titles = |body: &str| -> Vec<String> { shown(body).into_iter().map(|t| t.title).collect() };
+    assert_eq!(titles(""), ["Trip"]);
+    // Once, when the description links to it as well.
+    assert_eq!(titles(&url), ["Trip"]);
+}
+
 /// Each part as (key, its rows' ids, its open count).
 fn parts(s: &ListScreen) -> Vec<(String, Vec<String>, u32)> {
     s.parts

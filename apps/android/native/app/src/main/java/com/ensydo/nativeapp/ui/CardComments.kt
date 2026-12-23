@@ -38,8 +38,10 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardComment
 import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.notes.LocalNoteLinks
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesEditor
+import com.ensydo.nativeapp.notes.NotesView
 import com.ensydo.nativeapp.ui.lucide.ArrowUp
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Pencil
@@ -151,9 +153,9 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
             }
             val edit = editing
             if (edit == null) {
-                Txt(comment.body, Type.body, c.foreground, Modifier.testTag("comment-body-${comment.id}"), maxLines = Int.MAX_VALUE)
+                NotesView(comment.body, notesCore, Modifier.testTag("comment-body-${comment.id}"))
             } else {
-                NotesEditor(markdown = edit, onChange = { editing = it }, core = notesCore, autofocus = true, modifier = Modifier.testTag("comment-editor-${comment.id}"))
+                NotesEditor(markdown = edit, onChange = { editing = it }, core = notesCore, links = LocalNoteLinks.current, autofocus = true, modifier = Modifier.testTag("comment-editor-${comment.id}"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton({ editing = null }, Modifier.testTag("comment-cancel-${comment.id}")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
                     TextButton(
@@ -231,6 +233,7 @@ private fun Composer(taskId: String, draft: String, actions: CommentActions, not
                 markdown = draft,
                 onChange = actions.onDraft,
                 core = notesCore,
+                links = LocalNoteLinks.current,
                 placeholder = placeholder,
                 autofocus = write > written,
                 modifier = Modifier.weight(1f).padding(vertical = 4.dp).testTag("comment-field"),
