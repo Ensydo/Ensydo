@@ -33,7 +33,7 @@ tasks=(testPlayDebugUnitTest testFossDebugUnitTest :shared:testDebugUnitTest)
 log=$(mktemp)
 for try in 1 2; do
   rm -rf android/{app,wear,shared}/build/test-results
-  (cd android && ./gradlew --no-daemon --console=plain --continue --dependency-verification=strict "${tasks[@]}") 2>&1 | tee "$log"
+  (cd android && ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --console=plain --continue --dependency-verification=strict "${tasks[@]}") 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
   [ "$rc" != 0 ] && [ "$try" = 1 ] && grep -qE 'Could not (GET|HEAD|download|resolve) ' "$log" || break
   echo "a download failed: Gradle again in 60 s"

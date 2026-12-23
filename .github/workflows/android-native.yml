@@ -93,9 +93,9 @@ jobs:
           pnpm -C apps/web build
           pnpm -C apps/android exec cap sync android
           cd apps/android/android
-          ./gradlew --no-daemon -q assembleFossDebug
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle -q assembleFossDebug
           cp app/build/outputs/apk/foss/debug/app-foss-debug.apk ../../../out/base.apk
-          ./gradlew --no-daemon -q assembleFossDebug -PensydoNative="$GITHUB_WORKSPACE/out/native"
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle -q assembleFossDebug -PensydoNative="$GITHUB_WORKSPACE/out/native"
           cp app/build/outputs/apk/foss/debug/app-foss-debug.apk ../../../out/native.apk
           cd "$GITHUB_WORKSPACE"
           {

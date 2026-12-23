@@ -164,7 +164,7 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           tasks=(:shared:testDebugUnitTest :app:verifyRoborazziRelease)
           if [ "$SAVES" = true ]; then tasks+=(:app:assembleRelease); fi
-          ./gradlew --no-daemon --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" "${tasks[@]}"
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" "${tasks[@]}"
 
       - name: Save the Gradle cache
         timeout-minutes: 5
@@ -233,7 +233,7 @@ jobs:
         working-directory: apps/android/native
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" :app:assembleRelease
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ensydo-native.apk"
 
       - name: Upload the APK
