@@ -246,6 +246,15 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     ).toEqual([]);
   });
 
+  it('the native unit tests get the real core, else the tests that use it are skipped', () => {
+    const native = read('native-app.yml');
+    const host = '"$RUNNER_TEMP/rust-core/host';
+    expect(native).toContain(`strip --strip-debug -o ${host}/libensydo_core_uniffi.so"`);
+    const units = native.split('\n').filter((l) => /^\s*\.\/gradlew .*tasks\[@\]/.test(l));
+    expect(units).toHaveLength(1);
+    expect(units[0]).toContain(`-PrustLib=${host}"`);
+  });
+
   it('next’s run is lighter and can’t stand in for `gate`', () => {
     const code = read('ci.yml').replace(/^\s*#.*$/gm, '');
     const job = (name: string) => jobsOf(code).find((j) => j.startsWith(`  ${name}:`)) ?? '';
