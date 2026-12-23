@@ -32,9 +32,10 @@ export function safeHref(url: string): string | null {
 }
 
 // A Markdown link, or a URL starting with a scheme or "www.". Trailing punctuation isn't part of a
-// plain URL ("see https://x.org." ends before the dot).
+// plain URL ("see https://x.org." ends before the dot). (A label is at most
+// 2,000 characters, so a long title is read in one pass.)
 const LINK =
-  /\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\b((?:https?:\/\/|mailto:|www\.)[^\s<>]*[^\s<>.,;:!?'")\]])/gi;
+  /\[([^\]\n]{1,2000})\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\b((?:https?:\/\/|mailto:|www\.)[^\s<>]*[^\s<>.,;:!?'")\]])/gi;
 
 /** Splits a title into text and links, for showing it. */
 export function titleParts(title: string): TitlePart[] {

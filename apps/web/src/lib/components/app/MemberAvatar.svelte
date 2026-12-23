@@ -46,7 +46,7 @@
      Keyed by the picture, so a new one starts over (bits-ui kept a removed picture's 'loaded'
      state). -->
 {#key profile?.avatar ?? ''}
-  {#if profile?.avatar && !broken}
+  {#if profile?.avatar?.startsWith('data:image/') && !broken}
     <Avatar.Root class={cn('size-5 shrink-0', className)}>
       <img
         src={profile.avatar}
