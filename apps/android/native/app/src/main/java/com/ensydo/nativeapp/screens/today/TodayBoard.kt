@@ -36,6 +36,8 @@ fun TodayBoard(
     onOpenEvent: (String) -> Unit = {},
     /** A card let go in another column (the core's batch `dropColumn`). */
     onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
+    /** View options' Column width as it's dragged; null: the board's own. */
+    columnWidth: Int? = null,
 ) {
     val c = LocalColors.current
     val today = (state as? ScreenState.Ready)?.model?.today
@@ -49,5 +51,6 @@ fun TodayBoard(
         pageFilter = pageFilter,
         onOpenEvent = onOpenEvent,
         onDropColumn = onDropColumn,
+        columnWidth = columnWidth,
     )
 }

@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.smart
 import android.content.Context
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.list.ListLook
+import com.ensydo.nativeapp.screens.list.PrefsListStore
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -92,12 +93,16 @@ class PrefsSmartLookStore(context: Context) : SmartLookStore {
     // Opened on first use, which is off the main thread (the view model's background scope).
     private val prefs by lazy { app.getSharedPreferences("smart-looks", Context.MODE_PRIVATE) }
 
+    // This device's column width for boards (View options' Use for new lists, as the lists keep it: PrefsListStore).
+    private val lists by lazy { PrefsListStore(app) }
+
     override fun look(view: SmartView): ListLook {
-        val s = prefs.getString(view.id, null) ?: return ListLook()
+        val device = lists.defaultColumnWidth()
+        val s = prefs.getString(view.id, null) ?: return ListLook(defaultColumnWidth = device)
         return try {
-            ListLook.fromJson(JSONObject(s)).kept()
+            ListLook.fromJson(JSONObject(s)).kept().copy(defaultColumnWidth = device)
         } catch (_: JSONException) {
-            ListLook()
+            ListLook(defaultColumnWidth = device)
         }
     }
 
@@ -108,7 +113,7 @@ class PrefsSmartLookStore(context: Context) : SmartLookStore {
 }
 
 /**
- * What a smart view's look holds: its View options, the Completed chip's choice and its layout
- * (List or Board, Sk7dTdLv; the rest is a list's).
+ * What a smart view's look holds: its View options, the Completed chip's choice, its layout
+ * (List or Board, Sk7dTdLv) and its board's column width (the rest is a list's).
  */
-fun ListLook.kept(): ListLook = ListLook(view = view, showDone = showDone, doneSection = doneSection, layout = layout)
+fun ListLook.kept(): ListLook = ListLook(view = view, showDone = showDone, doneSection = doneSection, layout = layout, columnWidth = columnWidth)

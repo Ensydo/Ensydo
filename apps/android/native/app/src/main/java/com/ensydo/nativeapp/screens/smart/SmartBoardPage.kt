@@ -33,7 +33,7 @@ import com.ensydo.nativeapp.ui.pageInset
  * page's header, the Completed chip (its completed tasks in the columns or not, the web's
  * `showViewDone`), Today's or Upcoming's calendar events ([boardSchedule]), then the core's columns drawn by the list board's [BoardColumns] filling the
  * page under the header, Today's routines first. Nothing is grouped here: the core laid the
- * columns out ([SmartBoardModel]). [empty] stands in for the columns while there are none.
+ * columns out ([SmartBoardModel]), as wide as its look says on a tablet. [empty] stands in for the columns while there are none.
  * Stateless, so the screenshot test draws it from a fixed model.
  */
 // @feature:views.smart-board
@@ -60,6 +60,8 @@ fun SmartBoardPage(
      * core's keys of the column it came out of and the one it went in. Null: no dragging.
      */
     onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
+    /** View options' Column width as it's dragged (a tablet's); null: the board's own, as the core applies it. */
+    columnWidth: Int? = null,
 ) {
     val insetPx = with(LocalDensity.current) { pageInset().roundToPx() }
     // The row of columns, kept here for the jump menu (phones only, as the web's).
@@ -103,6 +105,8 @@ fun SmartBoardPage(
                                 onCheck = onCheck,
                                 routineTaps = routineTaps,
                                 state = boardState,
+                                // The board's own width, else this device's (phones page through the columns).
+                                columnWidth = columnWidth ?: model.board.options.columnWidth,
                                 // A card let go in another column: the slot's part is that column's key.
                                 onDrop = onDropColumn?.let { drop ->
                                     { id, slot ->

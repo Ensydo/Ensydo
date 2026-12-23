@@ -8,6 +8,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.list.ListLook
+import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.today.TodayViewModel
 import com.ensydo.nativeapp.screens.upcoming.UpcomingViewModel
@@ -126,9 +127,15 @@ class SmartLooksTest {
         // Every tag's view shares one look (the web's by kind).
         store.saveLook(SmartView.Tag, ListLook(layout = "board"))
         assertEquals(ListLook(layout = "board"), PrefsSmartLookStore(context).look(SmartView.Tag))
+        // A board's own column width is kept (xzcBUHPB); the device's is the lists' (Use for new lists), read with the look.
+        store.saveLook(SmartView.Upcoming, ListLook(layout = "board", columnWidth = 480, defaultColumnWidth = 300))
+        assertEquals(ListLook(layout = "board", columnWidth = 480), PrefsSmartLookStore(context).look(SmartView.Upcoming))
+        PrefsListStore(context).saveDefaultColumnWidth(360)
+        assertEquals(ListLook(layout = "board", columnWidth = 480, defaultColumnWidth = 360), PrefsSmartLookStore(context).look(SmartView.Upcoming))
+        assertEquals(ListLook(defaultColumnWidth = 360), PrefsSmartLookStore(context).look(SmartView.Assigned))
         // Reset to nothing: gone from the device.
         store.saveLook(SmartView.Today, ListLook())
-        assertEquals(ListLook(), store.look(SmartView.Today))
+        assertEquals(ListLook(defaultColumnWidth = 360), store.look(SmartView.Today))
     }
 
     @Test

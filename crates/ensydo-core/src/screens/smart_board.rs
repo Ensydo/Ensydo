@@ -241,6 +241,10 @@ pub(super) fn build_from(
         next_day_at: cx.tz.next_midnight(cx.now),
         options: ListOptions {
             group,
+            // The board's own column width on this device, else the device's (`board.svelte.ts` `columnWidth`).
+            column_width: look
+                .own_column_width()
+                .unwrap_or_else(|| look.device_column_width()),
             ..ListOptions::of(
                 stored,
                 if show_done {
