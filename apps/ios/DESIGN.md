@@ -1,38 +1,34 @@
 # How the iOS app looks
 
-> **Draft.** To be redone from the Android app's final screenshots; don't build from it yet.
+The owner's rules, for every screen ([more](../../docs/design.md#surfaces-lines-shape)):
 
-The iOS app looks like the native Android app, with as little difference as possible, except where the platform differs: the system's glass bars, sheets, menus, swipes and Dynamic Type stay. This page says what to match, part by part. Sizes are points, the same number as Android's dp and sp, at the default text size and Normal density.
+- **No hairlines.** No outlines, no lines between rows: space and a lighter surface do that. Bad: a framed group with lines between its rows.
+- **Colour very sparingly.** Icons and text are `foreground` or `mutedForeground`. Colour is for `primary` on the one main button, a list's own colour, priority, late and today. Bad: a coloured tile for every action.
+- **An item is lighter than what it lies on:** white on grey in light mode, a lighter grey in dark mode.
 
-**Never copy a number that has a name.** Colours, type, corners, row padding and motion come from `Look/Tokens.swift` (`scripts/tokens.ts`, from Android's `Tokens.kt` and `Theme.kt`). The names below are those. What stands here as a number has no token.
+The app looks like the native Android app, except for [what iOS keeps](#what-ios-keeps). Sizes are points, the same number as Android's dp and sp, at the default text size and Normal density. **Never copy a number that has a name:** colours, type, corners and row padding come from `Look/Tokens.swift`; the names below are those.
 
-The pictures to compare with are in `apps/android/native/app/screenshots/` (`<name>-light.png`, `<name>-dark.png`), named at each part. Where a picture and this page disagree, this page says why, or the page is out of date.
-
-## Surfaces and colour
-
-The owner's rules of 2026-12-23, for every screen ([more](../../docs/design.md#surfaces-lines-shape)):
-
-- **No hairline outlines.** Good: a white group on a grey page, rows apart by space. Bad: a framed group with lines between its rows.
-- **An item's surface is lighter than what it lies on:** white on grey in light mode, a lighter grey in dark mode.
-- **Colour sparingly.** Good: a menu with icons in `foreground`, only Delete in `destructive`. Bad: a coloured tile for every action.
+The pictures are the 57 of the Android app, light and dark (`01-inbox` to `57-get-started`; the task K5EMCfye says how to fetch them). Each has a `.txt` with every element's place and size. Look at both modes. [Some parts of them aren't to be copied](#dont-copy-these).
 
 ## Page
 
-Pictures: `list`, `today`, `upcoming`.
+Pictures: 01, 05, 21, 22; empty: 07.
 
-|                        |                                                                                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Ground                 | `background`, solid, to all four edges                                                                                               |
-| Content                | starts 16 from the side, ends 16 from the other                                                                                      |
-| Title                  | the page's first item, scrolls with it: icon 24 in the page's colour in a 32 box, 8 gap, name in `title`; 44 high, 12 above, 8 below |
-| Once the title is gone | the name as the inline title of the system's glass bar                                                                               |
-| Buttons                | View options and ⋯ in the system's bar, icons 20 in `foreground`                                                                     |
+|                        |                                                                                                                                                                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ground                 | `background`, solid, to all four edges                                                                                                                                                                                       |
+| Content                | starts 16 from the side, ends 16 from the other                                                                                                                                                                              |
+| Title                  | the page's first item, scrolls with it: icon 24 in the page's colour, 8 gap, name in `title` (starts at 48); 44 high, 12 above, 8 below. A line under it (the date, what the page is) in `xs`, `mutedForeground`, also at 48 |
+| Once the title is gone | the name as the inline title of the system's glass bar                                                                                                                                                                       |
+| Buttons                | View options and ⋯ at the end of the title's line, icons 20 in `foreground`, targets 44                                                                                                                                      |
+| Tag filter             | under the title: tag icon, "Tags" and a chevron in `body`, `mutedForeground`, no fill until one is picked                                                                                                                    |
+| +                      | 60 round in `primary`, bottom right above the tab bar                                                                                                                                                                        |
 
-The system's large title (34) is much bigger than Android's and has no icon: use the inline title with our own row under it.
+The system's large title (34) is much bigger than Android's and has no icon: use our own row.
 
 ## Task row
 
-Pictures: `rows`, `rows-selecting`, `rows-large-text-light`.
+Pictures: 01, 05, 22; selecting: 27.
 
 |                                    |                                                                                                                  |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -53,25 +49,26 @@ Icons are Lucide, as on Android, not SF Symbols: `RefreshCw`, `CalendarDays`, `B
 
 ## Section heading
 
-The owner's choice of 2026-12-22 ([decision](../../docs/decisions/section-headings-without-a-line.md)), built on the web. **Android's pictures still show the old one** (17, with a line): build the new one.
+Pictures: 05, 21, 22 ([decision](../../docs/decisions/section-headings-without-a-line.md)).
 
-|            |                                                                                               |
-| ---------- | --------------------------------------------------------------------------------------------- |
-| Name       | 19 on a 26 line, weight 650 (`.semibold`), in the list's or group's colour, else `foreground` |
-| Line       | none                                                                                          |
-| Icon       | 18, 6 before the name                                                                         |
-| Height     | 42                                                                                            |
-| Above      | 32; 10 right under an "Add task" row                                                          |
-| Folded     | chevron 14 after the name, `subtleForeground`                                                 |
-| Its ⋯ or + | 16 in a 44 target at the end of the row, `subtleForeground`                                   |
+|                 |                                                                   |
+| --------------- | ----------------------------------------------------------------- |
+| Name            | `listSection`, in the list's or group's colour, else `foreground` |
+| Line            | none                                                              |
+| Icon            | 18, 6 before the name                                             |
+| Height          | 40                                                                |
+| Above           | 32; 10 right under an "Add task" row                              |
+| Beside the name | a day's date or "in 3 days", 6 after it, `xs`, `subtleForeground` |
+| Folded          | chevron 14 after the name, `subtleForeground`                     |
+| Its ⋯ or +      | 16 in a 44 target at the end of the row, `subtleForeground`       |
 
-The colours: Pinned violet with a pin (no token: name `#7F22FE`, dark `#A684FF`; pin `#8E51FF` in both), Overdue `destructive` with a clock, Inbox `inbox`, a list's group in the list's colour with its icon, This Evening `foreground` with a quiet moon, Completed `foreground`.
+The colours: Pinned violet with a pin (`Tone.pin`), Overdue `destructive` with a clock, Inbox `inbox`, a list's group in the list's colour with its icon, This Evening `foreground` with a quiet moon, Completed `foreground`.
 
 Headings inside the task card (Subtasks) are small: `xs`, medium, `mutedForeground`.
 
 ## Browse
 
-Pictures: `browse-areas`, `browse-progress`. On Android it's a sheet, on iOS a tab: the same rows on `background`.
+Pictures: 03, 04; updates: 10; account: 11. On Android it's a sheet, on iOS a tab: the same rows on `background`.
 
 |                    |                                                                                  |
 | ------------------ | -------------------------------------------------------------------------------- |
@@ -82,30 +79,32 @@ Pictures: `browse-areas`, `browse-progress`. On Android it's a sheet, on iOS a t
 | Counts             | late in `countLate` `destructive`, then today's in `count` at 60 %, 6 apart      |
 | Area               | its icon on a tile in the area's colour, name in `rowSemibold`, chevron after it |
 | List in an area    | 32 further in, so its icon starts under the area's name                          |
-| Search             | a field on `fillQuiet`, corner `control`, 44 high at least                       |
+| Search             | a field on `fillQuiet`, corner `control`, 44 high at least. Its page: 23, 24     |
 
 ## Task card
 
-Pictures: `task-card`, `task-card-full`, `card-chips`, `task-card-subtasks`, `task-card-checklist`.
+Pictures: 12 to 18; new task: 19, 20.
 
 On Android it floats 6 from the sides with corner `card` and rides out of its row; swiped up, it fills the screen. On iOS it's the **system's sheet** with a medium and a large detent and the system's grip and corners. What's in it is Android's:
 
-|             |                                                                                                                                                                                                                   |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ground      | `card`                                                                                                                                                                                                            |
-| Title       | `cardTitle`, not larger: it's the row's title, opened. Box 20 at 12 from the side, title at 42                                                                                                                    |
-| Order       | title, notes, subtasks or checklist, files, comments; 16 between them, 24 before comments                                                                                                                         |
-| Chips       | at the bottom, above the band, not under the title: 32 high, corner 8, 13 inside at the sides, text `body`, 6 apart. Only what's set is there                                                                     |
-| Band        | at the bottom, 60 high, black at 3 % (dark: 10 %) over the card                                                                                                                                                   |
-| In the band | the list's icon 18 on a 32 tile (corner `tile`, `foreground` at 5 %), 10, the list's name in `row` with the section under it in `micro`; ⋯; a round 42 button with a white tick in `primary` that closes the card |
+|             |                                                                                                                                                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ground      | `card`                                                                                                                                                                                                                                                         |
+| Title       | `cardTitle`, not larger: it's the row's title, opened. Box 20 at 12 from the side, title at 42                                                                                                                                                                 |
+| Order       | title, notes, subtasks or checklist, files, comments; 16 between them, 24 before comments                                                                                                                                                                      |
+| Chips       | at the bottom, above the band, not under the title: 32 high, corner 8, 13 inside at the sides, text `body`, 6 apart. Only what's set is there. On `fillQuiet`; only a late or today's date has a tint                                                          |
+| Band        | at the bottom, 60 high, black at 3 % (dark: black at 10 %, so darker than the card)                                                                                                                                                                            |
+| In the band | the list's icon 18 on a 32 tile (corner `tile`, `foreground` at 5 %), 10, the list's name in `row` with the section under it in `micro`; checklist and ⋯, icons 22 in `mutedForeground`; a round 42 button with a white tick in `primary` that closes the card |
 
 So there's no navigation bar in the card: the list's name is in the band.
+
+**New task** is the same card: box, title, "Add a note", chips once something is set, and the band with the list, When, checklist and ⋯. Without text the round button is the microphone, with text it adds the task.
 
 Subtasks stand on `muted` at 60 %, corner `tile`, 4 inside; box 16, text `body`.
 
 ## Sheets and menus
 
-Pictures: `list-edit`, `when`, `account-sheet`.
+Pictures: 11, 13, 14, 25, 26; When: 44 to 49.
 
 |                          |                                                                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -113,25 +112,48 @@ Pictures: `list-edit`, `when`, `account-sheet`.
 | Title                    | `sheetTitle`, centred                                                                                                                       |
 | Field                    | `input` on `fillQuiet`, corner `control`, 12 inside at the sides, 11 above and below; label above in `label`, `mutedForeground`. No outline |
 | Main button              | 48 high, corner `item`, `primary`, `rowSemibold`, 16 from the sides                                                                         |
-| Second button            | the same with a 1 `outline` edge and no fill                                                                                                |
-| Row of a menu in a sheet | 48 high at least, icon 18 to 20 in `mutedForeground`, 12, name in `row`. What deletes is `destructive` and last                             |
+| Second button            | the same on `fillQuiet`, name in `foreground`. No outline                                                                                   |
+| Row of a menu in a sheet | 48 high at least, icon 18 to 20 in `foreground`, 12, name in `row`. What deletes is `destructive` and last                                  |
+
+**When:** the field on top, then four tiles (56 high, 8 apart, corner `control`, icon over name), the month, then Start time, Deadline, Repeat and Reminder as tiles two by two, all on `fillQuiet`. The picked day is a round in `state`, not blue; today's number is in `today`. Clear is text in `destructive`; the tick is the one `primary` button.
+
+**Segments** (theme, layout): a `fillQuiet` track with the picked one on `segmentOn`.
 
 A short menu on a button (⋯, priority) is the system's `Menu`, as Android uses its own.
 
 **Undo:** one toast above the tab bar, `state` with `stateForeground`, for 6 seconds.
 
+## Settings
+
+Pictures: 32 to 43. Rows on groups, groups on a grey page.
+
+|          |                                                                                                    |
+| -------- | -------------------------------------------------------------------------------------------------- |
+| Page     | grey: `cardsColumn` in light, `background` in dark                                                 |
+| Group    | `cardsCard`, corner `card`, 8 from the screen's sides, 4 inside above and below, 24 between groups |
+| Its name | above it, 24 from the side, `meta` medium, `mutedForeground`, 6 below                              |
+| Row      | 44 high, icon 18, name in `row`, chevron 16 in `mutedForeground`. No line between rows             |
+| Button   | on `fillQuiet`, `rowMedium` in `foreground`, corner `control`, no outline, no +                    |
+| Hint     | under the group, `meta`, `mutedForeground`                                                         |
+
+Use the system's switch, in `primary`.
+
+## Routines and calendar
+
+Pictures: 09, 28 to 31; 08. Routines: the day circles stand right, grey until done; today's has a ring in the routine's colour. The month is the one place with thin lines, between its days.
+
 ## What iOS keeps
 
 - The glass tab bar, bars and toolbar buttons. Content under them stays solid: no material behind rows, cards or headings.
-- Sheets with detents, the edge swipe back, context menus, swipe actions, system alerts, the date picker.
+- The system's sheets with detents, grip and corners, the edge swipe back, context menus, swipe actions, system alerts, the date picker.
 - San Francisco. Android uses its system font too.
 - Dynamic Type, through `.type(…)`. At the large sizes a row grows and nothing is cut off.
 - 44 as the smallest target, also where Android has 36.
+- Its own tab bar as it's built now.
 
-## Not decided yet: don't build these
+## Don't copy these
 
-They're behind switches on Android (`ui/DevSwitches.kt`), off, until the owner picks. Pictures with `-a-`, `-b-`, `-c-` or `-A-`, `-B-`, `-C-` in the name show them.
-
-- Lists as rounded, tinted groups (`list-groups`), the large coloured header (`list-header`), sheets with tiles or joined groups (`task-card-more`, `when`).
-
-The new navigation (Inbox, Today, Upcoming, Browse in the bar and + beside it) is chosen but still being built on Android. The tab bar can have these four places now; routines as circles, the week strip and Browse's tiles wait until they're on Android.
+- **50 to 53:** a navigation on trial. 54, 56 and 57 still have its bar and search button: take only the invitation card, the empty Inbox and the first-steps bubble.
+- **57:** the bubble covers the status bar and the title. Keep it below the status bar.
+- **03, 04, 11, 53:** your own picture is always a blue "S". Show the picture, or the letters and colour from Profile (34).
+- **Not decided yet, so not in the pictures:** a large coloured list header, lists as tinted groups, task menus with tiles. Don't build them.
