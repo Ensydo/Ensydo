@@ -1,0 +1,133 @@
+package com.ensydo.nativeapp.screens.board
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.list.Arrow
+import com.ensydo.nativeapp.screens.list.JumpButton
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.headingText
+import com.ensydo.nativeapp.ui.Bar
+import com.ensydo.nativeapp.ui.BarShape
+import com.ensydo.nativeapp.ui.Ease
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.LocalBarShape
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.ArrowLeftToLine
+import com.ensydo.nativeapp.ui.lucide.ArrowRightToLine
+import com.ensydo.nativeapp.ui.lucide.ChevronsLeftRight
+import com.ensydo.nativeapp.ui.tokens.Radii
+import kotlinx.coroutines.launch
+
+/** Where the jump menu's button sits on a phone: 12 dp left of the bar's +, bottoms level (the web's). */
+@Composable
+fun jumpSpot(): Modifier = Modifier.padding(
+    // (With the + beside the pill there's none to keep left of.)
+    end = if (LocalBarShape.current == BarShape.Above) Bar.edge + Bar.plus + 12.dp else Bar.edge,
+    bottom = Bar.bottom() + Bar.height + Bar.plusLift,
+)
+
+/** Where [column] is in [BoardColumns]' row: after the routines' column while there is one. */
+internal fun columnIndex(board: BoardModel, column: Int): Int = column + if (board.routines.isEmpty()) 0 else 1
+
+/**
+ * A board's jump menu (feature `views.jump-menu`, the web's `JumpMenu.svelte` on a board): the
+ * round button, there while the board is wider than the screen ([state] is its row of columns,
+ * [BoardColumns]' `state`). A tap opens a stock Material 3 menu: the columns with their counts (a
+ * tap brings one to the middle, where a swipe snaps it), then to the first and to the last column
+ * (greyed when there's nowhere to go).
+ */
+// @feature:views.jump-menu
+@Composable
+fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = Modifier) {
+    val shows by remember(state) { derivedStateOf { state.canScrollBackward || state.canScrollForward } }
+    var open by remember { mutableStateOf(false) }
+    val c = LocalColors.current
+    val motion = LocalMotion.current
+    val seen = animateFloatAsState(if (shows || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "board-jump")
+    val scope = rememberCoroutineScope()
+    val there by remember { derivedStateOf { seen.value > 0f } }
+    if (!there) return
+    // To a column: in one move to the middle, where a swipe's snap leaves it ([center]); to the
+    // first or the last: to the board's end.
+    fun go(index: Int, center: Boolean) {
+        open = false
+        val info = state.layoutInfo
+        val size = info.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: info.visibleItemsInfo.firstOrNull()?.size
+        // (An item's offset 0 is at the row's padding.)
+        val offset = if (center && size != null) -((info.viewportSize.width - size) / 2 - info.beforeContentPadding) else 0
+        scope.launch { if (motion.reduced) state.scrollToItem(index, offset) else state.animateScrollToItem(index, offset) }
+    }
+    val untitled = stringResource(R.string.untitled)
+    val noSection = if (board.hasSections) stringResource(R.string.no_section) else board.name
+    // The column in the middle when it opens: marked (the web's `here`).
+    val here = if (open) {
+        val info = state.layoutInfo
+        val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2
+        info.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - middle) }?.index
+    } else {
+        null
+    }
+    Box(modifier) {
+        JumpButton({ seen.value }, stringResource(R.string.jump_menu), LucidePaths.ChevronsLeftRight) { open = !open }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(Radii.radiusXl),
+            modifier = Modifier.testTag("jump-menu"),
+        ) {
+            board.columns.forEachIndexed { i, col ->
+                val index = columnIndex(board, i)
+                val name = col.head?.let { if (it is PartHead.Section) it.name.ifEmpty { untitled } else headingText(it) } ?: noSection
+                val on = index == here
+                DropdownMenuItem(
+                    text = { Txt(name, if (on) Type.rowSemibold else Type.row, c.foreground) },
+                    trailingIcon = { Txt(col.count.toString(), Type.count, c.mutedForeground) },
+                    onClick = { go(index, center = true) },
+                    modifier = Modifier
+                        .height(44.dp)
+                        .testTag("jump-column-${col.key}")
+                        .semantics { selected = on }
+                        .then(if (on) Modifier.background(c.capsule) else Modifier),
+                    contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+                )
+            }
+            if (board.columns.isNotEmpty()) HorizontalDivider()
+            Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Arrow(LucidePaths.ArrowLeftToLine, stringResource(R.string.jump_first_column), "jump-first", state.canScrollBackward) { go(0, center = false) }
+                Arrow(LucidePaths.ArrowRightToLine, stringResource(R.string.jump_last_column), "jump-last", state.canScrollForward) {
+                    go(maxOf(0, state.layoutInfo.totalItemsCount - 1), center = false)
+                }
+            }
+        }
+    }
+}

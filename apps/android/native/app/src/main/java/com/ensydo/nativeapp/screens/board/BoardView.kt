@@ -125,6 +125,8 @@ fun BoardColumns(
     routineTaps: RoutineTaps = RoutineTaps(),
     /** The columns' names' colour: the list's ([com.ensydo.nativeapp.screens.list.sectionTone]); null: the foreground. */
     tone: Color? = null,
+    /** The row of columns' scroll: given, a [BoardJumpMenu] beside the board moves it. */
+    state: LazyListState = rememberLazyListState(),
 ) {
     // Who checked in to the board's routines today: its list's people, watched once.
     val faces = rememberRoutineFaces(board.routines, routineTaps.screens)
@@ -137,7 +139,6 @@ fun BoardColumns(
         (if (board.routines.isEmpty()) emptyList() else listOf(Shown.Routines)) +
             board.columns.map { Shown.Tasks(it) } + if (add || done != null) listOf(Shown.End(add, done)) else emptyList()
     }
-    val state = rememberLazyListState()
     val width = columnWidth(columnWidth)
     // The column in view (the one nearest the start once snapped): the +'s new task goes to its end.
     val inView by remember(state, shown) {
