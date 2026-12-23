@@ -70,8 +70,9 @@ object BackupZip {
      * The backup in [zipFile]: its manifest into [manifest] and its records into [records].
      * Throws [NotABackup] for anything else: not a zip, data before or after it, an entry
      * compressed, the first two entries not the manifest and the records, an entry over its cap.
+     * Returns how many attachments (`files/…`) it holds, which this app doesn't restore yet.
      */
-    fun read(zipFile: File, manifest: File, records: File) {
+    fun read(zipFile: File, manifest: File, records: File): Int {
         checkEnds(zipFile)
         val zip = try {
             ZipFile(zipFile)
@@ -87,6 +88,7 @@ object BackupZip {
             }
             extract(it, entries[0], manifest)
             extract(it, entries[1], records)
+            return entries.drop(2).count { e -> e.name.startsWith("files/") }
         }
     }
 
