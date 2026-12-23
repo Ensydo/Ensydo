@@ -34,6 +34,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -219,6 +221,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     ui.listDrop.onClose = { ui.barCard = null }
     ui.listDrop.onMove = { task, list -> vm.moveTask(task, list, null) }
     ui.listDrop.onToday = { task -> vm.dropToday(task) }
+    ui.listDrop.onQuick = { task, option ->
+        val all = picked?.picked.orEmpty()
+        vm.quickDrop(task, option, all.toList())
+        if (QuickDrop.clearsSelection(task, option, all)) selection.clear()
+    }
     LaunchedEffect(ui.listDrop.onSlot) {
         if (!ui.listDrop.onSlot) return@LaunchedEffect
         delay(ListDrop.DWELL_MS)
@@ -492,6 +499,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // The sheets close with the selection, so none opens by itself with the next one.
         LaunchedEffect(bulk == null) {
             if (bulk == null) {
+                ui.listDrop.bulkTop = null
                 bulkDates = false
                 bulkTags = false
                 bulkAssign = false
@@ -519,7 +527,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 onConvert = selection::convert,
                 onTags = { bulkTags = true },
                 onAssign = if (bulkList != null && people?.takeIf { it.list == bulkList }?.canAssign == true) ({ bulkAssign = true }) else null,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { ui.listDrop.bulkTop = it.boundsInRoot().top },
             )
             TagSheet(
                 screens = vm.screens,
@@ -694,6 +702,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 ui.holdMenu = false
             }
         }
+
+        // A dragged task's Quick edit, above the bar: drawn over it and the bulk bar (the + too).
+        QuickEdit(ui.listDrop, vm.screens)
 
         HeaderMenuLayer(ui, state, vm)
 

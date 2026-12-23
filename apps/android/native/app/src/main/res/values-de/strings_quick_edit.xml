@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick edit, while a task is dragged (QuickEdit.svelte): the web's messages of the same name. -->
+<resources>
+    <string name="quick_edit">Schnell ändern</string>
+    <string name="quick_complete">Erledigen</string>
+    <string name="quick_already">Ist schon so</string>
+    <string name="section">Abschnitt</string>
+</resources>

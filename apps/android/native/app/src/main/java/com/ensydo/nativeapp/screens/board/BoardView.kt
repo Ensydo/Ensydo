@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.board
 
+import com.ensydo.nativeapp.ui.LocalListDrop
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
@@ -190,6 +191,8 @@ fun BoardColumns(
         LaunchedEffect(Unit) {
             // How far to scroll the board (x) and the column under the finger (y) a frame: 0 away from the sides.
             fun push(): Offset {
+                // On Quick edit or Browse, the board stays still under it.
+                if (drag.away) return Offset.Zero
                 val left = origin.x
                 val right = left + state.layoutInfo.viewportSize.width
                 val dx = when {
@@ -222,7 +225,7 @@ fun BoardColumns(
         modifier
             .fillMaxWidth()
             .onGloballyPositioned { origin = it.positionInRoot() }
-            .then(if (onDrop != null) Modifier.boardDrag(drag, { origin }, haptics::press, onDrop) { hold.value } else Modifier),
+            .then(if (onDrop != null) Modifier.boardDrag(drag, { origin }, haptics::press, onDrop, hold = { hold.value }, listDrop = LocalListDrop.current) else Modifier),
     ) {
         LazyRow(
             Modifier.fillMaxSize().testTag("board"),

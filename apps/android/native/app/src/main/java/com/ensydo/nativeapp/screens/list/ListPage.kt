@@ -475,7 +475,7 @@ fun ListContent(
                             it.key to it.size
                         }
                         // A subtask goes out of its parent on this list only, not onto Browse's lists.
-                        if (!draggingOut) listDrop?.start(id)
+                        listDrop?.start(id, browse = !draggingOut)
                     }
                 },
                 move = { p ->
