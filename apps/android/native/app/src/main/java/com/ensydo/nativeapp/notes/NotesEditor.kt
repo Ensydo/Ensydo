@@ -87,6 +87,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.ensydo.nativeapp.ui.caretInSight
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lineOf
@@ -819,7 +820,8 @@ private fun NoteField(
                             e.key == Key.Tab -> { onEdit(EditOp.Tab(at), basis); true }
                             else -> false
                         }
-                    },
+                    }
+                    .caretInSight(value, chips) { layout },
                 textStyle = style,
                 cursorBrush = SolidColor(c.foreground),
             )

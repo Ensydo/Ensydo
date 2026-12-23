@@ -1726,6 +1726,11 @@ private fun TitleField(
         // (With its cursor: Alt+Enter keeps the mark there. A title changed elsewhere: at its end.)
         var field by remember { mutableStateOf(TextFieldValue(title, TextRange(if (selectTitle) 0 else title.length, title.length))) }
         val value = if (field.text == title) field else TextFieldValue(title, TextRange(title.length))
+        val transformation = when {
+            pieces.isNotEmpty() -> if (marks.isEmpty()) chips else markedChips
+            marks.isNotEmpty() -> marked
+            else -> VisualTransformation.None
+        }
         BasicTextField(
             value = value,
             onValueChange = { typed ->
@@ -1738,11 +1743,7 @@ private fun TitleField(
             cursorBrush = SolidColor(c.primary),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSave() }),
-            visualTransformation = when {
-                pieces.isNotEmpty() -> if (marks.isEmpty()) chips else markedChips
-                marks.isNotEmpty() -> marked
-                else -> VisualTransformation.None
-            },
+            visualTransformation = transformation,
             onTextLayout = {
                 layout = it
                 onLayout(it)
@@ -1762,7 +1763,8 @@ private fun TitleField(
                 // Alt+Enter keeps the mark at the cursor as text.
                 .enterKeys(isNew, onSave, onSaveAgain, onTab, markAtCursor(marks, value.selection.min)?.let { m -> { keep?.keepAsText(title.substring(m.start, m.end)) } })
                 .testTag(if (isNew) "new-task-input" else "card-title")
-                .guideAnchor(if (isNew) Guide.TITLE else null),
+                .guideAnchor(if (isNew) Guide.TITLE else null)
+                .caretInSight(value, transformation) { layout },
             decorationBox = { inner ->
                 Box {
                     if (title.isEmpty()) Txt(stringResource(if (isNote) R.string.new_note else R.string.new_task), Type.cardTitle, c.mutedForeground)
