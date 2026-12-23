@@ -237,6 +237,7 @@ pub(crate) fn invitations(
     let shown = s.shown.contains_key(&super::ScreenKey::Invitations);
     let mut seen = 0;
     let mut changed = false;
+    let mut synced_keys = false;
     loop {
         let requests = fx.requests();
         for r in requests.get(seen..).unwrap_or_default() {
@@ -257,11 +258,23 @@ pub(crate) fn invitations(
                 }
                 (
                     sharing::Call::ReceiveShares { .. },
-                    sharing::Outcome::Received { invitations, .. },
+                    sharing::Outcome::Received {
+                        invitations,
+                        got_keys,
+                        ..
+                    },
                 ) => {
                     s.invites.asking = false;
                     s.invites.data = Some(invitations.clone());
                     changed = true;
+                    // @feature:share.live
+                    // New keys (a list's next version, a list inside a shared one joined, a
+                    // profile): what they open comes with a sync, at once, as the web's `#sync`
+                    // asks for one (`host.changed()`). The server tells no other stream of this
+                    // device's own join, so nothing else would bring it until the next change.
+                    if *got_keys {
+                        synced_keys = true;
+                    }
                 }
                 (sharing::Call::ReceiveShares { .. }, _) => {
                     // Failed (offline): what was there stays, asked again after the next sync.
@@ -292,6 +305,9 @@ pub(crate) fn invitations(
         s.invites.asking = true;
         ask(s.invites.generation, fx);
     }
+    if synced_keys {
+        fx.tell(Effect::Sync(SyncOp::PushSoon));
+    }
     if changed && shown {
         // Only this screen: what came in changes no other.
         let key = super::ScreenKey::Invitations;
@@ -308,7 +324,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::{InvitesSlot, invitations};
-    use crate::boundary::Effect;
+    use crate::boundary::{Effect, SyncOp};
     use crate::feature::Effects;
     use crate::features::sharing::{Call, Invitation, KeyState, Outcome, Sender, SharingOp};
     use crate::screens::cx::fallback_cx;
@@ -369,5 +385,48 @@ mod tests {
         assert_eq!(m.invitations[0].fingerprint, "f", "shown, to be sent back");
         let (_, _, requests) = fx.finish();
         assert!(requests.iter().any(|r| matches!(&r.effect, Effect::Screens { changed } if changed.contains(&ScreenKey::Invitations))));
+    }
+
+    /// What a `ReceiveShares` asked by the screen ends with, and the requests that follow it.
+    fn received(got_keys: bool) -> Vec<crate::boundary::Request> {
+        let mut s = Screens {
+            cx: Some(fallback_cx(0)),
+            loaded: true,
+            invites: InvitesSlot {
+                data: None,
+                stale: false,
+                asking: true,
+                generation: 0,
+            },
+            ..Screens::default()
+        };
+        s.shown.insert(ScreenKey::Invitations, Screen::Loading);
+        let open = BTreeMap::new();
+        let mut fx = Effects::new(&open, 1);
+        fx.tell(Effect::Sharing(SharingOp::Done {
+            call: Call::ReceiveShares { ask: Some(0) },
+            result: Outcome::Received {
+                joined: u32::from(got_keys),
+                got_keys,
+                invitations: vec![],
+            },
+        }));
+        invitations(&mut s, &mut fx, |_, _| panic!("not asked again"));
+        assert!(!s.invites.asking);
+        fx.finish().2
+    }
+
+    /// @feature:share.live: keys taken after a sync (a list inside a shared one joined, a list's
+    /// next key) ask for one sync at once, which brings what they open; none without.
+    #[test]
+    fn new_keys_ask_for_a_sync_once() {
+        let pushes = |requests: &[crate::boundary::Request]| {
+            requests
+                .iter()
+                .filter(|r| matches!(&r.effect, Effect::Sync(SyncOp::PushSoon)))
+                .count()
+        };
+        assert_eq!(pushes(&received(true)), 1);
+        assert_eq!(pushes(&received(false)), 0);
     }
 }
