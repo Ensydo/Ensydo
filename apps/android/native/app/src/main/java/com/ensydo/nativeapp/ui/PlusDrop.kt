@@ -8,6 +8,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -102,6 +103,14 @@ class PlusDrag {
 
     /** The target the finger is over instead. */
     var over by mutableStateOf<PlusOver?>(null)
+
+    /** Counts up when a row says it's somewhere else while + is dragged ([rowMoved]): the outline goes with its gap. */
+    internal var moves by mutableIntStateOf(0)
+        private set
+
+    fun rowMoved() {
+        if (at != null) moves++
+    }
 
     /** Px per dp. */
     internal var px = 1f
@@ -280,6 +289,7 @@ internal fun Modifier.plusTarget(ui: Chrome, spot: PlusSpot?, above: Boolean = f
     return onGloballyPositioned {
         val r = it.boundsInRoot()
         ui.plusHeads[spot] = if (above) r.copy(bottom = r.top) else r
+        ui.plus.rowMoved()
     }
 }
 
