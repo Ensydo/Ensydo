@@ -15,6 +15,8 @@ pub mod checklist;
 #[cfg(feature = "screens")]
 pub mod comments;
 pub mod complete;
+#[cfg(feature = "screens")]
+pub mod feedback;
 pub mod files;
 #[cfg(feature = "screens")]
 pub mod groups;

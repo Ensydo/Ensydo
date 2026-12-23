@@ -559,6 +559,8 @@ async fn fetch(
         body,
         #[cfg(feature = "screens")]
         anonymous: false,
+        #[cfg(feature = "screens")]
+        server: None,
     };
     match bridge.ask(Effect::Server(op), Expects::Response).await {
         Answer::Response { status, body } => Ok((status, body)),
