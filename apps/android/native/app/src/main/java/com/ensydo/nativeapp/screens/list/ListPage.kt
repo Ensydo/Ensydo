@@ -342,7 +342,9 @@ fun ListContent(
     val density = LocalDensity.current
     val inset = pageInset()
     val line = pageLine()
-    val shown = if (model != null) head.copy(title = model.name) else head
+    // A list with a live link: the mark by its title, in its colour, else the primary text's.
+    val linkMark = model?.takeIf { it.link }?.let { m -> m.color?.let { LocalColors.current.tint(it) } ?: LocalColors.current.primaryText }
+    val shown = if (model != null) head.copy(title = model.name, linkMark = linkMark) else head
 
     val insetPx = with(density) { inset.roundToPx() }
     // The section under the pill (C3b, 3KkysFsI): the part whose range covers the grown pill's

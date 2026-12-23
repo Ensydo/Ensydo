@@ -1393,3 +1393,37 @@ fn rows_say_shared_with_you_once_the_spaces_are_read() {
         })
     );
 }
+
+#[test]
+fn a_list_with_a_live_link_says_so_once_the_spaces_are_read() {
+    let mut core = loaded();
+    let key = ScreenKey::List {
+        id: "l1".into(),
+        look: ListLook::default(),
+    };
+    let out = core.update(ev(screens::Event::Show { key: key.clone() }));
+    let link = |core: &Core| {
+        let Some(Screen::List(l)) = core.screen(&key) else {
+            panic!()
+        };
+        l.link
+    };
+    assert!(!link(&core));
+    let id = asked(&out)
+        .iter()
+        .find(|(_, op)| matches!(op, StorageOp::GetMeta { key } if key == "spaces"))
+        .unwrap()
+        .0;
+    let spaces = json!([
+        { "id": "l1", "kind": "list", "role": "owner", "members": 1, "link": true },
+        { "id": "l2", "kind": "list", "role": "owner", "members": 1 },
+    ]);
+    core.resolve(
+        id,
+        Answer::Meta {
+            value: Some(spaces.to_string()),
+        },
+    )
+    .unwrap();
+    assert!(link(&core));
+}
