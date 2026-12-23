@@ -2,12 +2,16 @@
 
   words.py <steps file>          checks them all: prints what's wrong, by line, and exits 1
   words.py <steps file> <line>   prints that line's words, each ended by a NUL (none: a comment)
+  words.py <steps file> expand   prints them all, with the scripts they include in their places
 
 Words are split as a shell would split them, quotes included, without a shell: nothing is expanded.
 """
+import os
 import re
 import shlex
 import sys
+
+STEPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "steps")
 
 WHERE = r".+"
 MS = r"0|[1-9][0-9]{0,5}"
@@ -85,9 +89,27 @@ def words_of(line):
     return words
 
 
+def expand(lines):
+    """The steps with `include <script> <word>` replaced by that file's, their {} standing for the word."""
+    for line in lines:
+        found = re.fullmatch(r"include ([a-z0-9-]+) ([a-z0-9]+)", line)
+        if not found:
+            yield line
+            continue
+        with open(os.path.join(STEPS, found[1] + ".steps"), encoding="utf-8") as f:
+            yield from f.read().replace("{}", found[2]).splitlines()
+
+
 def main(path, number=None):
     with open(path, encoding="utf-8") as f:
         lines = f.read().splitlines()
+    if number == "expand":
+        try:
+            print("\n".join(expand(lines)))
+        except FileNotFoundError as e:
+            print(f"no {e.filename} to include")
+            return 1
+        return 0
     if number is not None:
         sys.stdout.write("".join(w + "\0" for w in words_of(lines[int(number) - 1])))
         return 0
