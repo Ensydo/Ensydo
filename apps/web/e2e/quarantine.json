@@ -22,11 +22,5 @@
     "task": "IkdPATd9",
     "since": "2026-11-16",
     "runs": [7422, 7074]
-  },
-  {
-    "test": "e2e/app-menu.spec.ts \u203a the account menu has Get the apps, and Help with Website and Reload page (hID4XxuF)",
-    "task": "EeVEKqK4",
-    "since": "2026-12-05",
-    "runs": [10338, 10325]
   }
 ]
