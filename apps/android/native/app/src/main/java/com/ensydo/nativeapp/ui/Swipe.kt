@@ -44,7 +44,10 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
@@ -321,6 +324,7 @@ fun SwipeRow(
     val listDrop = LocalListDrop.current
     val listDropNow = rememberUpdatedState(listDrop)
     val pinnable = rememberUpdatedState(LocalPinnableContainer.current)
+    val menu = LocalRowWrites.current.menu
     // Lifted for a drag: where the row's layout is in the root and where the finger is; the row is
     // drawn under the finger (read in the layer only, so a move recomposes nothing).
     var lifted by remember { mutableStateOf(false) }
@@ -364,6 +368,9 @@ fun SwipeRow(
             .fillMaxWidth()
             .then(if (item != null) Modifier.padding(bottom = item.look.gap) else Modifier)
             .onGloballyPositioned { it.positionInRoot().let { p -> top = p.y; left = p.x } }
+            // @feature:tasks.context-menu
+            // A right-click (a mouse) opens the row's menu, as on the web; its press goes no further.
+            .then(if (menu != null) Modifier.pointerInput(task) { rightClick { menu(task) } } else Modifier)
             .pointerInput(ui, inset, item != null) {
                 // Lets the lifted row go: from under the finger to where the page puts it.
                 fun letGo(of: RowDrag, dropped: Boolean) {
@@ -595,3 +602,15 @@ private val CHECK_ZONE = 46.dp
 
 /** The pick box's zone at a row's end while selecting: the row's 8 + 8 dp end padding and its 30 dp box. */
 private val PICK_ZONE = 46.dp
+
+/** A right-click: [onClick] on its press, and the press and its release consumed, so a row under it neither opens nor is held. */
+private suspend fun PointerInputScope.rightClick(onClick: () -> Unit) = awaitEachGesture {
+    val press = awaitPointerEvent(PointerEventPass.Initial)
+    if (press.type != PointerEventType.Press || !press.buttons.isSecondaryPressed) return@awaitEachGesture
+    press.changes.forEach { it.consume() }
+    onClick()
+    do {
+        val e = awaitPointerEvent(PointerEventPass.Initial)
+        e.changes.forEach { it.consume() }
+    } while (e.changes.any { it.pressed })
+}

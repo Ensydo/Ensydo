@@ -11,21 +11,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.down
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.down
-import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.moveBy
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.TaskRow
@@ -68,6 +71,20 @@ class SwipeRowComposeTest : NotesComposeTest() {
                 }
             }
         }
+    }
+
+    // @feature:tasks.context-menu
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun a_right_click_opens_the_rows_menu_and_nothing_else() {
+        show(RowSelection(toggle = { picked += it }, hold = { picked += it }))
+        rule.onNodeWithTag("swipe").performMouseInput { rightClick(center) }
+        await { menus.isNotEmpty() }
+        rule.waitForIdle()
+        assertEquals(listOf("t1"), menus)
+        assertEquals("the card isn't opened as by a tap", 0, opened)
+        assertTrue("not held and selected", picked.isEmpty())
+        assertTrue(checked.isEmpty())
     }
 
     // @feature:settings.swipe-actions
