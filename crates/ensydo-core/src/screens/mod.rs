@@ -1636,6 +1636,8 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::CalendarLayers
             | ScreenKey::Alarms
             | ScreenKey::Invitations
+            // Its people are asked again when a pull says they changed (`people_moved`).
+            | ScreenKey::Members { .. }
             | ScreenKey::Settings
             | ScreenKey::Updates { .. }
             | ScreenKey::Trash

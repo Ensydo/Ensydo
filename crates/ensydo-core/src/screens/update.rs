@@ -496,6 +496,14 @@ pub fn resolve(
                 _ => s.spaces.clone(),
             };
             if spaces != s.spaces || !s.spaces_read {
+                // @feature:share.live
+                // Someone joined, left or got another role in a list whose people are shown (a
+                // pull the server's "sync" brought says so by its `membersTag`): asked again, as
+                // the web's `refreshMembers` after every sync. Not on the first read: a slot is
+                // asked when it's made.
+                if s.spaces_read {
+                    people_moved(s, &spaces);
+                }
                 s.spaces = spaces;
                 s.browse.get_mut().take();
                 s.spaces_read = true;
