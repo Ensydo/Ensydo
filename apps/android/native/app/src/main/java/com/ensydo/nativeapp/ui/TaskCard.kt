@@ -1135,11 +1135,14 @@ private fun CardContent(
             Modifier
                 .fillMaxWidth()
                 .height(GRIP_H.dp)
-                .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) }),
+                .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) })
+                // (The whole strip: the pill alone lies under the title's touch area, where TalkBack doesn't see it.)
+                .gripActions(stringResource(R.string.sheet_grip), full) { if (it) geo.toFull() else geo.toCard() }
+                .testTag("card-grip"),
             contentAlignment = Alignment.Center,
         ) {
             // A row has no grip: it comes as the card leaves the row, and goes before it lands.
-            Box(Modifier.gripActions(stringResource(R.string.sheet_grip), full) { if (it) geo.toFull() else geo.toCard() }.testTag("card-grip").graphicsLayer { alpha = if (rowRide) ((geo.ride - 0.2f) / 0.4f).coerceIn(0f, 1f) else 1f }) {
+            Box(Modifier.graphicsLayer { alpha = if (rowRide) ((geo.ride - 0.2f) / 0.4f).coerceIn(0f, 1f) else 1f }) {
                 Grip(width = 36.dp, color = c.mutedForeground.copy(alpha = 0.35f))
             }
         }
