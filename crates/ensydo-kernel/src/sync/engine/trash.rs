@@ -100,6 +100,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// the mark when it's pushed anyway.
     pub(crate) async fn trash_backfill(&self) -> Result<()> {
         let roles = self.markable().await?;
+        let (first, unsure) = {
+            let mut st = self.st();
+            (
+                st.first_pull && st.server_marks,
+                std::mem::take(&mut st.trash_unsure),
+            )
+        };
+        if first {
+            // Every record came with the server's mark, and was compared with it as it did.
+            return self.trash_settle(&roles, &unsure).await;
+        }
         let records = self.storage.all().await?;
         let by_id: BTreeMap<&str, &LocalRecord> =
             records.iter().map(|r| (r.id.as_str(), r)).collect_map();
@@ -120,6 +131,55 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .map(|r| r.id.clone())
             .collect();
         self.touch(&due).await
+    }
+
+    /// The marks a first pull couldn't judge when their records came (`trash_unsure`), now that
+    /// their tasks and lists are here: the wrong ones go out again.
+    async fn trash_settle(
+        &self,
+        roles: &BTreeMap<String, SpaceRole>,
+        unsure: &BTreeMap<String, bool>,
+    ) -> Result<()> {
+        if unsure.is_empty() {
+            return Ok(());
+        }
+        let ids: Vec<String> = unsure.keys().cloned().collect();
+        let records: Vec<LocalRecord> = self
+            .storage
+            .get_many(&ids)
+            .await?
+            .into_iter()
+            .flatten()
+            .filter(|r| {
+                r.payload.is_some() && r.seq > 0 && !r.dirty && self.may(roles, &r.id, &r.space_id)
+            })
+            .collect();
+        let of: IndexSet<String> = records
+            .iter()
+            .filter_map(|r| trash_parent_id(r.payload.as_ref()))
+            .map(ToOwned::to_owned)
+            .collect();
+        let of: Vec<String> = of.into_iter().collect();
+        let parents = self.storage.get_many(&of).await?;
+        let parents: BTreeMap<&str, &LocalRecord> = parents
+            .iter()
+            .flatten()
+            .map(|r| (r.id.as_str(), r))
+            .collect_map();
+        let wrong: Vec<String> = records
+            .iter()
+            .filter(|r| {
+                let of = trash_parent_id(r.payload.as_ref()).filter(|of| !of.is_empty());
+                let parent = of.and_then(|of| parents.get(of).copied());
+                let trashed = unsure.get(&r.id) == Some(&true);
+                // (Its task isn't here at all: it can only be told to be in the trash.)
+                let known = of.is_none() || parent.is_some_and(|p| p.payload.is_some());
+                let mark = trash_mark(r, parent);
+                mark != trashed && (known || mark)
+            })
+            .map(|r| r.id.clone())
+            .collect();
+        self.touch(&wrong).await
     }
 
     /// `healTrashMarks`: after a pull, puts right what the server's marks say wrong (5iguuKMi). A
@@ -155,8 +215,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let came: BTreeMap<&str, &(Received, bool)> =
             received.iter().map(|x| (x.0.id.as_str(), x)).collect_map();
         let mut wrong: Vec<String> = Vec::new();
+        let first = self.st().first_pull;
         for (x, trashed) in received {
-            if !self.may(&roles, &x.id, &x.space_id) {
+            // (A first pull knows its lists' roles only after its first page.)
+            let may = self.may(&roles, &x.id, &x.space_id);
+            if !may && !first {
                 continue;
             }
             let r = bare(&x.id, &x.space_id, &x.after);
@@ -171,10 +234,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             };
             // Without its task or habit here (not pulled yet, or unreadable), this device can't
             // tell.
-            if of.is_some() && parent.as_ref().is_none_or(|p| p.payload.is_none()) {
+            let unknown = of.is_some() && parent.as_ref().is_none_or(|p| p.payload.is_none());
+            if !unknown && trash_mark(&r, parent.as_ref()) == *trashed {
+                // (It may have come before, on an earlier page.)
+                self.st().trash_unsure.remove(&x.id);
                 continue;
             }
-            if trash_mark(&r, parent.as_ref()) != *trashed {
+            if first && (unknown || !may) {
+                self.st().trash_unsure.insert(x.id.clone(), *trashed);
+            } else if !unknown {
                 wrong.push(x.id.clone());
             }
         }
