@@ -206,7 +206,7 @@ fun PageFilterField(filter: PageFilter, modifier: Modifier = Modifier) {
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("filter-input"),
             )
         }
-        HeadingIconButton(LucidePaths.X, stringResource(R.string.filter_close), "filter-close", c.mutedForeground) { filter.close() }
+        HeadingIconButton(LucidePaths.X, stringResource(R.string.filter_close), "filter-close", c.mutedForeground, { filter.close() }, size = 16.dp)
     }
     LaunchedEffect(filter.focus) {
         if (filter.focus) {

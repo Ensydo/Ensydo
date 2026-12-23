@@ -349,7 +349,7 @@ private fun DaysHeader(days: List<DayHead>, c: EnsydoColors) {
 }
 
 /**
- * A group's heading (`SectionHeader`): its name, how many, and a line to the edge; a category's
+ * A group's heading (`SectionHeader`): its name and how many, no line; a category's
  * with its ⋯ ([CategoryMenuButton]) when [categories] are managed here, and its name typed in
  * place while it's renamed.
  */
@@ -379,14 +379,13 @@ private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryM
                 { categories.draft = it },
                 stringResource(R.string.habit_category_name),
                 "category-name-field",
-                RoutineType.heading,
+                Type.listSection,
             ) { categories.renamed(category.id, it) }
         } else {
-            Txt(name, RoutineType.heading, c.foreground)
+            Txt(name, Type.listSection, c.foreground)
             Spacer(Modifier.width(6.dp))
             Txt(g.routines.size.toString(), Type.xs, c.mutedForeground)
-            Spacer(Modifier.width(12.dp))
-            Box(Modifier.weight(1f).height(1.dp).background(c.border))
+            Spacer(Modifier.weight(1f))
         }
         if (category != null && categories != null) {
             CategoryMenuButton(
