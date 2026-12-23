@@ -82,7 +82,7 @@ pub(super) fn write<'a>(
         .into_iter()
         .filter(|(_, screen)| keeps(screen))
         .filter(|(_, screen)| serde_json::to_string(screen).is_ok_and(|j| j.len() <= MAX_BYTES))
-        .map(|(key, screen)| (key.clone(), screen.clone()))
+        .map(|(key, screen)| (key.clone(), without_draft(screen.clone())))
         .collect();
     if screens.is_empty() {
         return None;
@@ -92,6 +92,18 @@ pub(super) fn write<'a>(
         screens,
     })
     .ok()
+}
+
+/// A task card kept carries no comment draft ([`super::comment_drafts`]): one sent since would
+/// come back with it, before its read.
+fn without_draft(screen: Screen) -> Screen {
+    match screen {
+        Screen::Task(mut t) => {
+            t.draft.clear();
+            Screen::Task(t)
+        }
+        other => other,
+    }
 }
 
 /// The kept models in `value`, when they were worked out in the context of `cx` (and `zone`);
