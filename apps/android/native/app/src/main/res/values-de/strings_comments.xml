@@ -12,4 +12,6 @@
     <string name="comment_send">Kommentar senden</string>
     <string name="comment_reply">Antworten…</string>
     <string name="comments_show">Kommentare anzeigen (%1$d)</string>
+    <string name="comment_copy_link">Link zu diesem Kommentar kopieren</string>
+    <string name="link_copied_short">Kopiert</string>
 </resources>

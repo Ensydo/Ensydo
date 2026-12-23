@@ -299,7 +299,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val browser = LocalContext.current
     val untitledTask = stringResource(R.string.untitled)
     val noteLinks = remember(vm, browser, untitledTask) {
-        NoteLinkContext(untitled = untitledTask, openUrl = { openInBrowser(browser, it) }, openApp = { vm.openLink(it) })
+        NoteLinkContext(untitled = untitledTask, openUrl = { openInBrowser(browser, it) }, openApp = { vm.openLink(it) }, aimAt = vm.links::aimAt)
     }
 
     // Search: the bar's card and the lifted field share one search (what's typed carries over).
@@ -745,6 +745,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         untitled = untitled,
                         openUrl = { openInBrowser(context, it) },
                         openApp = { vm.openLink(it) },
+                        aimAt = vm.links::aimAt,
                     )
                 }
                 TaskCardOverlay(
@@ -873,16 +874,21 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     comments = req.task?.let { task ->
                         { modifier ->
                             val drafts by vm.commentDrafts.collectAsState()
-                            val actions = remember(task.id) {
+                            val aim by vm.links.aim.collectAsState()
+                            val actions = remember(task.id, cardList) {
                                 CommentActions(
                                     onDraft = { vm.keepCommentDraft(task.id, it) },
                                     onSend = { vm.addComment(task.id, it) },
                                     onEdit = vm::editComment,
                                     onDelete = vm::deleteComment,
                                     onRead = { vm.markCommentsRead(task.id, it) },
+                                    onCopyLink = { code -> vm.copyCommentLink(cardList.orEmpty(), task.id, code) },
+                                    onAimed = vm.links::aimed,
                                 )
                             }
-                            CardCommentsSection(task.id, card?.comments ?: CardComments(), drafts[task.id].orEmpty(), actions, notesCore, modifier)
+                            val comments = card?.comments ?: CardComments()
+                            // (What's typed here since the app started, else what the device kept.)
+                            CardCommentsSection(task.id, comments, drafts[task.id] ?: comments.draft, actions, notesCore, modifier, aim)
                         }
                     },
                     // Its own card, in this one's place.
