@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Box
@@ -28,8 +29,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -37,6 +41,8 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.Search
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -44,6 +50,21 @@ import kotlinx.coroutines.launch
  * pull opens nothing (signed out, tasks selected).
  */
 val LocalPullSearch = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** The field below the status bar: its height, the gap over it, and how far above its place it starts (both and a status bar). */
+private const val FIELD_DP = 44f
+private const val GAP_DP = 8f
+private const val ABOVE_DP = FIELD_DP + GAP_DP + 48f
+
+/**
+ * The hint's peek (the web's): how long after the page opened, how far of the way, and down, held
+ * there and back up. (Further than the web's: held halfway it would lie under the status bar's clock.)
+ */
+private const val PEEK_AFTER_MS = 700L
+private const val PEEK = 1f - GAP_DP / ABOVE_DP
+private const val PEEK_DOWN_MS = 300
+private const val PEEK_HOLD_MS = 825L
+private const val PEEK_UP_MS = 375
 
 /**
  * How far a pull has come (the web's pull-search.ts): the finger's distance at [RESIST], from a
@@ -89,10 +110,11 @@ class PullTravel(private val arm: Float) {
  * search field drops in from above the top edge. Once it has come all the way down the search
  * opens at once (a tick) while the dropped field springs back up; let go earlier, it only springs
  * back. Only drags that start at the top take it: one that scrolled up to it stops there, as before.
+ * A page that opens may show it for a moment ([PullHints]).
  */
 // @feature:search.open-shortcut
 @Composable
-fun PullSearch(listState: LazyListState, content: @Composable () -> Unit) {
+fun PullSearch(listState: LazyListState, ui: Chrome, content: @Composable () -> Unit) {
     val open = LocalPullSearch.current
     // A phone's (the web's): a tablet has its search in reach.
     if (open == null || LocalConfiguration.current.screenWidthDp >= 600) return content()
@@ -108,6 +130,10 @@ fun PullSearch(listState: LazyListState, content: @Composable () -> Unit) {
     // Whether this drag started at the top (a drag that scrolled up to it doesn't pull).
     val fromTop = remember { booleanArrayOf(false) }
     val done = remember { booleanArrayOf(false) }
+    // A finger is on the page (holding or swiping a row scrolls nothing).
+    val touched = remember { booleanArrayOf(false) }
+    // The hint's peek while it plays.
+    val peek = remember { arrayOfNulls<Job>(1) }
 
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { i ->
@@ -116,6 +142,31 @@ fun PullSearch(listState: LazyListState, content: @Composable () -> Unit) {
                 done[0] = false
             }
         }
+    }
+
+    // @feature:search.pull-hint
+    val hints = ui.pullHints
+    // (A dialog, a sheet or a menu is a window of its own.)
+    val calm by rememberUpdatedState(ui.calmForPeek && LocalWindowInfo.current.isWindowFocused)
+    LaunchedEffect(hints.page, hints.left) {
+        val page = hints.page ?: return@LaunchedEffect
+        if (motion.reduced || !hints.due(page)) return@LaunchedEffect
+        delay(PEEK_AFTER_MS)
+        hints.tried()
+        if (!calm || touched[0] || listState.canScrollBackward || listState.isScrollInProgress || shown.value > 0f) return@LaunchedEffect
+        // (In the page's scope: counting it may restart this effect.)
+        peek[0] = scope.launch {
+            shown.animateTo(arm * PEEK, tween(PEEK_DOWN_MS, easing = Ease.Out))
+            delay(PEEK_HOLD_MS)
+            shown.animateTo(0f, tween(PEEK_UP_MS, easing = Ease.Sheet))
+        }
+        hints.peeks(page)
+    }
+    // Something opened over the page: a peek goes at once.
+    LaunchedEffect(calm) {
+        if (calm || peek[0]?.isActive != true) return@LaunchedEffect
+        peek[0]?.cancel()
+        shown.snapTo(0f)
     }
 
     fun springBack() {
@@ -135,11 +186,14 @@ fun PullSearch(listState: LazyListState, content: @Composable () -> Unit) {
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput || available.y <= 0f || !fromTop[0] || done[0]) return Offset.Zero
+                // A peek still showing: the finger takes over.
+                peek[0]?.cancel()
                 val (took, armed) = pull.pull(available.y)
                 if (armed) {
                     done[0] = true
                     haptics.tick()
                     springBack()
+                    hints.pulled()
                     opens()
                 } else {
                     scope.launch { shown.snapTo(pull.travel) }
@@ -156,7 +210,16 @@ fun PullSearch(listState: LazyListState, content: @Composable () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize().nestedScroll(connection)) {
+    val touches = Modifier.pointerInput(touched) {
+        awaitPointerEventScope {
+            try {
+                while (true) touched[0] = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed }
+            } finally {
+                touched[0] = false
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().then(touches).nestedScroll(connection)) {
         content()
         // The dim, then the field dropping in (drawn only while it's pulled).
         Box(
@@ -170,20 +233,20 @@ fun PullSearch(listState: LazyListState, content: @Composable () -> Unit) {
             Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                .padding(start = 12.dp, end = 12.dp, top = GAP_DP.dp)
                 .fillMaxWidth()
-                .height(44.dp)
+                .height(FIELD_DP.dp)
                 .graphicsLayer {
                     val p = (shown.value / arm).coerceIn(0f, 1f)
                     alpha = if (shown.value > 0f) 1f else 0f
                     // From just above the top edge (its height, its gap and the status bar) to its place.
-                    translationY = -(size.height + 8.dp.toPx() + 48.dp.toPx()) * (1f - p)
+                    translationY = -ABOVE_DP.dp.toPx() * (1f - p)
                 }
                 .drawShadowBehind(c, 22.dp)
                 .background(c.popover, CircleShape)
                 .padding(start = 12.dp)
-                .clearAndSetSemantics {}
-                .testTag("pull-search"),
+                .testTag("pull-search")
+                .clearAndSetSemantics {},
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Ico(LucidePaths.Search, c.mutedForeground, 20.dp)

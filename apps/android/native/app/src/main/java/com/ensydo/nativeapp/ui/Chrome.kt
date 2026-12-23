@@ -47,6 +47,9 @@ class Chrome {
     /** + shows once, by itself, that it can be dragged. */
     val plusDemo = PlusDemo()
 
+    /** A page shows for a moment that it can be pulled down to search. */
+    var pullHints = PullHints()
+
     /** + can be dragged into the rows on screen: [onPlusDrop] opens a new task's or note's card there (null: in the Inbox, whose target shows where [plusToInbox]). */
     var plusDrops = false
     var plusToInbox = false

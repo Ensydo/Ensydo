@@ -314,7 +314,7 @@ fun Page(
     val plusRoom = rememberPlusRoom(ui, listState)
     val plusInset = if (pin == null) with(density) { pageInset().toPx() } else 0f
     // @feature:search.open-shortcut
-    val rows: @Composable () -> Unit = { PullSearch(listState) {
+    val rows: @Composable () -> Unit = { PullSearch(listState, ui) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.parts(ui, listState)).testTag("tasks"),
