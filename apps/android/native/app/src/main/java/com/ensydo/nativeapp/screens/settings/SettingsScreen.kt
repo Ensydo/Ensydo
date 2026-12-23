@@ -126,6 +126,8 @@ fun SettingsScreen(
     onProfileName: ((String) -> Unit)? = null,
     safetyCode: (@Composable () -> Unit)? = null,
     backup: (@Composable () -> Unit)? = null,
+    /** Settings › Feedback's card and sheet (FeedbackSection). */
+    feedback: (@Composable () -> Unit)? = null,
 ) {
     val developer = dev?.state?.collectAsState()?.value
     val look by store.state.collectAsState()
@@ -187,6 +189,7 @@ fun SettingsScreen(
         onProfileName = onProfileName,
         safetyCode = safetyCode,
         backup = backup,
+        feedback = feedback,
     )
 }
 
@@ -249,13 +252,15 @@ fun SettingsContent(
     backup: (@Composable () -> Unit)? = null,
     /** Appearance's buttons in task details: one switched on or off. */
     onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
+    /** Settings › Feedback's card and sheet (FeedbackSection). */
+    feedback: (@Composable () -> Unit)? = null,
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
     SettingsFrame { Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, feedback)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }

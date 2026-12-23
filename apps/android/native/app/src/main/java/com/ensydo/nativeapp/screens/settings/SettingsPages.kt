@@ -53,6 +53,8 @@ class SettingsPageArgs(
     val backup: (@Composable () -> Unit)? = null,
     /** Settings › Appearance: a detail action switched on or off. */
     val onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
+    /** Settings › Feedback: Send feedback's card and sheet (SettingsFeedback.kt); null: none here (a preview). */
+    val feedback: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
@@ -75,4 +77,5 @@ val settingsPages: Map<String, SettingsPage> = mapOf(
     "profile" to profilePage,
     "tags" to tagsPage,
     "templates" to templatesPage,
+    "yourfeedback" to feedbackPage,
 )
