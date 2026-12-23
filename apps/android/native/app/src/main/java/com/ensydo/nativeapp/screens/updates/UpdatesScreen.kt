@@ -58,6 +58,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CheckCheck
+import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** What For you's taps do, besides the feed's ([FeedActions]) and the missed reminders' ([ReminderActions]). */
@@ -68,6 +69,8 @@ class UpdatesActions(
     val onTab: (UpdatesTab) -> Unit = {},
     /** "Show more". */
     val onMore: () -> Unit = {},
+    /** All activity: the Activity page. */
+    val onActivity: () -> Unit = {},
 )
 
 /**
@@ -144,6 +147,25 @@ fun UpdatesContent(state: ScreenState<UpdatesModel>, ui: Chrome, listState: Lazy
                     modifier = Modifier.padding(horizontal = 8.dp).testTag("history-more"),
                 ) {
                     Txt(stringResource(R.string.history_show_more), Type.bodyMedium, c.primaryText, Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
+                }
+            }
+        }
+        // (Under others' news, as the web's: the whole of it on the Activity page.)
+        if (model.cards.isNotEmpty()) {
+            item(key = "all-activity", contentType = "all-activity") {
+                PressBox(
+                    onClick = actions.onActivity,
+                    shape = RoundedCornerShape(Radii.radiusMd),
+                    modifier = Modifier.padding(horizontal = 8.dp).testTag("for-you-all-activity"),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Txt(stringResource(R.string.updates_all_activity), Type.bodyMedium, c.mutedForeground)
+                        Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
+                    }
                 }
             }
         }
