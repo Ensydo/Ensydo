@@ -77,6 +77,20 @@ class FilesHub {
         afterEnd[transfer] = then
     }
 
+    // @feature:attachments.text-search
+    /** Opens no one tapped (a file read for search), by transfer name. */
+    private val quiet = ConcurrentHashMap<String, (FilesNote.Done) -> Unit>()
+
+    /** [transfer]'s open ends only in [then]: neither the viewer nor the card's errors ([ended]) hear of it. */
+    fun openQuietly(transfer: String, then: (FilesNote.Done) -> Unit) {
+        quiet[transfer] = then
+    }
+
+    /** No core took [transfer]'s open: no end will come. */
+    fun dropQuiet(transfer: String) {
+        quiet.remove(transfer)
+    }
+
     /** A new transfer's name, unique in this run (`Event::Attach`'s `transfer`). */
     fun transferName(): String = "t${System.currentTimeMillis()}-${next.incrementAndGet()}"
 
@@ -112,6 +126,7 @@ class FilesHub {
             }
             is FilesNote.Sealed -> Unit
             is FilesNote.Done -> {
+                if (note.call == "open") note.transfer?.let(quiet::remove)?.let { return it(note) }
                 if (note.call == "attach") {
                     running.update { list -> list.filterNot { it.transfer == note.transfer } }
                     note.transfer?.let { afterEnd.remove(it)?.invoke(note.outcome == "attached") }

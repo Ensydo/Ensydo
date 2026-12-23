@@ -1485,6 +1485,13 @@ impl Screens {
                     let draft = self.comment_drafts.of(id);
                     t.assignee
                         .take_if(|a| self.gone_from(&t.row.list_id, &a.id));
+                    // A viewer's device leaves reading files to a member who may change the task.
+                    if !self.spaces_read
+                        || routine_move::role_in(&self.spaces, &t.row.list_id)
+                            == ensydo_types::protocol::SpaceRole::Viewer
+                    {
+                        t.nothing_unread();
+                    }
                     Screen::Task(Box::new(task::TaskCard { draft, ..t }))
                 })
             }

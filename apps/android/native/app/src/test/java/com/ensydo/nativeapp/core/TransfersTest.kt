@@ -50,6 +50,18 @@ class TransfersTest {
 
     private fun op(json: String, bytes: ByteArray = ByteArray(0)) = transfers.carryOut(JSONObject(json), bytes)
 
+    // @feature:attachments.text-search
+    @Test
+    fun plaintextStillBeingWrittenGoesWhenTheCoreCloses() {
+        dir.mkdirs()
+        val other = File(dir, "other.plain").apply { writeText("another core's") }
+        op("""{"effect":"transfer","op":"append","file":"t1.plain","bytes":{"${'$'}bytes":[0,3]}}""", byteArrayOf(1, 2, 3))
+        assertTrue(File(dir, "t1.plain").exists())
+        transfers.close()
+        assertFalse(File(dir, "t1.plain").exists())
+        assertTrue(other.exists())
+    }
+
     // @feature:attachments.add
     @Test
     fun readsAPickedFileInOrderFromOneStream() {

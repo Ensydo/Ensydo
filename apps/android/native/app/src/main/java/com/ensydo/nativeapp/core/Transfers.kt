@@ -42,6 +42,9 @@ class Transfers(
     /** The picked files being read, by name: each one's reads come in order, so one stream serves them (several attach at once). */
     private val reading = HashMap<String, Reading>()
 
+    /** The plaintext files written (an open's `.plain`) and not discarded by the core: gone with it ([close]). */
+    private val plains = HashSet<String>()
+
     private class Reading(val name: String, val stream: InputStream, var at: Long)
 
     /** A `transfer` request's answer (`Answer`), with its bytes. [sent] gets an upload's network progress. */
@@ -51,6 +54,7 @@ class Transfers(
             "append" -> {
                 val at = effect.getJSONObject("bytes").getJSONArray("\$bytes")
                 try {
+                    effect.getString("file").let { if (it.endsWith(".plain")) plains.add(it) }
                     file(effect.getString("file")).let { f -> f.parentFile?.mkdirs(); f.appendBytes(bytes.copyOfRange(at.getInt(0), at.getInt(0) + at.getInt(1))) }
                     DONE to NONE
                 } catch (e: IOException) {
@@ -89,6 +93,7 @@ class Transfers(
             "discard" -> {
                 val name = effect.getString("file")
                 close(name)
+                plains.remove(name)
                 if (!isPicked(name)) file(name).delete()
                 DONE to NONE
             }
@@ -103,8 +108,13 @@ class Transfers(
             else -> failed("unknown transfer op $op") to NONE
         }
 
-    /** Closes the streams of picked files still open. */
+    /**
+     * Closes the streams of picked files still open, and deletes the plaintext written here and not
+     * discarded: the core that asked for it is going, so a file it was still opening has no reader.
+     */
     fun close() {
+        plains.forEach { file(it).delete() }
+        plains.clear()
         for (r in reading.values) runCatching { r.stream.close() }
         reading.clear()
     }

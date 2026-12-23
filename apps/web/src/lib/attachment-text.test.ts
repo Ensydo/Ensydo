@@ -32,11 +32,13 @@ describe('attachment text', () => {
     expect(wantsText(png, false)).toBe(false);
     expect(wantsText(file({ name: 'a.svg', type: 'image/svg+xml' }), true)).toBe(false);
     expect(wantsText({ ...png, textV: 2, text: '' }, true)).toBe(false);
-    // A PDF read before OCR came: without text (a scan) it's read again, with OCR.
+    // A PDF of which only its own text was read is read again, with OCR: pages may be scanned
+    // behind a typed cover (m6z6i52m).
     expect(wantsText(file({ textV: 1, text: '' }), true)).toBe(true);
     expect(wantsText(file({ textV: 1, text: '' }), false)).toBe(false);
-    expect(wantsText(file({ textV: 1, text: 'Passport' }), true)).toBe(false);
+    expect(wantsText(file({ textV: 1, text: 'Passport' }), true)).toBe(true);
     expect(wantsText(file({ textV: 2, text: '' }), true)).toBe(false);
+    expect(wantsText(file({ textV: 2, text: 'Passport' }), true)).toBe(false);
   });
 
   it('takes a drawing’s words: text elements and labels, not deleted ones (XHNK3oSe)', async () => {
