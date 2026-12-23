@@ -311,6 +311,8 @@ class AttachActions(
             val cards = LinkedHashMap<String, MutableList<DraftFile>>()
             taken.leftovers(except = writing).forEach { (file, item) ->
                 when {
+                    // @feature:comments.add
+                    CommentFiles.taskOf(item) != null -> attachTaken(item, file, now)
                     !DraftFiles.isKey(item) -> files.keep(KeptFile(file.path, item, file.name))
                     !drafts.knows(item) -> staged(file)?.let { cards.getOrPut(item, ::mutableListOf).add(it) }
                 }
@@ -380,6 +382,7 @@ class AttachActions(
      */
     private fun attachTaken(item: String, file: File, now: Long, i: Int = 0, fromCard: Boolean = false) {
         if (DraftFiles.isKey(item)) return stageTaken(item, file, now)
+        CommentFiles.taskOf(item)?.let { task -> return takenForComment(task, file) }
         // Not a file that's gone meanwhile (discarded): no row for it.
         val keep = { scope.launch(io) { if (file.isFile) files.keep(KeptFile(file.path, item, file.name)) } }
         val uri = runCatching { share(file) }.getOrNull()
@@ -394,6 +397,23 @@ class AttachActions(
         sendAttach(item, uri, file.name, size, edited?.type ?: mimeOf(file.name), now, i, fromCard = fromCard, edited = edited, after = { attached ->
             if (attached) scope.launch(io) { taken.discard(file) } else keep()
         })
+    }
+
+    // @feature:comments.add
+    /**
+     * A photo or scan taken from a comment's paperclip waits in [task]'s composer like a picked
+     * file (the web's `addFiles`), its [PickedFile.path] kept until the comment is written or it's
+     * taken off ([discardTaken]); left over at a new start, it's in the composer again ([sweep]).
+     */
+    private fun takenForComment(task: String, file: File) {
+        val uri = runCatching { share(file) }.getOrNull() ?: return forComment(task, emptyList(), "file_io")
+        forComment(task, listOf(PickedFile(uri.toString(), file.name, file.length(), mimeOf(file.name), file.path)), null)
+    }
+
+    /** A comment's [picked] files have gone (sent with it, or taken off): the photos and scans taken for them are deleted. */
+    fun discardTaken(picked: List<PickedFile>) {
+        val paths = picked.mapNotNull { it.path }
+        if (paths.isNotEmpty()) scope.launch(io) { paths.forEach { p -> taken.own(p)?.let(taken::discard) } }
     }
 
     /** Sends one picked file's attach (the [i]th picked). On the IO thread. */

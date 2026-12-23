@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.AttachActions
+import com.ensydo.nativeapp.AttachSources
 import com.ensydo.nativeapp.AttachmentViewer
 import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.CommentFiles
@@ -222,7 +225,7 @@ class CommentFilesTest : NotesComposeTest() {
            ]}""".trimIndent(),
     )
 
-    private fun show(state: CommentFilesState, draft: String = "", taking: AttachTaking? = null) = rule.setContent {
+    private fun show(state: CommentFilesState, draft: String = "", taking: AttachTaking? = null, sources: AttachSources = AttachSources(), hub: FilesHub? = null) = rule.setContent {
         val comments = CardModel.parse(card).comments
         val actions = CommentActions(
             onDraft = { heard += "draft:$it" },
@@ -232,6 +235,8 @@ class CommentFilesTest : NotesComposeTest() {
             onRead = {},
             files = CommentFileActions(
                 taking = taking,
+                sources = sources,
+                ended = hub?.ended,
                 onUnpick = { heard += "unpick:$it" },
                 onOpen = { comment, file, _ -> heard += "open:$comment:${file.id}" },
             ),
@@ -310,16 +315,21 @@ class CommentFilesTest : NotesComposeTest() {
     @Test
     fun pickedFilesWaitUnderTheFieldAndSendWithoutText() {
         val taken = mutableListOf<String>()
-        show(CommentFilesState(listOf(a, b)), taking = AttachTaking({ taken += "photo" }, { taken += "photos" }, { taken += "files" }, { taken += "scan" }))
+        show(CommentFilesState(listOf(a, b)), taking = AttachTaking({ taken += "photo" }, { taken += "photos" }, { taken += "files" }, { taken += "scan" }), sources = AttachSources(camera = true, scan = true))
         // The editor's field comes a frame after the composer: wait for it rather than look at once.
         await { count("comment-composer") == 1 && count("comment-file") == 2 && typable() == 1 }
         rule.onNode(hasTestTag("comment-file") and hasAnyDescendant(hasText("Map.png"))).assertExists()
-        // Photos or files from the paperclip (no camera or scanner for a comment).
+        // The paperclip offers what the card's does, in its order: Take a photo, Photos, Files, Scan a document.
         rule.onNodeWithTag("comment-attach").performClick()
-        rule.onNodeWithTag("attach-camera").assertDoesNotExist()
-        rule.onNodeWithTag("attach-scan").assertDoesNotExist()
+        val entries = rule.onAllNodes(hasAnyAncestor(hasTestTag("attach-menu"))).fetchSemanticsNodes()
+            .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }.filter { it.startsWith("attach-") }
+        assertEquals(listOf("attach-camera", "attach-photos", "attach-files", "attach-scan"), entries)
+        rule.onNodeWithTag("attach-camera").performClick()
+        rule.onNodeWithTag("comment-attach").performClick()
+        rule.onNodeWithTag("attach-scan").performClick()
+        rule.onNodeWithTag("comment-attach").performClick()
         rule.onNodeWithTag("attach-files").performClick()
-        assertEquals(listOf("files"), taken)
+        assertEquals(listOf("photo", "scan", "files"), taken)
         rule.onAllNodes(hasTestTag("comment-file-remove"))[0].performClick()
         // Files alone are something to send.
         rule.onNodeWithTag("comment-send").assertIsEnabled().performClick()
@@ -346,6 +356,19 @@ class CommentFilesTest : NotesComposeTest() {
         await { count("comment-composer") == 1 }
         rule.onNodeWithTag("comment-error").assertExists()
         rule.onNodeWithText("Attachments need a connection. Try again when you're online.").assertExists()
+    }
+
+    @Test
+    fun aCameraOrScannerThatGaveNothingSaysSoUnderTheField() {
+        val hub = FilesHub()
+        show(CommentFilesState(), hub = hub)
+        await { count("comment-composer") == 1 }
+        // Another task's, or the task's own attachments': not this composer's.
+        hub.takeFailed("t2", FilesHub.SCAN_FAILED)
+        hub.takeFailed(CommentFiles.itemOf("t2"), FilesHub.SCAN_FAILED)
+        hub.takeFailed(CommentFiles.itemOf("t1"), FilesHub.CAMERA_FAILED)
+        await { count("comment-error") == 1 }
+        rule.onNodeWithText("The camera didn't take a photo").assertExists()
     }
 
     @Test
