@@ -142,6 +142,7 @@ import com.ensydo.nativeapp.core.StartMarks
 import com.ensydo.nativeapp.screens.list.deviceLook
 import com.ensydo.nativeapp.screens.list.listKey
 import com.ensydo.nativeapp.screens.list.listWindow
+import com.ensydo.nativeapp.screens.list.withPreset
 import uniffi.ensydo_core_uniffi.joinLink
 import uniffi.ensydo_core_uniffi.deviceLink
 import uniffi.ensydo_core_uniffi.qrCode
@@ -2158,6 +2159,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     } else if (note.filter) {
                         nav.go(Route.Filter(note.made))
                     } else {
+                        // New list's Notebook: this device's look of it, before it opens (notes.notebook).
+                        if (notebookNext) {
+                            notebookNext = false
+                            withContext(Dispatchers.IO) { listStore.saveLook(note.made, listStore.look(note.made).withPreset("notebook")) }
+                        }
                         open(note.made)
                         nav.go(Route.List(note.made))
                     }
@@ -3480,10 +3486,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /** New list's Create: the core's `lists` feature puts it after the others; it opens once written. */
-    fun createList(name: String, board: Boolean, color: String?, icon: String?, template: String? = null, into: String? = null) {
+    fun createList(name: String, board: Boolean, color: String?, icon: String?, template: String? = null, into: String? = null, notebook: Boolean = false) {
         if (unlockedAs == null) return
         val clean = name.trim()
         val at = now()
+        notebookNext = notebook
         driver?.send {
             event("lists", "create").put("now", at).put("name", clean).put("board", board)
                 .put("color", color ?: JSONObject.NULL).put("icon", icon ?: JSONObject.NULL)
@@ -3493,6 +3500,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 .apply { if (into != null) put("into", into) }
         }
     }
+
+    /** The list New list is making shows as a notebook on this device, once it's written ([SyncNote.ListsDone]). */
+    // @feature:lists.create
+    @Volatile
+    private var notebookNext = false
 
     /** Edit list's Save: its name, and its colour, icon and [marked] when they were changed (null in color and icon: none, the default icon); the core keeps what it isn't given. */
     fun editList(id: String, name: String, color: Picked?, icon: Picked?, marked: Boolean? = null) {
