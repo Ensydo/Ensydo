@@ -390,7 +390,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.assigned-to-me', title: 'Assigned to me across shared lists', web: 'done', android: 'done' },
   { id: 'views.browse-favourites', title: 'Choose favourite places in Browse\'s bottom row and swap them', web: 'done', android: 'partial:N9Q2ikU0' },
   { id: 'views.browse-pull', title: 'Pull Browse up to make it tall, down to close it', web: 'done', android: 'done' },
-  { id: 'views.command-palette', title: 'Command palette to jump to views or act on the open task', web: 'done', android: 'partial:6mdGTUh4' },
+  { id: 'views.command-palette', title: 'Command palette to jump to views or act on the open task', web: 'done', android: 'done' },
   { id: 'views.completed-toggle', title: 'Show completed tasks in place, at the end, or hide them, per list or view', web: 'done', android: 'done' },
   { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'done' },
   { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done' },

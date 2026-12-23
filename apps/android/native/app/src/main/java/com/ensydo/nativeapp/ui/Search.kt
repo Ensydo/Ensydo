@@ -129,6 +129,8 @@ class SearchPick(
     val onUpdates: () -> Unit = {},
     /** Go to Completed. */
     val onCompleted: () -> Unit = {},
+    /** Go to Activity. */
+    val onActivity: () -> Unit = {},
     /** One of the open task's commands (its card's): the app sends the core's event for that task. */
     val onTask: (CoreCommand) -> Unit = {},
     /** A found calendar event (its key): its details open. */
@@ -467,6 +469,7 @@ fun FloatSearchContent(
                                     CommandAction.Reminders -> pick.onReminders()
                                     CommandAction.Updates -> pick.onUpdates()
                                     CommandAction.Completed -> pick.onCompleted()
+                                    CommandAction.Activity -> pick.onActivity()
                                     CommandAction.NewTask -> pick.onNewTask()
                                     CommandAction.Settings -> pick.onSettings()
                                     is CommandAction.Task -> pick.onTask(a.command)
