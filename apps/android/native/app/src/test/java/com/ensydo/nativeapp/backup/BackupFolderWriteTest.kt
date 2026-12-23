@@ -64,6 +64,53 @@ class BackupFolderWriteTest {
     )
 
     @Test
+    fun keepsItsOwnLastTwo() {
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        backup(11)
+        backup(12)
+        backup(13)
+        assertLeft(12, 13)
+        assertEquals(listOf(name(13), name(12)), BackupFolder.last(c, "ada")!!.ids)
+    }
+
+    @Test
+    fun someoneElsesBackupsInTheFolderStay() {
+        // A reinstall's, a second phone's, a download saved there.
+        others(30, 31)
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        backup(11)
+        backup(12)
+        assertLeft(11, 12, 30, 31)
+    }
+
+    @Test
+    fun theNewestCompleteOneStaysWhileNewerOnesMissSomething() {
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        backup(11, missing = 1)
+        backup(12, missing = 2)
+        backup(13, missing = 1)
+        assertLeft(10, 12, 13)
+        // A complete one again: the older complete one goes.
+        backup(14)
+        assertLeft(13, 14)
+    }
+
+    @Test
+    fun aFailedWriteLeavesNoFileAndDeletesNothing() {
+        BackupFolder.chosen(c, tree, "ada")
+        backup(10)
+        backup(11)
+        val doc = DocumentsContract.buildDocumentUriUsingTree(tree, name(12))
+        shadowOf(c.contentResolver).registerOutputStreamSupplier(doc) { FileOutputStream(File(dir, name(12))) }
+        assertNull(BackupFolder.write(c, "ada", name(12)) { throw java.io.IOException("disk full") })
+        assertLeft(10, 11)
+        assertEquals(listOf(name(10), name(11)), BackupFolder.made(c, "ada").map { it.id })
+    }
+
+    @Test
     fun anotherAccountSeesNoFolderAndLeavesTheBackupsBefore() {
         // However the switch went without a log-out: a session the server ended, a restored profile.
         BackupFolder.chosen(c, tree, "ada")
