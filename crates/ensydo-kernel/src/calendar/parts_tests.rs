@@ -1,9 +1,15 @@
 //! The reader, rules and zones on their own: RFC 5545's examples (3.8.5.3, as ical.js expands
 //! them) and VTIMEZONE offsets against jiff's database.
 
+use super::Work;
 use super::ics::{self, Component, Value};
 use super::recur::{Recur, Start, fields, wall};
 use super::vtimezone::VTimezone;
+use std::cell::Cell;
+
+fn any_work() -> Work {
+    Work(Cell::new(u64::MAX))
+}
 
 /// `YYYY-MM-DDTHH:MM:SS` as wall-clock seconds
 fn at(s: &str) -> super::recur::WallSecs {
@@ -127,7 +133,8 @@ fn occurrences(rule: &str, at: &str, n: usize) -> Vec<String> {
         utc: false,
     });
     let mut out = vec![first];
-    out.extend(r.iter(s, until).filter(|&t| t != first).take(n));
+    let work = any_work();
+    out.extend(r.iter(s, until, &work).filter(|&t| t != first).take(n));
     out.sort_unstable();
     out.into_iter()
         .take(n)
@@ -273,6 +280,7 @@ const BERLIN: &[&str] = &[
 
 #[test]
 fn vtimezone_offsets_match_the_zone_database() {
+    let work = any_work();
     let tz = VTimezone::new(component(BERLIN));
     let berlin = jiff::tz::TimeZone::get("Europe/Berlin").unwrap();
     let mut checked = 0;
@@ -282,7 +290,7 @@ fn vtimezone_offsets_match_the_zone_database() {
     let mut t = from;
     while t < to {
         let (y, ..) = fields(t);
-        let offset = tz.offset(t, y).unwrap();
+        let offset = tz.offset(t, y, &work).unwrap();
         let instant = jiff::Timestamp::from_second(t - offset).unwrap();
         let (_, mo, d, h, ..) = fields(t);
         let near_change = (mo == 3 || mo == 10) && d >= 25 && (1..=3).contains(&h);
@@ -298,13 +306,14 @@ fn vtimezone_offsets_match_the_zone_database() {
 
 #[test]
 fn vtimezone_gaps_and_overlaps_as_ical_js() {
+    let work = any_work();
     let tz = VTimezone::new(component(BERLIN));
     // 02:30 on the spring night doesn't exist: the new offset
-    assert_eq!(tz.offset(at("2026-03-29T02:30:00"), 2026), Ok(7_200));
+    assert_eq!(tz.offset(at("2026-03-29T02:30:00"), 2026, &work), Ok(7_200));
     // 02:30 on the autumn night happens twice: standard time
-    assert_eq!(tz.offset(at("2026-10-25T02:30:00"), 2026), Ok(3_600));
-    assert_eq!(tz.offset(at("2026-10-25T01:59:59"), 2026), Ok(7_200));
-    assert_eq!(tz.offset(at("2026-10-25T03:00:00"), 2026), Ok(3_600));
+    assert_eq!(tz.offset(at("2026-10-25T02:30:00"), 2026, &work), Ok(3_600));
+    assert_eq!(tz.offset(at("2026-10-25T01:59:59"), 2026, &work), Ok(7_200));
+    assert_eq!(tz.offset(at("2026-10-25T03:00:00"), 2026, &work), Ok(3_600));
     // Before its first change: no offset
-    assert_eq!(tz.offset(at("1960-06-01T12:00:00"), 1960), Ok(0));
+    assert_eq!(tz.offset(at("1960-06-01T12:00:00"), 1960, &work), Ok(0));
 }

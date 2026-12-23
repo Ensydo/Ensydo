@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 
+use super::Work;
 use super::ics::{Component, ParseError, Value};
 use super::recur::{Start, WallSecs, wall};
 
@@ -26,6 +27,8 @@ pub(super) struct VTimezone {
     changes: RefCell<Option<(i64, Vec<Change>)>>,
 }
 
+/// Where the years an expansion covers are counted from
+const FIRST_YEAR: i64 = 1970;
 /// Onsets read from one observance's RRULE, at most
 const MAX_CHANGES: usize = 10_000;
 
@@ -37,21 +40,24 @@ impl VTimezone {
         }
     }
 
-    /// `utcOffset(tt)` in seconds for a wall-clock time in year `year`
-    pub fn offset(&self, t: WallSecs, year: i64) -> Result<i64, ParseError> {
+    /// `utcOffset(tt)` in seconds for a wall-clock time in year `year`. The onsets are kept from
+    /// one call to the next; when a later year needs more, at least as many years are added as
+    /// there were
+    pub fn offset(&self, t: WallSecs, year: i64, work: &Work) -> Result<i64, ParseError> {
         let covered = self.changes.borrow().as_ref().map(|(y, _)| *y);
-        if covered.is_none_or(|y| y < year) {
+        if covered.is_none_or(|y| y < year) && !(covered.is_some() && work.is_spent()) {
+            let until = covered.map_or(year + 5, |y| (y + (y - FIRST_YEAR).max(5)).max(year + 5));
             let mut changes = Vec::new();
             for c in &self.component.comps {
-                expand(c, year + 5, &mut changes)?;
+                expand(c, until, &mut changes, work)?;
             }
             // Stable, as JS's sort: equal onsets keep their order
             changes.sort_by_key(|c| c.utc);
-            *self.changes.borrow_mut() = Some((year + 5, changes));
+            *self.changes.borrow_mut() = Some((until, changes));
         }
         let guard = self.changes.borrow();
         let changes = guard.as_ref().map(|(_, c)| c.as_slice()).unwrap_or(&[]);
-        Ok(lookup(changes, t))
+        Ok(lookup(changes, t, work))
     }
 }
 
@@ -65,7 +71,12 @@ fn offset_of(c: &Component, name: &str) -> Result<Option<i64>, ParseError> {
 }
 
 /// `_expandComponent`: an observance's onsets up to `until_year`
-fn expand(c: &Component, until_year: i64, out: &mut Vec<Change>) -> Result<(), ParseError> {
+fn expand(
+    c: &Component,
+    until_year: i64,
+    out: &mut Vec<Change>,
+    work: &Work,
+) -> Result<(), ParseError> {
     if !c.has("dtstart") || !c.has("tzoffsetto") || !c.has("tzoffsetfrom") {
         return Ok(());
     }
@@ -132,7 +143,7 @@ fn expand(c: &Component, until_year: i64, out: &mut Vec<Change>) -> Result<(), P
             utc: false,
         });
         // A rule changes the offset a few times a year: more is a hostile file
-        for t in rule.iter(from, until).take(MAX_CHANGES) {
+        for t in rule.iter(from, until, work).take(MAX_CHANGES) {
             if t >= last {
                 break;
             }
@@ -143,7 +154,7 @@ fn expand(c: &Component, until_year: i64, out: &mut Vec<Change>) -> Result<(), P
 }
 
 /// The offset in force at wall-clock `t` (`utcOffset` after `_ensureCoverage`)
-fn lookup(changes: &[Change], t: WallSecs) -> i64 {
+fn lookup(changes: &[Change], t: WallSecs, work: &Work) -> i64 {
     let Some(last) = changes.len().checked_sub(1) else {
         return 0;
     };
@@ -153,7 +164,17 @@ fn lookup(changes: &[Change], t: WallSecs) -> i64 {
     let mut n = nearby(changes, t).min(last);
     let mut found: Option<usize> = None;
     let mut down = false;
+    let mut looked = 0;
     while let Some(c) = get(n) {
+        looked += 1;
+        if looked > 16 {
+            // A zone changes a few times a year: this many onsets at once are looked at only as
+            // long as the file's work lasts
+            if work.is_spent() {
+                break;
+            }
+            work.spend(3);
+        }
         if t >= local(&c) {
             found = Some(n);
         } else {
