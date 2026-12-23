@@ -346,7 +346,26 @@ pub enum ShareAsk {
         email: String,
         /// Their name as the sheet showed them ("" for none), for the toast once invited.
         name: String,
+        /// The server finds people by email, as it said when asked for this address: the
+        /// question is worded as the list's Share words it (`ShareInviteNew.svelte`).
+        #[cfg(feature = "screens")]
+        #[serde(default = "yes")]
+        discovery: bool,
+        /// How the server invites them, as it said when asked for this address.
+        #[cfg(feature = "screens")]
+        #[serde(default = "unknown_mode")]
+        invites: sharing::InviteMode,
     },
+}
+
+#[cfg(feature = "screens")]
+const fn yes() -> bool {
+    true
+}
+
+#[cfg(feature = "screens")]
+const fn unknown_mode() -> sharing::InviteMode {
+    sharing::InviteMode::Unknown
 }
 
 /// What the shell shows of a routine's Share once it's done.
@@ -393,12 +412,29 @@ fn share_end(
                     fingerprint: fingerprint.clone(),
                 });
             }
-            (sharing::Outcome::NoAccount { email, .. }, _) if !list.is_empty() => {
+            #[cfg_attr(
+                not(feature = "screens"),
+                expect(unused_variables, reason = "the modes are read only with screens")
+            )]
+            (
+                sharing::Outcome::NoAccount {
+                    email,
+                    #[cfg(feature = "screens")]
+                    discovery,
+                    #[cfg(feature = "screens")]
+                    invites,
+                },
+                _,
+            ) if !list.is_empty() => {
                 asks.push(ShareAsk::NoAccount {
                     list,
                     list_name,
                     email: email.clone(),
                     name: name.clone(),
+                    #[cfg(feature = "screens")]
+                    discovery: *discovery,
+                    #[cfg(feature = "screens")]
+                    invites: *invites,
                 });
             }
             _ => failed = true,
@@ -2125,6 +2161,7 @@ fn answer(
             list_name,
             email,
             name,
+            ..
         } => (list, list_name, email, name, false),
     };
     let (list, list_name, email, name) =
@@ -2360,6 +2397,37 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::{CategoryAct, CategoryWrite, Obj, Set, category_write, move_refused, refused};
+
+    /// An address with no account is asked about worded as the server invites (the list's
+    /// Share words it so: `ShareInviteNew.svelte`).
+    #[cfg(feature = "screens")]
+    #[test]
+    fn an_address_without_an_account_is_asked_about_with_how_the_server_invites() {
+        use super::{Invitee, ShareAsk, share_end};
+        use crate::features::sharing::{InviteMode, Outcome};
+        let invitee = Invitee {
+            person: "email:new@example.com".into(),
+            email: Some("new@example.com".into()),
+            watches: false,
+            outcome: Outcome::NoAccount {
+                email: "new@example.com".into(),
+                discovery: false,
+                invites: InviteMode::Admin,
+            },
+        };
+        let (_, asks) = share_end(&[], &[(invitee, "New".into())], Some(("l", "Family")), None);
+        assert_eq!(
+            asks,
+            [ShareAsk::NoAccount {
+                list: "l".into(),
+                list_name: "Family".into(),
+                email: "new@example.com".into(),
+                name: "New".into(),
+                discovery: false,
+                invites: InviteMode::Admin,
+            }]
+        );
+    }
 
     #[test]
     fn a_watched_or_missing_routine_is_refused_a_deleted_ones_undo_isnt() {

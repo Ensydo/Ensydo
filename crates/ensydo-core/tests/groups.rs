@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::groups::{Call, CallKind, Event as GroupsEvent, GroupsOp, Outcome};
+use ensydo_core::features::sharing::InviteMode;
 use ensydo_core::features::sync::Event as SyncEvent;
 use ensydo_core::screens::groups::{GroupsScreen, ShareGroupsScreen};
 use ensydo_core::screens::members::Fetch;
@@ -241,7 +242,9 @@ impl World {
         let parts: Vec<&str> = path.split('/').collect();
         match (method, parts.as_slice()) {
             ("GET", ["", "groups"]) => (200, json!({ "groups": self.groups, "invites": [] })),
-            ("GET", ["", "instance"]) => (200, json!({ "discovery": true })),
+            ("GET", ["", "instance"]) => {
+                (200, json!({ "discovery": true, "shareInvites": "admin" }))
+            }
             ("PUT", ["", "identity"]) => (200, json!({})),
             ("GET", ["", users]) if users.starts_with("users?email=") => {
                 let email = users
@@ -570,8 +573,11 @@ fn an_address_without_an_account_is_offered_an_invitation_by_email() {
             email: "Dora@x.test".into(),
             trusted_fingerprint: None,
         }),
+        // Worded as the server invites: here an invite-only one's admin is asked.
         Outcome::NoAccount {
-            email: "dora@x.test".into()
+            email: "dora@x.test".into(),
+            discovery: true,
+            invites: InviteMode::Admin,
         }
     );
     assert_eq!(

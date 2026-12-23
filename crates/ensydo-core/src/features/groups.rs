@@ -380,6 +380,14 @@ pub enum Outcome {
     NoAccount {
         /// The address, lower-cased.
         email: String,
+        /// The server finds people by email, as it said when asked for this address
+        /// ([`sharing::invite_modes`]; `GroupPage.svelte`'s `discovery`).
+        #[cfg(feature = "screens")]
+        discovery: bool,
+        /// How the server invites them, as it said when asked for this address
+        /// (`ShareInviteNew.svelte`'s `mode`).
+        #[cfg(feature = "screens")]
+        invites: sharing::InviteMode,
     },
     /// [`Event::Invite`]: the person's key is not the one remembered: send it again with
     /// `trustedFingerprint` once the user compared and agrees.
@@ -1014,10 +1022,23 @@ async fn invite(
 ) -> Result<Outcome, Failure> {
     // The lists shared with the group must be on the server first (the web's `syncNow`).
     s.engine.sync().await.map_err(|e| engine_failure(&e))?;
-    let sharing::Found::User(user) = user_for(s, email).await? else {
-        return Ok(Outcome::NoAccount {
-            email: email.to_lowercase(),
-        });
+    let user = match user_for(s, email).await? {
+        sharing::Found::User(user) => user,
+        #[cfg_attr(
+            not(feature = "screens"),
+            expect(unused_variables, reason = "the modes are read only with screens")
+        )]
+        sharing::Found::Nobody(info) => {
+            #[cfg(feature = "screens")]
+            let (discovery, invites) = sharing::invite_modes(info.as_ref());
+            return Ok(Outcome::NoAccount {
+                email: email.to_lowercase(),
+                #[cfg(feature = "screens")]
+                discovery,
+                #[cfg(feature = "screens")]
+                invites,
+            });
+        }
     };
     let g = group(&s.api, id).await?;
     let taken = g
