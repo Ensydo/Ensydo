@@ -24,6 +24,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                     generation: s.invites.generation.wrapping_add(1),
                     ..Default::default()
                 };
+                s.groups.forget();
             }
             s.server = server;
             s.zone = zone;
@@ -149,6 +150,10 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             // they are, [`invitations`]).
             if key == ScreenKey::Invitations && s.invites.data.is_none() && !s.invites.asking {
                 s.invites.stale = true;
+            }
+            // The groups each time they're shown (the web's page asks as it opens).
+            if key == ScreenKey::Groups {
+                s.groups.shown();
             }
             // (What it picks from the lists is kept for the changes to come and the next time.)
             if key.keeps_today_picks() {

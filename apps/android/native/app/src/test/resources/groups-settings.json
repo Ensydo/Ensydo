@@ -1,0 +1,146 @@
+{
+  "screen": "groups",
+  "fetch": "ready",
+  "offline": false,
+  "groups": [
+    {
+      "id": "c0313260-388a-4928-b303-b7e22c7f1065",
+      "name": "Family",
+      "mine": true,
+      "count": 2,
+      "ownerName": "me",
+      "faces": [
+        {
+          "picture": null,
+          "color": "pink",
+          "letters": "M"
+        },
+        {
+          "picture": null,
+          "color": "teal",
+          "letters": "B"
+        }
+      ],
+      "people": [
+        {
+          "id": "00000000-0000-4000-8000-0000000000a1",
+          "name": "me",
+          "email": "me@x.test",
+          "me": true,
+          "owner": true,
+          "invited": false,
+          "canManage": false,
+          "canWithdraw": false,
+          "avatar": {
+            "picture": null,
+            "color": "pink",
+            "letters": "M"
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-0000000000b2",
+          "name": "bob",
+          "email": "bob@x.test",
+          "me": false,
+          "owner": false,
+          "invited": false,
+          "canManage": true,
+          "canWithdraw": false,
+          "avatar": {
+            "picture": null,
+            "color": "teal",
+            "letters": "B"
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-0000000000c3",
+          "name": "carol",
+          "email": "carol@x.test",
+          "me": false,
+          "owner": false,
+          "invited": true,
+          "canManage": false,
+          "canWithdraw": true,
+          "avatar": {
+            "picture": null,
+            "color": "red",
+            "letters": "C"
+          }
+        }
+      ],
+      "pending": [
+        {
+          "id": "p1",
+          "email": "dora@x.test",
+          "via": "email",
+          "canWithdraw": true
+        }
+      ],
+      "shared": [
+        {
+          "id": "a1",
+          "name": "Home",
+          "area": true
+        },
+        {
+          "id": "l1",
+          "name": "Groceries",
+          "area": false
+        }
+      ]
+    },
+    {
+      "id": "62cfc3fe-6318-4b85-bab5-2f1dc74284b1",
+      "name": "Book club",
+      "mine": false,
+      "count": 2,
+      "ownerName": "bob",
+      "faces": [
+        {
+          "picture": null,
+          "color": "pink",
+          "letters": "M"
+        },
+        {
+          "picture": null,
+          "color": "teal",
+          "letters": "B"
+        }
+      ],
+      "people": [
+        {
+          "id": "00000000-0000-4000-8000-0000000000b2",
+          "name": "bob",
+          "email": "bob@x.test",
+          "me": false,
+          "owner": true,
+          "invited": false,
+          "canManage": false,
+          "canWithdraw": false,
+          "avatar": {
+            "picture": null,
+            "color": "teal",
+            "letters": "B"
+          }
+        },
+        {
+          "id": "00000000-0000-4000-8000-0000000000a1",
+          "name": "me",
+          "email": "me@x.test",
+          "me": true,
+          "owner": false,
+          "invited": false,
+          "canManage": false,
+          "canWithdraw": false,
+          "avatar": {
+            "picture": null,
+            "color": "pink",
+            "letters": "M"
+          }
+        }
+      ],
+      "pending": [],
+      "shared": []
+    }
+  ]
+}

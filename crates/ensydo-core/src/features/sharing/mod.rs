@@ -1375,7 +1375,7 @@ async fn discovery_on(s: &CoreSharer) -> bool {
 }
 
 /// The fingerprint of a person's keys (`fingerprint`, keys.ts); empty without a key.
-fn fingerprint_of(public_key: &str, kem_public_key: Option<&str>) -> String {
+pub(crate) fn fingerprint_of(public_key: &str, kem_public_key: Option<&str>) -> String {
     if public_key.is_empty() {
         return String::new();
     }
@@ -1386,7 +1386,7 @@ fn fingerprint_of(public_key: &str, kem_public_key: Option<&str>) -> String {
 /// with discovery; without it, only people in a list with this user now, with their current key),
 /// else a contact of this user's whose key is of the current generation (an older one they no
 /// longer hold; yHxA385P), as the user the invitation is sealed for.
-async fn user_for(
+pub(crate) async fn user_for(
     s: &CoreSharer,
     email: &str,
 ) -> Result<Option<ensydo_kernel::sharing::UserInfo>, Failure> {

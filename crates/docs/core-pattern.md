@@ -1210,6 +1210,19 @@ are the kernel's flows the web calls too (`api_keys::add_api_key`, `agents::add_
 the sharing flows they need the open engine; each ends with one
 `Effect::Access(AccessOp::Done { call, result })`, a new key or code in it as `Sensitive`.
 
+### Groups flows
+
+`features/groups.rs` (mRBdsDZS, `screens` feature) is Settings › Groups (`groups.manage`): `Load`
+(`GET /groups`, the names opened, the owner's invitations by email that can go out now sent first:
+`completePendingGroupInvites`), `Create`, `Rename`, `Invite` (sync, find the user as the share
+dialog's `userFor`, refuse someone in the group or invited, check the key as `Invite` of sharing
+does, trust on first use, `inviteToGroup`), `InviteByEmail`, `WithdrawPending`, `Remove` (a member,
+or an invitation withdrawn), `MakeOwner`, `End`, `Owned` (the leave dialog's lists) and `Leave`,
+on the kernel's `groups.rs`, which the web calls too. A flow on a group reads the groups from the
+server first. Each ends with one `Effect::Groups(GroupsOp::Done { call, result })`. The Groups
+screen (`ScreenKey::Groups`, `screens/groups.rs`) sends `Load` itself while it's shown: when shown,
+after each change and after each sync that reached the server, as the invitations do.
+
 ### Sharing flows
 
 `features/sharing/` (m6z6i52m) runs the sharing flows on the kernel's `nesting.rs`,

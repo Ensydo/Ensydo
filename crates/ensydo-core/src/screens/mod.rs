@@ -52,6 +52,7 @@ pub mod drafts;
 pub mod event_text;
 pub mod feed;
 pub mod filter_editor;
+pub mod groups;
 mod held;
 pub mod invitations;
 mod kept;
@@ -396,6 +397,9 @@ pub enum ScreenKey {
     /// Invitations to shared lists that wait for an answer ([`invitations`]): the core asks the
     /// server for them while it's shown. Show it only with an account.
     Invitations,
+    /// Settings › Groups ([`groups`]): the groups this user is in, each with its page's facts;
+    /// the core asks the server for them while it's shown. Show it only with an account.
+    Groups,
     /// The calendar's month (phones): tasks, deadlines, repeats and events by day.
     Calendar {
         /// The month, `YYYY-MM`; none: today's.
@@ -722,6 +726,8 @@ pub enum Screen {
     Members(Box<members::MembersScreen>),
     /// [`ScreenKey::Invitations`].
     Invitations(Box<invitations::InvitationsScreen>),
+    /// [`ScreenKey::Groups`].
+    Groups(Box<groups::GroupsScreen>),
     /// [`ScreenKey::DeleteAccount`].
     DeleteAccount(Box<delete_account::DeleteAccount>),
     /// [`ScreenKey::Calendars`].
@@ -976,6 +982,8 @@ pub struct Screens {
     unannounced: BTreeSet<ScreenKey>,
     /// The invitations the server gave last ([`invitations`]).
     invites: invitations::InvitesSlot,
+    /// The groups the server gave last ([`groups::follow`]).
+    groups: groups::GroupsSlot,
     /// The external calendars: their kept files, occurrences and fetches.
     calendars: calendars::Calendars,
     /// The records in `builder` that have a part in reminders (`concerns_reminders`), kept as
@@ -1286,6 +1294,7 @@ impl Screens {
                     cx.email.as_deref(),
                 )))
             }
+            ScreenKey::Groups => Screen::Groups(Box::new(groups::build(v, cx, &self.groups))),
             ScreenKey::Start { device } => Screen::Start(Box::new(start::build(
                 v,
                 self.settings_fields(),
