@@ -18,6 +18,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.ensydo.nativeapp.screens.tags.TagPageNav
 import com.ensydo.nativeapp.screens.routines.ShareAsks
 import com.ensydo.nativeapp.screens.filters.FilterEditorHost
 import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
@@ -1991,6 +1992,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         Log.w(TAG, "sync ${note.call} failed: ${note.error}")
                         if (note.call == "reminder") ReminderActions.liveEnded(false)
                         if (note.call == "add") addEnds.ended(null)
+                        // @feature:tags.view
+                        if (note.call == "batch") tagPageNav.failed(note.undid)
                         // An Undo that failed stays offered: the core kept it, a second tap tries again.
                         undoing?.takeIf { it.answeredBy(note.call, note.undid) }?.let {
                             _undo.value = it
@@ -2034,6 +2037,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     SyncNote.ExportFailed -> exportFailed()
                     is SyncNote.Undoable -> {
                         _undo.value = note.toast
+                        // A rename from the tag's page: the page shows the tag under its new name.
+                        // @feature:tags.view
+                        if (note.toast.call == "batch") tagPageNav.toast(note.toast)
                         // The copy opens once it's written, with the original's look on this device, as the web shows it after Duplicate.
                         note.made?.let { made ->
                             val of = note.toast.show
@@ -2045,6 +2051,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     }
                     is SyncNote.Ended -> {
                         if (note.call == "reminder") ReminderActions.liveEnded(true)
+                        // The Undo of a rename from the tag's page: the old name's page again.
+                        // @feature:tags.view
+                        if (note.call == "batch") tagPageNav.ended(note.undid)
                         undoing?.takeIf { it.answeredBy(note.call, note.undid) }?.let {
                             undoing = null
                             // A saved filter back from its Delete shows again, as on the web (once it's there: its page leaves while it isn't).
@@ -3481,6 +3490,26 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (unlockedAs == null) return
         val at = now()
         driver?.send { event("batch", "removeTag").put("now", at).put("tag", tag) }
+    }
+
+    /** Where a tag's page goes after its Rename, Remove and the rename's Undo. */
+    // @feature:tags.view
+    private val tagPageNav = TagPageNav(nav)
+
+    /** The tag page's Remove from all tasks: its page leaves (the web shows the Inbox), then the core takes it off every task (Undo puts it back). */
+    // @feature:tags.view
+    fun removeShownTag(tag: String) {
+        if (unlockedAs == null) return
+        tagPageNav.removing(tag)
+        removeTag(tag)
+    }
+
+    /** The tag page's Rename: as Settings → Tags', and the page goes to the tag's new name (the core's cleaned one, from its toast). */
+    // @feature:tags.view
+    fun renameShownTag(from: String, to: String) {
+        if (unlockedAs == null) return
+        tagPageNav.renaming(from)
+        renameTag(from, to)
     }
 
     /** Picks [tag]'s colour; null: its automatic one (Settings → Tags). */

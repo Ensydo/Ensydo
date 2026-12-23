@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.tags.TagPage
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Inbox
 
@@ -92,6 +93,8 @@ class Chrome {
 
     /** The saved filter whose page is on screen, for its ⋮ (Edit, Delete). */
     var filterShown by mutableStateOf<String?>(null)
+    /** The tag whose page is on screen, for its ⋮ (its colour, Rename, Remove from all tasks). */
+    val tagPage = TagPage()
     /** Opens a new task's card for a day (and an hour) tapped on the calendar. */
     var newTaskAt: (CalendarSpot) -> Unit = {}
     /** Opens a new task's card, as the + does (an empty Today's New task). */
