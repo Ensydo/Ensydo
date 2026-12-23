@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -19,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesCore
@@ -157,7 +159,7 @@ class AddSubtaskTest {
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
         assertEquals(1, compose.onAllNodesWithTag("menu-subtask", useUnmergedTree = true).fetchSemanticsNodes().size)
-        compose.onNodeWithTag("menu-subtask", useUnmergedTree = true).performClick()
+        compose.onNode(hasTestTag("menu-subtask") and inSight, useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTagCount("subtask-add") == 1 }
         compose.waitForIdle()
         val field = compose.onNodeWithTag("subtask-add")
@@ -176,7 +178,7 @@ class AddSubtaskTest {
         compose.waitForIdle()
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("menu-subtask", useUnmergedTree = true).performClick()
+        compose.onNode(hasTestTag("menu-subtask") and inSight, useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTagCount("subtask-add") == 1 }
         compose.waitForIdle()
         compose.onNodeWithTag("new-task-save").performClick()
@@ -194,7 +196,7 @@ class AddSubtaskTest {
         compose.waitForIdle()
         compose.onNodeWithTag("detail-more").performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("menu-subtask", useUnmergedTree = true).performClick()
+        compose.onNode(hasTestTag("menu-subtask") and inSight, useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTagCount("subtask-add") == 1 }
         compose.waitForIdle()
         compose.onNodeWithTag("subtask-add").performTextInput("Pack")
