@@ -6,7 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -113,9 +115,9 @@ class CalendarScreenTest : NotesComposeTest() {
     fun aDayTappedInTheMonthShowsDayAndBackGoesToTheMonth() {
         show(Store(CalendarRange.Month))
         await { shown("calendar-month-day") }
-        val all = rule.onAllNodesWithTag("calendar-month-day")
-        val onScreen = all.fetchSemanticsNodes().withIndex().filter { it.value.boundsInRoot.width > 0f }.map { it.index }
-        all[onScreen[14]].performTouchInput { click(center) }
+        // Found and tapped in one go: a neighbouring month composed in between moves the days' indices.
+        val inSight = SemanticsMatcher("in sight") { it.boundsInRoot.width > 0f }
+        rule.onAllNodes(hasTestTag("calendar-month-day") and inSight)[14].performTouchInput { click(center) }
         await { core.lastCount() == 1 && shown("calendar-days") }
         assertTrue(!shown("calendar-month-day"))
         rule.runOnUiThread { back.onBackPressed() }
