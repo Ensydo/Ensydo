@@ -135,6 +135,18 @@ describe('eventReminders (Rv6Ratd8)', () => {
   });
 });
 
+describe('long texts', () => {
+  it("a series' long title and location are cut, not copied for each of its times", () => {
+    const title = 'x'.repeat(1_000_000);
+    const occurrences = Array.from({ length: 5_000 }, (_, i) =>
+      occ({ key: `s/${i}`, title, location: title, start: at(10, 14) + i * 600_000 }),
+    );
+    const out = eventReminders([{ calendar: cal('10'), occurrences }], at(10, 12), 35);
+    expect(out).toHaveLength(500);
+    expect(out[0]).toMatchObject({ title: 'x'.repeat(1_000), location: 'x'.repeat(1_000) });
+  });
+});
+
 describe('event reminders on the server (Rv6Ratd8)', () => {
   it('go up as opaque tokens beside the tasks, and only this device finds them back', async () => {
     const now = at(10, 12);

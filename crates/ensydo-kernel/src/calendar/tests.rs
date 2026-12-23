@@ -264,6 +264,18 @@ mod hostile {
     }
 
     #[test]
+    fn an_event_keeps_a_hundred_alarms() {
+        let alarms: String = (0..1_000)
+            .map(|n| format!("BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:-PT{n}M\r\nEND:VALARM\r\n"))
+            .collect();
+        let out = read(&format!(
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20261215T110000Z\r\n{alarms}END:VEVENT\r\nEND:VCALENDAR\r\n"
+        ))
+        .unwrap();
+        assert_eq!(out.occurrences[0].alarms.len(), 100);
+    }
+
+    #[test]
     fn deep_nesting() {
         let mut text = String::from("BEGIN:VCALENDAR\r\n");
         for _ in 0..200_000 {
