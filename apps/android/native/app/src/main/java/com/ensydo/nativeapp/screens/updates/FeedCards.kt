@@ -99,7 +99,7 @@ private fun SeenLine() {
 }
 
 @Composable
-private fun DayHeading(card: FeedCard, top: Boolean) {
+internal fun DayHeading(card: FeedCard, top: Boolean) {
     val c = LocalColors.current
     Txt(
         currentRowWords().day(card.day),
@@ -184,7 +184,7 @@ private fun ListHead(list: FeedList, onOpen: () -> Unit) {
 
 /** A line (`history-event`): the person's circle (a dot while new), who and what, a comment's quote, when. */
 @Composable
-private fun LineView(line: FeedLine, fresh: Boolean) {
+internal fun LineView(line: FeedLine, fresh: Boolean) {
     val c = LocalColors.current
     val newLabel = stringResource(R.string.history_new)
     val text = lineText(line, dim = fresh && !line.fresh)
