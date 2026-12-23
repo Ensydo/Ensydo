@@ -252,7 +252,10 @@ fn screens(v: &ViewData) -> Vec<(String, Value)> {
         &area::build_board(v, &cx, &[], "l2", &plain),
     );
     add("settings".into(), &settings::build(v, None));
-    add("trash".into(), &bins::build(v, &cx, bins::Which::Trash));
+    add(
+        "trash".into(),
+        &bins::build(v, &cx, &[], bins::Which::Trash),
+    );
     add("search".into(), &search::build(v, &cx, "task", &ids[..3]));
     add("search text".into(), &search::build(v, &cx, "some", &[]));
     add("selection".into(), &selection::build(v, &cx, &ids));

@@ -1,0 +1,550 @@
+//! History's writes (`features::history`, mRBdsDZS) on a core whose engine a [`World`] answers
+//! like a store: the Trash's Delete forever of tasks and lists, and what the Trash shows of
+//! who may delete what for good.
+#![cfg(feature = "screens")]
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    reason = "a test: a panic fails it"
+)]
+
+use std::collections::BTreeMap;
+
+use ensydo_core::features::history::Event as HistoryEvent;
+use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::keys::{derive_id_key, record_ids};
+use ensydo_kernel::sync::storage::LocalRecord;
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+const MASTER: [u8; 32] = [0x5c; 32];
+const SEED: [u8; 32] = [0xa5; 32];
+/// 2026-12-16 12:00 in Berlin.
+const NOON: i64 = 1_797_418_800_000;
+
+/// The shell: a store answering every storage request at once, and the notifications.
+struct World {
+    core: Core,
+    records: BTreeMap<String, LocalRecord>,
+    meta: BTreeMap<String, String>,
+    open: Vec<Request>,
+    notes: Vec<SyncOp>,
+    now: i64,
+}
+
+impl World {
+    /// A core over `records`, each list with its key, the settings as `reminder` says, the
+    /// engine open as `me` and the screens started (when `start`).
+    fn new(
+        me: &str,
+        now: i64,
+        records: &[LocalRecord],
+        reminder: &Value,
+        start: Option<&Value>,
+        spaces: &Value,
+    ) -> Self {
+        let id_key = derive_id_key(&MASTER).unwrap();
+        let mut store: BTreeMap<String, LocalRecord> =
+            records.iter().map(|r| (r.id.clone(), r.clone())).collect();
+        let stored = |id: String, payload: Value| LocalRecord {
+            id,
+            space_id: me.into(),
+            key_id: "master".into(),
+            payload: payload.as_object().cloned(),
+            seq: 1,
+            dirty: false,
+            rev: 1,
+            synced: None,
+            pending: None,
+        };
+        for r in records {
+            let is_list = r.payload.as_ref().is_some_and(|p| p["type"] == "list");
+            if is_list {
+                let id = record_ids::key(id_key.as_slice(), &r.id, 1).unwrap();
+                let key = json!({
+                    "type": "key", "schema": 4, "spaceId": r.id, "version": 1,
+                    "key": to_base64(&[7; 32]), "t": "00000000100aadev1",
+                });
+                store.insert(id.clone(), stored(id, key));
+            }
+        }
+        if *reminder != json!("unset") {
+            let id = record_ids::settings(id_key.as_slice()).unwrap();
+            let settings = json!({
+                "type": "settings", "schema": 4, "t": "00000000100aadev1",
+                "fields": { "defaultReminder": reminder },
+            });
+            store.insert(id.clone(), stored(id, settings));
+        }
+        let mut w = Self {
+            core: Core::with_secrets(Secrets {
+                seed: Zeroizing::new(SEED),
+                master_key: Some(Zeroizing::new(MASTER)),
+            }),
+            records: store,
+            // This schema and keyed ids already: nothing to start over or move.
+            meta: BTreeMap::from([
+                ("keyedIds".into(), "2".into()),
+                ("payloadSchema".into(), "4".into()),
+                ("localFormat".into(), "1".into()),
+                ("spaces".into(), spaces.to_string()),
+            ]),
+            open: Vec::new(),
+            notes: Vec::new(),
+            now,
+        };
+        w.event(Event::Sync(SyncEvent::Open {
+            now,
+            user_id: me.into(),
+            before_merge: false,
+        }));
+        w.settle();
+        if let Some(language) = start {
+            w.event(Event::Screens(ScreensEvent::Start {
+                now,
+                zone: language["zone"].as_str().unwrap().into(),
+                me: Some(me.into()),
+                email: None,
+                inbox_name: "Inbox".into(),
+                language: serde_json::from_value::<Language>(language["language"].clone()).unwrap(),
+                week_starts_on: None,
+                server: None,
+            }));
+            w.settle();
+        }
+        w.notes.clear();
+        w
+    }
+
+    fn take(&mut self, requests: Vec<Request>) {
+        for r in requests {
+            match (&r.id, &r.effect) {
+                (Some(_), _) => self.open.push(r),
+                (None, Effect::Sync(op)) => self.notes.push(op.clone()),
+                (None, _) => {}
+            }
+        }
+    }
+
+    fn event(&mut self, e: Event) {
+        let requests = self.core.update(e);
+        self.take(requests);
+    }
+
+    fn settle(&mut self) {
+        self.settle_from(false);
+    }
+
+    /// Answers what's asked, the first asked first; or, `last_first`, the last asked first.
+    fn settle_from(&mut self, last_first: bool) {
+        while !self.open.is_empty() {
+            let r = if last_first {
+                self.open.pop().unwrap()
+            } else {
+                self.open.remove(0)
+            };
+            let answer = match &r.effect {
+                Effect::Storage(op) => self.store(op),
+                other => panic!("not a storage request: {other:?}"),
+            };
+            let requests = self
+                .core
+                .resolve_at(r.id.unwrap(), self.now, answer)
+                .unwrap();
+            self.take(requests);
+        }
+    }
+
+    /// The store: each op in one transaction.
+    fn store(&mut self, op: &StorageOp) -> Answer {
+        let records = |f: &dyn Fn(&LocalRecord) -> bool| Answer::Records {
+            records: self.records.values().filter(|r| f(r)).cloned().collect(),
+        };
+        match op {
+            StorageOp::GetMany { ids } => Answer::Many {
+                records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
+            },
+            StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
+            StorageOp::All | StorageOp::Tagged { .. } => records(&|_| true),
+            StorageOp::Versions => Answer::Versions {
+                versions: self
+                    .records
+                    .values()
+                    .map(|r| (r.id.clone(), r.rev, r.seq))
+                    .collect(),
+            },
+            StorageOp::ListRecords => {
+                records(&|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+            }
+            StorageOp::ChildrenOf { parents } => records(&|r| {
+                r.payload.as_ref().is_some_and(|p| {
+                    // Items by their parent, comments by their task.
+                    let on = if p["type"] == "comment" {
+                        "item"
+                    } else {
+                        "parent"
+                    };
+                    p.get("fields")
+                        .and_then(|f| f.get(on))
+                        .and_then(Value::as_str)
+                        .is_some_and(|parent| parents.iter().any(|x| x == parent))
+                })
+            }),
+            StorageOp::Dirty => records(&|r| r.dirty && r.payload.is_some()),
+            StorageOp::Pending => records(&|r| r.pending.is_some()),
+            StorageOp::PutIfUnchanged { rows } => {
+                let conflicts: Vec<String> = rows
+                    .iter()
+                    .filter(|row| {
+                        self.records
+                            .get(&row.record.id)
+                            .map_or((0, 0), |s| (s.rev, s.seq))
+                            != (row.base_rev, row.base_seq)
+                    })
+                    .map(|row| row.record.id.clone())
+                    .collect();
+                if conflicts.is_empty() {
+                    for row in rows {
+                        self.records
+                            .insert(row.record.id.clone(), row.record.clone());
+                    }
+                }
+                Answer::Put { conflicts }
+            }
+            StorageOp::RemoveUnchanged { revs } => {
+                let mut ids = Vec::new();
+                for r in revs {
+                    match self.records.get(&r.id) {
+                        Some(s) if s.rev != r.rev => ids.push(r.id.clone()),
+                        _ => {
+                            self.records.remove(&r.id);
+                        }
+                    }
+                }
+                Answer::Ids { ids }
+            }
+            StorageOp::Remove { ids } => {
+                for id in ids {
+                    self.records.remove(id);
+                }
+                Answer::Done
+            }
+            StorageOp::GetMeta { key } => Answer::Meta {
+                value: self.meta.get(key).cloned(),
+            },
+            StorageOp::SetMeta { key, value } => {
+                self.meta.insert(key.clone(), value.clone());
+                Answer::Done
+            }
+            StorageOp::SetMetaIf {
+                key,
+                expected,
+                value,
+            } => {
+                if self.meta.get(key) == expected.as_ref() {
+                    self.meta.insert(key.clone(), value.clone());
+                    Answer::Put { conflicts: vec![] }
+                } else {
+                    Answer::Put {
+                        conflicts: vec![key.clone()],
+                    }
+                }
+            }
+            other => panic!("not asked here: {other:?}"),
+        }
+    }
+
+    /// Runs `e`; the core's notes.
+    fn history(&mut self, e: HistoryEvent) -> Vec<SyncOp> {
+        self.notes.clear();
+        self.event(Event::History(e));
+        self.settle();
+        std::mem::take(&mut self.notes)
+    }
+
+    /// Screen `key`'s model as JSON.
+    fn screen(&self, key: &ScreenKey) -> Value {
+        serde_json::to_value(self.core.screen(key).unwrap()).unwrap()
+    }
+}
+
+fn record(id: &str, space: &str, kind: &str, fields: &Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "00000000100aadev1", "fields": fields })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+/// Trashed at noon the day before.
+const TRASHED: &str = "2026-12-15T11:00:00.000Z";
+
+/// A world opened as `u1` with list `l1` (task `t1` in the trash, `t2` not, a comment on `t1`)
+/// and list `l2` in the trash with task `t3`, the Trash shown.
+fn world() -> World {
+    world_in(&json!([]))
+}
+
+/// [`world`] with the spaces stored at the last pull.
+fn world_in(spaces: &Value) -> World {
+    let task = |deleted: Option<&str>, list: &str| json!({ "title": "Shop", "listId": list, "order": "a0", "deletedAt": deleted });
+    let records = vec![
+        record(
+            "l1",
+            "l1",
+            "list",
+            &json!({ "name": "Home", "order": "a0" }),
+        ),
+        record(
+            "l2",
+            "l2",
+            "list",
+            &json!({ "name": "Old", "order": "a1", "deletedAt": TRASHED }),
+        ),
+        record("t1", "l1", "item", &task(Some(TRASHED), "l1")),
+        record("t2", "l1", "item", &task(None, "l1")),
+        record("t3", "l2", "item", &task(None, "l2")),
+        record(
+            "c1",
+            "l1",
+            "comment",
+            &json!({ "item": "t1", "body": "hi", "author": "u1", "createdAt": TRASHED }),
+        ),
+    ];
+    let start =
+        json!({ "zone": "Europe/Berlin", "language": { "language": "en", "dayFirst": true } });
+    let mut w = World::new("u1", NOON, &records, &json!("unset"), Some(&start), spaces);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Trash,
+    }));
+    w.settle();
+    w
+}
+
+/// What a call wrote, from its Done; panics on an error.
+fn wrote(notes: &[SyncOp]) -> Vec<String> {
+    match notes.first() {
+        Some(SyncOp::Done {
+            call: Call::Batch { ids, .. },
+            error: None,
+        }) => ids.clone(),
+        other => panic!("no clean Done first: {other:?}"),
+    }
+}
+
+/// The ids the Trash shows: its lists', then its tasks'.
+fn trash(w: &World) -> (Vec<String>, Vec<String>) {
+    let s = w.screen(&ScreenKey::Trash);
+    let ids = |k: &str| {
+        s[k].as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|x| x["id"].as_str().unwrap().to_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    (ids("lists"), ids("tasks"))
+}
+
+// @feature:history.trash
+#[test]
+fn a_trashed_task_is_deleted_for_good_with_its_comments() {
+    let mut w = world();
+    assert_eq!(trash(&w), (vec!["l2".to_owned()], vec!["t1".to_owned()]));
+    // Lists nobody shared are the user's: deleted for good, not left; tasks in them too.
+    let s = w.screen(&ScreenKey::Trash);
+    assert_eq!(s["lists"][0]["owned"], true);
+    assert_eq!(s["tasks"][0]["canPurge"], true);
+    // A task not in the trash stays.
+    let notes = w.history(HistoryEvent::PurgeItems {
+        now: NOON,
+        ids: vec!["t1".into(), "t2".into()],
+    });
+    assert_eq!(wrote(&notes), vec!["t1".to_owned()]);
+    assert!(notes.iter().any(|n| matches!(n, SyncOp::PushSoon)));
+    assert!(!w.records.contains_key("t1"));
+    assert!(!w.records.contains_key("c1"));
+    assert!(w.records.contains_key("t2"));
+    assert_eq!(trash(&w), (vec!["l2".to_owned()], vec![]));
+}
+
+// @feature:history.trash
+#[test]
+fn a_trashed_list_is_deleted_for_good_with_its_tasks() {
+    let mut w = world();
+    // A list not in the trash isn't deleted.
+    let notes = w.history(HistoryEvent::PurgeList {
+        now: NOON,
+        id: "l1".into(),
+    });
+    assert!(wrote(&notes).is_empty());
+    assert!(w.records.contains_key("l1"));
+    let notes = w.history(HistoryEvent::PurgeList {
+        now: NOON,
+        id: "l2".into(),
+    });
+    let gone = wrote(&notes);
+    assert!(gone.contains(&"l2".to_owned()) && gone.contains(&"t3".to_owned()));
+    assert!(!w.records.contains_key("l2"));
+    assert!(!w.records.contains_key("t3"));
+    assert_eq!(trash(&w), (vec![], vec!["t1".to_owned()]));
+}
+
+// @feature:history.trash
+#[test]
+fn others_lists_are_left_and_a_viewer_deletes_nothing_for_good() {
+    let space =
+        |id: &str, role: &str| json!({ "id": id, "kind": "list", "role": role, "members": 2 });
+    let w = world_in(&json!([space("l1", "viewer"), space("l2", "editor")]));
+    let s = w.screen(&ScreenKey::Trash);
+    // Someone else owns l2: it can only be left. t1 is in a list the user only views.
+    assert_eq!(s["lists"][0]["id"], "l2");
+    assert!(s["lists"][0].get("owned").is_none());
+    assert!(s["tasks"][0].get("canPurge").is_none());
+}
+
+/// A done task `id` in `list`, completed at `at`, won't do when `cancelled`.
+fn done(id: &str, list: &str, at: &str, cancelled: bool) -> LocalRecord {
+    record(
+        id,
+        list,
+        "item",
+        &json!({ "title": id, "listId": list, "order": "a0", "completedAt": at, "cancelled": cancelled }),
+    )
+}
+
+/// The Completed page for `key` as shown: (day, count, ids) per day, and whether there are more.
+fn completed(w: &mut World, key: &ScreenKey) -> (Vec<(String, u64, Vec<String>)>, Value) {
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    let s = w.screen(key);
+    let days = s["days"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            let ids = d["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["id"].as_str().unwrap().to_owned())
+                .collect();
+            (
+                d["day"].as_str().unwrap().to_owned(),
+                d["count"].as_u64().unwrap(),
+                ids,
+            )
+        })
+        .collect();
+    (days, s)
+}
+
+fn completed_world() -> World {
+    let records = vec![
+        record(
+            "l1",
+            "l1",
+            "list",
+            &json!({ "name": "Home", "order": "a0" }),
+        ),
+        record(
+            "l2",
+            "l2",
+            "list",
+            &json!({ "name": "Work", "order": "a1" }),
+        ),
+        // 00:30 in Berlin on the 16th is still the 15th in UTC.
+        done("a", "l1", "2026-12-15T23:30:00.000Z", false),
+        done("b", "l2", "2026-12-16T09:00:00.000Z", false),
+        done("c", "l1", "2026-12-14T10:00:00.000Z", false),
+        done("d", "l2", "2026-12-14T09:00:00.000Z", false),
+        done("x", "l1", "2026-12-16T08:00:00.000Z", true),
+        record(
+            "o",
+            "l1",
+            "item",
+            &json!({ "title": "open", "listId": "l1", "order": "a1" }),
+        ),
+    ];
+    let start =
+        json!({ "zone": "Europe/Berlin", "language": { "language": "en", "dayFirst": true } });
+    World::new(
+        "u1",
+        NOON,
+        &records,
+        &json!("unset"),
+        Some(&start),
+        &json!([]),
+    )
+}
+
+// @feature:history.completed
+#[test]
+fn completed_tasks_of_every_list_by_the_day_they_were_done() {
+    let mut w = completed_world();
+    let key = ScreenKey::Completed {
+        wontdo: false,
+        folded: vec![],
+        limit: None,
+    };
+    let (days, s) = completed(&mut w, &key);
+    let day = |d: &str, n: u64, ids: &[&str]| {
+        (
+            d.to_owned(),
+            n,
+            ids.iter().map(|i| (*i).to_owned()).collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(
+        days,
+        vec![
+            day("2026-12-16", 2, &["b", "a"]),
+            day("2026-12-14", 2, &["c", "d"]),
+        ]
+    );
+    assert_eq!(s["hasWontdo"], true);
+    assert!(s.get("more").is_none());
+    // The Won't do tab: the won't-do ones alone.
+    let key = ScreenKey::Completed {
+        wontdo: true,
+        folded: vec![],
+        limit: None,
+    };
+    let (days, _) = completed(&mut w, &key);
+    assert_eq!(days, vec![day("2026-12-16", 1, &["x"])]);
+}
+
+// @feature:history.completed
+#[test]
+fn a_folded_day_and_a_long_history_show_their_counts_without_every_row() {
+    let mut w = completed_world();
+    let key = ScreenKey::Completed {
+        wontdo: false,
+        folded: vec!["2026-12-16".into()],
+        limit: Some(1),
+    };
+    let (days, s) = completed(&mut w, &key);
+    // The folded day's heading alone; one row of the next, whose count is whole; more to come.
+    assert_eq!(
+        days,
+        vec![
+            ("2026-12-16".to_owned(), 2, vec![]),
+            ("2026-12-14".to_owned(), 2, vec!["c".to_owned()]),
+        ]
+    );
+    assert_eq!(s["days"][0]["folded"], true);
+    assert_eq!(s["more"], true);
+}
