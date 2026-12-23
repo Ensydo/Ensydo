@@ -69,6 +69,8 @@ fun undoText(t: UndoToast): String? {
             if (t.archived) R.string.toast_list_archived else R.string.toast_list_unarchived,
             t.name.ifEmpty { stringResource(R.string.untitled) },
         )
+        // @feature:tasks.reschedule
+        "rescheduled" -> pluralStringResource(R.plurals.toast_rescheduled, t.count, t.count, t.day?.let { currentRowWords().due(it) }.orEmpty())
         "unnested" -> if (one) {
             stringResource(R.string.toast_unnested, t.under.ifEmpty { stringResource(R.string.untitled) })
         } else {

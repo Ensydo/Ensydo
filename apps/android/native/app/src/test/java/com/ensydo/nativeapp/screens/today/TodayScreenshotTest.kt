@@ -28,13 +28,13 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TodayScreenshotTest {
-    private fun capture(name: String, model: TodayModel = sampleToday, now: Long = 0, card: Boolean = false, typed: String? = null) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, model: TodayModel = sampleToday, now: Long = 0, card: Boolean = false, typed: String? = null, reschedule: ((String) -> Unit)? = null) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             val ui = remember { Chrome().apply { if (card) headerMenu = HeaderMenu.View } }
             // What the look holds opens the page filter's field with it.
             val filter = typed?.let { rememberPageFilter(ui, it, {}) }
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                TodayContent(ScreenState.Ready(model), ui, rememberLazyListState(), {}, { _, _ -> }, now = now, onView = {}, pageFilter = filter)
+                TodayContent(ScreenState.Ready(model), ui, rememberLazyListState(), {}, { _, _ -> }, now = now, onView = {}, pageFilter = filter, onReschedule = reschedule)
                 SmartViewCard(ui, model.options, {}, overdue = true)
             }
         }
@@ -72,6 +72,17 @@ class TodayScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("today-dark")
+
+    // Overdue's heading with its Reschedule.
+    // @feature:tasks.reschedule
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun rescheduleLight() = capture("today-reschedule-light", sampleToday.copy(reschedule = 1), reschedule = {})
+
+    // @feature:tasks.reschedule
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun rescheduleDark() = capture("today-reschedule-dark", sampleToday.copy(reschedule = 1), reschedule = {})
 
     // The routines due today above Today's tasks, each with its list's name.
     // @feature:habits.today-strip

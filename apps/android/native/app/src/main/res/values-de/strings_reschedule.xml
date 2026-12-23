@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Today's Overdue heading: Reschedule (tasks.reschedule): the web's messages of the same name. -->
+<resources>
+    <string name="reschedule">Neu planen</string>
+    <plurals name="reschedule_desc">
+        <item quantity="one">%d überfällige Aufgabe verschieben auf:</item>
+        <item quantity="other">%d überfällige Aufgaben verschieben auf:</item>
+    </plurals>
+    <plurals name="toast_rescheduled">
+        <item quantity="one">%1$d Aufgabe auf %2$s verschoben</item>
+        <item quantity="other">%1$d Aufgaben auf %2$s verschoben</item>
+    </plurals>
+</resources>

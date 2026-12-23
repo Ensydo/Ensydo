@@ -2405,6 +2405,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("batch", "dropColumn").put("now", at).put("id", id).put("from", JSONObject(from)).put("to", JSONObject(to)) }
     }
 
+    /**
+     * Today's Overdue Reschedule: the core's batch `reschedule` moves the tasks Today shows overdue
+     * to [to] (`today`, `tomorrow`, `nextWeek`, or a date, `YYYY-MM-DD`), keeping their times.
+     */
+    fun reschedule(to: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send {
+            val day: Any = if (to.firstOrNull()?.isDigit() == true) JSONObject().put("on", to) else to
+            event("batch", "reschedule").put("now", at).put("to", day)
+        }
+    }
+
     /** Renames a task (its card's title); [listId] is its list's, else the open list's. */
     fun setTitle(id: String, title: String, listId: String? = null) {
         val clean = title.trim()
