@@ -125,6 +125,8 @@ const PROBE_ON = `(() => {
   const what = (t) => { const e = t && t.closest ? t.closest('[data-testid]') : null; return e ? e.getAttribute('data-testid') : (t && t.tagName) || '?'; };
   for (const t of ['touchstart','touchend','touchcancel','pointerdown','pointerup','pointercancel','click','contextmenu'])
     addEventListener(t, (e) => { const p = e.touches ? (e.changedTouches[0] || {}) : e; w.probeLog.push(t + '@' + Math.round(e.timeStamp) + '/' + Math.round(performance.now()) + ' ' + Math.round(p.clientX) + ',' + Math.round(p.clientY) + ' ' + what(e.target)); }, { capture: true, passive: true });
+  let lastScroll = 0; addEventListener('scroll', (e) => { const n = Math.round(performance.now()); if (n - lastScroll < 60) return; lastScroll = n; w.probeLog.push('scroll ' + Math.round(e.target.scrollTop ?? -1) + ' inner ' + innerHeight + '@' + n + (window.probeStack ? '' : '')); }, { capture: true, passive: true });
+  addEventListener('resize', () => w.probeLog.push('resize ' + innerHeight + '@' + Math.round(performance.now())));
   new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; for (const e of [n, ...n.querySelectorAll('[data-testid=hold-task],[data-testid=batch-bar],[data-float-card],[data-sheet]')]) if (e.matches('[data-testid=hold-task],[data-testid=batch-bar],[data-float-card],[data-sheet]')) w.probeLog.push('+' + (e.getAttribute('data-testid') || (e.hasAttribute('data-sheet') ? 'sheet' : 'card')) + '@' + Math.round(performance.now())); } }).observe(document.body, { childList: true, subtree: true });
 })()`;
 const PROBE_READ = `(() => {
@@ -133,7 +135,7 @@ const PROBE_READ = `(() => {
   const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
   const rows = q('main [data-testid=task]');
   const sc = rows[0] && (() => { let e = rows[0]; while (e && !(e.scrollHeight > e.clientHeight + 4 && getComputedStyle(e).overflowY !== 'visible')) e = e.parentElement; return e; })();
-  return JSON.stringify({ log, inner: [innerWidth, innerHeight], cards: q('[data-float-card]').map(box), hold: q('[data-testid=hold-task]').length, batch: q('[data-testid=batch-bar]').length, sheets: q('[data-sheet]').length, html: { ...document.documentElement.dataset }, scroll: sc ? [Math.round(sc.scrollTop), sc.scrollHeight, sc.clientHeight] : null, rows: rows.length, first: box(rows[0]), last: box(rows.at(-1)), mark: box(document.querySelector('[data-new-task-mark]')) });
+  return JSON.stringify({ log, inner: [innerWidth, innerHeight], cards: q('[data-float-card]').map(box), hold: q('[data-testid=hold-task]').length, batch: q('[data-testid=batch-bar]').length, sheets: q('[data-sheet]').length, html: { ...document.documentElement.dataset }, scroll: sc ? [Math.round(sc.scrollTop), sc.scrollHeight, sc.clientHeight] : null, secs: q('main h2, main h3').map((h) => h.textContent.trim().slice(0, 12) + '@' + Math.round(h.getBoundingClientRect().top)), kb: localStorage.getItem('ensydo:keyboard-resized-top'), rows: rows.length, first: box(rows[0]), last: box(rows.at(-1)), mark: box(document.querySelector('[data-new-task-mark]')) });
 })()`;
 
 test.use({ channel: 'chromium' });
@@ -157,6 +159,7 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
       });
     });
     await page.evaluate(PROBE_ON);
+    console.log(`PROBE ${id} 00-start ${String(await page.evaluate(PROBE_READ))}`);
     const cdp = await stage.cdp();
     await cdp.send('DOM.enable');
     await cdp.send('LayerTree.enable');
