@@ -124,6 +124,10 @@ logging or reading them, and only for calendars the user agreed to
   picked and the free stretch tapped, and places with the `calendar` `move` event and `exact`
   (the minute as it is: a stretch's start, or the half hour tapped), a day's head for all day;
   TalkBack has the free stretches as the hours' custom actions.
+  Two fingers zoom Day's and 3 days' hours (`CalendarZoom.kt`, the web's `zoom.ts`): around the
+  fingers, from all 24 hours on screen to 110 dp an hour, kept on the device with the view
+  (SharedPreferences, as the web's localStorage: a view setting, not the account's); one finger
+  still scrolls, and TalkBack has Zoom in and Zoom out on the hours.
 - **Calendar view** (`/calendar`, `CalendarPage.svelte`; layout maths in `#lib/calendar-layout.ts`):
   a tool next to Tasks and Habits (the sidebar's head on desktop, the tool switcher on phones). Desktop:
   Day, Week or Month (remembered per device), the hours at 48 px each, scrolled to just before

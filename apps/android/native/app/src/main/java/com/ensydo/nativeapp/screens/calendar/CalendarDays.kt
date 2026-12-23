@@ -56,6 +56,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -170,10 +172,17 @@ internal fun DaysGrid(
         if (placing) stringResource(R.string.calendar_place_at, clock(g.start), name)
         else stringResource(R.string.calendar_plan_free, clock(g.start), clock(g.end), name)
     }
-    val scroll = rememberScrollState(with(density) { (HOUR * (opensAt / 60f) - 10.dp).roundToPx().coerceAtLeast(0) })
+    // @feature:calendar.pinch-zoom
+    val zoom = LocalCalendarZoom.current ?: remember { CalendarZoom() }
+    val hour = zoom.hour
+    // (For the gestures, which outlive a zoom.)
+    val hourAt = rememberUpdatedState(hour)
+    // Zoomed far out, every second or third hour has its line and label (the web's `hourStep`).
+    val step = if (hour < 18.dp) 3 else if (hour < 30.dp) 2 else 1
+    val scroll = rememberScrollState(with(density) { (hour * (opensAt / 60f) - 10.dp).roundToPx().coerceAtLeast(0) })
     val geo = remember { DaysGeo() }
     val lift = remember { Lift() }
-    val hourPx = with(density) { HOUR.toPx() }
+    val hourPx = with(density) { hour.toPx() }
     // Where a drag would land, for its ghost; a new task being dragged out.
     var aim by remember { mutableStateOf<Aim?>(null) }
     var making by remember { mutableStateOf<Making?>(null) }
@@ -190,7 +199,7 @@ internal fun DaysGrid(
         if (view.localPositionOf(box, finger).y < 0f) return Aim(day, null)
         return Aim(day, (p.y / hourPx * 60 - grab).roundToInt())
     }
-    Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
+    CompositionLocalProvider(LocalHour provides hour) { Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
         Column(Modifier.fillMaxSize().testTag("calendar-days")) {
             Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = EDGE)) {
                 for (day in model.days) DayHead(day, model.routines, Modifier.weight(1f))
@@ -211,14 +220,17 @@ internal fun DaysGrid(
             )
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onPlaced { geo.view = it }) {
                 val col = (maxWidth - GUTTER - EDGE) / n
-                Box(Modifier.fillMaxWidth().verticalScroll(scroll).padding(bottom = bottom)) {
-                    Box(Modifier.fillMaxWidth().height(HOUR * 24)) {
-                        for (h in 1 until 24) {
+                // All 24 hours on screen at the least (the web's `minHour`).
+                val least = ((maxHeight - bottom) / 24).value
+                SideEffect { zoom.min = least }
+                Box(Modifier.fillMaxWidth().pinchHours(zoom, scroll).verticalScroll(scroll).padding(bottom = bottom)) {
+                    Box(Modifier.fillMaxWidth().height(hour * 24)) {
+                        for (h in step until 24 step step) {
                             Txt(
                                 hourLabel(h),
                                 Type.micro,
                                 c.mutedForeground,
-                                Modifier.width(GUTTER - 6.dp).offset(y = HOUR * h - 7.dp),
+                                Modifier.width(GUTTER - 6.dp).offset(y = hour * h - 7.dp),
                                 align = TextAlign.End,
                             )
                         }
@@ -232,7 +244,7 @@ internal fun DaysGrid(
                                     detectTapGestures { at ->
                                         val i = (at.x / size.width * n).toInt()
                                         if (i in model.days.indices) {
-                                            val minute = (at.y / HOUR.toPx() * 60).toInt()
+                                            val minute = (at.y / hourAt.value.toPx() * 60).toInt()
                                             // Plan mode: a task waiting goes to the half hour tapped.
                                             if (plan?.placeAt(model.days[i].date, halfHourOf(minute)) != true) {
                                                 add(CalendarSpot(model.days[i].date, minute))
@@ -246,7 +258,7 @@ internal fun DaysGrid(
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = { at ->
                                             val i = (at.x / size.width * n).toInt().coerceIn(0, model.days.size - 1)
-                                            val m = at.y / HOUR.toPx() * 60
+                                            val m = at.y / hourAt.value.toPx() * 60
                                             makingEnd[0] = m
                                             making = Making(i, m, shown(m.roundToInt()), moved = false)
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -261,7 +273,7 @@ internal fun DaysGrid(
                                         onDragCancel = { making = null },
                                     ) { change, by ->
                                         change.consume()
-                                        makingEnd[0] += by.y / HOUR.toPx() * 60
+                                        makingEnd[0] += by.y / hourAt.value.toPx() * 60
                                         // (Equal: no new frame for a move within the quarter hour.)
                                         making = making?.copy(end = shown(makingEnd[0].roundToInt()), moved = true)
                                     }
@@ -279,8 +291,8 @@ internal fun DaysGrid(
                                 .testTag("calendar-hours")
                                 .drawBehind {
                                     val w = 1.dp.toPx()
-                                    for (h in 1 until 24) {
-                                        val y = HOUR.toPx() * h
+                                    for (h in step until 24 step step) {
+                                        val y = hour.toPx() * h
                                         drawLine(line, Offset(0f, y), Offset(size.width, y), w)
                                     }
                                     for (i in 0 until n) {
@@ -290,7 +302,7 @@ internal fun DaysGrid(
                                     // Plan mode: each day's free stretches.
                                     if (plan?.showing == true) {
                                         model.days.forEachIndexed { i, day ->
-                                            day.plan?.let { freeStretches(it.gaps, col.toPx() * i, col.toPx(), HOUR.toPx(), free) }
+                                            day.plan?.let { freeStretches(it.gaps, col.toPx() * i, col.toPx(), hour.toPx(), free) }
                                         }
                                     }
                                 },
@@ -319,7 +331,7 @@ internal fun DaysGrid(
                                             },
                                             // From the edge as drawn: a short block or a point is CHIP tall.
                                             stretch = { dy ->
-                                                val drawn = maxOf(if (b.point) 0f else (b.end - b.start).toFloat(), CHIP / HOUR * 60)
+                                                val drawn = maxOf(if (b.point) 0f else (b.end - b.start).toFloat(), CHIP / hour * 60)
                                                 onResize(it, (b.start + drawn + dy / hourPx * 60).roundToInt())
                                             },
                                             cancel = {
@@ -337,7 +349,7 @@ internal fun DaysGrid(
                                 Ghost(
                                     lift.item?.title.orEmpty(),
                                     clock(over),
-                                    Modifier.offset(x = col * aim!!.day, y = HOUR * (over / 60f)).width(col).height(CHIP),
+                                    Modifier.offset(x = col * aim!!.day, y = hour * (over / 60f)).width(col).height(CHIP),
                                 )
                             }
                             making?.let { mk ->
@@ -346,7 +358,7 @@ internal fun DaysGrid(
                                 Ghost(
                                     "",
                                     "${clock(start)}–${clock(end)}",
-                                    Modifier.offset(x = col * mk.day, y = HOUR * (start / 60f)).width(col).height(HOUR * ((end - start) / 60f)),
+                                    Modifier.offset(x = col * mk.day, y = hour * (start / 60f)).width(col).height(hour * ((end - start) / 60f)),
                                 )
                             }
                         }
@@ -355,7 +367,7 @@ internal fun DaysGrid(
             }
         }
         LiftOverlay(lift)
-    }
+    } }
 }
 
 /** Where the hours and their window are, for a drag's finger (set once placed, never state). */
@@ -405,6 +417,7 @@ private fun Ghost(title: String, time: String, modifier: Modifier) {
 // @feature:calendar.views
 @Composable
 private fun NowLine(now: () -> LocalTime, modifier: Modifier) {
+    val hour = LocalHour.current
     val c = LocalColors.current
     val minute by produceState<Int?>(now().let { it.hour * 60 + it.minute }, now) {
         while (true) {
@@ -419,7 +432,7 @@ private fun NowLine(now: () -> LocalTime, modifier: Modifier) {
     }
     val at = minute ?: return
     Box(
-        modifier.offset(y = HOUR * (at / 60f) - 1.dp).height(2.dp).testTag("calendar-now").drawBehind {
+        modifier.offset(y = hour * (at / 60f) - 1.dp).height(2.dp).testTag("calendar-now").drawBehind {
             drawRect(c.today)
             drawCircle(c.today, 4.dp.toPx(), Offset(0f, size.height / 2))
         },
@@ -593,7 +606,9 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift) {
     val task by rememberUpdatedState(b.item.task())
     val event by rememberUpdatedState(b.item.event())
     val minutes = if (b.point) 0 else (b.end - b.start)
-    val height = if (b.point) CHIP else maxOf(CHIP, HOUR * (minutes / 60f))
+    val hour = LocalHour.current
+    val hourAt = rememberUpdatedState(hour)
+    val height = if (b.point) CHIP else maxOf(CHIP, hour * (minutes / 60f))
     // Kept after a drop until the core's next model moves the block, or a moment when it doesn't.
     var travel by remember { mutableStateOf(Offset.Zero) }
     var stretch by remember { mutableFloatStateOf(0f) }
@@ -624,7 +639,7 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift) {
         val w = maxWidth / b.columns.coerceAtLeast(1)
         Box(
             Modifier
-                .offset(x = w * b.column + 1.dp, y = HOUR * (b.start / 60f))
+                .offset(x = w * b.column + 1.dp, y = hour * (b.start / 60f))
                 // A tap on a block opens its task or its event, and isn't a tap on the empty
                 // hour behind it (no new task there).
                 .pointerInput(Unit) {
@@ -649,7 +664,7 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift) {
                                 onDragStart = { at ->
                                     resizing = at.y >= size.height - minOf(EDGE_GRIP.toPx(), size.height / 3f)
                                     from = self[0]?.let { me -> lift.at?.localPositionOf(me, at) } ?: Offset.Zero
-                                    grab = at.y / HOUR.toPx() * 60
+                                    grab = at.y / hourAt.value.toPx() * 60
                                     travel = Offset.Zero
                                     stretch = 0f
                                     lifted = true

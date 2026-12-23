@@ -123,7 +123,7 @@ export const FEATURES: Feature[] = [
   { id: 'calendar.events', title: 'See event details from other calendars in a card or sheet', web: 'done', android: 'done' },
   { id: 'calendar.go-to-date', title: 'Go to a date and back to today', web: 'done', android: 'done' },
   { id: 'calendar.layers', title: 'Choose which lists, deadlines, routines and calendars show', web: 'done', android: 'done' },
-  { id: 'calendar.pinch-zoom', title: 'Pinch to zoom the calendar\'s hours (Ctrl+scroll on a trackpad)', web: 'done', android: 'gap:bv8xor1a' },
+  { id: 'calendar.pinch-zoom', title: 'Pinch to zoom the calendar\'s hours (Ctrl+scroll on a trackpad)', web: 'done', android: 'done' },
   { id: 'calendar.plan-hours', title: 'Set the planning hours Plan looks within', web: 'done', android: 'done' },
   { id: 'calendar.plan-mode', title: 'Plan mode: To schedule list, booked hours and free stretches, drag or tap to place', web: 'done', android: 'done' },
   { id: 'calendar.repeats', title: 'Repeating tasks shown with their coming dates, faded', web: 'done', android: 'done' },

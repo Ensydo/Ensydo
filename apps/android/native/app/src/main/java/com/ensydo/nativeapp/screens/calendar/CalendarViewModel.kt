@@ -40,10 +40,26 @@ class CalendarViewModel(
      */
     val range: StateFlow<CalendarRange?> = _range.asStateFlow()
 
+    // @feature:calendar.pinch-zoom
+    private val _zoom = MutableStateFlow(store.knownZoom() ?: HOUR.value)
+
+    /** The time grid's hour in dp as pinched on this device (the web's `ensydo:calendar-phone-zoom`): read with [range]. */
+    val zoom: StateFlow<Float> = _zoom.asStateFlow()
+
     init {
         if (_range.value == null) {
-            viewModelScope.launch(Dispatchers.IO) { _range.compareAndSet(null, store.range() ?: CalendarRange.Month) }
+            viewModelScope.launch(Dispatchers.IO) {
+                store.zoom()?.let { _zoom.value = it }
+                _range.compareAndSet(null, store.range() ?: CalendarRange.Month)
+            }
         }
+    }
+
+    /** A pinch ended at [hour] dp an hour: kept for the next time the calendar opens. */
+    // @feature:calendar.pinch-zoom
+    fun keepZoom(hour: Float) {
+        _zoom.value = hour
+        viewModelScope.launch(Dispatchers.IO) { store.saveZoom(hour) }
     }
 
     /** The view picked in the view menu: kept for the next time the calendar opens. */
@@ -226,6 +242,14 @@ interface CalendarRangeStore {
 
     fun save(range: CalendarRange)
 
+    /** The hours' zoom kept (dp an hour), or null for none. Reads storage: never on the main thread. */
+    fun zoom(): Float? = null
+
+    /** The zoom kept, when it's known without reading storage. */
+    fun knownZoom(): Float? = null
+
+    fun saveZoom(hour: Float) = Unit
+
     /** Keeps nothing (a test, a preview). */
     object None : CalendarRangeStore {
         override fun range(): CalendarRange? = null
@@ -247,9 +271,23 @@ interface CalendarRangeStore {
                 last = range
                 prefs.edit().putString(KEY, range.tag).apply()
             }
+
+            override fun zoom() = prefs.getFloat(ZOOM, 0f).takeIf { it > 0f }.also { lastZoom = it }
+
+            override fun knownZoom() = lastZoom
+
+            override fun saveZoom(hour: Float) {
+                lastZoom = hour
+                prefs.edit().putFloat(ZOOM, hour).apply()
+            }
         }
 
         private const val KEY = "range"
+        private const val ZOOM = "zoom"
+
+        /** The hours' zoom in this process. */
+        @Volatile
+        private var lastZoom: Float? = null
 
         /** The calendar's view in this process (a new calendar screen's view model starts with it). */
         @Volatile
