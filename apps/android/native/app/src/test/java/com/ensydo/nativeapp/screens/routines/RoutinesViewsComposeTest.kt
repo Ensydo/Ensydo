@@ -132,4 +132,21 @@ class RoutinesViewsComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { RoutinesContent(ScreenState.Failed, remember { Chrome() }, rememberLazyListState(), onView = {}) {} } }
         rule.onNodeWithText("Something went wrong").assertIsDisplayed()
     }
+
+    // @feature:habits.sidebar
+    @Test
+    fun the_question_mark_opens_what_the_marks_mean() {
+        rule.setContent {
+            EnsydoTheme {
+                var open by remember { mutableStateOf(false) }
+                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onLegend = { open = true }) {}
+                RoutinesLegendSheet(open) { open = false }
+            }
+        }
+        rule.onNodeWithTag("routines-legend").assertDoesNotExist()
+        rule.onNodeWithTag("routines-legend-open").performClick()
+        rule.onNodeWithTag("routines-legend").assertExists()
+        rule.onNodeWithText("Avoid · Something to cut out").assertExists()
+        rule.onNodeWithText("Tap a past day to change it").assertExists()
+    }
 }
