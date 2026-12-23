@@ -1,0 +1,198 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.Progress
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.awaitNotes
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * "Add a subtask" on a task's card, as the web's (nYfbIAnv): the field under the subtasks, Enter
+ * sends it to the core and keeps the field for the next one, and the ⋯ sheet's Subtask opens it
+ * on a task without any.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class AddSubtaskTest {
+    private val compose = createComposeRule()
+
+    // Robolectric needs the activity the compose rule starts known to the package manager.
+    private val activity = object : ExternalResource() {
+        override fun before() {
+            val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+            org.robolectric.Shadows.shadowOf(app.packageManager)
+                .addActivityIfNotPresent(android.content.ComponentName(app, androidx.activity.ComponentActivity::class.java))
+        }
+    }
+
+    @get:Rule
+    val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
+
+    private val task = TaskRow("t1", "Plan the trip", done = false, listId = "l1")
+    private val subs = listOf(
+        TaskRow("s1", "Book the flights", done = false, listId = "l1"),
+        TaskRow("s2", "Renew the passport", done = true, listId = "l1"),
+    )
+    private val sent = mutableListOf<String>()
+
+    private val notes = """{"doc":{"type":"doc","content":[{"type":"paragraph"}]},"rows":[{"path":[0],"kind":"paragraph","level":0,"depth":0,"marker":{"type":"none"},"quote":0,"text":"","spans":[],"links":[]}]}"""
+    private val core = object : NotesCore {
+        override fun open(markdown: String) = notes
+        override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
+    }
+
+    private fun show(card: TaskRow = task, subtasks: List<TaskRow> = subs) = compose.setContent {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                val add = rememberSubtaskAdd(card.id) { parent, text -> sent += "$parent:$text" }
+                TaskCardOverlay(
+                    req = CardRequest(card, CardOrigin.None),
+                    listName = "Travel",
+                    inInbox = false,
+                    rowRect = { null },
+                    onSave = {},
+                    onRename = { _, _ -> },
+                    body = "",
+                    notesCore = core,
+                    onDone = {},
+                    onCheckOff = {},
+                    onUncheck = {},
+                    subtasks = subtasks,
+                    subtaskProgress = if (subtasks.isEmpty()) null else Progress(1, subtasks.size),
+                    moreEntries = listOfNotNull(add?.let { subtaskMenuEntry(it) }),
+                    subtaskAdd = add,
+                )
+            }
+        }
+    }
+
+    // @feature:tasks.subtasks
+    @Test
+    fun enterAddsOneAndTheFieldStaysForTheNext() {
+        show()
+        compose.waitForIdle()
+        val field = compose.onNodeWithTag("subtask-add")
+        field.performClick()
+        field.performTextInput("Pack")
+        field.performImeAction()
+        field.performTextInput("Water the plants")
+        field.performImeAction()
+        // Blank: nothing goes.
+        field.performImeAction()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Pack", "t1:Water the plants"), sent)
+        field.assertIsFocused()
+        assertEquals("", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    // TalkBack reads what the field is for.
+    // @feature:tasks.subtasks
+    @Test
+    fun theFieldSaysWhatItIsFor() {
+        show()
+        compose.waitForIdle()
+        val said = compose.onNodeWithTag("subtask-add").fetchSemanticsNode().config[SemanticsProperties.ContentDescription]
+        assertEquals(listOf("Add a subtask"), said)
+    }
+
+    // Typed and left without Enter (the card's ✓): kept, as the web adds it on blur.
+    // @feature:tasks.subtasks
+    @Test
+    fun theCardsCheckKeepsOneStillBeingTyped() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("subtask-add").performClick()
+        compose.onNodeWithTag("subtask-add").performTextInput("Pack")
+        compose.onNodeWithTag("new-task-save").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Pack"), sent)
+    }
+
+    // @feature:tasks.subtasks
+    @Test
+    fun theMoreSheetsSubtaskOpensTheFieldOnATaskWithoutAny() {
+        show(subtasks = emptyList())
+        compose.waitForIdle()
+        compose.onNodeWithTag("subtask-add").assertDoesNotExist()
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu-subtask", useUnmergedTree = true).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTagCount("subtask-add") == 1 }
+        compose.waitForIdle()
+        val field = compose.onNodeWithTag("subtask-add")
+        field.assertIsFocused()
+        field.performTextInput("Book the flights")
+        field.performImeAction()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Book the flights"), sent)
+    }
+
+    // Opened and left empty on a task without subtasks: it closes again.
+    // @feature:tasks.subtasks
+    @Test
+    fun leftEmptyOnATaskWithoutAnyItCloses() {
+        show(subtasks = emptyList())
+        compose.waitForIdle()
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu-subtask", useUnmergedTree = true).performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTagCount("subtask-add") == 1 }
+        compose.waitForIdle()
+        compose.onNodeWithTag("new-task-save").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("subtask-add").assertDoesNotExist()
+        assertEquals(emptyList<String>(), sent)
+    }
+
+    // A note has no subtasks (the web's `!note`).
+    // @feature:tasks.subtasks
+    @Test
+    fun aNoteHasNoField() {
+        show(card = task.copy(kind = "note"), subtasks = emptyList())
+        compose.waitForIdle()
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("menu-subtask", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("subtask-add").assertDoesNotExist()
+    }
+
+    @Test
+    fun screenshotLight() {
+        show()
+        compose.awaitNotes()
+        captureScreenRoboImage("screenshots/task-card-add-subtask-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun screenshotDark() {
+        show()
+        compose.awaitNotes()
+        captureScreenRoboImage("screenshots/task-card-add-subtask-dark.png")
+    }
+}
+
+private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) =
+    onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size

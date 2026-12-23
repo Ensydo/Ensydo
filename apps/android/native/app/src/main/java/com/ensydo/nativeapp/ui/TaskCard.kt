@@ -505,6 +505,8 @@ fun TaskCardOverlay(
     onSubtaskCheck: (Task, Boolean) -> Unit = { _, _ -> },
     /** A subtask's title: its own card. */
     onOpenSubtask: (Task) -> Unit = {},
+    /** "Add a subtask" under its subtasks, which ⋯ → Subtask opens (AddSubtask.kt); none: not offered. */
+    subtaskAdd: SubtaskAdd? = null,
     /** Its checklist from the core's task card. */
     checklist: CardChecklist = CardChecklist(),
     /** A tap on the checklist or the band's toggle: the core's `checklist` event. */
@@ -968,6 +970,7 @@ fun TaskCardOverlay(
                     onSubtaskCheck = onSubtaskCheck,
                     // Through the close, so its title and notes are saved first (the web's edit.flush()).
                     onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
+                    subtaskAdd = if (isNew || task?.kind == "note") null else subtaskAdd,
                     checklist = if (isNew) draftChecklist(draftMode, draftOpen, draftDone) else checklist,
                     attachButton = if (isNew) null else attachButton,
                     attachments = if (isNew) null else attachments,
@@ -1160,6 +1163,7 @@ private fun CardContent(
     subtaskProgress: Progress?,
     onSubtaskCheck: (Task, Boolean) -> Unit,
     onOpenSubtask: (Task) -> Unit,
+    subtaskAdd: SubtaskAdd?,
     checklist: CardChecklist,
     onChecklist: (ChecklistTap) -> Unit,
     attachButton: (@Composable () -> Unit)?,
@@ -1342,7 +1346,7 @@ private fun CardContent(
                         onFocused = { focusChecklist = false },
                     )
                     // Its subtasks, 16 under the notes (the web's mt-4).
-                    CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp))
+                    CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp), subtaskAdd)
                     // Its files, 16 under the subtasks (the web's TaskAttachments after them).
                     attachments?.invoke(bodyAlpha.padding(top = 16.dp))
                     // Its comments, 24 under the rest (the web's mt-6).

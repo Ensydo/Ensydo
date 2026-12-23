@@ -1,0 +1,140 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.lucide.ListTree
+import com.ensydo.nativeapp.ui.lucide.Plus
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * "Add a subtask" on task [taskId]'s card (the web's TaskDetailContent.svelte field and
+ * `startSubtask`): the field under its subtasks, which the ⋯ sheet's Subtask also opens on a task
+ * without any. What's typed goes to the core's `add` `subtask` event ([send]); the core reads it,
+ * places it after the open subtasks and writes it.
+ */
+@Stable
+class SubtaskAdd(val taskId: String, private val send: (parent: String, text: String) -> Unit) {
+    /** Shown though the task has no subtasks yet (the web's `addingSubtask`). */
+    var open by mutableStateOf(false)
+
+    /** The field is to take the focus once it's on screen (the ⋯ sheet's Subtask). */
+    var focus by mutableStateOf(false)
+
+    /** The ⋯ sheet's Subtask: the field shows and takes the focus, so the keyboard opens on it. */
+    fun start() {
+        open = true
+        focus = true
+    }
+
+    /** Sends what's typed, unless it's blank. */
+    fun add(text: String) {
+        if (text.isNotBlank()) send(taskId, text)
+    }
+}
+
+/** The card's [SubtaskAdd] for task [taskId] (none on a new task's card), sending through [send]. */
+@Composable
+fun rememberSubtaskAdd(taskId: String?, send: (parent: String, text: String) -> Unit): SubtaskAdd? =
+    if (taskId == null) null else remember(taskId) { SubtaskAdd(taskId, send) }
+
+/** The ⋯ sheet's Subtask (the web's TaskMenuBody `menu-subtask` tile): the card stays open on the field. */
+@Composable
+fun subtaskMenuEntry(add: SubtaskAdd): CardMenuEntry =
+    CardMenuEntry("subtask", stringResource(R.string.tile_subtask), LucidePaths.ListTree) { add.start() }
+
+/**
+ * The field at the end of the subtasks' surface: a + and "Add a subtask". Enter adds what's typed
+ * and keeps the field, empty, for the next one, so several go in a row; leaving the field adds it
+ * too (the web's blur), and closes it when nothing's left and the task still has no subtasks.
+ */
+// @feature:tasks.subtasks
+@Composable
+internal fun SubtaskAddField(add: SubtaskAdd, hasSubtasks: Boolean) {
+    val c = LocalColors.current
+    val label = stringResource(R.string.add_subtask)
+    // Not saved across a rotation: the blur as the old screen goes has added it already.
+    var typed by remember(add) { mutableStateOf("") }
+    var focused by remember(add) { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val window = LocalWindowInfo.current
+    LaunchedEffect(add.focus) {
+        if (!add.focus) return@LaunchedEffect
+        // Once the ⋯ sheet's window has given the focus back, so the keyboard opens on the field.
+        withTimeoutOrNull(1_000) { snapshotFlow { window.isWindowFocused }.first { it } }
+        runCatching { requester.requestFocus() }
+        keyboard?.show()
+        add.focus = false
+    }
+    fun addTyped() {
+        val text = typed
+        typed = ""
+        add.add(text)
+    }
+    // As far in as the rows' titles: the + in the boxes' place (SubtaskRow's 26), 32 high (the web's h-8).
+    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(width = 26.dp, height = 32.dp), contentAlignment = Alignment.CenterStart) {
+            Ico(LucidePaths.Plus, c.primaryText, 16.dp)
+        }
+        BasicTextField(
+            value = typed,
+            onValueChange = { typed = it.replace("\n", " ") },
+            textStyle = Type.body.copy(color = c.foreground),
+            cursorBrush = SolidColor(c.primary),
+            // Enter adds it and the field stays, empty, for the next one.
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { addTyped() }),
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 6.dp)
+                .focusRequester(requester)
+                .onFocusChanged {
+                    if (focused && !it.isFocused) {
+                        addTyped()
+                        if (!hasSubtasks) add.open = false
+                    }
+                    focused = it.isFocused
+                }
+                .onEnterKey { addTyped() }
+                .testTag("subtask-add")
+                .semantics { contentDescription = label },
+            decorationBox = { inner ->
+                Box {
+                    if (typed.isEmpty()) Txt(label, Type.body, c.mutedForeground)
+                    inner()
+                }
+            },
+        )
+    }
+}

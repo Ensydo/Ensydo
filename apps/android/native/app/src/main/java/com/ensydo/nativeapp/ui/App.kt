@@ -760,6 +760,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         aimAt = vm.links::aimAt,
                     )
                 }
+                // @feature:tasks.subtasks
+                val subtaskAdd = rememberSubtaskAdd(req.task?.takeIf { it.kind != "note" }?.id, vm::addSubtask)
                 TaskCardOverlay(
                     req = req,
                     startMore = req.more,
@@ -837,12 +839,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         .takeUnless { req.task?.kind == "note" && ui.listShown?.let { it.notebook && it.id == req.task.listId } == true },
                     onDuplicate = { task -> BatchEvents.duplicate(vm.screens, listOf(task.id)) },
                     // @feature:views.url-links
-                    moreEntries = req.task?.let { task -> listOf(copyLinkEntry { vm.copyLink(cardList.orEmpty(), task.id) }) }.orEmpty() +
+                    moreEntries = listOfNotNull(subtaskAdd?.let { subtaskMenuEntry(it) }) + req.task?.let { task -> listOf(copyLinkEntry { vm.copyLink(cardList.orEmpty(), task.id) }) }.orEmpty() +
                         cardActionEntries(vm, req.task, card, canFollow = cardPeople?.takeIf { it.list == cardList }?.canFollow == true),
                     onUnnest = { task -> BatchEvents.unnest(vm.screens, listOf(task.id)) },
                     subtasks = card?.subtasks.orEmpty(),
                     subtaskProgress = card?.subtaskProgress,
                     onSubtaskCheck = { sub, done -> vm.setDone(sub.id, done) },
+                    subtaskAdd = subtaskAdd,
                     checklist = card?.checklist ?: CardChecklist(),
                     onChecklist = { task, tap -> vm.checklist(task.id, tap) },
                     onQuickDay = req.task?.let { task -> { d -> vm.editWhen(task.id, WhenEdit.Quick(d.date, d.kind == "evening")) } },
