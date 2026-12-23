@@ -238,8 +238,6 @@ cpu_times() {
   device 'for t in /proc/'"$(app_pid)"'/task/*; do echo "${t##*/} $(cut -d" " -f1 $t/schedstat) $(cat $t/comm)"; done' 2> /dev/null | tr -d '\r'
 }
 app_pid() { adb shell pidof "$PKG" | tr -d '\r'; }
-# Other apps' threads and /proc's times are root's to read.
-as_root() { [ "$(device id -u | tr -d '\r')" = 0 ] || { adb root > /dev/null && adb wait-for-device; }; }
 # The main thread's time for each frame between start and stop, and each thread's processor time (frames.py).
 frames() {
   case $1 in
