@@ -108,7 +108,7 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
     avatarHash: 'lww',
   },
   placement: { list: 'lww', parent: 'lww' },
-  owner: { list: 'lww', user: 'lww', next: 'lww', prior: 'lww', seen: 'max' },
+  owner: { list: 'lww', user: 'lww', next: 'lww', prior: 'lww', giver: 'lww', seen: 'max' },
   invited: { list: 'lww', email: 'lww', at: 'lww', done: 'lww' },
   expected: { list: 'lww', from: 'lww', publicKey: 'lww', at: 'lww', done: 'lww' },
   viewLink: {

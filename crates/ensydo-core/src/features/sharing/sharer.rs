@@ -63,6 +63,7 @@ fn person_of(json: &Value) -> Person {
             .get("invitedBy")
             .and_then(Value::as_str)
             .map(str::to_owned),
+        bundled: json.get("bundled").and_then(Value::as_bool) == Some(true),
     }
 }
 

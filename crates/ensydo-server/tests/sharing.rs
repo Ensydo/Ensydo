@@ -740,6 +740,12 @@ with_db!(shares_through_a_group, async |url: String| {
     assert_eq!(invites[0]["from"]["id"], json!(ann.sid));
     assert_eq!(invites[0]["shares"][0]["spaceId"], json!(list.to_string()));
     assert_eq!(invites[0]["shares"][0]["kind"], "invite");
+    // The list says it came with the group's (noykaVGa): sent again with the group, it would be
+    // refused, as Bob isn't in it yet.
+    let invited = w.members(&ann, list).await["invited"].clone();
+    assert_eq!(invited[0]["id"], json!(bob.sid));
+    assert_eq!(invited[0]["bundled"], json!(true));
+    assert!(invited[0].get("groups").is_none(), "{invited}");
     let id = invites[0]["id"].as_str().unwrap().to_owned();
 
     // Bob accepts: in the group, and in the list through it.
@@ -1518,6 +1524,43 @@ with_db!(
         let ((), a) = tokio::join!(withdrawal, accept);
         assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
         assert_eq!(w.groups(&bob).await["groups"], json!([]));
+    }
+);
+
+// (noykaVGa) Whoever sends an open invitation again keeps the group it was sent for.
+with_db!(
+    an_open_invitation_says_which_group_it_was_sent_for,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let (group, list) = (new_id(), w.list(&ann).await);
+        let db = w.pool.get().await.unwrap();
+        db.batch_execute(&format!(
+            "insert into groups (id, owner_id) values ('{group}', '{ann}');
+             insert into group_members (group_id, user_id, sealed, sealed_by)
+               values ('{group}', '{ann}', 'A', '{ann}'), ('{group}', '{bob}', 'A', '{ann}');
+             insert into space_groups (space_id, group_id, added_by)
+               values ('{list}', '{group}', '{ann}')",
+            ann = ann.id,
+            bob = bob.id,
+        ))
+        .await
+        .unwrap();
+        let group = json!(group.to_string());
+        let path = format!("/api/spaces/{list}/shares");
+        for (to, group) in [(&bob, Some(&group)), (&cy, None)] {
+            let mut body = json!({ "to": to.sid, "kind": "invite", "sealed": SEALED });
+            if let Some(group) = group {
+                body["group"] = group.clone();
+            }
+            let a = w.call(&ann, "POST", &path, Some(body)).await;
+            assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+        }
+        let invited = w.members(&ann, list).await["invited"].clone();
+        assert_eq!(invited[0]["id"], json!(bob.sid));
+        assert_eq!(invited[0]["groups"], json!([group]));
+        assert_eq!(invited[1]["id"], json!(cy.sid));
+        assert!(invited[1].get("groups").is_none());
     }
 );
 
