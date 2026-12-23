@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use ensydo_kernel::view::{self as kernel, Record, ViewOptions};
 use indexmap::IndexMap;
-use js_sys::{Array, Function, Map, Object};
+use js_sys::{Array, Function, Map, Object, Reflect};
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
@@ -79,11 +79,16 @@ fn items(iterable: &JsValue) -> Result<Vec<JsValue>, JsValue> {
 /// crossing for each was much of a large account's first view, all in one would be a huge string.
 const AT_ONCE: usize = 200;
 
-/// `LocalRecord`s as the kernel reads them, their payloads through one JSON text.
+/// `LocalRecord`s as the kernel reads them, their payloads through one JSON text. History comes
+/// without its payload: the view shows none of it, and on a large account it's as much text as
+/// the tasks (copied here right after the start: zQK6zDIE).
 fn records_of(records: &[JsValue]) -> Result<Vec<Record>, JsValue> {
     let payloads = Array::new();
+    let [kind, log] = ["type", "log"].map(JsValue::from);
     for r in records {
-        payloads.push(&get(r, "payload")?);
+        let payload = get(r, "payload")?;
+        let history = payload.is_object() && Reflect::get(&payload, &kind)? == log;
+        payloads.push(&if history { JsValue::NULL } else { payload });
     }
     let Value::Array(payloads) = json_in(&payloads)? else {
         return Ok(Vec::new());
@@ -111,20 +116,37 @@ fn task_out(t: &Obj) -> Result<JsValue, JsValue> {
     js_sys::JSON::parse(&kernel::whole_task_json(t))
 }
 
-/// [`task_out`] of many, through one JSON text.
-fn tasks_out(tasks: &[(&String, &Obj)]) -> Result<Array, JsValue> {
+/// [`task_out`] of many, through one JSON text. Their notes, most of a large account's text, are
+/// the records' own strings, not written, read and kept once more.
+fn tasks_out(
+    tasks: &[(&String, &Obj)],
+    records: &IndexMap<String, JsValue>,
+) -> Result<Array, JsValue> {
     let mut text = String::from("[");
     for (i, (_, t)) in tasks.iter().enumerate() {
         if i > 0 {
             text.push(',');
         }
-        text.push_str(&kernel::whole_task_json(t));
+        text.push_str(&kernel::whole_task_json_without_body(t));
     }
     text.push(']');
     // Its own error, not JSON.parse's: that one quotes the text, which is decrypted content.
-    Ok(js_sys::JSON::parse(&text)
+    let out: Array = js_sys::JSON::parse(&text)
         .map_err(|_| plain("the view's tasks"))?
-        .unchecked_into())
+        .unchecked_into();
+    let [payload, fields, body] = ["payload", "fields", "body"].map(JsValue::from);
+    for ((id, t), js) in tasks.iter().zip(out.iter()) {
+        let Some(text) = t.get("body") else { continue };
+        let own = records.get(*id).map(|r| {
+            Reflect::get(&Reflect::get(&Reflect::get(r, &payload)?, &fields)?, &body)
+        });
+        let own = match own.transpose()? {
+            Some(own) if own.is_string() => own,
+            _ => json_out(text)?,
+        };
+        Reflect::set(&js, &body, &own)?;
+    }
+    Ok(out)
 }
 
 /// JS objects kept by ID with the value they were made from.
@@ -189,15 +211,15 @@ fn changed(value: &Obj, old: &Obj, old_js: &JsValue) -> Result<JsValue, JsValue>
             continue;
         };
         let key = JsValue::from(k.as_str());
-        let before_js = js_sys::Reflect::get(old_js, &key)?;
+        let before_js = Reflect::get(old_js, &key)?;
         if before == v {
-            js_sys::Reflect::set(&js, &key, &before_js)?;
+            Reflect::set(&js, &key, &before_js)?;
             continue;
         }
         let (Some(items), Some(before)) = (v.as_array(), before.as_array()) else {
             continue;
         };
-        let now = Array::from(&js_sys::Reflect::get(&js, &key)?);
+        let now = Array::from(&Reflect::get(&js, &key)?);
         let before_items = Array::from(&before_js);
         let id_of = |x: &Value| x.get("id").and_then(Value::as_str).map(str::to_owned);
         for (i, item) in (0u32..).zip(items) {
@@ -355,23 +377,23 @@ fn window(map: &Map) -> Result<JsValue, JsValue> {
     let w = Object::new();
     let proto = Object::get_prototype_of(map.as_ref());
     let method = |name: &str| -> Result<JsValue, JsValue> {
-        let f: Function = js_sys::Reflect::get(&proto, &name.into())?.dyn_into()?;
+        let f: Function = Reflect::get(&proto, &name.into())?.dyn_into()?;
         Ok(f.bind0(map.as_ref()).into())
     };
     for name in ["get", "has", "entries", "keys", "values"] {
         let f = method(name)?;
-        js_sys::Reflect::set(&w, &name.into(), &f)?;
+        Reflect::set(&w, &name.into(), &f)?;
     }
     // (`forEach` hands its callback the window, as `MapWindow`'s does.)
     let for_each: JsValue = FOR_EACH.with(|f| f.bind2(&JsValue::NULL, map.as_ref(), &w).into());
-    js_sys::Reflect::set(&w, &"forEach".into(), &for_each)?;
+    Reflect::set(&w, &"forEach".into(), &for_each)?;
     let entries = method("entries")?;
-    js_sys::Reflect::set(&w, &js_sys::Symbol::iterator(), &entries)?;
-    let size = js_sys::Reflect::get_own_property_descriptor(&proto, &"size".into())?;
-    let getter: Function = js_sys::Reflect::get(&size, &"get".into())?.dyn_into()?;
+    Reflect::set(&w, &js_sys::Symbol::iterator(), &entries)?;
+    let size = Reflect::get_own_property_descriptor(&proto, &"size".into())?;
+    let getter: Function = Reflect::get(&size, &"get".into())?.dyn_into()?;
     let descriptor = Object::new();
     let getter: JsValue = getter.bind0(map.as_ref()).into();
-    js_sys::Reflect::set(&descriptor, &"get".into(), &getter)?;
+    Reflect::set(&descriptor, &"get".into(), &getter)?;
     Object::define_property(&w, &"size".into(), &descriptor);
     Ok(w.into())
 }
@@ -663,7 +685,7 @@ impl ViewBuilder {
         if full {
             let all: Vec<(&String, &Obj)> = data.tasks.iter().collect();
             for some in all.chunks(AT_ONCE) {
-                for ((id, _), js) in some.iter().zip(tasks_out(some)?.iter()) {
+                for ((id, _), js) in some.iter().zip(tasks_out(some, &self.records)?.iter()) {
                     shown.task_map.set(&JsValue::from(id.as_str()), &js);
                     shown.tasks.insert((*id).clone(), js);
                 }
@@ -773,9 +795,9 @@ impl ViewBuilder {
                     let mut fields = l.fields.clone();
                     fields.shift_remove("sections");
                     let js = json_out(&Value::Object(fields))?;
-                    js_sys::Reflect::set(&js, &"sections".into(), &sections)?;
+                    Reflect::set(&js, &"sections".into(), &sections)?;
                     for (name, a) in ["open", "done", "trashed"].iter().zip(&arrays) {
-                        js_sys::Reflect::set(&js, &(*name).into(), a)?;
+                        Reflect::set(&js, &(*name).into(), a)?;
                     }
                     js
                 }

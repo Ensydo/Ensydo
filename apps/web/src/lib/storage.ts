@@ -406,6 +406,12 @@ export class DexieStorage implements StorageAdapter {
     return this.opened(row, c.openRecord(k, row));
   }
   private opened(row: SealedRow, content: LocalRecord): LocalRecord {
+    // The notes of its last synced version, mostly the same: one string for both, not a large
+    // account's text twice in memory.
+    const fields = (p: LocalRecord['payload']) =>
+      (p as { fields?: { body?: unknown } } | null | undefined)?.fields;
+    const [now, base] = [fields(content.payload), fields(content.synced)];
+    if (now && base && now !== base && now.body && now.body === base.body) base.body = now.body;
     const rec = withStart(content);
     const { n, seq, rev, dirty, keyId, spaceId } = row;
     openedFrom.set(rec, { n, seq, rev, dirty, keyId, spaceId });

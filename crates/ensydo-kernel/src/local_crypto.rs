@@ -16,7 +16,7 @@ use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
 use crate::js;
-use crate::merge::Obj;
+use crate::merge::{Obj, merge_base};
 use crate::random::Random;
 use crate::sodium::{self, Key};
 use crate::sync::storage::{LocalRecord, comment_task_of, completed_at_of, parent_of};
@@ -48,6 +48,31 @@ pub enum LocalError {
     /// nonce are always in range). An error, so a row that would never open isn't written.
     #[error("The local {0} could not be sealed")]
     Seal(String),
+}
+
+/// What [`LocalKey::open_record_json`] wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenedJson {
+    /// The record.
+    Whole,
+    /// The record with `synced` as `null`: it's the payload over again (a record without changes
+    /// to push), which the reader can use for both.
+    SyncedIsPayload,
+    /// Nothing: the record takes [`LocalKey::open_record`].
+    Not,
+}
+
+/// The payload of `"payload":{…},"synced":{…}` when the second is the first over again, to the
+/// letter: a record that isn't merged by field (history), with nothing to push.
+fn once(content: &str) -> Option<&str> {
+    const SYNCED: &str = ",\"synced\":";
+    let rest = content
+        .strip_prefix("\"payload\":")
+        .filter(|c| c.starts_with('{'))?;
+    // (Two equal halves round the name: each is whole JSON, or the text wouldn't be.)
+    let half = rest.len().checked_sub(SYNCED.len())? / 2;
+    let (payload, after) = rest.split_at_checked(half)?;
+    (after.strip_prefix(SYNCED)? == payload).then_some(payload)
 }
 
 /// Parent tags kept per key (`MAX_TAGS`), ~100 bytes each.
@@ -275,14 +300,19 @@ impl LocalKey {
     }
 
     /// [`Self::open_record`] as JSON, written after what's in `out`: the sealed content as it is,
-    /// not read and written again, for a start that opens thousands (zQK6zDIE). False, and `out`
-    /// as it was, for a record with a pending server version (its bytes aren't JSON) or content
-    /// in another shape than [`Self::seal_record`]'s: those take `open_record`.
+    /// not read and written again, for a start that opens thousands (zQK6zDIE), and its content
+    /// once when nothing in it waits to be pushed. [`OpenedJson::Not`], and `out` as it was, for a
+    /// record with a pending server version (its bytes aren't JSON) or content in another shape
+    /// than [`Self::seal_record`]'s: those take `open_record`.
     ///
     /// # Errors
     /// [`LocalError::Decrypt`] (`record`) when the key or its place don't match,
     /// [`LocalError::Malformed`] when the content isn't text.
-    pub fn open_record_json(&self, row: &SealedRow, out: &mut String) -> Result<bool, LocalError> {
+    pub fn open_record_json(
+        &self,
+        row: &SealedRow,
+        out: &mut String,
+    ) -> Result<OpenedJson, LocalError> {
         let plain = self.open_content(row)?;
         let text =
             std::str::from_utf8(&plain).map_err(|_| LocalError::Malformed("record".into()))?;
@@ -290,17 +320,25 @@ impl LocalKey {
             .strip_prefix('{')
             .filter(|c| c.starts_with("\"payload\":{") || c.starts_with("\"payload\":null,"))
             .and_then(|c| c.strip_suffix(",\"pending\":null}"))
+            .filter(|c| !c.ends_with(",\"synced\":true"))
         else {
-            return Ok(false);
+            return Ok(OpenedJson::Not);
         };
+        let once = once(content);
         out.push_str("{\"id\":");
         out.push_str(&js::stringify(&Value::from(row.id.as_str())));
         out.push_str(",\"spaceId\":");
         out.push_str(&js::stringify(&Value::from(row.space_id.as_str())));
         out.push_str(",\"keyId\":");
         out.push_str(&js::stringify(&Value::from(row.key_id.as_str())));
-        out.push(',');
-        out.push_str(content);
+        if let Some(payload) = once {
+            out.push_str(",\"payload\":");
+            out.push_str(payload);
+            out.push_str(",\"synced\":null");
+        } else {
+            out.push(',');
+            out.push_str(content);
+        }
         out.push_str(",\"seq\":");
         out.push_str(&row.seq.to_string());
         out.push_str(",\"dirty\":");
@@ -308,7 +346,11 @@ impl LocalKey {
         out.push_str(",\"rev\":");
         out.push_str(&row.rev.to_string());
         out.push_str(",\"pending\":null}");
-        Ok(true)
+        Ok(if once.is_some() {
+            OpenedJson::SyncedIsPayload
+        } else {
+            OpenedJson::Whole
+        })
     }
 
     /// `openRecord`: a stored record, opened.
@@ -325,7 +367,15 @@ impl LocalKey {
             return Err(malformed());
         };
         let payload = object_or_none(body.remove("payload")).ok_or_else(malformed)?;
-        let synced = object_or_none(body.remove("synced")).ok_or_else(malformed)?;
+        let synced = match body.remove("synced") {
+            // What the payload says it is. Rows are written with it in full until every app that
+            // may read them knows this form (an old tab beside a new one).
+            Some(Value::Bool(true)) => match &payload {
+                Some(p) => Some(merge_base(p).map_err(|_| malformed())?),
+                None => None,
+            },
+            synced => object_or_none(synced).ok_or_else(malformed)?,
+        };
         let pending = match body.remove("pending") {
             None | Some(Value::Null) => None,
             Some(Value::Object(p)) => Some(pending_of(&p).ok_or_else(malformed)?),

@@ -340,6 +340,15 @@ pub fn whole_task_json(t: &Obj) -> String {
     crate::js::stringify_fields(whole_fields(t))
 }
 
+/// [`whole_task_json`] with an empty `body`: for a caller that has the text already.
+#[must_use]
+pub fn whole_task_json_without_body(t: &Obj) -> String {
+    static NONE: Value = Value::String(String::new());
+    crate::js::stringify_fields(
+        whole_fields(t).map(|(k, v)| (k, if k == "body" { &NONE } else { v })),
+    )
+}
+
 /// The fields a note hasn't, whatever its record says.
 const NOT_IN_NOTES: [&str; 8] = [
     "completedAt",
@@ -575,6 +584,35 @@ fn list_meta_of(r: &Record) -> Obj {
     o
 }
 
+/// A task's record as the builder keeps it: `t` its newest time (`touched`), without each field's
+/// own time and the fields that are `null`, which are most of what a task takes and nothing here
+/// reads (docs/decisions/2026-12-21-memory-ceiling.md). `title` and `order` stay as they are: a
+/// task shows a `null` there as `null`. Of history, which the view has no part of, only its type.
+/// Any other record is kept whole.
+fn compact(mut r: Record) -> Record {
+    if r.kind() == Some("log") {
+        r.payload = Some(Obj::from_iter([("type".to_owned(), "log".into())]));
+        return r;
+    }
+    if r.kind() != Some("item") {
+        return r;
+    }
+    let Some(p) = r.payload.as_mut() else {
+        return r;
+    };
+    if !p.contains_key("ts") {
+        return r; // As it was added: its one time is `t`.
+    }
+    // (Content this version can't read stays as it is.)
+    let Ok(t) = max_t(p) else { return r };
+    p.shift_remove("ts");
+    p.insert("t".to_owned(), Value::String(t));
+    if let Some(Value::Object(fields)) = p.get_mut("fields") {
+        fields.retain(|k, v| !v.is_null() || k == "title" || k == "order");
+    }
+    r
+}
+
 /// A record the builder keeps: when its part came, the record, and its part.
 #[derive(Debug, Clone)]
 struct Entry {
@@ -651,6 +689,7 @@ impl ViewBuilder {
 
     /// A record is new or changed.
     pub fn add(&mut self, r: Record) {
+        let r = compact(r);
         if self.personal_guess.is_none() && r.kind().is_some_and(is_personal_only) {
             self.personal_guess = Some(r.space_id.clone());
         }

@@ -328,7 +328,11 @@ describe('ViewBuilder', () => {
               type: 'item',
               schema: 4,
               t,
-              fields: { title: f(`Täsk "${i}" \u2028 🌱`), order: f(`a${i}`), note: f('') },
+              fields: {
+                title: f(`Täsk "${i}" \u2028 🌱`),
+                order: f(`a${i}`),
+                body: f(i % 3 ? `Nötes "${i}"\n` : i % 2 ? '' : null),
+              },
             },
       ),
     );
@@ -340,6 +344,11 @@ describe('ViewBuilder', () => {
     expect([...whole.tasks]).toEqual([...single.tasks]);
     expect(whole.lists).toEqual(single.lists);
     expect(whole.tasks.get(uuid(1200))?.title).toBe('Täsk "200" \u2028 🌱');
+    expect([198, 200, 201].map((i) => whole.tasks.get(uuid(1000 + i))?.body)).toEqual([
+      '',
+      'Nötes "200"\n',
+      '',
+    ]);
   });
 
   it('hands back the same view for records it has as they are (jwrTKxzX)', () => {
