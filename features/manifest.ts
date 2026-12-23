@@ -325,7 +325,7 @@ export const FEATURES: Feature[] = [
   // Android: no newer version can wait installed in the background (the web's serverRefused() takes one first), so its Update opens the site's download.
   { id: 'sync.update-required', title: 'Prompt to update the app when the server needs a newer version', web: 'done', android: 'done' },
   { id: 'tags.add', title: 'Add tags to a task in the details or with #tag in the title; tags are shared across lists', web: 'done', android: 'done', ios: 'done' },
-  { id: 'tags.filter', title: 'Filter by one or more tags in the filter bar', web: 'done', android: 'done' },
+  { id: 'tags.filter', title: 'Filter by one or more tags in the filter bar', web: 'done', android: 'done', ios: 'done' },
   { id: 'tags.nested', title: 'Nest tags with a slash (work/meeting); opening work includes its children', web: 'done', android: 'done' },
   { id: 'tags.settings', title: 'Rename, recolour, merge or remove tags in Settings', web: 'done', android: 'done', ios: 'done' },
   { id: 'tags.view', title: 'Open a tag to list every task that has it', web: 'done', android: 'done' },
