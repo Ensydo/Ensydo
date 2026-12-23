@@ -1,0 +1,293 @@
+{
+  "user": {
+    "tz_info": {
+      "timezone": "Europe/Berlin"
+    }
+  },
+  "projects": [
+    {
+      "id": "6Jf8VQXxpwv56VQ7",
+      "name": "Inbox",
+      "parent_id": null,
+      "child_order": 0,
+      "inbox_project": true,
+      "view_style": "list",
+      "is_deleted": false,
+      "is_archived": false
+    },
+    {
+      "id": "6Jf8VQXxpwv56VQ8",
+      "name": "Work",
+      "description": "Day job",
+      "parent_id": null,
+      "child_order": 1,
+      "view_style": "board",
+      "is_deleted": false,
+      "is_archived": false
+    },
+    {
+      "id": "6Jf8VQXxpwv56VQ9",
+      "name": "Meetings",
+      "parent_id": "6Jf8VQXxpwv56VQ8",
+      "child_order": 1,
+      "view_style": "list"
+    },
+    {
+      "id": "6Jf8VQXxpwv56VR1",
+      "name": "Groceries",
+      "parent_id": null,
+      "child_order": 2,
+      "view_style": "list"
+    },
+    {
+      "id": "archived",
+      "name": "Old",
+      "parent_id": null,
+      "child_order": 3,
+      "is_archived": true
+    },
+    {
+      "id": "orphan",
+      "name": "Orphan",
+      "parent_id": "archived",
+      "child_order": 0
+    }
+  ],
+  "sections": [
+    {
+      "id": "s-doing",
+      "name": "Doing",
+      "project_id": "6Jf8VQXxpwv56VQ8",
+      "section_order": 2,
+      "is_deleted": false,
+      "is_archived": false
+    },
+    {
+      "id": "s-ensydo",
+      "name": "To do",
+      "project_id": "6Jf8VQXxpwv56VQ8",
+      "section_order": 1
+    },
+    {
+      "id": "s-gone",
+      "name": "Gone",
+      "project_id": "6Jf8VQXxpwv56VQ8",
+      "section_order": 3,
+      "is_deleted": true
+    }
+  ],
+  "items": [
+    {
+      "id": "i-milk",
+      "project_id": "6Jf8VQXxpwv56VR1",
+      "section_id": null,
+      "parent_id": null,
+      "content": "Buy [milk](https://example.org)",
+      "description": "Oat, 2 l",
+      "priority": 4,
+      "due": {
+        "date": "2026-11-05",
+        "timezone": null,
+        "string": "Nov 5",
+        "lang": "en",
+        "is_recurring": false
+      },
+      "deadline": {
+        "date": "2026-11-07"
+      },
+      "labels": [
+        "Food",
+        "Shopping"
+      ],
+      "child_order": 1,
+      "checked": false,
+      "is_deleted": false,
+      "completed_at": null
+    },
+    {
+      "id": "i-report",
+      "project_id": "6Jf8VQXxpwv56VQ8",
+      "section_id": "s-doing",
+      "parent_id": null,
+      "content": "Weekly report",
+      "priority": 2,
+      "due": {
+        "date": "2026-11-06T16:00:00",
+        "timezone": null,
+        "string": "every friday at 16:00",
+        "lang": "en",
+        "is_recurring": true
+      },
+      "labels": [],
+      "child_order": 1
+    },
+    {
+      "id": "i-draft",
+      "project_id": "6Jf8VQXxpwv56VQ8",
+      "section_id": "s-doing",
+      "parent_id": "i-report",
+      "content": "Draft",
+      "priority": 1,
+      "due": null,
+      "child_order": 1
+    },
+    {
+      "id": "i-plan",
+      "project_id": "6Jf8VQXxpwv56VQ8",
+      "section_id": "s-ensydo",
+      "parent_id": null,
+      "content": "Plan Q1",
+      "priority": 3,
+      "due": {
+        "date": "2026-11-10T13:00:00.000000Z",
+        "timezone": "America/New_York",
+        "string": "Nov 10 at 8am",
+        "lang": "en",
+        "is_recurring": false
+      },
+      "child_order": 1
+    },
+    {
+      "id": "i-water",
+      "project_id": "6Jf8VQXxpwv56VQ0",
+      "section_id": null,
+      "parent_id": null,
+      "content": "Not in a project we know",
+      "priority": 1,
+      "due": null,
+      "child_order": 1
+    },
+    {
+      "id": "i-call",
+      "project_id": "6Jf8VQXxpwv56VQ7",
+      "section_id": null,
+      "parent_id": null,
+      "content": "Call mom",
+      "priority": 1,
+      "due": {
+        "date": "2026-11-03",
+        "string": "every! 2 weeks",
+        "lang": "en",
+        "is_recurring": true
+      },
+      "child_order": 2
+    },
+    {
+      "id": "i-odd",
+      "project_id": "6Jf8VQXxpwv56VQ7",
+      "section_id": null,
+      "parent_id": null,
+      "content": "Pay rent",
+      "priority": 1,
+      "due": {
+        "date": "2026-12-01",
+        "string": "every 1st workday",
+        "lang": "en",
+        "is_recurring": true
+      },
+      "child_order": 1
+    },
+    {
+      "id": "i-deleted",
+      "project_id": "6Jf8VQXxpwv56VQ7",
+      "section_id": null,
+      "parent_id": null,
+      "content": "Deleted",
+      "priority": 1,
+      "due": null,
+      "child_order": 3,
+      "is_deleted": true
+    },
+    {
+      "id": "i-orphan",
+      "project_id": "orphan",
+      "section_id": null,
+      "parent_id": null,
+      "content": "Still here",
+      "priority": 1,
+      "due": null,
+      "child_order": 1
+    }
+  ],
+  "notes": [
+    {
+      "id": "n2",
+      "item_id": "i-report",
+      "content": "Sent to Anna",
+      "posted_at": "2026-10-31T09:00:00.000000Z",
+      "file_attachment": {
+        "file_name": "report.pdf",
+        "file_url": "https://files.todoist.com/abc/report.pdf"
+      }
+    },
+    {
+      "id": "n1",
+      "item_id": "i-report",
+      "content": "Use the new template",
+      "posted_at": "2026-10-24T09:00:00.000000Z"
+    },
+    {
+      "id": "n3",
+      "item_id": "i-report",
+      "content": "gone",
+      "posted_at": "2026-10-25T09:00:00Z",
+      "is_deleted": true
+    }
+  ],
+  "reminders": [
+    {
+      "id": "r1",
+      "item_id": "i-report",
+      "type": "relative",
+      "minute_offset": 30
+    },
+    {
+      "id": "r2",
+      "item_id": "i-report",
+      "type": "absolute",
+      "due": {
+        "date": "2026-11-06T08:00:00",
+        "is_recurring": false
+      }
+    },
+    {
+      "id": "r3",
+      "item_id": "i-report",
+      "type": "location",
+      "minute_offset": null
+    },
+    {
+      "id": "r4",
+      "item_id": "i-milk",
+      "type": "absolute",
+      "due": {
+        "date": "2026-11-05T07:00:00Z"
+      }
+    }
+  ],
+  "completed": [
+    {
+      "id": "i-old",
+      "project_id": "6Jf8VQXxpwv56VR1",
+      "section_id": null,
+      "parent_id": null,
+      "content": "Bread",
+      "priority": 1,
+      "due": null,
+      "child_order": 0,
+      "checked": true,
+      "completed_at": "2026-10-20T10:30:00.000000Z"
+    },
+    {
+      "id": "i-milk",
+      "project_id": "6Jf8VQXxpwv56VR1",
+      "section_id": null,
+      "parent_id": null,
+      "content": "Buy milk (old)",
+      "priority": 1,
+      "due": null,
+      "child_order": 1,
+      "completed_at": "2026-10-01T10:00:00Z"
+    }
+  ]
+}

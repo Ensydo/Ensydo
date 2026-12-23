@@ -669,6 +669,11 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                 call: Call::Sync | Call::Open,
                 ..
             }) => synced = true,
+            // Many records, lists among them: every record's version is compared.
+            Effect::Sync(SyncOp::Done {
+                call: Call::Import { .. },
+                ..
+            }) => synced = true,
             Effect::Sync(SyncOp::Received { ids: got }) => ids.extend(got.iter().cloned()),
             Effect::Sync(SyncOp::Done {
                 call: Call::Write { id } | Call::Add { id: Some(id) },

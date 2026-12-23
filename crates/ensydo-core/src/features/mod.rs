@@ -20,6 +20,8 @@ pub mod files;
 pub mod groups;
 #[cfg(feature = "screens")]
 pub mod history;
+#[cfg(feature = "screens")]
+pub mod import;
 pub mod list;
 #[cfg(feature = "screens")]
 pub mod lists;

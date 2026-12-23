@@ -647,6 +647,15 @@ pub enum SyncOp {
         /// The message.
         message: String,
     },
+    /// An import ([`crate::features::import`], `screens` feature) made another task: `count` of
+    /// the `total` it brings in (the web's `importProgress`), for the bar on its page.
+    #[cfg(feature = "screens")]
+    ImportProgress {
+        /// Tasks made so far.
+        count: usize,
+        /// Tasks in all.
+        total: usize,
+    },
     /// A call into the engine ([`crate::features::sync::Event`]) finished.
     Done {
         /// Which.

@@ -345,6 +345,15 @@ pub enum Call {
         /// The list was left (none to leave: `false`, with no error).
         left: bool,
     },
+    /// [`crate::features::import::Event`] (`screens` feature): what an import made, also when it
+    /// stopped after some (the screens read every record again).
+    #[cfg(feature = "screens")]
+    Import {
+        /// The lists it made (not those it added to).
+        lists: usize,
+        /// The tasks it made.
+        tasks: usize,
+    },
 }
 
 /// What an engine request waits for: the task that asked, the ticket its future picks the

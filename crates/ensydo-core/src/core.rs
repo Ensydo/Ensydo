@@ -11,8 +11,8 @@ use crate::feature::{Effects, WrongAnswer};
 use crate::features::sync::{self, Secrets};
 #[cfg(feature = "screens")]
 use crate::features::{
-    access, add, batch, calendar, checklist, comments, groups, history, lists, reminder, routine,
-    settings, tips, updates, usage, view_links, when,
+    access, add, batch, calendar, checklist, comments, groups, history, import, lists, reminder,
+    routine, settings, tips, updates, usage, view_links, when,
 };
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
@@ -77,6 +77,10 @@ pub enum Event {
     /// feature: only its shells do).
     #[cfg(feature = "screens")]
     History(history::Event),
+    /// [`import`]: pasted text or a Todoist account brought in (`screens` feature: the web
+    /// imports in TS).
+    #[cfg(feature = "screens")]
+    Import(import::Event),
     /// [`sync`]: the sync engine.
     Sync(sync::Event),
     /// [`screens`]: the screens' view models (`screens` feature).
@@ -299,6 +303,8 @@ impl Core {
             #[cfg(feature = "screens")]
             Event::History(e) => history::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
+            Event::Import(e) => import::update(&self.screens, &mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),
             Event::Sharing(e) => sharing::update(&self.sharing, &mut self.sync, e, &mut fx),
@@ -483,6 +489,32 @@ impl Core {
         input: screens::task_calendar::CalendarInput,
     ) -> Option<screens::task_calendar::TaskCalendar> {
         self.screens.task_calendar(&input)
+    }
+
+    #[cfg(feature = "screens")]
+    /// Pasted text read for Settings › Import (`features::import`): its tasks and the lists they
+    /// can go into.
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the readers' bindings hand their input over"
+    )]
+    pub fn import_pasted(&self, input: import::PastedInput) -> import::PastedPreview {
+        let cx = self.screens.cx_at(input.now);
+        import::pasted_preview(self.screens.view(), &cx, &input)
+    }
+
+    #[cfg(feature = "screens")]
+    /// A Todoist account read for Settings › Import (`features::import`): its lists, tasks and the
+    /// names that clash with lists here.
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the readers' bindings hand their input over"
+    )]
+    pub fn import_todoist(&self, input: import::TodoistInput) -> import::TodoistPreview {
+        let cx = self.screens.cx_at(input.now);
+        import::todoist_preview(self.screens.view(), &cx, &input)
     }
 
     #[cfg(feature = "screens")]
