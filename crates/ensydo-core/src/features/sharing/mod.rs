@@ -56,8 +56,8 @@
 //! doesn't know yet (404) has just this user: [`Event::Members`] gives it empty, as the web's
 //! `load()` does.
 //!
-//! **Not in yet:** groups (`linkGroup` is there for the kernel, nothing sends groups), read-only
-//! view links, share requests (a server without user discovery: `GET /shares` brings them and
+//! **Not in yet:** groups (`linkGroup` is there for the kernel, nothing sends groups), share
+//! requests (a server without user discovery: `GET /shares` brings them and
 //! [`Event::ReceiveShares`] leaves them out) and the profiles exchange of `#sync`
 //! (`profiles.sync`).
 //!
@@ -647,6 +647,9 @@ pub enum Outcome {
         new_keys: u32,
         /// Lists that got a new key because someone who held it went.
         rekeyed: u32,
+        /// Read-only links sealed again (the list's key or people changed), or turned off
+        /// (feature `screens`; else 0).
+        links: u32,
         /// Invitations that went out (by email, and sent again after an identity reset).
         invited: u32,
         /// Lists where this user said which key version they hold.
@@ -818,6 +821,12 @@ impl State {
 }
 
 impl Flows {
+    /// The housekeeping's lock, for a flow it mustn't run alongside (a view link's change).
+    #[cfg(feature = "screens")]
+    pub(crate) async fn hold(&self) -> ensydo_kernel::sync::gate::Held<'_> {
+        self.gate.lock().await
+    }
+
     /// The sharer the flows work with, on `engine`.
     pub(crate) fn sharer(&self, engine: Rc<Engine>, bridge: &Rc<Bridge>) -> CoreSharer {
         CoreSharer {
@@ -1815,6 +1824,14 @@ async fn refresh(s: &CoreSharer, registered: &Cell<bool>, now: i64) -> Result<Ou
     let rekeyed = rekey_lists(s).await.map_err(fail)?;
     #[expect(clippy::cast_precision_loss, reason = "times in ms are far below 2^52")]
     let at = now as f64;
+    // Right after the keys: a link is sealed to the list's newest one. A list whose link can't be
+    // done now (offline) is left for the next sync, and doesn't keep the rest from running.
+    #[cfg(feature = "screens")]
+    let links = ensydo_kernel::view_links::maintain_view_links(s, at)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    #[cfg(not(feature = "screens"))]
+    let links = 0;
     let invited = complete_pending_invites(s, at).await.map_err(fail)?
         + resend_invites(s).await.map_err(fail)?;
     let confirmed = confirm_key_versions(s).await.map_err(fail)?;
@@ -1823,6 +1840,7 @@ async fn refresh(s: &CoreSharer, registered: &Cell<bool>, now: i64) -> Result<Ou
         owners,
         new_keys,
         rekeyed,
+        links,
         invited,
         confirmed,
         reencrypted: u32::try_from(reencrypted).unwrap_or(u32::MAX),
