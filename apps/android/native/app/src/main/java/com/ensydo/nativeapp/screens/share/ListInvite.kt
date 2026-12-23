@@ -51,6 +51,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.MenuRow
+import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -420,7 +421,7 @@ fun ColumnScope.ListShareSheet(
     if (confirming && confirm != null && confirmFirst) {
         // @feature:share.invite
         BackHandler { confirming = false }
-        ConfirmEmailBody(confirm.account, confirm.email, confirm.onSend, confirm.onConfirm, onCancel = { confirming = false })
+        SheetForm { ConfirmEmailBody(confirm.account, confirm.email, confirm.onSend, confirm.onConfirm, onCancel = { confirming = false }) }
     } else if (shown != null) {
         BackHandler { people.details(null) }
         PersonDetails(shown, onBack = { people.details(null) }, modifier = scroll)
