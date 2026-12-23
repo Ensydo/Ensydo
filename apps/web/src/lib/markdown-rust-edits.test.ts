@@ -43,7 +43,7 @@ type Step =
   | { op: 'selectCells' | 'arrow'; dir: Dir }
   | { op: 'dragCells'; table: number[]; anchor: [number, number]; head: [number, number] }
   | { op: 'extendCells'; table: number[]; head: [number, number] }
-  | { op: 'toggleMark'; mark: 'bold' | 'italic' | 'strike' | 'code' }
+  | { op: 'toggleMark'; mark: 'bold' | 'italic' | 'strike' | 'code'; anchor?: number }
   | { op: 'cut' }
   | { op: 'copy' };
 
@@ -227,7 +227,9 @@ function typeInto(editor: Editor, from: number, to: number, text: string) {
   const start = editor.state.selection.$head.start();
   const [f, t] = [start + from, start + to];
   const { selection } = editor.state;
-  if (!selection.empty || selection.head !== t)
+  // (Typed over the text that is selected: its stored marks stay, as in the browser.)
+  const over = selection instanceof TextSelection && selection.from === f && selection.to === t;
+  if (!over && (!selection.empty || selection.head !== t))
     editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, t)));
   if (!text) {
     editor.view.dispatch(editor.state.tr.delete(f, t));
@@ -307,6 +309,17 @@ const MARK_KEY = {
   code: ['e', false],
 } as const;
 
+/** The text selected from `anchor` (in the caret's textblock) to the caret, unless it already is */
+function select(editor: Editor, anchor: number) {
+  const { $head, $anchor } = editor.state.selection;
+  if ($anchor.pos === $head.start() + anchor) return;
+  editor.view.dispatch(
+    editor.state.tr.setSelection(
+      TextSelection.create(editor.state.doc, $head.start() + anchor, $head.pos),
+    ),
+  );
+}
+
 /** What a step does in the web's editor */
 function play(editor: Editor, step: Step, html = '') {
   switch (step.op) {
@@ -351,6 +364,7 @@ function play(editor: Editor, step: Step, html = '') {
     }
     case 'toggleMark': {
       const [key, shift] = MARK_KEY[step.mark];
+      if (step.anchor !== undefined) select(editor, step.anchor);
       press(editor, key, shift, true);
       return;
     }
@@ -584,6 +598,12 @@ const shiftClick = (head: [number, number], table = [0]): Plan => ({
   head,
 });
 const mark = (m: 'bold' | 'italic' | 'strike' | 'code'): Plan => ({ op: 'toggleMark', mark: m });
+/** A mark's shortcut on the text from `anchor` to the caret */
+const markFrom = (anchor: number, m: 'bold' | 'italic' | 'strike' | 'code'): Plan => ({
+  op: 'toggleMark',
+  mark: m,
+  anchor,
+});
 const cut: Plan = { op: 'cut' };
 const copy: Plan = { op: 'copy' };
 /** A copy that also records the HTML the web puts beside the text */
@@ -1313,6 +1333,45 @@ const scenarios: [string, Plan[]][] = [
   ['‸', [typed('```'), enter, back]],
   ['‸', [typed('```ts'), enter, back]],
   ['‸', [typed('##'), enter, back]],
+  // The marks' shortcuts at a caret: for what is typed next
+  ...(['bold', 'italic', 'strike', 'code'] as const).flatMap((m): [string, Plan[]][] => [
+    ['a ‸', [mark(m), typed('bc'), mark(m), typed(' d')]],
+    ['a ‸', [mark(m), mark(m), typed('b')]],
+    ['one two‸ three', [markFrom(4, m), markFrom(4, m)]],
+  ]),
+  ['‸', [mark('bold'), typed('x')]],
+  ['‸', [mark('bold'), mark('italic'), typed('x'), mark('bold'), typed('y')]],
+  ['**ab‸c**', [mark('bold'), typed('x')]],
+  ['**ab‸**', [mark('bold'), typed(' x')]],
+  ['`ab‸c`', [mark('bold'), typed('x')]],
+  ['**ab‸**', [mark('code'), typed('x')]],
+  ['[ab‸c](https://x.com)', [mark('italic'), typed('x')]],
+  ['a‸', [mark('bold'), enter, typed('x')]],
+  ['a‸', [mark('bold'), shiftEnter, typed('x')]],
+  ['a b‸', [mark('bold'), del(1), typed('x')]],
+  ['- [ ] a ‸', [mark('bold'), typed('b'), mark('bold'), enter, typed('c')]],
+  ['| a‸ | b |\n| --- | --- |\n| 1 | 2 |', [mark('bold'), typed('c')]],
+  ['‸', [typed('**a**'), mark('italic'), del(1)]],
+  // On a selected text, from either end
+  ['one ‸two three', [markFrom(7, 'bold'), typed('x')]],
+  ['one two‸ three', [markFrom(4, 'bold'), { select: [4, 7], text: 'x' }]],
+  ['***a‸bc***', [markFrom(3, 'bold'), markFrom(3, 'italic'), { select: [1, 3], text: 'x' }]],
+  ['one **two‸** three', [markFrom(4, 'bold'), { select: [4, 7], text: 'x' }]],
+  ['one **two‸** three', [markFrom(0, 'bold'), markFrom(0, 'bold')]],
+  ['**one two‸ three**', [markFrom(4, 'bold'), { select: [4, 7], text: 'x' }]],
+  ['one `two` three‸', [markFrom(0, 'bold'), markFrom(0, 'bold')]],
+  ['one `two‸` three', [markFrom(4, 'bold')]],
+  ['one **two** *three*‸', [markFrom(0, 'code'), markFrom(0, 'code')]],
+  ['a [link](https://x.com) b‸', [markFrom(0, 'italic')]],
+  ['a [link](https://x.com) b‸', [markFrom(0, 'code')]],
+  [`a ${P} b‸`, [markFrom(0, 'bold'), markFrom(0, 'bold')]],
+  ['# Ti‸tle', [markFrom(0, 'strike')]],
+  ['a 👍‸', [markFrom(2, 'bold')]],
+  ['a\\\nb‸', [markFrom(0, 'bold'), markFrom(0, 'bold')]],
+  ['```\nab‸\n```', [markFrom(0, 'bold')]],
+  // On an image selected as a node
+  [`a ${P}‸ b`, [arrow('left'), mark('bold'), mark('bold')]],
+  [`a **${P}**‸ b`, [arrow('left'), mark('bold')]],
   // The autolink is no rule: Backspace deletes
   ['‸', [typed('see x.com '), del(1)]],
 ];

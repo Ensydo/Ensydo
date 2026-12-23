@@ -74,6 +74,35 @@ class NotesEditorRealCoreTest : NotesComposeTest() {
         assertEquals("- [ ] milk!\n- [x] eggs", heard.last())
     }
 
+    private fun ctrl(key: Key) = rule.onNodeWithTag("notes-row-0").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(key) } }
+
+    // @feature:tasks.description
+    @Test
+    fun ctrlBAndItsKindMarkTheSelectedTextAndWhatIsTypedNext() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", System.getProperty("jna.library.path") != null)
+        show("buy milk")
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(5, 9))
+        ctrl(Key.B)
+        await { heard.lastOrNull() == "buy **milk**" }
+        // The words stay selected: again takes it off, as the web's does.
+        ctrl(Key.B)
+        await { heard.last() == "buy milk" }
+        ctrl(Key.E)
+        await { heard.last() == "buy `milk`" }
+        ctrl(Key.E)
+        await { heard.last() == "buy milk" }
+        // At a caret: for what is typed next, until the caret goes elsewhere.
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(9))
+        ctrl(Key.I)
+        rule.onNodeWithTag("notes-row-0").performTextInput("!")
+        await { heard.last() == "buy milk*!*" }
+        ctrl(Key.I)
+        rule.onNodeWithTag("notes-row-0").performTextInputSelection(TextRange(4))
+        rule.onNodeWithTag("notes-row-0").performTextInput("s")
+        await { heard.last() == "buys milk*!*" }
+        assertEquals("buys milk!", text("notes-row-0"))
+    }
+
     // The core finds the links to the signed-in server's tasks; a tap on one opens that task.
     // @feature:tasks.task-links
     @Test
