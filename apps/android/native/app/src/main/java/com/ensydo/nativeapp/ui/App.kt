@@ -820,6 +820,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // core's batch `tag` and `assign` with its id; Assign only where the list allows it.
                 var cardTags by remember(req.task?.id) { mutableStateOf(false) }
                 var cardAssign by remember(req.task?.id) { mutableStateOf(false) }
+                var cardMenuShown by remember(req.task?.id) { mutableStateOf(false) }
                 // (Where it really goes: a group's list or a `~list` in its title, over the page's.)
                 val goesTo = picks?.goes ?: cardList
                 val cardPeopleKey = remember(goesTo) { goesTo?.let(AssigneesModel::key) }
@@ -923,7 +924,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onDuplicate = { task -> BatchEvents.duplicate(vm.screens, listOf(task.id)) },
                     // @feature:views.url-links
                     moreEntries = req.task?.let { task -> listOf(copyLinkEntry { vm.copyLink(cardList.orEmpty(), task.id) }) }.orEmpty() +
-                        cardActionEntries(vm, req.task, card, canFollow = cardPeople?.takeIf { it.list == cardList }?.canFollow == true),
+                        cardActionEntries(vm, req.task, card, canFollow = cardPeople?.takeIf { it.list == cardList }?.canFollow == true, counting = cardMenuShown),
+                    onMenuShown = { cardMenuShown = it },
                     onUnnest = { task -> BatchEvents.unnest(vm.screens, listOf(task.id)) },
                     subtasks = card?.subtasks.orEmpty(),
                     subtaskProgress = card?.subtaskProgress,

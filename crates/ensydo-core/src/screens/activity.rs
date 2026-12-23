@@ -195,6 +195,10 @@ pub struct ActivityScreen {
     pub cards: Vec<FeedCard>,
     /// More match than shown: "Show more" (a key with a larger `limit`).
     pub more: bool,
+    /// For one task's own history (the key's `task`): how many events it has, the shown ones
+    /// and the rest, for its card's "Activity (n)". None for every other key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<u32>,
     /// Nothing shows, and why.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub empty: Option<Empty>,
@@ -431,6 +435,11 @@ pub(super) fn build(view: &ViewData, cx: &Cx, rows: &Rows<'_>, i: &Inputs<'_>) -
         .collect();
     let more = shown.len() > limit;
     let shown = shown.get(..shown.len().min(limit)).unwrap_or_default();
+    // (Counted only for a task's own history: its card's ⋯ and its Activity sheet watch that.)
+    let total = (!f.task.is_empty()).then(|| {
+        let n = events.iter().filter(|e| matches(e)).count();
+        u32::try_from(n).unwrap_or(u32::MAX)
+    });
     let cards = feed::cards(&say, rows, shown, &|_| false);
     let any = !events.is_empty();
     let empty = cards
@@ -454,6 +463,7 @@ pub(super) fn build(view: &ViewData, cx: &Cx, rows: &Rows<'_>, i: &Inputs<'_>) -
         filtering: f.on(),
         cards,
         more,
+        total,
         empty,
     }
 }
@@ -755,6 +765,40 @@ mod tests {
         let all = run_with(&many, &Filters::default(), 3 * STEP);
         assert_eq!(all.cards.len(), 130);
         assert!(!all.more);
+    }
+
+    #[test]
+    fn a_tasks_own_history_counts_all_its_events_not_only_the_shown_ones() {
+        // t1 has 90 events, 10 of them comments; the others' are left out.
+        let many: Vec<HistoryEvent> = (0..130)
+            .map(|n| {
+                let item = if n < 90 { "t1" } else { "t2" };
+                let kind = if n % 9 == 0 { "comment" } else { "edited" };
+                ev(
+                    &format!("k{n}"),
+                    NOW - f64::from(n) * 1000.0,
+                    "me",
+                    "L1",
+                    item,
+                    kind,
+                )
+            })
+            .collect();
+        let t1 = Filters {
+            task: "t1".into(),
+            ..Filters::default()
+        };
+        let first = run_with(&many, &t1, 0);
+        assert!(first.more);
+        assert_eq!(first.total, Some(80));
+        assert_eq!(run_with(&many, &t1, 3 * STEP).total, Some(80));
+        let none = Filters {
+            task: "t9".into(),
+            ..Filters::default()
+        };
+        assert_eq!(run_with(&many, &none, 0).total, Some(0));
+        // Every other Activity counts nothing.
+        assert_eq!(run_with(&many, &Filters::default(), 0).total, None);
     }
 
     #[test]
