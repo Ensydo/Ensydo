@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
   @Environment(Session.self) private var session
+  @Environment(\.scenePhase) private var scenePhase
   @AppStorage(Theme.key) private var theme = Theme.system
 
   var body: some View {
@@ -34,6 +35,8 @@ struct RootView: View {
       Formats.shared.time = format ?? "auto"
     }
     .onChange(of: theme, initial: true) { theme.apply() }
+    // At a cold start there may be no window yet when the theme is read.
+    .onChange(of: scenePhase) { if scenePhase == .active { theme.apply() } }
   }
 }
 
@@ -104,11 +107,10 @@ private struct Tabs: View {
     .tint(Tone.foreground)
     .environment(card)
     .sheet(item: $card.task) {
-      TaskCardView(id: $0.id, hub: session.hub).environment(card).problems(when: true)
+      TaskCardView(id: $0.id, hub: session.hub).environment(card).says()
         .tint(Tone.primaryText)
     }
-    .overlay(alignment: .bottom) { UndoToast().padding(.bottom, 130) }
-    .problems(when: card.task == nil)
+    .says(above: 130)
     // The demo's lists appear one by one while it fills.
     .onChange(of: session.browse.shown.model, initial: true) { _, browse in
       guard !placed, let name = Launch.list,
@@ -126,13 +128,24 @@ private struct Tabs: View {
 }
 
 extension View {
-  /// Says a write that failed. On the page and on the card over it, one of them at a time.
-  fileprivate func problems(when here: Bool) -> some View { modifier(Problems(here: here)) }
+  /// Says a write that failed, and what was just done with its Undo. On the pages and on every
+  /// sheet that writes: only the one in front does, for iOS shows neither from under a sheet.
+  func says(above bottom: CGFloat = 20) -> some View { modifier(Says(bottom: bottom)) }
 }
 
-private struct Problems: ViewModifier {
+/// The pages and the sheets over them, the front one last.
+@Observable
+private final class Stack {
+  static let shared = Stack()
+  var open: [UUID] = []
+}
+
+private struct Says: ViewModifier {
   @Environment(Session.self) private var session
-  let here: Bool
+  let bottom: CGFloat
+  @State private var id = UUID()
+
+  private var here: Bool { Stack.shared.open.last == id }
 
   private var name: String {
     let place = session.stillShared.flatMap { session.browse.shown.model?.place($0.list) }
@@ -140,7 +153,12 @@ private struct Problems: ViewModifier {
   }
 
   func body(content: Content) -> some View {
-    content.alert(
+    content
+    .overlay(alignment: .bottom) { if here { UndoToast().padding(.bottom, bottom) } }
+    // Again after a page above it in the same sheet went: the place in the stack stays.
+    .onAppear { if !Stack.shared.open.contains(id) { Stack.shared.open.append(id) } }
+    .onDisappear { Stack.shared.open.removeAll { $0 == id } }
+    .alert(
       "That didn’t work",
       isPresented: .init(
         get: { here && session.problem != nil }, set: { if !$0 { session.problem = nil } })

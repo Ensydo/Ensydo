@@ -83,6 +83,7 @@ struct SessionTests {
     s.tag([id], "garden", add: true)
     await until { finder.found?.rows.contains { $0.tag == "garden" && $0.on } == true }
     #expect(finder.found?.rows.contains { $0.tag == "garden" && $0.on } == true)
+    #expect(finder.asked == "")
     running.cancel()
 
     let card = try await screen(s, .task(id), as: TaskCard.self) { $0.row.tags.count == 2 }
