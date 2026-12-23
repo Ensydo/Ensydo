@@ -26,7 +26,7 @@ PLAIN = r"[A-Za-z0-9 .,:@/~#!+-]+"
 FIELD = r"[A-Za-z0-9 .,:@/+-]*"
 # An action's label, or a part of it.
 LABEL = r"~?[^~'].*"
-CLI = r"add|edit|done|reopen|cancel|rm|comment|list|area|section"
+CLI = r"add|edit|done|reopen|cancel|rm|comment|list|area|section|attach|file|share|unshare|members|sync|lists|ls|show"
 
 # Each verb's forms: a pattern per word; one in a list may be left out, `...` takes any more words.
 VERBS = {
@@ -64,7 +64,14 @@ VERBS = {
     "guest": [(CLI, ...)],
     "offline": [(r"on|off",)],
     "files": [()],
-    "account": [(r"invited|new",)],
+    "state": [(NAME,)],
+    "pulled": [(NAME,)],
+    "friends": [(r".+",)],
+    "ana": [(CLI, ...)],
+    "ben": [(CLI, ...)],
+    "leaves": [(r"ana|ben", r".+")],
+    "keys": [(NAME,)],
+    "account": [(r"invited|new|again",)],
 }
 
 
