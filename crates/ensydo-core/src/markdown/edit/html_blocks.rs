@@ -16,8 +16,8 @@
 
 use super::super::{Mark, Node};
 use super::html::{
-    BLOCK, INLINE_PARENTS, MAX_CELLS, MAX_DEPTH, MAX_HTML, Tok, VOID, attr, element_marks, is_ws,
-    read_styles, style_of, tokenize, too_many_links,
+    BLOCK, INLINE_PARENTS, MAX_CELLS, MAX_DEPTH, MAX_HTML, Tok, VOID, address, attr, element_marks,
+    is_ws, one_line, read_styles, style_of, tokenize, too_many_links,
 };
 use super::inline;
 use super::tree::{is_item, paragraph};
@@ -343,7 +343,9 @@ fn rule(el: &El, last: bool, parent: &str) -> Rule {
                 s.get(..digits)?.parse::<u64>().ok()
             });
             match start {
-                Some(n) if n != 1 => Node::new("orderedList").with_attr("start", Value::from(n)),
+                Some(n) if n != 1 && n <= MAX_START => {
+                    Node::new("orderedList").with_attr("start", Value::from(n))
+                }
                 _ => Node::new("orderedList"),
             }
         }
@@ -386,12 +388,15 @@ fn rule(el: &El, last: bool, parent: &str) -> Rule {
                 None => node,
             }
         }
-        "img" => match a("src") {
-            Some(src) => image(src, a("alt"), a("title")),
+        "img" => match a("src").and_then(|src| image(src, a("alt"), a("title"))) {
+            Some(image) => image,
             None => return Rule::Skip,
         },
         "a" => match (a("data-picture"), a("data-src").or_else(|| a("href"))) {
-            (Some(alt), Some(src)) => image(src, Some(alt), a("title")),
+            (Some(alt), Some(src)) => match image(src, Some(alt), a("title")) {
+                Some(image) => image,
+                None => return Rule::Mark,
+            },
             _ => return Rule::Mark,
         },
         "strong" | "b" | "em" | "i" | "s" | "del" | "strike" | "code" => return Rule::Mark,
@@ -408,13 +413,19 @@ fn is_language(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'-'))
 }
 
-/// A picture as the text has it.
-fn image(src: &str, alt: Option<&str>, title: Option<&str>) -> Node {
-    Node::new("image")
-        .with_attr("src", Value::from(src))
-        .with_attr("alt", Value::from(alt.unwrap_or_default()))
-        .with_attr("title", title.map_or(Value::Null, Value::from))
+/// A picture, when its address is one a link may have.
+fn image(src: &str, alt: Option<&str>, title: Option<&str>) -> Option<Node> {
+    let title = title.map(one_line).filter(|t| !t.is_empty());
+    Some(
+        Node::new("image")
+            .with_attr("src", Value::from(address(src)?))
+            .with_attr("alt", Value::from(alt.map(one_line).unwrap_or_default()))
+            .with_attr("title", title.map_or(Value::Null, Value::from)),
+    )
 }
+
+/// The largest number a numbered list starts with in Markdown (nine digits).
+const MAX_START: u64 = 999_999_999;
 
 /// `ParseContext`.
 struct Reader {
@@ -806,6 +817,7 @@ fn in_context(nodes: Vec<Node>, slice: &str) -> Vec<Node> {
             "orderedList" => {
                 if let Some(start) = attrs.get("start").and_then(Value::as_u64)
                     && start != 1
+                    && start <= MAX_START
                 {
                     node = node.with_attr("start", Value::from(start));
                 }
@@ -1017,6 +1029,79 @@ mod tests {
         let long = format!("<a href=\"https://x.com/{}\">", "a".repeat(100_000));
         assert!(read_blocks(&format!("{long}{}</a>", "<b>b</b>c".repeat(14_000))).is_none());
         assert!(read_blocks(&format!("{long}<b>b</b>c</a>")).is_some());
+        // Lines that are kept are nodes with the link too, in one text and with a short address.
+        for end in ["\n", "\r", "&#10;"] {
+            let lines = |n: usize| {
+                let text = format!("a{}b", end.repeat(n));
+                format!("<span style=\"white-space:pre\">{long}{text}</a></span>")
+            };
+            assert!(
+                read_blocks(&lines(100_000 / end.len())).is_none(),
+                "{end:?}"
+            );
+            assert!(read_blocks(&lines(100)).is_none(), "{end:?}");
+            assert!(read_blocks(&lines(10)).is_some(), "{end:?}");
+        }
+        // However short the address is.
+        let lines = |n: usize| format!("<pre><b><i>a{}b</i></b></pre>", "\n".repeat(n));
+        assert!(read_blocks(&lines(20_001)).is_none());
+        assert!(read_blocks(&lines(20_000)).is_some());
+    }
+
+    /// What is pasted is the same note after it is read again.
+    #[test]
+    fn stays_the_same_when_read_again() {
+        for (html, markdown) in [
+            (
+                "<p><img src='https://x.com/a b(.png' alt='a\n\n```\nb ] `c` <b> \\' title='t \"u\"\n\nv'> after</p><p>z</p>",
+                "![a ''' b 'c' b](https://x.com/a%20b%28.png \"t \u{201d}u\u{201d} v\") after\n\nz",
+            ),
+            (
+                "<p><img src=https://x.com/a_(b).png alt='a [b] c'></p>",
+                "![a [b] c](https://x.com/a_(b).png)",
+            ),
+            (
+                "<p><a href=' https://x.com/a b\n\n```c)\"d\\e?f\\g '>t</a> after</p>",
+                "[t](https://x.com/a%20b%60%60%60c%29%22d/e?f%5Cg) after",
+            ),
+            ("<ol start=99999999999><li>a</li></ol>", "1. a"),
+            ("<ol start=999999999><li>a</li></ol>", "999999999. a"),
+            (
+                "<!--><p>a</p><!---><p>b</p><!-- > --><p>c</p>",
+                "a\n\nb\n\nc",
+            ),
+        ] {
+            let out = pasted("", &[0], 0, html);
+            assert_eq!(out.trim_end(), markdown, "{html}");
+            let again = super::super::super::serialize(&super::super::super::parse(&out));
+            assert_eq!(again.trim_end(), markdown, "{html}, read again");
+        }
+        // One picture and nothing else, its text not outside it.
+        let out = pasted(
+            "",
+            &[0],
+            0,
+            "<p>a <img src=https://x.com/p alt='x\n\n```'> b</p><p>c</p>",
+        );
+        let doc = super::super::super::parse(&out);
+        assert_eq!(doc.content.len(), 2, "{doc:?}");
+        assert!(doc.content[0].content.iter().any(|n| n.kind == "image"));
+    }
+
+    #[test]
+    fn pictures_are_from_the_web_as_links_are() {
+        for src in [
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "content://media/1",
+            "java\nscript:alert(1)",
+            "/p.png",
+        ] {
+            let html = format!("<p>a<img src=\"{src}\" alt=\"b\">c</p>");
+            assert_eq!(pasted("", &[0], 0, &html).trim_end(), "ac", "{src}");
+            let html = format!("<p>a<a data-picture=\"b\" data-src=\"{src}\">p</a>c</p>");
+            assert_eq!(pasted("", &[0], 0, &html).trim_end(), "apc", "{src}");
+        }
     }
 
     /// A node that has what it can't have, or not what it must.
