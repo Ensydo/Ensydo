@@ -14,6 +14,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The backup's zip container: what the app writes reads back, and anything else is refused (the web's `readBackup`). */
@@ -107,6 +108,22 @@ class BackupZipTest {
         BackupZip.extractFile(zip, a, to)
         assertArrayEquals(byteArrayOf(1, 2, 3), to.readBytes())
         assertThrows(BackupZip.NotABackup::class.java) { BackupZip.extractFile(zip, b, to) }
+    }
+
+    // @feature:backup.auto-folder
+    @Test
+    fun aBackupToldToStopStopsBetweenPieces() {
+        manifest.writeBytes(m)
+        records.writeBytes(ByteArray(300_000))
+        val fa = File(dir, "a.kept").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        var asked = 0
+        val out = ByteArrayOutputStream()
+        // Stopped in the middle of the records: no more is written.
+        assertThrows(BackupZip.Stopped::class.java) {
+            BackupZip.write(out, manifest, records, 1_797_332_400_000L, listOf(BackupZip.FileEntry(U1, U2, U3) to fa)) { ++asked > 3 }
+        }
+        assertEquals(4, asked)
+        assertTrue("${out.size()}", out.size() < 300_000)
     }
 
     // @feature:backup.include-attachments

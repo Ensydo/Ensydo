@@ -48,21 +48,33 @@ object BackupZip {
         val name get() = "$FILES$space/$id/$item"
     }
 
+    /** [write] was told to stop ([write]'s `stopped`): the zip is unfinished. */
+    class Stopped : IOException("stopped")
+
     /** What [write] wrote: the zip's size in bytes, and the attachments in it and left out (gone before they were zipped). */
     data class Written(val bytes: Long, val files: Int, val missing: Int)
 
     /**
      * Zips [manifest], [records] and the attachments [files] (each entry with its sealed file)
      * into [out], stored, at [time] (ms). An attachment's file that's gone or can't be read by
-     * now is left out and counted (the web's `missing`).
+     * now is left out and counted (the web's `missing`). [stopped] is asked between pieces: once
+     * it's true, [Stopped] is thrown and the zip is left unfinished (the caller deletes it).
      */
-    fun write(out: OutputStream, manifest: File, records: File, time: Long, files: List<Pair<FileEntry, File>> = emptyList()): Written {
+    fun write(
+        out: OutputStream,
+        manifest: File,
+        records: File,
+        time: Long,
+        files: List<Pair<FileEntry, File>> = emptyList(),
+        stopped: () -> Boolean = { false },
+    ): Written {
         val counted = Counting(out)
         var zipped = 0
         var missing = 0
         ZipOutputStream(counted).use { zip ->
-            for ((name, file) in listOf(MANIFEST to manifest, RECORDS to records)) put(zip, name, file, time)
+            for ((name, file) in listOf(MANIFEST to manifest, RECORDS to records)) put(zip, name, file, time, stopped = stopped)
             for ((entry, file) in files) {
+                if (stopped()) throw Stopped()
                 // Its CRC is read first: a file that can't be read is left out before its entry starts.
                 val crc = try {
                     crcOf(file)
@@ -70,14 +82,14 @@ object BackupZip {
                     missing++
                     continue
                 }
-                put(zip, entry.name, file, time, crc)
+                put(zip, entry.name, file, time, crc, stopped)
                 zipped++
             }
         }
         return Written(counted.count, zipped, missing)
     }
 
-    private fun put(zip: ZipOutputStream, name: String, file: File, time: Long, crc: Long = crcOf(file)) {
+    private fun put(zip: ZipOutputStream, name: String, file: File, time: Long, crc: Long = crcOf(file), stopped: () -> Boolean = { false }) {
         val size = file.length()
         val entry = ZipEntry(name).apply {
             method = ZipEntry.STORED
@@ -87,7 +99,7 @@ object BackupZip {
             this.time = time
         }
         zip.putNextEntry(entry)
-        file.inputStream().use { copyCapped(it, zip, size) }
+        file.inputStream().use { copyCapped(it, zip, size, stopped) }
         zip.closeEntry()
     }
 
@@ -220,11 +232,15 @@ object BackupZip {
         if (entry.crc != -1L && crc.value != entry.crc) throw NotABackup("crc")
     }
 
-    /** Copies [input] into [out]; more than [cap] bytes is [NotABackup] (a file that grew while it was zipped, too). */
-    private fun copyCapped(input: InputStream, out: OutputStream, cap: Long) {
+    /**
+     * Copies [input] into [out]; more than [cap] bytes is [NotABackup] (a file that grew while it
+     * was zipped, too), and [stopped] true before a piece is [Stopped].
+     */
+    private fun copyCapped(input: InputStream, out: OutputStream, cap: Long, stopped: () -> Boolean = { false }) {
         var n = 0L
         val buf = ByteArray(64 * 1024)
         while (true) {
+            if (stopped()) throw Stopped()
             val r = input.read(buf)
             if (r < 0) break
             n += r
