@@ -22,8 +22,10 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +72,7 @@ import com.ensydo.nativeapp.ui.lucide.Shapes
 import com.ensydo.nativeapp.ui.lucide.SquareCheck
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.UserRound
+import kotlinx.coroutines.flow.StateFlow
 
 /** Which chip's sheet is open. */
 private enum class FilterSheet { Kinds, Assignees, Tags }
@@ -78,22 +81,20 @@ private enum class FilterSheet { Kinds, Assignees, Tags }
  * The filter bar (`TagFilterBar.svelte`), at the top of the scrolling content: stock M3 filter
  * chips. Reset (while anything is chosen), Completed (cycles off, inline, section), Types,
  * Assigned to and Tags, each shown when the core's model offers something for it; the last three
- * open a sheet of their options. The core picks the tasks; this only sends the choice.
+ * open a sheet of their options. The smart views have it too (Types are a list's only). The core picks the tasks; this only sends the choice.
  */
 // @feature:tags.filter
+// @feature:views.completed-toggle
 @Composable
 internal fun FilterBar(
-    model: ListModel,
-    onCycleDone: () -> Unit,
-    onReset: () -> Unit,
-    onFilter: ((ListFilter) -> ListFilter) -> Unit,
-    filter: ListFilter,
+    bar: ChipBar,
+    taps: ChipTaps,
 ) {
-    val f = model.filters
-    val mode = model.options.doneMode
-    val showDone = model.doneCount > 0 || mode != DoneMode.Off
-    val any = showDone || f.kinds.isNotEmpty() || f.assignees.isNotEmpty() || f.tags.isNotEmpty()
-    if (!any) return
+    if (!bar.any) return
+    val f = bar.filters
+    val mode = bar.mode
+    val filter = taps.filter
+    val onFilter = taps.onFilter
     var sheet by rememberSaveable { mutableStateOf<FilterSheet?>(null) }
     Row(
         Modifier
@@ -105,10 +106,10 @@ internal fun FilterBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (mode != DoneMode.Off || f.active) {
+        if (bar.filtered) {
             // (It does something, so it isn't a filter's chip, which TalkBack says is on or off.)
             AssistChip(
-                onClick = onReset,
+                onClick = taps.onReset,
                 label = { Txt(stringResource(R.string.filter_reset), Type.body, LocalColors.current.mutedForeground) },
                 leadingIcon = { ChipIcon(LucidePaths.RotateCcw, false) },
                 shape = CircleShape,
@@ -117,13 +118,13 @@ internal fun FilterBar(
                 modifier = Modifier.heightIn(min = 32.dp).testTag("filter-reset"),
             )
         }
-        if (showDone) {
+        if (bar.doneChip) {
             Chip(
                 stringResource(R.string.view_completed),
                 mode != DoneMode.Off,
                 "filter-completed",
-                onCycleDone,
-                count = model.doneCount,
+                taps.onCycleDone,
+                count = bar.doneCount,
                 icon = { ChipIcon(if (mode == DoneMode.Section) LucidePaths.ArrowDownToLine else LucidePaths.CircleCheck, mode != DoneMode.Off) },
             )
         }
@@ -189,31 +190,12 @@ internal fun FilterBar(
     }
 }
 
-/**
- * A smart view's filter bar (Today, Upcoming, Anytime, Someday; `TagFilterBar.svelte` there): the
- * Completed chip alone, [count] completed tasks, round off, inline, section ([onCycleDone]). The
- * page shows it while there are completed tasks or it's on (the models' `doneChip`).
- */
-// @feature:views.completed-toggle
+/** A smart view's [ChipTaps], from its view model: made anew only when the session's choice changes. */
 @Composable
-internal fun DoneChipBar(count: Int, mode: DoneMode, onCycleDone: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .testTag("filter-bar"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Chip(
-            stringResource(R.string.view_completed),
-            mode != DoneMode.Off,
-            "filter-completed",
-            onCycleDone,
-            count = count,
-            icon = { ChipIcon(if (mode == DoneMode.Section) LucidePaths.ArrowDownToLine else LucidePaths.CircleCheck, mode != DoneMode.Off) },
-        )
-    }
+internal fun rememberChipTaps(look: StateFlow<ListLook?>, onCycleDone: () -> Unit, onReset: () -> Unit, onFilter: ((ListFilter) -> ListFilter) -> Unit): ChipTaps {
+    val filter = look.collectAsState().value?.filter ?: ListFilter()
+    // (The taps are the view model's own: the same for as long as [look] is.)
+    return remember(look, filter) { ChipTaps(filter, onCycleDone, onReset, onFilter) }
 }
 
 /** "work +2": the first chosen option and how many more. */

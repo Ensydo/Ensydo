@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.rememberPageFilter
+import com.ensydo.nativeapp.screens.list.sampleFilteredList
 import com.ensydo.nativeapp.screens.smart.SmartViewCard
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.HeaderMenu
@@ -51,6 +52,19 @@ class TodayScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun light() = capture("today-light")
+
+    // The filter chips: Reset, Completed, Assigned to and Tags with a tag chosen (78NKy952).
+    // @feature:tags.filter
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun chipsLight() = capture("today-chips-light", withChips)
+
+    // @feature:tags.filter
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun chipsDark() = capture("today-chips-dark", withChips)
+
+    private val withChips = sampleToday.copy(filters = sampleFilteredList.filters.copy(kinds = emptyList(), kindsChip = null))
 
     // The page filter's field open under the title, what's typed matching one task (6mdGTUh4).
     // @feature:views.page-filter

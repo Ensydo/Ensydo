@@ -21,9 +21,11 @@ use serde_json::Value;
 use unicode_normalization::UnicodeNormalization as _;
 use unicode_normalization::char::is_combining_mark;
 
-use super::list::text;
+use super::list::{DoneMode, text};
 use super::list_chips::Chips;
 use super::members::{Avatar, auto_tag_color, person_of};
+use super::state::Change;
+use super::views::ViewPicks;
 
 /// A chip's choice of one option: taken in, or left out (`AssigneePick`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -316,6 +318,98 @@ pub(super) fn narrow<'a>(
     done.retain(keep);
 }
 
+/// What a view of tasks from every list (Today, Upcoming, a tag, …) offers in its filter bar:
+/// Assigned to and Tags of the tasks counted. Types are a list's only (`nav.list`); a tag's own
+/// page ([`super::views::ViewKind::Tag`], `here`) doesn't offer that tag.
+pub(super) fn view_filters(
+    view: &ViewData,
+    me: Option<&str>,
+    filter: Option<&ListFilter>,
+    chips: &Chips,
+    here: Option<&str>,
+) -> ListFilters {
+    let none = ListFilter::default();
+    let mut f = options_of(view, me, filter.unwrap_or(&none), chips, 0);
+    f.kinds = Vec::new();
+    f.kinds_chip = None;
+    if let Some(here) = here.map(tag_key) {
+        f.tags.retain(|t| tag_key(&t.tag) != here);
+        f.tags_chip = chip_pick(f.tags.iter().map(|t| t.pick.is_some()));
+    }
+    f
+}
+
+/// A change to a view of tasks from every list, for the filter bar's part of the patched models
+/// ([`super::views_patch`], [`super::upcoming_patch`]).
+pub(super) struct ViewChange<'a> {
+    /// The tasks read, as they were and as they are now.
+    pub(super) read: &'a [Change],
+    /// Whether the view had task `id` among its open ones, and among its completed ones.
+    pub(super) had: &'a dyn Fn(&str) -> (bool, bool),
+    /// The tasks touched that are there now, and whether the view has them, open and completed.
+    pub(super) came: &'a [(&'a Obj, bool, bool)],
+    /// What the view picks from each list now.
+    pub(super) picks: &'a [&'a ViewPicks],
+    /// Its completed tasks show.
+    pub(super) shows_done: bool,
+}
+
+impl ViewChange<'_> {
+    /// `chips`, counted before the change, brought up to it: what the filter bar offers now (as
+    /// [`view_filters`] of an unfiltered view counted again).
+    pub(super) fn filters(
+        &self,
+        chips: &mut Chips,
+        view: &ViewData,
+        me: Option<&str>,
+        here: Option<&str>,
+    ) -> ListFilters {
+        if !self.count(chips) {
+            let of = |ids: fn(&ViewPicks) -> &Vec<String>| -> Vec<&Obj> {
+                self.picks
+                    .iter()
+                    .flat_map(|p| ids(p))
+                    .filter_map(|id| view.tasks.get(id))
+                    .collect()
+            };
+            let done = if self.shows_done {
+                of(|p| &p.done)
+            } else {
+                Vec::new()
+            };
+            *chips = Chips::of_view(&of(|p| &p.shown), &done);
+        }
+        view_filters(view, me, None, chips, here)
+    }
+
+    /// `false` when the counts can't tell ([`Chips::change`]).
+    fn count(&self, chips: &mut Chips) -> bool {
+        self.read.iter().all(|c| {
+            let Some(id) = c.was.as_ref().or(c.now.as_ref()).and_then(id_of) else {
+                return false;
+            };
+            let had = (self.had)(id);
+            let has = self
+                .came
+                .iter()
+                .find(|(t, ..)| id_of(t) == Some(id))
+                .map_or((false, false), |&(_, shown, done)| (shown, done));
+            let (was, now) = (c.was.as_ref(), c.now.as_ref());
+            // (Had, but not a task before: can't be told.)
+            if (had.0 || had.1) && was.is_none() || (has.0 || has.1) && now.is_none() {
+                return false;
+            }
+            chips.change(was.filter(|_| had.0), now.filter(|_| has.0))
+                && (!self.shows_done
+                    || chips.change_done(was.filter(|_| had.1), now.filter(|_| has.1)))
+        })
+    }
+}
+
+fn id_of(t: &Obj) -> Option<&str> {
+    t.get("id").and_then(Value::as_str)
+}
+
 fn tags_of(t: &Obj) -> Vec<String> {
     t.get("tags")
         .and_then(Value::as_array)
@@ -444,6 +538,19 @@ fn chip_pick(picks: impl Iterator<Item = bool>) -> Option<ChipPick> {
 
 fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// How many tasks `ts` are.
+pub(super) fn count_of(ts: &[&Obj]) -> u32 {
+    count(ts.len())
+}
+
+/// A view's completed tasks as [`Chips::of_view`] takes them: only while they show.
+pub(super) const fn shown_done<'a, 'b>(mode: DoneMode, done: &'b [&'a Obj]) -> &'b [&'a Obj] {
+    match mode {
+        DoneMode::Off => &[],
+        DoneMode::Inline | DoneMode::Section => done,
+    }
 }
 
 /// The chips' options over `filterable` (the list's open tasks before the filter, with its

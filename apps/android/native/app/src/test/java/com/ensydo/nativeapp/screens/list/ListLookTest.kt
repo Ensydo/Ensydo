@@ -81,16 +81,17 @@ class ListLookTest {
     // @feature:views.options
     @Test
     fun titleLinesDescriptionAndCardsRoundTripAndAreLeftOutWhileUnset() {
-        val v = ViewConfig("section", "manual", "asc", lines = 0, notes = true, cards = false)
+        val v = ViewConfig("section", "manual", "asc", lines = 0, notes = true, cards = false, card = listOf("date", "counts"))
         assertEquals(v, ViewConfig.fromJson(JSONObject(v.toJson().toString())))
         val bare = ViewConfig("section", "manual", "asc").toJson()
         assertFalse(bare.has("lines"))
         assertFalse(bare.has("notes"))
         assertFalse(bare.has("cards"))
+        assertFalse(bare.has("card"))
         // Of a shape the core doesn't know: unset, as the core reads it.
         assertEquals(
             ViewConfig("section", "manual", "asc"),
-            ViewConfig.fromJson(JSONObject("""{"group":"section","sort":"manual","dir":"asc","lines":"two","notes":1,"cards":"maybe"}""")),
+            ViewConfig.fromJson(JSONObject("""{"group":"section","sort":"manual","dir":"asc","lines":"two","notes":1,"cards":"maybe","card":"date"}""")),
         )
     }
 
@@ -142,5 +143,19 @@ class ListLookTest {
         assertNull(board.view)
         // A list that wasn't one keeps its View options.
         assertEquals(mine.view, mine.withPreset("board").view)
+    }
+
+    // @feature:board.cards
+    @Test
+    fun aDetailOfTheCardsTurnedOffLeavesTheOthersOn() {
+        val v = ViewConfig("section", "manual", "asc")
+        assertTrue(v.shows("tags"))
+        val off = v.toggled("tags")
+        assertEquals(listOf("date", "people", "counts"), off.card)
+        assertFalse(off.shows("tags"))
+        // On again, in the core's order; none at all is a choice too.
+        assertEquals(ViewConfig.CARD_PARTS, off.toggled("tags").card)
+        assertEquals(emptyList<String>(), ViewConfig.fromJson(v.copy(card = emptyList()).toJson())?.card)
+        assertFalse(v.copy(card = emptyList()).shows("date"))
     }
 }

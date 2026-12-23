@@ -1575,7 +1575,7 @@ impl Screens {
                     any(&|t| views::concerns(v, cx, view, t) || smart_board::is_subtask(t))
                 }
             },
-            ScreenKey::Notes { .. } => any(&|t| notes::concerns(t)),
+            ScreenKey::Notes { look } => any(&|t| notes::concerns(look, t)),
             // Words only: no task changes it.
             ScreenKey::SettingsSearch { .. } => false,
             // Templates hold their own tasks: a template's change is more than tasks.

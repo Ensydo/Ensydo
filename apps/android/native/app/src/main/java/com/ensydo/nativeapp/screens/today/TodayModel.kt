@@ -6,7 +6,9 @@ import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.calendar.CalendarEventModel
 import com.ensydo.nativeapp.screens.calendar.EventTime
 import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.list.ChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListFilters
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartHead
@@ -177,6 +179,9 @@ data class TodayModel(
     val drops: Map<String, Any> = emptyMap(),
     /** How many tasks Overdue's Reschedule moves (the core's `reschedule`: the overdue ones, pinned too); 0: no Reschedule. */
     val reschedule: Int = 0,
+    /** What the filter bar offers: people and tags (the core's `filters`). */
+    // @feature:tags.filter
+    val filters: ListFilters = ListFilters(),
 ) {
     val windowed: Boolean get() = count >= 0
 
@@ -207,8 +212,8 @@ data class TodayModel(
     val aboveRoutines: Int get() =
         if (options.view.overdue == "top") groups.indexOfFirst { it.section == TodaySection.Overdue } + 1 else 0
 
-    /** The Completed chip shows: there are completed tasks, or it's on. */
-    val doneChip: Boolean get() = doneCount > 0 || options.doneMode != DoneMode.Off
+    /** The filter bar above the tasks. */
+    val chips: ChipBar get() = ChipBar(filters, doneCount, options.doneMode)
 
     companion object {
         /** Today's options before the core sent any (its defaults: by list, by date). */
@@ -250,10 +255,11 @@ data class TodayModel(
                 ListRoutine.parseAll(json.optJSONArray("routines")),
                 TodayEvents.parse(json.optJSONObject("events")),
                 options = options,
-                doneCount = json.optJSONArray("done")?.length() ?: 0,
+                doneCount = json.optInt("doneCount", json.optJSONArray("done")?.length() ?: 0),
                 slots = slots(json, drops),
                 drops = drops,
                 reschedule = json.optInt("reschedule"),
+                filters = ListFilters.parse(json.optJSONObject("filters")),
             )
         }
 
@@ -354,6 +360,7 @@ data class TodayModel(
                 slots = slots(json, drops),
                 drops = drops,
                 reschedule = json.optInt("reschedule"),
+                filters = ListFilters.parse(json.optJSONObject("filters")),
             )
         }
 

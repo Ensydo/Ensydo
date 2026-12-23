@@ -46,10 +46,8 @@ import com.ensydo.nativeapp.ui.rememberHaptics
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
@@ -600,7 +598,7 @@ fun ListContent(
                         androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start); PageFilterAbove(pageFilter) { ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask) } }
                     }
                     item(key = "filters", contentType = "filters") {
-                        FilterBar(model, onCycleDone, onReset, onFilter, filter)
+                        FilterBar(model.chips, ChipTaps(filter, onCycleDone, onReset, onFilter))
                     }
                     if (model.board) {
                         // A board fills the page under its header: its columns scroll on their own.

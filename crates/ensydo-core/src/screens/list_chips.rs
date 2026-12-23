@@ -66,24 +66,44 @@ impl Chips {
         let mut known: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
         for t in tasks {
             chips.count_person(t);
-            if truthy(t.get("completedAt")) {
-                continue;
-            }
-            chips.count_kind(t);
-            let mut seen: Vec<&str> = Vec::new();
-            for tag in tags_of(t) {
-                known.entry(tag).or_insert_with(|| covers(tag));
-            }
-            for tag in tags_of(t) {
-                for (key, spelling) in known.get(tag).into_iter().flatten() {
-                    if !seen.contains(&key.as_str()) {
-                        seen.push(key);
-                        chips.count_tag(key, spelling);
-                    }
-                }
+            if !truthy(t.get("completedAt")) {
+                chips.count_rest(t, &mut known);
             }
         }
         chips
+    }
+
+    /// The counts of a view of tasks from every list: `shown` counts for all of them (completed
+    /// ones too, in a saved filter that picks those), `done`, the view's completed ones while
+    /// they show, for who they're assigned to.
+    pub(super) fn of_view<'a>(shown: &[&'a Obj], done: &[&'a Obj]) -> Self {
+        let mut chips = Self::default();
+        let mut known: BTreeMap<&str, Vec<(String, String)>> = BTreeMap::new();
+        for t in shown {
+            chips.count_person(t);
+            chips.count_rest(t, &mut known);
+        }
+        for t in done {
+            chips.count_person(t);
+        }
+        chips
+    }
+
+    /// Counts `t`'s kind and tags; `known`: what each spelling of a tag counts for.
+    fn count_rest<'a>(&mut self, t: &'a Obj, known: &mut BTreeMap<&'a str, Vec<(String, String)>>) {
+        self.count_kind(t);
+        let mut seen: Vec<&str> = Vec::new();
+        for tag in tags_of(t) {
+            known.entry(tag).or_insert_with(|| covers(tag));
+        }
+        for tag in tags_of(t) {
+            for (key, spelling) in known.get(tag).into_iter().flatten() {
+                if !seen.contains(&key.as_str()) {
+                    seen.push(key);
+                    self.count_tag(key, spelling);
+                }
+            }
+        }
     }
 
     fn count_person(&mut self, t: &Obj) {
@@ -148,8 +168,17 @@ impl Chips {
             })
     }
 
-    fn uncount(&mut self, t: &Obj) -> bool {
-        let person = match str_of(t, "assignee").filter(|a| !a.is_empty()) {
+    /// A view's completed task as it was and as it is now, as [`Self::change`] for its open ones.
+    pub(super) fn change_done(&mut self, was: Option<&Obj>, now: Option<&Obj>) -> bool {
+        let known = was.is_none_or(|t| self.uncount_person(t));
+        if let Some(t) = now {
+            self.count_person(t);
+        }
+        known
+    }
+
+    fn uncount_person(&mut self, t: &Obj) -> bool {
+        match str_of(t, "assignee").filter(|a| !a.is_empty()) {
             None => less(&mut self.nobody),
             Some(a) => {
                 let had = self.assignees.get_mut(a).is_some_and(less);
@@ -158,7 +187,11 @@ impl Chips {
                 }
                 had
             }
-        };
+        }
+    }
+
+    fn uncount(&mut self, t: &Obj) -> bool {
+        let person = self.uncount_person(t);
         let kind = match str_of(t, "kind").unwrap_or("task") {
             "task" => less(&mut self.tasks),
             "note" => less(&mut self.notes),
@@ -291,6 +324,22 @@ mod tests {
         assert_eq!(chips, Chips::default());
         // One the counts don't have: count again.
         assert!(!chips.change(Some(&t), None));
+    }
+
+    #[test]
+    fn a_views_completed_tasks_count_for_their_people_only() {
+        let (a, b) = (task(0, 1, false), task(4, 2, false));
+        let mut chips = Chips::of_view(&[&a], &[&b]);
+        assert_eq!(chips.assignees().collect::<Vec<_>>(), ["ann", "bob"]);
+        assert_eq!((chips.kind("task"), chips.kind("note")), (1, 0));
+        assert!(chips.change_done(Some(&b), Some(&a)));
+        assert_eq!(chips, Chips::of_view(&[&a], &[&a]));
+        assert!(chips.change_done(Some(&a), None));
+        assert_eq!(chips, Chips::of([&a]));
+        // A saved filter of completed tasks: those are what it shows.
+        let mut done = task(4, 1, false);
+        done.insert("completedAt".into(), json!("2026-12-10T10:00:00.000Z"));
+        assert_eq!(Chips::of_view(&[&done], &[]).tags().count(), 2);
     }
 
     #[test]

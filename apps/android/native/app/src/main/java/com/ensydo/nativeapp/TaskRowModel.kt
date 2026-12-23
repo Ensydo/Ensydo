@@ -83,6 +83,8 @@ data class TaskRow(
     /** Has reminders on its start or its deadline. */
     val reminds: Boolean = false,
     val progress: Progress? = null,
+    /** Its subtasks alone, while [progress] counts a checklist too. */
+    val subtasks: Progress? = null,
     val tags: List<String> = emptyList(),
     /** The first tag's colour name, as the core picks it. */
     val tagColor: String? = null,
@@ -127,6 +129,7 @@ data class TaskRow(
             repeats = r.optBoolean("repeats"),
             reminds = r.optBoolean("reminds"),
             progress = r.optJSONObject("progress")?.let { Progress(it.optInt("done"), it.optInt("total")) },
+            subtasks = r.optJSONObject("subtasks")?.let { Progress(it.optInt("done"), it.optInt("total")) },
             tags = r.optJSONArray("tags")?.strings().orEmpty(),
             tagColor = r.text("tagColor"),
             `when` = r.optJSONObject("when")?.let {
