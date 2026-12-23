@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.list
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.hasTestTag
@@ -17,27 +18,36 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.lucide.List
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A section heading's ⋯ (wACw0oRv): what each choice sends; the core does the rest. */
 class SectionMenuComposeTest : NotesComposeTest() {
     private val sent = mutableListOf<String>()
+    private val made = MutableSharedFlow<String?>(extraBufferCapacity = 1)
     private val actions = SectionActions(
         rename = { id, name -> sent += "rename $id $name" },
         move = { id, up -> sent += "move $id ${if (up) "up" else "down"}" },
         delete = { id -> sent += "delete $id" },
+        add = { beside, before, name -> sent += "add $beside $before $name" },
+        added = made,
     )
+    private val ui = Chrome()
+    private lateinit var state: LazyListState
 
-    private fun page() = rule.setContent {
+    private fun page(model: ListModel = sampleList) = rule.setContent {
         EnsydoTheme {
+            state = rememberLazyListState()
             ListContent(
-                ScreenState.Ready(sampleList),
+                ScreenState.Ready(model),
                 emptySet(),
-                remember { Chrome() },
+                ui,
                 PageHead("Work", LucidePaths.List, LocalColors.current.foreground),
                 "route-list",
-                rememberLazyListState(),
+                state,
                 {}, { _, _ -> }, {}, {}, {}, {}, {},
                 sections = actions,
             )
@@ -96,5 +106,35 @@ class SectionMenuComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         rule.onNodeWithTag("section-name-field").assertDoesNotExist()
         assertEquals(listOf("rename s1 Next week"), sent)
+    }
+
+    // + held's Section (the web's `listActions.addSection`): a new section at the list's end, then
+    // its name to type in its heading, scrolled into sight.
+    // @feature:sections.manage
+    @Test
+    fun held_plus_adds_a_section_at_the_end_to_name() {
+        page()
+        rule.waitForIdle()
+        ui.addSection!!.invoke()
+        assertEquals(listOf("add null false Add section"), sent)
+        // The core made s3 (the sample's last): its heading at the list's end turns into its name's field.
+        made.tryEmit("s3")
+        rule.waitForIdle()
+        rule.onNodeWithTag("section-name-field").assertExists()
+        assertTrue("scrolled down to it", state.firstVisibleItemIndex > 0)
+        rule.onNodeWithTag("section-name-field").performTextReplacement("Errands")
+        rule.onNodeWithTag("section-name-field").performImeAction()
+        rule.waitForIdle()
+        assertEquals("add null false Add section", sent.first())
+        assertEquals("rename s3 Errands", sent.last())
+    }
+
+    // Only where a section can go: not the Inbox, an area or a board (its columns have their own +).
+    // @feature:sections.manage
+    @Test
+    fun held_plus_offers_no_section_where_none_can_be_added() {
+        page(sampleList.copy(canAddSection = false))
+        rule.waitForIdle()
+        assertNull(ui.addSection)
     }
 }
