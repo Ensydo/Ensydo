@@ -69,9 +69,9 @@ object DevSwitches {
 
     /**
      * The start screen with "Get started on this device only" (onboarding.local-mode): off until a
-     * local profile can be backed up, moved to an account and deleted (VGdZPQAR's review), and the
-     * screen looks like the web's; without it a signed-out app opens the sign-in sheet. A device
-     * that already keeps a local profile still opens it.
+     * local profile can be backed up, moved to an account and deleted (VGdZPQAR's review); without
+     * it the start screen offers Sync my devices and Log in. A device that already keeps a local
+     * profile still opens it.
      */
     val LocalMode = DevSwitch(
         "local-mode",

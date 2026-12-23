@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -190,9 +191,21 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: 
 /** A sheet's button, across the sheet with its margins. */
 private val SHEET_BUTTON = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
 
-/** The main button. Across the sheet; [modifier] places it elsewhere (beside a field, in a page with its own margins). */
+/**
+ * The main button. Across the sheet; [modifier] places it elsewhere (beside a field, in a page with its own margins).
+ * [shape] and [style]: the screens before the app have the web's AuthButton (its corners, its words a size larger).
+ */
 @Composable
-internal fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, destructive: Boolean = false, modifier: Modifier = SHEET_BUTTON, onClick: () -> Unit) {
+internal fun PrimaryButton(
+    text: String,
+    tag: String,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    modifier: Modifier = SHEET_BUTTON,
+    shape: Shape = RoundedCornerShape(EnsydoTokens.radius.item),
+    style: TextStyle = Type.rowSemibold,
+    onClick: () -> Unit,
+) {
     val c = LocalColors.current
     val fill = if (destructive) c.destructive else c.primary
     PressBox(
@@ -202,11 +215,11 @@ internal fun PrimaryButton(text: String, tag: String, enabled: Boolean = true, d
             .heightIn(min = 48.dp)
             .testTag(tag)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
-        shape = RoundedCornerShape(EnsydoTokens.radius.item),
+        shape = shape,
         fill = fill,
         pressed = Ok.mix(Color.Black, fill, 0.12f),
     ) {
-        Txt(text, Type.rowSemibold, c.onPrimary, Modifier.padding(horizontal = 16.dp))
+        Txt(text, style, c.onPrimary, Modifier.padding(horizontal = 16.dp))
     }
 }
 

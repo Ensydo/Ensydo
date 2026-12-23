@@ -1,16 +1,22 @@
 package com.ensydo.nativeapp.screens.onboarding
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
-/** The first start: Get started (this device only), Sync my devices, Log in. */
+/** The first screen without an account (the web's): Get started (this device only), Sync my devices, Log in. */
 class StartScreenTest : NotesComposeTest() {
     private val taps = mutableListOf<String>()
     private val actions = StartActions(onStart = { taps += "start" }, onSync = { taps += "sync" }, onLogin = { taps += "login" })
@@ -65,5 +71,25 @@ class StartScreenTest : NotesComposeTest() {
         rule.onNodeWithTag("start-error").assertTextEquals("This phone's secure storage didn't open just now. Try again: nothing kept here was changed.")
         rule.onNodeWithTag("start-go").performClick()
         assertEquals(listOf("start"), taps)
+    }
+
+    // Signed out, as on the web: the name and its tagline (on two lines) centred above, the buttons
+    // at the foot, Sync my devices the big one and Log in under it.
+    // @feature:onboarding.start-choice
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun theButtonsSitAtTheFootUnderTheTagline() {
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, local = false) } }
+        val screen = rule.onNodeWithTag("start-screen").getBoundsInRoot()
+        val line = rule.onNodeWithTag("start-tagline").getBoundsInRoot()
+        val sync = rule.onNodeWithTag("start-create").getBoundsInRoot()
+        val login = rule.onNodeWithTag("start-login").getBoundsInRoot()
+        assertTrue("the tagline above the buttons", line.bottom < sync.top)
+        assertTrue("Log in under Sync my devices", sync.bottom <= login.top)
+        // At the foot: less room under Log in than between the tagline and the buttons.
+        assertTrue("the buttons at the foot", screen.bottom - login.bottom < sync.top - line.bottom)
+        val lines = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("start-tagline").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(lines) }
+        assertEquals(2, lines.single().lineCount)
     }
 }
