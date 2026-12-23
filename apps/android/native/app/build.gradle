@@ -132,7 +132,7 @@ androidComponents {
                 inputs.dir(drawingPage)
             } else {
                 inputs.files(fileTree("$webDir/src/lib/drawing") { exclude '**/*.test.ts' })
-                inputs.files("$webDir/dev/drawing-page.vite.config.ts", "$webDir/dev/excalidraw-assets.ts")
+                inputs.files("$webDir/dev/drawing-page.vite.config.ts", "$webDir/dev/drawing-page.tsconfig.json", "$webDir/dev/excalidraw-assets.ts")
                 // Its version and Vite's.
                 inputs.files("$webDir/package.json", "$rootDir/../../../pnpm-lock.yaml")
             }

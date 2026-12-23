@@ -155,6 +155,7 @@ export const NATIVE_FIXED = [
   'Dockerfile',
   'apps/web/src/lib/drawing/',
   'apps/web/dev/drawing-page.vite.config.ts',
+  'apps/web/dev/drawing-page.tsconfig.json',
   'apps/web/dev/excalidraw-assets.ts',
   '.github/workflows/native-app.yml',
   '.github/actions/native-server/',
