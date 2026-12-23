@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- New list's kinds (ListEditor.svelte): what each is for. -->
+<resources>
+    <string name="list_kind_list_explain">Tasks in order, in sections if you like. For errands, shopping and everyday to-dos.</string>
+    <string name="list_kind_board_explain">Cards in columns you drag between, like To do → Doing → Done. For projects with stages.</string>
+    <string name="list_kind_later">You can change this any time under View.</string>
+</resources>

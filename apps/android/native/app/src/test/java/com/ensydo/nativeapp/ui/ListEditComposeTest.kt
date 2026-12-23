@@ -3,8 +3,11 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.core.BrowseArea
@@ -53,6 +56,58 @@ class ListEditComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("list-kind-board").performClick()
         rule.onNodeWithTag("list-save").performClick()
         assertEquals(listOf("Groceries" to true), saved)
+    }
+
+    /** A board starts with its own icon (the web's `KIND_ICON`), back to List with none. */
+    // @feature:lists.create
+    @Test
+    fun aKindTakesItsIcon() {
+        show(null, color = "red")
+        rule.onNodeWithTag("list-kind-board").performClick()
+        rule.onNodeWithTag("list-kind-list").performClick()
+        rule.onNodeWithTag("list-kind-board").performClick()
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<String?>("lucide:square-kanban"), looks.map { it.second })
+        assertEquals(listOf(false to true), changed)
+    }
+
+    /** An icon chosen first stays whatever kind is picked after (the web's `pickKind`). */
+    // @feature:lists.create
+    @Test
+    fun aChosenIconStaysWhateverTheKind() {
+        show(null, color = "red")
+        rule.onNodeWithTag("list-icon-button").performClick()
+        rule.onNodeWithTag("icon-search").performScrollTo().performTextInput("cart")
+        await { rule.onAllNodesWithTag("icon-shopping-cart").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("icon-shopping-cart").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("list-icon-done").performClick()
+        rule.onNodeWithTag("list-kind-board").performClick()
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<String?>("lucide:shopping-cart"), looks.map { it.second })
+    }
+
+    /** A template's icon stays too: a board from a template starts with the template's. */
+    // @feature:lists.create
+    @Test
+    fun aTemplatesIconStaysWhateverTheKind() {
+        show(null, color = "red", templates = listOf(BrowseTemplate("tp", "Packing", "emoji:🧳", null)))
+        rule.onNodeWithTag("list-template").performClick()
+        rule.onNodeWithTag("list-template-tp").performClick()
+        rule.onNodeWithTag("list-kind-board").performClick()
+        rule.onNodeWithTag("list-kind-list").performClick()
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<String?>("emoji:🧳"), looks.map { it.second })
+    }
+
+    /** What each kind is for, said under the kinds (the web's `list-kind-explain`). */
+    // @feature:lists.create
+    @Test
+    fun theKindSaysWhatItIsFor() {
+        show(null)
+        rule.onNodeWithTag("list-kind-explain").assertTextContains("Tasks in order", substring = true)
+        rule.onNodeWithTag("list-kind-board").performClick()
+        rule.onNodeWithTag("list-kind-explain").assertTextContains("Cards in columns", substring = true)
+        rule.onNodeWithTag("list-kind-explain").assertTextContains("any time under View", substring = true)
     }
 
     /** New list's Template: picking one takes its icon and colour (none chosen yet), Create hands it on. */
