@@ -102,7 +102,9 @@ shot reminder-swiping
 finger up
 wait 900
 shot reminder-open
-swipe 40%,+0% 85%,+0% 250
+finger down reminder-missed@70%,50%
+finger move +30%,+0% 500
+finger up
 wait 900
 shot reminder-closed
 finger down reminder-missed
