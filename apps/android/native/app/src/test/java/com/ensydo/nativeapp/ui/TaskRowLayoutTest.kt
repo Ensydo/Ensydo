@@ -1,12 +1,14 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -62,6 +64,24 @@ class TaskRowLayoutTest : NotesComposeTest() {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.3f)
     fun atLargeTextToo() = marksKeepTheirWidth()
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun detailsOnTheirOwnLineLeaveAsMuchRoomUnderThemAsATitleDoes() {
+        rule.setContent {
+            EnsydoTheme {
+                Column(Modifier.width(396.dp)) {
+                    for (t in listOf(TaskRow("plain", "Book the flights", false, "l1"), full)) {
+                        TaskRow(t, remember { Chrome() }, onOpen = {}, onCheck = { _, _ -> }, showList = true)
+                    }
+                }
+            }
+        }
+        val title = rule.onAllNodesWithText("Book the flights", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        val under = at("task-plain").bottom - title.bottom
+        assertTrue("the details have a line of their own", at("row-list").top > at("check-t1").top + title.height)
+        assertEquals(under, at("task-t1").bottom - at("row-list").bottom, rule.density.density)
+    }
 
     private fun checkboxIsLevel() {
         show(TaskRow("t1", "Book the flights", false, "l1"))
