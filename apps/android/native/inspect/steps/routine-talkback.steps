@@ -1,0 +1,58 @@
+# The routines' and missed reminders' actions by TalkBack's own menu (bv8xor1a), and a reminder's
+# row closed again by a swipe to the right.
+other add "Read the water meter" --start "yesterday 09:00" --remind 0
+other add "Return the library books" --start "yesterday 10:00" --remind 0
+tap nav-browse
+wait 800
+tap browse-routines
+wait 1200
+tap new-task
+wait 1200
+fill routine-editor-name "Stretch"
+wait 500
+back
+wait 700
+tap routine-editor-save
+wait 1500
+tap nav-browse
+wait 1000
+tap browse-reminders
+wait 1500
+finger down reminder-missed
+finger move -45%,+0% 700
+finger up
+wait 900
+shot reminder-open
+finger down reminder-missed@70%,50%
+finger move +30%,+0% 500
+finger up
+wait 900
+shot reminder-closed
+talkback on
+talkback find 45%,25%
+shot reminder-found
+talkback menu
+wait 2000
+shot reminder-menu
+talkback to 40%,29%
+talkback activate
+wait 1500
+shot reminder-actions
+talkback activate
+wait 2000
+shot reminder-done
+talkback off
+tap nav-slot-1
+wait 1500
+talkback on
+talkback find 40%,21%
+shot routine-found
+talkback menu
+wait 2000
+talkback to 40%,29%
+talkback activate
+wait 1500
+shot routine-actions
+talkback activate
+wait 2000
+shot routine-done
