@@ -86,7 +86,7 @@ export const FEATURES: Feature[] = [
   { id: 'ask.model-settings', title: 'Choose where Ask\'s model runs: local, LAN or cloud, API key, address, model', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'ask.sent-log', title: 'See and clear what Ask sent, kept 30 days on this device', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'ask.voice', title: 'Speak an Ask question', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
-  // Android: picked (photos, files), shared in from another app, and on a profile without a server (kept sealed on the phone, set by the core's StartLocal and OpenBackup). Pasted (the keyboard's pictures, a copied file) and dropped from another app onto a card or comment too. Left: a local profile's files aren't moved into an account yet (Start syncing, a1jkqT0O), and Android backups don't carry them yet (fYlVvK8D), so moving to a new phone through a backup loses them.
+  // Android: picked (photos, files), shared in from another app, and on a profile without a server (kept sealed on the phone, set by the core's StartLocal and OpenBackup). Pasted (the keyboard's pictures, a copied file) and dropped from another app onto a card or comment too. Left: a local profile's files aren't moved into an account yet (Start syncing, a1jkqT0O). A backup takes them along and a restore puts them back (fYlVvK8D).
   { id: 'attachments.add', title: 'Attach files to a task by picking, pasting or dropping', web: 'done', android: 'partial:F5Jo95EE' },
   { id: 'attachments.camera-scan', title: 'Take a photo, choose photos or scan a document to attach', web: 'done', android: 'done' },
   // Android: tapping a doc, sheet or zip shows a page with Open with, Share and Download (the web downloads at once).
@@ -226,16 +226,20 @@ export const FEATURES: Feature[] = [
   { id: 'offline.sealed-data', title: 'Local data is sealed at rest on the device', web: 'done', android: 'done' },
   { id: 'offline.use', title: 'Use everything offline, with cold starts opening unlocked', web: 'done', android: 'done' },
   { id: 'onboarding.empty-states', title: 'Empty Inbox, Today and lists offer what to start with', web: 'done', android: 'done' },
-  { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'partial:VGdZPQAR' },
-  { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'partial:VGdZPQAR' },
-  { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'partial:VGdZPQAR' },
+  // Android: first task, tour, reminders, date and import; the apps' steps are the web's only. Left: a local profile's backup and Other devices steps, which come with Just this device (a1jkqT0O)
+  { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'partial:a1jkqT0O' },
+  // Android: the seven first steps; the web's first-week offers (calendar, routine, board, lists) aren't made yet
+  { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'done' },
+  // Android: the phone's cards with Try it, without the web's looping demo on each card
+  { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'done' },
   // Android: everything a local profile has on the web (no account or server, This device · Only on this device, Settings without the account's sections, backup with its recovery key, Delete everything) except moving it into an account (Start syncing, a1jkqT0O, not on next yet); until that lands, Get started stays behind the developer switch Just this device (DevSwitches.LocalMode), which goes once it does. The web's backup reminder is Get started's backup step (onboarding.get-started).
   { id: 'onboarding.local-mode', title: 'Use every feature without an account or server, with a local-only banner', web: 'done', android: 'partial:VGdZPQAR', ios: 'partial:K5EMCfye' },
   { id: 'onboarding.plus-drag-demo', title: '+ shows once, by itself, that it can be dragged into the list', web: 'done', android: 'done' },
   // Android: the web's screen (mark, tagline, ways in from the server's answer, Restore from backup), but Get started shows only with the developer switch Just this device until Start syncing (a1jkqT0O) lands; Sync my devices opens sign-up, where the web makes a local profile and opens Start syncing over it, and over a kept local profile Sync my devices and Log in are hidden, where the web offers them (Log in then asks about its tasks, sync.local-tasks-choice).
   { id: 'onboarding.start-choice', title: 'First start: choose Sync my devices or Just this device', web: 'done', android: 'partial:VGdZPQAR' },
   { id: 'onboarding.support-offer', title: 'One-time request to support Ensydo, and a Support row in the sidebar', web: 'done', android: 'n/a:this app is the Play build, where the web never asks for support either (support.ts: no links to pay there)' },
-  { id: 'onboarding.tips', title: 'Occasional tips about faster ways, with a demo; reset all tips', web: 'done', android: 'partial:VGdZPQAR' },
+  // Android: the bubbles at the faster way's button and Show all tips again; the quick-add tip comes only from its Help card, a board's jump menu isn't a tip's anchor, and the checklist's, subtask's and nest-drag's bubbles aren't made yet
+  { id: 'onboarding.tips', title: 'Occasional tips about faster ways, with a demo; reset all tips', web: 'done', android: 'done' },
   { id: 'onboarding.tour', title: 'Take the tour: sample lists to try every feature', web: 'done', android: 'done' },
   { id: 'onboarding.usage-stats-offer', title: 'Asked once whether to share anonymous usage statistics', web: 'done', android: 'done' },
   { id: 'platform.android-download', title: 'Download page for the Android app', web: 'done', android: 'n/a:web page for getting the app' },
@@ -275,7 +279,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.diagnostics', title: 'Choose whether to send diagnostics and crash reports', web: 'done', android: 'done' },
   { id: 'settings.formats', title: 'Choose time (12/24 h), date format and week start', web: 'done', android: 'done' },
   { id: 'settings.get-apps', title: 'Apps & devices: get the Android app, extension, install, see connected devices', web: 'done', android: 'done' },
-  { id: 'settings.help', title: 'Help section: tour, tips, guide', web: 'done', android: 'partial:VGdZPQAR' },
+  { id: 'settings.help', title: 'Help section: tour, tips, guide', web: 'done', android: 'done' },
   { id: 'settings.language', title: 'Choose language: system, English, Deutsch', web: 'done', android: 'done' },
   { id: 'settings.licenses', title: 'See licenses of open-source packages', web: 'done', android: 'done' },
   { id: 'settings.local-delete', title: 'Delete everything on this device', web: 'done', android: 'done' },
