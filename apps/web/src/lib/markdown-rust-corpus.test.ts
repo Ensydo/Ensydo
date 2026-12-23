@@ -99,6 +99,12 @@ const samples = [
   ...['Nr. 5', 'Dr. Smith', 'Mo. 9 Uhr', 'ca. 5 kg', 'ST. x', 'Mix. x', 'mild. x', 'Hr) x'],
   '- Nr. 5\n- ca. 5\n\nDr. Smith\nnr. 5',
   'a. x\nb. y\n   i. z\n   ii. z\nNr. 5',
+  // A list right below a line of text in a quote, a bullet or a checkbox (6oMzaW6t)
+  ...['> a. x\n> b. y', '> Text\n>\n> a) x\n> b) y', '- x\n  a. y\n  b. z\n- c'],
+  ...['- x\n  3. y\n  4. z', '- [ ] x\n  a. y\n  b. z\n- [ ] c', '- [ ] x\n  6. y'],
+  ...['- x\n\n- [ ] y\n  A) z', '> - [ ] x\n>   g) y', '- x\n  Dr. y\n  z. B. so'],
+  ...['- > a. x\n  > b. y', '- - x\n    a. y', '> - > a. x', '- [ ] x\n  > a. y'],
+  ...['x\na) y\n   - z\n   - c\nb) d', '> Text\na. y\nb. z', '- x\n  > q\ni. y'],
   ...['aa. x\nab. y', 'ab. x', 'bb. x', 'iv. x', 'XL. x', 'mi. x', 'B) x'],
   // Lists and quotes in each other, up to where both apps stop and past it
   stairs('- ', 16),
