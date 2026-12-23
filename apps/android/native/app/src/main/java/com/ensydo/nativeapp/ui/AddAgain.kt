@@ -4,6 +4,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -24,18 +27,44 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** A new task's add with its title, the words kept as text and its draft (the card's `onSaveNew`). */
 typealias AddNew = (title: String, kept: List<String>, draft: NewTaskDraft) -> Unit
 
-/** Enter ([onSave]) and, in a new task's title, Shift+Enter ([onAgain]) on a hardware keyboard: true when it's one of them. */
-internal fun enterKey(e: KeyEvent, isNew: Boolean, onSave: () -> Unit, onAgain: () -> Unit): Boolean {
+/**
+ * A title's keys on a hardware keyboard (the web's `titleKeys`): Enter ([onSave], Ctrl+Enter too),
+ * in a new task's title Shift+Enter ([onAgain]); Alt+Enter keeps a marked word as text ([onKeep],
+ * null: no marks, it saves), Tab goes on to the description ([onTab], null: none). True when it's
+ * one of them.
+ */
+// @feature:keys.title-fields
+internal fun enterKey(
+    e: KeyEvent,
+    isNew: Boolean,
+    onSave: () -> Unit,
+    onAgain: () -> Unit,
+    onTab: (() -> Unit)? = null,
+    onKeep: (() -> Unit)? = null,
+): Boolean {
+    if (e.key == Key.Tab && onTab != null && !e.isShiftPressed && !e.isAltPressed && !e.isCtrlPressed && !e.isMetaPressed) {
+        if (e.type == KeyEventType.KeyDown) onTab()
+        return true
+    }
     if (e.key != Key.Enter && e.key != Key.NumPadEnter) return false
     // (Its key up too, so no line break gets in.)
     if (e.type != KeyEventType.KeyDown) return true
-    if (e.isShiftPressed && isNew) onAgain() else onSave()
+    when {
+        e.isAltPressed && onKeep != null -> onKeep()
+        e.isShiftPressed && isNew -> onAgain()
+        else -> onSave()
+    }
     return true
 }
 
-/** A title field's Enter and Shift+Enter ([enterKey]). */
-internal fun Modifier.enterKeys(isNew: Boolean, onSave: () -> Unit, onAgain: () -> Unit): Modifier =
-    onPreviewKeyEvent { enterKey(it, isNew, onSave, onAgain) }
+/** A title field's keys ([enterKey]). */
+internal fun Modifier.enterKeys(
+    isNew: Boolean,
+    onSave: () -> Unit,
+    onAgain: () -> Unit,
+    onTab: (() -> Unit)? = null,
+    onKeep: (() -> Unit)? = null,
+): Modifier = onPreviewKeyEvent { enterKey(it, isNew, onSave, onAgain, onTab, onKeep) }
 
 /**
  * A new task's card's side of Shift+Enter: it adds once, however often it's pressed (the next
@@ -94,4 +123,12 @@ internal fun AppViewModel.addAgain(ui: Chrome, req: CardRequest, inList: Boolean
             if (ui.card?.nonce == req.nonce) ui.card = next
         }
     }
+}
+
+/** Ctrl+Enter in a field under the title (its description): [onFinish], saved and closed, as the web's. */
+// @feature:keys.title-fields
+internal fun Modifier.finishKey(onFinish: () -> Unit): Modifier = onPreviewKeyEvent { e ->
+    if ((e.key != Key.Enter && e.key != Key.NumPadEnter) || !(e.isCtrlPressed || e.isMetaPressed)) return@onPreviewKeyEvent false
+    if (e.type == KeyEventType.KeyDown) onFinish()
+    true
 }

@@ -81,6 +81,10 @@ class KeyShortcutsTest {
         override fun newRoutine(list: String?) {
             calls += "new routine in $list"
         }
+
+        override fun cardMenu(menu: String) {
+            calls += "menu $menu"
+        }
     }
 
     /** The core's commands for an open task (as the `commands` screen lists them). */
@@ -319,5 +323,38 @@ class KeyShortcutsTest {
         compose.onNodeWithText("cts2").assertExists()
         assertEquals(emptyList<String>(), calls)
         assertEquals(task, ui.card?.task)
+    }
+
+    // @feature:keys.task-menu-keys
+    @Test
+    fun theOpenTasksMenuKeysPickItsEntries() {
+        ui.card = CardRequest(task, CardOrigin.None)
+        show(cmds = commands)
+        val shift = KeyEvent.META_SHIFT_ON
+        for ((code, meta) in listOf(
+            KeyEvent.KEYCODE_X to 0, KeyEvent.KEYCODE_POUND to 0, KeyEvent.KEYCODE_R to 0, KeyEvent.KEYCODE_U to 0,
+            KeyEvent.KEYCODE_E to 0, KeyEvent.KEYCODE_W to 0, KeyEvent.KEYCODE_W to shift, KeyEvent.KEYCODE_AT to 0,
+            KeyEvent.KEYCODE_P to 0, KeyEvent.KEYCODE_L to shift, KeyEvent.KEYCODE_F to shift, KeyEvent.KEYCODE_N to shift,
+            KeyEvent.KEYCODE_FORWARD_DEL to 0,
+        )) assertTrue("$code $meta", press(code, meta))
+        assertEquals(
+            listOf("checklist", "tag", "comment", "attach", "evening", "when", "deadline", "assignee", "pin", "link", "follow", "convert", "delete").map { "menu $it" },
+            calls,
+        )
+    }
+
+    // @feature:keys.task-menu-keys
+    @Test
+    fun menuKeysWithNoTaskOpenOrInAFieldGoOn() {
+        show()
+        // (Backspace never deletes; with nothing open, Delete and these letters do nothing here.)
+        for (code in listOf(KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_P)) assertFalse(press(code))
+        assertEquals(emptyList<String>(), calls)
+        ui.card = CardRequest(task, CardOrigin.None)
+        compose.onNodeWithTag("field").performClick()
+        compose.waitForIdle()
+        for (code in listOf(KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_E)) assertTrue(press(code))
+        compose.onNodeWithText("xpe").assertExists()
+        assertEquals(emptyList<String>(), calls)
     }
 }
