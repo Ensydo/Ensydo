@@ -382,9 +382,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// `dropSpace`: drops a space's records here. `keep`: it went elsewhere (deleted on another
     /// device, or this user left or was removed), so what was changed in it here and never synced
-    /// is kept (Rescued), as with a purge (70gVtpZq).
+    /// is kept (Rescued), as with a purge (70gVtpZq), and what was moved into it stays where it
+    /// was (`stay_unmoved`).
     pub(crate) async fn drop_space(&self, space_id: &str, keep: bool) -> Result<()> {
         let records = self.storage.by_space(space_id).await?;
+        if keep {
+            self.stay_unmoved(&records).await?;
+        }
         let going: BTreeSet<String> = records.iter().map(|r| r.id.clone()).collect_set();
         self.remove_keeping(records, async |now: &[LocalRecord]| {
             if keep {
@@ -392,6 +396,60 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             } else {
                 Ok(())
             }
+        })
+        .await
+    }
+
+    /// What a move here copied into a list that's gone before the copies got to the server (`going`:
+    /// the list's records) stays where it was: its purge isn't sent, and its list is pulled again
+    /// from the start, as it's gone here. The purge would delete it for everyone in the old list,
+    /// with nothing but a draft on this device left of it (4ee1beFJ).
+    async fn stay_unmoved(&self, going: &[LocalRecord]) -> Result<()> {
+        let mut lost: BTreeSet<String> = going
+            .iter()
+            .filter(|r| r.seq == 0)
+            .map(|r| r.id.clone())
+            .collect_set();
+        if lost.is_empty() {
+            return Ok(());
+        }
+        let queue = self.queue::<QueuedPurge>(meta::PURGES).await?;
+        let mut stay: IndexMap<String, String> = IndexMap::new();
+        // One moved on from here before it got there takes what it was copied from along.
+        loop {
+            let more: Vec<&QueuedPurge> = queue
+                .iter()
+                .filter(|p| !stay.contains_key(&p.purge.id))
+                .filter(|p| p.copies.iter().flatten().any(|c| lost.contains(c)))
+                .collect();
+            if more.is_empty() {
+                break;
+            }
+            for p in more {
+                lost.insert(p.purge.id.clone());
+                stay.insert(p.purge.id.clone(), p.purge.space_id.clone());
+            }
+        }
+        if stay.is_empty() {
+            return Ok(());
+        }
+        // First, so that a sync that ends in between still pulls them.
+        let spaces: BTreeSet<String> = stay.values().cloned().collect_set();
+        self.st().start_over.extend(spaces.iter().cloned());
+        self.refetch(&spaces.into_iter().collect::<Vec<_>>())
+            .await?;
+        self.st().purged_here.retain(|id| !stay.contains_key(id));
+        self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
+            list.into_iter()
+                .filter(|b| !stay.contains_key(&b.id))
+                .collect()
+        })
+        .await?;
+        self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
+            queue
+                .into_iter()
+                .filter(|p| !stay.contains_key(&p.purge.id))
+                .collect()
         })
         .await
     }
