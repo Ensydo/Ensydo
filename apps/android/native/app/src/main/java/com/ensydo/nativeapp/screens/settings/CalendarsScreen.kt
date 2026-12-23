@@ -69,12 +69,12 @@ import com.ensydo.nativeapp.ui.CoreColorPicker
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.GreyPage
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.SwitchRow
@@ -174,11 +174,11 @@ fun CalendarsContent(
     onRefreshAll: () -> Unit,
     onPlanHours: (List<PlanDay?>) -> Unit = {},
 ) {
-    val c = LocalColors.current
     val synced = LocalSynced.current
     val model = (state as? ScreenState.Ready)?.model
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(Modifier.fillMaxSize().background(c.background).testTag(Route.Calendars.tag)) {
+    GreyPage { Column(Modifier.fillMaxSize().testTag(Route.Calendars.tag)) {
+        val c = LocalColors.current
         val back = stringResource(R.string.action_back)
         val refresh = stringResource(R.string.calendars_refresh_all)
         val add = stringResource(R.string.calendars_add)
@@ -221,8 +221,7 @@ fun CalendarsContent(
             } else {
                 item(key = "calendars", contentType = "group") {
                     Group(null) {
-                        model.calendars.forEachIndexed { i, cal ->
-                            if (i > 0) Rule()
+                        model.calendars.forEach { cal ->
                             CalendarRow(cal) { onOpen(cal.id) }
                         }
                     }
@@ -231,7 +230,7 @@ fun CalendarsContent(
             // @feature:calendar.plan-hours
             item(key = "plan-hours", contentType = "plan-hours") { PlanHoursGroup(synced.planHours, synced.weekStart, onPlanHours) }
         }
-    }
+    } }
 }
 
 /** This app fetches calendars itself, not through the server (the web's `calendars_direct` banner). */

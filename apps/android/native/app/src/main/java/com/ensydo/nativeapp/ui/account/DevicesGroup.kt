@@ -34,8 +34,7 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.OutlineAction
-import com.ensydo.nativeapp.ui.Rule
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -69,13 +68,11 @@ internal fun DevicesGroup(
                     Txt(stringResource(R.string.loading), Type.meta, c.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("devices-loading"))
                 }
             } else {
-                devices.rows.forEachIndexed { i, row ->
-                    if (i > 0) Rule()
+                devices.rows.forEach { row ->
                     DeviceItem(row, enabled = !state.devicesBusy, onLogOut = { onLogOut(row) })
                 }
                 if (devices.others > 0) {
-                    Rule()
-                    OutlineAction(
+                    QuietAction(
                         stringResource(R.string.devices_logout_others),
                         "devices-logout-others",
                         enabled = !state.devicesBusy,
@@ -131,7 +128,7 @@ private fun DeviceItem(row: DeviceRow, enabled: Boolean, onLogOut: () -> Unit) {
                         stringResource(R.string.devices_this_badge),
                         Type.micro.copy(fontWeight = FontWeights.fontMedium),
                         c.mutedForeground,
-                        Modifier.border(1.dp, c.border, pill).padding(horizontal = 8.dp, vertical = 2.dp).testTag("device-this"),
+                        Modifier.background(c.fillQuiet, pill).padding(horizontal = 8.dp, vertical = 2.dp).testTag("device-this"),
                     )
                 }
             }
@@ -142,7 +139,7 @@ private fun DeviceItem(row: DeviceRow, enabled: Boolean, onLogOut: () -> Unit) {
                 maxLines = 2,
             )
         }
-        OutlineAction(stringResource(R.string.action_logout), "device-logout", enabled = enabled, onClick = onLogOut)
+        QuietAction(stringResource(R.string.action_logout), "device-logout", enabled = enabled, onClick = onLogOut)
     }
 }
 

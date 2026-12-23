@@ -1,8 +1,11 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonColors
@@ -43,7 +46,7 @@ internal fun Choice(
             SegmentedButton(
                 selected = o == on,
                 onClick = { if (o != on) onPick(o) },
-                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                shape = CircleShape,
                 modifier = Modifier.testTag("$tag-$o"),
                 icon = {
                     icon?.invoke(o)?.let { (paths, ink) -> Ico(paths, ink, 16.dp) }
@@ -58,6 +61,9 @@ internal fun Choice(
 /** A segment's side margin, and the least it gives way to where a word needs the room. */
 private val SEGMENT_PAD = 12.dp
 private val SEGMENT_TIGHT = 6.dp
+
+/** The track showing round the chosen part: no outline needed to see it. */
+private val SEGMENT_INSET = 3.dp
 
 /** What an icon takes before a segment's words (M3's: 18 dp and 8 between). */
 private val SEGMENT_ICON = 26.dp
@@ -77,8 +83,12 @@ internal fun SegmentRow(
     content: @Composable SingleChoiceSegmentedButtonRowScope.(TextStyle, PaddingValues) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val (words, pad) = fitWords(labels, style, maxWidth / labels.size, if (icons) SEGMENT_ICON else 0.dp)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag(tag)) { content(words, PaddingValues(horizontal = pad, vertical = 8.dp)) }
+        val (words, pad) = fitWords(labels, style, (maxWidth - SEGMENT_INSET * 2) / labels.size, if (icons) SEGMENT_ICON else 0.dp)
+        SingleChoiceSegmentedButtonRow(
+            Modifier.fillMaxWidth().segmentTrack().testTag(tag),
+        ) {
+            content(words, PaddingValues(horizontal = pad, vertical = 8.dp))
+        }
     }
 }
 
@@ -108,16 +118,20 @@ internal fun fitWords(labels: List<String>, style: TextStyle, part: Dp, beside: 
     return words to SEGMENT_TIGHT
 }
 
-/** The segments' colours, for every segmented control: the chosen part on `segment-on`, the rest on the quiet track. */
+/** The quiet track a segmented control's parts lie on, for every one of them (after its margins). */
+@Composable
+internal fun Modifier.segmentTrack(): Modifier = background(LocalColors.current.fillQuiet, CircleShape).padding(SEGMENT_INSET)
+
+/** The segments' colours: the chosen part on `segment-on`, the rest see-through to the [segmentTrack]; no outlines. */
 @Composable
 internal fun segmentColors(): SegmentedButtonColors {
     val c = LocalColors.current
     return SegmentedButtonDefaults.colors(
         activeContainerColor = c.segmentOn,
         activeContentColor = c.foreground,
-        activeBorderColor = c.border,
-        inactiveContainerColor = c.fillQuiet,
+        activeBorderColor = Color.Transparent,
+        inactiveContainerColor = Color.Transparent,
         inactiveContentColor = c.mutedForeground,
-        inactiveBorderColor = c.border,
+        inactiveBorderColor = Color.Transparent,
     )
 }

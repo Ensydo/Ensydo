@@ -71,6 +71,8 @@ fun RouteScope.settingsRoutes() {
             LanguageStore.of(context),
             viewModel { NotifyDevice(app) },
             dev = DevStore.of(context),
+            // The version's five taps say what they did.
+            onDevShown = vm::devToast,
             onBack = { vm.nav.back() },
             onLink = { followLink(context, it, vm.nav) },
             // As the web's deleteLocal: the core syncs first; changes still unsent ask again (LogoutDialog).

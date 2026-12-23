@@ -32,9 +32,8 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.OutlineAction
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
@@ -166,7 +165,6 @@ fun AccountSettingsSection(
                     }
                 }
             }
-            Rule()
             // @feature:account.change-password
             SettingRow(
                 stringResource(R.string.settings_account),
@@ -181,7 +179,6 @@ fun AccountSettingsSection(
             }
             // @feature:account.two-step
             if (twoStep != null) {
-                Rule()
                 twoStep()
             }
         }
@@ -390,6 +387,6 @@ internal fun SettingRow(
             Txt(desc, Type.meta, c.mutedForeground, maxLines = 2)
             details()
         }
-        if (action != null) OutlineAction(action.first, "$tag-action", onClick = action.second)
+        if (action != null) QuietAction(action.first, "$tag-action", onClick = action.second)
     }
 }

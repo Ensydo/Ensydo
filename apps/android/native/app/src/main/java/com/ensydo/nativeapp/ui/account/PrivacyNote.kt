@@ -36,7 +36,6 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Server
@@ -101,7 +100,6 @@ internal fun PrivacyGroup(info: InstanceInfo?, onOpened: () -> Unit, modifier: M
         LinkRow(stringResource(R.string.privacy_how), ENCRYPTION_PAGE.removePrefix("https://").removeSuffix("/"), "privacy-encryption") {
             openInBrowser(context, ENCRYPTION_PAGE)
         }
-        Rule()
         LinkRow(stringResource(R.string.privacy_server_notice), stringResource(R.string.privacy_server_notice_desc), "privacy-server", out = false) {
             open = true
             onOpened()
@@ -216,7 +214,7 @@ private fun NoteCard(
     val c = LocalColors.current
     val shape = RoundedCornerShape(Radii.radiusPage)
     Column(
-        Modifier.fillMaxWidth().background(c.taskCard, shape).border(1.dp, c.outline, shape).padding(16.dp).testTag(tag),
+        Modifier.fillMaxWidth().background(c.item, shape).padding(16.dp).testTag(tag),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

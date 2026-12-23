@@ -61,6 +61,12 @@ class UndoToastTest : NotesComposeTest() {
     }
 
     @Test
+    fun developerSaysThatItCameAndWhere() {
+        words(UndoToast(undo = 0, kind = "devShown", count = 0, call = "dev", note = true))
+        rule.onNodeWithText("Developer is on: it's the last row in Settings").assertExists()
+    }
+
+    @Test
     fun aMoveNamesItsList() {
         words(parse("""{"kind":"moved","count":3,"list":"","inbox":false}"""))
         rule.onNodeWithText("3 tasks moved to another list").assertExists()

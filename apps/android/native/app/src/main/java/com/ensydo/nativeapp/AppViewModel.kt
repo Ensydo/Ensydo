@@ -439,6 +439,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _undo.value = UndoToast(undo = 0, kind = kind, count = 0, call = "start", note = kind != "startHidden")
     }
 
+    /** Settings › Developer came or went (five taps on About's version). */
+    fun devToast(shown: Boolean) {
+        _undo.value = UndoToast(undo = 0, kind = if (shown) "devShown" else "devHidden", count = 0, call = "dev", note = true)
+    }
+
     /** The core's screens, for the screens' own view models ([com.ensydo.nativeapp.screens.ScreenViewModel]). */
     val screens = ScreenHub()
 

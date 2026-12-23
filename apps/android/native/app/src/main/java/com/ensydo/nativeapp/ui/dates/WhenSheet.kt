@@ -58,7 +58,6 @@ import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
@@ -111,6 +110,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.is24Hour
 import com.ensydo.nativeapp.ui.segmentColors
+import com.ensydo.nativeapp.ui.segmentTrack
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -268,7 +268,7 @@ private fun MainPage(
                     "tomorrow" -> c.warning
                     else -> c.info
                 }
-                Ico(icon, if (joined) ink else c.mutedForeground, if (joined) 20.dp else 18.dp)
+                Ico(icon, if (sheetLook()?.colourful == true) ink else c.mutedForeground, if (joined) 20.dp else 18.dp)
             }
         }
     }
@@ -354,7 +354,7 @@ private fun TypedField(text: String, onChange: (String) -> Unit, invalid: Boolea
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 44.dp)
-                    .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
+                    .background(c.item, RoundedCornerShape(EnsydoTokens.radius.control))
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -493,13 +493,13 @@ private fun TimePage(time: String?, deadline: Boolean, onEdit: (WhenEdit) -> Uni
         onEdit(WhenEdit.Time(deadline, t))
     }
     PageHead(stringResource(if (deadline) R.string.deadline_time else R.string.start_time), deadline = deadline, onBack = back)
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag(if (deadline) "deadline-timed" else "start-timed")) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp).segmentTrack().testTag(if (deadline) "deadline-timed" else "start-timed")) {
         val options = listOf(false to R.string.all_day, true to R.string.time)
         options.forEachIndexed { i, (timed, label) ->
             SegmentedButton(
                 selected = (time != null) == timed,
                 onClick = { if ((time != null) != timed) set(if (timed) lastTime(context, deadline) else null) },
-                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                shape = CircleShape,
                 icon = { Ico(if (timed) LucidePaths.Clock else LucidePaths.CalendarDays, c.foreground, 16.dp) },
                 modifier = Modifier.testTag(if (timed) "timed" else "all-day"),
                 colors = segmentColors(),
@@ -514,7 +514,7 @@ private fun TimePage(time: String?, deadline: Boolean, onEdit: (WhenEdit) -> Uni
                     onClick = { set(t) },
                     modifier = Modifier.weight(1f).heightIn(min = 40.dp).semantics { selected = on }.testTag("time-$t"),
                     shape = RoundedCornerShape(EnsydoTokens.radius.control),
-                    fill = if (on) c.state else c.fillQuiet,
+                    fill = if (on) c.state else c.item,
                 ) { Txt(words.time(t), Type.body, if (on) c.stateForeground else c.foreground) }
             }
         }
@@ -565,7 +565,7 @@ private fun RowScope.QuickTile(label: String, shape: Shape, on: Boolean, tag: St
     val fill = when {
         on && red -> c.destructive
         on -> c.accent
-        else -> c.fillQuiet
+        else -> c.item
     }
     PressBox(
         onClick = onClick,
@@ -596,7 +596,7 @@ private fun RowScope.QuickTile(label: String, shape: Shape, on: Boolean, tag: St
 @Composable
 private fun RowScope.PageTile(
     name: String,
-    /** Its icon's colour where the tiles are joined ([SheetLook.joined]). */
+    /** Its icon's colour in a [SheetLook.colourful] look. */
     ink: Color,
     shape: Shape,
     icon: List<String>,
@@ -618,12 +618,12 @@ private fun RowScope.PageTile(
                 if (!enabled) disabled()
             },
             shape = shape,
-            fill = c.fillQuiet,
+            fill = c.item,
             contentAlignment = Alignment.CenterStart,
         ) {
             Row(Modifier.padding(vertical = 4.dp).padding(start = 14.dp, end = if (value != null) 36.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val own = ink
-                val ink = if (joined && enabled) own else if (!enabled) c.mutedForeground.copy(alpha = 0.5f) else if (value == null) c.mutedForeground else if (red) c.destructive else c.foreground
+                val ink = if (sheetLook()?.colourful == true && enabled) own else if (!enabled) c.mutedForeground.copy(alpha = 0.5f) else if (value == null) c.mutedForeground else if (red) c.destructive else c.foreground
                 Ico(icon, ink, if (joined) 20.dp else 16.dp)
                 Spacer(Modifier.width(if (joined) 12.dp else 10.dp))
                 if (value != null) {

@@ -17,7 +17,6 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.RowWords
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -56,7 +55,6 @@ internal fun LazyListScope.notifications(
                 // @feature:settings.notifications
                 SwitchRow(stringResource(R.string.settings_notifications_here), device.allowed, "settings-notifications-here") { onDevice() }
                 if (device.allowed) {
-                    Rule()
                     // @feature:settings.notifications
                     Row(
                         Modifier
@@ -73,12 +71,10 @@ internal fun LazyListScope.notifications(
             }
             val emailed = emails?.takeIf { it.available }
             if (emailed != null) {
-                if (device.allowed != null) Rule()
                 ReminderEmailsRow(emailed, onEmails)
             }
             if (synced != null) {
                 val n = synced.notify
-                if (device.allowed != null || emailed != null) Rule()
                 // @feature:settings.notifications
                 SelectRow(
                     stringResource(R.string.default_reminder),
@@ -89,7 +85,6 @@ internal fun LazyListScope.notifications(
                     key = { r -> r.minutes?.toString() ?: "off" },
                     desc = stringResource(R.string.default_reminder_desc),
                 ) { r -> onSync("defaultReminder", r.minutes ?: JSONObject.NULL) }
-                Rule()
                 // @feature:settings.notifications
                 SelectRow(
                     stringResource(R.string.nudge_setting),
@@ -100,7 +95,6 @@ internal fun LazyListScope.notifications(
                     key = { d -> d.time?.let { "${d.days}-$it" } ?: d.days },
                     desc = stringResource(R.string.nudge_setting_desc),
                 ) { d -> onSyncAll(listOfNotNull("overdueNudge" to d.days, d.time?.let { "overdueNudgeTime" to it }).toMap()) }
-                Rule()
                 // @feature:settings.notifications
                 SelectRow(
                     stringResource(R.string.streak_setting),
@@ -142,7 +136,6 @@ internal fun LazyListScope.notifications(
         ) {
             // @feature:settings.notifications
             SwitchRow(stringResource(R.string.notify_assigned), synced.notifyAssigned, "settings-notify-assigned") { onSync("notifyAssigned", it) }
-            Rule()
             // @feature:settings.notifications
             SwitchRow(
                 stringResource(R.string.notify_comments),
@@ -150,10 +143,8 @@ internal fun LazyListScope.notifications(
                 "settings-notify-comments",
                 stringResource(R.string.notify_comments_desc),
             ) { onSync("notifyComments", it) }
-            Rule()
             // @feature:settings.notifications
             SwitchRow(stringResource(R.string.notify_completed), synced.notifyCompleted, "settings-notify-completed") { onSync("notifyCompleted", it) }
-            Rule()
             // @feature:settings.notifications
             SwitchRow(stringResource(R.string.notify_all), synced.notifyAll, "settings-notify-all", stringResource(R.string.notify_all_desc)) {
                 onSync("notifyAll", it)

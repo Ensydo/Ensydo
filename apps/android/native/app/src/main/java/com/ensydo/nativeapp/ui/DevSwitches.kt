@@ -61,10 +61,10 @@ object DevSwitches {
     val ListGroups = DevSwitch(
         "list-groups",
         "List groups",
-        "Each section is a rounded group in its colour. " +
-            "A: tinted segments, the heading above. B: the heading caps the group in a deeper tint. C: one unbroken surface with hairlines.",
+        "Each section is a rounded group. " +
+            "A: segments tinted in the list's colour, the heading above. B: the heading caps the group in a deeper tint. C: one unbroken surface with hairlines. D: no colour, white on a grey page (lighter grey in the dark).",
         "P8CiNqqg",
-        options = listOf("A", "B", "C"),
+        options = listOf("A", "B", "C", "D"),
     )
 
     /**

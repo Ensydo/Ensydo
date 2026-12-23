@@ -8,6 +8,14 @@ The iOS app looks like the native Android app, with as little difference as poss
 
 The pictures to compare with are in `apps/android/native/app/screenshots/` (`<name>-light.png`, `<name>-dark.png`), named at each part. Where a picture and this page disagree, this page says why, or the page is out of date.
 
+## Surfaces and colour
+
+The owner's rules of 2026-12-23, for every screen ([more](../../docs/design.md#surfaces-lines-shape)):
+
+- **No hairline outlines.** Good: a white group on a grey page, rows apart by space. Bad: a framed group with lines between its rows.
+- **An item's surface is lighter than what it lies on:** white on grey in light mode, a lighter grey in dark mode.
+- **Colour sparingly.** Good: a menu with icons in `foreground`, only Delete in `destructive`. Bad: a coloured tile for every action.
+
 ## Page
 
 Pictures: `list`, `today`, `upcoming`.

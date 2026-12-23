@@ -80,7 +80,7 @@ internal fun SheetField(
     placeholder: String? = null,
     /** An icon before what's typed (a search's). */
     leading: List<String>? = null,
-    /** On the page itself, with an outline instead of the grey (a search, as the web's). */
+    /** On the page itself, with an outline instead of the grey (a search, as the web's); on a grey page an item's surface. */
     outlined: Boolean = false,
     /** A button at its end (a search's clear). */
     trailing: (@Composable () -> Unit)? = null,
@@ -118,7 +118,7 @@ internal fun SheetField(
                         Modifier
                             .fillMaxWidth()
                             .then(
-                                RoundedCornerShape(EnsydoTokens.radius.control).let { if (outlined) Modifier.border(1.dp, c.outline, it) else Modifier.background(c.fillQuiet, it) },
+                                RoundedCornerShape(EnsydoTokens.radius.control).let { if (outlined && c.onGrey) Modifier.background(c.item, it) else if (outlined) Modifier.border(1.dp, c.outline, it) else Modifier.background(c.fillQuiet, it) },
                             )
                             .padding(start = 12.dp, end = if (end == null) 12.dp else 0.dp),
                         verticalAlignment = Alignment.CenterVertically,

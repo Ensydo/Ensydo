@@ -176,6 +176,14 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   taking the last chip off, the `?` tips, the commenter's avatar, events and the related tasks.
 - The navigation and look of the spike (`spike/rust-android`).
 
+## How it looks
+
+[docs/design.md](../../../docs/design.md) holds the rules. Three to keep in mind here:
+
+- **No hairline outlines** round groups or controls. Good: `Group` on a `GreyPage`, rows apart by space. Bad: `Modifier.border` round a group, a divider between its rows.
+- **An item's surface is lighter than what it lies on**: `LocalColors.current.item` (white on grey in light, a lighter grey in dark). `LookContrastTest` checks it.
+- **Colour sparingly**: only for what means something. Good: a menu's icons in `foreground`, Delete in `destructive`. Bad: a colour per action.
+
 ## How it's built
 
 - `app/src/main/java/com/ensydo/nativeapp/core/`: the shell. `Driver` is the driver loop of

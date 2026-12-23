@@ -107,8 +107,11 @@ class GroupLook(
     val line: Boolean,
     private val fill: Pair<Float, Float>,
     private val cap: Pair<Float, Float>,
+    /** No list colour: every group is a plain item, on a [GreyPage]. */
+    val neutral: Boolean = false,
 ) {
     fun tint(tone: Color, c: EnsydoColors): GroupTint {
+        if (neutral) return c.greyPage.let { g -> GroupTint(g.item, Ok.mix(g.foreground, g.item, 0.10f), g.background, null, g.border, g) }
         fun over(by: Pair<Float, Float>) = Ok.mix(tone, c.background, if (c.dark) by.second else by.first)
         return GroupTint(over(fill), over(STRONG), over(cap), if (headed) Ok.mix(tone, c.foreground, HEAD_INK).readOn(over(cap), c.foreground) else null, over(LINE), c)
     }
@@ -122,6 +125,9 @@ class GroupLook(
 
         /** Sheets: one unbroken surface, its heading in it, hairlines between the rows. */
         private val C = GroupLook(EnsydoTokens.radius.island, 0.dp, 0.dp, 16.dp, 16.dp, headed = true, line = true, fill = 0.11f to 0.16f, cap = 0.11f to 0.16f)
+
+        /** Neutral: A's shape on plain surfaces, a step lighter than the page. */
+        private val D = GroupLook(EnsydoTokens.radius.card, EnsydoTokens.radius.segment, 2.dp, 32.dp, 20.dp, headed = false, line = false, fill = 0f to 0f, cap = 0f to 0f, neutral = true)
 
         private val STRONG = 0.24f to 0.33f
         private val LINE = 0.20f to 0.27f
@@ -137,6 +143,7 @@ class GroupLook(
             "A" -> A
             "B" -> B
             "C" -> C
+            "D" -> D
             else -> null
         }
     }
@@ -206,6 +213,11 @@ val LocalRowGround = staticCompositionLocalOf<RowGround?> { null }
 
 /** The look of the page's groups; null: the plain list. */
 val LocalGroupLook = staticCompositionLocalOf<GroupLook?> { null }
+
+/** A page of [groups] (null: the plain list): its rows know the look, and a neutral one's page is grey. */
+@Composable
+fun GroupedPage(groups: PageGroups?, content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalGroupLook provides groups?.look) { GreyPage(groups?.look?.neutral == true) { content() } }
 
 private val noPlaces: State<Map<Any, GroupPlace>> = mutableStateOf(emptyMap())
 

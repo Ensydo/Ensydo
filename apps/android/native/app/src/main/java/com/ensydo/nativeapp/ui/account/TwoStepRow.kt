@@ -48,7 +48,7 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.OutlineAction
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
@@ -332,7 +332,7 @@ internal fun ColumnScope.CodesBody(codes: TwoStepEnd.Codes, onDone: () -> Unit) 
             }
         }
     }
-    OutlineAction(
+    QuietAction(
         stringResource(if (copied) R.string.two_step_copied else R.string.two_step_copy_codes),
         "two-step-copy-codes",
         modifier = Modifier.align(Alignment.CenterHorizontally).padding(4.dp),
@@ -353,7 +353,7 @@ internal fun ColumnScope.ManageBody(state: TwoStepState, on: TwoStepActions) {
     val busy = state.busy
     SheetTitle(stringResource(R.string.two_step))
     PrimaryButton(stringResource(R.string.two_step_new_codes), "two-step-new-codes", enabled = !busy, onClick = on.newCodes)
-    OutlineAction(
+    QuietAction(
         stringResource(R.string.two_step_turn_off),
         "two-step-turn-off",
         enabled = !busy,

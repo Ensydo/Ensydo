@@ -210,7 +210,8 @@ internal fun <T> rememberHeld(live: Boolean, value: T): T {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, look: SheetLook?, state: SheetState, content: @Composable ColumnScope.() -> Unit) {
-    val c = LocalColors.current
+    // (A sheet opened from a grey page isn't grey itself.)
+    val c = LocalColors.current.let { if (look?.joined == true) it.greySheet else it.plain }
     val r = sheetRadius(look)
     // What a tap on the handle does: from half open it opens the sheet all the way.
     val handles = stringResource(if (state.currentValue == SheetValue.PartiallyExpanded) R.string.details_expand_sheet else R.string.settings_close)
@@ -237,7 +238,7 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, look: Sheet
         // the smoke finds the sheet's fields by their tags.
         Column(Modifier.imePadding().semantics { testTagsAsResourceId = true }) {
             if (!dismissible) handle(Modifier)
-            content()
+            CompositionLocalProvider(LocalColors provides c) { content() }
         }
     }
 }

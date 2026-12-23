@@ -15,7 +15,6 @@ import com.ensydo.nativeapp.ui.DevSwitch
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -36,8 +35,7 @@ internal fun LazyListScope.developer(dev: DevState, onChange: ((DevState) -> Dev
     }
     item(key = "dev-switches", contentType = "group") {
         Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("dev-switches")) {
-            switches.forEachIndexed { i, s ->
-                if (i > 0) Rule()
+            switches.forEach { s ->
                 if (s.options.isEmpty()) {
                     SwitchRow(s.label, dev.isOn(s), "dev-${s.name}", s.desc) { on -> onChange { it.with(s, on) } }
                 } else {

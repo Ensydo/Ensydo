@@ -99,7 +99,7 @@ private fun AttachmentRow(a: CardAttachment, opening: Boolean, onOpen: ((CardAtt
     val c = LocalColors.current
     val open = stringResource(if (opening) R.string.attachment_opening else R.string.attachment_open, a.name)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("attachment"),
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, bottom = 2.dp).testTag("attachment"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -165,7 +165,7 @@ private fun UploadRow(u: Upload) {
     val c = LocalColors.current
     val fraction = if (u.total > 0) (u.sent.toFloat() / u.total).coerceIn(0f, 1f) else 0f
     // In the rows' columns: the spinner where a badge is, the words where a name is, how far where a size is.
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("attachment-uploading"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, bottom = 2.dp).testTag("attachment-uploading"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Spinner(fraction = { fraction })
             Txt(stringResource(R.string.attachment_uploading, u.name), Type.body, c.mutedForeground, Modifier.weight(1f))
@@ -189,7 +189,7 @@ private fun KeptRow(k: KeptFile, onRetry: (KeptFile) -> Unit, onSave: ((KeptFile
     val c = LocalColors.current
     var asking by remember(k.path) { mutableStateOf(false) }
     val pdf = k.name.endsWith(".pdf", ignoreCase = true)
-    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("attachment-kept"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, bottom = 2.dp).testTag("attachment-kept"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier.size(36.dp).background(c.attachmentTint(if (pdf) "pdf" else "image"), RoundedCornerShape(Radii.radiusMd)),
