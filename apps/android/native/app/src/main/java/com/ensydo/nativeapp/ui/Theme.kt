@@ -589,6 +589,7 @@ fun EnsydoTheme(appearance: Appearance = Appearance(), scaleText: Boolean = true
         LocalColors provides colors,
         LocalDensity provides scaled,
         LocalRowDensity provides appearance.density,
+        LocalNotesView provides appearance.notesView,
         LocalMotion provides motion,
     ) { EnsydoMaterial(dark, page) { ProvideRowWords(content) } }
 }

@@ -182,6 +182,9 @@ class AppearanceStore(
     }
 }
 
+/** Whether Browse lists the Notes view (Settings › Sidebar's switch, the web's `ensydo:notes-view`). */
+val LocalNotesView = staticCompositionLocalOf { true }
+
 /** The task rows' padding, from Settings › Density. */
 val LocalRowDensity = staticCompositionLocalOf { DensityChoice.Normal }
 
