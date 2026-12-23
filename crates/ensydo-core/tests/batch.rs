@@ -17,6 +17,8 @@ use ensydo_core::features::batch::{
 };
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::board::ColumnKey;
+use ensydo_core::screens::smart_board::SmartOf;
+use ensydo_core::screens::views::ViewKind;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
@@ -2742,6 +2744,8 @@ fn drop_in_a_smart_boards_column_sets_the_columns_field() {
         id: id.into(),
         from,
         to,
+        place: None,
+        of: None,
     };
     let day = |date: &str| g(json!({ "kind": "day", "date": date, "days": 1 }));
     // The shell sends the columns' keys as the board has them: onto tomorrow, keeping its time.
@@ -2868,6 +2872,166 @@ fn drop_in_a_smart_boards_column_sets_the_columns_field() {
     assert_eq!(in_list(&w, "l2").len(), 1);
     done_well(&undo(&mut w, &u));
     assert!(in_list(&w, "l2").is_empty());
+}
+
+/// Anytime's board shown as `config` says (grouped and sorted), and its key.
+fn anytime_board(w: &mut World, config: &Value) -> (SmartOf, ScreenKey) {
+    let of = SmartOf::View {
+        view: ViewKind::Anytime,
+    };
+    let look = ensydo_core::screens::list::ListLook {
+        view: Some(serde_json::from_value(config.clone()).unwrap()),
+        ..Default::default()
+    };
+    let key = ScreenKey::SmartBoard {
+        of: of.clone(),
+        look,
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    w.settle();
+    (of, key)
+}
+
+/// A card let go at a new place in its own column of a smart view's board (`#groupPlan`): by
+/// hand, between its neighbours of its list; sorted, the neighbour's value while it stays in
+/// its column; across columns by hand, the column's field and its place.
+// @feature:views.smart-board
+#[test]
+fn drop_in_its_own_column_of_a_smart_board_takes_its_place_or_its_neighbours_value() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            ordered("x", "a0", &json!({ "priority": 2 })),
+            ordered("y", "a2", &json!({})),
+            ordered("z", "a4", &json!({})),
+            item("o", "l2", &json!({ "order": "a1" })),
+        ],
+        &json!("unset"),
+    );
+    let l = |id: &str| -> ColumnKey {
+        serde_json::from_value(json!({ "kind": "group", "group": { "kind": "list", "id": id } }))
+            .unwrap()
+    };
+    let (of, shown) = anytime_board(
+        &mut w,
+        &json!({ "group": "list", "sort": "manual", "dir": "asc" }),
+    );
+    let drop = |id: &str, from: ColumnKey, to: ColumnKey, place: Place| BatchEvent::DropColumn {
+        now: NOON,
+        id: id.into(),
+        from,
+        to,
+        place: Some(place),
+        of: Some(of.clone()),
+    };
+    // By hand: between its neighbours, no toast.
+    let notes = w.batch(drop("z", l("l1"), l("l1"), Place::Before("y".into())));
+    assert_eq!(wrote(&notes), vec!["z".to_owned()]);
+    assert!(undoable_none(&notes));
+    let z = order_of(&w, "z");
+    assert!("a0" < z.as_str() && z.as_str() < "a2", "{z}");
+    // Its own place again: nothing.
+    w.settle();
+    assert!(wrote(&w.batch(drop("x", l("l1"), l("l1"), Place::Start))).is_empty());
+    // As the shell sends it.
+    let sent: BatchEvent = serde_json::from_value(json!({
+        "event": "dropColumn", "now": NOON, "id": "x",
+        "from": { "kind": "group", "group": { "kind": "list", "id": "l1" } },
+        "to": { "kind": "group", "group": { "kind": "list", "id": "l1" } },
+        "place": "end", "of": { "kind": "view", "view": { "kind": "anytime" } }
+    }))
+    .expect("dropColumn with a place");
+    done_well(&w.batch(sent));
+    assert!(order_of(&w, "x").as_str() > "a2");
+    // Sorted by priority: the neighbour's (above, else below), with its toast and Undo.
+    w.event(Event::Screens(ScreensEvent::Hide { key: shown }));
+    let (of, shown) = anytime_board(
+        &mut w,
+        &json!({ "group": "list", "sort": "priority", "dir": "asc" }),
+    );
+    let drop = |id: &str, place: Place| BatchEvent::DropColumn {
+        now: NOON,
+        id: id.into(),
+        from: l("l1"),
+        to: l("l1"),
+        place: Some(place),
+        of: Some(of.clone()),
+    };
+    let u = undoable(&w.batch(drop("y", Place::Start)));
+    assert_eq!(field(&w, "y", "priority"), json!(2));
+    assert_eq!(u.toast, Toast::DroppedPriority { level: 2 });
+    done_well(&undo(&mut w, &u));
+    assert_eq!(field(&w, "y", "priority"), json!(null));
+    // By hand into another column: its field, and its place there.
+    w.event(Event::Screens(ScreensEvent::Hide { key: shown }));
+    let (of, _) = anytime_board(
+        &mut w,
+        &json!({ "group": "priority", "sort": "manual", "dir": "asc" }),
+    );
+    let p = |n: u8| -> ColumnKey {
+        serde_json::from_value(
+            json!({ "kind": "group", "group": { "kind": "priority", "priority": n } }),
+        )
+        .unwrap()
+    };
+    let u = undoable(&w.batch(BatchEvent::DropColumn {
+        now: NOON,
+        id: "x".into(),
+        from: p(2),
+        to: p(0),
+        place: Some(Place::Before("y".into())),
+        of: Some(of),
+    }));
+    assert_eq!(field(&w, "x", "priority"), json!(0));
+    let (x, z) = (order_of(&w, "x"), order_of(&w, "z"));
+    assert!(z < x && x.as_str() < "a2", "{z} {x}");
+    assert!(matches!(
+        u.toast,
+        Toast::DroppedColumn { level: Some(0), .. }
+    ));
+}
+
+/// Sorted by date, a card beside an overdue one would take today, out of Overdue: it stays as
+/// it is (`adoptChanges` keeps it in its group).
+// @feature:views.smart-board
+#[test]
+fn drop_in_a_smart_boards_column_takes_no_value_that_moves_it_out() {
+    let mut w = world(
+        &[
+            list("l1"),
+            item(
+                "a",
+                "l1",
+                &json!({ "deadline": { "date": "2026-12-10", "time": null } }),
+            ),
+            item(
+                "b",
+                "l1",
+                &json!({ "deadline": { "date": "2026-12-12", "time": null } }),
+            ),
+        ],
+        &json!("unset"),
+    );
+    let (of, _) = anytime_board(
+        &mut w,
+        &json!({ "group": "due", "sort": "due", "dir": "asc" }),
+    );
+    let overdue: ColumnKey =
+        serde_json::from_value(json!({ "kind": "group", "group": { "kind": "overdue" } })).unwrap();
+    let notes = w.batch(BatchEvent::DropColumn {
+        now: NOON,
+        id: "b".into(),
+        from: overdue.clone(),
+        to: overdue,
+        place: Some(Place::Start),
+        of: Some(of),
+    });
+    assert!(wrote(&notes).is_empty());
+    assert_eq!(
+        field(&w, "b", "deadline"),
+        json!({ "date": "2026-12-12", "time": null })
+    );
 }
 
 #[test]
