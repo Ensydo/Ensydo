@@ -456,15 +456,16 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
             list.name = name;
             let here = target.as_deref().map(|t| there(view, t));
             let last = last_order(view);
-            host.run_edit(now, fx, move |engine| async move {
+            run_import(host, now, fx, move |engine| async move {
+                let mut made = Made::default();
                 let result = match (engine, here) {
                     (None, _) => Err("the engine isn't open".to_owned()),
                     (_, Some(None)) => Err("list not found".to_owned()),
                     (Some(engine), here) => {
-                        import_pasted(&engine, &list, here.flatten(), last).await
+                        import_pasted(&engine, &list, here.flatten(), last, &mut made).await
                     }
                 };
-                ended(result)
+                ended(made, result)
             });
         }
         Event::Todoist { now, data, merge } => {
@@ -472,26 +473,50 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
             let lists = parse_todoist(&data, ms(now), &cx.tz);
             let plan = todoist_plan(screens.view(), lists, &merge);
             let total: usize = plan.lists.iter().map(|(l, _)| l.list.tasks.len()).sum();
-            host.run_edit(now, fx, move |engine| async move {
+            run_import(host, now, fx, move |engine| async move {
+                let mut made = Made::default();
                 let result = match engine {
                     None => Err("the engine isn't open".to_owned()),
-                    Some(engine) => import_todoist(&engine, plan, now, &bridge, total).await,
+                    Some(engine) => {
+                        import_todoist(&engine, plan, now, &bridge, total, &mut made).await
+                    }
                 };
-                ended(result)
+                ended(made, result)
             });
         }
     }
 }
 
-/// An import's end: what it made (or why it stopped), then a push when it made any.
-fn ended(result: Result<(usize, usize), String>) -> Vec<Effect> {
-    let (lists, tasks, error) = match result {
-        Ok((l, t)) => (l, t, None),
-        Err(e) => (0, 0, Some(e)),
-    };
+/// Runs an import (every source's) on the engine beside the edits, not in their queue
+/// ([`sync::Host::run_edit`]): a date or checklist changed while a large import runs is stored at
+/// once, not held in memory until the import ends. An import only adds records, so no edit
+/// starts from what it writes. `import` ends in [`ended`].
+pub(crate) fn run_import<F, Fut>(host: &mut sync::Host, now: i64, fx: &mut Effects<'_>, import: F)
+where
+    F: FnOnce(Option<Rc<Engine>>) -> Fut + 'static,
+    Fut: Future<Output = Vec<Effect>> + 'static,
+{
+    host.run_task(now, fx, import);
+}
+
+/// What an import made so far: lists and tasks.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Made {
+    /// New lists.
+    pub lists: usize,
+    /// Tasks.
+    pub tasks: usize,
+}
+
+/// An import's end: what it made (on an error too: what was made stays, so trying again would
+/// make it twice) and why it stopped, then a push.
+pub(crate) fn ended(made: Made, result: Result<(), String>) -> Vec<Effect> {
     let mut out = vec![Effect::Sync(SyncOp::Done {
-        call: Call::Import { lists, tasks },
-        error,
+        call: Call::Import {
+            lists: made.lists,
+            tasks: made.tasks,
+        },
+        error: result.err(),
     })];
     out.push(Effect::Sync(SyncOp::PushSoon));
     out
@@ -522,21 +547,26 @@ async fn new_list(
     Ok(id)
 }
 
-/// `importPasted`: into the list here, or a new one; (lists made, tasks made).
+/// `importPasted`: into the list here, or a new one; what it made goes into `made`.
 async fn import_pasted(
     engine: &Rc<Engine>,
     list: &ImportList,
     here: Option<There>,
     mut last: Option<String>,
-) -> Result<(usize, usize), String> {
+    made: &mut Made,
+) -> Result<(), String> {
     let reminder = default_reminder(engine.as_ref())
         .await
         .map_err(|e| e.to_string())?;
-    let (id, made) = match &here {
-        Some(t) => (t.id.clone(), 0),
-        None => (new_list(engine, &list.name, &mut last).await?, 1),
+    let id = match &here {
+        Some(t) => t.id.clone(),
+        None => {
+            let id = new_list(engine, &list.name, &mut last).await?;
+            made.lists += 1;
+            id
+        }
     };
-    let tasks = fill(
+    fill(
         engine,
         &id,
         here.as_ref(),
@@ -544,29 +574,29 @@ async fn import_pasted(
         &reminder,
         &mut BTreeMap::new(),
         &mut || {},
+        &mut made.tasks,
     )
-    .await?;
-    Ok((made, tasks))
+    .await
 }
 
 /// `importTodoist`: a list per project (nested in its parent's), Todoist's Inbox into the Inbox
 /// here, a chosen clash into its list here, with sections, tasks, subtasks and comments by the
-/// user; (lists made, tasks made). Tells the shell each task made of `total`.
+/// user; what it made goes into `made`. Tells the shell each task made of `total`.
 async fn import_todoist(
     engine: &Rc<Engine>,
     plan: TodoistPlan,
     now: i64,
     bridge: &Rc<Bridge>,
     total: usize,
-) -> Result<(usize, usize), String> {
+    made: &mut Made,
+) -> Result<(), String> {
     let me = engine.personal_space().to_owned();
     let now_iso = iso_string(ms(now)).map_err(|e| e.to_string())?;
     let mut last = plan.last_order;
     let mut list_ids: BTreeMap<String, String> = BTreeMap::new();
     let mut task_ids: BTreeMap<String, String> = BTreeMap::new();
-    let (mut created, mut tasks) = (0, 0);
     let mut count = 0;
-    let mut made = || {
+    let mut told = || {
         count += 1;
         bridge.tell(Effect::Sync(SyncOp::ImportProgress { count, total }));
     };
@@ -575,7 +605,7 @@ async fn import_todoist(
             Some(t) => t.id.clone(),
             None => {
                 let id = new_list(engine, &l.list.name, &mut last).await?;
-                created += 1;
+                made.lists += 1;
                 if let Some(parent) = l.parent_key.as_ref().and_then(|p| list_ids.get(p)) {
                     set_placement(engine.as_ref(), &id, Some(parent))
                         .await
@@ -602,14 +632,15 @@ async fn import_todoist(
             }
         };
         list_ids.insert(l.key.clone(), id.clone());
-        tasks += fill(
+        fill(
             engine,
             &id,
             here.as_ref(),
             &l.list,
             &Value::Null,
             &mut task_ids,
-            &mut made,
+            &mut told,
+            &mut made.tasks,
         )
         .await?;
         for c in &l.comments {
@@ -626,14 +657,18 @@ async fn import_todoist(
             }
         }
     }
-    Ok((created, tasks))
+    Ok(())
 }
 
 /// `fill`: adds a list's sections and tasks to list `list_id` (`there`: as it was, if it was here
 /// before): sections with a name it has are used, the others added after its own; tasks in the
 /// source's order after its own, parents before their subtasks. `reminder`: the automatic
 /// reminder for tasks with a time and none of their own (null: none). `ids` gets each task's new
-/// id by its key; `made` hears each task made. How many tasks it made.
+/// id by its key; `made` hears each task made, and `tasks` counts it.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the web's fill, with the counter an error must still report"
+)]
 async fn fill(
     engine: &Rc<Engine>,
     list_id: &str,
@@ -642,7 +677,8 @@ async fn fill(
     reminder: &Value,
     ids: &mut BTreeMap<String, String>,
     made: &mut dyn FnMut(),
-) -> Result<usize, String> {
+    tasks: &mut usize,
+) -> Result<(), String> {
     let engine = engine.as_ref();
     // Sections: the ones with the same name are used, the others added after them.
     let mut sections = there.map(|t| t.sections.clone()).unwrap_or_default();
@@ -672,7 +708,6 @@ async fn fill(
         .zip(orders.iter())
         .collect();
     let keys: BTreeSet<&str> = sorted.iter().map(|t| t.key.as_str()).collect();
-    let mut tasks = 0;
     let mut pending = sorted;
     while !pending.is_empty() {
         let ready = |t: &&ImportTask| {
@@ -721,10 +756,30 @@ async fn fill(
                 .await
                 .map_err(|e| e.to_string())?;
             ids.insert(t.key.clone(), id);
-            tasks += 1;
+            *tasks += 1;
             made();
         }
         pending = rest;
     }
-    Ok(tasks)
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An import that stopped says what it made before: those stay, and trying again makes them
+    /// twice.
+    #[test]
+    fn an_error_still_reports_what_was_made() {
+        let made = Made { lists: 1, tasks: 3 };
+        let out = ended(made, Err("disk full".to_owned()));
+        assert!(matches!(
+            out.first(),
+            Some(Effect::Sync(SyncOp::Done {
+                call: Call::Import { lists: 1, tasks: 3 },
+                error: Some(e),
+            })) if e == "disk full"
+        ));
+    }
 }
