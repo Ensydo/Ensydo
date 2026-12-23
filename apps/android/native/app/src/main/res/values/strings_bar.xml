@@ -14,4 +14,11 @@
     <!-- The native app's own, for TalkBack: what holding a place does; a sheet's and the open card's grip. -->
     <string name="nav_slot_choose">Choose what it opens</string>
     <string name="sheet_grip">Drag handle</string>
+    <string name="browse_cell_opens">This spot opens</string>
+    <!-- The native app's own: Browse's favourite places, and what holding a place there does (TalkBack). -->
+    <string name="favourite_add">Add to favourites</string>
+    <string name="favourite_remove">Remove from favourites</string>
+    <string name="favourite_change">Change</string>
+    <string name="favourite_full">Favourites are full</string>
+    <string name="favourite_hold">Favourite options</string>
 </resources>

@@ -71,6 +71,8 @@ class BrowseRowsScope(
     val progress: ListProgress? = null,
     /** What the Routines and Calendar tiles say; null until the core has it. */
     val tiles: BrowseTiles? = null,
+    /** The favourite places, which holding a list or an area adds to; null: none. */
+    val favourites: BrowseFavourites? = null,
 ) {
     val browse = state.browse
     val open = if (place == Place.Inbox && !calendar && !reminders && bin == null && openArea == null && view == null && openFilter == null) state.spaceId else null
@@ -226,21 +228,24 @@ private val areaRows: BrowseRows = {
                 // "Shared with you" and the unnamed "Personal" have neither.
                 // @feature:areas.page
                 // @feature:areas.manage
-                AreaHeading(
-                    heading,
-                    id,
-                    current = id == openArea,
-                    onOpen = { onOpenArea(id) },
-                    onMenu = areas?.let { menus ->
-                        {
-                            ui.barCard = null
-                            menus.open = id
-                        }
-                    },
-                    icon = area.icon,
-                    color = area.color,
-                    legacy = area.legacy,
-                )
+                FavouriteHold(favourites, id) { hold ->
+                    AreaHeading(
+                        heading,
+                        id,
+                        current = id == openArea,
+                        onOpen = { onOpenArea(id) },
+                        onMenu = areas?.let { menus ->
+                            {
+                                ui.barCard = null
+                                menus.open = id
+                            }
+                        },
+                        icon = area.icon,
+                        color = area.color,
+                        legacy = area.legacy,
+                        onHold = hold,
+                    )
+                }
             } else if (area.shared) {
                 SharedWithYouHeading(heading)
             } else {
@@ -252,20 +257,23 @@ private val areaRows: BrowseRows = {
         for (list in area.lists) {
             // @feature:settings.sidebar-counts
             val percent = progress?.lists?.get(list.id)
-            BrowseRow(
-                ui,
-                "list:${list.id}",
-                list.name,
-                { mono -> ListMark(false, list.color, list.icon, mono = mono) },
-                list.late,
-                open == list.id,
-                today = list.today,
-                tag = "list:${list.id}",
-                // Its icon starts where its area's name does.
-                indent = if (browse?.headings == true) BrowseEdge.STEP else 0.dp,
-                end = percent?.let { p -> { mono -> ListPie(p, mono ?: list.color?.let(c::tint) ?: c.mutedForeground) } },
-            ) {
-                onOpenList(list.id)
+            FavouriteHold(favourites, list.id) { hold ->
+                BrowseRow(
+                    ui,
+                    "list:${list.id}",
+                    list.name,
+                    { mono -> ListMark(false, list.color, list.icon, mono = mono) },
+                    list.late,
+                    open == list.id,
+                    today = list.today,
+                    tag = "list:${list.id}",
+                    onHold = hold,
+                    // Its icon starts where its area's name does.
+                    indent = if (browse?.headings == true) BrowseEdge.STEP else 0.dp,
+                    end = percent?.let { p -> { mono -> ListPie(p, mono ?: list.color?.let(c::tint) ?: c.mutedForeground) } },
+                ) {
+                    onOpenList(list.id)
+                }
             }
         }
     }

@@ -19,10 +19,16 @@ interface BarSlotsStore {
 
     fun saveRecent(recent: List<String>) {}
 
+    /** Browse's favourite places on this device, in their order. */
+    fun loadFavourites(): List<String> = emptyList()
+
+    fun saveFavourites(favourites: List<String>) {}
+
     /** Keeps them in memory (a test, a preview). */
     class Memory(
         @Volatile var slots: List<String> = emptyList(),
         @Volatile var recent: List<String> = emptyList(),
+        @Volatile var favourites: List<String> = emptyList(),
     ) : BarSlotsStore {
         override fun load() = slots
 
@@ -35,6 +41,12 @@ interface BarSlotsStore {
         override fun saveRecent(recent: List<String>) {
             this.recent = recent
         }
+
+        override fun loadFavourites() = favourites
+
+        override fun saveFavourites(favourites: List<String>) {
+            this.favourites = favourites
+        }
     }
 
     companion object {
@@ -43,6 +55,9 @@ interface BarSlotsStore {
 
         /** The recent places' key, as the web names it. */
         const val RECENT_KEY = "recent-lists"
+
+        /** The favourites' key. */
+        const val FAVOURITES_KEY = "browse-favourites"
 
         /** The app's SharedPreferences (`ensydo`, with the device's other choices), as JSON. */
         fun prefs(context: Context): BarSlotsStore = object : BarSlotsStore {
@@ -61,6 +76,12 @@ interface BarSlotsStore {
 
             override fun saveRecent(recent: List<String>) {
                 prefs.edit().putString(RECENT_KEY, write(recent)).apply()
+            }
+
+            override fun loadFavourites() = read(prefs.getString(FAVOURITES_KEY, null))
+
+            override fun saveFavourites(favourites: List<String>) {
+                prefs.edit().putString(FAVOURITES_KEY, write(favourites)).apply()
             }
         }
 
