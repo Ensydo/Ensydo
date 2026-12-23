@@ -222,7 +222,7 @@ fn words() -> (BTreeMap<String, String>, BTreeMap<String, SectionWords>) {
         ("default_reminder", "Default reminder"),
         ("nudge_setting", "Overdue tasks"),
         ("settings_get_apps", "Get the apps"),
-        ("settings_detail_actions", "Task buttons"),
+        ("usage_setting", "Usage statistics"),
     ]
     .map(|(k, v)| (k.to_owned(), v.to_owned()))
     .into();
@@ -278,7 +278,7 @@ fn search_finds_settings_before_sections_without_case_or_accents() {
     );
     // Nothing typed finds nothing; a row this app doesn't have is never found.
     assert!(titles("  ").is_empty());
-    assert!(titles("task buttons").is_empty());
+    assert!(titles("usage statistics").is_empty());
     assert!(titles("qwxz").is_empty());
     // The results say the query they're for, as sent.
     assert_eq!(search(" remind", &labels, &sections).query, " remind");

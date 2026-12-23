@@ -28,6 +28,7 @@ internal fun settingItem(label: String): String? = when (label) {
     "settings_density", "settings_text_size", "settings_animations" -> "layout"
     "settings_counts", "settings_progress", "settings_notes_view" -> "sidebar"
     "settings_swipe_right", "settings_swipe_left" -> "gestures"
+    "settings_detail_actions" -> "detail-actions"
     "default_reminder", "nudge_setting" -> "reminders"
     "settings_activity" -> "activity"
     "settings_backup" -> "backup"
