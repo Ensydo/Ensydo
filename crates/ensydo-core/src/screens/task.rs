@@ -4,7 +4,7 @@ use ensydo_kernel::dates::{add_days, days_from_civil};
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::links::LinkIndex;
 use ensydo_kernel::reminders::reminder_at;
-use ensydo_kernel::repeat::{Rule, anchored, next_due, next_occurrence};
+use ensydo_kernel::repeat::{Rule, anchored, dates_only, next_due, next_occurrence};
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use ensydo_kernel::zone::Zone;
@@ -770,7 +770,7 @@ fn next_dates(rule: &Rule, start: &str, today: &str, count: i64) -> Vec<String> 
     let int = |key: &str| rule.get(key).and_then(Value::as_i64);
     let max = int("left").map_or(count, |left| count.min(left.saturating_sub(1)));
     let mut out = Vec::new();
-    let Ok(stepped) = anchored(start, rule) else {
+    let Ok(stepped) = anchored(start, &dates_only(rule)) else {
         return out;
     };
     let Ok(mut date) = next_due(start, rule, today) else {

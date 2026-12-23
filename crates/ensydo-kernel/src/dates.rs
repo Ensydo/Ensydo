@@ -50,6 +50,20 @@ pub fn iso_date(days: i64) -> String {
     format!("{year}-{m:02}-{d:02}").chars().take(10).collect()
 }
 
+/// Whether `date` is written `YYYY-MM-DD`, with a month from 1 to 12 and a day from 1 to 31. A
+/// record's dates aren't checked when it's read: what doesn't fit here is skipped where it's used.
+#[must_use]
+pub fn is_date(date: &str) -> bool {
+    let two = |from: usize| date.get(from..from + 2).and_then(|s| s.parse::<u8>().ok());
+    date.len() == 10
+        && date.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        })
+        && two(5).is_some_and(|m| (1..=12).contains(&m))
+        && two(8).is_some_and(|d| (1..=31).contains(&d))
+}
+
 /// The number of days in `month` (1–12) of `year`.
 #[must_use]
 pub fn days_in_month(year: i64, month: i64) -> i64 {
@@ -206,5 +220,25 @@ mod tests {
         assert_eq!(iso_date(days_from_civil(2026, 10, 19)), "2026-10-19");
         assert_eq!(utc_weekday(days_from_civil(2026, 10, 19)), 1);
         assert_eq!(days_in_month(2028, 2), 29);
+    }
+
+    #[test]
+    fn what_is_a_date() {
+        for d in ["2026-10-19", "0000-01-01", "2026-02-31"] {
+            assert!(is_date(d), "{d}");
+        }
+        for d in [
+            "",
+            "x",
+            "2026-13-01",
+            "2026-00-01",
+            "2026-01-32",
+            "2026-1-01",
+            "-026-01-01",
+            "2026-01-0\u{e9}",
+            "2026-01-01T00:00",
+        ] {
+            assert!(!is_date(d), "{d}");
+        }
     }
 }

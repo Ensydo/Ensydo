@@ -323,6 +323,9 @@ fn behind(
 ) -> Result<Option<(&'static str, i64)>> {
     let r = &h.streak.routine;
     let track = &h.streak.track;
+    if track.data.start_unknown() {
+        return Ok(None);
+    }
     if r.kind == Kind::Chore
         && matches!(
             r.often,
@@ -405,7 +408,8 @@ pub fn overdue_head(
     let tasks: Vec<OverdueTask> = c.tasks.iter().take(count.min(most)).cloned().collect();
     let mut routines = Vec::new();
     for (h, states) in c.routines.iter().zip(c.states.iter_mut()) {
-        if let Some((why, days)) = behind(h, date, week_start, states)? {
+        // A routine that can't be worked out is left out, not the others with it.
+        if let Ok(Some((why, days))) = behind(h, date, week_start, states) {
             routines.push(BehindRoutine {
                 id: h.id.clone(),
                 space_id: h.space_id.clone(),
@@ -544,6 +548,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::routines::Period;
 
     #[test]
     fn setting_of() {
@@ -578,5 +583,33 @@ mod tests {
         let o = overdue_on(&records, "2026-01-04", 1, &BTreeSet::new()).unwrap_or_default();
         let ids: Vec<&str> = o.tasks.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, ["b", "c", "a"]);
+    }
+
+    #[test]
+    fn a_routine_that_cant_be_worked_out_leaves_the_others() {
+        let h = json!({"type": "habit", "fields": {"name": "h", "goal": {"per": "day", "count": 1}, "startDate": "2025-12-01"}});
+        let records: Vec<HabitRecord<'_>> = ["a", "b"]
+            .into_iter()
+            .map(|id| HabitRecord {
+                id,
+                space_id: "s",
+                payload: h.as_object(),
+            })
+            .collect();
+        let mut c = candidates(&records, &BTreeSet::new());
+        let bad = &mut c.routines[0].streak;
+        let done = json!({ "count": 1 });
+        let day = days_from_json(Some(&json!({ "2026-01-01": done })))["2026-01-01"].clone();
+        bad.track.data.checkins.insert("!".into(), day);
+        bad.routine.kind = Kind::Chore;
+        bad.routine.often = Often::Every {
+            n: 1.0,
+            unit: Period::Day,
+            from_done: true,
+        };
+        bad.track.routine = bad.routine.clone();
+        let (_, o) = overdue_head(&mut c, "2026-01-04", 1, 5).unwrap();
+        let ids: Vec<&str> = o.routines.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["b"]);
     }
 }

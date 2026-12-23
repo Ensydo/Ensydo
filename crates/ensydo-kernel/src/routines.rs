@@ -13,9 +13,9 @@ use serde_json::{Map, Value};
 
 use crate::dates::days_in_month;
 use crate::habits::{
-    HabitData, HabitDays, HabitError, first_day, parse, shift_date, week_of, weekday_of,
+    Day, HabitData, HabitDays, HabitError, first_day, parse, shift_date, week_of, weekday_of,
 };
-use crate::js::{cmp_utf16, num_value, number_to_string, to_number, truthy};
+use crate::js::{cmp_utf16, distinct, num_value, number_to_string, to_number, truthy};
 use crate::merge::time_of;
 
 type Result<T> = std::result::Result<T, HabitError>;
@@ -78,12 +78,10 @@ fn is_period(v: Option<&Value>) -> bool {
 
 /// `[...new Set(days)].sort()`: unique, then in JS's default order (as strings).
 fn unique_sorted(days: &Value) -> Value {
-    let mut out: Vec<Value> = Vec::new();
-    for d in days.as_array().into_iter().flatten() {
-        if !out.contains(d) {
-            out.push(d.clone());
-        }
-    }
+    let mut out: Vec<Value> = distinct(days.as_array().into_iter().flatten())
+        .into_iter()
+        .cloned()
+        .collect();
     let key = |v: &Value| match v {
         Value::String(s) => s.clone(),
         Value::Number(n) => number_to_string(n.as_f64().unwrap_or(f64::NAN)),
@@ -118,7 +116,9 @@ fn read_often(o: Option<&Value>) -> Option<Obj> {
         };
         let mut out = Obj::new();
         out.insert("type".into(), Value::from("every"));
-        out.insert("n".into(), get("n").cloned().unwrap_or(Value::Null));
+        // As `count`: at least one.
+        let n = get("n").filter(|n| to_number(Some(n)) >= 1.0);
+        out.insert("n".into(), n.cloned().unwrap_or_else(|| Value::from(1)));
         out.insert("unit".into(), get("unit").cloned().unwrap_or(Value::Null));
         out.insert("from".into(), Value::from(from));
         return Some(out);
@@ -133,17 +133,9 @@ fn read_who(w: Option<&Value>) -> Value {
     };
     match w.get("mode").and_then(Value::as_str) {
         Some("turns") => {
-            let mut members: Vec<Value> = Vec::new();
-            for m in w
-                .get("members")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                if !members.contains(m) {
-                    members.push(m.clone());
-                }
-            }
+            let members = w.get("members").and_then(Value::as_array);
+            let members = distinct(members.into_iter().flatten());
+            let members = members.into_iter().cloned().collect();
             obj(vec![
                 ("mode", Value::from("turns")),
                 ("members", Value::Array(members)),
@@ -298,9 +290,8 @@ impl Often {
                 per: period("per", Period::Month),
                 count: to_number(get("count")),
                 days: get("days").filter(|d| truthy(Some(d))).map(|d| {
-                    d.as_array()
+                    distinct(d.as_array().into_iter().flatten())
                         .into_iter()
-                        .flatten()
                         .map(|x| to_number(Some(x)))
                         .collect()
                 }),
@@ -723,6 +714,24 @@ pub struct PeriodProgress {
     pub met: bool,
 }
 
+/// The check-ins from `start` to `end`, in order: looked up day by day, or found among all of
+/// them where the period has more days than there are check-ins (a period may be centuries long).
+fn checkins_in<'t>(t: &'t Track, start: &str, end: &str) -> Result<Vec<&'t Day>> {
+    let days = &t.data.checkins;
+    let len = days_between(start, end)? + 1;
+    if usize::try_from(len).unwrap_or(0) <= days.len() {
+        return Ok((0..len)
+            .filter_map(|i| days.get(&shift_date(start, i).ok()?))
+            .collect());
+    }
+    let mut out: Vec<(&String, &Day)> = days
+        .iter()
+        .filter(|(date, _)| cmp_utf16(date, start).is_ge() && cmp_utf16(date, end).is_le())
+        .collect();
+    out.sort_by(|a, b| cmp_utf16(a.0, b.0));
+    Ok(out.into_iter().map(|(_, day)| day).collect())
+}
+
 /// `routines.ts` `periodProgress`: counts days up to `up_to` only (`None`: all).
 ///
 /// # Errors
@@ -744,16 +753,12 @@ pub fn period_progress(
         Some(u) if !u.is_empty() && cmp_utf16(u, &range.end).is_lt() => u.to_owned(),
         _ => range.end.clone(),
     };
-    let mut d = range.start.clone();
-    while cmp_utf16(&d, &end).is_le() {
-        if let Some(c) = t.data.checkins.get(&d) {
-            amount += c.count;
-            times += times_in(c.count, r.target);
-            if c.skipped {
-                skipped += 1;
-            }
+    for c in checkins_in(t, &range.start, &end)? {
+        amount += c.count;
+        times += times_in(c.count, r.target);
+        if c.skipped {
+            skipped += 1;
         }
-        d = shift_date(&d, 1)?;
     }
     let count = match &r.often {
         Often::Times { count, .. } => *count,
@@ -795,24 +800,24 @@ fn not_before(d: &str, before: Option<&str>) -> bool {
     before.is_some_and(|b| !b.is_empty() && !cmp_utf16(d, b).is_lt())
 }
 
+/// The last day with check-ins that `fits`.
+fn last_date(t: &Track, fits: impl Fn(&str) -> bool) -> Option<String> {
+    let days = t.data.checkins.keys().filter(|d| fits(d));
+    days.max_by(|a, b| cmp_utf16(a, b)).cloned()
+}
+
 /// `routines.ts` `lastDone`: the last day it was done (its target reached), before `before`.
 #[must_use]
 pub fn last_done(t: &Track, before: Option<&str>) -> Option<String> {
-    t.dates()
-        .into_iter()
-        .rev()
-        .find(|d| !not_before(d, before) && t.times_on(d) >= 1.0)
-        .cloned()
+    last_date(t, |d| !not_before(d, before) && t.times_on(d) >= 1.0)
 }
 
 /// `lastAnchor`: the last day it was done or, for Do, skipped, before `before`.
 fn last_anchor(t: &Track, before: Option<&str>) -> Option<String> {
     let build = t.routine.kind == Kind::Build;
-    t.dates()
-        .into_iter()
-        .rev()
-        .find(|d| !not_before(d, before) && (t.times_on(d) >= 1.0 || (build && t.skipped(d))))
-        .cloned()
+    last_date(t, |d| {
+        !not_before(d, before) && (t.times_on(d) >= 1.0 || (build && t.skipped(d)))
+    })
 }
 
 /// `routines.ts` `nextDueDate`: when a routine counted from its last time is due next; `None`
@@ -1466,7 +1471,7 @@ mod tests {
                 .map(|(d, f)| {
                     (
                         (*d).to_owned(),
-                        crate::habits::Day {
+                        Day {
                             count: 1.0,
                             skipped: false,
                             for_user: f.map(str::to_owned),
@@ -1507,5 +1512,28 @@ mod tests {
             ]
         );
         assert_eq!(last_by(&by, &routine).map(|c| c.by), Some("me".to_owned()));
+    }
+
+    #[test]
+    fn a_long_period_counts_what_a_short_one_does() {
+        // 2,000 years, with three days checked in: found among those, not day by day.
+        let days = [
+            ("2026-10-02", json!(2)),
+            ("2026-10-01", json!(1)),
+            ("2026-10-04", json!("skip")),
+            ("2026-10-09", json!(1)),
+        ];
+        let of = |n: i64| {
+            let often =
+                json!({ "often": { "type": "every", "n": n, "unit": "day", "from": "schedule" } });
+            let t = track(&often, &days, "2026-10-01");
+            period_progress(&t, "2026-10-03", 1, Some("2026-10-08"))
+                .unwrap()
+                .unwrap()
+        };
+        let (short, long) = (of(4), of(730_000));
+        assert_eq!((short.amount, short.times), (3.0, 3.0));
+        assert_eq!((long.amount, long.times), (3.0, 3.0));
+        assert_eq!((long.need, long.met), (short.need, short.met));
     }
 }

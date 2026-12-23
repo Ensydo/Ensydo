@@ -6,8 +6,8 @@
 
 use serde_json::{Map, Value};
 
-use crate::dates::{days_from_civil, days_in_month, iso_date};
-use crate::js::{cmp_utf16, truthy};
+use crate::dates::{days_from_civil, days_in_month, is_date, iso_date};
+use crate::js::{cmp_utf16, distinct, truthy};
 use crate::zone::Zone;
 
 /// A rule (`Repeat` or `RepeatRule`), as a JS object.
@@ -34,21 +34,10 @@ fn parts(date: &str) -> Result<(i64, i64, i64)> {
 
 /// `toDays`: the date as days since 1970-01-01 (`Date.parse` of its UTC midnight).
 fn to_days(date: &str) -> Result<i64> {
-    let ok = date.len() == 10
-        && date.bytes().enumerate().all(|(i, b)| {
-            if i == 4 || i == 7 {
-                b == b'-'
-            } else {
-                b.is_ascii_digit()
-            }
-        });
-    if !ok {
+    if !is_date(date) {
         return Err(RepeatError::InvalidDate);
     }
     let (y, m, d) = parts(date)?;
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
-        return Err(RepeatError::InvalidDate);
-    }
     Ok(days_from_civil(y, m, d))
 }
 
@@ -185,6 +174,32 @@ fn settle(date: &str, rule: Rule) -> Result<Rule> {
     Ok(rest)
 }
 
+/// The keys of a rule its dates are worked out from.
+const DATE_KEYS: [&str; 9] = [
+    "freq", "interval", "days", "from", "day", "last", "until", "left", "paused",
+];
+
+/// A rule with only what its dates are worked out from, each weekday once. The dates are the
+/// same; stepping through many of them copies nothing else a record keeps in its rule. Never to
+/// be stored.
+#[must_use]
+pub fn dates_only(rule: &Rule) -> Rule {
+    let mut out = Rule::new();
+    for key in DATE_KEYS {
+        match rule.get(key) {
+            Some(Value::Array(days)) => {
+                let days = distinct(days).into_iter().cloned().collect();
+                out.insert(key.into(), Value::Array(days));
+            }
+            Some(v) => {
+                out.insert(key.into(), v.clone());
+            }
+            None => {}
+        }
+    }
+    out
+}
+
 /// `repeat.ts` `nextOccurrence`: the occurrence after `date`.
 ///
 /// # Errors
@@ -240,7 +255,7 @@ pub fn next_due(date: &str, rule: &Rule, today: &str) -> Result<String> {
     if from_done(rule) {
         return next_occurrence(today, rule);
     }
-    let rule = anchored(date, rule)?;
+    let rule = anchored(date, &dates_only(rule))?;
     let mut next = next_occurrence(date, &rule)?;
     let mut i = 0;
     while cmp_utf16(&next, today).is_lt() && i < 10_000 {
@@ -299,10 +314,11 @@ pub fn advance_past(
     }
     let time = due_time.unwrap_or("00:00");
     let anchor = anchored(due_date, rule)?;
+    let stepped = dates_only(&anchor);
     let mut date = step.0.clone();
     let mut i = 0;
     while zone.local_ms(&date, time) <= now && i < 10_000 {
-        date = next_occurrence(&date, &anchor)?;
+        date = next_occurrence(&date, &stepped)?;
         i += 1;
     }
     if past_until(rule, &date) {
@@ -414,5 +430,21 @@ mod tests {
         let (rep, end) = split_repeat(Some(&full));
         assert_eq!(rep, Some(rule(json!({"freq": "daily", "interval": 1}))));
         assert_eq!(end, Some(rule(json!({"left": 3}))));
+    }
+
+    #[test]
+    fn dates_only_gives_the_same_dates() {
+        let r = rule(json!({"freq": "weekly", "interval": 2, "days": [5, 1, 5, 1], "note": "x"}));
+        let d = dates_only(&r);
+        assert_eq!(
+            Value::Object(d.clone()),
+            json!({"freq": "weekly", "interval": 2, "days": [5, 1]})
+        );
+        let mut date = "2026-10-19".to_owned();
+        for _ in 0..10 {
+            let next = next_occurrence(&date, &r).unwrap();
+            assert_eq!(next_occurrence(&date, &d).unwrap(), next);
+            date = next;
+        }
     }
 }
