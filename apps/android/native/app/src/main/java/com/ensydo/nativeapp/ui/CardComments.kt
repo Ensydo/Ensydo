@@ -104,7 +104,7 @@ class CommentActions(
 class CommentFileActions(
     val taking: AttachTaking?,
     val onUnpick: (uri: String) -> Unit,
-    val onOpen: (comment: String, file: CardAttachment) -> Unit,
+    val onOpen: (comment: String, file: CardAttachment, among: List<CardAttachment>) -> Unit,
     val ended: SharedFlow<FilesNote.Done>? = null,
 )
 
@@ -518,7 +518,7 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
     val errors = files?.ended?.let { rememberAttachErrors(it, comment.id) }.orEmpty()
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("comment-attachments-${comment.id}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         comment.files.forEach { a ->
-            AttachmentRow(a, a.id in opening, files?.let { f -> { file: CardAttachment -> f.onOpen(comment.id, file) } }, onRemove = null)
+            AttachmentRow(a, a.id in opening, files?.let { f -> { file: CardAttachment -> f.onOpen(comment.id, file, comment.files) } }, onRemove = null)
         }
         errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
     }
@@ -529,7 +529,7 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
 fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLaunchers?) = CommentFileActions(
     taking = launchers?.taking(CommentFiles.itemOf(task)),
     onUnpick = { uri -> vm.commentFiles.remove(task, uri) },
-    onOpen = { comment, file -> vm.viewer.open(comment, file, removable = false) },
+    onOpen = { comment, file, among -> vm.viewer.open(comment, file, removable = false, among = among) },
     ended = vm.files.ended,
 )
 

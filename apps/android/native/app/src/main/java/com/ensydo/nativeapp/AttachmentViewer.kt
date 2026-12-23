@@ -44,6 +44,25 @@ sealed interface Viewing {
     class Pdf(override val item: String, override val id: String, override val plain: String, override val file: File, override val name: String, override val mime: String) : Viewing {
         override fun toString() = "Pdf"
     }
+
+    /** A video, or ([video] false) an audio recording, played here. */
+    class Media(override val item: String, override val id: String, override val plain: String, override val file: File, override val name: String, override val mime: String, val video: Boolean) : Viewing {
+        /** Where it got to and whether it was playing: a rotation carries on from here. */
+        var position = 0
+        var playing = true
+
+        override fun toString() = if (video) "Video" else "Audio"
+    }
+
+    /** A text file (JSON, a log, Markdown), shown as it is. */
+    class Text(override val item: String, override val id: String, override val plain: String, override val file: File, override val name: String, override val mime: String) : Viewing {
+        override fun toString() = "Text"
+    }
+
+    /** A file the app can't draw or play: its page offers another app, Share and Download. */
+    class Other(override val item: String, override val id: String, override val plain: String, override val file: File, override val name: String, override val mime: String) : Viewing {
+        override fun toString() = "Other"
+    }
 }
 
 /**
@@ -59,6 +78,8 @@ class HandOff(
     val hand: Hand = Hand.View,
     /** A save of a file no app could show (not one the user asked for). */
     val fallback: Boolean = false,
+    /** Asked for from the viewer, which stays: its file is held until this ends. */
+    val chosen: Boolean = false,
 ) {
     override fun toString() = "HandOff($mime, $hand)"
 }
@@ -75,14 +96,18 @@ sealed interface Notice {
     class SaveFailed(val item: String, val name: String, val fallback: Boolean) : Notice
 
     class ShareFailed(val name: String) : Notice
+
+    /** "Open with" found no app. */
+    data object NoApp : Notice
 }
 
 /**
  * The attachments' viewer (the web's AttachmentViewer, its state): which attachments are being
  * opened, which file shows full screen, and the files handed to other apps. A tap starts the core's
- * `open` ([open]); its end ([ended], from [com.ensydo.nativeapp.core.FilesHub.ended]) shows a
- * picture or a PDF in the app and hands anything else on. What it is comes from the core (the
- * card's `kind`, the opened file's type); this only routes. Compose renders [opening] and
+ * `open` ([open]); its end ([ended], from [com.ensydo.nativeapp.core.FilesHub.ended]) shows it in
+ * the app: a picture, a PDF, a video, an audio recording or a text; anything else gets a page with
+ * "Open with". What it is comes from the core (the card's `kind`, the opened file's type); this
+ * only routes. Compose renders [opening] and
  * [shown]; [handOffs] are started by the UI, which has the activity, and reported back
  * ([handedOff], [unhandled]).
  *
@@ -121,6 +146,22 @@ class AttachmentViewer(
     /** Files another app was given: it may still read them. */
     private val given = mutableListOf<String>()
 
+    /** For each picture opened, the pictures it was opened among, to page through (the web's gallery). */
+    private val galleries = java.util.concurrent.ConcurrentHashMap<String, List<CardAttachment>>()
+
+    /** Whether the shown picture [id] has others to page to. */
+    fun pages(id: String): Boolean = (galleries[id]?.size ?: 0) > 1
+
+    // @feature:attachments.viewer
+    /** Opens the picture before ([step] -1) or after (1) [v]; [v] stays shown until it's there. */
+    fun page(v: Viewing, step: Int) {
+        val among = galleries[v.id] ?: return
+        if (showing.value !== v || pending.value.values.any { o -> among.any { it.id == o.id } }) return
+        val next = among.getOrNull(among.indexOfFirst { it.id == v.id } + step) ?: return
+        // Not [open]: a page is no new open from a card, so the files given to other apps stay.
+        start(v.item, next, removable(v.id), among)
+    }
+
     // @feature:attachments.viewer
     /** The attachments opened without the bar's Remove (a comment's files: the web's list offers none). */
     private val fixed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -128,12 +169,17 @@ class AttachmentViewer(
     /** Whether attachment [id]'s viewer offers Remove. */
     fun removable(id: String): Boolean = id !in fixed
 
-    /** Opens [attachment] of [item]: nothing when it's already opening. [removable]: its viewer offers Remove. */
-    fun open(item: String, attachment: CardAttachment, removable: Boolean = true) {
+    /** Opens [attachment] of [item]: nothing when it's already opening. [removable]: its viewer offers Remove; [among]: the files listed with it. */
+    fun open(item: String, attachment: CardAttachment, removable: Boolean = true, among: List<CardAttachment> = emptyList()) {
         if (pending.value.values.any { it.id == attachment.id }) return
-        if (removable) fixed.remove(attachment.id) else fixed.add(attachment.id)
         // The files handed on before: the other app has had its time with them.
         synchronized(given) { given.toList().also { given.clear() } }.forEach(discard)
+        start(item, attachment, removable, among)
+    }
+
+    private fun start(item: String, attachment: CardAttachment, removable: Boolean, among: List<CardAttachment>) {
+        if (attachment.kind == "image") galleries[attachment.id] = among.filter { it.kind == "image" }
+        if (removable) fixed.remove(attachment.id) else fixed.add(attachment.id)
         val transfer = transferName()
         pending.update { it + (transfer to Opening(item, attachment.id, attachment.kind)) }
         if (!send(item, attachment.id, transfer)) pending.update { it - transfer }
@@ -177,16 +223,34 @@ class AttachmentViewer(
         if (opening == null) return discard(name)
         val file = resolve(name) ?: return
         val mime = e.kind?.ifEmpty { null } ?: "application/octet-stream"
-        when (opening.kind) {
-            "image" -> show(Viewing.Image(opening.item, opening.id, name, file, e.name.orEmpty(), mime))
-            "pdf" -> show(Viewing.Pdf(opening.item, opening.id, name, file, e.name.orEmpty(), mime))
-            else -> handing.trySend(HandOff(opening.item, name, file, e.name.orEmpty(), mime)).also { if (it.isFailure) discard(name) }
-        }
+        val item = opening.item
+        val id = opening.id
+        val called = e.name.orEmpty()
+        show(
+            when (opening.kind) {
+                "image" -> Viewing.Image(item, id, name, file, called, mime)
+                "pdf" -> Viewing.Pdf(item, id, name, file, called, mime)
+                "video" -> Viewing.Media(item, id, name, file, called, mime, video = true)
+                "audio" -> Viewing.Media(item, id, name, file, called, mime, video = false)
+                // A bigger text is downloaded, as on the web (`TEXT_VIEW_MAX`).
+                "text" -> if (file.length() <= TEXT_VIEW_MAX) Viewing.Text(item, id, name, file, called, mime) else Viewing.Other(item, id, name, file, called, mime)
+                else -> Viewing.Other(item, id, name, file, called, mime)
+            },
+        )
     }
 
     /** Closes the viewer: its file is discarded, unless a share or a save still needs it, or another app was given it (then at the next open). */
     fun close() {
-        showing.getAndUpdate { null }?.let { drop(it.plain) }
+        val v = showing.getAndUpdate { null } ?: return
+        // A page on its way never pops up after the close.
+        val among = galleries[v.id].orEmpty()
+        var gone: Map<String, Opening> = emptyMap()
+        pending.update { m ->
+            gone = m.filterValues { o -> among.any { it.id == o.id } }
+            m - gone.keys
+        }
+        gone.keys.forEach(cancel)
+        drop(v.plain)
     }
 
     // @feature:attachments.download-share
@@ -197,14 +261,25 @@ class AttachmentViewer(
     /** Keeps a copy of the shown [v] in Downloads; it stays shown. */
     fun save(v: Viewing) = hand(v, Hand.Save)
 
+    // @feature:attachments.download-share
+    /** Shows the file of [v] in another app (the system's chooser); it stays shown. */
+    fun openWith(v: Viewing) = hand(v, Hand.View)
+
     private fun hand(v: Viewing, hand: Hand) {
         if (showing.value !== v) return
         hold(v.plain)
-        handing.trySend(HandOff(v.item, v.plain, v.file, v.name, v.mime, hand)).also { if (it.isFailure) release(v.plain) }
+        handing.trySend(HandOff(v.item, v.plain, v.file, v.name, v.mime, hand, chosen = true)).also { if (it.isFailure) release(v.plain) }
     }
 
-    /** The shown file couldn't be drawn here (a picture type this device doesn't decode): another app gets it. */
+    /**
+     * The shown file couldn't be drawn here (a picture type this device doesn't decode): another app
+     * gets it. A video, a recording or a text that doesn't play or read gets the other files' page.
+     */
     fun cannotShow(v: Viewing) {
+        if (v is Viewing.Media || v is Viewing.Text) {
+            showing.compareAndSet(v, Viewing.Other(v.item, v.id, v.plain, v.file, v.name, v.mime))
+            return
+        }
         if (!showing.compareAndSet(v, null)) return
         handing.trySend(HandOff(v.item, v.plain, v.file, v.name, v.mime)).also { if (it.isFailure) drop(v.plain) }
     }
@@ -212,7 +287,7 @@ class AttachmentViewer(
     /** [h] went to another app: discarded at the next open. */
     fun handedOff(h: HandOff) {
         synchronized(given) { given += h.plain }
-        if (h.hand != Hand.View) release(h.plain)
+        if (h.hand != Hand.View || h.chosen) release(h.plain)
     }
 
     /**
@@ -221,7 +296,7 @@ class AttachmentViewer(
      */
     fun unhandled(h: HandOff) {
         when (h.hand) {
-            Hand.View -> {
+            Hand.View -> if (h.chosen) noticing.trySend(Notice.NoApp) else {
                 hold(h.plain)
                 handing.trySend(HandOff(h.item, h.plain, h.file, h.name, h.mime, Hand.Save, fallback = true)).also { if (it.isFailure) release(h.plain) }
                 return
@@ -296,12 +371,19 @@ class AttachmentViewer(
     fun reset() {
         pending.value = emptyMap()
         close()
+        galleries.clear()
+        fixed.clear()
         while (true) {
             val h = handing.tryReceive().getOrNull() ?: break
             discard(h.plain)
         }
         waiting.set(null)
         synchronized(given) { held.clear(); given.toList().also { given.clear() } }.forEach(discard)
+    }
+
+    companion object {
+        /** The web's `TEXT_VIEW_MAX`. */
+        const val TEXT_VIEW_MAX = 1024L * 1024
     }
 
     private fun show(v: Viewing) {
