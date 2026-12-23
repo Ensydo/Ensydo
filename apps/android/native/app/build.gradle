@@ -137,6 +137,9 @@ dependencies {
     // Scan a document (Scanner.kt): ML Kit's scanner, its screens and models in Play services, offered
     // only where they're there (docs/decisions/native-app-document-scanner-with-a-runtime-check.md).
     implementation "com.google.android.gms:play-services-mlkit-document-scanner:$documentScannerVersion"
+    // Reads the QR code of a new device in a photo (account/QrPhoto.kt, "Unlock another device"):
+    // ZXing's core (Apache-2.0), no Play services or camera permission.
+    implementation "com.google.zxing:core:3.5.3"
     // Previews in the IDE (@Preview); the tooling only in debug builds.
     implementation "androidx.compose.ui:ui-tooling-preview:$composeUiTestVersion"
     debugImplementation "androidx.compose.ui:ui-tooling:$composeUiTestVersion"

@@ -521,6 +521,45 @@ pub fn device_link(url: &str) -> Option<DeviceLink> {
     })
 }
 
+/// What a code the unlocked phone scanned or had pasted is to it
+/// (`ensydo_core::features::account::device_link::scan`). The generated classes' `toString`
+/// shows a link's secret: never log it.
+#[derive(uniffi::Enum)]
+pub enum ScannedLink {
+    /// A device link on this account's server: ask, then `approveLink`.
+    Link {
+        /// The link.
+        link: DeviceLink,
+    },
+    /// A device link on another server (`host`, without the scheme): not this account's.
+    OtherServer {
+        /// The link's server, as people read it.
+        host: String,
+    },
+    /// Not a device link.
+    NotALink,
+}
+
+/// The device link in `text` (a scanned QR code or a pasted link), for this account's server
+/// `home` only. Pure and quick.
+#[uniffi::export]
+#[must_use]
+pub fn scan_device_link(text: &str, home: &str) -> ScannedLink {
+    use ensydo_core::features::account::device_link::{Scanned, scan};
+    match scan(text, home) {
+        Scanned::Link(l) => ScannedLink::Link {
+            link: DeviceLink {
+                server: l.server,
+                id: l.id,
+                key_hash: l.key_hash,
+                secret: l.secret,
+            },
+        },
+        Scanned::OtherServer { host } => ScannedLink::OtherServer { host },
+        Scanned::NotALink => ScannedLink::NotALink,
+    }
+}
+
 /// A QR code's modules, row by row (`size` × `size`, true for dark), without the quiet zone.
 #[derive(uniffi::Record)]
 pub struct QrCode {
