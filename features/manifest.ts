@@ -292,7 +292,7 @@ export const FEATURES: Feature[] = [
   { id: 'share.agents', title: 'Add my agents to a list like members', web: 'done', android: 'done' },
   { id: 'share.area', title: 'Share a whole area', web: 'done', android: 'done' },
   { id: 'share.assign', title: 'Assign tasks to members; Assigned to me collects them', web: 'done', android: 'done' },
-  { id: 'share.groups', title: 'Share with everyone in a group of family or friends', web: 'done', android: 'gap:I5o8GmCZ' },
+  { id: 'share.groups', title: 'Share with everyone in a group of family or friends', web: 'done', android: 'done' },
   { id: 'share.invitations', title: 'See invitations as a banner and in the sidebar, accept or decline', web: 'done', android: 'done' },
   // Android (m6z6i52m): accepting and declining is share.invitations. The core's instance info has no invite mode or discovery yet, so the no-account text is always the email one, an invitation by email always reads "Invited · waiting for them to join" and suggestions show whatever the discovery setting; contacts are matched by address only (the core's contacts carry no names); an unconfirmed email is told, not confirmed in the sheet (the web's ConfirmEmail).
   { id: 'share.invite', title: 'Share a list or area by email; invited people accept or decline', web: 'done', android: 'partial:m6z6i52m' },
