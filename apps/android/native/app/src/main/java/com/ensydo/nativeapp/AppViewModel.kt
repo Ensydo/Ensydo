@@ -43,6 +43,9 @@ import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.CalendarWake
 import com.ensydo.nativeapp.core.Driver
+import com.ensydo.nativeapp.feedback.FeedbackDraft
+import com.ensydo.nativeapp.feedback.FeedbackSend
+import com.ensydo.nativeapp.ui.DEFAULT_SERVER
 import com.ensydo.nativeapp.core.DriverListener
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
@@ -1192,6 +1195,30 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.session?.local != false) return
         val at = now()
         driver?.send { event("usage", "synced").put("now", at) }
+    }
+
+    /** Send feedback's form (Settings › Feedback): idle, sending, or how the last send ended. */
+    // @feature:feedback.send
+    private val _feedback = MutableStateFlow(FeedbackSend.Idle)
+    val feedback: StateFlow<FeedbackSend> = _feedback
+
+    /**
+     * Send feedback's Send: the core sends it to the server that takes feedback (the default
+     * server), with the session only when signed in there; a local profile's without an account.
+     */
+    // @feature:feedback.send
+    fun sendFeedback(draft: FeedbackDraft) {
+        if (_feedback.value == FeedbackSend.Sending) return
+        val s = state.session
+        val local = s?.local != false
+        val event = draft.event(now(), DEFAULT_SERVER, if (local) "" else s!!.server, local)
+        _feedback.value = if (driver?.send { event } == true) FeedbackSend.Sending else FeedbackSend.Later
+    }
+
+    /** Send feedback's form opened again or closed: a fresh one. */
+    // @feature:feedback.send
+    fun feedbackReset() {
+        if (_feedback.value != FeedbackSend.Sending) _feedback.value = FeedbackSend.Idle
     }
 
     /**
@@ -2516,6 +2543,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     }
                     // @feature:onboarding.tips
                     is SyncNote.Tips -> Tips.answer(note.due, note.allowed)
+                    // @feature:feedback.send
+                    is SyncNote.Feedback -> _feedback.value = FeedbackSend.of(note.outcome)
                     // A new list, area or saved filter opens once it's written, as the web shows it
                     // after New list, New area or New filter: an area or a filter its page.
                     is SyncNote.ListsDone -> if (note.area) {
