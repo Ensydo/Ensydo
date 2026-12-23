@@ -474,6 +474,8 @@
   "sync_limit_lists_detail": "It stays on this device. Delete lists you no longer need to make room, or ask the server's admin.",
   "sync_limit_writes": "Sync is paused for a few minutes: there were a lot of changes at once.",
   "sync_limit_writes_detail": "Your changes are kept on this device and sync once the pause is over.",
+  "sync_refused": "Some of your changes can't sync: the server doesn't accept them.",
+  "sync_refused_detail": "They stay on this device and are tried again every hour. Everything else syncs.",
   "sync_update": "Update the app to keep syncing.",
   "sync_update_detail": "Your changes are kept on this device and sync once the app is updated.",
   "share_too_many": "You've sent a lot of invitations today. Try again tomorrow.",

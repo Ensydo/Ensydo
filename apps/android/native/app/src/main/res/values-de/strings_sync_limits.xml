@@ -9,6 +9,8 @@
     <string name="sync_limit_lists_detail">Sie bleibt auf diesem Gerät. Lösch Listen, die du nicht mehr brauchst, um Platz zu schaffen, oder frag den Admin des Servers.</string>
     <string name="sync_limit_writes">Die Synchronisierung pausiert ein paar Minuten: Es gab sehr viele Änderungen auf einmal.</string>
     <string name="sync_limit_writes_detail">Deine Änderungen bleiben auf diesem Gerät und werden nach der Pause synchronisiert.</string>
+    <string name="sync_refused">Einige deiner Änderungen lassen sich nicht synchronisieren: Der Server nimmt sie nicht an.</string>
+    <string name="sync_refused_detail">Sie bleiben auf diesem Gerät und werden jede Stunde noch einmal versucht. Alles andere wird synchronisiert.</string>
     <string name="sync_update">Aktualisier die App, damit sie weiter synchronisiert.</string>
     <string name="sync_update_detail">Deine Änderungen bleiben auf diesem Gerät und werden nach dem Update synchronisiert.</string>
     <string name="notice_close">Schließen</string>

@@ -474,6 +474,8 @@
   "sync_limit_lists_detail": "Sie bleibt auf diesem Gerät. Lösch Listen, die du nicht mehr brauchst, um Platz zu schaffen, oder frag den Admin des Servers.",
   "sync_limit_writes": "Die Synchronisierung pausiert ein paar Minuten: Es gab sehr viele Änderungen auf einmal.",
   "sync_limit_writes_detail": "Deine Änderungen bleiben auf diesem Gerät und werden nach der Pause synchronisiert.",
+  "sync_refused": "Einige deiner Änderungen lassen sich nicht synchronisieren: Der Server nimmt sie nicht an.",
+  "sync_refused_detail": "Sie bleiben auf diesem Gerät und werden jede Stunde noch einmal versucht. Alles andere wird synchronisiert.",
   "sync_update": "Aktualisier die App, damit sie weiter synchronisiert.",
   "sync_update_detail": "Deine Änderungen bleiben auf diesem Gerät und werden nach dem Update synchronisiert.",
   "share_too_many": "Du hast heute schon sehr viele Einladungen verschickt. Versuch es morgen wieder.",

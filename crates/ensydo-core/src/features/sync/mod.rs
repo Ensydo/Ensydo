@@ -688,10 +688,20 @@ pub fn update(host: &mut Host, event: Event, fx: &mut Effects<'_>) {
                     bridge.tell(Effect::Sync(SyncOp::FirstSync { on: false, pulled }));
                 }
                 let full = std::mem::take(&mut *bridge.full.borrow_mut());
-                if synced.is_ok() && !full.is_empty() {
-                    bridge.tell(Effect::Sync(SyncOp::LeftOut {
-                        code: left_out(&e, &full).await.to_owned(),
-                    }));
+                let refused = bridge.refused.take();
+                if synced.is_ok() {
+                    let code = if !full.is_empty() {
+                        Some(left_out(&e, &full).await)
+                    } else if refused > 0 {
+                        Some("changes_refused")
+                    } else {
+                        None
+                    };
+                    if let Some(code) = code {
+                        bridge.tell(Effect::Sync(SyncOp::LeftOut {
+                            code: code.to_owned(),
+                        }));
+                    }
                 }
                 synced
             });

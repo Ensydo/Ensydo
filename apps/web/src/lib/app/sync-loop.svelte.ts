@@ -64,7 +64,12 @@ import { useLocalSealer } from '../sealed-local';
 import { reportDev, reportError } from '../report';
 import { onHotRead, slowRead, type DexieStorage, type EnsydoDb } from '../storage';
 import { askForSupport, SUPPORT_KEY, SUPPORT_SINCE_KEY, supportDue } from '../support';
-import { storageFullNotice, SYNC_LIMIT, syncLimitNotice } from '../sync-limit';
+import {
+  changesRefusedNotice,
+  storageFullNotice,
+  SYNC_LIMIT,
+  syncLimitNotice,
+} from '../sync-limit';
 import { firesReminders, setLocalNotifications } from '../tab-notify';
 import { TabReminders } from '../tab-reminders';
 import { serverRefused } from '../update';
@@ -376,6 +381,7 @@ export class SyncLoop {
       onPaused: (ids) => (billing.paused = ids),
       // Lists whose owner is at the storage limit: their changes wait here too.
       onFull: (ids) => (this.fullSpaces = ids),
+      onRefused: (count) => (this.refused = count),
       // What it pulled is merged after a motion playing now, at most HOLD_MAX_MS a merge in all
       // (calm.ts). (On Android inside the sync lock: the background page waits that long more.)
       beforeMerge: (held) => holdForMotion(undefined, HOLD_MAX_MS - held),
@@ -783,6 +789,8 @@ export class SyncLoop {
   private lastMe = 0;
   /** Lists the last sync left out because their owner is at the storage limit */
   private fullSpaces: string[] = [];
+  /** Changes the server refused by themselves, as of the last sync: they stay on this device */
+  private refused = 0;
 
   /**
    * Paid sync: the plan's banners. The plan is asked again when what the sync saw doesn't fit it
@@ -883,7 +891,8 @@ export class SyncLoop {
       this.app.sync = 'synced';
       const roles = async () => new Map((await engine.spaces()).map((s) => [s.id, s.role]));
       const full = this.fullSpaces.length && storageFullNotice(this.fullSpaces, await roles());
-      if (full) feedback.warn(full);
+      const leftOut = full || changesRefusedNotice(this.refused);
+      if (leftOut) feedback.warn(leftOut);
       else feedback.clear(SYNC_LIMIT);
       await this.planAfterSync();
       showEmailConfirm(this.app.me);

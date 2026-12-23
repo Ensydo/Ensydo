@@ -58,6 +58,7 @@ internal fun SyncLimit.words(): Pair<Int, Int> = when (this) {
     SyncLimit.SharedStorage -> R.string.sync_limit_shared_storage to R.string.sync_limit_shared_storage_detail
     SyncLimit.Lists -> R.string.sync_limit_lists to R.string.sync_limit_lists_detail
     SyncLimit.Writes -> R.string.sync_limit_writes to R.string.sync_limit_writes_detail
+    SyncLimit.Refused -> R.string.sync_refused to R.string.sync_refused_detail
     SyncLimit.Update -> R.string.sync_update to R.string.sync_update_detail
 }
 

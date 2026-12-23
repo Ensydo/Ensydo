@@ -156,6 +156,9 @@ pub struct Bridge {
     /// The lists the last sync left out at their owner's storage limit (`onFull`), for
     /// [`SyncOp::LeftOut`].
     pub full: RefCell<Vec<String>>,
+    /// How many changes the server refused by themselves as of the last sync (`onRefused`), for
+    /// [`SyncOp::LeftOut`].
+    pub refused: Cell<usize>,
 }
 
 impl fmt::Debug for Bridge {
@@ -746,6 +749,9 @@ impl Shell for HostShell {
         self.bridge.tell(Effect::Sync(SyncOp::Full {
             spaces: space_ids.to_vec(),
         }));
+    }
+    fn on_refused(&self, count: usize) {
+        self.bridge.refused.set(count);
     }
     fn warn(&self, message: &str) {
         self.bridge.tell(Effect::Sync(SyncOp::Warn {
