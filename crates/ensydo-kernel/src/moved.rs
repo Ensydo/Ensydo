@@ -467,6 +467,43 @@ pub async fn move_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
         .await
 }
 
+/// The copy a move made of the comment `kept` on the task `item`, among `records`: with the same
+/// author and time of creation, which was also written at the same moment (its HLC time, one per
+/// write, comes along with a move). Author and time alone also fit another comment of the same
+/// millisecond (an import's, an agent's), whose text the kept one would replace.
+///
+/// Without one, a copy whose values were all stamped anew, later (by the move of an app from
+/// before iTyjV347, or by restoring a draft): the only one there is, or of several the one with
+/// the same text.
+fn comment_copy<'r>(kept: &Obj, item: &str, records: &'r [LocalRecord]) -> Option<&'r LocalRecord> {
+    let f = fields_of(kept);
+    let written = time_of(kept, "createdAt");
+    let mut stamped: Vec<(&LocalRecord, bool)> = Vec::new();
+    for r in records {
+        let Some(p) = r.payload.as_ref().filter(|p| type_of(p) == "comment") else {
+            continue;
+        };
+        let rf = fields_of(p);
+        if str_field(rf, "item") != Some(item)
+            || rf.get("author") != f.get("author")
+            || rf.get("createdAt") != f.get("createdAt")
+        {
+            continue;
+        }
+        let there = time_of(p, "createdAt");
+        if there == written {
+            return Some(r);
+        }
+        if there == time_of(p, "item") && cmp_utf16(&there, &written).is_gt() {
+            stamped.push((r, rf.get("body") == f.get("body")));
+        }
+    }
+    match stamped.as_slice() {
+        [(only, _)] => Some(*only),
+        several => several.iter().find(|(_, same)| *same).map(|(r, _)| *r),
+    }
+}
+
 /// The task or parent a comment or subtask names.
 fn ref_of(r: &LocalRecord) -> Option<&str> {
     let p = r.payload.as_ref()?;
@@ -568,22 +605,9 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         let p = &kept.payload;
         let to: Option<&LocalRecord> = match type_of(p) {
             "item" => moved_to.get(&kept.id).copied(),
-            "comment" => {
-                let f = fields_of(p);
-                let item = str_field(f, "item").and_then(|i| moved_to.get(i));
-                // The comment's copy: moved along with the same author and time (moveItem).
-                all.iter().find(|r| {
-                    r.payload.as_ref().is_some_and(|rp| {
-                        let rf = fields_of(rp);
-                        type_of(rp) == "comment"
-                            && item.is_some_and(|i| {
-                                rf.get("item").and_then(Value::as_str) == Some(i.id.as_str())
-                            })
-                            && rf.get("author") == f.get("author")
-                            && rf.get("createdAt") == f.get("createdAt")
-                    })
-                })
-            }
+            "comment" => str_field(fields_of(p), "item")
+                .and_then(|i| moved_to.get(i))
+                .and_then(|item| comment_copy(p, &item.id, &all)),
             _ => None,
         };
         match to {
@@ -797,6 +821,57 @@ mod tests {
             Some(&json!({ "checklist": { "b": line("NEW") } }))
         );
         assert_eq!(changed.payload.get("ts"), Some(&json!({})));
+    }
+
+    #[test]
+    fn a_comments_copy_is_the_one_written_at_the_same_moment() {
+        // `moved`: when its `item` was written, by the last move.
+        let comment = |body: &str, written: &str, item: &str, moved: &str| {
+            obj(json!({
+                "type": "comment", "t": "9", "ts": { "createdAt": written, "item": moved },
+                "fields": { "item": item, "author": "a", "createdAt": "2026", "body": body },
+            }))
+        };
+        let record = |id: &str, payload: Obj| LocalRecord {
+            id: id.to_owned(),
+            space_id: "s".to_owned(),
+            key_id: "k".to_owned(),
+            payload: Some(payload),
+            seq: 1,
+            dirty: false,
+            rev: 1,
+            synced: None,
+            pending: None,
+        };
+        let find = |there: &[LocalRecord], body: &str, written: &str| {
+            comment_copy(&comment(body, written, "old", written), "copy", there)
+                .map(|r| r.id.clone())
+        };
+        let there = [
+            record("elsewhere", comment("one", "1", "another", "8")),
+            record("one", comment("one", "1", "copy", "8")),
+            record("two", comment("two", "2", "copy", "8")),
+        ];
+        assert_eq!(find(&there, "one, edited", "1").as_deref(), Some("one"));
+        assert_eq!(find(&there, "two, edited", "2").as_deref(), Some("two"));
+        // Even where another one says the same.
+        assert_eq!(find(&there, "one", "2").as_deref(), Some("two"));
+        // Never copied: none of the others is it, whatever it says.
+        assert_eq!(find(&there, "one", "3"), None);
+        assert_eq!(find(&there, "one", "0"), None);
+
+        // Stamped anew by an old app's move, edited here meanwhile.
+        let old = [record("one", comment("one", "8", "copy", "8"))];
+        assert_eq!(find(&old, "one, edited", "1").as_deref(), Some("one"));
+        // Older than the kept one: another comment, not its copy.
+        assert_eq!(find(&old, "one, edited", "9"), None);
+        // Of several, only the one that says the same.
+        let old = [
+            record("one", comment("one", "8", "copy", "8")),
+            record("two", comment("two", "9", "copy", "9")),
+        ];
+        assert_eq!(find(&old, "two", "2").as_deref(), Some("two"));
+        assert_eq!(find(&old, "two, edited", "2"), None);
     }
 
     #[test]
