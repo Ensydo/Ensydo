@@ -57,7 +57,8 @@ class MarkdownTest {
         val edit = """{"op":"replace","from":4,"to":4,"text":"!"}"""
         val out = JSONObject(worker.submit<String> { markdownEdit(doc, """{"path":[0,0,0],"offset":4}""", edit, "") }.get())
         assertEquals("milk!", out.getJSONArray("rows").getJSONObject(0).getString("text"))
-        assertEquals("- [ ] milk!\n\n", out.getString("markdown"))
+        // (Its end as it was written: no empty line added.)
+        assertEquals("- [ ] milk!", out.getString("markdown"))
         assertEquals(5, out.getJSONObject("caret").getInt("offset"))
     }
 
