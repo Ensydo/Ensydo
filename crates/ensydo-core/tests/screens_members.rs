@@ -909,7 +909,7 @@ fn a_row_warns_when_the_persons_key_changed() {
     // The user's own row, Bob (no key: new), Carol (changed), the agent, Dave (known).
     assert_eq!(changed, [false, false, true, false, false]);
     assert!(!m.people[2].fingerprint.is_empty(), "her code to compare");
-    // The check is the kernel's checkKey: it leaves a changed key as it was pinned.
+    // The check is the kernel's peekKey: it leaves a changed key as it was pinned.
     assert!(s.put.is_empty(), "nothing trusted by looking: {:?}", s.put);
 }
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import Hourglass from '@lucide/svelte/icons/hourglass';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import { checkKey, fingerprint, type ShareRequest } from '@ensydo/kernel';
+  import { fingerprint, peekKey, type ShareRequest } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
   import { feedback } from '#lib/feedback.svelte.js';
   import { m } from '#lib/i18n.js';
@@ -49,7 +49,7 @@
     checkFailed = false;
     void (async () => {
       const code = await fingerprint(r.from);
-      const { status } = await checkKey(data.engine(), r.from);
+      const { status } = await peekKey(data.engine(), r.from);
       if (asking?.id === r.id) shown = { id: r.id, code, changed: status === 'changed' };
     })().catch(() => {
       if (asking?.id === r.id) checkFailed = true;

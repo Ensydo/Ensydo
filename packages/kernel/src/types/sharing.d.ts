@@ -163,6 +163,17 @@ export declare function checkKey(
   status: 'new' | 'known' | 'changed';
   verified: boolean;
 }>;
+/**
+ * What `checkKey` would answer, without remembering any key: for a list, a request or a row on
+ * screen. Only an action the user takes (accepting, sharing, inviting) may remember one.
+ */
+export declare function peekKey(
+  engine: SyncEngine,
+  user: UserInfo,
+): Promise<{
+  status: 'new' | 'known' | 'changed';
+  verified: boolean;
+}>;
 /** Remembers (or updates) a user's key; `verified` once fingerprints were compared. */
 export declare function trustContact(
   engine: SyncEngine,

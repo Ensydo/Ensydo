@@ -8,6 +8,7 @@
     checkKey,
     fingerprint,
     listContacts,
+    peekKey,
     trustContact,
     type Contact,
     type PendingInvite,
@@ -128,12 +129,16 @@
   const removable = (p: Person) =>
     p.id !== me && (owner || p.invitedBy === me || (!!me && p.agentOf === me));
 
-  async function person(u: UserInfo & { role?: string; invitedBy?: string }): Promise<Person> {
+  /** A row's person: `peekKey` for the rows on screen (nothing remembered), `checkKey` to invite */
+  async function person(
+    u: UserInfo & { role?: string; invitedBy?: string },
+    ask = peekKey,
+  ): Promise<Person> {
     const own = u.id === me;
     const check = own
       ? { status: 'known' as const, verified: true }
       : u.publicKey
-        ? await checkKey(data.engine(), u)
+        ? await ask(data.engine(), u)
         : { status: 'new' as const, verified: false };
     return { ...u, fingerprint: u.publicKey ? await fingerprint(u) : '', ...check };
   }
@@ -146,8 +151,8 @@
     if (unconfirmed(app.me)) void app.refreshMe().catch(() => {});
     try {
       const res = await api.getMembers(list.id);
-      members = await Promise.all(res.members.map(person));
-      invited = await Promise.all(res.invited.map(person));
+      members = await Promise.all(res.members.map((u) => person(u)));
+      invited = await Promise.all(res.invited.map((u) => person(u)));
       pending = res.pending ?? [];
     } catch (err) {
       // A list that hasn't synced yet has no members on the server: just the user.
@@ -294,7 +299,7 @@
         return;
       }
       // Trust on first use; only a changed key asks (YodAdst8).
-      const p = await person(user);
+      const p = await person(user, checkKey);
       if (p.status === 'changed') candidate = p;
       else await invite(p);
     } catch (err) {

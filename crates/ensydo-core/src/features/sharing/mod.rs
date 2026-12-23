@@ -89,7 +89,7 @@ use ensydo_kernel::nesting::{
     set_role, take_new_keys,
 };
 use ensydo_kernel::sharing::{
-    KeyStatus, SharingError, check_key, list_contacts, trust_contact, update_profile,
+    KeyStatus, SharingError, check_key, list_contacts, peek_key, trust_contact, update_profile,
 };
 use ensydo_kernel::sync::gate::Lock;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
@@ -617,7 +617,7 @@ pub struct Member {
     pub groups: Vec<String>,
     /// Who sent the invitation.
     pub invited_by: Option<String>,
-    /// Their keys against what this user's devices remember (`checkKey`, as the web's `person()`
+    /// Their keys against what this user's devices remember (`peekKey`, as the web's `person()`
     /// asks it for each row): set by [`Event::Members`] for everyone with a key (the user's own
     /// row is `known`), none where nobody asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1489,8 +1489,7 @@ async fn run(
 
 /// A person's keys against what this user's devices remember, as the web's `person()` asks for
 /// a row: the user's own are known; someone without a key yet is new (not checked); anyone else
-/// `checkKey`, which also takes a first post-quantum key or the key after an identity reset, as
-/// the web's does.
+/// `peekKey` (what `checkKey` would say, taking no key: a row on screen remembers nothing).
 async fn key_state(s: &CoreSharer, m: &Member) -> Result<KeyState, Failure> {
     if m.id == s.me {
         return Ok(KeyState::Known);
@@ -1504,7 +1503,7 @@ async fn key_state(s: &CoreSharer, m: &Member) -> Result<KeyState, Failure> {
         public_key: m.public_key.clone(),
         kem_public_key: m.kem_public_key.clone(),
     };
-    let check = check_key(&s.engine, &user)
+    let check = peek_key(&s.engine, &user)
         .await
         .map_err(|e| sharing_failure(&e.into()))?;
     Ok(check.status.into())
@@ -2266,7 +2265,7 @@ fn received_outcome(received: ensydo_kernel::account::ReceivedShares) -> Outcome
 
 /// The share requests as [`Request`]s: each sender's fingerprint, and for one not accepted yet
 /// their key against the contact this user's devices keep ([`shown_key_state`], read only where
-/// `ShareRequests.svelte` asks `checkKey`).
+/// `ShareRequests.svelte` asks `peekKey`).
 #[cfg(feature = "screens")]
 async fn requests_of(
     s: &CoreSharer,
