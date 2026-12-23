@@ -3,5 +3,6 @@
 <resources>
     <string name="list_kind_list_explain">Aufgaben der Reihe nach, auf Wunsch in Abschnitten. Für Besorgungen, Einkäufe und den Alltag.</string>
     <string name="list_kind_board_explain">Karten in Spalten, die du verschiebst, etwa Offen → In Arbeit → Erledigt. Für Projekte mit Phasen.</string>
+    <string name="list_kind_notebook_explain">Notizen, jede eine eigene Seite mit Aufgaben. Für Ideen, Besprechungsnotizen und Rezepte.</string>
     <string name="list_kind_later">Das lässt sich jederzeit unter Ansicht ändern.</string>
 </resources>

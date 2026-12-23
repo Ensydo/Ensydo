@@ -18,7 +18,7 @@ import org.junit.Test
 
 /** New list and Edit list's sheet: what Create and Save hand on. */
 class ListEditComposeTest : NotesComposeTest() {
-    private val saved = mutableListOf<Pair<String, Boolean>>()
+    private val saved = mutableListOf<Pair<String, String>>()
     private val looks = mutableListOf<Pair<String?, String?>>()
     private val changed = mutableListOf<Pair<Boolean, Boolean>>()
     private val templated = mutableListOf<String?>()
@@ -36,9 +36,9 @@ class ListEditComposeTest : NotesComposeTest() {
     ) {
         rule.setContent {
             EnsydoTheme {
-                ListEditBody(name, color, icon, FakeColorPicker, templates = templates, areas = areas, startArea = startArea, marked = marked) { n, board, c, i, t, into, mark ->
+                ListEditBody(name, color, icon, FakeColorPicker, templates = templates, areas = areas, startArea = startArea, marked = marked) { n, kind, c, i, t, into, mark ->
                     marks += mark
-                    saved += n to board
+                    saved += n to kind
                     looks += c?.value to i?.value
                     changed += (c != null) to (i != null)
                     templated += t
@@ -55,7 +55,7 @@ class ListEditComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("list-name").performTextInput("Groceries")
         rule.onNodeWithTag("list-kind-board").performClick()
         rule.onNodeWithTag("list-save").performClick()
-        assertEquals(listOf("Groceries" to true), saved)
+        assertEquals(listOf("Groceries" to "board"), saved)
     }
 
     /** A board starts with its own icon (the web's `KIND_ICON`), back to List with none. */
@@ -69,6 +69,19 @@ class ListEditComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("list-save").performClick()
         assertEquals(listOf<String?>("lucide:square-kanban"), looks.map { it.second })
         assertEquals(listOf(false to true), changed)
+    }
+
+    /** A notebook too (the web's New list kinds): its own icon and words, and Create hands it on. */
+    // @feature:lists.create
+    @Test
+    fun aNewListCanBeANotebook() {
+        show(null, color = "red")
+        rule.onNodeWithTag("list-name").performTextInput("Ideas")
+        rule.onNodeWithTag("list-kind-notebook").performClick()
+        rule.onNodeWithTag("list-kind-explain").assertTextContains("Notes, each a page", substring = true)
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf("Ideas" to "notebook"), saved)
+        assertEquals(listOf<String?>("lucide:notebook-pen"), looks.map { it.second })
     }
 
     /** An icon chosen first stays whatever kind is picked after (the web's `pickKind`). */
@@ -148,7 +161,7 @@ class ListEditComposeTest : NotesComposeTest() {
         show("Work")
         rule.onNodeWithTag("list-name").performTextInput("Home ")
         rule.onNodeWithTag("list-save").performClick()
-        assertEquals(listOf("Home Work" to false), saved)
+        assertEquals(listOf("Home Work" to "list"), saved)
         assertEquals(0, count("list-kind-board"))
     }
 

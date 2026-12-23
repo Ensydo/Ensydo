@@ -202,8 +202,7 @@ export const FEATURES: Feature[] = [
   { id: 'keys.title-fields', title: 'Enter confirms title, Tab goes to description, Ctrl+Enter saves, Alt+Enter keeps text', web: 'done', android: 'done' },
   { id: 'lists.archive', title: 'Archive a list and take it out of the archive', web: 'done', android: 'done' },
   { id: 'lists.color-on-tasks', title: 'Show the list colour on its tasks in mixed views (per list option)', web: 'done', android: 'done' },
-  // New list's notebook kind is still to come (Android's notebooks are picked in View options).
-  { id: 'lists.create', title: 'Create a list with a name, colour and icon; choose list, board or notebook', web: 'done', android: 'partial:mRBdsDZS', ios: 'partial:K5EMCfye' },
+  { id: 'lists.create', title: 'Create a list with a name, colour and icon; choose list, board or notebook', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'lists.delete', title: 'Delete a list to the trash, and restore it', web: 'done', android: 'done' },
   { id: 'lists.duplicate', title: 'Duplicate a list', web: 'done', android: 'done' },
   { id: 'lists.edit', title: 'Rename a list and change its icon, colour and description', web: 'done', android: 'done' },
