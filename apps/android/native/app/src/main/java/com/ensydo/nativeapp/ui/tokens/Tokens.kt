@@ -826,6 +826,7 @@ object TextSizes {
   val textRow = 15.sp
   val textBody = 16.sp
   val textCheck = 15.sp
+  val textSection = 19.sp
   val textRowMeta = 12.5.sp
   val textMeta = 13.sp
   val textMicro = 11.sp
@@ -841,6 +842,7 @@ object LineHeights {
   val textXl = 28.sp
   val text2xl = 32.sp
   val text3xl = 36.sp
+  val textSection = 26.sp
 }
 
 object FontWeights {
