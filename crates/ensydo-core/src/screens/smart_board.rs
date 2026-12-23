@@ -18,9 +18,9 @@ use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 
 use super::Cx;
-use super::calendars::{TodayEvents, UpcomingEvents};
 use super::arrange::{GroupKey, Grouping, SORTINGS, ViewConfig, arrange};
 use super::board::{BoardColumn, ColumnKey};
+use super::calendars::{TodayEvents, UpcomingEvents};
 use super::list::{DoneMode, ListLook, ListOptions, ListRow};
 use super::routines::RoutineRow;
 use super::row::{Rows, list_name};
