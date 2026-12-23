@@ -1,0 +1,122 @@
+# The main paths on a small phone (360x640 dp), for any language and font size (--font 1.3, 2.0):
+# the lists, a card, a new task, the date picker, a task's menu, Browse, a list's menus, search.
+app stop
+screen 360x640
+app start
+wait 6000
+shot inbox
+swipe 50%,70% 50%,30%
+wait 900
+shot inbox-scrolled
+swipe 50%,30% 50%,75%
+wait 700
+hold "row:Call the dentist" 700
+wait 1000
+shot selected
+back
+wait 900
+tap "Call the dentist"
+wait 1300
+shot card
+tap detail-more
+wait 1200
+shot card-menu
+swipe 50%,80% 50%,35%
+wait 900
+shot card-menu-end
+back
+wait 1000
+tap when-chip
+wait 1300
+shot when
+swipe 50%,80% 50%,35%
+wait 900
+shot when-end
+reach tile-deadline
+tap tile-deadline
+wait 1200
+shot deadline
+tap page-back
+wait 1000
+reach tile-repeat
+tap tile-repeat
+wait 1200
+shot repeat
+swipe 50%,80% 50%,35%
+wait 900
+shot repeat-end
+back
+wait 900
+back
+wait 1000
+tap card-title
+wait 1300
+shot card-keyboard
+back
+wait 700
+back
+wait 1000
+tap new-task
+wait 1300
+shot new-task
+type "Proofread the footer tomorrow 5pm !high"
+wait 900
+shot new-task-typed
+back
+wait 700
+shot new-task-no-keyboard
+back
+wait 1000
+app stop
+app start
+wait 6000
+tap nav-browse
+wait 1000
+shot browse
+swipe 50%,75% 50%,25%
+wait 900
+shot browse-scrolled
+swipe 50%,75% 50%,25%
+wait 900
+shot browse-end
+reach "~Website relaunch"
+tap "~Website relaunch"
+wait 1300
+shot list
+tap view-options
+wait 1000
+shot list-view
+swipe 50%,75% 50%,25%
+wait 900
+shot list-view-end
+back
+wait 900
+tap more
+wait 1000
+shot list-menu
+swipe 50%,75% 50%,25%
+wait 900
+shot list-menu-end
+back
+wait 900
+reach "~Write the launch"
+tap "~Write the launch"
+wait 1500
+shot card-full
+swipe 50%,70% 50%,25%
+wait 900
+shot card-full-scrolled
+swipe 50%,70% 50%,25%
+wait 900
+shot card-full-end
+back
+wait 1000
+tap nav-slot-1
+wait 1300
+shot today
+tap nav-slot-1
+wait 1300
+shot upcoming
+tap nav-search
+wait 1300
+shot search

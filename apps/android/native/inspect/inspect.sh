@@ -102,6 +102,21 @@ locate() {
   done
   read -r px py <<< "$at"
 }
+# Scrolls down until $1 is on the screen, off its bottom edge and the bar there. Fails at the end.
+reach() {
+  local near=
+  for _ in $(seq 1 20); do
+    if locate "$1" 0 > /dev/null; then
+      # Low down it may be under the bar: once more, unless that's where the page ends.
+      [ "$py" -gt $((height * 80 / 100)) ] && [ -z "$near" ] || return 0
+      near=1
+    fi
+    device input swipe $((width / 2)) $((height * 70 / 100)) $((width / 2)) $((height * 45 / 100)) 300
+    sleep 0.8
+  done
+  echo "not reached by scrolling: $1"
+  return 1
+}
 # The finger moves to px,py over about $1 ms, in one shell on the device so the moves come quickly.
 glide() {
   local n=$(($1 / 40)) i moves=
@@ -324,6 +339,7 @@ step() {
       locate "$1" && device "$(for _ in $(seq "${2:-1}"); do printf 'input tap %s %s;' "$px" "$py"; done)" ;;
     aim) # found now, so that `tap +0%,+0%` reads no tree while `frames` measures
       locate "$1" && x=$px y=$py ;;
+    reach) reach "$1" ;;
     hold) locate "$1" && press && sleep "$(seconds "${2:-700}")" && lift ;;
     finger)
       case $1 in
