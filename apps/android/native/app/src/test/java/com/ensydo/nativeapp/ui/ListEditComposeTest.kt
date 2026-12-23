@@ -263,7 +263,22 @@ class ListEditComposeTest : NotesComposeTest() {
         show("Garden", color = null, marked = false)
         rule.onNodeWithTag("list-mark-tasks").assertIsNotEnabled()
         rule.onNodeWithTag("list-save").performClick()
-        assertEquals(listOf<Boolean?>(false), marks)
+        // Left as it was: not sent (the core keeps what it isn't given).
+        assertEquals(listOf<Boolean?>(null), marks)
+    }
+
+    /** A Save that didn't touch the switch sends none: another device's change stays (YAFjltcK). */
+    // @feature:lists.color-on-tasks
+    @Test
+    fun anUnchangedSwitchIsNotSent() {
+        show("Garden", color = "teal", marked = true)
+        rule.onNodeWithTag("list-name").performTextInput(" beds")
+        rule.onNodeWithTag("list-save").performClick()
+        // Turned off and on again: as it was, not sent either.
+        rule.onNodeWithTag("list-mark-tasks").performClick()
+        rule.onNodeWithTag("list-mark-tasks").performClick()
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<Boolean?>(null, null), marks)
     }
 
     @Test
