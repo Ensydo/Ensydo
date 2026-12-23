@@ -60,6 +60,16 @@ class TaskRowModelTest {
         assertEquals("u3" to null, row("\"u3\"").let { it.assignee to it.who })
     }
 
+    /** Someone who left a list isn't shown on its tasks (the core's `rowGone`), but is on another list's. */
+    // @feature:share.assign
+    @Test
+    fun leavesOutWhoLeftTheList() {
+        val screen = """{"rowPeople":{"u2":{"id":"u2","name":"Bob","you":false,"avatar":{"picture":null,"color":"teal","letters":"B"}}},"rowGone":{"u2":["l1"]}}"""
+        fun row(list: String) = TaskRow.parse(JSONObject("""{"id":"t1","title":"Dig","done":false,"listId":"$list","assignee":"u2"}"""), RowRefs.of(JSONObject(screen)))
+        assertEquals("u2" to null, row("l1").let { it.assignee to it.who })
+        assertEquals("Bob", row("l2").who?.name)
+    }
+
     /** Where a task lives, as the core's row says it (the shapes of `row.rs` `ListMark`, `RowArea`). */
     @Test
     fun parsesWhereATaskLives() {

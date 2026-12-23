@@ -72,7 +72,7 @@ class SearchViewModel(private val screens: ScreenSource, private val store: Sear
     /** Keeps what's typed and filtered as a recent search (nothing typed: nothing kept). */
     fun remember() {
         // Without the lists' icons: they aren't kept, and the same search with and without them is one.
-        val search = RecentSearch(chips.value.map { it.copy(mark = null) }, words.value.trim())
+        val search = RecentSearch(chips.value.map { it.copy(mark = null, face = null) }, words.value.trim())
         if (search.chips.isEmpty() && search.words.isEmpty()) return
         val next = (listOf(search) + _recent.value.filter { it != search }).take(SearchStore.MOST)
         _recent.value = next

@@ -431,8 +431,10 @@ add's parser for nothing).
   task's title and state), and each shown screen keeps the set of tasks its read links to, so a
   change to a linked task tells that screen alone (`screens/title_links.rs`). The same way a read
   carries `rowPeople`: who its rows are assigned to, by id, as the card's `assignee` has them (a
-  row itself says only the id), and a profile that changes tells the screens that show it
-  (`screens/row_people.rs`). The card's title
+  row itself says only the id), and a profile that changes tells the screens that show it.
+  `rowGone` has, by person, the lists they're known to have left: their tasks there show nobody
+  (`screens/row_people.rs`; the core asks for the people of each shared list with a task assigned
+  to someone else, again when a pull says they changed). The card's title
   field, edited as it's shown, asks for its links as it is typed (`title_links`, uniffi
   `markdown.rs`, the same shape) and rewrites one through `title_replace_link`; the card's
   `linked` holds the tasks its title links to as well as its notes'. A row says where its task

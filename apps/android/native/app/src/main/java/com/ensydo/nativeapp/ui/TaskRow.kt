@@ -505,7 +505,7 @@ private fun listLabel(name: String?, area: RowArea?): String {
 }
 
 /** Two letters in a row's small face (the web's `AVATAR_INITIALS`). */
-private val FaceLetters = Type.label.copy(fontSize = 8.sp, lineHeight = 8.sp)
+internal val FaceLetters = Type.label.copy(fontSize = 8.sp, lineHeight = 8.sp)
 
 /** What TalkBack reads in place of a mark (as text, so it's read in the row's order, after the title). */
 private fun said(words: String?): Modifier = if (words == null) Modifier else Modifier.clearAndSetSemantics { text = AnnotatedString(words) }

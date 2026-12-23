@@ -283,6 +283,8 @@ pub(crate) fn people(
                             invited,
                             pending,
                         } => {
+                            let ids = members.iter().map(|m| m.id.clone()).collect();
+                            s.were_in.insert(list.clone(), ids);
                             slot.data = Some(members::People {
                                 members: members.clone(),
                                 invited: invited.clone(),
@@ -327,7 +329,10 @@ pub(crate) fn people(
             ask(list, fx);
         }
     }
-    let shown = std::mem::take(&mut s.unannounced);
+    let mut shown = std::mem::take(&mut s.unannounced);
+    if !moved.is_empty() {
+        shown.extend(s.people_old());
+    }
     fetched.extend(moved.iter().cloned());
     let keys: Vec<ScreenKey> = if fetched.is_empty() {
         Vec::new()
@@ -338,6 +343,8 @@ pub(crate) fn people(
                 // These two say an ask is on its way.
                 ScreenKey::Members { list } => fetched.contains(list),
                 ScreenKey::DeleteAccount { .. } => true,
+                // Its assignee may have left.
+                ScreenKey::Task { .. } => !moved.is_empty(),
                 // These read more lists' people than they ask for: a day's any kind of
                 // routine, Share's every list the user is in.
                 ScreenKey::RoutineDay { .. } | ScreenKey::RoutineShare { .. } => !moved.is_empty(),

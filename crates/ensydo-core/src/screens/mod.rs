@@ -1009,6 +1009,12 @@ pub struct Screens {
     /// The people of the lists whose [`ScreenKey::Members`] is shown, and with Today shown, of
     /// the lists whose chores take turns ([`Screens::wanted_people`]).
     people: BTreeMap<String, PeopleSlot>,
+    /// The shared lists with a task assigned to someone else ([`Screens::find_assigned`]): their
+    /// people are kept whatever is shown, to know who left ([`Screens::gone_from`]).
+    assigned_in: BTreeSet<String>,
+    /// Who was in each list when last asked, kept with the shown screens ([`kept`]) for a start
+    /// without a server and while an ask fails.
+    were_in: BTreeMap<String, BTreeSet<String>>,
     /// The lists whose people are asked and not answered yet (kept when the screen is hidden,
     /// so showing it again doesn't ask twice).
     asking: BTreeSet<String>,
@@ -1419,8 +1425,10 @@ impl Screens {
                 };
                 #[cfg(not(feature = "markdown"))]
                 let card = task::build(v, cx, id);
-                card.map_or(Screen::Missing, |t| {
+                card.map_or(Screen::Missing, |mut t| {
                     let draft = self.comment_drafts.of(id);
+                    t.assignee
+                        .take_if(|a| self.gone_from(&t.row.list_id, &a.id));
                     Screen::Task(Box::new(task::TaskCard { draft, ..t }))
                 })
             }

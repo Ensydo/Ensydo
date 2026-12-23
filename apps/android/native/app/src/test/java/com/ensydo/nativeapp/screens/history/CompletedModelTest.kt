@@ -30,6 +30,19 @@ class CompletedModelTest {
         assertEquals("Home", m.days[0].rows.single().listName)
     }
 
+    /** Who a task is assigned to shows as in any list. */
+    // @feature:history.completed
+    @Test
+    fun itsRowsHaveTheirPeople() {
+        val m = CompletedModel.parse(
+            JSONObject(
+                """{"rowPeople":{"u2":{"id":"u2","name":"Bob","you":false,"avatar":{"picture":null,"color":"teal","letters":"B"}}},""" +
+                    """"days":[{"day":"2026-12-16","rows":[{"id":"t1","title":"Pay","done":true,"listId":"l1","assignee":"u2"}]}]}""",
+            ),
+        )
+        assertEquals("Bob", m.days.single().rows.single().who?.name)
+    }
+
     // @feature:history.completed
     @Test
     fun theKeyCarriesTheTabTheFoldsAndTheLimit() {

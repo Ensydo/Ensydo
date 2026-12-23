@@ -13,6 +13,8 @@
 //! either). Either way they're only shown until every record is read. A screen whose model is large (a list of thousands) isn't kept: it would
 //! cost more to write and read than it saves.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
 use ensydo_types::protocol::SpaceInfo;
@@ -66,14 +68,20 @@ struct Kept {
     /// knows which lists the user only watches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     spaces: Option<Vec<SpaceInfo>>,
+    /// Who was in each list when last asked: user ids by list ([`super::Screens::were_in`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    people: BTreeMap<String, BTreeSet<String>>,
 }
 
-/// The kept spaces alone: they're taken whatever the day or the models' shape, for the same user.
+/// The kept spaces and people alone: they're taken whatever the day or the models' shape, for
+/// the same user.
 #[derive(Deserialize)]
 struct KeptSpaces {
     context: KeptMe,
     #[serde(default)]
     spaces: Option<Vec<SpaceInfo>>,
+    #[serde(default)]
+    people: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// Whose they are.
@@ -96,12 +104,13 @@ const fn keeps(screen: &Screen) -> bool {
 }
 
 /// The value to write for `screens`, worked out in `cx` (the zone as the start named it), and the
-/// last spaces read (`None`: no read worked yet); `None` when there's nothing to keep.
+/// last spaces read (`None`: no read worked yet) and the `people` last known to be in the lists; `None` when there's nothing to keep.
 pub(super) fn write<'a>(
     cx: &Cx,
     zone: &str,
     screens: impl IntoIterator<Item = (&'a ScreenKey, &'a Screen)>,
     spaces: Option<&[SpaceInfo]>,
+    people: &BTreeMap<String, BTreeSet<String>>,
 ) -> Option<String> {
     let screens: Vec<(ScreenKey, Screen)> = screens
         .into_iter()
@@ -116,6 +125,7 @@ pub(super) fn write<'a>(
         context: Context::of(cx, zone),
         screens,
         spaces: spaces.map(<[SpaceInfo]>::to_vec),
+        people: people.clone(),
     })
     .ok()
 }
@@ -133,12 +143,14 @@ fn without_draft(screen: Screen) -> Screen {
 }
 
 /// What a start takes from the kept value: the models, when they were worked out in the
-/// context of `cx` (and `zone`), and the spaces, when they're `cx`'s user's ([`Kept::spaces`]).
+/// context of `cx` (and `zone`), and the spaces and people, when they're `cx`'s user's ([`Kept::spaces`], [`Kept::people`]).
 pub(super) struct Taken {
     /// The models; none for another context.
     pub screens: Vec<(ScreenKey, Screen)>,
     /// The last good spaces; none when they weren't kept or are another user's.
     pub spaces: Option<Vec<SpaceInfo>>,
+    /// Who was in the lists ([`Kept::people`]); none for another user.
+    pub people: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// What's kept in `value` for `cx` ([`Taken`]): read once; only when its models don't read (a
@@ -149,6 +161,7 @@ pub(super) fn read(value: &str, cx: &Cx, zone: &str) -> Taken {
             let mine = kept.context.me == cx.me;
             Taken {
                 spaces: kept.spaces.filter(|_| mine),
+                people: if mine { kept.people } else { BTreeMap::new() },
                 screens: if kept.context == Context::of(cx, zone) {
                     kept.screens
                 } else {
@@ -156,12 +169,17 @@ pub(super) fn read(value: &str, cx: &Cx, zone: &str) -> Taken {
                 },
             }
         }
-        Err(_) => Taken {
-            screens: Vec::new(),
-            spaces: serde_json::from_str::<KeptSpaces>(value)
-                .ok()
+        Err(_) => {
+            let kept = serde_json::from_str::<KeptSpaces>(value).ok();
+            let (spaces, people) = kept
                 .filter(|k| k.context.me == cx.me)
-                .and_then(|k| k.spaces),
-        },
+                .map(|k| (k.spaces, k.people))
+                .unwrap_or_default();
+            Taken {
+                screens: Vec::new(),
+                spaces,
+                people,
+            }
+        }
     }
 }

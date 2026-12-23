@@ -338,8 +338,8 @@ pub struct TaskCard {
     /// The user follows it: others' activity on it is told (`activity.ts` `follows`).
     pub following: bool,
     /// Who it's assigned to (`TaskDetailFooter.svelte`'s assignee chip): their name and avatar
-    /// from the profile they share; `None` when nobody is, or it's a note. (The web also hides it
-    /// for someone no longer among the list's people; the card has no people to check.)
+    /// from the profile they share; `None` when nobody is, it's a note, or they're
+    /// known not to be in the list any more ([`super::Screens::gone_from`]).
     pub assignee: Option<Assignee>,
     /// The reminders to offer before its start (`ReminderPanel.svelte`).
     pub reminder_choices: ReminderChoices,

@@ -1,7 +1,9 @@
 package com.ensydo.nativeapp.screens.search
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.RowRefs
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONArray
@@ -18,8 +20,8 @@ sealed interface Source {
 
     data class Checklist(val done: Boolean) : Source
 
-    /** By [author] ([name] their profile's, empty: none; [you] the user), [ago] (null: just now). */
-    data class Comment(val author: String, val at: String, val name: String = "", val you: Boolean = false, val ago: Ago? = null) : Source
+    /** By [author] ([name] their profile's, empty: none; [you] the user; [face] how they're drawn), [ago] (null: just now). */
+    data class Comment(val author: String, val at: String, val name: String = "", val you: Boolean = false, val ago: Ago? = null, val face: CardAssignee? = null) : Source
 
     data class File(val name: String) : Source
 
@@ -72,10 +74,10 @@ enum class FilterKind(val prefix: String) {
 /**
  * A filter on or offered (the core's `FilterOption`): [token] is what it is in a query (`#travel`,
  * `in:<list id>`, `@<user id>`, `is:done`); [name] the tag, list name (empty: untitled), person's
- * name, or `open`/`done`; [you] the person is the user; [mark] a list's icon and colour.
+ * name, or `open`/`done`; [you] the person is the user, [face] how they're drawn; [mark] a list's icon and colour.
  */
 @Immutable
-data class FilterOption(val kind: FilterKind, val token: String, val name: String, val you: Boolean = false, val mark: HitMark? = null)
+data class FilterOption(val kind: FilterKind, val token: String, val name: String, val you: Boolean = false, val mark: HitMark? = null, val face: CardAssignee? = null)
 
 /**
  * What search shows for [query] (crates/ensydo-core `screens/search.rs` `SearchResults`): with
@@ -105,9 +107,12 @@ data class SearchModel(
     val picking get() = typing != null && typing != FilterKind.Tag
 
     companion object {
-        fun parse(json: JSONObject): SearchModel = SearchModel(
+        /** Pictures decoded: call it off the main thread. */
+        fun parse(json: JSONObject): SearchModel = parse(json, RowRefs.of(json).people)
+
+        private fun parse(json: JSONObject, people: Map<String, CardAssignee>) = SearchModel(
             query = json.getString("query"),
-            tasks = json.getJSONArray("tasks").objects().map(::hit),
+            tasks = json.getJSONArray("tasks").objects().map { hit(it, people) },
             hiddenTasks = json.optInt("hiddenTasks"),
             lists = json.getJSONArray("lists").objects().map { l ->
                 ListHit(l.getString("id"), l.getString("name"), l.optStringOrNull("section"), mark(l))
@@ -115,9 +120,9 @@ data class SearchModel(
             tags = json.getJSONArray("tags").let { a -> List(a.length()) { a.getString(it) } },
             hiddenTags = json.optInt("hiddenTags"),
             recent = json.getBoolean("recent"),
-            filters = json.optJSONArray("filters")?.objects()?.map(::option).orEmpty(),
+            filters = json.optJSONArray("filters")?.objects()?.map { option(it, people) }.orEmpty(),
             typing = json.optStringOrNull("typing")?.let(::kind),
-            options = json.optJSONArray("options")?.objects()?.map(::option).orEmpty(),
+            options = json.optJSONArray("options")?.objects()?.map { option(it, people) }.orEmpty(),
             events = json.optJSONArray("events")?.objects()?.map(EventHit::parse).orEmpty(),
         )
 
@@ -129,25 +134,29 @@ data class SearchModel(
             else -> throw org.json.JSONException("a filter's kind: $k")
         }
 
-        private fun option(o: JSONObject) =
-            FilterOption(kind(o.getString("kind")), o.getString("token"), o.getString("name"), o.optBoolean("you"), o.optJSONObject("mark")?.let(::mark))
+        private fun option(o: JSONObject, people: Map<String, CardAssignee>): FilterOption {
+            val kind = kind(o.getString("kind"))
+            val token = o.getString("token")
+            val face = if (kind == FilterKind.Person) people[token.removePrefix(kind.prefix)] else null
+            return FilterOption(kind, token, o.getString("name"), o.optBoolean("you"), o.optJSONObject("mark")?.let(::mark), face)
+        }
 
         private fun mark(m: JSONObject): HitMark? =
             m.optJSONObject("icon")?.let { HitMark(listGlyph(it), m.optStringOrNull("color"), m.optBoolean("inbox")) }
 
-        private fun hit(h: JSONObject): Hit {
+        private fun hit(h: JSONObject, people: Map<String, CardAssignee>): Hit {
             val row = h.getJSONObject("row")
             return Hit(
                 task = TaskRow.parse(row),
                 marks = marks(h.getJSONArray("title")),
                 context = h.optJSONObject("context")?.let { c ->
-                    Context(source(c.getJSONObject("source")), c.getString("text"), marks(c.getJSONArray("ranges")))
+                    Context(source(c.getJSONObject("source"), people), c.getString("text"), marks(c.getJSONArray("ranges")))
                 },
                 more = h.optInt("more"),
             )
         }
 
-        private fun source(s: JSONObject): Source = when (val kind = s.getString("kind")) {
+        private fun source(s: JSONObject, people: Map<String, CardAssignee>): Source = when (val kind = s.getString("kind")) {
             "body" -> Source.Body
             "checklist" -> Source.Checklist(s.getBoolean("done"))
             "comment" -> Source.Comment(
@@ -156,6 +165,7 @@ data class SearchModel(
                 name = s.optString("name"),
                 you = s.optBoolean("you"),
                 ago = s.optJSONObject("ago")?.let(Ago::parse),
+                face = people[s.getString("author")],
             )
             "file" -> Source.File(s.getString("name"))
             "tag" -> Source.Tag
