@@ -40,6 +40,24 @@ enum class RoutinesView(val core: String) {
     }
 }
 
+/**
+ * The table's days in the View menu (the core's `RoutinesDays`, the web's `prefs.routinesDays`):
+ * [Auto] as many as fit beside the names (5 to 14), or that many, those that don't fit moved into
+ * view sideways ([daysPan]).
+ */
+enum class RoutinesDays(val core: String, val count: Int) {
+    Auto("auto", 14),
+    Seven("7", 7),
+    Fourteen("14", 14),
+    Thirty("30", 30),
+    ;
+
+    companion object {
+        /** The choice named [name]; Auto for none or one this app doesn't know (as the web's `tableDays`). */
+        fun of(name: String?): RoutinesDays = entries.firstOrNull { it.core == name } ?: Auto
+    }
+}
+
 /** Month's calendar head, the same for every card: [weekdays] in the week's order (0 = Sunday), [pad] blanks before the 1st. */
 @Immutable
 data class MonthHead(val weekdays: List<Int>, val pad: Int)
@@ -168,6 +186,8 @@ data class RoutinesModel(
     val days: List<DayHead>,
     /** The view the core filled the routines' history for. */
     val view: RoutinesView = RoutinesView.Table,
+    /** The table's Days choice [days] were filled for. */
+    val daysChoice: RoutinesDays = RoutinesDays.Auto,
     /** Today (`YYYY-MM-DD`): the day ringed. */
     val today: String = "",
     /** Month: the calendars' head. */
@@ -193,6 +213,7 @@ data class RoutinesModel(
                     DayHead(it.getString("date"), it.getInt("weekday"), it.getInt("day"), it.optBoolean("today"))
                 },
                 view = RoutinesView.of(json.str("view")),
+                daysChoice = RoutinesDays.of(json.str("daysChoice")),
                 today = json.optString("today"),
                 month = json.optJSONObject("month")?.let { m ->
                     MonthHead(m.getJSONArray("weekdays").let { a -> List(a.length()) { a.getInt(it) } }, m.getInt("pad"))

@@ -173,7 +173,7 @@ export const FEATURES: Feature[] = [
   { id: 'habits.slips', title: 'Avoid routines: log a slip and undo it', web: 'done', android: 'done' },
   { id: 'habits.streaks', title: 'Streaks and statistics for a routine', web: 'done', android: 'done' },
   { id: 'habits.swipe', title: 'Swipe a routine row one way to check in, the other to skip today', web: 'done', android: 'done' },
-  { id: 'habits.table-swipe-days', title: 'Swipe the Routines table sideways for earlier days', web: 'done', android: 'gap:bv8xor1a' },
+  { id: 'habits.table-swipe-days', title: 'Swipe the Routines table sideways for earlier days', web: 'done', android: 'done' },
   { id: 'habits.today-strip', title: 'Routines due today shown above Today\'s tasks', web: 'done', android: 'done' },
   { id: 'habits.watch', title: 'Watch someone else\'s routine read-only, file it in a category, stop watching', web: 'done', android: 'done' },
   { id: 'history.activity', title: 'Activity timeline of everything in my lists, filterable by person, list and kind', web: 'done', android: 'gap:mRBdsDZS' },
