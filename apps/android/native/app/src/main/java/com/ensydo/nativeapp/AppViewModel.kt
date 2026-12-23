@@ -2408,22 +2408,36 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 null
             } else {
                 withContext(Dispatchers.IO) {
+                    // Zipped and checked here first: the picked file is written only with a complete backup.
+                    var copying = false
                     runCatching {
-                        val out = app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no stream")
-                        out.use { BackupZip.write(it, manifest, records, System.currentTimeMillis()) }
+                        BackupZip.writeVia(File(dir, "backup-${f.manifest}.zip"), {
+                            copying = true
+                            app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no stream")
+                        }) { BackupZip.write(it, manifest, records, System.currentTimeMillis()) }
                     }.onFailure {
                         Log.w(TAG, "backup file: ${it::class.simpleName}")
                         // Not half a backup where the user looks for one.
-                        runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri) }
+                        if (copying) runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri) }
                     }.getOrNull()
                 }
             }
+            // The picked file, still empty when the backup failed before it: not left where the user looks.
+            if (size == null) withContext(Dispatchers.IO) { dropIfEmpty(app, uri) }
             withContext(Dispatchers.IO + NonCancellable) {
                 manifest.delete()
                 records.delete()
             }
             val skipped = (note as? AccountNote.BackupWritten)?.skipped ?: 0
             state = state.copy(backup = state.backup.copy(running = false, failed = size == null, done = size, skipped = skipped))
+        }
+    }
+
+    /** Deletes the picked document [uri] if it's empty (a backup that failed before writing it); a file with something in it stays. */
+    private fun dropIfEmpty(app: Application, uri: android.net.Uri) {
+        runCatching {
+            val size = app.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: return
+            if (size == 0L) android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri)
         }
     }
 
