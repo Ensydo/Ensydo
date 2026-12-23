@@ -40,6 +40,9 @@ describe('TickTick import', () => {
       last: true,
     });
     expect(parseRepeat('RRULE:FREQ=HOURLY')).toBeNull();
+    // Another device refuses a task whose repeat isn't in whole steps.
+    expect(parseRepeat('FREQ=DAILY;INTERVAL=1.5')).toEqual({ freq: 'daily', interval: 1 });
+    expect(parseRepeat('FREQ=DAILY;INTERVAL=0.5')).toEqual({ freq: 'daily', interval: 1 });
   });
 
   it('reads lists, folders, sections, tasks and subtasks from a backup', () => {
