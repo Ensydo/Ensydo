@@ -49,6 +49,19 @@ boot_emulator() {
   fi
 }
 
+# adb as root (other apps' threads and /proc's times are its to read), if it isn't. Asked again: right
+# after the boot adb may say "unable to connect for root: closed".
+as_root() {
+  for _ in 1 2 3 4 5; do
+    [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" != 0 ] || return 0
+    adb root > /dev/null 2>&1 || true
+    sleep 1
+    timeout 60 adb wait-for-device || true
+  done
+  echo "adb doesn't get root" >&2
+  return 1
+}
+
 # Installs the APK ($1).
 install_app() {
   # The screen stays on: an app off screen stops polling, and smoke.sh's step 4 waits for a poll.
