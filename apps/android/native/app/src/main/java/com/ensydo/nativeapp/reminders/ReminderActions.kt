@@ -101,8 +101,12 @@ object ReminderActions {
         /** Syncs now, as Sync now does (the background sync's run while the app's core is open: [BackgroundSync]). */
         fun sync() = Unit
 
-        /** Adds a task titled [title] to the Inbox (the quick-add notification), once the core unlocked. */
-        fun add(title: String) = Unit
+        /**
+         * Adds a task titled [title] to the Inbox (the quick-add notification) once the core is
+         * unlocked, by [until] ([System.nanoTime]): true once written, false when it wasn't and
+         * won't be, null when it was sent and its end didn't come in time ([com.ensydo.nativeapp.quickAdd]).
+         */
+        fun add(title: String, until: Long): Boolean? = false
     }
 
     @Volatile
@@ -191,15 +195,15 @@ object ReminderActions {
      * A task typed into the quick-add notification (capture.quick-add-notification), for the Inbox
      * as the core's `add` reads its title: to the app's core when it's open, else written with a
      * core of its own, its alarms kept and pushed as a reminder's action is. Off the main thread,
-     * within a receiver's time; false when it wasn't written (signed out, the store busy, a failure).
+     * within a receiver's time. Told as it is (YAFjltcK): true once the core wrote it; false when
+     * it wasn't written and won't be (signed out, the store busy, not unlocked in time, the add
+     * failed), so typing it again adds it once; null when it was sent and its end didn't come (it
+     * may be written: not told as failed). Nothing is kept in memory for later.
      */
-    fun add(c: Context, title: String): Boolean {
+    fun add(c: Context, title: String): Boolean? {
         OffMain.check("ReminderActions.add")
-        live?.let {
-            it.add(title)
-            return true
-        }
         val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
+        live?.let { return it.add(title, deadline) }
         actionWaiting.incrementAndGet()
         val locked = try {
             gate.tryLock(GATE_WAIT_MS, TimeUnit.MILLISECONDS)
@@ -209,37 +213,42 @@ object ReminderActions {
         if (!locked) return false
         val wrote = try {
             // The app may have opened while this waited.
-            live?.let {
-                it.add(title)
-                return true
-            }
+            live?.let { return it.add(title, deadline) }
             val session = DeviceKeys(c).session() ?: return false
             val notes = Notes(deadline)
             val d = open(c, session, notes) ?: return false
+            val ended = { n: Any -> n.takeIf { it is SyncNote.Added || it is SyncNote.Failed && it.call == "add" } }
+            var done: Any? = null
             try {
                 val at = System.currentTimeMillis()
                 d.send { addEvent(title, at) }
-                val done = notes.await(STEP_MS) { n -> n.takeIf { it is SyncNote.Added || it is SyncNote.Failed && it.call == "add" } }
-                if (done !is SyncNote.Added) {
-                    Log.w(TAG, "a quick add wasn't written: ${(done as? SyncNote.Failed)?.error ?: "timeout"}")
-                    false
-                } else {
-                    keep(c, d, deadline)
-                    // @feature:capture.quick-add-notification
-                    todayCount(d, deadline)?.let { runCatching { QuickAddNotice.counted(c, it) } }
-                    if (!session.local) {
-                        d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
-                        notes.await(PUSH_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
+                // Its end, however long the write takes within the receiver's time.
+                done = notes.await(BUDGET_MS, ended)
+                if (done is SyncNote.Added) {
+                    runCatching {
+                        keep(c, d, deadline)
+                        // @feature:capture.quick-add-notification
+                        todayCount(d, deadline)?.let { QuickAddNotice.counted(c, it) }
+                        if (!session.local) {
+                            d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
+                            notes.await(PUSH_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
+                        }
                     }
-                    true
                 }
             } finally {
                 d.closeAndWait(closing)
             }
+            // A slow write's end may come while the store closes.
+            if (done == null) done = generateSequence { notes.queue.poll() }.firstNotNullOfOrNull(ended)
+            when (done) {
+                is SyncNote.Added -> true
+                is SyncNote.Failed -> false.also { Log.w(TAG, "a quick add wasn't written: ${done.error}") }
+                else -> null.also { Log.w(TAG, "a quick add's end didn't come") }
+            }
         } finally {
             gate.unlock()
         }
-        if (wrote) Notices.arm(c)
+        if (wrote != false) Notices.arm(c)
         return wrote
     }
 

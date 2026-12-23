@@ -112,6 +112,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -786,12 +787,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             viewModelScope.launch { this@AppViewModel.sync() }
         }
 
-        // The quick-add notification's title (QuickAddNotice), for the Inbox once unlocked.
-        override fun add(title: String) {
-            viewModelScope.launch {
-                unlockedNow.first { it != null }
-                addTask(title, inbox = true)
-            }
+        // The quick-add notification's title (QuickAddNotice), for the Inbox: written by [until]
+        // or told as not (never kept in memory for an unlock that comes later).
+        override fun add(title: String, until: Long): Boolean? = runBlocking(Dispatchers.Main) {
+            addEnds.quickAdd(until, { unlockedNow.first { it != null } }) { addTask(title, inbox = true) }
         }
     }
 
