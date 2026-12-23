@@ -20,7 +20,7 @@ use crate::merge::{
 use crate::repo::items::{CopyIds, NoMoved, move_tree, update_item};
 use crate::repo::write::{key_id_for, update_fields};
 use crate::repo::{fail, fields_of, str_field, truthy, type_of};
-use crate::sync::engine::{RecordRef, Rescued, SyncEngine};
+use crate::sync::engine::{EngineError, RecordRef, Rescued, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
@@ -707,10 +707,15 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             _ => None,
         };
         match to {
-            Some(to) if writable(&to.space_id) => {
-                merge_kept(engine, &kept, to).await?;
-                done.push(kept.id.clone());
-            }
+            Some(to) if writable(&to.space_id) => match merge_kept(engine, &kept, to).await {
+                Ok(()) => done.push(kept.id.clone()),
+                // Too large together: it stays kept, and the others go on.
+                Err(EngineError::RecordTooLarge { .. }) => engine.shell.warn(&format!(
+                    "changes kept of {} are too large for {}",
+                    kept.id, to.id
+                )),
+                Err(e) => return Err(e),
+            },
             // Others' changes to what a move here copied, and the copy is gone (deleted for
             // good since) or can't be written: nothing to bring them to, and no task to restore.
             _ => {

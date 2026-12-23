@@ -2,20 +2,23 @@
 //! (`decryptAll`), merging into what's stored (`mergeStored`, `mergeIncoming`), records a move
 //! left behind (`checkMoves`, `keepForMoved`) and the versions kept pending (`retryPending`).
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use ensydo_types::protocol::{ServerRecord, SpaceKind};
+use ensydo_types::protocol::{MAX_PAYLOAD_BYTES, ServerRecord, SpaceKind};
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use zeroize::Zeroizing;
 
 use super::keyring::MayWrite;
 use super::{
-    EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, Rescued, Result, SyncEngine,
-    meta, parse_key_id, space_key_id,
+    EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, RESCUED_TYPES, Rescued, Result,
+    SyncEngine, meta, parse_key_id, space_key_id,
 };
+use crate::js::stringify_fields;
 use crate::merge::{Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal};
+use crate::repo::lists::list_payload;
 use crate::schema::is_personal_only;
 use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Received, Shell};
@@ -66,6 +69,20 @@ fn under_older_key(cur: &LocalRecord, r: &ServerRecord) -> bool {
     }
 }
 
+/// What a record under its space's own ID can be: the list, or the profile.
+fn own_kind(kind: &str) -> bool {
+    matches!(kind, "list" | "profile")
+}
+
+/// A list with no name and the oldest time there is: what a device shows for a list whose own
+/// record holds something else, so its tasks stay reachable. Any real version wins over it.
+fn unnamed_list() -> Obj {
+    let mut values = Obj::new();
+    values.insert("name".into(), "".into());
+    values.insert("order".into(), "a0".into());
+    list_payload(&values, "0000000000000")
+}
+
 /// `pauseForPage().then(hold)`: what `modifyInSteps` does between its steps. What `hold` threw
 /// is kept in `failed`, for the engine to fail with rather than the storage's error.
 struct HoldSteps<'e, St, T, Sh> {
@@ -113,12 +130,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let mut purged: IndexSet<String> = IndexSet::new();
         // By ID, as `received`: a retried call for one record must not clear another's error.
         let mut failed: IndexMap<String, EngineError> = IndexMap::new();
-        let ids: Vec<String> = ready.keys().cloned().collect();
+        // Copies here with changes that give way as a whole. They're kept (Rescued) before they're
+        // written over, in a round of their own: a merge that ends early has lost none.
+        let mut displaced: IndexMap<String, LocalRecord> = IndexMap::new();
+        let mut kept: IndexMap<String, LocalRecord> = IndexMap::new();
+        let mut ids: Vec<String> = ready.keys().cloned().collect();
         let may_write = self.may_write().await?;
         // (Before the merge reads what's stored: what's written meanwhile is merged with.)
         let held = Cell::new(0_i64);
         self.hold_for_merge(&held).await?;
-        {
+        loop {
             let mut merge =
                 |cur: Option<LocalRecord>, id: &str| -> Result<Option<LocalRecord>, Abort> {
                     let Some((r, payload)) = ready.get(id) else {
@@ -129,21 +150,35 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     purged.shift_remove(id);
                     received.shift_remove(id);
                     failed.shift_remove(id);
+                    displaced.shift_remove(id);
                     // Purged here since this pull's records came (receive looked for queued purges
                     // before)
                     if cur.is_none() && self.st().purged_here.contains(id) {
                         purged.insert(id.to_owned());
                         return Ok(None);
                     }
-                    let (next, fresh) =
-                        match self.merge_incoming(cur.as_ref(), r, payload.as_ref(), &may_write) {
-                            Ok(Some(next)) => next,
-                            Ok(None) => return Ok(None),
-                            Err(e) => {
-                                failed.insert(id.to_owned(), e);
-                                return Err(Abort);
-                            }
-                        };
+                    let mut gave_way = None;
+                    let (next, fresh) = match self.merge_incoming(
+                        cur.as_ref(),
+                        r,
+                        payload.as_ref(),
+                        &may_write,
+                        &mut gave_way,
+                    ) {
+                        Ok(Some(next)) => next,
+                        Ok(None) => return Ok(None),
+                        Err(e) => {
+                            failed.insert(id.to_owned(), e);
+                            return Err(Abort);
+                        }
+                    };
+                    // (Changed again since it was kept: kept again as it is now.)
+                    if let Some(old) = gave_way.filter(|old| old.dirty)
+                        && kept.get(id) != Some(&old)
+                    {
+                        displaced.insert(id.to_owned(), old);
+                        return Ok(None);
+                    }
                     if fresh && let Some(after) = &next.payload {
                         received.insert(
                             id.to_owned(),
@@ -187,10 +222,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 None => self.storage.modify(&ids, &mut merge).await,
             };
             // The merge's own error, as TS's caller sees what was thrown, rather than the abort.
-            if let Some((_, e)) = failed.into_iter().next() {
+            if let Some((_, e)) = std::mem::take(&mut failed).into_iter().next() {
                 return Err(e);
             }
             done?;
+            if displaced.is_empty() {
+                break;
+            }
+            let old: Vec<LocalRecord> = displaced.values().cloned().collect();
+            self.keep_changed(&old, &BTreeSet::new()).await?;
+            ids = displaced.keys().cloned().collect();
+            kept.extend(std::mem::take(&mut displaced));
         }
         let received: Vec<Received> = received.into_values().collect();
         self.check_moves(&received).await?;
@@ -680,15 +722,37 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `mergeIncoming`: what to store for a server version `r` (decrypted to `payload`, or
     /// `None` if it can't be yet) given what's stored (`cur`). `None`: leave it as it is. The
     /// flag says the payload is a new one, not the stored one carried over (TS compares object
-    /// identity for it).
+    /// identity for it). `gave_way`: the copy here, where it isn't merged in but replaced.
     fn merge_incoming(
         &self,
         cur: Option<&LocalRecord>,
         r: &ServerRecord,
         payload: Option<&Obj>,
         may_write: &MayWrite,
+        gave_way: &mut Option<LocalRecord>,
     ) -> Result<Option<(LocalRecord, bool)>> {
         let personal = self.personal_space();
+        // The personal space's record of this ID waits here until it can be read: it goes on
+        // waiting while the copy here is merged (unless a version of that one has to wait).
+        if let Some(c) = cur
+            && r.space_id == c.space_id
+            && let Some(waiting) = c.pending.as_ref().filter(|p| p.space_id != c.space_id)
+        {
+            let bare = LocalRecord {
+                pending: None,
+                ..c.clone()
+            };
+            let merged = self.merge_incoming(Some(&bare), r, payload, may_write, gave_way)?;
+            return Ok(merged.map(|(next, fresh)| {
+                (
+                    LocalRecord {
+                        pending: next.pending.or_else(|| Some(waiting.clone())),
+                        ..next
+                    },
+                    fresh,
+                )
+            }));
+        }
         if r.space_id != personal
             && let Some(p) = payload
             && is_personal_only(kind(p))
@@ -713,16 +777,37 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             });
         }
         let mut cur = cur;
+        let mut waiting = None;
         if let Some(c) = cur
             && c.space_id != r.space_id
         {
             if r.space_id == personal {
                 // Only the user's own devices write the personal space, so its record is the
-                // real one: the other was squatted under a predictable ID (docs/decisions.md).
+                // real one (docs/decisions.md), once it opened. Until then it waits.
+                if payload.is_none() && c.payload.is_some() {
+                    let takes = c
+                        .pending
+                        .as_ref()
+                        .is_none_or(|p| p.space_id == personal && p.seq < r.seq);
+                    return Ok(takes.then(|| {
+                        (
+                            LocalRecord {
+                                pending: Some(r.clone()),
+                                ..c.clone()
+                            },
+                            false,
+                        )
+                    }));
+                }
                 self.shell.warn(&format!(
                     "record {} exists in two spaces, keeping the personal one",
                     r.id
                 ));
+                *gave_way = Some(c.clone());
+                cur = None;
+            } else if c.space_id == personal && c.payload.is_none() && payload.is_some() {
+                // The other way round: the personal one came first and couldn't be read yet.
+                waiting.clone_from(&c.pending);
                 cur = None;
             } else {
                 // IDs are unique across spaces; a clash means someone else picked the same ID.
@@ -795,6 +880,52 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }));
         };
         self.hlc_receive(&max_t(payload)?)?;
+        // A record never changes its type.
+        let is_own = r.id == r.space_id && r.space_id != personal;
+        let mut payload = Cow::Borrowed(payload);
+        if let Some(c) = cur
+            && let Some(cp) = &c.payload
+            && kind(cp) != kind(&payload)
+        {
+            if is_own && own_kind(kind(&payload)) && !own_kind(kind(cp)) {
+                self.shell.warn(&format!(
+                    "record {} is a {} here, taking the {}",
+                    r.id,
+                    kind(cp),
+                    kind(&payload)
+                ));
+                *gave_way = Some(c.clone());
+                cur = None;
+            } else {
+                self.shell.warn(&format!(
+                    "record {} came back as a {}, keeping the {} here",
+                    r.id,
+                    kind(&payload),
+                    kind(cp)
+                ));
+                // A list's own record goes out again, where this user may write: devices new to
+                // the list need it.
+                let writes = is_own && own_kind(kind(cp)) && may_write.can(&r.space_id);
+                return Ok(Some((
+                    LocalRecord {
+                        seq: r.seq,
+                        dirty: c.dirty || writes,
+                        rev: c.rev + u64::from(writes),
+                        pending: None,
+                        ..c.clone()
+                    },
+                    false,
+                )));
+            }
+        } else if is_own && !own_kind(kind(&payload)) {
+            self.shell.warn(&format!(
+                "the record of list {} is a {}",
+                r.id,
+                kind(&payload)
+            ));
+            payload = Cow::Owned(unnamed_list());
+        }
+        let payload = payload.as_ref();
         let cur_payload = cur.and_then(|c| c.payload.as_ref());
         // A key on the server is the one in use: a different local one (made by this device for
         // the same version before it had synced) gives way, never the other way round
@@ -842,9 +973,27 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                         self.edit_clock()
                     })?;
                 let dirty = !payloads_equal(&merged, payload);
-                // `mergePayloads` hands back the stored payload itself only for a log it wins.
-                let carried = kind(cp) == "log" && merged == *cp;
-                (merged, dirty, !carried)
+                // Too large together, though neither is alone: no device would read it. The
+                // server's version stays, and what was written here is kept as a draft. (Other
+                // types stay merged here, and unsent: encrypt_for_push.)
+                if dirty
+                    && RESCUED_TYPES.contains(&kind(cp))
+                    && stringify_fields(&merged).len() > MAX_PAYLOAD_BYTES
+                {
+                    self.shell.warn(&format!(
+                        "record {} is too large with the changes made here, keeping them apart",
+                        r.id
+                    ));
+                    *gave_way = cur.map(|c| LocalRecord {
+                        dirty: true,
+                        ..c.clone()
+                    });
+                    (payload.clone(), false, true)
+                } else {
+                    // `mergePayloads` hands back the stored payload itself only for a log it wins.
+                    let carried = kind(cp) == "log" && merged == *cp;
+                    (merged, dirty, !carried)
+                }
             }
             // New here (nothing to merge with): the same object, no need to compare.
             None => (payload.clone(), false, true),
@@ -859,7 +1008,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 dirty,
                 rev: cur.map_or(0, |c| c.rev) + u64::from(dirty),
                 synced: Some(merge_base(payload)?),
-                pending: None,
+                pending: waiting,
             },
             fresh,
         )))

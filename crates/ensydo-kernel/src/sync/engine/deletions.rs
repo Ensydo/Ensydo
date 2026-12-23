@@ -17,9 +17,11 @@ use super::{
     DELETION_LOG_MS, EngineError, MAX_PUSH_ROUNDS, MAX_RESCUED, MoveBase, QueuedPurge,
     RESCUED_TYPES, Rescued, Result, SyncEngine, js_number, meta,
 };
+use crate::ids::new_id;
 use crate::keys::record_ids;
+use crate::merge::merge_base;
 use crate::moved::{changed_since, rescued_ids};
-use crate::sync::shell::Shell;
+use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{Transport, TransportError};
 
@@ -58,6 +60,13 @@ fn rescued_type(payload: &crate::merge::Obj) -> bool {
         .get("type")
         .and_then(Value::as_str)
         .is_some_and(|t| RESCUED_TYPES.contains(&t))
+}
+
+/// Whether a kept record holds changes made here: no partial, no comment's unchanged task.
+fn changed_here(k: &Rescued) -> bool {
+    k.partial != Some(true)
+        && k.context != Some(true)
+        && merge_base(&k.payload).ok().as_ref() != k.synced.as_ref()
 }
 
 impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
@@ -223,7 +232,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `addRescued`: keeps these, in place of what was kept of the same records before (a local
-    /// partial apart).
+    /// partial apart). Changes kept before that were made to another synced version aren't in
+    /// these: they stay, as a draft with an ID of its own.
     pub(crate) async fn add_rescued(&self, kept: Vec<Rescued>) -> Result<()> {
         let key = |k: &Rescued| {
             format!(
@@ -242,7 +252,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.update_queue::<Rescued>(meta::RESCUED, |list| {
             let mut next: Vec<Rescued> = list
                 .into_iter()
-                .filter(|k| !keys.contains(&key(k)))
+                .filter_map(|mut k| {
+                    if keys.contains(&key(&k)) {
+                        let other = kept
+                            .iter()
+                            .any(|n| key(n) == key(&k) && n.synced != k.synced);
+                        if !other || !changed_here(&k) {
+                            return None;
+                        }
+                        k.id = new_id(&mut ShellRandom(&self.shell));
+                    }
+                    Some(k)
+                })
                 .collect();
             next.extend(kept.iter().cloned());
             // `.slice(-MAX_RESCUED)`

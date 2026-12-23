@@ -299,14 +299,34 @@ impl Draft {
 #[must_use]
 pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
     // Changes from elsewhere on their way to a moved copy are no task of their own.
-    let kept: Vec<&Rescued> = rescued
+    let mut kept: Vec<&Rescued> = rescued
         .iter()
         .filter(|k| !k.partial.unwrap_or(false))
         .collect();
     if kept.is_empty() {
         return Vec::new();
     }
-    let by_id: IndexMap<&str, &Rescued> = kept.iter().map(|k| (k.id.as_str(), *k)).collect();
+    let mut by_id: IndexMap<&str, &Rescued> = kept.iter().map(|k| (k.id.as_str(), *k)).collect();
+    // Kept of a task that's still here (its changes didn't fit): the comments stay on that one.
+    let mut here: BTreeSet<&str> = BTreeSet::new();
+    // Still here just as it was kept: that's done before it's written over, and the sync ended
+    // in between. Nothing of it is gone, and the next sync goes on.
+    let mut unchanged: BTreeSet<&str> = BTreeSet::new();
+    for r in records {
+        if let Some(k) = by_id.get(r.id.as_str())
+            && k.space_id == r.space_id
+        {
+            here.insert(r.id.as_str());
+            if r.payload.as_ref() == Some(&k.payload) {
+                unchanged.insert(r.id.as_str());
+            }
+        }
+    }
+    kept.retain(|k| !unchanged.contains(k.id.as_str()));
+    by_id.retain(|id, _| !unchanged.contains(id));
+    if kept.is_empty() {
+        return Vec::new();
+    }
     let mut left: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for r in records {
         let Some(p) = r.payload.as_ref() else {
@@ -318,7 +338,10 @@ pub fn drafts(rescued: &[Rescued], records: &[LocalRecord]) -> Vec<Draft> {
         let Some(on) = str_field(fields_of(p), "item").and_then(|i| by_id.get(i)) else {
             continue;
         };
-        if type_of(&on.payload) == "item" && on.space_id == r.space_id {
+        if type_of(&on.payload) == "item"
+            && on.space_id == r.space_id
+            && !here.contains(on.id.as_str())
+        {
             left.entry(on.id.as_str()).or_default().push(r.id.clone());
         }
     }
@@ -596,7 +619,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
                 Some(Value::Array(a)) => a.clone(),
                 _ => Vec::new(),
             };
-            former.push(json!(k.id));
+            // (Where it's gone. One still here, whose changes didn't fit, keeps its own.)
+            let original = engine.storage.get(&k.id).await?;
+            if original.is_none_or(|r| r.space_id != k.space_id) {
+                former.push(json!(k.id));
+            }
             let skip = former.len().saturating_sub(MAX_FORMER_IDS);
             values.insert(
                 "formerIds".into(),
