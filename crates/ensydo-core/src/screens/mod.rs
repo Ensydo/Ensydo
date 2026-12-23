@@ -43,6 +43,7 @@ pub mod calendars;
 pub mod colors;
 pub mod commands;
 mod comment_drafts;
+pub mod completed;
 mod cx;
 pub mod delete_account;
 pub mod draft_card;
@@ -341,6 +342,18 @@ pub enum ScreenKey {
     Archive,
     /// The Trash's lists, to restore.
     Trash,
+    /// History's Completed, or its Won't do ([`completed`]).
+    Completed {
+        /// The Won't do tab.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wontdo: bool,
+        /// The days (`YYYY-MM-DD`) folded on this device.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        folded: Vec<String>,
+        /// How many rows at most; none: [`completed::PAGE`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        limit: Option<u32>,
+    },
     /// Search results for what's typed.
     Search {
         /// The query.
@@ -681,6 +694,8 @@ pub enum Screen {
     Archive(Box<bins::Bin>),
     /// [`ScreenKey::Trash`].
     Trash(Box<bins::Bin>),
+    /// [`ScreenKey::Completed`].
+    Completed(Box<completed::Completed>),
     /// [`ScreenKey::Search`].
     Search(Box<search::SearchResults>),
     /// [`ScreenKey::View`].
@@ -1305,10 +1320,30 @@ impl Screens {
                 },
                 favourites,
             ))),
-            ScreenKey::Archive => {
-                Screen::Archive(Box::new(bins::build(v, cx, bins::Which::Archive)))
-            }
-            ScreenKey::Trash => Screen::Trash(Box::new(bins::build(v, cx, bins::Which::Trash))),
+            ScreenKey::Archive => Screen::Archive(Box::new(bins::build(
+                v,
+                cx,
+                &self.spaces,
+                bins::Which::Archive,
+            ))),
+            ScreenKey::Completed {
+                wontdo,
+                folded,
+                limit,
+            } => Screen::Completed(Box::new(completed::build(
+                &rows,
+                v,
+                cx,
+                *wontdo,
+                folded,
+                limit.unwrap_or(completed::PAGE),
+            ))),
+            ScreenKey::Trash => Screen::Trash(Box::new(bins::build(
+                v,
+                cx,
+                &self.spaces,
+                bins::Which::Trash,
+            ))),
             ScreenKey::View { view, look } => {
                 let picks = self.picks(&Picker::View(view.clone()), v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
@@ -1474,6 +1509,7 @@ impl Screens {
             ScreenKey::ListProgress => any(&|t| list_progress::concerns(t)),
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
             ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
+            ScreenKey::Completed { .. } => any(&|t| completed::concerns(t)),
             ScreenKey::Search { query, .. } => any(&|t| search::concerns(v, cx, query, t)),
             ScreenKey::View { view, .. } => any(&|t| views::concerns(v, cx, view, t)),
             ScreenKey::SmartBoard { of, .. } => match of {
@@ -1551,6 +1587,7 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::Invitations
             | ScreenKey::Settings
             | ScreenKey::Updates { .. }
+            | ScreenKey::Trash
     )
 }
 
