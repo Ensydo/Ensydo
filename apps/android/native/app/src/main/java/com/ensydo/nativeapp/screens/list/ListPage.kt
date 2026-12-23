@@ -329,6 +329,7 @@ fun ListContent(
     // The section under the pill (C3b, 3KkysFsI): the part whose range covers the grown pill's
     // bottom. Only its key is read here, so the page recomposes when it changes, not per frame.
     val linePx = with(density) { line.roundToPx() }
+    SectionInSight(model, folded, menus, listState, linePx)
     val starts = remember(model, folded) { model?.takeIf { !it.board }?.let { partStarts(it, folded) }.orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
