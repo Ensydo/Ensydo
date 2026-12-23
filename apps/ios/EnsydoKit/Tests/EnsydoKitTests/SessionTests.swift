@@ -401,6 +401,13 @@ struct SessionTests {
     new.restore(draft.picks)
     #expect(await new.take() == draft.picks)
 
+    // Picked anew meanwhile: that counts, the rest comes back too.
+    new.pick(.priority(1))
+    new.restore(draft.picks)
+    let both = await new.take()
+    #expect(both["priority"] == 1)
+    #expect(both["when"] == draft.picks["when"])
+
     // Only a note: it gets a title.
     var note = NewTask.Draft()
     note.notes = "Something"
@@ -414,6 +421,23 @@ struct SessionTests {
       _ in true
     }
     #expect(tags.rows.filter(\.on).map(\.tag) == ["phone"])
+  }
+
+  @Test func aNewTasksChecklistButtonLosesNothing() async throws {
+    let s = try await started()
+    let new = NewTask(from: .today, s)
+    var draft = NewTask.Draft()
+    draft.notes = "For Sunday"
+    draft.checklist = true
+    draft.lines = [.init("Milk"), .init("Eggs")]
+    draft.lines[1].done = true
+    let off = try #require(await new.switched(draft))
+    #expect(!off.checklist && off.lines.isEmpty)
+    #expect(off.notes == "For Sunday\n\n- [ ] Milk\n- [x] Eggs")
+    let on = try #require(await new.switched(off))
+    #expect(on.checklist && on.notes == "For Sunday")
+    #expect(on.lines.map(\.text) == ["Milk", "Eggs"])
+    #expect(on.lines.map(\.done) == [false, true])
   }
 
   @Test func aSubtaskACommentAndAMove() async throws {

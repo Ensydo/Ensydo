@@ -2,9 +2,11 @@
 //! the card that shows them, with no task behind it (Xy5okTUc).
 #![cfg(feature = "screens")]
 
-use ensydo_core::features::add::{AddGroup, AddedFrom, plan};
+use ensydo_core::features::add::{AddGroup, AddedFrom, DraftLine, plan};
 use ensydo_core::features::when::Edit;
-use ensydo_core::screens::draft_card::{DraftCard, DraftEdit, DraftFile, DraftInput, Title, build};
+use ensydo_core::screens::draft_card::{
+    DraftCard, DraftChecklist, DraftEdit, DraftFile, DraftInput, Title, build, draft_checklist,
+};
 use ensydo_core::screens::quick_add::QuickAddInput;
 use ensydo_core::screens::zone::Tz;
 use ensydo_core::screens::{Cx, Language};
@@ -631,4 +633,22 @@ fn its_files_show_as_a_tasks() {
         .collect();
     assert_eq!(rows, [("f1", "PDF", true), ("f2", "JPG", false)]);
     assert!(d.picks.is_empty(), "files aren't picks");
+}
+
+#[test]
+fn the_checklist_button_keeps_what_s_written() {
+    let line = |text: &str, done| DraftLine {
+        text: text.into(),
+        done,
+    };
+    let off = draft_checklist(DraftChecklist {
+        on: false,
+        body: "For Sunday".into(),
+        checklist: vec![line("Milk", false), line(" ", false), line("Eggs", true)],
+    });
+    assert_eq!(off.body, "For Sunday\n\n- [ ] Milk\n- [x] Eggs");
+    assert!(off.checklist.is_empty());
+    let on = draft_checklist(DraftChecklist { on: true, ..off });
+    assert_eq!(on.body, "For Sunday");
+    assert_eq!(on.checklist, vec![line("Milk", false), line("Eggs", true)]);
 }

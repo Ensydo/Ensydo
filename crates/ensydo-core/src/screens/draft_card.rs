@@ -12,8 +12,9 @@ use super::Cx;
 use super::quick_add::{PICKED_WHEN, QuickAddInput, picked_when};
 use super::task::{TaskCard, card_of};
 use super::when_text::read_when;
-use crate::features::add::{AddedFrom, plan};
+use crate::features::add::{AddedFrom, DraftLine, plan};
 use crate::features::batch::tagged;
+use crate::features::checklist::{Line, join_checklist, split_checklist};
 use crate::features::when::{Edit, changes, typed_changes, written};
 use ensydo_kernel::tags::tag_key;
 
@@ -41,6 +42,57 @@ pub struct DraftInput {
     /// picked.
     #[serde(default)]
     pub files: Vec<DraftFile>,
+}
+
+/// A new task's notes and checklist as its checklist button changes them: asked with what's
+/// written and where it's going, answered with what the card then holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftChecklist {
+    /// The checklist goes on (`checklistMode`), else off.
+    pub on: bool,
+    /// Its notes (Markdown).
+    #[serde(default)]
+    pub body: String,
+    /// Its lines, in order.
+    #[serde(default)]
+    pub checklist: Vec<DraftLine>,
+}
+
+/// The checklist button on a new task's card, as on a task's (`features::checklist`'s `Mode`): on,
+/// the notes' checkbox lines go to the end of the checklist; off, its lines go to the end of the
+/// notes as checkbox lines. Nothing written is lost either way.
+#[must_use]
+pub fn draft_checklist(input: DraftChecklist) -> DraftChecklist {
+    let DraftChecklist {
+        on,
+        body,
+        mut checklist,
+    } = input;
+    if on {
+        let (body, found) = split_checklist(&body);
+        checklist.extend(found.into_iter().map(|l| DraftLine {
+            text: l.text,
+            done: l.done,
+        }));
+        return DraftChecklist {
+            on,
+            body,
+            checklist,
+        };
+    }
+    let lines: Vec<Line> = checklist
+        .into_iter()
+        .map(|l| Line {
+            text: l.text,
+            done: l.done,
+        })
+        .collect();
+    DraftChecklist {
+        on,
+        body: join_checklist(&body, &lines),
+        checklist: Vec::new(),
+    }
 }
 
 /// A file picked for a new task: the shell holds it until the task is added.

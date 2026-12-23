@@ -515,6 +515,17 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
+    /// A new task's notes and checklist after its checklist button
+    /// (`screens::draft_card::draft_checklist`).
+    #[must_use]
+    pub fn draft_checklist(
+        &self,
+        input: screens::draft_card::DraftChecklist,
+    ) -> screens::draft_card::DraftChecklist {
+        screens::draft_card::draft_checklist(input)
+    }
+
+    #[cfg(feature = "screens")]
     /// A task as a calendar app takes it (`screens::task_calendar`): the event and its .ics
     /// file; none for a task that isn't there or has no date.
     #[must_use]

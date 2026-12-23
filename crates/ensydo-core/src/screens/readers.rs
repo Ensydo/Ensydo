@@ -42,6 +42,10 @@ macro_rules! screen_readers {
                 /// its picks after a tap, and the card that shows them.
                 fn draft_card($crate::screens::draft_card::DraftInput),
                     "the draft card couldn't be read";
+                /// A new task's notes and checklist after its checklist button (`{"on":…,"body":…,
+                /// "checklist":[{"text":…,"done":…}]}`), the same shape back.
+                fn draft_checklist($crate::screens::draft_card::DraftChecklist),
+                    "the draft's checklist couldn't be changed";
                 /// Where a link the app was opened with leads (`{"url":…}`): a view, a task in
                 /// it, Settings' section, or a task or list this device doesn't have.
                 fn link($crate::screens::link::LinkInput),

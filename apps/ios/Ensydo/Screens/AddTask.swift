@@ -106,8 +106,8 @@ struct AddSheet: View {
     .presentationBackground(Tone.card)
     .sensoryFeedback(.success, trigger: added)
     .onAppear {
-      if let kept = open.unadded, blank {
-        open.unadded = nil
+      if blank, !open.unadded.isEmpty {
+        let kept = open.unadded.removeFirst()
         text = kept.title
         draft = kept.rest
         new.restore(kept.rest.picks)
@@ -232,9 +232,7 @@ struct AddSheet: View {
             .accessibilityIdentifier("when")
         }
         Button {
-          draft.checklist.toggle()
-          // Its field is there from the next frame on.
-          Task { focus = draft.checklist ? .newLine : .notes }
+          switchChecklist()
         } label: {
           BandIcon(
             icon: .checklist, color: draft.checklist ? Tone.primaryText : Tone.mutedForeground)
@@ -259,6 +257,20 @@ struct AddSheet: View {
   }
 
   private func plan(_ page: WhenPage) { dating = page }
+
+  private func switchChecklist() {
+    draft = written
+    newLine = ""
+    Task {
+      let was = draft
+      // Typed on meanwhile: that isn't thrown away, a second tap does it.
+      guard let next = await new.switched(was), draft == was, newLine.isEmpty else { return }
+      draft = next
+      // Its field is there from the next frame on.
+      await Task.yield()
+      focus = next.checklist ? .newLine : .notes
+    }
+  }
 
   /// The list it lands in: one named in the text, the page's, else the Inbox.
   private var place: Browse.Place? {
@@ -303,7 +315,7 @@ struct AddSheet: View {
         return
       }
       // The page says it then; it's there when a new task is begun again.
-      if gone { return open.unadded = (title, rest) }
+      if gone { return open.unadded.append((title, rest)) }
       // Said here, over the page; what was written comes back, in front of anything new.
       session.problem = nil
       text = blank ? title : "\(title) \(text)"
@@ -324,7 +336,7 @@ struct AddSheet: View {
     var rest = written
     Task {
       rest.picks = await new.take()
-      open.unadded = (title, rest)
+      open.unadded.append((title, rest))
     }
   }
 }
