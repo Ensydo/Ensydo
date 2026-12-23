@@ -76,6 +76,24 @@ class VoiceTest : NotesComposeTest() {
         assertFalse(voice!!.explained)
     }
 
+    // The quick-add notification's Speak: the card's mic does as a tap does at once (here, the
+    // explanation first), without a tap.
+    // @feature:capture.quick-add-notification
+    @Test
+    fun askedItStartsAsATapDoes() {
+        var voice: VoiceInput? = null
+        rule.setContent {
+            val context = LocalContext.current
+            val v = androidx.compose.runtime.remember { VoiceInput(context).apply { asked = true } }
+            voice = v
+            EnsydoTheme { VoiceButton(v, "") {} }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("voice-explain-where").assertExists()
+        assertFalse(voice!!.asked)
+        assertFalse(voice!!.listening)
+    }
+
     // Only the on-device recognizer that has the language says nothing leaves the phone; the
     // phone's usual one never promises it (the web's `voice.info`).
     // @feature:tasks.voice-add
