@@ -231,4 +231,25 @@
     <string name="routine_idea_plants">Pflanzen gießen</string>
     <string name="routine_idea_stretch">Dehnen</string>
     <string name="often_twice_week">Zweimal pro Woche</string>
+    <!-- What the Routines page's marks mean (RoutinesLegend). -->
+    <string name="routines_legend">Was die Zeichen bedeuten</string>
+    <string name="routines_legend_days">Tage</string>
+    <string name="routines_legend_done">Erledigt</string>
+    <string name="routines_legend_partial">Teilweise: das Tortenstück zeigt, wie weit (2 von 3)</string>
+    <string name="routines_legend_missed">Nicht erledigt</string>
+    <string name="routines_legend_skipped">Übersprungen</string>
+    <string name="routines_legend_off">An dem Tag nicht fällig</string>
+    <string name="routines_legend_today">Heute</string>
+    <string name="routines_legend_avoid">Aufhören</string>
+    <string name="routines_legend_kept">Ein Tag ohne</string>
+    <string name="routines_legend_slip">Ein Ausrutscher, im Rahmen deines Limits</string>
+    <string name="routines_legend_over">Über deinem Limit</string>
+    <string name="routines_legend_kinds">Arten</string>
+    <string name="routines_legend_build">Etwas, das du regelmäßig tun willst</string>
+    <string name="routines_legend_avoid_kind">Etwas, das du dir abgewöhnen willst</string>
+    <string name="routines_legend_chore">Eine Aufgabe, die wiederkommt, auch geteilt</string>
+    <string name="routines_legend_more">Außerdem</string>
+    <string name="routines_legend_streak">Mal in Folge</string>
+    <string name="routines_legend_check">Tippen hakt heute ab; halten trägt eine Menge ein</string>
+    <string name="routines_legend_tap">Tippe auf einen vergangenen Tag, um ihn zu ändern</string>
 </resources>

@@ -113,6 +113,8 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
     // @feature:habits.sidebar
     // Which routines the page shows, in a sheet (the web's phone Layers; kept across a rotation).
     var layers by rememberSaveable { mutableStateOf(false) }
+    // What the marks mean, in a sheet (the web's phone RoutinesLegend).
+    var legend by rememberSaveable { mutableStateOf(false) }
     // Today as the page last said it, read at the tap (the lambdas stay the same between models).
     val today by rememberUpdatedState((state as? ScreenState.Ready)?.model?.today)
     // @feature:habits.categories
@@ -133,6 +135,7 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
             onRestore = remember(layer) { { id: String -> layer.set(id, RoutineSet.Archived(false)) } },
             onView = remember { { viewMenu = true } },
             onLayers = remember { { layers = true } },
+            onLegend = remember { { legend = true } },
             viewMenu = {
                 RoutinesViewMenu(viewMenu, look?.view ?: RoutinesView.Table, onDismiss = { viewMenu = false }, look?.days ?: RoutinesDays.Auto, vm::setDays) { v ->
                     viewMenu = false
@@ -144,6 +147,7 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
     }
     val layersModel by vm.layers.collectAsState()
     RoutineLayersSheet(layers, layersModel, vm, vm::setTodayOnly) { layers = false }
+    RoutinesLegendSheet(legend) { legend = false }
 }
 
 /** Which routines the page shows, in a sheet (the web's phone `HabitsLayers`). */
@@ -197,6 +201,8 @@ fun RoutinesContent(
     viewMenu: (@Composable () -> Unit)? = null,
     /** The header's Layers button: which routines the page shows. */
     onLayers: (() -> Unit)? = null,
+    /** The header's ?: what the page's marks mean. */
+    onLegend: (() -> Unit)? = null,
     /** The category headings' ⋯, their names typed and Add category; null: none (a preview). */
     categories: CategoryMenus? = null,
     onOpen: (String) -> Unit,
@@ -216,7 +222,7 @@ fun RoutinesContent(
         val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, maxWidth - 16.dp) }
         val column = with(LocalDensity.current) { COLUMN.toPx() }
         val pan = rememberDaysPan(model?.daysChoice?.core, table?.let { column * (it.days - it.shown) })
-        Page(head, ui, listState, Modifier.testTag(Route.Routines.tag), onView = onView, viewMenu = viewMenu, onLayers = onLayers) {
+        Page(head, ui, listState, Modifier.testTag(Route.Routines.tag), onView = onView, viewMenu = viewMenu, onLayers = onLayers, onLegend = onLegend) {
             if (!none) item(key = "subtitle", contentType = "subtitle") {
                 Txt(
                     stringResource(R.string.habits_subtitle),
