@@ -290,6 +290,9 @@ with_db!(shares_a_list, async |url: String| {
     let same = json!({ "publicKey": ann.public_key, "kemPublicKey": kem(&ann) });
     let a = w.call(&ann, "PUT", "/api/identity", Some(same)).await;
     assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    // The account's identity, as /me says it (a passkey's unlock checks its master key against it).
+    let a = w.call(&ann, "GET", "/api/me", None).await;
+    assert_eq!(a.json()["publicKey"], ann.public_key.as_str(), "{}", a.body);
     let other = json!({ "publicKey": bob.public_key, "kemPublicKey": kem(&ann) });
     let a = w.call(&ann, "PUT", "/api/identity", Some(other)).await;
     assert_eq!(
