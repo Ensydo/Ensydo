@@ -33,6 +33,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -191,5 +192,30 @@ class KeptDraftCardTest : NotesComposeTest() {
         after.load()
         runBlocking { withContext(io) {} }
         assertEquals("Water the plants", after.value.value?.title)
+    }
+
+    // Signed out with the card open: the file goes, and neither its pending save nor its give-up
+    // brings it back, so the next account's new task starts empty.
+    // @feature:tasks.draft-kept
+    @Test
+    fun signedOutTheOpenCardKeepsNothing() {
+        Vault.testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val store = KeptDrafts({ file }, scope, io)
+        show(store)
+        rule.onNode(hasTestTag("new-task-input") and inSight).performTextInput("Payslip")
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(KEPT_SAVE_AFTER_MS + 100)
+        await { runBlocking { withContext(io) { file.exists() } } }
+        rule.onNode(hasTestTag("new-task-input") and inSight).performTextInput(" 2026")
+        rule.runOnIdle { store.signedOut() }
+        // Its save after the pause in typing, then the card gone (signed out, the screen changes).
+        rule.mainClock.advanceTimeBy(KEPT_SAVE_AFTER_MS + 100)
+        rule.waitForIdle()
+        next()
+        runBlocking { withContext(io) {} }
+        assertNull(store.value.value)
+        assertFalse(file.exists())
+        titleIs("")
+        assertEquals(0, count("draft-restored"))
     }
 }

@@ -1490,6 +1490,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             note is AccountNote.Unlocked || (note is AccountNote.Failed && note.code in SESSION_GONE) -> {
                 Log.w(TAG, "unlock failed: $note")
                 closeDriver()
+                keptDrafts.signedOut()
                 val app = getApplication<Application>()
                 // No reminder of an account this phone can't open any more.
                 viewModelScope.launch(Dispatchers.IO) {
@@ -1551,7 +1552,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // The photos and scans whose upload never succeeded: plaintext of the account that's gone.
         attachments.forget()
         commentFiles.forget()
-        keptDrafts.forget()
+        // A new task of the account that's gone: not kept for the next one (nor by its card still open).
+        keptDrafts.signedOut()
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
             // A local profile's goes with its store (above), after it.
