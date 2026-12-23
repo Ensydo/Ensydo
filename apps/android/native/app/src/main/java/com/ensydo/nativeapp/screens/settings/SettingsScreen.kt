@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextButton
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +62,6 @@ import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DensityChoice
 import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevStore
-import com.ensydo.nativeapp.ui.GreyPage
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LanguageStore
@@ -243,7 +243,7 @@ fun SettingsContent(
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
-    GreyPage { Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
+    SettingsFrame { Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
         val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode)

@@ -1,6 +1,11 @@
 package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.runtime.remember
+import com.ensydo.nativeapp.ui.LocalPullSearch
+import com.ensydo.nativeapp.notes.PhoneTouch
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextEquals
@@ -131,6 +136,24 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         scrollTo("settings-section-about")
         rule.onNodeWithTag("settings-section-about").performClick()
         assertEquals(listOf("appearance", "about"), opened)
+    }
+
+    /** The pull is the views' (the web's ListColumn): Settings has a search of its own. */
+    @Test
+    fun pullingSettingsDownOpensNoTaskSearch() {
+        var searches = 0
+        rule.setContent {
+            EnsydoTheme {
+                PhoneTouch {
+                    CompositionLocalProvider(LocalPullSearch provides { searches++ }) {
+                        SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) {}
+                    }
+                }
+            }
+        }
+        rule.onNode(hasScrollToNodeAction()).performTouchInput { swipeDown(startY = top + 200f, endY = bottom - 10f, durationMillis = 400) }
+        rule.waitForIdle()
+        assertEquals(0, searches)
     }
 
     // @feature:settings.sections-nav
