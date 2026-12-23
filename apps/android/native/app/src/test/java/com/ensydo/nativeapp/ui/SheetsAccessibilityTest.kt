@@ -1,11 +1,19 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -13,12 +21,18 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.list.FilterBar
@@ -164,4 +178,75 @@ class SheetsAccessibilityTest : NotesComposeTest() {
         rule.onNodeWithContentDescription("Close").assertDoesNotExist()
         assertEquals(listOf("Tags"), headings())
     }
+
+    private fun top() = rule.onNodeWithTag("sheet-top").fetchSemanticsNode().positionInRoot.y
+
+    private fun screen() = rule.onAllNodes(isRoot()).fetchSemanticsNodes().maxOf { it.size.height }
+
+    /** The routine's details and the privacy note, as the web's sheets with `detents`. */
+    private fun showHalf(tall: Boolean = true, onDismiss: () -> Unit = {}) = show {
+        EnsydoSheet(visible = true, onDismiss = onDismiss, half = true) {
+            Box(Modifier.fillMaxWidth().height(if (tall) 800.dp else 200.dp).testTag("sheet-top")) {
+                Box(Modifier.align(Alignment.BottomCenter).inSight().size(40.dp).testTag("sheet-foot"))
+            }
+        }
+    }
+
+    // @feature:views.sheet-drag
+    @Test
+    fun `a tall sheet rests half open, and a drag takes it up, back to half and away`() {
+        var closed = 0
+        showHalf { closed++ }
+        val half = top()
+        assertTrue("$half of ${screen()}", half > screen() / 2)
+        rule.onNodeWithTag("sheet-top").performTouchInput { swipe(Offset(centerX, 300f), Offset(centerX, -900f), 600) }
+        rule.waitForIdle()
+        val full = top()
+        assertTrue("$full after $half", full < screen() / 4)
+        rule.onNodeWithTag("sheet-top").performTouchInput { swipe(Offset(centerX, 100f), Offset(centerX, 100f + half - full), 1500) }
+        rule.waitForIdle()
+        assertEquals(half, top(), 1f)
+        assertEquals(0, closed)
+        rule.onNodeWithTag("sheet-top").performTouchInput { swipe(Offset(centerX, 10f), Offset(centerX, 1000f), 200) }
+        rule.waitForIdle()
+        assertEquals(1, closed)
+    }
+
+    // @feature:views.sheet-drag
+    @Test
+    fun `TalkBack opens a half sheet all the way and back, and its handle says what a tap does`() {
+        showHalf()
+        val half = top()
+        val open = rule.onNodeWithContentDescription("Open full screen")
+        open.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss))
+        open.performSemanticsAction(SemanticsActions.Expand)
+        rule.waitForIdle()
+        assertTrue(top() < half)
+        rule.onNodeWithContentDescription("Close").performSemanticsAction(SemanticsActions.Collapse)
+        rule.waitForIdle()
+        assertEquals(half, top(), 1f)
+        rule.onNodeWithContentDescription("Open full screen").performClick()
+        rule.waitForIdle()
+        assertTrue(top() < half)
+    }
+
+    // @feature:views.sheet-drag
+    @Test
+    fun `what stands at a sheet's bottom stays in sight half open`() {
+        showHalf()
+        fun foot() = rule.onNodeWithTag("sheet-foot").fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
+        assertEquals(screen().toFloat(), foot(), 2f)
+        rule.onNodeWithContentDescription("Open full screen").performClick()
+        rule.waitForIdle()
+        val end = rule.onNodeWithTag("sheet-top").fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
+        assertEquals(minOf(end, screen().toFloat()), foot(), 2f)
+    }
+
+    @Test
+    fun `a short sheet opens whole`() {
+        showHalf(tall = false)
+        rule.onNodeWithContentDescription("Close").assertExists()
+        assertTrue(top() + 200 <= screen())
+    }
 }
+
