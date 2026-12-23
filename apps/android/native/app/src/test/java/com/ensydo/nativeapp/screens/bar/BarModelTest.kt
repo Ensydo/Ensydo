@@ -95,7 +95,7 @@ class BarModelTest {
         val key = JSONObject(BarModel.key(listOf("garden", "today")))
         assertEquals("bar", key.getString("screen"))
         assertEquals(JSONArray(listOf("garden", "today")).toString(), key.getJSONArray("slots").toString())
-        assertEquals(JSONArray(listOf("habits", "calendar")).toString(), key.getJSONArray("opens").toString())
+        assertEquals(JSONArray(listOf("habits", "calendar", "filter")).toString(), key.getJSONArray("opens").toString())
     }
 
     // @feature:views.phone-bar

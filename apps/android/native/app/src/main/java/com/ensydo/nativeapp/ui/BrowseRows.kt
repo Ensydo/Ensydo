@@ -71,7 +71,7 @@ class BrowseRowsScope(
     val progress: ListProgress? = null,
     /** What the Routines and Calendar tiles say; null until the core has it. */
     val tiles: BrowseTiles? = null,
-    /** The favourite places, which holding a list or an area adds to; null: none. */
+    /** The favourite places, which holding a list, an area or a saved filter adds to; null: none. */
     val favourites: BrowseFavourites? = null,
 ) {
     val browse = state.browse
@@ -198,15 +198,18 @@ private val filterRows: BrowseRows = {
     if (filters.isNotEmpty()) {
         Txt(stringResource(R.string.view_filters), Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 14.dp, bottom = 4.dp))
         for (f in filters) {
-            BrowseRow(
-                ui,
-                "filter:${f.id}",
-                f.name.ifEmpty { stringResource(R.string.untitled) },
-                { mono -> GlyphMark(f.icon ?: ListGlyph.Lucide(LucidePaths.ListFilter), mono ?: c.mutedForeground) },
-                0,
-                openFilter == f.id,
-                tag = "filter:${f.id}",
-            ) { onOpenFilter(f.id) }
+            FavouriteHold(favourites, "filter:${f.id}") { hold ->
+                BrowseRow(
+                    ui,
+                    "filter:${f.id}",
+                    f.name.ifEmpty { stringResource(R.string.untitled) },
+                    { mono -> GlyphMark(f.icon ?: ListGlyph.Lucide(LucidePaths.ListFilter), mono ?: c.mutedForeground) },
+                    0,
+                    openFilter == f.id,
+                    tag = "filter:${f.id}",
+                    onHold = hold,
+                ) { onOpenFilter(f.id) }
+            }
         }
     }
 }

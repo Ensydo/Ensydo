@@ -146,6 +146,14 @@ class BarPlacesComposeTest : NotesComposeTest() {
         assertEquals("inbox", shownPlace(Route.List("in"), "in"))
     }
 
+    // @feature:views.saved-filters
+    @Test
+    fun aSavedFilterIsAPlaceByItsPage() {
+        assertEquals(Route.Filter("f1"), barRoute(BarChoice("filter:f1", ChoiceKind.Filter, "This week")))
+        assertEquals("filter:f1", shownPlace(Route.Filter("f1"), "in"))
+        assertEquals("filter:f1", recentPlace(Route.Filter("f1"), "in"))
+    }
+
     // @feature:views.phone-bar
     // @feature:views.url-links
     @Test
