@@ -406,7 +406,15 @@ struct SessionTests {
     new.restore(draft.picks)
     let both = await new.take()
     #expect(both["priority"] == 1)
-    #expect(both["when"] == draft.picks["when"])
+    #expect(both["start"]?.present != nil)
+    #expect(both["start"] == draft.picks["start"])
+
+    // A tag picked meanwhile joins those that come back.
+    new.pick(.tag("Phone", add: true))
+    new.pick(.tag("garden", add: true))
+    new.restore(draft.picks)
+    let joined = await new.take()["tags"]?.array?.compactMap(\.string)
+    #expect(joined == (draft.picks["tags"]?.array?.compactMap(\.string) ?? []) + ["garden"])
 
     // Only a note: it gets a title.
     var note = NewTask.Draft()

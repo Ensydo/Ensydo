@@ -283,9 +283,9 @@ struct AtMost: Layout {
   }
 }
 
-/// Side by side, each at its own width. Only on a line that's too short do those with a layout
-/// priority below 0 get narrower, the widest first; an `HStack` shares the width out evenly and
-/// cuts a name that would have fitted.
+/// Side by side, each at its own width. On a line that's too short those with a layout priority
+/// below 0 get narrower, the widest first, as far as they can; then the others too. An `HStack`
+/// shares the width out evenly and cuts a name that would have fitted.
 struct Line: Layout {
   let spacing: CGFloat
 
@@ -294,14 +294,21 @@ struct Line: Layout {
     var all = subviews.map { (size: $0.sizeThatFits(.unspecified), cut: false) }
     let gaps = spacing * CGFloat(max(0, all.count - 1))
     var over = all.reduce(gaps) { $0 + $1.size.width } - (width ?? .infinity)
-    let names = subviews.indices.filter { subviews[$0].priority < 0 }
-    while over > 0.5, let i = names.max(by: { all[$0].size.width < all[$1].size.width }) {
-      // A little at a time, so long names end up about equally long.
-      let widest = all[i].size.width
-      let take = min(over, widest, 4)
-      if take <= 0 { break }
-      all[i] = (CGSize(width: widest - take, height: all[i].size.height), true)
-      over -= take
+    if over <= 0.5 { return all }
+    // An icon beside a name stays whole.
+    let least = subviews.map { $0.sizeThatFits(.init(width: 0, height: nil)).width }
+    for first in [true, false] {
+      while over > 0.5,
+        let i = subviews.indices
+          .filter({ (subviews[$0].priority < 0) == first && all[$0].size.width > least[$0] })
+          .max(by: { all[$0].size.width < all[$1].size.width })
+      {
+        // A little at a time, so long names end up about equally long.
+        let widest = all[i].size.width
+        let take = min(over, widest - least[i], 4)
+        all[i] = (CGSize(width: widest - take, height: all[i].size.height), true)
+        over -= take
+      }
     }
     return all
   }
