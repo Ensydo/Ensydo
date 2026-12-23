@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsFocused
@@ -79,31 +80,35 @@ class CardChecklistTest {
 
     private var shown by mutableStateOf(on)
 
-    private fun show(checklist: CardChecklist = on, answer: Boolean = false) = compose.setContent {
-        shown = checklist
-        EnsydoTheme {
-            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                TaskCardOverlay(
-                    req = CardRequest(task, CardOrigin.None),
-                    listName = "Travel",
-                    inInbox = false,
-                    rowRect = { null },
-                    onSave = {},
-                    onRename = { _, _ -> },
-                    body = "",
-                    notesCore = core,
-                    onDone = {},
-                    onCheckOff = {},
-                    onUncheck = {},
-                    checklist = if (answer) shown else checklist,
-                    onChecklist = { t, tap ->
-                        heard += "${t.id}:$tap"
-                        // As the core answers the toggle: the checklist on, no lines yet.
-                        if (answer && tap is ChecklistTap.Mode) shown = shown.copy(on = tap.on)
-                    },
-                )
+    private fun show(checklist: CardChecklist = on, answer: Boolean = false) {
+        compose.setContent {
+            shown = checklist
+            EnsydoTheme {
+                Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                    TaskCardOverlay(
+                        req = CardRequest(task, CardOrigin.None),
+                        listName = "Travel",
+                        inInbox = false,
+                        rowRect = { null },
+                        onSave = {},
+                        onRename = { _, _ -> },
+                        body = "",
+                        notesCore = core,
+                        onDone = {},
+                        onCheckOff = {},
+                        onUncheck = {},
+                        checklist = if (answer) shown else checklist,
+                        onChecklist = { t, tap ->
+                            heard += "${t.id}:$tap"
+                            // As the core answers the toggle: the checklist on, no lines yet.
+                            if (answer && tap is ChecklistTap.Mode) shown = shown.copy(on = tap.on)
+                        },
+                    )
+                }
             }
         }
+        // The core reads the notes beside the main thread, and what's under them comes with them: a line can't be touched before.
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("notes-editor").fetchSemanticsNodes().isNotEmpty() }
     }
 
     // @feature:tasks.checklist
