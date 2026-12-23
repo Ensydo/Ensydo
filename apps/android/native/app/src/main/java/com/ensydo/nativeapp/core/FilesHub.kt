@@ -161,8 +161,5 @@ class FilesHub {
             val each = coming.sumOf { u -> if (u.total > 0) (u.sent.toDouble() / u.total).coerceIn(0.0, 1.0) else 0.0 }
             return Math.round(each / coming.size * 100) / 100f
         }
-
-        /** The files kept for [item], from [kept]. */
-        fun keptOf(kept: List<KeptFile>, item: String): List<KeptFile> = kept.filter { it.item == item }
     }
 }

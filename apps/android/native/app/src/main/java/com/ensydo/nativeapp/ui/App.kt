@@ -52,10 +52,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
-import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.CommentFiles
 import com.ensydo.nativeapp.LocalAttachLaunchers
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.ui.account.DeviceLinkActions
@@ -942,12 +942,15 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         { m ->
                             val uploads by vm.files.uploads.collectAsState()
                             val errors = rememberAttachErrors(vm.files.ended, task.id)
+                            // @feature:comments.add
+                            // The task's and its comments' (an edited picture of one's own comment, as the web's row shows it).
+                            val owners = remember(task.id, card?.comments) { CommentFiles.owners(task.id, card?.comments?.comments.orEmpty()) }
                             // @feature:attachments.viewer
                             val opening by vm.viewer.opening.collectAsState()
                             val openingIds = remember(opening) { opening.values.mapTo(HashSet()) { it.id } }
                             CardAttachments(
                                 card?.attachments.orEmpty(),
-                                FilesHub.of(uploads, task.id),
+                                uploads.filter { it.item in owners },
                                 onOpen = { a -> vm.viewer.open(task.id, a, among = card?.attachments.orEmpty()) },
                                 // @feature:attachments.remove
                                 onRemove = { a -> vm.removeAttachment(task.id, a.id) },
@@ -955,7 +958,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 errors = errors,
                                 opening = openingIds,
                                 // @feature:attachments.camera-scan
-                                kept = FilesHub.keptOf(vm.files.kept.collectAsState().value, task.id),
+                                kept = vm.files.kept.collectAsState().value.filter { it.item in owners },
                                 onRetry = { k -> vm.attachments.retry(k.path, System.currentTimeMillis()) },
                                 onSave = LocalAttachLaunchers.current?.let { l -> l::save },
                                 onDiscard = { k -> vm.attachments.discard(k.path) },

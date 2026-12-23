@@ -147,7 +147,7 @@ export const FEATURES: Feature[] = [
   { id: 'capture.extension', title: 'Browser extension saves the current page as a task', web: 'done', android: 'n/a:browser extension' },
   { id: 'capture.quick-add-notification', title: 'Silent notification to add a task without opening the app (Android)', web: 'done', android: 'done' },
   { id: 'capture.share-target', title: 'Share text, links or pictures from another app into Ensydo to save them as a task', web: 'done', android: 'done' },
-  // Android: photos and files go with a comment and show under it; the paperclip also takes a photo or scans a document; missing: a new drawing (no drawing editor yet, Dm6amjU1) and editing a picture of one's own comment.
+  // Android: photos and files go with a comment and show under it; the paperclip also takes a photo or scans a document, and a picture of one's own comment can be edited; missing: a new drawing (no drawing editor yet, Dm6amjU1).
   { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'partial:mRBdsDZS' },
   { id: 'comments.draft', title: 'An unsent comment is kept per task', web: 'done', android: 'done' },
   { id: 'comments.links', title: 'Copy a link to a comment; links in comments open or copy', web: 'done', android: 'done' },
