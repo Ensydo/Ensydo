@@ -44,7 +44,7 @@ fun NotesViewScreen(vm: ViewPageViewModel, screens: ScreenSource, tag: String, u
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     // @feature:tags.filter
-    val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter)
+    val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter, vm::allTags)
     Box(Modifier.fillMaxSize()) {
         ViewPageContent(
             state, notesHead(), stringResource(R.string.empty_notes_view), tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window,

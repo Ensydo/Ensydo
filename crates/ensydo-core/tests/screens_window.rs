@@ -112,6 +112,7 @@ fn shown_of(keys: &[ScreenKey], window: Option<(u32, u32)>, records: Vec<LocalRe
                 key: key.clone(),
                 from,
                 to,
+                all_tags: false,
             };
             assert!(core.update(Event::Screens(window)).is_empty());
         }
@@ -179,6 +180,7 @@ fn a_list_reads_by_windows_headings_among_its_rows() {
         key: key.clone(),
         from: 0,
         to: 120,
+        all_tags: false,
     }));
     let v = json_of(&core, &key);
     // The head without its rows: 300 open rows and the headings of the pinned ones and the two
@@ -222,6 +224,7 @@ fn a_list_reads_by_windows_headings_among_its_rows() {
         key: key.clone(),
         from: 195,
         to: 210,
+        all_tags: false,
     }));
     let told: Vec<&Request> = out
         .iter()
@@ -241,6 +244,7 @@ fn a_list_reads_by_windows_headings_among_its_rows() {
         key: key.clone(),
         from: 195,
         to: 210,
+        all_tags: false,
     }));
     assert!(
         out.iter()
@@ -251,6 +255,7 @@ fn a_list_reads_by_windows_headings_among_its_rows() {
         key: key.clone(),
         from: 290,
         to: 400,
+        all_tags: false,
     }));
     let w = items(&json_of(&core, &key));
     assert_eq!(w.len(), 13);
@@ -273,6 +278,7 @@ fn completed_tasks_in_their_section_and_a_view_by_list() {
         key: key.clone(),
         from: 301,
         to: 305,
+        all_tags: false,
     }));
     let v = json_of(&core, &key);
     assert_eq!(v["count"].as_u64(), Some(354));
@@ -291,6 +297,7 @@ fn completed_tasks_in_their_section_and_a_view_by_list() {
         key: anytime.clone(),
         from: 0,
         to: 20,
+        all_tags: false,
     }));
     let v = json_of(&core, &anytime);
     assert_eq!(v["screen"], "view");
@@ -327,6 +334,7 @@ fn other_screens_read_whole() {
         key: list(screens::list::ListLook::default()),
         from: 0,
         to: 5,
+        all_tags: false,
     }));
     assert!(
         out.iter()
@@ -376,6 +384,7 @@ fn upcoming_reads_by_windows_its_days_among_its_rows() {
         key: key.clone(),
         from: 0,
         to: 6,
+        all_tags: false,
     }));
     let v = json_of(&core, &key);
     assert_eq!(v["screen"], "upcoming");
@@ -417,6 +426,7 @@ fn upcoming_reads_by_windows_its_days_among_its_rows() {
         key: key.clone(),
         from: 84,
         to: 88,
+        all_tags: false,
     }));
     assert_eq!(
         items(&json_of(&core, &key)),
@@ -485,6 +495,7 @@ fn an_area_reads_by_windows_each_lists_heading_among_its_rows() {
         key: key.clone(),
         from: 0,
         to: 7,
+        all_tags: false,
     }));
     let v = json_of(&core, &key);
     assert_eq!(v["screen"], "area");
@@ -532,6 +543,7 @@ fn an_area_reads_by_windows_each_lists_heading_among_its_rows() {
         key: key.clone(),
         from: 5,
         to: 10,
+        all_tags: false,
     }));
     assert_eq!(
         items(&json_of(&core, &key)),
@@ -553,6 +565,7 @@ fn an_areas_list_page_reads_by_windows_with_its_lists_headings() {
         key: key.clone(),
         from: 0,
         to: 7,
+        all_tags: false,
     }));
     let v = json_of(&core, &key);
     assert_eq!(v["screen"], "list");
@@ -686,6 +699,7 @@ fn today_reads_by_windows_its_parts_among_its_rows() {
         key: key.clone(),
         from: 6,
         to: 9,
+        all_tags: false,
     }));
     assert_eq!(
         items(&json_of(&core, &key)),
@@ -775,4 +789,44 @@ fn notes_read_by_windows() {
         v["items"][1]["note"]["preview"],
         json!(["First line", "Second"])
     );
+}
+
+/// The filter's tags: a head has the first few and the chosen ones, all of them only while the
+/// shell says its Tags sheet is open (78NKy952). An account can have thousands.
+#[test]
+fn a_head_has_every_tag_only_while_the_tags_sheet_is_open() {
+    let mut records = records();
+    for (n, r) in records
+        .iter_mut()
+        .filter(|r| r.id.starts_with('t'))
+        .enumerate()
+        .take(300)
+    {
+        if let Some(p) = &mut r.payload {
+            p["fields"]["tags"] = json!([format!("tag{n:03}")]);
+        }
+    }
+    let look = serde_json::from_value(json!({ "filter": { "tags": { "tag200": "in" } } })).unwrap();
+    let key = list(look);
+    let mut core = shown_of(std::slice::from_ref(&key), None, records);
+    let mut read = |all_tags| {
+        core.update(Event::Screens(screens::Event::Window {
+            key: key.clone(),
+            from: 0,
+            to: 20,
+            all_tags,
+        }));
+        json_of(&core, &key)["filters"].clone()
+    };
+    let few = read(false);
+    let tags = few["tags"].as_array().unwrap();
+    assert_eq!(tags.len(), 31);
+    assert_eq!(tags[0]["tag"], "tag000");
+    // The chosen one is there too, and the chip names it where it stands now.
+    assert_eq!(tags[30]["tag"], "tag200");
+    assert_eq!(few["tagsChip"], json!({ "first": 30, "more": 0 }));
+    let all = read(true);
+    assert_eq!(all["tags"].as_array().map(Vec::len), Some(300));
+    assert_eq!(all["tagsChip"], json!({ "first": 200, "more": 0 }));
+    assert_eq!(read(false), few);
 }

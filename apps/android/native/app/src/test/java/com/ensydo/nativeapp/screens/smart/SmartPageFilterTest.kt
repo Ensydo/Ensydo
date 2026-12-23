@@ -52,7 +52,8 @@ class SmartPageFilterTest {
             }
         }
 
-        override fun send(event: () -> JSONObject) {}
+        val sent = CopyOnWriteArrayList<JSONObject>()
+        override fun send(event: () -> JSONObject) { sent.add(event()) }
     }
 
     private class Mem(val looks: MutableMap<SmartView, ListLook> = mutableMapOf()) : SmartLookStore {
@@ -76,6 +77,24 @@ class SmartPageFilterTest {
     }
 
     private fun query(key: String): String? = JSONObject(key).optJSONObject("look")?.optJSONObject("filter")?.optString("query")
+
+    /** The Tags sheet open: every tag is asked for, also of the next key (a tag tapped), until it closes. */
+    // @feature:tags.filter
+    @Test
+    fun theOpenTagsSheetAsksForEveryTagAcrossLooks() {
+        val screens = Fake()
+        val vm = UpcomingViewModel(screens, looks = Mem(), io = Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        fun asked(look: ListLook) = screens.sent.filter { it.optString("event") == "window" && it.getJSONObject("key").toString() == JSONObject(Route.Upcoming.keyOf(look)).toString() }.map { it.getBoolean("allTags") }
+        assertEquals(false, asked(ListLook()).first())
+        vm.allTags(true)
+        assertEquals(true, asked(ListLook()).last())
+        vm.setFilter { it.withTag("work", FilterPick.In) }
+        val picked = ListLook(filter = ListFilter(tags = mapOf("work" to FilterPick.In)))
+        assertEquals(true, wait { asked(picked).firstOrNull() })
+        vm.allTags(false)
+        assertEquals(false, asked(picked).last())
+    }
 
     @Test
     fun whatsTypedOnTodayRidesInItsKeyAndIsNeverKept() {

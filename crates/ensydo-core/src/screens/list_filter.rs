@@ -519,6 +519,31 @@ pub struct ListFilters {
     pub active: bool,
 }
 
+impl ListFilters {
+    /// These filters with the first `most` tags and every chosen one, for a shell whose Tags sheet
+    /// is closed: an account can have thousands.
+    #[must_use]
+    pub fn with_tags_up_to(&self, most: usize) -> Self {
+        let tags: Vec<TagOption> = self
+            .tags
+            .iter()
+            .enumerate()
+            .filter(|(i, t)| *i < most || t.pick.is_some())
+            .map(|(_, t)| t.clone())
+            .collect();
+        Self {
+            kinds: self.kinds.clone(),
+            kinds_chip: self.kinds_chip.clone(),
+            assignees: self.assignees.clone(),
+            assignees_chip: self.assignees_chip.clone(),
+            // (It names its first tag by its place, which moves when tags before it are left out.)
+            tags_chip: chip_pick(tags.iter().map(|t| t.pick.is_some())),
+            tags,
+            active: self.active,
+        }
+    }
+}
+
 /// The Types chip's kinds: tasks and notes are rows; routines are the block above them
 /// (`TagFilterBar.svelte` `kinds`).
 const KINDS: [&str; 3] = ["task", "note", "habit"];

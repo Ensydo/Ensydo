@@ -28,7 +28,8 @@
 //!
 //! The head's `parts` say, for each part (a list's with its `key`, an area's with its list's id), its heading, where its rows
 //! are among the items, how many and how many are open: the shell lays the whole screen out (folds, counts, the sticky heading) from them,
-//! and draws a row it hasn't read yet as a placeholder until its window comes.
+//! and draws a row it hasn't read yet as a placeholder until its window comes. Its `filters` have
+//! the first [`TAGS`] tags and the chosen ones; all of them while the shell's Tags sheet is open.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -38,12 +39,29 @@ use super::area::{AreaPart, AreaScreen};
 use super::arrange::{GroupKey, OverduePlace};
 use super::browse::ListIcon;
 use super::list::{DoneMode, ListRow, ListScreen, PartHead};
+use super::list_filter::ListFilters;
 use super::notes::{NoteRow, NotesScreen};
 use super::row::{Row, TaskRow};
 use super::today::Today;
 use super::upcoming::{GroupKind, Upcoming};
 use super::views::ViewScreen;
 use crate::features::batch::{DropDay, TodayDrop};
+
+/// How many tags a head's filter offers while the Tags chip's sheet is closed, besides the chosen
+/// ones: what the chip says and the sheet's first screen. An account can have thousands, so all
+/// of them cross only while the sheet is open ([`Window::all_tags`]).
+pub const TAGS: usize = 30;
+
+/// What the shell draws of a long screen ([`super::Event::Window`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Window {
+    /// The first item.
+    pub from: u32,
+    /// After the last.
+    pub to: u32,
+    /// Every tag the filter offers, for the open sheet; else the first [`TAGS`] and the chosen.
+    pub all_tags: bool,
+}
 
 /// The pinned group's key, for Upcoming's pinned tasks' heading.
 static PINNED: GroupKey = GroupKey::Pinned;
@@ -442,8 +460,15 @@ pub fn items(screen: &Screen, from: usize, to: usize) -> Option<(usize, Vec<Item
 ///
 /// # Errors
 /// When it can't be written (it always can: plain values).
-pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<String>> {
-    let (from, to) = (window.0 as usize, window.1 as usize);
+pub fn json(screen: &Screen, window: Window) -> Option<serde_json::Result<String>> {
+    let (from, to) = (window.from as usize, window.to as usize);
+    let filters = |f: &ListFilters| {
+        if window.all_tags {
+            f.clone()
+        } else {
+            f.with_tags_up_to(TAGS)
+        }
+    };
     let head = match screen {
         Screen::List(l) => Screen::List(Box::new(ListScreen {
             rows: Vec::new(),
@@ -463,7 +488,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             sections: l.sections.clone(),
             done_subtasks: l.done_subtasks,
             progress: l.progress,
-            filters: l.filters.clone(),
+            filters: filters(&l.filters),
             layout: l.layout,
             routines: l.routines.clone(),
             today: l.today.clone(),
@@ -483,7 +508,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             options: v.options.clone(),
             offers_done: v.offers_done,
             tag_color: v.tag_color.clone(),
-            filters: v.filters.clone(),
+            filters: filters(&v.filters),
             done_count: v.done_count,
             chips: super::list_chips::Chips::default(),
         })),
@@ -496,7 +521,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             done: Vec::new(),
             events: u.events.clone(),
             empty: u.empty.clone(),
-            filters: u.filters.clone(),
+            filters: filters(&u.filters),
             done_count: u.done_count,
             chips: super::list_chips::Chips::default(),
         })),
@@ -525,14 +550,14 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             events: t.events.clone(),
             empty: t.empty.clone(),
             reschedule: t.reschedule,
-            filters: t.filters.clone(),
+            filters: filters(&t.filters),
             done_count: t.done_count,
         })),
         Screen::Notes(n) => Screen::Notes(Box::new(NotesScreen {
             options: n.options.clone(),
             groups: Vec::new(),
             next_change_at: n.next_change_at,
-            filters: n.filters.clone(),
+            filters: filters(&n.filters),
         })),
         _ => return None,
     };
