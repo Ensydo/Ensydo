@@ -3497,6 +3497,7 @@ export type AppType = HonoBase<
               agentOf?: string | null | undefined;
               admin?: boolean | undefined;
               apiKey?: string | null | undefined;
+              publicKey?: string | null | undefined;
               plan?:
                 | {
                     plan: 'month' | 'year' | 'free';
