@@ -47,6 +47,7 @@ pub mod completed;
 mod cx;
 pub mod delete_account;
 pub mod draft_card;
+pub mod drafts;
 pub mod event_text;
 pub mod feed;
 pub mod filter_editor;
@@ -354,6 +355,8 @@ pub enum ScreenKey {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         limit: Option<u32>,
     },
+    /// History's Drafts: what this device kept of tasks gone elsewhere ([`drafts`]).
+    Drafts,
     /// Search results for what's typed.
     Search {
         /// The query.
@@ -696,6 +699,8 @@ pub enum Screen {
     Trash(Box<bins::Bin>),
     /// [`ScreenKey::Completed`].
     Completed(Box<completed::Completed>),
+    /// [`ScreenKey::Drafts`].
+    Drafts(Box<drafts::Drafts>),
     /// [`ScreenKey::Search`].
     Search(Box<search::SearchResults>),
     /// [`ScreenKey::View`].
@@ -812,6 +817,18 @@ pub enum Waiting {
         /// Which start it's for.
         generation: u32,
     },
+    /// What the engine kept for Drafts ([`Screens::rescued`]).
+    Rescued {
+        /// Which start it's for.
+        generation: u32,
+    },
+    /// A kept draft's list's records, for its history ([`Screens::draft_logs`]).
+    DraftLogs {
+        /// Which start it's for.
+        generation: u32,
+        /// The list.
+        space: String,
+    },
 }
 
 /// What the screens' models are worked out with.
@@ -846,6 +863,11 @@ pub struct Screens {
     spaces: Vec<ensydo_types::protocol::SpaceInfo>,
     /// [`Self::spaces`] were read since the start.
     spaces_read: bool,
+    /// What the engine kept (its stored `rescued`), read while Drafts shows.
+    rescued: Vec<ensydo_kernel::sync::engine::Rescued>,
+    /// The history of the drafts' lists, by list, read with [`Self::rescued`] (the view keeps
+    /// history without its content).
+    draft_logs: BTreeMap<String, Vec<LocalRecord>>,
     /// The first read of every record failed: the end of a sync, a write, a tick or a screen
     /// shown tries it again (a profile without an account never syncs).
     load_failed: bool,
@@ -1338,6 +1360,26 @@ impl Screens {
                 folded,
                 limit.unwrap_or(completed::PAGE),
             ))),
+            ScreenKey::Drafts => {
+                Screen::Drafts(Box::new(drafts::build(v, cx, &self.rescued, || {
+                    self.builder
+                        .ids()
+                        .filter_map(|id| {
+                            let r = self.builder.get(id)?;
+                            r.payload.as_ref().filter(|p| drafts::reads(p))?;
+                            let (rev, seq) = self.revs.get(id).copied().unwrap_or_default();
+                            Some(feed::history_record(
+                                &r.id,
+                                &r.space_id,
+                                r.payload.clone(),
+                                rev,
+                                seq,
+                            ))
+                        })
+                        .chain(self.draft_logs.values().flatten().cloned())
+                        .collect()
+                })))
+            }
             ScreenKey::Trash => Screen::Trash(Box::new(bins::build(
                 v,
                 cx,
@@ -1510,6 +1552,8 @@ impl Screens {
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
             ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
             ScreenKey::Completed { .. } => any(&|t| completed::concerns(t)),
+            // (Read again when what's kept changes: titles and fates go with it.)
+            ScreenKey::Drafts => false,
             ScreenKey::Search { query, .. } => any(&|t| search::concerns(v, cx, query, t)),
             ScreenKey::View { view, .. } => any(&|t| views::concerns(v, cx, view, t)),
             ScreenKey::SmartBoard { of, .. } => match of {

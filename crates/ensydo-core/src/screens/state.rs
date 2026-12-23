@@ -939,6 +939,7 @@ impl Screens {
         };
         fx.ask(Effect::Storage(op), crate::Waiting::Screens(waiting));
         self.read_spaces(fx);
+        self.read_rescued(fx);
     }
 
     /// Reads again the records whose stored version isn't the one the screens have, and those
@@ -979,6 +980,21 @@ impl Screens {
     /// Asks for the spaces stored at the last pull ([`Screens::spaces`]), while a screen that
     /// needs them is shown (a routine's Move sheet, Browse's shared areas): when it's shown, and
     /// after a sync.
+    /// Reads what the engine kept, while Drafts shows ([`Screens::rescued`]).
+    pub(super) fn read_rescued(&self, fx: &mut Effects<'_>) {
+        if self.cx.is_none() || !self.shown.contains_key(&ScreenKey::Drafts) {
+            return;
+        }
+        fx.ask(
+            Effect::Storage(StorageOp::GetMeta {
+                key: ensydo_kernel::sync::engine::meta::RESCUED.to_owned(),
+            }),
+            crate::Waiting::Screens(Waiting::Rescued {
+                generation: self.generation,
+            }),
+        );
+    }
+
     pub(super) fn read_spaces(&self, fx: &mut Effects<'_>) {
         if !self.shown.keys().any(needs_spaces) {
             return;

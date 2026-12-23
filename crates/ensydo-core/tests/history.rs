@@ -548,3 +548,81 @@ fn a_folded_day_and_a_long_history_show_their_counts_without_every_row() {
     assert_eq!(s["days"][0]["folded"], true);
     assert_eq!(s["more"], true);
 }
+
+/// A kept task: `t9` in `l1`, renamed here, deleted for good by `u2` meanwhile.
+fn kept_world() -> World {
+    let mut w = world();
+    let payload = |title: &str| {
+        json!({ "type": "item", "schema": 4, "t": "00000000100aadev2",
+                "fields": { "title": title, "listId": "l1", "order": "a5", "body": "" },
+                "ts": { "title": "00000000100aadev2" } })
+    };
+    let kept = json!([{
+        "id": "t9", "spaceId": "l1", "keyId": "k1",
+        "payload": payload("Call [Ana](https://example.com)"),
+        "synced": payload("Call Ana"),
+        "at": NOON - 60_000,
+    }]);
+    w.meta.insert("rescued".into(), kept.to_string());
+    let log = LocalRecord {
+        payload: json!({ "type": "log", "schema": 4, "t": "00000000100aadev3", "by": "u2",
+            "entries": [{ "item": "t9", "k": "deleted", "at": NOON - 30_000 }] })
+        .as_object()
+        .cloned(),
+        ..record("g1", "l1", "log", &json!({}))
+    };
+    w.records.insert("g1".into(), log.clone());
+    w.event(Event::Screens(ScreensEvent::Changed {
+        ids: vec!["g1".into()],
+    }));
+    w.settle();
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Drafts,
+    }));
+    w.settle();
+    w
+}
+
+// @feature:history.drafts
+#[test]
+fn a_kept_task_shows_with_what_happened_to_it_and_comes_back() {
+    let mut w = kept_world();
+    let s = w.screen(&ScreenKey::Drafts);
+    let d = &s["drafts"][0];
+    assert_eq!(d["id"], "t9");
+    assert_eq!(d["title"], "Call Ana");
+    assert_eq!(d["list"], json!({ "name": "Home" }));
+    assert_eq!(
+        d["fate"],
+        json!({ "by": "" }),
+        "deleted for good by someone else"
+    );
+    assert_eq!(d["day"], "2026-12-16");
+    assert_eq!(d["days"], 0);
+    assert_eq!(s["drafts"].as_array().unwrap().len(), 1);
+
+    let notes = w.history(HistoryEvent::RestoreDraft {
+        now: NOON,
+        id: "t9".into(),
+        inbox: "l1".into(),
+    });
+    let ids = wrote(&notes);
+    assert!(ids.contains(&"t9".to_owned()), "{ids:?}");
+    w.settle();
+    assert_eq!(w.screen(&ScreenKey::Drafts)["drafts"], json!([]));
+    let task = ids.iter().find(|i| *i != "t9").unwrap();
+    assert!(w.records.contains_key(task), "a task again");
+}
+
+// @feature:history.drafts
+#[test]
+fn a_draft_let_go_is_gone_from_this_device() {
+    let mut w = kept_world();
+    let notes = w.history(HistoryEvent::LetGoDraft {
+        now: NOON,
+        id: "t9".into(),
+    });
+    wrote(&notes);
+    w.settle();
+    assert_eq!(w.screen(&ScreenKey::Drafts)["drafts"], json!([]));
+}

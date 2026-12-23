@@ -161,6 +161,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.held_in.remove(&key);
             let spaces = needs_spaces(&key);
             let plan = key == ScreenKey::CalendarPlan;
+            let drafts = key == ScreenKey::Drafts;
             if s.shown.get(&key) != Some(&screen) {
                 s.shown.insert(key.clone(), screen);
                 fx.tell(Effect::Screens { changed: vec![key] });
@@ -171,6 +172,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             }
             if spaces && s.cx.is_some() {
                 s.read_spaces(fx);
+            }
+            if drafts {
+                s.read_rescued(fx);
             }
         }
         Event::Window { key, from, to } => {
@@ -422,6 +426,56 @@ pub fn resolve(
             );
             s.read_spaces(fx);
         }
+        (Waiting::Rescued { generation }, answer) => {
+            // (A read that failed keeps what was read before.)
+            if generation != s.generation {
+                return Ok(());
+            }
+            if let Answer::Meta { value } = answer {
+                let rescued: Vec<ensydo_kernel::sync::engine::Rescued> = value
+                    .filter(|v| !v.is_empty())
+                    .and_then(|v| serde_json::from_str(&v).ok())
+                    .unwrap_or_default();
+                // Their lists' history, read each time (it says what happened to them).
+                let spaces: BTreeSet<String> = rescued
+                    .iter()
+                    .filter(|k| !k.partial.unwrap_or(false))
+                    .map(|k| k.space_id.clone())
+                    .collect();
+                s.draft_logs.retain(|space, _| spaces.contains(space));
+                for space in spaces {
+                    fx.ask(
+                        Effect::Storage(StorageOp::BySpace {
+                            space_id: space.clone(),
+                        }),
+                        crate::Waiting::Screens(Waiting::DraftLogs { generation, space }),
+                    );
+                }
+                if rescued != s.rescued {
+                    s.rescued = rescued;
+                    s.refresh(fx);
+                }
+            }
+        }
+        (Waiting::DraftLogs { generation, space }, Answer::Records { records }) => {
+            if generation != s.generation {
+                return Ok(());
+            }
+            let logs: Vec<_> = records
+                .into_iter()
+                .filter(|r| {
+                    r.payload.as_ref().is_some_and(|p| {
+                        p.get("type").and_then(serde_json::Value::as_str) == Some("log")
+                    })
+                })
+                .collect();
+            if s.draft_logs.get(&space) != Some(&logs) {
+                s.draft_logs.insert(space, logs);
+                s.refresh(fx);
+            }
+        }
+        // (A read that failed keeps what was read before.)
+        (Waiting::DraftLogs { .. }, _) => {}
         (Waiting::Spaces { generation }, answer) => {
             if generation != s.generation {
                 return Ok(());
@@ -543,6 +597,14 @@ fn ends_sync(r: &Request) -> bool {
 /// core's own features wrote).
 pub(crate) fn follow(s: &mut Screens, fx: &mut Effects<'_>, wrote: Vec<String>) {
     let (mut ids, synced) = changed_ids(fx.requests());
+    // Drafts: what the engine kept changed (restored, let go, kept anew).
+    let rescued = fx.requests().iter().any(|r| {
+        matches!(&r.effect, Effect::Storage(StorageOp::SetMeta { key, .. } | StorageOp::SetMetaIf { key, .. })
+            if key == ensydo_kernel::sync::engine::meta::RESCUED)
+    });
+    if rescued {
+        s.read_rescued(fx);
+    }
     if synced {
         if !s.loaded {
             // The first read is on its way (or failed): what's named is read again after it, and
