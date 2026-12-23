@@ -75,7 +75,7 @@ import { TabReminders } from '../tab-reminders';
 import { serverRefused } from '../update';
 import { hiddenSince } from '../visibility';
 import type { Account, Screen } from './account.svelte';
-import { runJobs, type AfterSyncJob } from './after-sync';
+import { emptyTrash, runJobs, type AfterSyncJob } from './after-sync';
 import type { Boot, Ended } from './boot.svelte';
 import type { Launch } from './launch.svelte';
 import type { LocalMode } from './local-mode.svelte';
@@ -515,9 +515,11 @@ export class SyncLoop {
       name: 'purge',
       when: () => Date.now() - this.lastPurge() > PURGE_INTERVAL_MS,
       run: async (c) => {
-        this.purged(Date.now());
-        c.daily = true;
-        if (await purgeExpired(c.engine)) this.app.changed();
+        await emptyTrash(this.app.storage, async () => {
+          this.purged(Date.now());
+          c.daily = true;
+          if (await purgeExpired(c.engine)) this.app.changed();
+        });
       },
     },
     // Habits from an older version: what their record held, into habitLog/habitPrefs.

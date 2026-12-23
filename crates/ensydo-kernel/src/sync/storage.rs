@@ -93,6 +93,13 @@ pub trait StorageAdapter {
     ) -> Result<Vec<LocalRecord>, StorageError> {
         self.by_space(space_id).await
     }
+    /// The records with a `deletedAt` or attachments, or more: the caller checks each one. What the
+    /// daily clean-ups look at (`purge_expired`, `delete_removed_files`). Not one moment's picture:
+    /// a store may read them in pages, so a caller looks again before it deletes. Every record
+    /// unless the store picks them.
+    async fn trashed_or_filed(&self) -> Result<Vec<LocalRecord>, StorageError> {
+        self.all().await
+    }
     /// `dirty`: records with local changes (and a payload).
     async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError>;
     /// `pending`: records with a server version waiting.

@@ -140,6 +140,42 @@ describe('DexieStorage', () => {
     vi.restoreAllMocks();
     db.close();
   });
+  it("reads what the daily clean-ups look at in steps, the page's turn between them (zQK6zDIE)", async () => {
+    const db = new EnsydoDb(`clean-${Math.random()}`);
+    const storage = new DexieStorage(db);
+    const shape = laterShaped(Date.now())[0]!;
+    const records = Array.from({ length: 1100 }, (_, i) => {
+      const extra =
+        i % 100 === 1
+          ? { deletedAt: '2026-10-01T00:00:00.000Z' }
+          : i % 100 === 2
+            ? { attachments: { f: { t: '', fields: {} } } }
+            : {};
+      const p = shape.payload as { fields: object };
+      const payload = { ...p, fields: { ...p.fields, ...extra } };
+      return { ...shape, id: `r${String(i).padStart(5, '0')}`, payload } as LocalRecord;
+    });
+    await storage.modify(
+      records.map((r) => r.id),
+      (_, id) => records.find((r) => r.id === id),
+    );
+    let sinceTurn = 0;
+    let most = 0;
+    let now = 0;
+    const { stop } = openings(() => {
+      now += 1; // opening a record takes 1 ms of the (faked) clock
+      most = Math.max(most, ++sinceTurn);
+    });
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const got = await storage.trashedOrFiled(async () => void (sinceTurn = 0));
+    stop();
+    vi.restoreAllMocks();
+    expect(got.map((r) => r.id)).toEqual(
+      records.flatMap((r, i) => ([1, 2].includes(i % 100) ? [r.id] : [])),
+    );
+    expect(most).toBeLessThanOrEqual(50);
+    db.close();
+  });
   it('removes only unchanged records, in one transaction', async () => {
     const db = new EnsydoDb(`unchanged-${Math.random()}`);
     await checkRemoveUnchanged(new DexieStorage(db));

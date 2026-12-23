@@ -110,6 +110,12 @@ export interface StorageAdapter {
    * doesn't open.
    */
   hotOf(spaceId: string, cutoff: string): Promise<LocalRecord[]>;
+  /**
+   * The records with a `deletedAt` or attachments, or more: what the daily clean-ups look at
+   * (`purgeExpired`, `deleteRemovedFiles`). May be read over a while, not in one moment: they
+   * look again before they delete. Optional: without it, `all`.
+   */
+  trashedOrFiled?(): Promise<LocalRecord[]>;
   /** Records with dirty = true and a payload. */
   dirty(): Promise<LocalRecord[]>;
   /** Records with a pending server version. */

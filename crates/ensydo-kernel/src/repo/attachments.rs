@@ -477,24 +477,42 @@ pub async fn delete_removed_files<St: StorageAdapter, T: Transport, Sh: Shell>(
         .collect_map();
     roles.insert(engine.personal_space().to_owned(), "owner".to_owned());
     // Every record, not a view's: a file still attached to any of them must stay.
-    let refs = removed_file_refs(&engine.storage.all().await?, &roles, now)?;
-    let mut deleted = 0;
+    // The records with files are all it takes to tell; they were read over a while, though.
+    let refs = removed_file_refs(&engine.storage.trashed_or_filed().await?, &roles, now)?;
+    let mut there: Vec<FileRef> = Vec::new();
     for batch in refs.chunks(MISSING_BATCH) {
         // `has_missing` said yes; a `None` here still means there is none.
         let Some(gone) = files.missing(batch).await else {
             return Ok(0);
         };
         let gone = keys(&gone?);
-        for f in batch {
-            if gone.contains(&(f.space.clone(), f.id.clone())) {
-                continue;
-            }
-            match files.delete(&f.space, &f.id).await {
-                Ok(()) => deleted += 1,
-                // Refused or failed: the next run asks again.
-                Err(TransportError::Http { .. }) => {}
-                Err(e) => return Err(e.into()),
-            }
+        there.extend(
+            batch
+                .iter()
+                .filter(|f| !gone.contains(&(f.space.clone(), f.id.clone())))
+                .cloned(),
+        );
+    }
+    // Rarely any (a delete that was missed): so look at every record as it is now before a file
+    // goes, as one attached again meanwhile must stay.
+    if there.is_empty() {
+        return Ok(0);
+    }
+    let now_removed = keys(&removed_file_refs(
+        &engine.storage.all().await?,
+        &roles,
+        now,
+    )?);
+    let mut deleted = 0;
+    for f in &there {
+        if !now_removed.contains(&(f.space.clone(), f.id.clone())) {
+            continue;
+        }
+        match files.delete(&f.space, &f.id).await {
+            Ok(()) => deleted += 1,
+            // Refused or failed: the next run asks again.
+            Err(TransportError::Http { .. }) => {}
+            Err(e) => return Err(e.into()),
         }
     }
     Ok(deleted)
