@@ -1,0 +1,216 @@
+# The phone's gestures (B7IuJ8sg): the bar's places held and slid, Today tapped again, Browse
+# pulled, the open card pulled, a checklist line swiped away, a board's columns, the calendar's pages.
+# 1. A place held, and slid to a choice.
+finger down nav-slot-1
+wait 900
+shot place-held
+finger move +0%,-14% 700
+wait 300
+shot place-slid
+finger move +0%,+14% 500
+finger up
+wait 800
+shot place-after
+# Held open, the place you're on tapped only closes the card.
+finger down nav-slot-1
+wait 900
+finger up
+wait 600
+tap nav-slot-0
+wait 900
+shot place-closed
+# 2. A place, Search and Browse slid sideways.
+finger down nav-slot-1
+finger move +18%,+0% 600
+wait 300
+shot strip-place
+finger move -18%,+0% 500
+finger up
+wait 800
+shot strips-after
+# 3. Today tapped again.
+tap nav-slot-1
+wait 1200
+shot today
+tap nav-slot-1
+wait 1200
+shot today-again
+# 4. Browse pulled up, then down to close.
+record start browse-pull
+tap nav-browse
+wait 900
+swipe 50%,55% 50%,20% 300
+wait 900
+swipe 50%,20% 50%,70% 300
+wait 900
+swipe 50%,55% 50%,95% 300
+wait 900
+record stop
+shot browse-pulled-closed
+# Browse's strip needs a list with sections.
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1200
+finger down nav-browse
+finger move -18%,+0% 600
+wait 300
+shot strip-sections
+finger up
+wait 1200
+shot section-gone-to
+finger down nav-search
+finger move -18%,+0% 600
+wait 300
+shot strip-search
+finger move +18%,+0% 500
+finger up
+wait 800
+swipe 50%,30% 50%,80%
+wait 600
+swipe 50%,30% 50%,80%
+wait 1000
+# 5. The card pulled up to full screen, down to shrink, down to close.
+tap "~Write the launch"
+wait 1200
+shot card-open
+swipe 50%,55% 50%,15% 300
+wait 1000
+shot card-up
+# 8. A checklist line swiped part of the way, then away; Undo.
+tap checklist-toggle
+wait 1000
+type "Ask the printer"
+key ENTER
+wait 500
+type "Book the room"
+key ENTER
+wait 500
+type "Send the invites"
+key ENTER
+wait 700
+back
+wait 1000
+shot checklist
+finger down checklist-item[1]
+finger move -30%,+0% 700
+shot checklist-swiping
+finger move +30%,+0% 500
+finger up
+wait 600
+shot checklist-let-go
+finger down checklist-item[1]
+finger move +50%,+0% 400
+shot checklist-other-way
+finger up
+wait 600
+finger down checklist-item[1]
+finger move -60%,+0% 500
+finger up
+wait 1000
+shot checklist-deleted
+tap "~Undo"
+wait 900
+shot checklist-undone
+swipe 50%,30% 50%,85% 300
+wait 1000
+shot card-down
+swipe 50%,40% 50%,95% 300
+wait 1000
+shot card-closed
+# 6. The board's columns.
+tap view-options
+wait 900
+tap view-layout-board
+wait 900
+back
+wait 1000
+shot board-first
+swipe 75%,50% 30%,50% 250
+wait 1000
+shot board-second
+finger down 70%,50%
+finger move -20%,+0% 700
+finger up
+wait 1000
+shot board-short-pull
+# A slow pull past a quarter turns to the next column, and back the other way.
+finger down 75%,50%
+finger move -40%,+0% 900
+wait 300
+finger up
+wait 1000
+shot board-slow-pull
+swipe 30%,50% 75%,50% 250
+wait 1000
+shot board-back
+finger down nav-browse
+finger move -18%,+0% 600
+wait 300
+shot strip-columns
+finger up
+wait 1200
+shot column-gone-to
+# From the screen's edge it's Back's.
+back-start left 45
+wait 400
+shot board-edge
+back-end cancel
+wait 800
+# 7. The calendar's pages.
+tap nav-browse
+wait 900
+tap browse-calendar
+wait 1500
+shot calendar
+swipe 80%,50% 20%,50% 250
+wait 1200
+shot calendar-next
+swipe 20%,50% 80%,50% 250
+wait 1200
+shot calendar-back
+tap calendar-view
+wait 900
+tap "Day"
+wait 1500
+shot day
+swipe 80%,50% 20%,50% 250
+wait 1200
+shot day-next
+# A slow pull past a quarter of the page turns it, a shorter one doesn't.
+finger down 70%,50%
+finger move -35%,+0% 900
+wait 300
+finger up
+wait 1200
+shot day-slow-pull
+finger down 70%,50%
+finger move -15%,+0% 700
+wait 300
+finger up
+wait 1200
+shot day-short-pull
+# A page on top of a place (a tag's, from Search): the place tapped under an open card goes back to it.
+tap nav-slot-0
+wait 1000
+tap nav-search
+wait 900
+type "trav"
+wait 1200
+shot search-tag
+tap "travel"
+wait 1500
+shot tag-page
+tap nav-browse
+wait 900
+back
+wait 900
+finger down nav-slot-1
+wait 900
+finger up
+wait 700
+tap nav-slot-0
+wait 1200
+shot tag-to-inbox
