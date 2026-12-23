@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -131,5 +133,16 @@ class CardSubtasksTest {
         show()
         compose.awaitNotes()
         captureScreenRoboImage("screenshots/task-card-subtasks-dark.png")
+    }
+
+    /** At large text a subtask's box stood above its title's middle (4dqBWOL5). */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun theBoxStandsLevelWithALargeTitle() {
+        show()
+        compose.awaitNotes()
+        val box = compose.onNodeWithTag("subtask-check-s1").getUnclippedBoundsInRoot()
+        val title = compose.onNodeWithText("Book the flights", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(((title.top + title.bottom) / 2).value, ((box.top + box.bottom) / 2).value, 1f)
     }
 }

@@ -242,6 +242,8 @@ private fun Composer(taskId: String, draft: String, actions: CommentActions, not
         val ready = draft.isNotBlank()
         Box(
             Modifier
+                // At the middle of a one-line comment, at any text size.
+                .padding(bottom = (lineGrowth(Type.row) / 2).coerceAtLeast(0.dp))
                 .size(MENU.dp)
                 .background(if (ready) c.primary else c.fillQuiet, CircleShape)
                 .tap(enabled = ready) {

@@ -1226,7 +1226,7 @@ private fun CardContent(
                             Modifier
                                 .width((TITLE_X - BOX_X).dp)
                                 // The title line's height, so the note is 16 below a one-line title.
-                                .height(TITLE_LINE.dp)
+                                .height(TITLE_LINE.dp + lineGrowth(Type.cardTitle))
                                 // A note has its mark there, and nothing to tick.
                                 .then(
                                     if (isNote) {
@@ -1240,7 +1240,7 @@ private fun CardContent(
                                             }
                                     },
                                 )
-                                .padding(top = (BOX_TOP - TITLE_TOP).dp),
+                                .padding(top = ((BOX_TOP - TITLE_TOP).dp + lineGrowth(Type.cardTitle) / 2).coerceAtLeast(0.dp)),
                             contentAlignment = Alignment.TopStart,
                         ) {
                             val ride = Modifier.graphicsLayer {
