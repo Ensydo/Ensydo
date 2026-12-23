@@ -80,7 +80,7 @@ data class FilterOption(val kind: FilterKind, val token: String, val name: Strin
 /**
  * What search shows for [query] (crates/ensydo-core `screens/search.rs` `SearchResults`): with
  * nothing typed ([recent]), the tasks opened last here, then the recently changed, and the first tags; typed, the found
- * tasks, lists and tags. [filters] are the query's filters; while one is being typed at its end
+ * tasks, lists, tags and calendar events. [filters] are the query's filters; while one is being typed at its end
  * ([typing]), [options] are what can follow it. In the core's order; nothing here sorts or filters.
  */
 @Immutable
@@ -95,9 +95,11 @@ data class SearchModel(
     val filters: List<FilterOption> = emptyList(),
     val typing: FilterKind? = null,
     val options: List<FilterOption> = emptyList(),
+    /** The shown calendars' events the words find (feature search.events). */
+    val events: List<EventHit> = emptyList(),
 ) {
     /** Typed, and nothing found. */
-    val none get() = !recent && tasks.isEmpty() && lists.isEmpty() && tags.isEmpty()
+    val none get() = !recent && tasks.isEmpty() && lists.isEmpty() && tags.isEmpty() && events.isEmpty()
 
     /** A filter other than a tag is being typed: what can follow it shows instead of results. */
     val picking get() = typing != null && typing != FilterKind.Tag
@@ -116,6 +118,7 @@ data class SearchModel(
             filters = json.optJSONArray("filters")?.objects()?.map(::option).orEmpty(),
             typing = json.optStringOrNull("typing")?.let(::kind),
             options = json.optJSONArray("options")?.objects()?.map(::option).orEmpty(),
+            events = json.optJSONArray("events")?.objects()?.map(EventHit::parse).orEmpty(),
         )
 
         private fun kind(k: String): FilterKind = when (k) {
@@ -164,5 +167,33 @@ data class SearchModel(
         private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 
         private fun JSONObject.optStringOrNull(key: String) = if (!has(key) || isNull(key)) null else optString(key)
+    }
+}
+
+/**
+ * A calendar event search found (the core's `search_events.rs` `EventHit`): what opens its details
+ * ([key]), its title, its calendar's colour, and when, which [eventWhen] words.
+ */
+@Immutable
+data class EventHit(
+    val key: String,
+    val title: String,
+    val color: String,
+    val date: String,
+    val days: Long,
+    val thisYear: Boolean,
+    /** A timed one's start, minutes from midnight; null: all day. */
+    val start: Int?,
+) {
+    companion object {
+        fun parse(e: JSONObject) = EventHit(
+            key = e.getString("key"),
+            title = e.getString("title"),
+            color = e.getString("color"),
+            date = e.getString("date"),
+            days = e.getLong("days"),
+            thisYear = e.getBoolean("thisYear"),
+            start = if (e.isNull("start")) null else e.getInt("start"),
+        )
     }
 }

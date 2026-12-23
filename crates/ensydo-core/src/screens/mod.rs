@@ -75,6 +75,7 @@ pub mod routines;
 pub mod routines_page;
 pub mod row;
 pub mod search;
+pub mod search_events;
 pub mod selection;
 pub mod settings;
 pub mod smart_board;
@@ -1197,9 +1198,14 @@ impl Screens {
                     Screen::SmartBoard(Box::new(b))
                 })
             }
-            ScreenKey::Search { query, opened } => {
-                Screen::Search(Box::new(search::build_from(&rows, v, cx, query, opened)))
-            }
+            ScreenKey::Search { query, opened } => Screen::Search(Box::new(search::build_from(
+                &rows,
+                v,
+                cx,
+                query,
+                opened,
+                Some(&self.calendars),
+            ))),
             ScreenKey::Commands { task } => {
                 Screen::Commands(Box::new(commands::build(v, cx, task.as_deref())))
             }

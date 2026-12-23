@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Search's calendar events (the web's search_events). -->
+    <string name="search_events">Termine</string>
+</resources>
