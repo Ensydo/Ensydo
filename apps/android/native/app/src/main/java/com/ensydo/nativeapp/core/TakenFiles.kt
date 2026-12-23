@@ -86,13 +86,20 @@ class TakenFiles(dirOf: () -> File) {
         return Replaces(id, type)
     }
 
+    // @feature:attachments.drawing
+    /** Taken file [file] now takes the place of [replaces] (what it was for became that). */
+    fun replace(file: File, replaces: Replaces) = put(file, REPLACES, replaces.id + "\n" + replaces.type)
+
     /** Taken file [file] is now for [item] (a new task's card's, once the task is added). Replaced as a whole: never a photo without its task. */
-    fun assign(file: File, item: String) {
-        val own = own(file.path) ?: return
+    fun assign(file: File, item: String) = put(file, ITEM, item)
+
+    /** Writes [text] into [name] next to taken file [file], whole or not at all. */
+    private fun put(file: File, name: String, text: String) {
+        val own = own(file.path)?.takeIf { it.isFile } ?: return
         val next = File(own.parentFile, NEXT_ITEM)
         runCatching {
-            next.writeText(item)
-            Files.move(next.toPath(), File(own.parentFile, ITEM).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            next.writeText(text)
+            Files.move(next.toPath(), File(own.parentFile, name).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         }.onFailure { next.delete() }
     }
 
@@ -177,7 +184,7 @@ class TakenFiles(dirOf: () -> File) {
         /** Next to a taken file: the task or comment it's for. */
         private const val ITEM = ".item"
         
-        /** [ITEM] while it's written anew ([assign]). */
+        /** [ITEM] or [REPLACES] while it's written anew. */
         private const val NEXT_ITEM = "$ITEM.new"
 
         /** Next to an edited picture: what it takes the place of ([Replaces]). */

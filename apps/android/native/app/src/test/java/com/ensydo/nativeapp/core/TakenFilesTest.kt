@@ -130,18 +130,18 @@ class TakenFilesTest {
         val hub = FilesHub()
         var ran = 0
         val attached = mutableListOf<Boolean>()
-        hub.whenEnded("t1", { ran++; attached += it })
+        hub.whenEnded("t1", { ran++; attached += (it != null) })
         hub.note(FilesNote.Done("attach", "task", "t2", null, "attached", null, null, null, null, null))
         assertEquals(0, ran)
         hub.note(FilesNote.Done("attach", "task", "t1", "a1", "attached", null, null, null, null, null))
         hub.note(FilesNote.Done("attach", "task", "t1", "a1", "attached", null, null, null, null, null))
         assertEquals(1, ran)
         // One no core took: at once, not attached.
-        hub.whenEnded("t3", { ran++; attached += it })
+        hub.whenEnded("t3", { ran++; attached += (it != null) })
         hub.dropped("t3")
         assertEquals(2, ran)
         // One that failed: not attached.
-        hub.whenEnded("t4", { ran++; attached += it })
+        hub.whenEnded("t4", { ran++; attached += (it != null) })
         hub.note(FilesNote.Done("attach", "task", "t4", null, "failed", "unreachable", null, null, null, null))
         assertEquals(listOf(true, false, false), attached)
     }

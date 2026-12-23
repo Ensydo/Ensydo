@@ -453,6 +453,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // @feature:attachments.remove
         // An attachment's Remove: the core's `restore` takes it back; no batch Undo answers it.
         if (t.call == "files") {
+            // First: the core's answer may come at once.
+            attachments.undoing(t)
             if (d.send { undoEvent(t, at) }) _undo.compareAndSet(t, null)
             return
         }
@@ -4262,7 +4264,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         viewModelScope.launch {
             var last: UndoToast? = null
             _undo.collect { t ->
-                last?.takeIf { it !== t }?.let(::commitPurge)
+                last?.takeIf { it !== t }?.let {
+                    commitPurge(it)
+                    attachments.toastGone(it)
+                }
                 last = t
             }
         }
