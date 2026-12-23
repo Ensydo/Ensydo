@@ -21,6 +21,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -144,6 +145,26 @@ class KeptPhotosTest : NotesComposeTest() {
         actions(hub).sweep(now = System.currentTimeMillis())
         assertTrue(file.exists())
         assertEquals(listOf(KeptFile(file.path, "task-1", file.name)), hub.kept.value)
+    }
+
+    @Test
+    fun signingOutDeletesTheKeptPhotosAndTheCaptureUnderWay() {
+        val hub = FilesHub()
+        val a = actions(hub)
+        val kept = photo(a, "task-1")
+        a.photoTaken(ok = true, now = 2)
+        attached(hub, "failed", "unreachable")
+        assertEquals(1, hub.kept.value.size)
+        val underWay = photo(a, "task-2")
+        a.forget()
+        assertEquals(emptyList<KeptFile>(), hub.kept.value)
+        assertFalse(kept.exists())
+        assertFalse(underWay.exists())
+        // A new start offers nothing of the signed-out account's.
+        val next = FilesHub()
+        actions(next).sweep(now = System.currentTimeMillis())
+        assertEquals(emptyList<KeptFile>(), next.kept.value)
+        assertNull(TakenFiles(dir).pending())
     }
 
     @Test

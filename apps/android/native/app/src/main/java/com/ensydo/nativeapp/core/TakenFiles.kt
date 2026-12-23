@@ -93,6 +93,14 @@ class TakenFiles(dirOf: () -> File) {
     fun sweep(olderThan: Long): Int =
         folders().filter { it.lastModified() < olderThan && (takenIn(it)?.length() ?: 0L) == 0L }.count { it.deleteRecursively() }
 
+    /**
+     * Deletes every taken file, the ones whose upload never succeeded included, and the capture
+     * under way: the account they were for has signed out of this device.
+     */
+    fun forget() {
+        dir.deleteRecursively()
+    }
+
     /** The taken files' folders (not [PENDING]). */
     private fun folders(): List<File> = dir.listFiles()?.filter { it.isDirectory }.orEmpty()
 
