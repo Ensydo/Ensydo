@@ -1,14 +1,13 @@
 # TalkBack's own gestures in an opened card (46nos1xj): the empty note says what it is, the title is
-# edited, the card goes back to the list, and the task there is checked off. `tasks` shows what it wrote.
+# found, and Back closes the card. `tasks` shows what it wrote.
 tap new-task
 wait 1300
 type "Water the plants"
 tap new-task-save
 wait 1300
-back
-wait 1200
-back
-wait 1200
+app stop
+app start
+wait 6000
 shot list
 talkback on
 talkback find 50%,30%

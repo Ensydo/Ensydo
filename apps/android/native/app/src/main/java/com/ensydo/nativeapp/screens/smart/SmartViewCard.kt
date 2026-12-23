@@ -36,7 +36,7 @@ fun SmartViewCard(
 ) {
     // A board's Column width, on a tablet: a phone pages through the columns.
     val phone = isPhone()
-    HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH) {
+    HeaderCard(open = ui.headerMenu == HeaderMenu.View && options != null, onDismiss = { ui.headerMenu = null }, width = VIEW_CARD_WIDTH, aboveBar = true) {
         // (Closing after the model went: the last options it had.)
         val last = remember { arrayOfNulls<ListOptions>(1) }
         if (options != null) last[0] = options

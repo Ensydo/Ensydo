@@ -101,10 +101,11 @@ class BoardScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun viewOptions() = capture("board-view-options-light", card = true)
 
-    // A tablet's columns take View options' Column width (here 280 dp), its slider under More.
+    // A tablet's columns take View options' Column width (here 280 dp), its slider under More
+    // (a tablet held upright: the card ends above the +, and all of it shows).
     // @feature:board.column-width
     @Test
-    @Config(qualifiers = "w900dp-h900dp-xhdpi")
+    @Config(qualifiers = "w900dp-h1200dp-xhdpi")
     fun tabletColumnWidth() = capture("board-tablet-column-width-light", card = true, columnWidth = 280)
 
     // A wide tablet shows the board's end: + Add section over the Completed column.
