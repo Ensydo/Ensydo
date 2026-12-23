@@ -14,7 +14,7 @@ use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
 use super::links::{LinkIndex, Source, State};
-use crate::convert::{fields_out, get, json_in, json_out};
+use crate::convert::{fields_out, get, json_in, json_out, plain};
 
 type Obj = serde_json::Map<String, Value>;
 
@@ -75,28 +75,56 @@ fn items(iterable: &JsValue) -> Result<Vec<JsValue>, JsValue> {
     }
 }
 
-/// A `LocalRecord` as the kernel reads it.
-fn record_of(r: &JsValue) -> Result<Record, JsValue> {
-    let text = |name: &str| get(r, name).map(|v| v.as_string().unwrap_or_default());
-    let payload = get(r, "payload")?;
-    let payload = if payload.is_undefined() || payload.is_null() {
-        None
-    } else {
-        match json_in(&payload)? {
-            Value::Object(m) => Some(m),
-            _ => None,
-        }
+/// How many records or tasks cross at once as one JSON text ([`records_of`], [`tasks_out`]): a
+/// crossing for each was much of a large account's first view, all in one would be a huge string.
+const AT_ONCE: usize = 200;
+
+/// `LocalRecord`s as the kernel reads them, their payloads through one JSON text.
+fn records_of(records: &[JsValue]) -> Result<Vec<Record>, JsValue> {
+    let payloads = Array::new();
+    for r in records {
+        payloads.push(&get(r, "payload")?);
+    }
+    let Value::Array(payloads) = json_in(&payloads)? else {
+        return Ok(Vec::new());
     };
-    Ok(Record {
-        id: text("id")?,
-        space_id: text("spaceId")?,
-        payload,
-    })
+    records
+        .iter()
+        .zip(payloads)
+        .map(|(r, payload)| {
+            let text = |name: &str| get(r, name).map(|v| v.as_string().unwrap_or_default());
+            Ok(Record {
+                id: text("id")?,
+                space_id: text("spaceId")?,
+                // (None, `undefined` and `null` in JS, is `null` in the text.)
+                payload: match payload {
+                    Value::Object(m) => Some(m),
+                    _ => None,
+                },
+            })
+        })
+        .collect()
 }
 
 /// A task of the kernel's view as JS: with every field (the view leaves the defaults out).
 fn task_out(t: &Obj) -> Result<JsValue, JsValue> {
     js_sys::JSON::parse(&kernel::whole_task_json(t))
+}
+
+/// [`task_out`] of many, through one JSON text.
+fn tasks_out(tasks: &[(&String, &Obj)]) -> Result<Array, JsValue> {
+    let mut text = String::from("[");
+    for (i, (_, t)) in tasks.iter().enumerate() {
+        if i > 0 {
+            text.push(',');
+        }
+        text.push_str(&kernel::whole_task_json(t));
+    }
+    text.push(']');
+    // Its own error, not JSON.parse's: that one quotes the text, which is decrypted content.
+    Ok(js_sys::JSON::parse(&text)
+        .map_err(|_| plain("the view's tasks"))?
+        .unchecked_into())
 }
 
 /// JS objects kept by ID with the value they were made from.
@@ -493,21 +521,22 @@ impl ViewBuilder {
             .filter(|id| !next.contains_key(*id))
             .cloned()
             .collect();
-        self.apply(next.into_values().collect(), removed)
+        let next: Vec<JsValue> = next.into_values().collect();
+        self.apply(&next, removed)
     }
 
     /// `update(changed, removed = [])`: the view after these records came or changed and those
     /// went.
     pub fn update(&mut self, changed: &JsValue, removed: &JsValue) -> Result<JsValue, JsValue> {
         let removed = removed_ids(removed)?;
-        self.apply(items(changed)?, removed)
+        self.apply(&items(changed)?, removed)
     }
 
     /// `stage(changed, removed = [])`: takes these records in without working out the view; the
     /// next `update` does, once, for all that came in since (a big read in steps).
     pub fn stage(&mut self, changed: &JsValue, removed: &JsValue) -> Result<(), JsValue> {
         let removed = removed_ids(removed)?;
-        if self.take(items(changed)?, removed)? {
+        if self.take(&items(changed)?, removed)? {
             self.staged = true;
         }
         Ok(())
@@ -527,7 +556,7 @@ fn removed_ids(removed: &JsValue) -> Result<Vec<String>, JsValue> {
 
 impl ViewBuilder {
     /// `update`, on what it was handed.
-    fn apply(&mut self, changed: Vec<JsValue>, removed: Vec<String>) -> Result<JsValue, JsValue> {
+    fn apply(&mut self, changed: &[JsValue], removed: Vec<String>) -> Result<JsValue, JsValue> {
         // Nothing new (the records as they were: jwrTKxzX) and nothing staged: the same view.
         let touched = self.take(changed, removed)? || self.staged;
         match &self.view {
@@ -538,7 +567,7 @@ impl ViewBuilder {
 
     /// Takes the records in (the kernel keeps what changed until its next view); whether any
     /// was new.
-    fn take(&mut self, changed: Vec<JsValue>, removed: Vec<String>) -> Result<bool, JsValue> {
+    fn take(&mut self, changed: &[JsValue], removed: Vec<String>) -> Result<bool, JsValue> {
         let mut touched = false;
         {
             let mut kernel = self.kernel.borrow_mut();
@@ -553,22 +582,23 @@ impl ViewBuilder {
                     self.reminders_changed = true;
                 }
             }
-            for r in changed {
-                let record = record_of(&r)?;
-                let id = record.id.clone();
-                if self.records.get(&id).is_some_and(|old| same(old, &r)) {
-                    continue;
-                }
-                touched = true;
-                let concerns =
-                    ensydo_kernel::reminders::concerns_reminders(record.payload.as_ref());
-                self.records.insert(id.clone(), r.clone());
-                kernel.add(record);
-                if concerns {
-                    self.reminders.insert(id, r);
-                    self.reminders_changed = true;
-                } else if self.reminders.shift_remove(&id).is_some() {
-                    self.reminders_changed = true;
+            for some in changed.chunks(AT_ONCE) {
+                for (record, r) in records_of(some)?.into_iter().zip(some) {
+                    let id = record.id.clone();
+                    if self.records.get(&id).is_some_and(|old| same(old, r)) {
+                        continue;
+                    }
+                    touched = true;
+                    let concerns =
+                        ensydo_kernel::reminders::concerns_reminders(record.payload.as_ref());
+                    self.records.insert(id.clone(), r.clone());
+                    kernel.add(record);
+                    if concerns {
+                        self.reminders.insert(id, r.clone());
+                        self.reminders_changed = true;
+                    } else if self.reminders.shift_remove(&id).is_some() {
+                        self.reminders_changed = true;
+                    }
                 }
             }
         }
@@ -631,10 +661,12 @@ impl ViewBuilder {
         let mut trash = delta.trashed_tasks || full;
         let text = |o: &Obj, k: &str| o.get(k).and_then(Value::as_str).map(str::to_owned);
         if full {
-            for (id, t) in &data.tasks {
-                let js = task_out(t)?;
-                shown.task_map.set(&JsValue::from(id.as_str()), &js);
-                shown.tasks.insert(id.clone(), js);
+            let all: Vec<(&String, &Obj)> = data.tasks.iter().collect();
+            for some in all.chunks(AT_ONCE) {
+                for ((id, _), js) in some.iter().zip(tasks_out(some)?.iter()) {
+                    shown.task_map.set(&JsValue::from(id.as_str()), &js);
+                    shown.tasks.insert((*id).clone(), js);
+                }
             }
             lists.extend(data.all_lists.keys().map(String::as_str));
             parents.extend(data.subtasks.keys().map(String::as_str));
@@ -984,9 +1016,9 @@ pub fn project(records: &JsValue, options: &JsValue) -> Result<JsValue, JsValue>
 /// `view.ts` `inboxIdOf(records)`
 #[wasm_bindgen(js_name = "view__inboxIdOf")]
 pub fn inbox_id_of(records: &JsValue) -> Result<JsValue, JsValue> {
-    let records = items(records)?
-        .iter()
-        .map(record_of)
-        .collect::<Result<Vec<_>, JsValue>>()?;
-    Ok(kernel::inbox_id_of(&records).map_or(JsValue::NULL, JsValue::from))
+    let mut all = Vec::new();
+    for some in items(records)?.chunks(AT_ONCE) {
+        all.extend(records_of(some)?);
+    }
+    Ok(kernel::inbox_id_of(&all).map_or(JsValue::NULL, JsValue::from))
 }
