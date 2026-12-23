@@ -837,6 +837,7 @@ impl Device {
             mut headers,
             body,
             anonymous,
+            ..
         } = op
         else {
             // A pause between an upload's tries: nothing to wait for here.
@@ -1133,6 +1134,7 @@ impl Phone {
             mut headers,
             body,
             anonymous,
+            ..
         } = op
         else {
             return Answer::Done;
