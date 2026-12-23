@@ -743,6 +743,8 @@ private fun LazyListScope.list(
             },
         )
     }
+    // The first tasks have no heading: room, so they don't read as routines (as after Pinned).
+    if (gapAfterRoutines(model)) item(key = "after:routines", contentType = "gap") { Spacer(groupGlide(groups).height(groups?.look?.between ?: PINNED_GAP)) }
     if (isEmpty(model)) {
         item(key = "empty") { Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) { com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox) } }
     }
@@ -886,15 +888,23 @@ internal val DRAG_SPEED = 16.dp
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`: 7 + 30 + 7 dp), a placeholder's. */
 private val ROW_HEIGHT = 44.dp
 
-/** The room above a heading, which sets it apart without a line (the web's mt-8 on touch), and below the Pinned block (mb-4). */
+/** The room above a heading, which sets it apart without a line (the web's mt-8 on touch), and below the Pinned block and the routines (mb-4). */
 internal val SECTION_GAP = 32.dp
 private val PINNED_GAP = 16.dp
 
 /** The routines' block's fold key (`ListHabits.svelte` `habits:<list>`). */
 internal fun routinesFoldKey(model: ListModel) = "habits:" + model.id
 
-/** The list items the routines' block takes, before the parts. */
-private fun routinesAbove(model: ListModel, folded: Set<String>) = routineItems(model.routines, routinesFoldKey(model) in folded)
+/** The list items the routines' block takes, before the parts, with the room after it. */
+private fun routinesAbove(model: ListModel, folded: Set<String>) =
+    routineItems(model.routines, routinesFoldKey(model) in folded) + if (gapAfterRoutines(model)) 1 else 0
+
+/** Whether the tasks right after the routines have no heading, which would set them apart. */
+internal fun gapAfterRoutines(model: ListModel): Boolean {
+    if (model.routines.isEmpty()) return false
+    val first = model.parts.firstOrNull { it.head != null || it.rows.isNotEmpty() }
+    return first != null && first.head == null
+}
 
 /** The fold key of a part: the section's id, `<list>:pinned`; null where a part can't fold. */
 internal fun foldKey(model: ListModel, part: ListPart): String? = when (val h = part.head) {
