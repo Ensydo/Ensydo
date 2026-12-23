@@ -237,7 +237,7 @@ internal fun Face(a: PersonAvatar?, c: EnsydoColors, size: Dp = 28.dp) {
         picture != null -> Image(picture, null, m, contentScale = ContentScale.Crop)
         a != null && a.letters.isNotEmpty() -> {
             val tone = c.tintTone(a.color)
-            Box(m.background(tone.solid), contentAlignment = Alignment.Center) { Txt(a.letters, if (small) RoutineType.microSemibold else Type.label, tone.onText) }
+            Box(m.background(tone.fill), contentAlignment = Alignment.Center) { Txt(a.letters, if (small) RoutineType.microSemibold else Type.label, tone.onText) }
         }
         else -> Box(m.background(c.foreground.copy(alpha = 0.1f)), contentAlignment = Alignment.Center) { Ico(LucidePaths.User, c.foreground, size * 15 / 28) }
     }

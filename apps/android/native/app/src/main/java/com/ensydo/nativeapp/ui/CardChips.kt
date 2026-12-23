@@ -19,18 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ensydo.nativeapp.CardAssignee
-import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.WhenChip
@@ -44,7 +37,6 @@ import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.tokens.Radii
-import com.ensydo.nativeapp.ui.tokens.TextSizes
 
 /**
  * What's set on the task, over the card's band (`TaskDetailFooter.svelte` `chips`, phone): the
@@ -100,7 +92,7 @@ fun CardChips(
         }
         facts.assignee?.let { a ->
             Chip(c.fillQuiet, "detail-assignee", onAssignee) {
-                MemberAvatar(a, face)
+                PersonAvatar(a, face)
                 // The core's name as is (none without a shared profile: the avatar alone).
                 if (a.name.isNotEmpty()) Txt(a.name, Type.body, c.foreground, Modifier.weight(1f, fill = false))
             }
@@ -176,24 +168,6 @@ private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, label: S
         itemVerticalAlignment = Alignment.CenterVertically,
         content = content,
     )
-}
-
-/** `MemberAvatar.svelte`: the picture, else the letters (10, semibold) on their colour, else the person glyph. */
-@Composable
-private fun MemberAvatar(a: CardAssignee, size: Dp) {
-    val c = LocalColors.current
-    val m = Modifier.size(size).clip(CircleShape)
-    val picture = a.picture
-    when {
-        picture != null -> Image(picture, null, m, contentScale = ContentScale.Crop)
-        a.letters.isNotEmpty() -> {
-            val tone = c.tintTone(a.color)
-            Box(m.background(tone.solid), contentAlignment = Alignment.Center) {
-                Txt(a.letters, Type.label.copy(fontSize = TextSizes.textTiny, lineHeight = TextSizes.textTiny), tone.onText)
-            }
-        }
-        else -> Box(m.background(c.fillQuiet), contentAlignment = Alignment.Center) { Ico(LucidePaths.User, c.mutedForeground, size * 0.6f) }
-    }
 }
 
 private fun priorityLabel(p: Int) = when (p) {
