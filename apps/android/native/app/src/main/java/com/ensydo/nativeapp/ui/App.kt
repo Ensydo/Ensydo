@@ -971,7 +971,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 templates = state.browse?.templates.orEmpty(),
                 areas = newListAreas(state.browse?.areas.orEmpty()),
                 startArea = (route as? Route.Area)?.id,
-                marked = if (editing != null) place?.marked == true else null,
+                marked = if (editing != null) place?.marked else null,
             ) { name, board, color, icon, template, into, mark ->
                 ui.sheet = null
                 if (editing != null) {

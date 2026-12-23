@@ -3354,7 +3354,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
-    /** Edit list's Save: its name, and its colour and icon when they were changed (null in them: none, the default icon); the core keeps what it isn't given. */
+    /** Edit list's Save: its name, and its colour, icon and [marked] when they were changed (null in color and icon: none, the default icon); the core keeps what it isn't given. */
     fun editList(id: String, name: String, color: Picked?, icon: Picked?, marked: Boolean? = null) {
         if (unlockedAs == null) return
         val clean = name.trim()
