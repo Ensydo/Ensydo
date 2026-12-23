@@ -85,12 +85,6 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         copied: &[LocalRecord],
         copies: &[String],
     ) -> Result<()> {
-        {
-            let mut st = self.st();
-            for id in ids {
-                st.purged_here.insert(id.clone());
-            }
-        }
         // A move's history looks up the record it was moved from.
         self.history_written().await?;
         let records: Vec<LocalRecord> = self
@@ -100,6 +94,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .into_iter()
             .flatten()
             .collect();
+        // Only what is here: another device may still make a record under an ID this one never
+        // had (a move's copy whose write failed), and that one is to come in.
+        self.st()
+            .purged_here
+            .extend(records.iter().map(|r| r.id.clone()));
         // As copied, not as now: a sync may have merged in more since, which the copy doesn't have.
         let going: BTreeSet<&String> = ids.iter().collect();
         let moved: IndexMap<String, &LocalRecord> = copied
@@ -525,12 +524,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// `rejoinMoved`: brings over what moves left behind, if a sync step found something to look
     /// at (`moves_to_check`): [`crate::moved::rejoin_moved`]. Its failure is only warned about,
-    /// as in TS.
-    pub(crate) async fn rejoin_moved(&self) -> Result<()> {
+    /// as in TS. Whether it went through (or had nothing to do).
+    pub(crate) async fn rejoin_moved(&self) -> bool {
         let ids: Vec<String> = {
             let mut st = self.st();
             if st.moves_to_check.is_empty() {
-                return Ok(());
+                return true;
             }
             std::mem::take(&mut st.moves_to_check).into_iter().collect()
         };
@@ -540,8 +539,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             self.shell.warn(&format!(
                 "what a move left behind was not brought over: {e}"
             ));
+            return false;
         }
-        Ok(())
+        true
     }
 
     /// `deletionLog`: the deletion log `key` holds, without entries older than `DELETION_LOG_MS`
