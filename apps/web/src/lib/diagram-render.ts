@@ -140,7 +140,9 @@ export async function sanitizeSvg(svg: string, id: string): Promise<string> {
     const scope = `#${id}`;
     const kept: string[] = [];
     for (const rule of sheet.cssRules) {
-      if (!(rule instanceof CSSStyleRule) || rule.cssRules.length) continue;
+      // (Browsers without nested rules have no `cssRules` on one.)
+      if (!(rule instanceof CSSStyleRule) || (rule.cssRules as CSSRuleList | undefined)?.length)
+        continue;
       const selectors = rule.selectorText.split(',').map((s) => s.trim());
       if (
         !selectors.every(
