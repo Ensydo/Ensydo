@@ -153,6 +153,22 @@ class BoardComposeTest : NotesComposeTest() {
         assertEquals("the board stays where it was", before, rule.onNodeWithTag("column-$first").getBoundsInRoot())
     }
 
+    // Browse slid left offers the board's columns, as a list's sections (B7IuJ8sg).
+    // @feature:views.phone-bar-strips
+    @Test
+    fun theBarsStripGoesToAColumn() {
+        page(threeColumns)
+        rule.waitForIdle()
+        val strip = ui.barSections!!
+        assertEquals(threeColumns.columns.map { it.key }, strip.items.map { it.value })
+        assertEquals("Later", strip.items.first { it.value == "sec:s2" }.name)
+        rule.runOnIdle { strip.go("sec:s2") }
+        rule.waitForIdle()
+        val board = rule.onNodeWithTag("board").getBoundsInRoot()
+        val later = rule.onNodeWithTag("column-sec:s2").getBoundsInRoot()
+        assertEquals(((board.left + board.right) / 2).value, ((later.left + later.right) / 2).value, 2f)
+    }
+
     // @feature:board.open-card
     @Test
     fun tappingACardOpensItsTask() {

@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -150,7 +152,12 @@ fun BrowseCard(
                 .padding(start = 10.dp, end = 10.dp, bottom = 6.dp)
                 .testTag("browse-head"),
         ) {
-            Box(Modifier.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
+            val tall by remember(cards) { derivedStateOf { cards.tall } }
+            Box(
+                Modifier.fillMaxWidth().height(EnsydoTokens.size.sheetHandle)
+                    .gripActions(stringResource(R.string.sheet_grip), tall) { cards.stand(it) }.testTag("browse-grip"),
+                contentAlignment = Alignment.Center,
+            ) { Grip() }
             BrowseHead(
                 state,
                 reminders = reminders,

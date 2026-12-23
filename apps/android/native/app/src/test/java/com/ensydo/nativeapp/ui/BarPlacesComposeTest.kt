@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
@@ -85,7 +87,7 @@ class BarPlacesComposeTest : NotesComposeTest() {
 
     private val opened = mutableListOf<BarChoice>()
 
-    private fun show(vm: BarViewModel, ui: Chrome, current: Int? = null) {
+    private fun show(vm: BarViewModel, ui: Chrome, current: Int? = null, here: Int? = current) {
         rule.setContent {
             EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
@@ -96,6 +98,7 @@ class BarPlacesComposeTest : NotesComposeTest() {
                         ui = ui,
                         cards = remember { BarCardState(scope) },
                         current = current,
+                        here = here,
                         barAlpha = 1f,
                         barSink = 0f,
                         onPlace = { _, c -> opened += c },
@@ -192,6 +195,85 @@ class BarPlacesComposeTest : NotesComposeTest() {
             up()
         }
         rule.waitForIdle()
+    }
+
+    // Today tapped with Search open over it: the card closes and Today stays, not Upcoming (B7IuJ8sg).
+    // @feature:views.phone-bar-today-again
+    @Test
+    fun aPlaceTappedUnderAnOpenCardOnlyClosesIt() {
+        val ui = Chrome()
+        show(BarViewModel(Core(), BarSlotsStore.Memory()), ui, current = 2, here = 1)
+        ui.barCard = BarCard.Search
+        rule.waitForIdle()
+        rule.onNodeWithTag("nav-slot-1").performClick()
+        assertEquals(null, ui.barCard)
+        assertEquals(emptyList<BarChoice>(), opened)
+        // Tapped on its own page, it's the page's to say what Again does; another place opens.
+        rule.onNodeWithTag("nav-slot-1").performClick()
+        ui.barCard = BarCard.Search
+        rule.waitForIdle()
+        rule.onNodeWithTag("nav-slot-0").performClick()
+        assertEquals(listOf("today", "inbox"), opened.map { it.value })
+    }
+
+    // Held, slid over a choice and let go beside them: the picker closes, nothing's picked (B7IuJ8sg).
+    // @feature:views.phone-bar-hold-place
+    @Test
+    fun aHeldPlaceSlidPastTheChoicesPicksNothing() {
+        val ui = Chrome()
+        val vm = BarViewModel(Core(), BarSlotsStore.Memory())
+        show(vm, ui)
+        await { vm.state.value != null }
+        val slot = rule.onNodeWithTag("nav-slot-1")
+        slot.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(500)
+        await { ui.barCard == BarCard.Places }
+        val at = slot.fetchSemanticsNode().boundsInRoot
+        val row = rule.onNodeWithTag("slot-pick:anytime").fetchSemanticsNode().boundsInRoot
+        slot.performTouchInput { moveTo(row.center - at.topLeft) }
+        assertEquals("slot-pick:anytime", ui.picks.lit)
+        slot.performTouchInput {
+            moveTo(Offset(row.center.x, at.top - 100f) - at.topLeft)
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(null, ui.barCard)
+        assertEquals("today", vm.state.value?.places?.getOrNull(1)?.value)
+    }
+
+    // A finger that only trembles while the picker opens leaves it open: its rows ride past the finger
+    // on their way up (B7IuJ8sg).
+    // @feature:views.phone-bar-hold-place
+    @Test
+    fun aTremblingHoldLeavesThePickerOpen() {
+        val ui = Chrome()
+        val vm = BarViewModel(Core(), BarSlotsStore.Memory())
+        show(vm, ui)
+        await { vm.state.value != null }
+        val slot = rule.onNodeWithTag("nav-slot-1")
+        slot.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(500)
+        await { ui.barCard == BarCard.Places }
+        // (The picker stands still here: a row under the finger for a moment stands in for the ride.)
+        ui.picks.rects["riding"] = slot.fetchSemanticsNode().boundsInRoot
+        slot.performTouchInput { moveBy(Offset(2f, 0f)) }
+        assertEquals("riding", ui.picks.lit)
+        ui.picks.rects.remove("riding")
+        slot.performTouchInput { moveBy(Offset(-2f, 0f)) }
+        slot.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(BarCard.Places, ui.barCard)
+    }
+
+    // TalkBack's double-tap and hold opens the picker too (B7IuJ8sg).
+    // @feature:views.phone-bar-hold-place
+    @Test
+    fun talkBackOpensAPlacesPicker() {
+        val ui = Chrome()
+        show(BarViewModel(Core(), BarSlotsStore.Memory()), ui)
+        rule.onNodeWithTag("nav-slot-1").performSemanticsAction(SemanticsActions.OnLongClick)
+        assertEquals(BarCard.Places, ui.barCard)
+        assertEquals(1, ui.slotPicking)
     }
 
     // @feature:views.phone-bar

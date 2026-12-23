@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -468,6 +469,8 @@ private fun CalendarPages(
             state = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             beyondViewportPageCount = 1,
+            // A slow drag turns the page past a quarter of it, as on the web.
+            flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.25f),
             key = { "${range.tag}:$anchor:$it" },
         ) { page ->
             val key = keyAt(page)

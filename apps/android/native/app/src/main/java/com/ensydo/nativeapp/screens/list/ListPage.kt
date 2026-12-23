@@ -609,7 +609,7 @@ fun ListContent(
         val boardShown = (board as? ScreenState.Ready)?.model?.takeIf { model?.board == true && it.columns.isNotEmpty() }
         if (model != null && isPhone() && (!model.board || boardShown != null)) {
             val at = Modifier.align(Alignment.BottomEnd).then(jumpSpot())
-            if (boardShown != null) BoardJumpMenu(boardShown, boardState, at) else JumpMenu(model, folded, listState, inset = linePx, ui = ui, modifier = at)
+            if (boardShown != null) BoardJumpMenu(boardShown, boardState, at, ui) else JumpMenu(model, folded, listState, inset = linePx, ui = ui, modifier = at)
         }
 
         // View options: the web's phone card, from the header's View button.
