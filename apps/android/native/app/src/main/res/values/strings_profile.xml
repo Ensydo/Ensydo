@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Profile: the picture or letters and colour others see; the web's messages of the same name. -->
+<resources>
+    <string name="profile_shows">Show</string>
+    <string name="profile_shows_picture">Picture</string>
+    <string name="profile_shows_letters">Letters</string>
+    <string name="profile_picture_upload">Upload picture</string>
+    <string name="profile_picture_change">Change picture</string>
+    <string name="profile_picture_error">That picture couldn\'t be used. Try a JPEG or PNG.</string>
+    <string name="profile_letters">Letters</string>
+    <string name="profile_letters_desc">Empty: from your name.</string>
+    <string name="profile_color">Colour</string>
+    <string name="profile_color_default">Default</string>
+</resources>

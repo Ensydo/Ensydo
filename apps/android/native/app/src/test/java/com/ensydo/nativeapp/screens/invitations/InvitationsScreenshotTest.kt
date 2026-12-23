@@ -10,7 +10,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.ensydo.nativeapp.screens.settings.ProfileName
+import com.ensydo.nativeapp.screens.settings.OwnProfile
+import com.ensydo.nativeapp.screens.settings.ProfileSettings
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
@@ -43,7 +44,7 @@ class InvitationsScreenshotTest {
                 Column(Modifier.padding(top = 24.dp)) {
                     InvitationBannerContent(InvitationsState(sample.copy(invitations = sample.invitations.take(1))), none, Modifier.padding(horizontal = 12.dp))
                     InvitationList(InvitationsState(sample), none, Modifier.padding(16.dp))
-                    ProfileName("Alice", {}, Modifier.padding(top = 8.dp))
+                    ProfileSettings(OwnProfile(name = "Alice"), {}, Modifier.padding(top = 8.dp))
                 }
                 val r = EnsydoTokens.radius.sheet
                 Column(

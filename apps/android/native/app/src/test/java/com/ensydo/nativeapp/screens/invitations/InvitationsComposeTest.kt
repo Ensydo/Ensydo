@@ -20,7 +20,9 @@ import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
-import com.ensydo.nativeapp.screens.settings.ProfileName
+import com.ensydo.nativeapp.screens.settings.OwnProfile
+import com.ensydo.nativeapp.screens.settings.ProfileChange
+import com.ensydo.nativeapp.screens.settings.ProfileSettings
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
@@ -318,26 +320,26 @@ class InvitationsComposeTest : NotesComposeTest() {
     // @feature:account.profile
     @Test
     fun settings_profile_waits_for_the_profile() {
-        rule.setContent { EnsydoTheme { ProfileName(null, { error("saved") }) } }
+        rule.setContent { EnsydoTheme { ProfileSettings(null, { error("saved") }) } }
         rule.onNodeWithTag("profile-name").assertIsNotEnabled()
     }
 
     // @feature:settings.profile
     @Test
     fun settings_profile_suggests_the_emails_name() {
-        rule.setContent { EnsydoTheme { ProfileName("", {}, hint = "alice") } }
+        rule.setContent { EnsydoTheme { ProfileSettings(OwnProfile(), {}, hint = "alice") } }
         rule.onNode(hasText("alice") and inSight, useUnmergedTree = true).assertExists()
     }
 
     // @feature:account.profile
     @Test
     fun settings_profile_saves_the_name_on_done() {
-        val saved = CopyOnWriteArrayList<String>()
-        rule.setContent { EnsydoTheme { ProfileName("Alice", { saved += it }) } }
+        val saved = CopyOnWriteArrayList<ProfileChange>()
+        rule.setContent { EnsydoTheme { ProfileSettings(OwnProfile(name = "Alice"), { saved += it }) } }
         rule.onNodeWithTag("profile-name").performTextClearance()
         rule.onNodeWithTag("profile-name").performTextInput("Alice Liddell")
         rule.onNodeWithTag("profile-name").performImeAction()
         await { saved.isNotEmpty() }
-        assertEquals(listOf("Alice Liddell"), saved.toList())
+        assertEquals(listOf(ProfileChange("name", "Alice Liddell")), saved.toList())
     }
 }

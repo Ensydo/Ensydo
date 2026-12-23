@@ -35,7 +35,6 @@ import com.ensydo.nativeapp.ui.account.PasskeysGroup
 import com.ensydo.nativeapp.ui.account.ReauthPasskeyButton
 import com.ensydo.nativeapp.ui.account.actions
 import com.ensydo.nativeapp.screens.ScreenState
-import org.json.JSONObject
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
 import com.ensydo.nativeapp.ui.openInBrowser
 
@@ -116,13 +115,10 @@ fun RouteScope.settingsRoutes() {
                 { AccessSettings(viewModel { AccessViewModel(vm.screens, session.server, session.email) }) }
             },
             // @feature:account.profile
-            onProfileName = state.session?.let {
-                { name ->
+            onProfile = state.session?.let {
+                { change ->
                     val now = System.currentTimeMillis()
-                    vm.screens.send {
-                        JSONObject().put("feature", "sharing").put("event", "updateProfile").put("now", now)
-                            .put("changes", JSONObject().put("name", name))
-                    }
+                    vm.screens.send { change.event(now) }
                 }
             },
             // @feature:settings.templates
