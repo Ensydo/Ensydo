@@ -17,8 +17,17 @@ afterEach(() => {
   delete root.dataset.toolSwitch;
 });
 
-it('stays on for its time, then until the page is idle', async () => {
+it('stays on for its time', () => {
   markToolSwitch(root, 300);
+  vi.advanceTimersByTime(299);
+  expect(marked()).toBe(true);
+  vi.advanceTimersByTime(1);
+  expect(marked()).toBe(false);
+  expect(idle).toHaveLength(0);
+});
+
+it('stays on until the page is idle as the app starts', async () => {
+  markToolSwitch(root, 300, true);
   vi.advanceTimersByTime(299);
   expect(idle).toHaveLength(0);
   vi.advanceTimersByTime(1);
@@ -30,7 +39,7 @@ it('stays on for its time, then until the page is idle', async () => {
 });
 
 it("comes off at once when asked to, and doesn't take the next switch's off", async () => {
-  const off = markToolSwitch(root, 300);
+  const off = markToolSwitch(root, 300, true);
   vi.advanceTimersByTime(300);
   off();
   expect(marked()).toBe(false);
