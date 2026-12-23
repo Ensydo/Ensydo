@@ -302,6 +302,9 @@ pub(crate) struct State {
     pub flush_next: bool,
     pub moves_to_check: IndexSet<String>,
     pub purged_here: BTreeSet<String>,
+    /// Lists the pull under way is to be followed by one from the start for (`stay_unmoved`):
+    /// the cursors its pages bring don't count for them.
+    pub start_over: BTreeSet<String>,
     pub pulled: PullStats,
     pub held_ms: f64,
     pub saved_clock: Option<String>,

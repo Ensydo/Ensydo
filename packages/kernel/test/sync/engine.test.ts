@@ -2191,6 +2191,39 @@ describe('SyncEngine', () => {
         expect(await b.rescued()).toEqual([]);
       });
 
+      it('what was moved offline into a list the user was removed from meanwhile stays where it was (4ee1beFJ)', async () => {
+        const { server, a, b, inbox, shared } = await flakyDevices();
+        const other = await createList(b, { name: 'Other', order: 'a2' });
+        const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
+        const parent = await createItem(b, inbox, { title: 'whole', order: 'b1' });
+        const sub = await createItem(b, inbox, { title: 'part', order: 'a0', parent });
+        const twice = await createItem(b, inbox, { title: 'moved on', order: 'b2' });
+        const habit = await createHabit(b, { name: 'mine too', order: 'a0' });
+        await setCheckin(b, habit, '2026-12-01', { count: 1 });
+        await b.sync();
+        await moveItem(b, task, shared);
+        await moveTree(b, parent, shared);
+        await moveItem(b, await moveItem(b, twice, other), shared);
+        await moveHabit(b, habit, shared);
+        server.roles.set(shared, 'gone');
+        await b.sync();
+        await b.sync();
+        for (const id of [task, parent, sub, twice]) {
+          expect((await b.storage.get(id))?.payload).toBeTruthy();
+          expect(server.records.get(`${inbox}/${id}`)?.ciphertext).toBeTruthy();
+        }
+        expect(server.records.get(`${userId}/${habit}`)?.ciphertext).toBeTruthy();
+        const habits = (await b.storage.all()).filter((r) => r.payload?.type === 'habitLog');
+        expect(habits).toHaveLength(1);
+        expect(await b.hasChangesToPush()).toBe(false);
+        // They move as ever afterwards.
+        const moved = await moveItem(b, task, other);
+        await b.sync();
+        await a.sync();
+        expect(await a.storage.get(task)).toBeUndefined();
+        expect((await a.storage.get(moved))?.payload).toBeTruthy();
+      });
+
       it("a list an older build kept after the user's removal doesn't stop the rest from syncing (0pTdpHbX)", async () => {
         const { server, a, b, list } = await twoDevices();
         const shared = await createList(a, { name: 'Shared', order: 'a1' });
