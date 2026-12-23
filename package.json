@@ -26,7 +26,8 @@
     "assets": "pnpm --filter @ensydo/assets assets",
     "tokens:android": "node apps/android/native/tokens/generate.ts",
     "tokens:android:check": "node apps/android/native/tokens/generate.ts --check",
-    "icons:android": "node apps/android/native/tokens/icons.ts"
+    "icons:android": "node apps/android/native/tokens/icons.ts",
+    "licenses:android": "node apps/android/native/tokens/licenses.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

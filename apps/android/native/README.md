@@ -106,7 +106,11 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   the version, the website, guide, code, the apps' download page and the Play listing in the
   browser; its Open-source licenses (`Route.Licenses`, `SettingsLicenses.kt`) are AboutLibraries'
   (its Gradle plugin writes each build's `res/raw/aboutlibraries.json` from the dependencies'
-  POMs; its Material 3 list, coloured from the tokens). Not yet among them: the Rust core's crates.
+  POMs; its Material 3 list, coloured from the tokens), and in the same list the Rust core's crates
+  and the npm packages in the assets (Mermaid and what it's built from, Lucide, emoji):
+  `res/raw/bundled_libraries.json`, checked in, written by `pnpm licenses:android` after a change
+  to the crates or those packages (its tests fail until then: `tokens/licenses.test.ts`,
+  `crates/ensydo-core-uniffi/tests/licenses.rs`).
   Help: the guide (the website's), the synced tips switch, and Show all tips again (`tips` on,
   `tipsSeen` emptied, as the web's).
 - **Settings › Appearance** (`screens/settings/`, `ui/Appearance.kt`, FBi7xRUQ): the theme (Light,
