@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -19,6 +20,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,6 +83,31 @@ class RoutinesViewsComposeTest : NotesComposeTest() {
         rule.onAllNodesWithTag("routine-day")[0].performClick()
         rule.onNodeWithTag("routine-card").performClick()
         assertEquals(listOf("ring", "hold", "day " + r.week[0].date, "open"), sent)
+    }
+
+    // A goal of a few times a week shows its count, but a check-in finishes the day: Mark done, not One more (the core's `more`).
+    // @feature:habits.check-in
+    @Test
+    fun a_cards_check_says_one_more_only_when_a_check_in_doesnt_finish_the_day() {
+        val r = sampleRoutines(RoutinesView.Week).groups[1].routines[0]
+        val week = r.copy(name = "Swim", progress = Progress(1.0, 3.0, null))
+        val twice = r.copy(name = "Stretch", progress = Progress(1.0, 2.0, null), more = true)
+        rule.setContent {
+            EnsydoTheme {
+                androidx.compose.foundation.layout.Column {
+                    for (x in listOf(week, twice)) RoutineCheck(x, LocalColors.current.routineInk(x.color), LocalColors.current, 24.dp, onTap = {}, onHold = {})
+                }
+            }
+        }
+        rule.onAllNodesWithTag("routine-check")[0].assertContentDescriptionEquals("Mark Swim done")
+        rule.onAllNodesWithTag("routine-check")[1].assertContentDescriptionEquals("One more for Stretch")
+    }
+
+    @Test
+    fun the_cards_more_comes_from_the_core() {
+        val base = """{"id":"a","name":"A","kind":"build","stats":{"total":0}}"""
+        assertEquals(false, routine(org.json.JSONObject(base)).more)
+        assertEquals(true, routine(org.json.JSONObject(base.dropLast(1) + ""","more":true}""")).more)
     }
 
     // @feature:habits.page
