@@ -15,6 +15,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -66,6 +67,15 @@ internal fun SafetyCodeGroup(code: String?, modifier: Modifier = Modifier) {
             Txt(stringResource(R.string.settings_fingerprint_desc), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
         }
     }
+}
+
+/** Settings › Profile's safety code: shown, it asks the core for the code ([onShown]). */
+// @feature:account.safety-code
+@Composable
+fun SafetyCodeSection(code: String?, onShown: () -> Unit) {
+    val shown by rememberUpdatedState(onShown)
+    LaunchedEffect(Unit) { shown() }
+    SafetyCodeGroup(code, Modifier.padding(top = 24.dp))
 }
 
 /** Delete account's group (the web's DeleteAccount, closed): what it does, and Delete… in red. */

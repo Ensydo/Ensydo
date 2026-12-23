@@ -88,14 +88,13 @@ data class AccountSettingsState(
  * The Account section of Settings, one item of its list: a heading and the Sign-in group, with a
  * row for the email (confirmed or not, and Confirm) and one for the password (Change). Confirm and
  * Change open their form in a sheet of the section's own. Below them the signed-in devices
- * ([DevicesGroup]), the privacy note's row ([PrivacyGroup]), the user's safety code
- * ([SafetyCodeGroup]) and Delete account ([DeleteAccountGroup]), whose form opens in a sheet
- * ([deleteSheet], the core's screen). Shown, it asks the core whether the address is confirmed,
- * for the devices and for the safety code ([onShown]).
+ * ([DevicesGroup]), the privacy note's row ([PrivacyGroup])
+ * and Delete account ([DeleteAccountGroup]), whose form opens in a sheet
+ * ([deleteSheet], the core's screen). Shown, it asks the core whether the address is confirmed
+ * and for the devices ([onShown]).
  */
 // @feature:account.change-password
 // @feature:account.delete
-// @feature:account.safety-code
 // @feature:account.email-confirm
 // @feature:account.logout-others
 // @feature:account.privacy-note
@@ -191,8 +190,6 @@ fun AccountSettingsSection(
         DevicesGroup(state, onLogOutDevice, onLogOutOthers, Modifier.padding(top = 24.dp))
         // @feature:account.privacy-note
         PrivacyGroup(state.instance, onPrivacyOpened, Modifier.padding(top = 24.dp))
-        // @feature:account.safety-code
-        SafetyCodeGroup(state.safetyCode, Modifier.padding(top = 24.dp))
         // @feature:account.delete
         if (deleteSheet != null) {
             DeleteAccountGroup(

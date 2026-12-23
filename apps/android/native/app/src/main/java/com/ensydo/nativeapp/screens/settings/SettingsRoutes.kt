@@ -24,6 +24,7 @@ import com.ensydo.nativeapp.ui.SITE_GUIDE
 import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.account.AccountSettingsSection
 import com.ensydo.nativeapp.ui.account.DeleteAccountSheet
+import com.ensydo.nativeapp.ui.account.SafetyCodeSection
 import com.ensydo.nativeapp.ui.account.TwoStepRow
 import com.ensydo.nativeapp.ui.account.PasskeysGroup
 import com.ensydo.nativeapp.ui.account.ReauthPasskeyButton
@@ -113,12 +114,13 @@ fun RouteScope.settingsRoutes() {
             templates = {
                 TemplateSettings(viewModel { TemplatesViewModel(vm.screens) }, vm.templateActions)
             },
+            // @feature:account.safety-code
+            safetyCode = signedIn?.let { { SafetyCodeSection(state.accountSettings.safetyCode, vm::safetyCodeOpened) } },
             // @feature:account.change-password
             // @feature:account.email-confirm
             // @feature:account.logout-others
             // @feature:account.privacy-note
             // @feature:account.delete
-            // @feature:account.safety-code
             account = signedIn?.let { session ->
                 {
                     AccountSettingsSection(
