@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Profile: the picture or letters and colour others see; the web's messages of the same name. -->
+<resources>
+    <string name="profile_shows">Anzeigen</string>
+    <string name="profile_shows_picture">Bild</string>
+    <string name="profile_shows_letters">Buchstaben</string>
+    <string name="profile_picture_upload">Bild hochladen</string>
+    <string name="profile_picture_change">Bild ändern</string>
+    <string name="profile_picture_error">Dieses Bild ließ sich nicht verwenden. Versuch es mit JPEG oder PNG.</string>
+    <string name="profile_letters">Buchstaben</string>
+    <string name="profile_letters_desc">Leer: aus deinem Namen.</string>
+    <string name="profile_color">Farbe</string>
+    <string name="profile_color_default">Standard</string>
+</resources>

@@ -49,8 +49,8 @@ export const FEATURES: Feature[] = [
   { id: 'account.menu', title: 'Account menu with sync status, Sync now, theme switch, Get the apps, Help, Log out', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'account.passkeys', title: 'Add, list and remove passkeys; choose whether a passkey also unlocks', web: 'done', android: 'done' },
   { id: 'account.privacy-note', title: 'Read what the server can and cannot see (privacy note at sign-up, login and Settings)', web: 'done', android: 'done' },
-  // Android (m6z6i52m): Settings › Profile sets the name (the core's sharing `updateProfile`) only of a profile the web made: nothing in the core or Android makes the profile space (`POST /profile/space`, the web's `Profiles.sync`) or sends its key to list members, so an account only used on Android has none and the field stays off. The picture, the letters and the colour aren't on Android yet, nor is the fingerprint the web shows there.
-  { id: 'account.profile', title: 'Edit my profile name, picture or letters, and colour shown to people I share with', web: 'done', android: 'partial:m6z6i52m' },
+  // Android: no profile in local mode (no account), where the web makes one: with no server, nobody sees it; signing in for sync makes it after the first sync.
+  { id: 'account.profile', title: 'Edit my profile name, picture or letters, and colour shown to people I share with', web: 'done', android: 'done' },
   { id: 'account.reauth', title: 'Asked again for the password or a passkey before sensitive changes', web: 'done', android: 'done' },
   { id: 'account.reset-recovery-key', title: 'After a reset, unlock the data with the recovery key or a passkey', web: 'done', android: 'done' },
   { id: 'account.safety-code', title: 'See my safety code so people I share with can verify it is me', web: 'done', android: 'done' },
@@ -278,7 +278,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.notes-view', title: 'Show or hide the Notes view', web: 'done', android: 'done' },
   { id: 'settings.notifications', title: 'Notification preferences: this device, test, default reminder, overdue digest, streak, shared activity, own devices', web: 'done', android: 'done' },
   { id: 'settings.privacy-security', title: 'Privacy & security: sign-in, passkeys, devices, diagnostics, usage statistics, crash reports, link titles', web: 'done', android: 'done' },
-  { id: 'settings.profile', title: 'Profile section in Settings', web: 'done', android: 'partial:m6z6i52m' },
+  { id: 'settings.profile', title: 'Profile section in Settings', web: 'done', android: 'done' },
   { id: 'settings.reset-app', title: 'Reset app from the loading screen keeps data and login', web: 'done', android: 'n/a:web only: it drops the service worker and caches, which this app has none of (its code ships in the APK)' },
   { id: 'settings.sections-nav', title: 'Settings sections, search and drill-in on phones, linkable by URL', web: 'done', android: 'partial:FBi7xRUQ' },
   { id: 'settings.sidebar-counts', title: 'Show task counts and list progress in the sidebar', web: 'done', android: 'done' },
@@ -300,8 +300,7 @@ export const FEATURES: Feature[] = [
   { id: 'share.leave', title: 'Leave a shared list', web: 'done', android: 'done' },
   { id: 'share.live', title: 'Changes by others appear live', web: 'done', android: 'done' },
   { id: 'share.members', title: 'Owner removes members or hands over ownership; members leave a list', web: 'done', android: 'done' },
-  // Android (m6z6i52m): asked only when the account has a profile the web made: the core and Android don't make the profile space (`POST /profile/space`, the web's `Profiles.sync`), so an account only used on Android is never asked (see account.profile).
-  { id: 'share.name-prompt', title: 'Asked for a name before accepting an invitation if I have none', web: 'done', android: 'partial:m6z6i52m' },
+  { id: 'share.name-prompt', title: 'Asked for a name before accepting an invitation if I have none', web: 'done', android: 'done' },
   { id: 'share.routines', title: 'Share routines with people', web: 'done', android: 'done' },
   { id: 'share.security-code', title: 'Compare security codes and get warned when a person\'s key changes', web: 'done', android: 'done' },
   { id: 'share.trust-new-key', title: 'Trust a changed key and invite anyway', web: 'done', android: 'done' },

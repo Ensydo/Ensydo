@@ -245,7 +245,7 @@ private fun HueAndStrength(custom: CustomHue, onPick: (ColorPick) -> Unit) {
 
 /** A palette colour's name (`color-names.ts`, `color_<name>`). */
 @Composable
-private fun colorName(color: String): String = stringResource(
+internal fun colorName(color: String): String = stringResource(
     when (color) {
         "red" -> R.string.color_red
         "orange" -> R.string.color_orange
