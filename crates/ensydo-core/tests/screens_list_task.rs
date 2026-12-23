@@ -437,6 +437,32 @@ fn card_wont_do_is_offered_and_asks_for_an_open_repeating_one() {
 }
 
 #[test]
+fn card_offers_skip_for_an_open_repeating_one_with_a_next() {
+    let repeating = json!({
+        "start": { "date": "2026-12-15", "time": null },
+        "repeat": { "freq": "weekly", "interval": 1 },
+    });
+    assert!(card(&card_view(&repeating, vec![])).skip);
+    // No repeat, done, a note, or the last one of its count: nothing to skip to.
+    assert!(
+        !card(&card_view(
+            &json!({ "start": { "date": "2026-12-15", "time": null } }),
+            vec![]
+        ))
+        .skip
+    );
+    let mut done = repeating.clone();
+    done["completedAt"] = json!("2026-12-01T10:00:00.000Z");
+    assert!(!card(&card_view(&done, vec![])).skip);
+    let mut note = repeating.clone();
+    note["kind"] = json!("note");
+    assert!(!card(&card_view(&note, vec![])).skip);
+    let last = json!({ "start": { "date": "2026-12-15", "time": null },
+                       "repeat": { "freq": "daily", "interval": 1, "left": 1 } });
+    assert!(!card(&card_view(&last, vec![])).skip);
+}
+
+#[test]
 fn card_repeat_ends_by_count_or_date_and_pauses() {
     let counted = card(&card_view(
         &json!({ "start": { "date": "2026-12-15", "time": null },
