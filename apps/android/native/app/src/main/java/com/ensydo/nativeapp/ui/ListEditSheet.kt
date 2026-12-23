@@ -142,13 +142,27 @@ fun ListEditBody(
                 kinds.forEachIndexed { i, (isBoard, label) ->
                     SegmentedButton(
                         selected = board == isBoard,
-                        onClick = { board = isBoard },
+                        onClick = {
+                            // Picking a kind takes its icon, unless another was chosen already (the web's `pickKind`).
+                            val picked = templates.firstOrNull { it.id == template }
+                            if (glyph == startIcon(board, picked, icon)) glyph = startIcon(isBoard, picked, icon)
+                            board = isBoard
+                        },
                         shape = CircleShape,
                         modifier = Modifier.testTag(if (isBoard) "list-kind-board" else "list-kind-list"),
                         colors = segmentColors(),
                     ) { Text(stringResource(label)) }
                 }
             }
+            // What the kind is for (the web's `list-kind-explain`).
+            Txt(
+                stringResource(if (board) R.string.list_kind_board_explain else R.string.list_kind_list_explain) + " " +
+                    stringResource(R.string.list_kind_later),
+                Type.meta,
+                LocalColors.current.mutedForeground,
+                Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp).testTag("list-kind-explain"),
+                maxLines = 3,
+            )
         }
         if (creating && !area && areas.size > 1) {
             AreaPick(areas, into, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { into = it }
@@ -159,7 +173,7 @@ fun ListEditBody(
                 // Picking one takes its icon and colour, unless others were chosen already (the web's `pickTemplate`).
                 val before = templates.firstOrNull { it.id == template }
                 val next = templates.firstOrNull { it.id == id }
-                if (glyph == (before?.icon ?: icon)) glyph = next?.icon ?: icon
+                if (glyph == startIcon(board, before, icon)) glyph = startIcon(board, next, icon)
                 if (colour == (before?.color ?: color)) colour = next?.color ?: color
                 template = id
             }
@@ -210,6 +224,13 @@ private fun ListLookPage(
         PrimaryButton(stringResource(R.string.picker_done), "list-icon-done", onClick = onDone)
     }
 }
+
+/** The icon a board starts with (the web's `BOARD_ICON`); a list starts with none, the list's. */
+internal const val BOARD_ICON = "lucide:square-kanban"
+
+/** The icon a new list starts with (the web's ListEditor `startIcon`): its template's, else its kind's, else [start]. */
+internal fun startIcon(board: Boolean, template: BrowseTemplate?, start: String?): String? =
+    template?.icon ?: (if (board) BOARD_ICON else null) ?: start
 
 /** A colour or icon picked in the sheet ([value] null: none, the default icon). */
 @JvmInline
