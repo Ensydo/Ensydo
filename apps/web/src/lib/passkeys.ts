@@ -137,6 +137,18 @@ const base64url = async (bytes: Uint8Array) =>
 const fromBase64url = (text: string) =>
   Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 
+/**
+ * Whether `rpId`'s passkeys are for the server at `host`: its own domain or one above it, the
+ * rule for a page's.
+ */
+const isDomainOf = (rpId: unknown, host: string): boolean =>
+  typeof rpId === 'string' && !!rpId && (host === rpId || host.endsWith(`.${rpId}`));
+
+/** For the app's plugin: options for another domain than the server's fail. */
+function ownDomain(rpId: unknown) {
+  if (!isDomainOf(rpId, passkeyHost())) throw new PasskeyFailed('failed');
+}
+
 /** Options for the app's plugin: JSON, with the PRF input as base64url like the rest. */
 const nativeRequest = async (options: { extensions?: object }, both = false) =>
   JSON.stringify({
@@ -165,6 +177,7 @@ async function createCredential(
   options: PublicKeyCredentialCreationOptionsJSON,
 ): Promise<RegistrationResponseJSON> {
   if (plugin) {
+    ownDomain(options.rp.id);
     const request = await nativeRequest(options);
     return (await native(() => plugin.create({ request }))) as RegistrationResponseJSON;
   }
@@ -185,6 +198,7 @@ async function getCredential(
 ): Promise<AuthenticationResponseJSON> {
   const auto = mode !== 'modal';
   if (plugin) {
+    ownDomain(options.rpId);
     const request = await nativeRequest(options, true);
     try {
       return (await native(() =>
