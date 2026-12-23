@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -72,6 +73,14 @@ fun ComposeContentTestRule.await(until: () -> Boolean) {
         Thread.sleep(5)
     }
 }
+
+/**
+ * A node on screen: one a pager or a list keeps composed beside the screen has no width in the root.
+ * Match it in the same query that taps (`onAllNodes(hasTestTag(…) and inSight)[i]`), never by an index
+ * taken from an earlier fetch: a page composed in between (a neighbouring month the core answers on
+ * its own thread) moves the indices, and the tap lands off screen.
+ */
+val inSight = SemanticsMatcher("in sight") { it.boundsInRoot.width > 0f }
 
 /** Waits until [editors] notes editors show their first row: each draws nothing until the core has opened its note. */
 fun ComposeContentTestRule.awaitNotes(editors: Int = 1) =

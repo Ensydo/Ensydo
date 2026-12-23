@@ -20,10 +20,12 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class IconChooserScreenshotTest {
     private fun picker(name: String, value: String?) {
-        // Lucide's icons read before, as an open app has them (the picker shows them at once), and
-        // this device's recents (none: another test's picks stay out of the picture).
+        // Lucide's icons and the emoji read before, as an open app has them (the picker shows them at
+        // once; unread, the emoji tab would be drawn empty unless an earlier test in this JVM had read
+        // them), and this device's recents (none: another test's picks stay out of the picture).
         runBlocking {
             Icons.lucide(ApplicationProvider.getApplicationContext())
+            Icons.emoji(ApplicationProvider.getApplicationContext())
             Icons.load(ApplicationProvider.getApplicationContext())
         }
         captureRoboImage("screenshots/$name.png") {
