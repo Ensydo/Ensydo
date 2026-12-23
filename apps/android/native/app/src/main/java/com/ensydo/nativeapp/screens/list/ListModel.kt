@@ -39,7 +39,15 @@ sealed interface PartHead {
  */
 @Immutable
 /** [plus]: + dragged into the list can add right above or below it (the core's `plus`). */
-data class PartRow(val task: TaskRow, val depth: Int, val placeholder: Boolean = false, val description: String? = null, val plus: Boolean = false)
+data class PartRow(
+    val task: TaskRow,
+    val depth: Int,
+    val placeholder: Boolean = false,
+    val description: String? = null,
+    val plus: Boolean = false,
+    /** A subtask in another section than its parent: a row of its own there. */
+    val apart: Boolean = false,
+)
 
 /**
  * A part's rows of a long list read by windows: [size] rows, of which those from [lo] are
@@ -301,6 +309,7 @@ data class ListModel(
             r.optInt("depth"),
             description = r.optString("description").ifEmpty { null },
             plus = r.optBoolean("plus"),
+            apart = !r.isNull("apart"),
         )
 
         internal fun partRows(a: JSONArray, linked: Map<String, LinkedTask>): List<PartRow> =

@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.board
 
+import com.ensydo.nativeapp.ui.LocalListDrop
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
@@ -71,6 +73,7 @@ class BoardComposeTest : NotesComposeTest() {
         boardNow: (() -> BoardModel)? = null,
     ) = rule.setContent {
         EnsydoTheme {
+            CompositionLocalProvider(LocalListDrop provides ui.listDrop) {
             ListContent(
                 ScreenState.Ready(list),
                 emptySet(),
@@ -88,6 +91,7 @@ class BoardComposeTest : NotesComposeTest() {
                 onColumnWidthDrag = { widths += "drag $it" },
                 routineTaps = routineTaps,
             )
+            }
         }
     }
 
@@ -287,6 +291,35 @@ class BoardComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(listOf("n1 sec:s1 a false"), dropped)
         rule.onNodeWithTag("lifted-n1").assertDoesNotExist()
+    }
+
+    // Let go over the Completed column, a card is checked off, not moved.
+    // @feature:board.completed-column
+    @Test
+    @Config(qualifiers = "w1600dp-h915dp-xhdpi")
+    fun aCardDraggedToCompletedIsCheckedOff() {
+        val quick = mutableListOf<String>()
+        ui.listDrop.onQuick = { id, option -> quick += "$id $option" }
+        page()
+        rule.waitForIdle()
+        fun box(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val board = box("board")
+        val card = box("card-n1")
+        val start = Offset(card.center.x - board.left, card.top + 20f - board.top)
+        rule.onNodeWithTag("board").performTouchInput {
+            down(start)
+            advanceEventTime(1_000)
+            moveTo(start + Offset(4f, 0f))
+        }
+        rule.waitForIdle()
+        val done = box("column-done")
+        rule.onNodeWithTag("board").performTouchInput {
+            moveTo(Offset(done.left + 40f - board.left, start.y))
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("n1 done"), quick)
+        assertEquals(emptyList<String>(), dropped)
     }
 
     // A section's column has the section's ⋯: on a board it moves the column right (and left).

@@ -41,6 +41,9 @@ class ListDrop(private val picks: PickRegistry) {
     var onClose: () -> Unit = {}
     var onMove: (task: String, list: String) -> Unit = { _, _ -> }
 
+    /** Let go on Completed (a list's section, a board's column): checked off, as on Quick edit's Done (the web's `COMPLETE`). */
+    fun checkOff(task: String) = onQuick(task, "done")
+
     /** Let go on Today: the core puts it on today. */
     var onToday: (task: String) -> Unit = {}
 
@@ -58,7 +61,7 @@ class ListDrop(private val picks: PickRegistry) {
     /** The Browse row lit as the target, null for none. */
     val lit: String? get() = picks.lit?.takeIf { task != null }
 
-    /** Lifts [task]; [alone]: a subtask under its parent, which takes no other selected task along (the web's `#withOthers`). */
+    /** Lifts [task]; [alone]: a subtask, which takes no other selected task along (the web's `#withOthers`). */
     fun start(task: String, alone: Boolean = false) {
         this.task = task
         this.alone = alone
