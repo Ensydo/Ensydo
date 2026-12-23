@@ -2038,7 +2038,7 @@ describe('SyncEngine', () => {
       async function flakyDevices() {
         const server = new FakeServer(3);
         const mk = await generateKey();
-        const fail = { pull: 0, remove: false };
+        const fail = { pull: 0, push: false, remove: false };
         /** Runs once, just before b's storage next drops records */
         const dropping: { then?: () => Promise<unknown> } = {};
         let pulls = 0;
@@ -2078,6 +2078,8 @@ describe('SyncEngine', () => {
               ++pulls === fail.pull
                 ? Promise.reject(new TypeError('network lost'))
                 : plain.pull(cursors, epoch),
+            push: (...args) =>
+              fail.push ? Promise.reject(new TypeError('network lost')) : plain.push(...args),
           },
           userId,
           masterKey: mk,
@@ -2090,7 +2092,7 @@ describe('SyncEngine', () => {
         /** Makes the pull after the next one fail: page 2 of b's next sync */
         const failPage2 = () => (fail.pull = pulls + 2);
         const failDrop = () => (fail.remove = true);
-        return { server, a, b, inbox, shared, task, failPage2, failDrop, dropping };
+        return { server, a, b, inbox, shared, task, fail, failPage2, failDrop, dropping };
       }
 
       it('a pull broken off after its first page still drops a list the user was removed from (0pTdpHbX)', async () => {
@@ -2222,6 +2224,104 @@ describe('SyncEngine', () => {
         await a.sync();
         expect(await a.storage.get(task)).toBeUndefined();
         expect((await a.storage.get(moved))?.payload).toBeTruthy();
+      });
+
+      it('a list the user is removed from in the middle of a move leaves the original on the server (4ee1beFJ)', async () => {
+        const { server, b, inbox, shared } = await flakyDevices();
+        const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
+        await b.sync();
+        await moveTree(b, task, shared, undefined, async () => {
+          server.roles.set(shared, 'gone');
+          await b.sync();
+        });
+        await b.sync();
+        await b.sync();
+        expect(server.records.get(`${inbox}/${task}`)?.ciphertext).toBeTruthy();
+        expect((await b.storage.get(task))?.payload).toBeTruthy();
+        expect(await b.hasChangesToPush()).toBe(false);
+      });
+
+      it('a move an older build left with its copy dropped leaves the original on the server (4ee1beFJ)', async () => {
+        const { server, b, inbox, shared } = await flakyDevices();
+        const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
+        await b.sync();
+        await moveItem(b, task, shared);
+        // That build dropped the copy but kept the purge.
+        const purges = (await b.storage.getMeta('purges'))!;
+        server.roles.set(shared, 'gone');
+        await b.sync();
+        await b.storage.remove([task]);
+        await b.storage.setMeta('purges', purges);
+        await b.sync();
+        await b.sync();
+        expect(server.records.get(`${inbox}/${task}`)?.ciphertext).toBeTruthy();
+        expect((await b.storage.get(task))?.payload).toBeTruthy();
+      });
+
+      it('a task moved on from a list that is gone is deleted where it was only once its copy is on the server (4ee1beFJ)', async () => {
+        const { server, b, inbox, shared, fail } = await flakyDevices();
+        const other = await createList(b, { name: 'Other', order: 'a2' });
+        const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
+        await b.sync();
+        const last = await moveItem(b, await moveItem(b, task, shared), other);
+        server.roles.set(shared, 'gone');
+        fail.push = true;
+        await expect(b.sync()).rejects.toThrow('network lost');
+        const purges = JSON.parse((await b.storage.getMeta('purges'))!) as {
+          id: string;
+          copies?: string[];
+        }[];
+        expect(purges.map((p) => [p.id, p.copies])).toEqual([[task, [last]]]);
+        fail.push = false;
+        await b.sync();
+        expect(server.records.get(`${other}/${last}`)?.ciphertext).toBeTruthy();
+        expect(server.records.get(`${inbox}/${task}`)?.ciphertext).toBeFalsy();
+      });
+
+      it('a task with subtasks moved on through a list the server never had waits for each copy once (4ee1beFJ)', async () => {
+        const { b, inbox, fail } = await flakyDevices();
+        const other = await createList(b, { name: 'Other', order: 'a2' });
+        const task = await createItem(b, inbox, { title: 'whole', order: 'b0' });
+        for (let i = 0; i < 9; i++)
+          await createItem(b, inbox, { title: `part ${i}`, order: `a${i}`, parent: task });
+        await b.sync();
+        const made = await createList(b, { name: 'New', order: 'a3' });
+        await moveTree(b, await moveTree(b, task, made), other);
+        const copies = (await b.storage.bySpace(other))
+          .filter((r) => r.payload?.type === 'item')
+          .map((r) => r.id);
+        fail.push = true;
+        await expect(b.sync()).rejects.toThrow('network lost');
+        const purges = JSON.parse((await b.storage.getMeta('purges'))!) as { copies: string[] }[];
+        expect(purges).toHaveLength(10);
+        for (const p of purges) expect([...p.copies].sort()).toEqual([...copies].sort());
+        fail.push = false;
+        await b.sync();
+        expect(await b.storage.getMeta('purges')).toBe('[]');
+      });
+
+      it('a task moved on from where the server has it goes back there only (4ee1beFJ)', async () => {
+        const { server, b, inbox, shared, fail } = await flakyDevices();
+        const other = await createList(b, { name: 'Other', order: 'a2' });
+        const task = await createItem(b, inbox, { title: 'mine', order: 'b0' });
+        await b.sync();
+        const middle = await moveItem(b, task, other);
+        await b.sync();
+        // The purge of the first move is still to go out.
+        await b.storage.setMeta(
+          'purges',
+          JSON.stringify([{ space_id: inbox, id: task, base_seq: 1, copies: [middle] }]),
+        );
+        await moveItem(b, middle, shared);
+        server.roles.set(shared, 'gone');
+        fail.push = true;
+        await expect(b.sync()).rejects.toThrow('network lost');
+        const purges = JSON.parse((await b.storage.getMeta('purges'))!) as { id: string }[];
+        expect(purges.map((p) => p.id)).toEqual([task]);
+        fail.push = false;
+        await b.sync();
+        expect((await b.storage.get(middle))?.payload).toBeTruthy();
+        expect(server.records.get(`${other}/${middle}`)?.ciphertext).toBeTruthy();
       });
 
       it("a list an older build kept after the user's removal doesn't stop the rest from syncing (0pTdpHbX)", async () => {

@@ -405,7 +405,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// from the start, as it's gone here. The purge would delete it for everyone in the old list,
     /// with nothing but a draft on this device left of it (4ee1beFJ).
     async fn stay_unmoved(&self, going: &[LocalRecord]) -> Result<()> {
-        let mut lost: BTreeSet<String> = going
+        let lost: BTreeSet<String> = going
             .iter()
             .filter(|r| r.seq == 0)
             .map(|r| r.id.clone())
@@ -414,6 +414,46 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             return Ok(());
         }
         let queue = self.queue::<QueuedPurge>(meta::PURGES).await?;
+        self.take_back(&queue, lost).await
+    }
+
+    /// The same for a move whose copies were dropped before its purge was queued (a sync ran in
+    /// the middle of it), or by a version that didn't do `stay_unmoved` yet: a copy that isn't
+    /// here, wasn't moved on and is kept as a draft had changes the server didn't have. (Mostly
+    /// all of it. If only an edit was missing there, the task is in both lists: better than in
+    /// neither.)
+    /// Whether it took any back out of this `queue`.
+    async fn stay_with_draft(&self, queue: &[QueuedPurge]) -> Result<bool> {
+        let copies: BTreeSet<&String> = queue
+            .iter()
+            .flat_map(|p| p.copies.iter().flatten())
+            .filter(|c| !queue.iter().any(|p| p.purge.id == **c))
+            .collect_set();
+        if copies.is_empty() {
+            return Ok(false);
+        }
+        let mut lost: BTreeSet<String> = self
+            .queue::<Rescued>(meta::RESCUED)
+            .await?
+            .into_iter()
+            .filter(|k| k.partial != Some(true) && k.local != Some(true))
+            .filter(|k| k.context != Some(true) && copies.contains(&k.id))
+            .map(|k| k.id)
+            .collect_set();
+        let ids: Vec<String> = lost.iter().cloned().collect();
+        for here in self.storage.get_many(&ids).await?.into_iter().flatten() {
+            lost.remove(&here.id);
+        }
+        if lost.is_empty() {
+            return Ok(false);
+        }
+        self.take_back(queue, lost).await?;
+        Ok(true)
+    }
+
+    /// Takes back the moves in the purge `queue` that made these copies, `lost` before they got to
+    /// the server.
+    async fn take_back(&self, queue: &[QueuedPurge], mut lost: BTreeSet<String>) -> Result<()> {
         let mut stay: IndexMap<String, String> = IndexMap::new();
         // One moved on from here before it got there takes what it was copied from along.
         loop {
@@ -426,7 +466,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 break;
             }
             for p in more {
-                lost.insert(p.purge.id.clone());
+                // (One the server has is what's left of the move that made it.)
+                if p.purge.base_seq.is_none() {
+                    lost.insert(p.purge.id.clone());
+                }
                 stay.insert(p.purge.id.clone(), p.purge.space_id.clone());
             }
         }
@@ -714,6 +757,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         loop {
             let queued = self.queue::<QueuedPurge>(meta::PURGES).await?;
             let waiting = self.copies_not_pushed(&queued).await?;
+            // Each round, and after looking for the copies: one dropped meanwhile isn't there, but
+            // its draft is.
+            if self.stay_with_draft(&queued).await? {
+                continue;
+            }
             let purges: Vec<Purge> = {
                 let st = self.st();
                 queued
@@ -961,12 +1009,41 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `unqueueDeletions`: drops queued purges and space deletions in the spaces `gone` picks.
+    /// What was moved on from there: the move there waits for those copies in place of its own.
     pub(crate) async fn unqueue_deletions(&self, gone: impl Fn(&str) -> bool) -> Result<()> {
         self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
-            queue
+            let (dropped, mut left): (Vec<_>, Vec<_>) =
+                queue.into_iter().partition(|p| gone(&p.purge.space_id));
+            let moved_on: BTreeMap<String, Vec<String>> = dropped
                 .into_iter()
-                .filter(|p| !gone(&p.purge.space_id))
-                .collect()
+                .filter_map(|p| Some((p.purge.id, p.copies?)))
+                .collect();
+            // (All purges of one move name the same copies.)
+            let mut done: BTreeMap<Vec<String>, Vec<String>> = BTreeMap::new();
+            for copies in left.iter_mut().filter_map(|p| p.copies.as_mut()) {
+                if !copies.iter().any(|c| moved_on.contains_key(c)) {
+                    continue;
+                }
+                if !done.contains_key(copies) {
+                    let mut seen: BTreeSet<&String> = BTreeSet::new();
+                    let mut now: Vec<String> = Vec::new();
+                    let mut next: Vec<&String> = copies.iter().rev().collect();
+                    while let Some(c) = next.pop() {
+                        if !seen.insert(c) {
+                            continue;
+                        }
+                        match moved_on.get(c) {
+                            Some(on) => next.extend(on.iter().rev()),
+                            None => now.push(c.clone()),
+                        }
+                    }
+                    done.insert(copies.clone(), now);
+                }
+                if let Some(now) = done.get(copies) {
+                    copies.clone_from(now);
+                }
+            }
+            left
         })
         .await?;
         self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
