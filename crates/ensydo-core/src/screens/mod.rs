@@ -1504,6 +1504,7 @@ impl Screens {
                     l.notify = list::notify_of(v, &self.spaces, id);
                     l.member = routine_move::role_in(&self.spaces, id)
                         != ensydo_types::protocol::SpaceRole::Owner;
+                    l.tour = crate::features::lists::tour::is_tour(self.settings_fields(), id);
                     Screen::List(Box::new(l))
                 })
             }

@@ -576,6 +576,10 @@ pub struct ListScreen {
     /// Delete (`ListMenuItems.svelte`'s `owner`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub member: bool,
+    /// It's a tour's project (the synced `showcases` has it): its banner ends the tour
+    /// (`ShowcaseBanner.svelte`, [`crate::features::lists::Event::EndTour`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tour: bool,
     /// It's a notebook on this device ([`ListLook::notebook`]): only notes are made in it, a new
     /// one at once (`notebooks.ts`), and its notes' rows carry their first lines.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -944,6 +948,7 @@ pub(super) fn build_with(
         area: false,
         notify: None,
         member: false,
+        tour: false,
         notebook,
     })
 }
