@@ -290,7 +290,7 @@ interface FolderPlugin {
   folder(): Promise<{ uri?: string; name?: string }>;
   choose(): Promise<{ uri?: string; name?: string }>;
   forget(): Promise<void>;
-  /** `owner`: whose backup it is (a user ID); Android deletes only that owner's old ones */
+  /** `owner`: whose backup it is (a user ID); only that owner's old ones are deleted */
   create(o: { name: string; owner: string }): Promise<{ handle: string; id: string }>;
   write(o: { handle: string; data: string }): Promise<void>;
   progress(o: { handle: string; done: number; total: number }): Promise<void>;
