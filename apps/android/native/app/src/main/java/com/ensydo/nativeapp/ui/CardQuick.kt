@@ -8,7 +8,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.CardChecklist
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.ListChecks
+import com.ensydo.nativeapp.ui.lucide.Paperclip
+import com.ensydo.nativeapp.ui.lucide.Tag
+import com.ensydo.nativeapp.ui.lucide.User
 
 /**
  * The detail actions chosen for the card's band (Settings › Appearance, the core's
@@ -58,4 +66,48 @@ fun CardQuickButtons(entries: List<Pair<String, CardMenuEntry>>, onPick: (CardMe
             contentAlignment = Alignment.Center,
         ) { Ico(e.icon, e.tint ?: c.mutedForeground, 22.dp, fillAlpha = if (e.tint != null) 1f else 0f) }
     }
+}
+
+/**
+ * The card's [CardQuick] buttons (Settings › Appearance's chosen ones): priority, who and tags as
+ * the band shows them (a set priority's flag in its colour), the rest picked from its ⋯ [menu].
+ */
+// @feature:tasks.detail-actions
+@Composable
+fun cardQuick(
+    shown: List<String>,
+    menu: List<CardMenuEntry>,
+    done: Boolean,
+    /** The task's priority; null: it can't be set here. */
+    priority: Int?,
+    onPriority: () -> Unit,
+    onAssignee: (() -> Unit)?,
+    onTags: (() -> Unit)?,
+): CardQuick {
+    val c = LocalColors.current
+    val own = listOfNotNull(
+        priority?.let { p -> CardMenuEntry("priority", stringResource(R.string.priority), LucidePaths.Flag, tint = c.priority(p).takeIf { p > 0 }, onClick = onPriority) },
+        onAssignee?.let { CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, onClick = it) },
+        onTags?.let { CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, onClick = it) },
+    )
+    return CardQuick.of(shown, own + menu, done)
+}
+
+/**
+ * The card's ⋯ entries for its band's own buttons not chosen for the band (Settings ›
+ * Appearance): the checklist's switch and Attach.
+ */
+// @feature:tasks.detail-actions
+@Composable
+fun cardMoreDetail(
+    shown: List<String>,
+    checklist: CardChecklist,
+    onChecklist: (on: Boolean) -> Unit,
+    /** Attaching; null: not here. */
+    attach: CardAttachOpen?,
+): List<CardMenuEntry> = buildList {
+    if (checklist.allowed && "checklist" !in shown) {
+        add(CardMenuEntry("checklist", stringResource(if (checklist.on) R.string.checklist_off else R.string.checklist_on), LucidePaths.ListChecks) { onChecklist(!checklist.on) })
+    }
+    if (attach != null && "attach" !in shown) add(CardMenuEntry("attach", stringResource(R.string.attach_file), LucidePaths.Paperclip) { attach.open.value = true })
 }
