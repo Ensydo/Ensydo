@@ -82,11 +82,6 @@ export const devLabs = [
     desc: 'Animations while other work runs: a sync landing, the editor loading. With and without waiting for the motion.',
   },
   {
-    href: resolve('/dev/viewer-look'),
-    name: 'Viewer look',
-    desc: 'The pictures’ viewer full screen with a panel to tune its buttons: icon sizes, strokes, names under the icons, spacing, centring.',
-  },
-  {
     href: resolve('/dev/islands-tune'),
     name: 'Islands tuner',
     desc: 'The real app with a panel to tune the islands live: grey, glass, shadows, rims, corners.',
@@ -106,11 +101,6 @@ export const devLabs = [
     href: resolve('/dev/type-tune'),
     name: 'Text tuner',
     desc: 'The real app with a panel to tune its text live: sizes, weights, line heights, row spacing, the font.',
-  },
-  {
-    href: resolve('/dev/phone-size'),
-    name: 'Phone sizes',
-    desc: "A task row's text and checkbox on a phone: tune, compare side by side, see the hit area, and a tap test that counts misses per size.",
   },
   {
     href: resolve('/dev/assistant'),

@@ -641,7 +641,7 @@ html[data-text='xlarge'] {
   initial-value: 0px;
 }
 :root {
-  /* Phones: 7 px above and below, 16 px titles (/dev/phone-size) */
+  /* Phones: 7 px above and below, 16 px titles */
   --task-row-pt: round(0.4375rem, 1px);
   --task-row-pb: round(0.4375rem, 1px);
   /* 1.4: a little air between rows and between a long title's lines (/dev/type-tune lab). */

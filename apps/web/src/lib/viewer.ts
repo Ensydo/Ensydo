@@ -1,4 +1,4 @@
-import type { default as PhotoSwipe, PhotoSwipeOptions } from 'photoswipe';
+import type PhotoSwipe from 'photoswipe';
 
 /**
  * The viewers' black, slightly see-through: the app shows faintly behind a picture, a PDF or a
@@ -39,10 +39,8 @@ export async function openViewer(
   items: ViewerItem[],
   index: number,
   actions: ViewerActions,
-  /** More of PhotoSwipe's options (the /dev/viewer-look lab: `trapFocus` off for its panel) */
-  extra: Partial<PhotoSwipeOptions> = {},
 ): Promise<PhotoSwipe> {
   // (Loaded on first use: the viewer's code stays out of the app's start, start-budget.json.)
   const { openViewer: open } = await import('./viewer-open.js');
-  return open(items, index, actions, extra);
+  return open(items, index, actions);
 }
