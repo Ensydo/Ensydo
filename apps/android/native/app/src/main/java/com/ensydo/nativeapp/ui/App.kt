@@ -376,8 +376,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             },
         )
     }
-    // The hardware keyboard's shortcuts (ui/Keys.kt).
-    KeyShortcuts(vm, ui)
     // A task opened (or just added) goes first among the recent ones.
     // @feature:views.jump-to-recent
     LaunchedEffect(ui.card?.task?.id) { ui.card?.task?.id?.let { search.rememberTask(it) } }
@@ -403,6 +401,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             // @feature:board.add-card
             ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), section = ui.boardSection, note = note)
         }
+        // The hardware keyboard's shortcuts (ui/Keys.kt).
+        KeyShortcuts(vm, ui, ::newTask)
 
         ui.openRoutineEditor = vm.routineEditor::open
         ui.openRoutines = { vm.nav.go(Route.Routines) }
