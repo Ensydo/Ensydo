@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Words from apps/web/messages/de.json (same names). -->
+<resources>
+    <string name="crash_nothing_lost">Es ging nichts verloren.</string>
+</resources>

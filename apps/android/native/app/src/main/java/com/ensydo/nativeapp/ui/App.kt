@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.feedback.Crashes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -1015,6 +1016,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
+        // The app stopped last time: told once, at the top (feedback/Crashes.kt).
+        CrashCardHost(Crashes.card.collectAsState().value, Crashes::dismiss)
         if (ready) UndoHost(undoToast, barBottom + Bar.height(shape) + 8.dp, onUndo = vm::undo, onGone = vm::undoGone, onShow = { vm.nav.go(Route.Card(it.task)) })
         // A list's Export: the system's picker asks where its file goes.
         // @feature:lists.export

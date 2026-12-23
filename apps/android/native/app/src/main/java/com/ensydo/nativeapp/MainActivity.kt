@@ -22,11 +22,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.capture.QuickAddAsk
 import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.capture.SharedIn
 import com.ensydo.nativeapp.core.PasskeyHost
+import com.ensydo.nativeapp.feedback.Crashes
 import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.reminders.SyncWork
 import com.ensydo.nativeapp.screens.ScreenState
@@ -52,6 +54,7 @@ import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -81,6 +84,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) openLink(intent, started = true)
         if (savedInstanceState == null) takeShare(intent)
         if (savedInstanceState == null) takeQuickAdd(intent)
+        // A crash ends the process: noted, and told of once at the next start (the crash card).
+        Crashes.install(this)
+        if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { Crashes.check(applicationContext) }
         // Settings › Language starts the activity again in the new language: the screens follow.
         ViewModelProvider(this)[AppViewModel::class.java].languageShown()
         setContent {
