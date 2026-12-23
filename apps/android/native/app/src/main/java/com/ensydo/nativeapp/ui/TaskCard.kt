@@ -92,6 +92,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.Constraints
@@ -948,6 +949,11 @@ fun TaskCardOverlay(
     val intoRow = rowOrigin != null
 
     val closeLabel = stringResource(R.string.close_card)
+    // What TalkBack says as the card opens: without it, the card comes in silence and the focus lands
+    // on any of its buttons. As opened: a pane whose name changes is said again, at every letter typed.
+    val untitled = stringResource(R.string.untitled)
+    val newName = stringResource(if (req.note) R.string.new_note else R.string.new_task)
+    val paneName = remember(req) { if (task == null) newName else task.title.ifBlank { untitled } }
     Box(Modifier.fillMaxSize()) {
         // The veil; a tap on it closes the card.
         Box(
@@ -961,7 +967,7 @@ fun TaskCardOverlay(
         )
 
         Layout(
-            modifier = Modifier.fillMaxSize().peekBack(peek) { geo.middle },
+            modifier = Modifier.fillMaxSize().peekBack(peek) { geo.middle }.semantics { paneTitle = paneName },
             content = {
                 // 0: the surface (fill and shadow), sized to the moving box.
                 Box(
