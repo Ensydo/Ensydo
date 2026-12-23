@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.settings
 
+import com.ensydo.nativeapp.feedback.sameServer
+import com.ensydo.nativeapp.ui.DEFAULT_SERVER
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -133,6 +135,14 @@ fun RouteScope.settingsRoutes() {
             // @feature:import.todoist
             imports = {
                 ImportSettings(viewModel { ImportViewModel(vm.screens, vm.imports) })
+            },
+            // @feature:feedback.send
+            feedback = {
+                val sending by vm.feedback.collectAsState()
+                val s = state.session
+                // Replies reach the account's address only when signed in where feedback goes.
+                val there = s?.takeUnless { it.local }?.takeIf { sameServer(it.server, DEFAULT_SERVER) }
+                FeedbackSection(sending, there?.email?.ifBlank { null }, s?.local != false, s?.server.orEmpty(), vm::sendFeedback, vm::feedbackReset)
             },
             // @feature:account.safety-code
             safetyCode = signedIn?.let { { SafetyCodeSection(state.accountSettings.safetyCode, vm::safetyCodeOpened) } },
