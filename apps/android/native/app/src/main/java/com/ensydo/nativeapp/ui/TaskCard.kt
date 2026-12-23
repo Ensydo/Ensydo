@@ -159,6 +159,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 
 /** Where a card comes from: a row's box, the + (a new task), or nowhere (a search result). */
 sealed interface CardOrigin {
@@ -191,6 +193,8 @@ data class CardRequest(
     val listen: Boolean = false,
     /** A note just made (+ in a notebook, NewNote.kt): its title focused and selected, so typing replaces it. */
     val selectTitle: Boolean = false,
+    /** Open already, without a ride: the screen was built again around it (OpenCard.kt). */
+    val still: Boolean = false,
 )
 
 /** Right above ([before]) or below task [id] of the list on screen (the core's add `Place.beside`), or of [group] of the view on screen. */
@@ -592,11 +596,19 @@ fun TaskCardOverlay(
     KeptDraftEffects(kept, keptFields)
 
     // An existing task keeps a changed title (an emptied one keeps its old).
+    val savedTitle = remember { arrayOf(task?.title) }
+    fun commitTitle() {
+        val t = title.trim()
+        if (task == null || t.isEmpty() || t == savedTitle[0]) return
+        savedTitle[0] = t
+        onRename(task, t)
+    }
     fun commit() {
         notes.flush()?.let(saveNotes)
-        val t = title.trim()
-        if (task != null && t.isNotEmpty() && t != task.title) onRename(task, t)
+        commitTitle()
     }
+    // The app left or the phone turned with the card open: the title is saved, as the notes are.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { commitTitle() }
 
     // Without a title, but with something else on it, it's added as "Unnamed task" (the web's `submit`).
     val unnamed = if (isNew) stringResource(if (req.note) R.string.unnamed_note else R.string.unnamed_task) else ""
@@ -836,6 +848,12 @@ fun TaskCardOverlay(
             geo.veil = 1f
             geo.m = 1f
             geo.phase = CardPhase.Full
+            return@LaunchedEffect
+        }
+        if (req.still) {
+            geo.ride = 1f
+            geo.veil = 1f
+            geo.phase = CardPhase.Rest
             return@LaunchedEffect
         }
         // The ride starts the frame after the tap; the veil fades in over 380 ms.
