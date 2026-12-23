@@ -59,6 +59,10 @@ sealed interface SyncNote {
     @Immutable
     data class Usage(val ask: Boolean, val choice: Boolean?) : SyncNote
 
+    /** The tips' flow ended (`{"call":"tips","due":[…],"allowed":…}`): the tips due and whether one may show now. */
+    @Immutable
+    data class Tips(val due: List<String>, val allowed: Boolean) : SyncNote
+
     /** A routine write ended: a check-in (`{"call":"checkin",…}`, its outcome: a toast or an ask), the ⋯ menu's (`{"call":"routineSet",…}`, its toast), the editor's (`{"call":"routineSaved",…}`), a Move's (`{"call":"routineMoved",…}`), Share's (`{"call":"routineShared",…}`), a category's (`{"call":"routineCategory",…}`) or Leave's (`{"call":"routineLeft",…}`), as the core's JSON. */
     @Immutable
     data class Checkin(val call: String) : SyncNote
@@ -858,6 +862,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             call == "write" -> SyncNote.WriteDone
             call == "sync" -> SyncNote.Synced
             call == "usage" -> op.getJSONObject("call").let { c -> SyncNote.Usage(c.optBoolean("ask"), if (c.isNull("choice")) null else c.getBoolean("choice")) }
+            call == "tips" -> op.getJSONObject("call").let { c -> SyncNote.Tips(c.optJSONArray("due")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(), c.optBoolean("allowed")) }
             routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
             // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both;
             // an Export's carries its file.

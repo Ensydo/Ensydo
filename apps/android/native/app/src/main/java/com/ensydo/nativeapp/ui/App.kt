@@ -90,6 +90,8 @@ import com.ensydo.nativeapp.ui.account.RecoveryCheckHost
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.settings.LocalSynced
+import com.ensydo.nativeapp.tips.TipHost
+import com.ensydo.nativeapp.tips.tipTouches
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
 import com.ensydo.nativeapp.screens.search.CoreCommand
 import com.ensydo.nativeapp.screens.search.sendTaskCommand
@@ -152,6 +154,7 @@ fun EnsydoApp(vm: AppViewModel) {
             .fillMaxSize()
             .background(c.background)
             .semantics { testTagsAsResourceId = true }
+            .tipTouches()
             .then(if (state.phase == Phase.Ready) Modifier.testTag("signed-in") else Modifier),
     ) {
         // Invitations to shared lists: the banner on top of the pages and Browse's rows.
@@ -1133,6 +1136,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             },
             onMakeTask = { BatchEvents.unnest(vm.screens, listOf(it.task)) },
         )
+        // The one-time tips' bubble (tips/TipHost.kt), over the rest when the screen is calm.
+        if (ready) TipHost(ui.card != null || ui.sheet != null || ui.headerMenu != null || ui.barCard != null || ui.holdMenu || sheetsUp.intValue > 0 || !picked?.picked.isNullOrEmpty(), inSettings(shown), onLeave = { vm.nav.leave(Route.Settings) }, onAll = { vm.nav.go(Route.Settings); vm.nav.go(Route.SettingsPage("help")) })
         // A list's Export: the system's picker asks where its file goes.
         // @feature:lists.export
         // @feature:areas.share-confirm

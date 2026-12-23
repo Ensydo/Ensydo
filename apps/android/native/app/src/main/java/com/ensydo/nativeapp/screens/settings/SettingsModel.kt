@@ -48,6 +48,8 @@ data class SettingsModel(
     val tips: Boolean = true,
     /** + was dragged into a list on one of the user's devices (the web's tip `add-drag`, seen). */
     val plusDragKnown: Boolean = false,
+    /** The tips seen on any of the user's devices (the record's `tipsSeen`): the core's tips answer again when it changes. */
+    val tipsSeen: Set<String> = emptySet(),
     /** Times on a 12- or 24-hour clock (Settings › General): `auto` (the phone's), `12`, `24`. */
     val timeFormat: String = "auto",
     /** Dates in numbers: `auto` (the language's order), `dmy`, `mdy`, `ymd`. */
@@ -98,6 +100,7 @@ data class SettingsModel(
                 notifyOwnDevices = p.getBoolean("notifyOwnDevices"),
                 tips = p.getBoolean("tips"),
                 plusDragKnown = p.optJSONObject("tipsSeen")?.optString("add-drag").orEmpty().isNotEmpty(),
+                tipsSeen = p.optJSONObject("tipsSeen")?.keys()?.asSequence()?.toSet().orEmpty(),
                 askReports = p.getBoolean("askReports"),
                 alwaysReports = p.getBoolean("alwaysReports"),
                 timeFormat = json.optString("timeFormat", "auto"),

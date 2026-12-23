@@ -339,12 +339,10 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
             }
         }
         SettingsViewModel(screens).resetTips()
+        // The core's tips.reset: tipsSeen emptied and tips on, as the web writes them, and this device's counts gone.
         val e = events.single()
-        assertEquals("settings", e.getString("feature"))
-        assertEquals("update", e.getString("event"))
-        val changes = e.getJSONObject("changes")
-        assertEquals(0, changes.getJSONObject("tipsSeen").length())
-        assertTrue(changes.getBoolean("tips"))
+        assertEquals("tips", e.getString("feature"))
+        assertEquals("reset", e.getString("event"))
     }
 
     // @feature:settings.sections-nav
