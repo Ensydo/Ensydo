@@ -435,14 +435,14 @@ fn telemetry_is_read_from_me_and_set_there() {
     let (fetch, results) = one_fetch(
         json!({"feature":"account","event":"telemetry","now":1}),
         200,
-        &json!({"emailVerified":true,"telemetry":{"available":true,"on":false}}),
+        &json!({"emailVerified":true,"telemetry":{"available":true,"on":false},"usageStats":true}),
     );
     assert_eq!(fetch, ("GET".to_owned(), "/me".to_owned(), None));
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].0, Call::Telemetry);
     assert_eq!(
         serde_json::to_value(&results[0].1).unwrap(),
-        json!({"outcome":"telemetry","available":true,"on":false})
+        json!({"outcome":"telemetry","available":true,"on":false,"usageStats":true})
     );
     // A server without it says nothing of it: not available.
     let (_, results) = one_fetch(
@@ -452,7 +452,7 @@ fn telemetry_is_read_from_me_and_set_there() {
     );
     assert_eq!(
         serde_json::to_value(&results[0].1).unwrap(),
-        json!({"outcome":"telemetry","available":false,"on":false})
+        json!({"outcome":"telemetry","available":false,"on":false,"usageStats":false})
     );
     let (fetch, results) = one_fetch(
         json!({"feature":"account","event":"setTelemetry","now":1,"on":true}),

@@ -277,7 +277,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.local-delete', title: 'Delete everything on this device', web: 'done', android: 'done' },
   { id: 'settings.notes-view', title: 'Show or hide the Notes view', web: 'done', android: 'done' },
   { id: 'settings.notifications', title: 'Notification preferences: this device, test, default reminder, overdue digest, streak, shared activity, own devices', web: 'done', android: 'done' },
-  { id: 'settings.privacy-security', title: 'Privacy & security: sign-in, passkeys, devices, diagnostics, usage statistics, crash reports, link titles', web: 'done', android: 'partial:FBi7xRUQ' },
+  { id: 'settings.privacy-security', title: 'Privacy & security: sign-in, passkeys, devices, diagnostics, usage statistics, crash reports, link titles', web: 'done', android: 'done' },
   { id: 'settings.profile', title: 'Profile section in Settings', web: 'done', android: 'gap:FBi7xRUQ' },
   { id: 'settings.reset-app', title: 'Reset app from the loading screen keeps data and login', web: 'done', android: 'n/a:web only: it drops the service worker and caches, which this app has none of (its code ships in the APK)' },
   { id: 'settings.sections-nav', title: 'Settings sections, search and drill-in on phones, linkable by URL', web: 'done', android: 'partial:FBi7xRUQ' },

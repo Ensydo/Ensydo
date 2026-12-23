@@ -17,6 +17,7 @@ import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.TextSizeChoice
 import com.ensydo.nativeapp.ui.ThemeChoice
+import com.ensydo.nativeapp.ui.account.Telemetry
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,6 +92,17 @@ class SettingsScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun privacyLocalDark() = capture("settings-privacy-local-dark", page = "privacy", noAccount = true)
+
+    // @feature:settings.privacy-security
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun privacySwitches() = captureRoboImage("screenshots/settings-privacy-switches.png") {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                PrivacySwitches(Telemetry(available = true, on = false, usageStats = true), false, {}, SettingsModel(), { _, _ -> }, usage = true)
+            }
+        }
+    }
 
     // @feature:settings.about @feature:settings.get-apps
     @Test

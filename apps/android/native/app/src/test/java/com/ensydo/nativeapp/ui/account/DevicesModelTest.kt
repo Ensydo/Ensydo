@@ -55,6 +55,17 @@ class DevicesModelTest {
         assertEquals(AccountNote.Instance(InstanceInfo("Ada", null, "none", usageStats = true, email = false, fcm = false)), note)
     }
 
+    // @feature:settings.privacy-security
+    @Test
+    fun readsWhetherTheServerTakesUsageStatistics() {
+        assertEquals(
+            AccountNote.Telemetry(available = true, on = false, usageStats = true),
+            accountResult(JSONObject("""{"outcome":"telemetry","available":true,"on":false,"usageStats":true}""")),
+        )
+        // A change says nothing of them: what was read stays.
+        assertEquals(AccountNote.Telemetry(available = true, on = true), accountResult(JSONObject("""{"outcome":"telemetry","available":true,"on":true}""")))
+    }
+
     // @feature:account.logout-others
     @Test
     fun readsHowManySessionsEnded() {
