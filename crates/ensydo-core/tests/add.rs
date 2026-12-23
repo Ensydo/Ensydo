@@ -1185,3 +1185,111 @@ fn the_subtask_event_as_json() {
         })
     );
 }
+
+fn subtask_fixture() -> Value {
+    serde_json::from_str(include_str!("../fixtures/subtask.fixture.json")).unwrap()
+}
+
+/// A core over the subtask fixture's records (and `more`), its screens started.
+fn subtask_world(f: &Value, reminder: &Value, more: &[LocalRecord]) -> World {
+    let mut records: Vec<LocalRecord> = serde_json::from_value(f["records"].clone()).unwrap();
+    records.extend_from_slice(more);
+    World::new(
+        f["me"].as_str().unwrap(),
+        f["now"].as_i64().unwrap(),
+        &records,
+        reminder,
+        Some(f),
+    )
+}
+
+/// Each case's subtasks are the ones the web's `TaskActions.addSubtask` makes of the same typing
+/// (`fixtures/subtask.fixture.json`, written by
+/// `apps/web/src/lib/workspace/rust-subtask-fixtures.test.ts`): list, order and fields, their key
+/// order too. Between Enters the screens read what was made, as the web's view shows it.
+#[test]
+fn every_subtask_case_makes_what_the_web_makes() {
+    let f = subtask_fixture();
+    let now = f["now"].as_i64().unwrap();
+    let cases = f["cases"].as_array().unwrap();
+    assert!(cases.len() >= 6);
+    for c in cases {
+        let name = c["name"].as_str().unwrap();
+        let parent = c["parent"].as_str().unwrap();
+        let mut w = subtask_world(&f, &c["defaultReminder"], &[]);
+        for (text, made) in c["adds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(c["made"].as_array().unwrap())
+        {
+            subtask(&mut w, parent, text.as_str().unwrap(), now);
+            w.settle();
+            let ids = subtask_ids(&std::mem::take(&mut w.notes));
+            if made.is_null() {
+                assert!(ids.is_empty(), "{name}: nothing added, got {ids:?}");
+                continue;
+            }
+            assert_eq!(ids.len(), 1, "{name}");
+            let r = &w.records[&ids[0]];
+            let p = r.payload.as_ref().unwrap();
+            assert_eq!(r.space_id, made["listId"], "{name}: the list");
+            assert!(r.dirty, "{name}: dirty, to push");
+            assert_eq!(p["fields"]["order"], made["order"], "{name}: the order");
+            assert_eq!(
+                Value::Object(p["fields"].as_object().unwrap().clone()),
+                made["fields"],
+                "{name}: the fields"
+            );
+            assert_eq!(
+                p["fields"].to_string(),
+                made["fields"].to_string(),
+                "{name}: the key order"
+            );
+        }
+    }
+}
+
+/// A task record of the fixture's lists, with `fields`.
+fn task_record(id: &str, list: &str, fields: &Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: list.into(),
+        key_id: format!("{list}:1"),
+        payload: json!({ "type": "item", "schema": 4, "t": "00000000100aadev1", "fields": fields })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+/// A note, or a task in the trash, gets no subtask: nothing is written or pushed.
+#[test]
+fn a_note_or_a_deleted_task_gets_no_subtask() {
+    let f = subtask_fixture();
+    let now = f["now"].as_i64().unwrap();
+    let inbox = "00000000-0000-4000-8000-00000000000a";
+    let note = task_record(
+        "note-1",
+        inbox,
+        &json!({ "title": "Ideas", "order": "b0", "kind": "note" }),
+    );
+    let gone = task_record(
+        "gone-1",
+        inbox,
+        &json!({ "title": "Old", "order": "b1", "deletedAt": "2026-10-10T08:00:00.000Z" }),
+    );
+    let mut w = subtask_world(&f, &json!("unset"), &[note, gone]);
+    let before = w.records.len();
+    subtask(&mut w, "note-1", "Pack", now);
+    subtask(&mut w, "gone-1", "Pack", now);
+    w.settle();
+    let notes = std::mem::take(&mut w.notes);
+    assert!(subtask_ids(&notes).is_empty(), "{notes:?}");
+    assert!(!notes.contains(&SyncOp::PushSoon), "{notes:?}");
+    assert_eq!(w.records.len(), before);
+}
