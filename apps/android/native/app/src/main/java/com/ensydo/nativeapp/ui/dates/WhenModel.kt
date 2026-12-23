@@ -49,6 +49,8 @@ data class WhenModel(
     /** The reminders before the start and the deadline, earliest first, and those to add. */
     val reminders: Reminders = Reminders(),
     val deadlineReminders: Reminders = Reminders(),
+    /** How long it takes, and the lengths to pick. */
+    val length: Length = Length(),
     /** The task's title, for "Make it a routine"; null without one, for several tasks and for a note. */
     val title: String? = null,
 ) {
@@ -79,7 +81,23 @@ data class WhenModel(
                 next = card.optJSONArray("next")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList(),
                 reminders = reminders(card.optJSONArray("reminders"), card.optJSONObject("reminderChoices")),
                 deadlineReminders = reminders(card.optJSONArray("deadlineReminders"), card.optJSONObject("deadlineReminderChoices")),
+                length = picker.optJSONObject("length")?.let(::length) ?: Length(),
                 title = row.text("title")?.takeIf { it.isNotBlank() && row.text("kind") != "note" },
+            )
+        }
+
+        private fun length(l: JSONObject): Length {
+            fun word(w: JSONObject) = LengthWord(w.optInt("days"), w.optInt("hours"), w.optInt("minutes"))
+            val choices = l.optJSONArray("choices")
+            return Length(
+                choices = if (choices == null) emptyList() else List(choices.length()) { i ->
+                    choices.getJSONObject(i).let { LengthChoice(it.getLong("minutes"), word(it.getJSONObject("word")), it.optBoolean("on")) }
+                },
+                picked = l.optJSONObject("picked")?.let(::word),
+                other = l.optBoolean("other"),
+                from = l.optJSONObject("from")?.let(::fact),
+                ends = l.text("ends"),
+                lastDay = l.optJSONObject("lastDay")?.let(::fact),
             )
         }
 
@@ -134,6 +152,29 @@ data class WhenModel(
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifEmpty { null }
     }
 }
+
+/** How a length is said (the core's `LengthWord`): whole [days] from two on, else [hours] and [minutes]. */
+@Immutable
+data class LengthWord(val days: Int, val hours: Int, val minutes: Int)
+
+/** A length to pick, in [minutes] (null: None, without a [word]); [on] it's the task's. */
+@Immutable
+data class LengthChoice(val minutes: Long?, val word: LengthWord?, val on: Boolean)
+
+/**
+ * The Time page's Duration (the core's `screens::length`): the lengths offered, the one [picked]
+ * (null: None), whether that's an [other] one than those (the Custom tile's), the start it counts
+ * [from], and when it [ends] or its [lastDay].
+ */
+@Immutable
+data class Length(
+    val choices: List<LengthChoice> = emptyList(),
+    val picked: LengthWord? = null,
+    val other: Boolean = false,
+    val from: DateFact? = null,
+    val ends: String? = null,
+    val lastDay: DateFact? = null,
+)
 
 /**
  * What a date typed into the When picker reads as (the core's `when_text` `WhenReading`,
@@ -358,6 +399,21 @@ sealed interface WhenEdit {
         override fun into(o: JSONObject) {
             o.put("edit", "time").put("which", if (deadline) "deadline" else "start").put("time", time ?: JSONObject.NULL)
         }
+    }
+
+    /** How long it takes, in minutes; null: no length. */
+    data class Length(val minutes: Long?) : WhenEdit {
+        override fun into(o: JSONObject) { o.put("edit", "length").put("minutes", minutes ?: JSONObject.NULL) }
+    }
+
+    /** A length typed in words ("1h 15m"): the core reads it. */
+    data class LengthTyped(val text: String) : WhenEdit {
+        override fun into(o: JSONObject) { o.put("edit", "lengthTyped").put("text", text) }
+    }
+
+    /** The Start time tile's ×: all day, and no length. */
+    data object ClearTime : WhenEdit {
+        override fun into(o: JSONObject) { o.put("edit", "clearTime") }
     }
 
     /** The deadline's day, or none. */

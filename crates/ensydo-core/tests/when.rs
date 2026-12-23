@@ -2,7 +2,8 @@
 //! (`fixtures/when.fixture.json`, written by `apps/web/src/lib/rust-when-fixtures.test.ts`):
 //! what `DueEditor.svelte` and `RepeatPanel.svelte` hand their `onchange` for each tap, and
 //! `repeat-summary.ts`'s `repeatUnit`, `isWorkdays`, `ruleDays`, `monthDay`, `toggleDay`,
-//! `withUnit` and `withDaily`, `dates.ts`'s `nextWeekday` and `nextMonday`.
+//! `withUnit` and `withDaily`, `dates.ts`'s `nextWeekday` and `nextMonday`,
+//! `parseDuration` and `durationLabel`.
 #![cfg(feature = "screens")]
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
@@ -10,6 +11,7 @@ use ensydo_core::features::when::{
     Edit, Unit, changes, is_workdays, month_day, next_weekday, repeat_unit, rule_days, toggle_day,
     with_daily, with_unit,
 };
+use ensydo_core::screens::length::{DAY_LENGTHS, length_word, parse_length};
 use serde_json::{Value, json};
 
 fn fixture() -> Value {
@@ -102,4 +104,35 @@ fn the_quick_days_match() {
             "{today}"
         );
     }
+}
+
+#[test]
+fn a_typed_length_reads_as_the_webs() {
+    let fx = fixture();
+    for case in fx["typed"].as_array().unwrap() {
+        let text = case["text"].as_str().unwrap();
+        assert_eq!(json!(parse_length(text)), case["minutes"], "{text:?}");
+    }
+}
+
+#[test]
+fn a_length_is_said_as_the_webs() {
+    let fx = fixture();
+    let cases = fx["lengths"].as_array().unwrap();
+    for case in cases {
+        let w = length_word(case["minutes"].as_u64().unwrap());
+        let said = match (w.days, w.hours, w.minutes) {
+            (0, 0, m) => format!("{m} min"),
+            (0, h, 0) => format!("{h} h"),
+            (0, h, m) => format!("{h} h {m} min"),
+            (d, _, _) => format!("{d} days"),
+        };
+        assert_eq!(said, case["label"], "{case}");
+    }
+    // The web's days (`DAY_DURATIONS`) are among them.
+    assert!(
+        DAY_LENGTHS
+            .iter()
+            .all(|d| cases.iter().any(|c| c["minutes"] == *d))
+    );
 }

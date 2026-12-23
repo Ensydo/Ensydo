@@ -3,6 +3,16 @@ package com.ensydo.nativeapp.ui.dates
 import androidx.compose.foundation.layout.Column
 import com.ensydo.nativeapp.ui.Looked
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -99,6 +109,24 @@ internal val reminderCard = """{
       {"kind":"friday","date":"2015-12-25","on":false,"note":"dayMonth"},{"kind":"nextWeek","date":"2015-12-21","on":false,"note":"dayMonth"}],
     "countdown":null,"week":[1,2,3,4,5,6,0],"repeat":null}
 }"""
+
+/** The core's `length` for a start at 10:00 tomorrow taking 75 minutes: one the page doesn't offer. */
+private const val TIMED_LENGTH = """{"choices":[
+  {"minutes":15,"word":{"days":0,"hours":0,"minutes":15},"on":false},{"minutes":30,"word":{"days":0,"hours":0,"minutes":30},"on":false},
+  {"minutes":45,"word":{"days":0,"hours":0,"minutes":45},"on":false},{"minutes":60,"word":{"days":0,"hours":1,"minutes":0},"on":false},
+  {"minutes":120,"word":{"days":0,"hours":2,"minutes":0},"on":false},{"minutes":180,"word":{"days":0,"hours":3,"minutes":0},"on":false}],
+  "picked":{"days":0,"hours":1,"minutes":15},"other":true,"from":{"date":"2015-12-18","time":"10:00","days":1,"word":"tomorrow"},"ends":"11:15","lastDay":null}"""
+
+/** The core's `length` for an all-day start today over 3 days. */
+private const val DAYS_LENGTH = """{"choices":[
+  {"minutes":2880,"word":{"days":2,"hours":0,"minutes":0},"on":false},{"minutes":4320,"word":{"days":3,"hours":0,"minutes":0},"on":true},
+  {"minutes":7200,"word":{"days":5,"hours":0,"minutes":0},"on":false},{"minutes":10080,"word":{"days":7,"hours":0,"minutes":0},"on":false}],
+  "picked":{"days":3,"hours":0,"minutes":0},"other":false,"from":{"date":"2015-12-17","time":null,"days":0,"word":"today"},"ends":null,
+  "lastDay":{"date":"2015-12-19","time":null,"days":2,"word":"weekday"}}"""
+
+/** At 10:00 tomorrow for 1 h 15 min, and three days from today. */
+internal val lastingCard = reminderCard.replace("\"countdown\":null", "\"length\":$TIMED_LENGTH,\"countdown\":null")
+internal val daysCard = sampleCard.replace("\"countdown\":2", "\"length\":$DAYS_LENGTH,\"countdown\":2")
 
 /** The When picker: what it reads of the core's card, what each tap sends, and its pages. */
 @OptIn(ExperimentalTestApi::class)
@@ -209,6 +237,10 @@ open class WhenTest {
         assertEquals("""{"edit":"time","which":"deadline","time":"17:00"}""", json(WhenEdit.Time(true, "17:00")))
         assertEquals("""{"edit":"time","which":"start","time":null}""", json(WhenEdit.Time(false, null)))
         assertEquals("""{"edit":"deadline","date":null}""", json(WhenEdit.Deadline(null)))
+        assertEquals("""{"edit":"length","minutes":45}""", json(WhenEdit.Length(45)))
+        assertEquals("""{"edit":"length","minutes":null}""", json(WhenEdit.Length(null)))
+        assertEquals("""{"edit":"lengthTyped","text":"1h 15m"}""", json(WhenEdit.LengthTyped("1h 15m")))
+        assertEquals("""{"edit":"clearTime"}""", json(WhenEdit.ClearTime))
         assertEquals("""{"edit":"clear"}""", json(WhenEdit.Clear))
         assertEquals("""{"edit":"repeat","change":{"edit":"step","by":-1}}""", json(WhenEdit.Repeat(RepeatChange.Step(-1))))
         assertEquals("""{"edit":"repeat","change":{"edit":"unit","unit":"none"}}""", json(WhenEdit.Repeat(RepeatChange.Unit("none"))))
@@ -414,6 +446,63 @@ open class WhenTest {
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) =
         onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
+
+    // @feature:tasks.duration
+    @Test
+    fun theTimePageSetsHowLongItTakes() {
+        show(lastingCard, WhenPage.Time)
+        compose.onNodeWithTag("time-span").performScrollTo().assertTextEquals("10:00 AM – 11:15 AM")
+        // The one it has isn't among those offered: Custom says it.
+        compose.onNodeWithTag("duration-custom").assertTextEquals("1 h 15 min").assertIsSelected()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+        compose.onNodeWithTag("duration-60").assertTextEquals("1 h").assertIsNotSelected().performClick()
+        compose.onNodeWithTag("duration-none").performClick()
+        assertEquals(listOf(WhenEdit.Length(60), WhenEdit.Length(null)), sent)
+    }
+
+    // @feature:tasks.duration
+    @Test
+    fun aLengthIsTypedIntoTheCustomTile() {
+        show(lastingCard, WhenPage.Time)
+        compose.onNodeWithTag("duration-custom").performScrollTo().performClick()
+        compose.onNodeWithTag("duration-typed").assertIsFocused().performTextInput("1:40")
+        compose.onNodeWithTag("duration-typed").performImeAction()
+        compose.onNodeWithTag("duration-custom").assertExists()
+        assertEquals(listOf<WhenEdit>(WhenEdit.LengthTyped("1:40")), sent)
+        // Left empty: nothing changes. Left with the page's Done: what's typed counts.
+        compose.onNodeWithTag("duration-custom").performClick()
+        compose.onNodeWithTag("duration-typed").performImeAction()
+        assertEquals(1, sent.size)
+        compose.onNodeWithTag("duration-custom").performClick()
+        compose.onNodeWithTag("duration-typed").performTextInput("2h")
+        compose.onNodeWithTag("page-done").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<WhenEdit>(WhenEdit.LengthTyped("1:40"), WhenEdit.LengthTyped("2h")), sent)
+    }
+
+    // @feature:tasks.duration
+    @Test
+    fun aLengthTappedReplacesOneHalfTyped() {
+        show(lastingCard, WhenPage.Time)
+        compose.onNodeWithTag("duration-custom").performScrollTo().performClick()
+        compose.onNodeWithTag("duration-typed").performTextInput("90")
+        compose.onNodeWithTag("duration-60").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf<WhenEdit>(WhenEdit.Length(60)), sent)
+    }
+
+    // @feature:tasks.duration
+    @Test
+    fun withoutATimeItTakesDays() {
+        show(daysCard)
+        compose.onNodeWithTag("time-value", useUnmergedTree = true).assertTextEquals("3 days")
+        compose.onNodeWithTag("time-clear").performClick()
+        assertEquals(listOf<WhenEdit>(WhenEdit.ClearTime), sent)
+        compose.onNodeWithTag("tile-time").performClick()
+        compose.onNodeWithTag("duration-4320").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("time-span").assertTextEquals("Thu, Dec 17 – Sat, Dec 19")
+        assertEquals(0, compose.onAllNodesWithTag("duration-60").fetchSemanticsNodes().size)
+    }
 }
 
 /** The same with the pages sliding (look A). */

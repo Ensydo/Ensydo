@@ -113,6 +113,30 @@ fn a_date_picked_in_the_when_picker_is_kept_and_shown() {
 }
 
 #[test]
+fn a_length_picked_brings_todays_draft_along() {
+    let d = tap(
+        &Obj::new(),
+        Some(DraftEdit::When {
+            edit: Edit::LengthTyped {
+                text: "3 days".into(),
+            },
+        }),
+    );
+    assert_eq!(d.picks["duration"], 4320);
+    assert!(d.picks["start"].is_object() && !d.card.picker.draft);
+    assert!(d.card.picker.length.last_day.is_some());
+    // The tile's × takes it away and leaves the day.
+    let d = tap(
+        &d.picks,
+        Some(DraftEdit::When {
+            edit: Edit::ClearTime,
+        }),
+    );
+    assert_eq!(d.picks["duration"], json!(null));
+    assert!(d.picks["start"].is_object());
+}
+
+#[test]
 fn tags_priority_and_assignee_are_picked_as_on_a_tasks_card() {
     let tag = |fields: &Obj, tag: &str, add: bool| {
         tap(
@@ -186,6 +210,21 @@ fn titled(picks: &Obj, text: &str, from: AddedFrom, edit: Option<DraftEdit>) -> 
             edit,
         },
     )
+}
+
+#[test]
+fn hours_dragged_over_in_the_calendar_show_as_the_length() {
+    let from = AddedFrom::Calendar {
+        date: "2030-01-02".into(),
+        minute: Some(600),
+        // (In the quarter hour that ends at 11:30.)
+        end: Some(680),
+    };
+    let d = titled(&Obj::new(), "Call", from, None);
+    let length = d.card.picker.length;
+    assert_eq!(length.ends.as_deref(), Some("11:30"));
+    assert!(length.other, "90 minutes isn't among those offered");
+    assert!(d.picks.is_empty());
 }
 
 /// The card shows what the title and the screen give where nothing's picked, and a tap in the

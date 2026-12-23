@@ -172,7 +172,10 @@ internal fun WhenContent(
         Column(Modifier.verticalScroll(rememberScrollState())) {
             when (p) {
                 WhenPage.Main -> MainPage(m, onEdit, read, onDismiss) { page = it }
-                WhenPage.Time -> TimePage(m.pickerStart?.time, deadline = false, onEdit) { page = WhenPage.Main }
+                WhenPage.Time -> {
+                    TimePage(m.pickerStart?.time, deadline = false, onEdit) { page = WhenPage.Main }
+                    LengthPart(m.length, leaving = page != WhenPage.Time, onEdit)
+                }
                 WhenPage.Deadline -> DeadlinePage(m, onEdit) { page = it }
                 WhenPage.DeadlineTime -> TimePage(m.deadlineDue?.time, deadline = true, onEdit) { page = WhenPage.Deadline }
                 WhenPage.Repeat -> RepeatPage(m, onEdit) { page = WhenPage.Main }
@@ -273,6 +276,7 @@ private fun MainPage(
         }
     }
     Calendar(selected = m.pickerStart?.date, deadline = false, tag = "when-calendar") { onEdit(WhenEdit.Start(it)) }
+    val length = m.length.picked?.let { lengthLabel(it) }
     // The start's time and the deadline, then the repeat and the reminders, two by two.
     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = gap).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
         PageTile(
@@ -280,10 +284,11 @@ private fun MainPage(
             ink = c.info,
             shape = tileShape(joined, 0, 2, 0, 2),
             icon = LucidePaths.Clock,
-            label = stringResource(R.string.start_time),
-            value = m.start?.time?.let(words::time),
+            // (All day, over several days: its length is what's set here.)
+            label = stringResource(if (m.start?.time == null && length != null) R.string.duration else R.string.start_time),
+            value = listOfNotNull(m.start?.time?.let(words::time), length).joinToString(" · ").ifEmpty { null },
             enabled = m.pickerStart != null,
-            onClear = { onEdit(WhenEdit.Time(deadline = false, time = null)) },
+            onClear = { onEdit(WhenEdit.ClearTime) },
             onClick = { show(WhenPage.Time) },
         )
         // @feature:tasks.deadline

@@ -25,6 +25,7 @@ use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::sync::{self, Call, Engine};
 use crate::screens::Screens;
+use crate::screens::length::parse_length;
 use crate::screens::task::{MAX_REMINDERS, is_offset};
 use crate::screens::when_text::{TypedWhen, read_when};
 
@@ -157,6 +158,18 @@ pub enum Edit {
         /// `HH:MM`; none: all day.
         time: Option<String>,
     },
+    /// How long it takes (`phoneDuration`), or no length: a start set nowhere yet is today's.
+    Length {
+        /// In minutes; none: None.
+        minutes: Option<u64>,
+    },
+    /// A length typed in words (the Custom tile, `parseDuration`): nothing while it reads as none.
+    LengthTyped {
+        /// The text as typed.
+        text: String,
+    },
+    /// The Start time tile's ×: all day, and no length.
+    ClearTime,
     /// A deadline picked (`setDeadline`, keeping its time), or taken away (`removeDeadline`).
     Deadline {
         /// `YYYY-MM-DD`; none: no deadline.
@@ -407,6 +420,21 @@ pub fn changes(task: &Obj, edit: &Edit, today: &str) -> Option<Obj> {
             if timed != truthy(before.and_then(|b| b.get("time"))) && kept > 0 {
                 c.insert(rkey.into(), json!([if timed { 0 } else { 9 * 60 }]));
             }
+            Value::Object(c)
+        }
+        Edit::Length { minutes } => json!({ "duration": minutes }),
+        Edit::LengthTyped { text } => json!({ "duration": parse_length(text)? }),
+        Edit::ClearTime => {
+            let timed = truthy(start.as_ref().and_then(|s| s.get("time")));
+            let all_day = Edit::Time {
+                which: Which::Start,
+                time: None,
+            };
+            let mut c = timed
+                .then(|| changes(task, &all_day, today))
+                .flatten()
+                .unwrap_or_default();
+            c.insert("duration".into(), Value::Null);
             Value::Object(c)
         }
         Edit::Deadline { date: Some(date) } => json!({

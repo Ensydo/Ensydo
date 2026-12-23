@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The When picker's Duration (DueEditor.svelte): the web's messages of the same name. -->
+<resources>
+    <string name="duration">Dauer</string>
+    <string name="duration_custom">Eigene</string>
+    <string name="duration_h_min">%1$d Std. %2$d Min.</string>
+</resources>
