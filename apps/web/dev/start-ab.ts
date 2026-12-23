@@ -364,7 +364,9 @@ async function main() {
     const updates = new Map<string, Marks[]>(builds.map((b) => [basename(b), []]));
     const cold = new Map<string, Marks[]>(builds.map((b) => [basename(b), []]));
     for (let round = 0; round < ROUNDS; round++) {
-      for (const dir of builds) {
+      // The other way round every second round: the later build's starts are slower (~100 ms in a
+      // new browser), whichever it is.
+      for (const dir of round % 2 ? [...builds].reverse() : builds) {
         const name = basename(dir);
         if (builds.length > 1 || round > 0) {
           await stopServer();
