@@ -954,7 +954,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             CardAttachments(
                                 card?.attachments.orEmpty(),
                                 uploads.filter { it.item in owners },
-                                onOpen = { a -> vm.viewer.open(task.id, a, among = card?.attachments.orEmpty()) },
+                                onOpen = { a -> vm.viewer.open(task.id, a, removable = card?.viewOnly != true, among = card?.attachments.orEmpty()) },
                                 // @feature:attachments.remove
                                 onRemove = { a -> vm.removeAttachment(task.id, a.id) },
                                 modifier = m,

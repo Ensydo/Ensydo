@@ -7,6 +7,7 @@ import com.ensydo.nativeapp.AttachmentViewer
 import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.Hand
 import com.ensydo.nativeapp.Notice
+import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.Viewing
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +46,8 @@ class SaveDrawingTest {
     private lateinit var actions: AttachActions
     private lateinit var viewer: AttachmentViewer
     private lateinit var opened: File
+    /** Whether a core is there to take a removal. */
+    private var core = true
     private val takenDir get() = File(dir.root, "taken")
 
     private fun drawing(n: Int) = """{"type":"excalidraw","elements":[{"id":"e$n"}]}"""
@@ -59,7 +63,7 @@ class SaveDrawingTest {
             TakenFiles(takenDir),
             { f -> Uri.fromFile(f) },
             io = Dispatchers.Unconfined,
-        ) { e -> sent += e(); true }
+        ) { e -> (e().also { sent += it }.optString("event") != "remove") || core }
         val transfers = File(dir.root, "transfers").apply { mkdirs() }
         opened = File(transfers, "t1.plain").apply { writeText(drawing(0)) }
         viewer = AttachmentViewer(
@@ -77,10 +81,11 @@ class SaveDrawingTest {
     private inner class Page(val v: Viewing.Drawing) {
         val heard = CopyOnWriteArrayList<JSONObject>()
         var now: String? = null
+        var hangs = false
         private val port: DrawingSession.Port = DrawingSession.Port { text ->
             val m = JSONObject(text)
             heard += m
-            if (m.getString("t") == "ask") say("scene", "id" to m.getInt("id"), "json" to now)
+            if (m.getString("t") == "ask" && !hangs) say("scene", "id" to m.getInt("id"), "json" to now)
         }
 
         init {
@@ -107,15 +112,15 @@ class SaveDrawingTest {
         }
     }
 
-    private fun open(removable: Boolean = true): Page {
-        viewer.open("task", CardAttachment("a1", "Plan.excalidraw", "drawing", "row", "", "kb", "1"), removable = removable)
-        viewer.ended(FilesNote.Done("open", "task", "t1", "a1", "opened", null, "t1.plain", "Plan.excalidraw", AttachActions.DRAWING_TYPE, 12))
+    private fun open(removable: Boolean = true, id: String = "a1"): Page {
+        viewer.open("task", CardAttachment(id, "Plan.excalidraw", "drawing", "row", "", "kb", "1"), removable = removable)
+        viewer.ended(FilesNote.Done("open", "task", "t1", id, "opened", null, "t1.plain", "Plan.excalidraw", AttachActions.DRAWING_TYPE, 12))
         return Page(viewer.shown.value as Viewing.Drawing)
     }
 
     private fun close(p: Page) {
         viewer.leaveDrawing(p.v, 1000)
-        until { viewer.shown.value == null }
+        until { viewer.shown.value == null && p.v.draft.over }
     }
 
     private fun ended(sent: JSONObject, outcome: String, id: String?, code: String? = null): FilesNote.Done {
@@ -198,13 +203,188 @@ class SaveDrawingTest {
         assertTrue(sent.isEmpty())
     }
 
-    @Test
-    fun removedWhileOpenNothingIsKept() {
-        open().draw(1)
+    /** The attachment is removed, as the app does it; the core's answer. */
+    private fun remove(): UndoToast {
         viewer.forget("a1")
+        assertTrue(actions.remove("task", "a1", 2000))
+        return actions.removed(FilesNote.Done("remove", "task", null, "a1", "removed", null, null, null, null, null))!!
+    }
+
+    private fun nothingOnThePhone() = takenDir.walk().none { it.isFile }
+
+    @Test
+    fun removedWhileOpenNothingIsKeptOnceItsUndoIsGone() {
+        open().draw(1)
+        val toast = remove()
         assertNull(viewer.shown.value)
         assertTrue(files.kept.value.isEmpty())
-        assertTrue(takenDir.walk().none { it.isFile })
+        assertFalse(nothingOnThePhone())
+        actions.toastGone(toast)
+        assertTrue(nothingOnThePhone())
+    }
+
+    @Test
+    fun aRemovalsUndoBringsWhatWasDrawnBackToo() {
+        open().draw(1)
+        val toast = remove()
+        actions.undoing(toast)
+        actions.toastGone(toast)
+        actions.removed(FilesNote.Done("restore", "task", null, "a1", "restored", null, null, null, null, null))
+        assertEquals("task", files.kept.value.single().item)
+        assertEquals(drawing(1), open().heard.single().getString("json"))
+    }
+
+    @Test
+    fun whenItCantBeRemovedWhatWasDrawnIsOffered() {
+        open().draw(1)
+        core = false
+        viewer.forget("a1")
+        assertFalse(actions.remove("task", "a1", 2000))
+        assertEquals(drawing(1), File(files.kept.value.single().path).readText())
+    }
+
+    @Test
+    fun openedAgainWhileItUploadsItGoesOnFromThereAndTakesThatOnesPlace() {
+        val p = open()
+        p.draw(1)
+        close(p)
+        val first = sent.single()
+        val again = open()
+        assertEquals(drawing(1), again.heard.single().getString("json"))
+        again.draw(2)
+        close(again)
+        // The one before it is still on its way: nothing is sent yet, and opened again it's the newest.
+        assertEquals(1, sent.size)
+        val third = open()
+        assertEquals(drawing(2), third.heard.single().getString("json"))
+        close(third)
+        ended(first, "replaced", "a2")
+        until { sent.size == 2 }
+        val second = sent.last()
+        assertEquals("a2", second.getString("id"))
+        assertEquals(drawing(2), source(second).readText())
+        ended(second, "replaced", "a3")
+        assertTrue(files.kept.value.isEmpty())
+        assertTrue(nothingOnThePhone())
+    }
+
+    @Test
+    fun whenTheOneBeforeDidntUploadOnlyTheNewestIsOffered() {
+        val p = open()
+        p.draw(1)
+        close(p)
+        val again = open()
+        again.draw(2)
+        close(again)
+        ended(sent.first(), "failed", null, "unreachable")
+        until { sent.size == 2 }
+        assertEquals("a1", sent.last().getString("id"))
+        ended(sent.last(), "failed", null, "unreachable")
+        assertEquals(drawing(2), File(files.kept.value.single().path).readText())
+        assertEquals(1, takenDir.walk().count { it.name.endsWith(".excalidraw") })
+    }
+
+    @Test
+    fun threeInARowEachTakeTheLastOnesPlaceEvenWhenTheMiddleOneFails() {
+        val p = open()
+        p.draw(1)
+        close(p)
+        val b = open()
+        b.draw(2)
+        close(b)
+        val c = open()
+        c.draw(3)
+        close(c)
+        ended(sent[0], "replaced", "a2")
+        until { sent.size == 2 }
+        // The card shows a2 now: opened, it's the newest too.
+        val d = open(id = "a2")
+        assertEquals(drawing(3), d.heard.single().getString("json"))
+        close(d)
+        ended(sent[1], "failed", null, "unreachable")
+        until { sent.size == 3 }
+        assertEquals("a2", sent[2].getString("id"))
+        assertEquals(drawing(3), source(sent[2]).readText())
+    }
+
+    @Test
+    fun lockedWhileTheOneBeforeUploadsOnlyTheNewestIsOfferedInItsPlace() {
+        val p = open()
+        p.draw(1)
+        close(p)
+        open().draw(2)
+        viewer.reset()
+        ended(sent.single(), "replaced", "a2")
+        val kept = files.kept.value.single()
+        assertEquals(drawing(2), File(kept.path).readText())
+        actions.retry(kept.path, 9000)
+        assertEquals("a2", sent.last().getString("id"))
+    }
+
+    @Test
+    fun openedBeforeTheStartsSweepItIsAsItWasDrawnAndNotOfferedBesides() {
+        open().draw(1)
+        start()
+        val p = open()
+        assertEquals(drawing(1), p.heard.single().getString("json"))
+        actions.sweep(9000)
+        assertTrue(files.kept.value.isEmpty())
+        close(p)
+        assertEquals(drawing(1), source(sent.single()).readText())
+    }
+
+    @Test
+    fun signedOutNothingOfItStays() {
+        val p = open()
+        p.draw(1)
+        close(p)
+        val again = open()
+        again.draw(2)
+        viewer.reset()
+        actions.forget()
+        ended(sent.single(), "failed", null, "unreachable")
+        assertTrue(files.kept.value.isEmpty())
+        assertTrue(nothingOnThePhone())
+        assertEquals(1, sent.size)
+    }
+
+    @Test
+    fun whenThePageDoesntGiveItItStaysOpenOnceAndSaysSo() {
+        val p = open()
+        p.draw(1)
+        p.say("changed")
+        p.hangs = true
+        viewer.leaveDrawing(p.v, 1000)
+        assertEquals(Notice.DrawingNotSaved, runBlocking { withTimeout(10_000) { viewer.notices.first() } })
+        assertEquals(p.v, viewer.shown.value)
+        assertTrue(sent.isEmpty())
+        // Again: with what it gave last.
+        close(p)
+        assertEquals(drawing(1), source(sent.single()).readText())
+    }
+
+    @Test
+    fun aShareThePageDoesntAnswerIsntAnOldOne() {
+        val p = open()
+        p.draw(1)
+        p.hangs = true
+        viewer.share(p.v)
+        assertTrue(runBlocking { withTimeout(10_000) { viewer.notices.first() } } is Notice.ShareFailed)
+    }
+
+    @Test
+    fun lockedWhileItIsSharedNothingLeaves() {
+        val p = open()
+        p.draw(1)
+        p.hangs = true
+        viewer.share(p.v)
+        viewer.reset()
+        p.hangs = false
+        val n = p.heard.last { it.getString("t") == "ask" }.getInt("id")
+        p.say("scene", "id" to n, "json" to drawing(2))
+        until { "t1.plain" in discarded }
+        assertNull(runBlocking { withTimeoutOrNull(200) { viewer.handOffs.first() } })
+        assertEquals(drawing(0), opened.readText())
     }
 
     @Test

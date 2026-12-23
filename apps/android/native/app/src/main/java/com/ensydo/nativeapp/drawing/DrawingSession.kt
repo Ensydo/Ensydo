@@ -46,7 +46,7 @@ class DrawingSession(
         class Page(val port: Port, val lang: String, val dark: Boolean) : In
         class Said(val port: Port, val text: String) : In
         class Theme(val dark: Boolean) : In
-        class Ask(val answer: CompletableDeferred<String?>) : In
+        class Ask(val answer: CompletableDeferred<Boolean>) : In
         class Late(val port: Port) : In
         data object Gone : In
     }
@@ -92,12 +92,17 @@ class DrawingSession(
     /** The page's renderer died, or it couldn't load. */
     fun gone() = put(In.Gone)
 
-    /** The drawing as it is now; null when nothing was drawn. A page that doesn't answer in [ASK_MS]: as it gave it last. */
-    suspend fun scene(): String? {
-        val answer = CompletableDeferred<String?>()
+    /** The drawing ([json]; null: nothing was drawn) and whether it's [sure] to be as it is on screen. */
+    class Scene(val json: String?, val sure: Boolean) {
+        override fun toString() = "Scene"
+    }
+
+    /** The drawing as it is now; when its page doesn't answer in [ASK_MS], or has died, as it gave it last. */
+    suspend fun scene(): Scene {
+        val answer = CompletableDeferred<Boolean>()
         put(In.Ask(answer))
-        withTimeoutOrNull(ASK_MS) { answer.await() }
-        return latest.get()
+        val answered = withTimeoutOrNull(ASK_MS) { answer.await() } ?: false
+        return Scene(latest.get(), answered || !touched.value)
     }
 
     private fun put(m: In) {
@@ -110,7 +115,7 @@ class DrawingSession(
     private var dark = false
     private var late: Job? = null
     private var asked = 0
-    private val asks = HashMap<Int, CompletableDeferred<String?>>()
+    private val asks = HashMap<Int, CompletableDeferred<Boolean>>()
 
     private suspend fun handle(m: In) {
         when (m) {
@@ -134,7 +139,8 @@ class DrawingSession(
                 asks[id] = m.answer
                 say(JSONObject().put("t", "ask").put("id", id))
             } else {
-                m.answer.complete(null)
+                // Its page isn't there (any more): what it gave is all there is.
+                m.answer.complete(latest.get() != null)
             }
             is In.Late -> if (m.port === port && now.value == State.Loading) fail()
             In.Gone -> {
@@ -171,8 +177,8 @@ class DrawingSession(
             "changed" -> if (!readOnly) touched.value = true
             "draft" -> if (!readOnly) take(m)?.let { keep(it) }
             "scene" -> asks.remove(m.optInt("id"))?.let {
-                if (!readOnly) take(m)
-                it.complete(null)
+                // Only an answer that is one: a drawing, or that nothing was drawn.
+                it.complete(readOnly || m.isNull("json") || take(m) != null)
             }
             "close" -> leaving.trySend(Unit)
         }
@@ -193,7 +199,7 @@ class DrawingSession(
     }
 
     private fun answerAll() {
-        asks.values.forEach { it.complete(null) }
+        asks.values.forEach { it.complete(false) }
         asks.clear()
     }
 

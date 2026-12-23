@@ -79,6 +79,8 @@ data class CardModel(
     val section: String? = null,
     /** The user follows it (its comments and completion are told). */
     val following: Boolean = false,
+    /** Its list is shared with the user to look at only. */
+    val viewOnly: Boolean = false,
 ) {
     companion object {
         /** The core's task card. */
@@ -101,6 +103,7 @@ data class CardModel(
             CardComments.parse(json),
             json.optJSONObject("section")?.optString("name"),
             json.optBoolean("following"),
+            json.optBoolean("viewOnly"),
         )
     }
 }

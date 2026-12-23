@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.AttachActions
 import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.FilesHub
@@ -193,13 +194,19 @@ private fun UploadRow(u: Upload) {
 private fun KeptRow(k: KeptFile, onRetry: (KeptFile) -> Unit, onSave: ((KeptFile) -> Unit)?, onDiscard: ((KeptFile) -> Unit)?) {
     val c = LocalColors.current
     var asking by remember(k.path) { mutableStateOf(false) }
-    val pdf = k.name.endsWith(".pdf", ignoreCase = true)
+    val (kind, label) = when {
+        k.name.endsWith(".pdf", ignoreCase = true) -> "pdf" to "PDF"
+        k.name.endsWith(".png", ignoreCase = true) -> "image" to "PNG"
+        // @feature:attachments.drawing
+        k.name.endsWith(AttachActions.DRAWING_END) -> "drawing" to "FILE"
+        else -> "image" to "JPG"
+    }
     Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, bottom = 2.dp).testTag("attachment-kept"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
-                Modifier.size(36.dp).background(c.attachmentTint(if (pdf) "pdf" else "image"), RoundedCornerShape(Radii.radiusMd)),
+                Modifier.size(36.dp).background(c.attachmentTint(kind), RoundedCornerShape(Radii.radiusMd)),
                 contentAlignment = Alignment.Center,
-            ) { Txt(if (pdf) "PDF" else "JPG", Type.microNumber, c.onAttachmentTint) }
+            ) { Txt(label, Type.microNumber, c.onAttachmentTint) }
             Column(Modifier.weight(1f)) {
                 Txt(k.name, Type.body, c.foreground)
                 Txt(stringResource(R.string.attachment_kept), Type.xs, c.mutedForeground, maxLines = 2)
