@@ -129,7 +129,7 @@ class NewTaskCardTest : NotesComposeTest() {
     }
 
     // + held, Note: a note's card, its notes' placeholder a note's.
-    // @feature:tasks.add-hold-menu
+    // @feature:tasks.add-hold-menu @feature:notes.add
     @Test
     fun aNewNotesCardIsANotes() {
         show(note = true)
