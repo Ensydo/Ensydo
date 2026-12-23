@@ -481,6 +481,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             description: v.description.clone(),
             options: v.options.clone(),
             offers_done: v.offers_done,
+            tag_color: v.tag_color.clone(),
         })),
         Screen::Upcoming(u) => Screen::Upcoming(Box::new(Upcoming {
             today: u.today.clone(),

@@ -15,7 +15,6 @@ use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::members::auto_tag_color;
 use super::settings::TagRow;
 
 /// A row of the sheet: a tag, and what a tap on it does.
@@ -119,15 +118,7 @@ fn sheet(
     };
     let first = first.map_or_else(applied, <[String]>::to_vec);
     // `app.tagColor`: the one picked, else its automatic one, in use or not.
-    let picked = fields
-        .and_then(|f| f.get("tagColors"))
-        .and_then(Value::as_object);
-    let color = |key: &str| {
-        picked
-            .and_then(|p| p.get(key))
-            .and_then(Value::as_str)
-            .map_or_else(|| auto_tag_color(key).to_owned(), str::to_owned)
-    };
+    let color = |key: &str| super::settings::tag_color(fields, key).color;
     let typed = typed(query);
     let wanted = tag_key(&typed);
     let mut seen = BTreeSet::new();

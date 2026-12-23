@@ -305,6 +305,15 @@ impl Screens {
             .and_then(serde_json::Value::as_object)
     }
 
+    /// A tag's view's colour from the settings record ([`settings::tag_color`]); none for
+    /// another view.
+    pub(super) fn tag_color_of(&self, view: &views::ViewKind) -> Option<settings::TagColor> {
+        match view {
+            views::ViewKind::Tag { tag } => Some(settings::tag_color(self.settings_fields(), tag)),
+            _ => None,
+        }
+    }
+
     /// Sets the week's first day as `format.svelte.ts` `weekStartsOn`: the settings record's
     /// `weekStart` ("mon", "sun"), else ("auto") the shell's. A change picks every list again.
     pub(super) fn follow_week_start(&mut self) {

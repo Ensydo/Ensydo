@@ -24,6 +24,7 @@ use super::calendars::{TodayEvents, UpcomingEvents};
 use super::list::{DoneMode, ListLook, ListOptions, ListRow};
 use super::routines::RoutineRow;
 use super::row::{Rows, list_name};
+use super::settings::TagColor;
 use super::today::{self, TodayPicks};
 use super::upcoming;
 use super::views::{ViewKind, ViewPicks};
@@ -92,6 +93,10 @@ pub struct SmartBoard {
     /// with `days={7}`); filled in by the screens' state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub week_events: Option<UpcomingEvents>,
+    /// A tag's board: the tag's colour, as its list's ([`super::views::ViewScreen::tag_color`]);
+    /// filled in by the screens' state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tag_color: Option<TagColor>,
 }
 
 /// What the board shows of the view: the tasks it picked, open and completed, by id in their
@@ -262,6 +267,7 @@ pub(super) fn build_from(
         routines,
         day_events: None,
         week_events: None,
+        tag_color: None,
     })
 }
 
