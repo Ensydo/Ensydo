@@ -65,11 +65,27 @@ class RoutinesViewModel(
     private val _state = MutableStateFlow<ScreenState<RoutinesModel>>(ScreenState.Loading)
     val state: StateFlow<ScreenState<RoutinesModel>> = _state.asStateFlow()
 
-    /** The Layers sheet's rows as its taps set them, until a model says so (a new look's comes a moment later). */
-    private val sets = MutableStateFlow<Map<String, RowSet>>(emptyMap())
+    /**
+     * A row as a tap set it, drawn until the model it waits for comes: [look], the key whose model
+     * draws it (null: the tap waits in [queued]); [writes], it changed the synced rows, whose
+     * model comes once they're written ([at], when it was sent).
+     */
+    private data class Drawn(val set: RowSet, val look: String?, val writes: Boolean = false, val at: Long = 0)
+
+    /** The Layers sheet's rows as its taps set them, until the models they wait for come. */
+    private val sets = MutableStateFlow<Map<String, Drawn>>(emptyMap())
+
+    /** The key of the model shown ([state]'s); a tap waits while it isn't the look's. */
+    @Volatile private var shownKey: String? = null
+
+    /**
+     * Taps that came while the look's model hadn't (a tap's acts are the core's, worked out on
+     * the model before it): each runs on its row of the next one, in order. Guarded by itself.
+     */
+    private val queued = ArrayDeque<Pair<String, (RoutineLayerRow) -> LayerAct?>>()
 
     /** The Layers sheet's model: the page's, with the rows its last taps set. */
-    val layers: StateFlow<RoutineLayersModel?> = combine(_state, sets) { st, set -> (st as? ScreenState.Ready)?.model?.layers?.with(set) }
+    val layers: StateFlow<RoutineLayersModel?> = combine(_state, sets) { st, set -> (st as? ScreenState.Ready)?.model?.layers?.with(set.mapValues { it.value.set }) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -101,8 +117,8 @@ class RoutinesViewModel(
                 // Nothing yet for a new key: the last model stays.
                 if (next != null) {
                     _state.value = next
-                    // The rows it agrees with are its own again.
-                    (next as? ScreenState.Ready)?.model?.layers?.let { l -> sets.update { it - l.agrees(it) } }
+                    shownKey = key
+                    settle(key, (next as? ScreenState.Ready)?.model?.layers)
                 }
             }
         } finally {
@@ -128,7 +144,14 @@ class RoutinesViewModel(
      * A switch's tap, Show only this, solo, Show all or Hide all, as the core worked it out: the
      * synced rows to the core (`habitsHidden`), the solos and kinds into this device's look.
      */
-    fun act(act: LayerAct, set: Map<String, RowSet> = emptyMap()) {
+    fun act(act: LayerAct) {
+        synchronized(queued) { queued.clear() }
+        send(act)
+        // Show only this, Show all, Hide all: every row the model's again.
+        sets.value = emptyMap()
+    }
+
+    private fun send(act: LayerAct) {
         if (act.writes) {
             val now = System.currentTimeMillis()
             screens.send {
@@ -137,18 +160,78 @@ class RoutinesViewModel(
             }
         }
         change { it.after(act) }
-        // Show only this, Show all, Hide all: every row the model's again.
-        sets.update { if (set.isEmpty()) emptyMap() else it + set }
+    }
+
+    private fun waiting() = shownKey != key(_look.value ?: PageLook())
+
+    /** Row [key] as the newest model has it (the sheet may not have drawn that model yet). */
+    private fun model(key: String) = (_state.value as? ScreenState.Ready)?.model?.layers?.row(key)
+
+    private fun RoutineLayersModel.row(key: String) = (kinds + categories + lists).firstOrNull { it.key == key }
+
+    /**
+     * Row [key]'s tap, drawn as [set] at once: [run] works out its act on the row of the model
+     * of the look (null: nothing to do), now, or once that model comes ([queued]).
+     */
+    private fun tap(key: String, set: RowSet, run: (RoutineLayerRow) -> LayerAct?) {
+        val now = synchronized(queued) {
+            if (queued.isEmpty() && !waiting()) {
+                true
+            } else {
+                queued.addLast(key to run)
+                false
+            }
+        }
+        if (!now) {
+            sets.update { it + (key to Drawn(set, null)) }
+            return
+        }
+        val row = (_state.value as? ScreenState.Ready)?.model?.layers?.row(key) ?: return
+        sent(key, set, run(row))
+    }
+
+    private fun sent(key: String, set: RowSet, act: LayerAct?) {
+        if (act == null) {
+            sets.update { it - key }
+            return
+        }
+        send(act)
+        val look = key(_look.value ?: PageLook())
+        sets.update { it + (key to Drawn(set, look, act.writes, System.currentTimeMillis())) }
     }
 
     /**
-     * A tap on [row]: shown, it hides; hidden, it shows. Shown as the last tap set it, when the
-     * sheet hasn't drawn that yet (a second tap before the model comes).
+     * [key]'s model came: the rows tapped for it are its own again (once it agrees, for a write,
+     * or after a while: what the core made of it is what's shown), and the taps that waited for
+     * it run, until one changes the look again.
+     */
+    private fun settle(key: String, l: RoutineLayersModel?) {
+        val now = System.currentTimeMillis()
+        sets.update { s ->
+            s.filterNot { (k, d) ->
+                d.look == key && (!d.writes || now - d.at > SETTLE_MS || l?.agrees(mapOf(k to d.set))?.isNotEmpty() == true)
+            }
+        }
+        if (l == null) return
+        while (true) {
+            val (row, run) = synchronized(queued) {
+                if (queued.isEmpty() || waiting()) return
+                queued.removeFirst()
+            }
+            val r = l.row(row)
+            val set = sets.value[row]?.set ?: RowSet()
+            sent(row, set, r?.let(run))
+        }
+    }
+
+    /**
+     * A tap on [row]: shown, it hides; hidden, it shows. Shown as the last tap set it, else as
+     * the newest model has it: the sheet may not have drawn either yet (a quick second tap).
      */
     fun toggle(row: RoutineLayerRow) {
-        val set = sets.value[row.key]
-        val shown = set?.shown ?: row.shown
-        act(if (shown) row.hide else row.show, mapOf(row.key to RowSet(shown = !shown, soloed = set?.soloed)))
+        val set = sets.value[row.key]?.set
+        val want = !(set?.shown ?: model(row.key)?.shown ?: row.shown)
+        tap(row.key, RowSet(shown = want, soloed = set?.soloed)) { r -> if (r.shown == want) null else if (want) r.show else r.hide }
     }
 
     /**
@@ -164,13 +247,16 @@ class RoutinesViewModel(
 
     /** [row]'s solo button, soloed as the last tap set it (as [toggle]). */
     fun solo(row: RoutineLayerRow) {
-        val set = sets.value[row.key]
-        val soloed = set?.soloed ?: row.soloed
-        act(if (soloed) row.unsolo else row.solo, mapOf(row.key to RowSet(shown = set?.shown, soloed = !soloed)))
+        val set = sets.value[row.key]?.set
+        val want = !(set?.soloed ?: model(row.key)?.soloed ?: row.soloed)
+        tap(row.key, RowSet(shown = set?.shown, soloed = want)) { r -> if (r.soloed == want) null else if (want) r.solo else r.unsolo }
     }
 
     companion object {
         private const val TAG = "EnsydoRoutines"
+
+        /** How long a write's row is drawn as tapped when its model says otherwise (ms). */
+        private const val SETTLE_MS = 2_000L
 
         /** The page's key for [view] alone (the table's is the route's own). */
         fun key(view: RoutinesView): String = key(PageLook(view))
