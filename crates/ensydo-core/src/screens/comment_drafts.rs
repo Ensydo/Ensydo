@@ -29,6 +29,11 @@ pub(super) struct Drafts {
     asked: std::collections::BTreeSet<String>,
     /// Counts the starts and the stores cleared, so a read for an earlier one is dropped.
     epoch: u32,
+    /// Each task's last write (a count), so only its answer says how the draft known stands.
+    writes: std::collections::BTreeMap<String, u32>,
+    /// The tasks whose last write failed: the draft known isn't stored, so the next keep writes
+    /// it again even when the words are the same.
+    unstored: std::collections::BTreeSet<String>,
 }
 
 impl Drafts {
@@ -42,6 +47,8 @@ impl Drafts {
     pub(super) fn forget(&mut self) {
         self.known.clear();
         self.asked.clear();
+        self.writes.clear();
+        self.unstored.clear();
         self.epoch = self.epoch.wrapping_add(1);
     }
 
@@ -79,17 +86,36 @@ impl Drafts {
         } else {
             body
         };
-        if self.known.get(&task) == Some(&body) {
+        if self.known.get(&task) == Some(&body) && !self.unstored.contains(&task) {
             return;
         }
+        let write = self.writes.get(&task).map_or(0, |n| n.wrapping_add(1));
+        self.writes.insert(task.clone(), write);
         fx.ask(
             Effect::Storage(StorageOp::SetMeta {
                 key: key(&task),
                 value: body.clone(),
             }),
-            crate::Waiting::Screens(super::Waiting::CommentDraftKept),
+            crate::Waiting::Screens(super::Waiting::CommentDraftKept {
+                epoch: self.epoch,
+                task: task.clone(),
+                write,
+            }),
         );
         self.known.insert(task, body);
+    }
+
+    /// How task `task`'s write `write` (for `epoch`) went: when it's the last one, a failed one
+    /// leaves the draft to be written again at the next keep (else it would be lost with the app).
+    pub(super) fn written(&mut self, epoch: u32, task: String, write: u32, stored: bool) {
+        if epoch != self.epoch || self.writes.get(&task) != Some(&write) {
+            return;
+        }
+        if stored {
+            self.unstored.remove(&task);
+        } else {
+            self.unstored.insert(task);
+        }
     }
 }
 

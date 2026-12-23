@@ -378,8 +378,15 @@ pub fn resolve(
         (Waiting::CalendarWrite, Answer::Done | Answer::Failed { .. }) => {}
         // Screens that couldn't be kept are worked out at the next start, as before.
         (Waiting::Keep, Answer::Done | Answer::Failed { .. }) => {}
-        // Drafts that couldn't be written are kept while the app runs.
-        (Waiting::CommentDraftKept, Answer::Done | Answer::Failed { .. }) => {}
+        // A draft that couldn't be written is kept while the app runs, and written again at its
+        // next keep.
+        (
+            Waiting::CommentDraftKept { epoch, task, write },
+            answer @ (Answer::Done | Answer::Failed { .. }),
+        ) => {
+            let stored = matches!(answer, Answer::Done);
+            s.comment_drafts.written(epoch, task, write, stored);
+        }
         (
             Waiting::CommentDraft { epoch, task },
             answer @ (Answer::Meta { .. } | Answer::Failed { .. }),
