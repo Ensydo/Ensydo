@@ -31,6 +31,37 @@ import {
   type HotRead,
 } from './storage';
 
+/** The ids of the records opened from here on, one by one or many at once; `each` for each. */
+function openings(each: () => void = () => {}) {
+  const opened: string[] = [];
+  const { openRecord, openRows } = LocalCrypto.prototype;
+  const one = vi.spyOn(LocalCrypto.prototype, 'openRecord').mockImplementation(function (
+    this: LocalCrypto,
+    k,
+    row,
+  ) {
+    opened.push(row.id);
+    each();
+    return openRecord.call(this, k, row);
+  });
+  const many = vi.spyOn(LocalCrypto.prototype, 'openRows').mockImplementation(function (
+    this: LocalCrypto,
+    k,
+    rows,
+  ) {
+    for (const row of rows) {
+      opened.push(row.id);
+      each();
+    }
+    return openRows.call(this, k, rows);
+  });
+  const stop = () => {
+    one.mockRestore();
+    many.mockRestore();
+  };
+  return { opened, stop };
+}
+
 describe('EnsydoDb', () => {
   it('is at DB_VERSION (the desktop app copies its data before another one)', () => {
     expect(new EnsydoDb('db-version').verno).toBe(DB_VERSION);
@@ -77,23 +108,14 @@ describe('DexieStorage', () => {
       (_, id) => records.find((r) => r.id === id),
     );
     await storage.tagLater();
-    const opened: string[] = [];
-    const real = LocalCrypto.prototype.openRecord;
-    const spy = vi.spyOn(LocalCrypto.prototype, 'openRecord').mockImplementation(function (
-      this: LocalCrypto,
-      k,
-      row,
-    ) {
-      opened.push(row.id);
-      return real.call(this, k, row);
-    });
+    const { opened, stop } = openings();
     const hot = (await storage.hotOf('S', coldCutoff(now))).map((r) => r.id).sort();
     expect(hot).toEqual(['L', 'S', 'open', 'openChild', 'recent']);
     expect(opened.sort()).toEqual(hot);
     opened.length = 0;
     expect((await storage.listRecords()).map((r) => r.id)).toEqual(['S']);
     expect(opened).toEqual(['S']);
-    spy.mockRestore();
+    stop();
     db.close();
   });
   it('counts the time spent opening records, for the "data read" span (Ec2snmeh)', async () => {
@@ -105,16 +127,8 @@ describe('DexieStorage', () => {
       (_, id) => records.find((r) => r.id === id),
     );
     let now = 0;
-    const real = LocalCrypto.prototype.openRecord;
-    const spy = vi.spyOn(LocalCrypto.prototype, 'openRecord').mockImplementation(function (
-      this: LocalCrypto,
-      k,
-      row,
-    ) {
-      // Opening a record takes 2 ms of the (faked) clock.
-      now += 2;
-      return real.call(this, k, row);
-    });
+    // Opening a record takes 2 ms of the (faked) clock.
+    const { stop } = openings(() => (now += 2));
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     const before = storage.openMs;
     const got = await storage.getMany(records.map((r) => r.id));
@@ -122,7 +136,7 @@ describe('DexieStorage', () => {
     expect(got.filter(Boolean).length).toBe(records.length);
     const all = await storage.all();
     expect(storage.openMs - before).toBe(2 * (records.length + all.length));
-    spy.mockRestore();
+    stop();
     vi.restoreAllMocks();
     db.close();
   });
@@ -436,17 +450,17 @@ describe('a read of rows read before (jwrTKxzX)', () => {
     await storage.modify(ids, (_, id) => records.find((r) => r.id === id));
     const first = await storage.getMany(ids);
     const had = new Map(first.map((r) => [r!.id, r!]));
-    const open = vi.spyOn(LocalCrypto.prototype, 'openRecord');
+    const { opened, stop } = openings();
     const again = await storage.getMany(ids, (id) => had.get(id));
-    expect(open).not.toHaveBeenCalled();
+    expect(opened).toEqual([]);
     again.forEach((r, i) => expect(r).toBe(first[i]));
     // Changed (sealed anew), or only its rev or dirty flag: opened again, a new object.
     const [a, b] = ids;
     await storage.modify([a!], (cur) => cur && { ...cur, rev: cur.rev + 1 });
     await db.records.update(b!, { dirty: true });
-    open.mockClear();
+    opened.length = 0;
     const third = await storage.getMany(ids, (id) => had.get(id));
-    expect(open).toHaveBeenCalledTimes(2);
+    expect([...opened].sort()).toEqual([a, b].sort());
     expect(third[0]).not.toBe(first[0]);
     expect(third[0]!.rev).toBe(first[0]!.rev + 1);
     expect(third[1]).not.toBe(first[1]);
@@ -456,7 +470,7 @@ describe('a read of rows read before (jwrTKxzX)', () => {
     const fresh = await storage.getMany(ids);
     expect(fresh[2]).not.toBe(first[2]);
     expect(fresh[2]).toEqual(first[2]);
-    open.mockRestore();
+    stop();
     db.close();
   });
 });

@@ -263,6 +263,54 @@ impl LocalKey {
         })
     }
 
+    /// A stored record's content as it was sealed: JSON of `{ payload, synced, pending }`.
+    fn open_content(&self, row: &SealedRow) -> Result<Zeroizing<Vec<u8>>, LocalError> {
+        sodium::aead_decrypt(
+            &row.ct,
+            &record_aad(&row.id, &row.space_id),
+            &row.n,
+            self.key.as_slice(),
+        )
+        .map_err(|_| LocalError::Decrypt("record".into()))
+    }
+
+    /// [`Self::open_record`] as JSON, written after what's in `out`: the sealed content as it is,
+    /// not read and written again, for a start that opens thousands (zQK6zDIE). False, and `out`
+    /// as it was, for a record with a pending server version (its bytes aren't JSON) or content
+    /// in another shape than [`Self::seal_record`]'s: those take `open_record`.
+    ///
+    /// # Errors
+    /// [`LocalError::Decrypt`] (`record`) when the key or its place don't match,
+    /// [`LocalError::Malformed`] when the content isn't text.
+    pub fn open_record_json(&self, row: &SealedRow, out: &mut String) -> Result<bool, LocalError> {
+        let plain = self.open_content(row)?;
+        let text =
+            std::str::from_utf8(&plain).map_err(|_| LocalError::Malformed("record".into()))?;
+        let Some(content) = text
+            .strip_prefix('{')
+            .filter(|c| c.starts_with("\"payload\":{") || c.starts_with("\"payload\":null,"))
+            .and_then(|c| c.strip_suffix(",\"pending\":null}"))
+        else {
+            return Ok(false);
+        };
+        out.push_str("{\"id\":");
+        out.push_str(&js::stringify(&Value::from(row.id.as_str())));
+        out.push_str(",\"spaceId\":");
+        out.push_str(&js::stringify(&Value::from(row.space_id.as_str())));
+        out.push_str(",\"keyId\":");
+        out.push_str(&js::stringify(&Value::from(row.key_id.as_str())));
+        out.push(',');
+        out.push_str(content);
+        out.push_str(",\"seq\":");
+        out.push_str(&row.seq.to_string());
+        out.push_str(",\"dirty\":");
+        out.push_str(if row.dirty { "true" } else { "false" });
+        out.push_str(",\"rev\":");
+        out.push_str(&row.rev.to_string());
+        out.push_str(",\"pending\":null}");
+        Ok(true)
+    }
+
     /// `openRecord`: a stored record, opened.
     ///
     /// # Errors
@@ -270,13 +318,7 @@ impl LocalKey {
     /// [`LocalError::Malformed`] when the content isn't a sealed record's.
     pub fn open_record(&self, row: &SealedRow) -> Result<LocalRecord, LocalError> {
         let malformed = || LocalError::Malformed("record".into());
-        let plain = sodium::aead_decrypt(
-            &row.ct,
-            &record_aad(&row.id, &row.space_id),
-            &row.n,
-            self.key.as_slice(),
-        )
-        .map_err(|_| LocalError::Decrypt("record".into()))?;
+        let plain = self.open_content(row)?;
         let Value::Object(mut body) =
             serde_json::from_slice::<Value>(&plain).map_err(|_| malformed())?
         else {
@@ -307,7 +349,7 @@ impl LocalKey {
 const U8_FIELD: &str = "ciphertext";
 
 /// `SealedRow`: what a stored record shows without its key.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SealedRow {
     /// The record's id.
     pub id: String,
