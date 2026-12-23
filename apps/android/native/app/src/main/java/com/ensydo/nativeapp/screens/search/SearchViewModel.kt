@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.calendar.EventHold
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -185,8 +186,26 @@ class SearchViewModel(private val screens: ScreenSource, private val store: Sear
         }
     }
 
+    /** The details of an event a search found (the core's `calendarEvent` screen), while they're open. */
+    // @feature:search.events
+    val events = EventHold(screens, viewModelScope)
+
+    private val _openEvent = MutableStateFlow<String?>(null)
+
+    /** The key of the event whose details are open ([SearchEventSheet]). */
+    val openEvent: StateFlow<String?> = _openEvent.asStateFlow()
+
+    fun openEvent(key: String) {
+        _openEvent.value = key
+    }
+
+    fun closeEvent() {
+        _openEvent.value = null
+    }
+
     override fun onCleared() {
         shown.getAndSet(null)?.close()
+        events.close()
     }
 
     companion object {

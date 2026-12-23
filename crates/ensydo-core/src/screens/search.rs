@@ -2,7 +2,7 @@
 //! `search-query.ts` for the filters and `taskHit`, `search-hits.ts` for what a found task shows;
 //! the TS core's `tasks.ts` `searchTasks`, `searchLists`, `searchTags`, `recentTasks`).
 //!
-//! Not here: habits, calendar events, commands, the "related by meaning" tasks (the 10 the web adds
+//! Not here: habits, commands, the "related by meaning" tasks (the 10 the web adds
 //! under the found ones) and the tags' locale collation (tags sort by UTF-16 code units; the shell
 //! words and sorts labels in the user's language). The web's "Search older done tasks too" isn't
 //! needed: the screens read every record at start, so tasks done long ago are searched already.
@@ -29,7 +29,9 @@ pub use crate::ago::{Ago, AgoUnit, ago};
 
 use super::Cx;
 use super::browse::ListIcon;
+use super::calendars::Calendars;
 use super::row::{Rows, TaskRow};
+use super::search_events::EventHit;
 
 /// How many tasks a typed search shows (`SearchDialog.svelte` `byWords.slice(0, 50)`).
 const MOST_TASKS: usize = 50;
@@ -184,6 +186,10 @@ pub struct SearchResults {
     /// What can follow it (`SearchDialog.svelte` `options`): at most 12, without the filters
     /// already on.
     pub options: Vec<FilterOption>,
+    /// The shown calendars' events the words find (at most 5; none with filters on or nothing
+    /// typed): [`super::search_events`].
+    #[serde(default)]
+    pub events: Vec<EventHit>,
 }
 
 /// A filter's kind (`search-query.ts` `FilterKind`).
@@ -878,6 +884,7 @@ pub fn build(view: &ViewData, cx: &Cx, query: &str, opened: &[String]) -> Search
         cx,
         query,
         opened,
+        None,
     )
 }
 
@@ -905,6 +912,7 @@ pub(super) fn build_from(
     cx: &Cx,
     query: &str,
     opened: &[String],
+    calendars: Option<&Calendars>,
 ) -> SearchResults {
     let tasks_of =
         |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
@@ -966,6 +974,7 @@ pub(super) fn build_from(
             filters: on,
             typing,
             options,
+            events: Vec::new(),
         };
     }
 
@@ -993,10 +1002,13 @@ pub(super) fn build_from(
         .collect();
 
     // With filters on, only tasks are found (the filters are about tasks).
-    let (lists, tags) = if filters.is_empty() {
-        (found_lists(view, &words), found_tags(&tags, &words))
+    let (lists, tags, events) = if filters.is_empty() {
+        let events = calendars.map_or_else(Vec::new, |c| {
+            super::calendars::search(c, view, cx, &query_words(&words))
+        });
+        (found_lists(view, &words), found_tags(&tags, &words), events)
     } else {
-        (Vec::new(), Vec::new())
+        (Vec::new(), Vec::new(), Vec::new())
     };
     SearchResults {
         query: query.to_owned(),
@@ -1009,6 +1021,7 @@ pub(super) fn build_from(
         filters: on,
         typing,
         options,
+        events,
     }
 }
 

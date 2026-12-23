@@ -20,7 +20,7 @@
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use ensydo_kernel::calendar::{CalendarOccurrence, When, ZoneHost, content_hash, parse_calendar};
 use ensydo_kernel::dates::add_days;
@@ -29,6 +29,7 @@ use ensydo_kernel::event_reminders::{
     NotifyingCalendar, Occurrence, event_notify_of, event_reminders,
 };
 use ensydo_kernel::js::{cmp_num, cmp_utf16, truthy};
+use ensydo_kernel::matching::Word;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::quickadd::Zone as JsZone;
@@ -42,6 +43,7 @@ use super::Cx;
 use super::calendar_event::{EventTime, minutes};
 use super::colors::PALETTE;
 use super::row::days_between;
+use super::search_events::{self, EventHit, MOST_EVENTS, Shown};
 use super::zone::Tz;
 use crate::ago::{Ago, ago_ms};
 use crate::boundary::{Answer, CachedCalendar, Effect, StorageOp};
@@ -314,6 +316,8 @@ struct Parsed {
     zone: String,
     name: Option<String>,
     occurrences: Vec<CalendarOccurrence>,
+    /// Their texts folded for search, at the first search after the parse.
+    search: OnceLock<search_events::Index>,
 }
 
 /// Whether the kept files have been read.
@@ -471,6 +475,7 @@ impl Calendars {
                 zone: cx.tz.name().to_owned(),
                 name: parsed.name,
                 occurrences: parsed.occurrences,
+                search: OnceLock::new(),
             },
         );
         Ok(true)
@@ -1214,6 +1219,33 @@ pub(super) fn between<'a>(
             .then_with(|| collate(&a.occ.title, &b.occ.title))
     });
     out
+}
+
+/// Search's events (`searchEvents`): the shown calendars' events with all of `words`, from what's
+/// parsed (never parses); each calendar's texts are folded at its first search.
+pub(super) fn search(s: &Calendars, view: &ViewData, cx: &Cx, words: &[Word]) -> Vec<EventHit> {
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let cals: Vec<Cal> = calendars_of(view)
+        .into_iter()
+        .filter(|c| !c.hidden)
+        .collect();
+    let shown: Vec<Shown<'_>> = cals
+        .iter()
+        .filter_map(|c| {
+            let p = s.parsed.get(&c.id)?;
+            Some(Shown {
+                id: &c.id,
+                color: &c.color,
+                occurrences: &p.occurrences,
+                index: p
+                    .search
+                    .get_or_init(|| search_events::index_of(&p.occurrences)),
+            })
+        })
+        .collect();
+    search_events::search(&shown, words, cx, MOST_EVENTS)
 }
 
 /// Whether the event reminders are known: no shown calendar notifies, or the kept files have been

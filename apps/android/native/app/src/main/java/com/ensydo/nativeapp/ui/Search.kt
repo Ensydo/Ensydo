@@ -82,6 +82,7 @@ import com.ensydo.nativeapp.screens.search.CommandAction
 import com.ensydo.nativeapp.screens.search.CommandsModel
 import com.ensydo.nativeapp.screens.search.CoreCommand
 import com.ensydo.nativeapp.screens.search.CoreTextMatch
+import com.ensydo.nativeapp.screens.search.EventHitRow
 import com.ensydo.nativeapp.screens.search.LocalTextMatch
 import com.ensydo.nativeapp.screens.search.PaletteCommand
 import com.ensydo.nativeapp.screens.search.commandsOnly
@@ -126,6 +127,8 @@ class SearchPick(
     val onReminders: () -> Unit = {},
     /** One of the open task's commands (its card's): the app sends the core's event for that task. */
     val onTask: (CoreCommand) -> Unit = {},
+    /** A found calendar event (its key): its details open. */
+    val onOpenEvent: (String) -> Unit = {},
 )
 
 /**
@@ -479,6 +482,10 @@ fun FloatSearchContent(
                             close { pick.onOpenTag(tag) }
                         },
                         onPick = ::picked,
+                        onOpenEvent = { key ->
+                            onRemember()
+                            close { pick.onOpenEvent(key) }
+                        },
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -600,6 +607,7 @@ fun SearchResultList(
     commands: List<PaletteCommand> = emptyList(),
     onCommand: (PaletteCommand) -> Unit = {},
     taskActions: List<PaletteCommand> = emptyList(),
+    onOpenEvent: (String) -> Unit = {},
 ) {
     val c = LocalColors.current
     // (While a filter is typed, no commands: only what can follow it.)
@@ -618,6 +626,7 @@ fun SearchResultList(
     val tagsLabel = stringResource(R.string.tags)
     val listsLabel = stringResource(R.string.nav_lists)
     val tasksLabel = stringResource(R.string.tool_tasks)
+    val eventsLabel = stringResource(R.string.search_events)
     val commandsLabel = stringResource(R.string.cmd_group_commands)
     val taskLabel = stringResource(R.string.cmd_group_task)
     LazyColumn(Modifier.fillMaxWidth()) {
@@ -627,6 +636,12 @@ fun SearchResultList(
             items(taskActions, key = { "command:" + it.id }) { cmd -> CommandRow(cmd, onRun = { onCommand(cmd) }) }
         }
         if (model != null) found(model, tagsLabel, listsLabel, tasksLabel, onOpenTask, onOpenList, onTag, onPick)
+        // After the tasks, as the web's (zwPKuwNj).
+        // @feature:search.events
+        if (model != null && !model.picking && model.events.isNotEmpty()) {
+            heading("events", eventsLabel)
+            items(model.events, key = { "event:" + it.key }, contentType = { "event" }) { e -> EventHitRow(e, onOpen = { onOpenEvent(e.key) }) }
+        }
         if (cmds.isNotEmpty()) {
             heading("commands", commandsLabel)
             items(cmds, key = { "command:" + it.id }) { cmd -> CommandRow(cmd, onRun = { onCommand(cmd) }) }
@@ -634,7 +649,7 @@ fun SearchResultList(
     }
 }
 
-/** The search's own results: what can follow a filter, then tags, lists, tasks. */
+/** The search's own results: what can follow a filter, then tags, lists, tasks (the events follow). */
 private fun LazyListScope.found(
     model: SearchModel,
     tagsLabel: String,
