@@ -92,6 +92,18 @@ class DeviceKeys(context: Context) {
         sessionFile.delete()
     }
 
+    /**
+     * Local mode's Delete everything, once the store [db] is closed: the profile, the storage key
+     * and the store's files go, so nothing of the profile is left on this phone. The next Get
+     * started makes a new profile.
+     */
+    fun deleteLocal(db: File) {
+        OffMain.check("DeviceKeys.deleteLocal")
+        for (f in listOf(db, File("${db.path}-wal"), File("${db.path}-shm"), File("${db.path}-journal"))) f.delete()
+        storageFile.delete()
+        sessionFile.delete()
+    }
+
     companion object {
         /** 32 fresh bytes, for a seed or a key: never stored as they are. */
         fun random32(): ByteArray = ByteArray(32).also { SecureRandom().nextBytes(it) }

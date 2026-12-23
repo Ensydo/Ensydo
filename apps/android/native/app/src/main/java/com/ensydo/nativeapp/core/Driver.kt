@@ -349,8 +349,9 @@ class Driver(
      * Stops taking events; the core and the store close once what's queued ran and every storage
      * request asked so far was answered (a write's second step, `putIfUnchanged` after `getMany`,
      * is asked from the first one's answer: it isn't cut off), for at most [STORE_CLOSE_MS].
+     * [then] runs once the store is closed, off the main thread (deleting its file is safe then).
      */
-    fun close() {
+    fun close(then: (() -> Unit)? = null) {
         closing = true
         network.shutdownNow()
         computing.shutdownNow()
@@ -363,9 +364,10 @@ class Driver(
         }
         try {
             val until = System.nanoTime() + STORE_CLOSE_MS * 1_000_000
-            thread.execute { closeWhenStored(until) }
+            thread.execute { closeWhenStored(until, then) }
         } catch (_: RejectedExecutionException) {
-            // Closed already.
+            // Closed already: the store is too.
+            then?.let { Thread(it, "ensydo-closed").start() }
         }
     }
 
@@ -386,11 +388,11 @@ class Driver(
     private val storeClosed = StoreClosed()
 
     /** On the core's thread: closes once no storage request is open, else looks again after the answers queued meanwhile. */
-    private fun closeWhenStored(until: Long) {
+    private fun closeWhenStored(until: Long, then: (() -> Unit)?) {
         OffMain.check("Driver.close")
         if (open.get() > 0 && System.nanoTime() < until) {
             Thread.sleep(CLOSE_POLL_MS)
-            thread.execute { closeWhenStored(until) }
+            thread.execute { closeWhenStored(until, then) }
             return
         }
         // An answer that arrives after this finds the core gone and is dropped.
@@ -402,6 +404,7 @@ class Driver(
         } finally {
             storeClosed.done()
             thread.shutdown()
+            then?.invoke()
         }
     }
 
