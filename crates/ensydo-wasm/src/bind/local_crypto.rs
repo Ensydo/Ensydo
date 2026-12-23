@@ -110,10 +110,7 @@ impl LocalCrypto {
     /// `sealRecord`
     #[wasm_bindgen(js_name = "sealRecord")]
     pub fn seal_record(&self, k: &LocalKey, r: &JsValue) -> Result<JsValue, JsValue> {
-        let row =
-            k.0.seal_record(&mut HostRandom, &record_in(r)?)
-                .map_err(plain)?;
-        row_out(&row)
+        sealed(k, &record_in(r)?)
     }
 
     /// `openRecord`
@@ -260,6 +257,12 @@ impl LocalCrypto {
         let text = std::str::from_utf8(&opened).map_err(plain)?;
         Ok(revive(js_sys::JSON::parse(text)?))
     }
+}
+
+/// `sealRecord` of a record that's here already: not to JS and back as JSON first, which took
+/// longer than sealing it.
+pub(super) fn sealed(k: &LocalKey, r: &LocalRecord) -> Result<JsValue, JsValue> {
+    row_out(&k.0.seal_record(&mut HostRandom, r).map_err(plain)?)
 }
 
 /// `JSON.parse`'s reviver pass over a parsed value: children first, then the value itself.

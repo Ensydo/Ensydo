@@ -953,6 +953,10 @@ export const openRecords: typeof types.openRecords = /* @__PURE__ */ port(
   'sync/open.ts',
   'openRecords',
 );
+export const openRecordsPacked: typeof types.openRecordsPacked = /* @__PURE__ */ port(
+  'sync/open.ts',
+  'openRecordsPacked',
+);
 export const openSpaceKey: typeof types.openSpaceKey = /* @__PURE__ */ port(
   'sharing.ts',
   'openSpaceKey',
