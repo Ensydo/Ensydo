@@ -3,7 +3,9 @@ package com.ensydo.nativeapp.screens.groups
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
@@ -63,7 +65,9 @@ class GroupsComposeTest : NotesComposeTest() {
                 "create" -> JSONObject().put("outcome", "created").put("id", "g-new")
                 "invite" -> when {
                     e.has("trustedFingerprint") -> JSONObject().put("outcome", "invited").put("userId", "u")
-                    e.getString("email") == "new@x.test" -> JSONObject().put("outcome", "noAccount").put("email", "new@x.test")
+                    e.getString("email") == "new@x.test" -> JSONObject().put("outcome", "noAccount").put("email", "new@x.test").put("discovery", true).put("invites", "email")
+                    e.getString("email") == "admin@x.test" -> JSONObject().put("outcome", "noAccount").put("email", "admin@x.test").put("discovery", true).put("invites", "admin")
+                    e.getString("email") == "nomail@x.test" -> JSONObject().put("outcome", "noAccount").put("email", "nomail@x.test").put("discovery", true).put("invites", "noMail")
                     e.getString("email") == "changed@x.test" ->
                         JSONObject().put("outcome", "keyChanged").put("userId", "u").put("email", "changed@x.test").put("fingerprint", "1234 5678")
                     e.getString("email") == "bob@x.test" -> JSONObject().put("outcome", "failed").put("code", "already_member")
@@ -186,6 +190,34 @@ class GroupsComposeTest : NotesComposeTest() {
         val e = screens.events("inviteByEmail").single()
         assertEquals("new@x.test", e.getString("email"))
         assertTrue(e.getString("locale") in setOf("en", "de"))
+    }
+
+    // As the list's Share words it (ShareInviteNew.svelte): an invite-only server's admin is asked.
+    // @feature:share.invite-by-email
+    @Test
+    fun an_invite_only_server_asks_its_admin() {
+        val screens = page(family.id)
+        type("group-invite-email", "admin@x.test")
+        tap("group-invite")
+        await { shown("group-invite-ask-yes") }
+        rule.onNodeWithText("Ask the admin to invite admin@x.test", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("This server is invite-only: its admin decides who joins. Once they're in, the group's invitation goes to them by itself.", useUnmergedTree = true).assertExists()
+        tap("group-invite-ask-yes")
+        await { screens.events("inviteByEmail").isNotEmpty() }
+    }
+
+    // A server that can't send email: its address to pass on, nothing asked or sent.
+    // @feature:share.invite-by-email
+    @Test
+    fun a_server_without_email_gives_its_address_to_pass_on() {
+        val screens = page(family.id)
+        type("group-invite-email", "nomail@x.test")
+        tap("group-invite")
+        await { shown("group-invite-no-mail") }
+        assertFalse(shown("group-invite-ask"))
+        rule.onNodeWithText("No one with a confirmed email nomail@x.test uses Ensydo here yet.", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("group-invite-address", useUnmergedTree = true).assertTextEquals("https://ensydo.example")
+        assertTrue(screens.events("inviteByEmail").isEmpty())
     }
 
     @Test

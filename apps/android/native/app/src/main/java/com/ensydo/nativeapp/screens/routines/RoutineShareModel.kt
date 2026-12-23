@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.screens.share.InviteMode
+import com.ensydo.nativeapp.screens.share.inviteMode
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -168,6 +170,10 @@ sealed interface ShareAsk {
                     if (a.watches) put("watches", true)
                     put("fingerprint", a.fingerprint)
                 }
+                if (a is NoAccount) {
+                    put("discovery", a.discovery)
+                    a.invites?.let { put("invites", it) }
+                }
             }
     }
 
@@ -181,13 +187,28 @@ sealed interface ShareAsk {
         val fingerprint: String,
     ) : ShareAsk
 
-    /** Nobody has that address here: "Email them an invite" sends the sharing `inviteByEmail`. */
-    data class NoAccount(override val list: String, override val listName: String, override val email: String, override val name: String) : ShareAsk
+    /**
+     * Nobody has that address here: "Email them an invite" sends the sharing `inviteByEmail`,
+     * worded as the server invites ([mode], [discovery]; [invites] the core's word for it, sent back).
+     */
+    data class NoAccount(
+        override val list: String,
+        override val listName: String,
+        override val email: String,
+        override val name: String,
+        val discovery: Boolean = true,
+        val invites: String? = null,
+    ) : ShareAsk {
+        val mode: InviteMode get() = inviteMode(invites.orEmpty())
+    }
 
     companion object {
         fun parse(a: JSONObject): ShareAsk? = when (a.optString("ask")) {
             "keyChanged" -> KeyChanged(a.getString("list"), a.optString("listName"), a.getString("email"), a.optString("name"), a.optBoolean("watches"), a.getString("fingerprint"))
-            "noAccount" -> NoAccount(a.getString("list"), a.optString("listName"), a.getString("email"), a.optString("name"))
+            "noAccount" -> NoAccount(
+                a.getString("list"), a.optString("listName"), a.getString("email"), a.optString("name"),
+                a.optBoolean("discovery", true), a.optString("invites").ifEmpty { null },
+            )
             else -> null
         }
     }

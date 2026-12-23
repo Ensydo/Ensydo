@@ -35,6 +35,7 @@
     <string name="groups_end_desc">Everyone keeps what\'s shared with them, as normal shares.</string>
     <string name="groups_owner_leave_hint">To leave, make someone else the owner first.</string>
     <string name="groups_new_email_desc">They get a link to sign up with that address. Once they have, the group\'s invitation goes to them by itself.</string>
+    <string name="groups_new_admin_desc">This server is invite-only: its admin decides who joins. Once they\'re in, the group\'s invitation goes to them by itself.</string>
     <string name="share_withdraw_label">Withdraw the invitation to %1$s</string>
     <plurals name="groups_people_count">
         <item quantity="one">%1$d person</item>

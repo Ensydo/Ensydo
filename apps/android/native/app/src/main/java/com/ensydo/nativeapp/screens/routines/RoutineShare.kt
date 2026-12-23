@@ -327,7 +327,7 @@ fun ShareAskDialog(ask: ShareAsk, onYes: () -> Unit, onNo: () -> Unit) {
     val asked = remember(ask) {
         when (ask) {
             is ShareAsk.KeyChanged -> InviteAsk.KeyChanged(ask.email, ask.fingerprint)
-            is ShareAsk.NoAccount -> InviteAsk.NoAccount(ask.email)
+            is ShareAsk.NoAccount -> InviteAsk.NoAccount(ask.email, ask.mode, ask.discovery)
         }
     }
     InviteAskDialog(asked, onYes, onNo, tag = "routine-share")

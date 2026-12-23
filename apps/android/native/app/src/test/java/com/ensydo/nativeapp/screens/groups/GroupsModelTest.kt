@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.groups
 
 import com.ensydo.nativeapp.screens.share.Contact
+import com.ensydo.nativeapp.screens.share.InviteMode
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -48,6 +49,11 @@ class GroupsModelTest {
             done("invite", """{"outcome":"keyChanged","userId":"u","email":"bob@x.test","fingerprint":"1234 5678"}""").outcome,
         )
         assertEquals(GroupsDone.Outcome.NoAccount("dora@x.test"), done("invite", """{"outcome":"noAccount","email":"dora@x.test"}""").outcome)
+        // How the server invites, as the core says it (ShareInviteNew.svelte's `mode`).
+        assertEquals(
+            GroupsDone.Outcome.NoAccount("dora@x.test", false, InviteMode.Admin),
+            done("invite", """{"outcome":"noAccount","email":"dora@x.test","discovery":false,"invites":"admin"}""").outcome,
+        )
         assertEquals(GroupsDone.Outcome.NoMail, done("inviteByEmail", """{"outcome":"noMail"}""").outcome)
         assertEquals(
             GroupsDone.Outcome.Owned(listOf(OwnedList("l1", "Groceries"))),

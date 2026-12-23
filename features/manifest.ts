@@ -305,7 +305,6 @@ export const FEATURES: Feature[] = [
   { id: 'share.live', title: 'Changes by others appear live', web: 'done', android: 'done' },
   { id: 'share.members', title: 'Owner removes members or hands over ownership; members leave a list', web: 'done', android: 'done' },
   { id: 'share.name-prompt', title: 'Asked for a name before accepting an invitation if I have none', web: 'done', android: 'done' },
-  // Android (m6z6i52m): a routine's (and a group's) invitation by email still words every server as the email kind; the core's NoAccount carries the server's invite mode, which only the list's Share sheet reads yet.
   { id: 'share.routines', title: 'Share routines with people', web: 'done', android: 'done' },
   { id: 'share.security-code', title: 'Compare security codes and get warned when a person\'s key changes', web: 'done', android: 'done' },
   { id: 'share.trust-new-key', title: 'Trust a changed key and invite anyway', web: 'done', android: 'done' },
