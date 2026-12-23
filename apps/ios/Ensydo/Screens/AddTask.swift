@@ -130,9 +130,9 @@ struct AddSheet: View {
 
   private var card: some View {
     VStack(alignment: .leading, spacing: 0) {
-      HStack(alignment: .firstTextBaseline, spacing: 10) {
+      HStack(alignment: .top, spacing: 10) {
         TaskBox(done: false, priority: new.card?.row.priority ?? 0)
-          .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+          .onFirstLine(of: Typography.cardTitle)
           .accessibilityHidden(true)
         TextField("New task", text: $text, prompt: .quiet("New task"), axis: .vertical)
           .type(Typography.cardTitle)
@@ -167,12 +167,12 @@ struct AddSheet: View {
   private var checklist: some View {
     VStack(alignment: .leading, spacing: 12) {
       ForEach($draft.lines) { $line in
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
           Button {
             line.done.toggle()
           } label: {
             TaskBox(done: line.done, priority: 0)
-              .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
+              .onFirstLine(of: Typography.body)
               .padding(10).contentShape(.rect).padding(-10)
           }
           .buttonStyle(.plain)

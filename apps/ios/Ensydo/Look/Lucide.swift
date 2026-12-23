@@ -45,9 +45,13 @@ struct ListIconView: View {
         SVGShape(path: path ?? Path())
           .stroke(color, style: .init(lineWidth: side / 12, lineCap: .round, lineJoin: .round))
           .task(id: name) {
-            guard drawn[name] == nil, let path = await LucideSet.shared.path(name) else { return }
-            drawn[name] = path
-            loaded = (name, path)
+            // Seen as missing: another row may have read it since, which redraws nothing here.
+            guard path == nil else { return }
+            var read = drawn[name]
+            if read == nil { read = await LucideSet.shared.path(name) }
+            guard let read else { return }
+            drawn[name] = read
+            loaded = (name, read)
           }
       }
     }
