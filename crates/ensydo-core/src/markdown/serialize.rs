@@ -219,7 +219,13 @@ fn encode_text_for_markdown(text: &str, node: &Node, parent: Option<&Node>) -> S
     if inside_code {
         return text.to_owned();
     }
-    escape_markdown_syntax(&encode_html_entities(text))
+    let encoded = encode_html_entities(text);
+    if node.marks.iter().any(|m| m.kind == "link") {
+        // (In a link the web's parser takes the backslashes off "[a](b)" before it looks for one
+        // in it.)
+        return escape_signs(&encoded).replace("](", "]\\(");
+    }
+    escape_markdown_syntax(&encoded)
 }
 
 /// `encodeHtmlEntities` (`@tiptap/core`): `&`, `<` and `>`.
@@ -229,8 +235,104 @@ fn encode_html_entities(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// `MarkdownManager.escapeMarkdownSyntax`: a backslash before every `\ ` * _ [ ] ~`.
+/// `escapeMarkdownSyntax` (the patch of `@tiptap/markdown`): the signs with a backslash, except in
+/// a bare address, which is read as it stands.
 fn escape_markdown_syntax(text: &str) -> String {
+    text.split_inclusive(is_js_space).map(escape_word).collect()
+}
+
+/// `escapeWord`.
+fn escape_word(word: &str) -> String {
+    let cut = |at: usize| word.split_at_checked(at).unwrap_or((word, ""));
+    if !word.contains(['*', '_', '[', ']', '~']) {
+        return escape_signs(word);
+    }
+    if let Some(from) = address_start(word) {
+        let end = address_end(word, from);
+        let address: String = word
+            .get(from..end)
+            .unwrap_or_default()
+            .chars()
+            .flat_map(|c| {
+                matches!(c, '\\' | '`')
+                    .then_some('\\')
+                    .into_iter()
+                    .chain([c])
+            })
+            .collect();
+        return format!(
+            "{}{address}{}",
+            escape_signs(cut(from).0),
+            escape_signs(cut(end).1)
+        );
+    }
+    let mail = word.find('@').filter(|at| is_domain(cut(at + 1).1));
+    let Some(at) = mail else {
+        return escape_signs(word);
+    };
+    let in_name = |c: char| c.is_ascii_alphanumeric() || "_.+-".contains(c);
+    let name = cut(at).0.trim_end_matches(in_name).len();
+    let name = name
+        + cut(at)
+            .0
+            .get(name..)
+            .map_or(0, |n| n.len() - n.trim_start_matches('_').len());
+    format!(
+        "{}{}{}",
+        escape_signs(cut(name).0),
+        word.get(name..at).unwrap_or_default(),
+        escape_signs(cut(at).1)
+    )
+}
+
+/// `ADDRESS`: where a bare address starts.
+fn address_start(word: &str) -> Option<usize> {
+    let lower = word.to_ascii_lowercase();
+    ["http://", "https://", "ftp://", "www."]
+        .iter()
+        .filter_map(|head| {
+            lower.match_indices(head).map(|(at, _)| at).find(|at| {
+                lower.get(at + head.len()..).is_some_and(|rest| {
+                    rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-')
+                })
+            })
+        })
+        .min()
+}
+
+/// `DOMAIN`, after its `@`.
+fn is_domain(text: &str) -> bool {
+    let rest =
+        text.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
+    rest.len() < text.len()
+        && rest
+            .strip_prefix('.')
+            .is_some_and(|after| after.starts_with(|c: char| c.is_ascii_alphanumeric()))
+}
+
+/// `addressEnd`: where the address ends that starts at `from`; the parser leaves the signs after
+/// it out.
+fn address_end(word: &str, from: usize) -> usize {
+    let word = word.trim_end_matches(is_js_space);
+    let after = word.rfind(')').map_or(from, |close| close.max(from));
+    let open = word.get(after..).and_then(|rest| rest.find('('));
+    let mut address = word
+        .get(..open.map_or(word.len(), |at| after + at))
+        .unwrap_or(word);
+    loop {
+        if let Some(before) = address.strip_suffix(';') {
+            let name = before.trim_end_matches(|c: char| c.is_ascii_alphanumeric());
+            address = name.strip_suffix('&').unwrap_or(before);
+        } else if address.len() > from && address.ends_with(|c| "?!.,:*_'\"~)".contains(c)) {
+            address = address.get(..address.len() - 1).unwrap_or_default();
+        } else {
+            return address.len();
+        }
+    }
+}
+
+/// `escapeSigns`: a backslash before every `\ ` * _ [ ] ~`.
+fn escape_signs(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         if matches!(c, '\\' | '`' | '*' | '_' | '[' | ']' | '~') {
@@ -305,6 +407,15 @@ fn plain_lines(markdown: &str, item: bool, first: bool) -> String {
         .split('\n')
         .enumerate()
         .map(|(i, line)| {
+            // (Four spaces before it make a line code: the first of them is written so it's text.)
+            let text = line.trim_start_matches([' ', '\t']);
+            let space = line.strip_suffix(text).unwrap_or_default();
+            if i == 0
+                && (space.len() >= 4 || space.contains('\t'))
+                && !text.trim_start_matches(is_js_space).is_empty()
+            {
+                return format!("&#32;{}", line.get(1..).unwrap_or_default());
+            }
             escape_at(line, item, i > 0, first && i == 0)
                 .and_then(|at| line.split_at_checked(at))
                 .map_or_else(
@@ -314,6 +425,19 @@ fn plain_lines(markdown: &str, item: bool, first: bool) -> String {
         })
         .collect();
     lines.join("\n")
+}
+
+/// `UNDER_HEAD`: the line under a table's head (`--|:-:`), which makes the line above it one.
+fn under_head(text: &str) -> bool {
+    let text = js_trim(text);
+    let text = text.strip_prefix('|').unwrap_or(text);
+    let text = text.strip_suffix('|').unwrap_or(text);
+    text.split('|').all(|cell| {
+        let cell = js_trim(cell);
+        let cell = cell.strip_prefix(':').unwrap_or(cell);
+        let cell = cell.strip_suffix(':').unwrap_or(cell);
+        !cell.is_empty() && cell.chars().all(|c| c == '-')
+    })
 }
 
 /// Where a paragraph's line needs its backslash. `below`: it has a line above it; `start`: it is
@@ -331,7 +455,11 @@ fn escape_at(line: &str, item: bool, below: bool, start: bool) -> Option<usize> 
         || only('-')
         || ((1..=6).contains(&hashes) && text.get(hashes..).is_some_and(ends));
     // (An underline, and in an item a "#tag", are something only below another line.)
-    if sign || (below && (only('=') || (item && hashes > 0))) {
+    if sign || (below && (only('=') || under_head(text) || (item && hashes > 0))) {
+        return Some(indent);
+    }
+    // (Alone in an item, a cell's edge makes a table with the line above.)
+    if item && start && js_trim(text) == "|" {
         return Some(indent);
     }
     let marker = text
@@ -342,7 +470,7 @@ fn escape_at(line: &str, item: bool, below: bool, start: bool) -> Option<usize> 
         return None;
     }
     // (Read as text: a number first in an item, and any but 1 below a paragraph's line.)
-    if (item && start) || (!item && below && word != "1") {
+    if (item && start) || (!item && below && word.trim_start_matches('0') != "1") {
         return None;
     }
     Some(indent + marker)
@@ -370,6 +498,13 @@ fn render_heading(node: &Node, level: usize) -> String {
     let hashes = "#".repeat(usize::try_from(depth).unwrap_or(0));
     let text = render_children(node, &node.content, "", level);
     if !text.contains('\n') {
+        // (Signs at its end would only close it.)
+        let (body, space) = split_trailing_whitespace(&text);
+        let before = body.trim_end_matches('#');
+        if before.len() < body.len() && (before.is_empty() || before.ends_with(is_js_space)) {
+            let signs = body.get(before.len()..).unwrap_or_default();
+            return format!("{hashes} {before}\\{signs}{space}");
+        }
         return format!("{hashes} {text}");
     }
     let lines: Vec<&str> = text.split('\n').map(js_trim).collect();
@@ -1203,6 +1338,7 @@ fn render_nodes_with_mark_boundaries(
     separator: &str,
     level: usize,
 ) -> String {
+    let nodes = &loosen_marks(nodes);
     let mut result: Vec<String> = vec![];
     let mut active: OrderedMap<'_, &Mark> = OrderedMap::new();
     let mut reopen_with_html: Vec<&str> = vec![];
@@ -1259,6 +1395,169 @@ fn escape_exclamation_before_links(result: &mut [String]) {
         }
         previous = Some(i);
     }
+}
+
+/// `[\p{P}\p{S}]`, as near as it gets without Unicode's tables: what's no letter, number, space,
+/// control or mark (an accent, and what makes a heart red).
+fn is_sign(c: char) -> bool {
+    let mark = matches!(
+        c,
+        '\u{300}'..='\u{36f}' | '\u{200b}'..='\u{200f}' | '\u{2060}'..='\u{206f}' | '\u{20d0}'..='\u{20f0}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{e000}'..='\u{f8ff}' | '\u{e0000}'..='\u{e007f}'
+    );
+    !(mark || c.is_alphanumeric() || c.is_whitespace() || c.is_control())
+}
+
+fn has_mark(node: &Node, kind: &str) -> bool {
+    node.kind == "text" && node.marks.iter().any(|m| m.kind == kind)
+}
+
+/// `loosenMarks`: Markdown reads `**Note:**this` as text: a mark can't have a sign on its inside
+/// and a letter on its outside. Such signs are written next to the mark: `**Note**:this`.
+fn loosen_marks(nodes: &[Node]) -> Vec<Node> {
+    let mut kinds: Vec<&str> = vec![];
+    for mark in nodes
+        .iter()
+        .filter(|n| n.kind == "text")
+        .flat_map(|n| &n.marks)
+    {
+        if !matches!(mark.kind.as_str(), "code" | "link") && !kinds.contains(&mark.kind.as_str()) {
+            kinds.push(&mark.kind);
+        }
+    }
+    kinds
+        .iter()
+        .fold(nodes.iter().map(without_stars).collect(), |nodes, kind| {
+            loosen(&nodes, kind)
+        })
+}
+
+/// `withoutStars`: a bare address keeps its `*` as it is, which would end a bold or italic around it.
+fn without_stars(node: &Node) -> Node {
+    let text = node.text.as_deref().unwrap_or("");
+    let starred = text.split(is_js_space).any(|word| {
+        address_start(word)
+            .and_then(|from| word.get(from..))
+            .and_then(|address| address.split_once('*'))
+            .is_some_and(|(_, after)| !after.is_empty())
+    });
+    let mut node = node.clone();
+    if starred && !has_mark(&node, "code") && !has_mark(&node, "link") {
+        node.marks
+            .retain(|m| m.kind != "bold" && m.kind != "italic");
+    }
+    node
+}
+
+fn without_mark(node: &Node, kind: &str, text: &str) -> Node {
+    let mut out = node.clone();
+    out.marks.retain(|m| m.kind != kind);
+    out.text = Some(text.to_owned());
+    out
+}
+
+fn with_text(node: &Node, text: &str) -> Node {
+    let mut out = node.clone();
+    out.text = Some(text.to_owned());
+    out
+}
+
+/// `letterNextTo`: whether a letter is next to a mark. (Code and a picture end with a sign, a link
+/// does unless the mark is inside it.)
+fn letter_next_to(node: Option<&Node>, inside: &Node, last: bool) -> bool {
+    let Some(node) = node.filter(|n| n.kind == "text" && !has_mark(n, "code")) else {
+        return false;
+    };
+    if has_mark(node, "link") && !has_mark(inside, "link") {
+        return false;
+    }
+    let mut chars = node.text.as_deref().unwrap_or("").chars();
+    if last {
+        chars.next_back()
+    } else {
+        chars.next()
+    }
+    .is_some_and(|c| !is_js_space(c) && !is_sign(c))
+}
+
+fn loosen(nodes: &[Node], kind: &str) -> Vec<Node> {
+    let mut out: Vec<Node> = vec![];
+    let mut rest = nodes;
+    while let Some(first) = rest.first() {
+        let len = rest.iter().take_while(|n| has_mark(n, kind)).count();
+        if len == 0 {
+            out.push(first.clone());
+            rest = rest.get(1..).unwrap_or_default();
+            continue;
+        }
+        let (run, others) = rest.split_at_checked(len).unwrap_or((rest, &[]));
+        let mut run = run.to_vec();
+        // (A link around all of it is outside the mark.)
+        let link_inside = !run.iter().all(|n| has_mark(n, "link"));
+        let in_outer_link =
+            |node: Option<&Node>| link_inside || node.is_some_and(|n| has_mark(n, "link"));
+        let before = out.last();
+        if in_outer_link(before) && letter_next_to(before, first, true) {
+            loosen_side(&mut run, kind, link_inside, false);
+        }
+        let after = others.first();
+        if in_outer_link(after)
+            && run
+                .last()
+                .is_some_and(|last| has_mark(last, kind) && letter_next_to(after, last, false))
+        {
+            loosen_side(&mut run, kind, link_inside, true);
+        }
+        out.append(&mut run);
+        rest = others;
+    }
+    out
+}
+
+/// The signs at one end of a mark's texts taken out of it.
+fn loosen_side(run: &mut Vec<Node>, kind: &str, link_inside: bool, at_end: bool) {
+    let index = if at_end {
+        run.len().saturating_sub(1)
+    } else {
+        0
+    };
+    let Some(node) = run.get(index).cloned() else {
+        return;
+    };
+    let text = node.text.as_deref().unwrap_or("");
+    let linked = has_mark(&node, "link");
+    if has_mark(&node, "code") || (link_inside && linked) {
+        // (The link goes whole.)
+        let same = |n: &Node| linked && has_mark(n, "link") && has_mark(n, kind);
+        let len = if at_end {
+            run.iter().rev().take_while(|n| same(n)).count()
+        } else {
+            run.iter().take_while(|n| same(n)).count()
+        }
+        .max(1);
+        let from = if at_end { run.len() - len } else { 0 };
+        for n in run.iter_mut().skip(from).take(len) {
+            n.marks.retain(|m| m.kind != kind);
+        }
+        return;
+    }
+    let inner = if at_end {
+        text.trim_end_matches(is_sign)
+    } else {
+        text.trim_start_matches(is_sign)
+    };
+    if inner.len() == text.len() {
+        return;
+    }
+    let signs = if at_end {
+        text.get(inner.len()..)
+    } else {
+        text.get(..text.len() - inner.len())
+    };
+    let mut parts = vec![without_mark(&node, kind, signs.unwrap_or_default())];
+    if !inner.is_empty() {
+        parts.insert(usize::from(!at_end), with_text(&node, inner));
+    }
+    run.splice(index..=index, parts);
 }
 
 /// The non-text branch of `renderNodesWithMarkBoundaries`: the open marks are closed before the

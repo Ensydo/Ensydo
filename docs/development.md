@@ -356,5 +356,6 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   makes the schema HTML is read with once instead of for every tag, joins neighbouring texts in one
   pass, finds the spaces at the end of marked text without trying from every one, and never passes
   a whole list as a call's arguments (the stack holds only so many). `markdown-parser.test.ts`
-  fails without them.
+  fails without them. It also writes what was typed so it reads the same (no backslash in a bare
+  address, `**Note**:this` for bold up to a letter); `markdown-typed.test.ts` fails without that.
 - **`playwright-core`**: see e2e tests above.

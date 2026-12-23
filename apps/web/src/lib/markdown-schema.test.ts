@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getSchema } from '@tiptap/core';
+import { getSchema, type JSONContent } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import { markdownParser } from './markdown-parser.js';
 import {
@@ -264,6 +264,53 @@ describe('a line that only looks like a list or a heading (6oMzaW6t)', () => {
       const md = manager.serialize(doc);
       expect(shape(manager.parse(md) as Json), md).toBe(shape(doc));
     }
+  });
+});
+
+describe('the signs in a line (6oMzaW6t)', () => {
+  const doc = (...content: JSONContent[]) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content }],
+  });
+  const text = (value: string, ...types: string[]) => ({
+    type: 'text',
+    text: value,
+    marks: types.map((type) => ({ type })),
+  });
+
+  it('puts no backslash into an address', () => {
+    for (const typed of ['https://example.com/a_b_c', 'www.example.com/a_b', 'a_b@example.com'])
+      expect(manager.serialize(doc(text(`see ${typed} now`)))).toBe(`see ${typed} now`);
+    expect(manager.serialize(doc(text('a_b https://example.com/a_b_')))).toBe(
+      'a\\_b https://example.com/a_b\\_',
+    );
+  });
+
+  it('opens a typed address with an "&" as it was typed', () => {
+    const typed = 'https://example.com/?a=1&b=2';
+    const read = manager.parse(manager.serialize(doc(text(typed))));
+    expect(read.content![0]!.content).toEqual([
+      { type: 'text', text: typed, marks: [{ type: 'link', attrs: { href: typed, title: null } }] },
+    ]);
+  });
+
+  it('keeps bold with a sign at its end next to a letter', () => {
+    const out = manager.serialize(doc(text('Note:', 'bold'), text('this')));
+    expect(out).toBe('**Note**:this');
+    expect(manager.serialize(doc(text('Note:', 'bold'), text(' this')))).toBe('**Note:** this');
+  });
+
+  it('keeps a line with four spaces before it text', () => {
+    const out = manager.serialize(doc(text('    four')));
+    expect(out).toBe('&#32;   four');
+    expect(manager.parse(out).content![0]).toMatchObject({ type: 'paragraph' });
+  });
+
+  it('keeps signs that would make the line above a table, or go from a heading', () => {
+    const br = { type: 'hardBreak' };
+    expect(manager.serialize(doc(text('Oben'), br, text(':--')))).toBe('Oben  \n\\:--');
+    const heading = { type: 'heading', attrs: { level: 2 }, content: [text('C #')] };
+    expect(manager.serialize({ type: 'doc', content: [heading] })).toBe('## C \\#');
   });
 });
 

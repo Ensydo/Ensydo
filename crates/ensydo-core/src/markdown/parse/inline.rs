@@ -658,7 +658,8 @@ enum Piece {
 /// a run of punctuation); the pieces are cut once and the passes only look at the end of them.
 /// `last_close` is where the last `)` in `url` is.
 fn backpedal(url: &str, last_close: Option<usize>) -> usize {
-    const PUNCT: &[u8] = b"?!.,:;*_'\"~)";
+    // (`>` too: the web sees it as the `&gt;` the editor writes, which it leaves out.)
+    const PUNCT: &[u8] = b"?!.,:;*_'\"~)>";
     let bytes = url.as_bytes();
     // (piece, where it starts, where it ends)
     let mut pieces: Vec<(Piece, usize, usize)> = vec![];
