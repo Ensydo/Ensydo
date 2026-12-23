@@ -64,6 +64,8 @@ struct World {
     whole_reads: usize,
     /// The whole server, for a routine's Share; none: only `members`.
     server: Option<Server>,
+    /// Reading the stored spaces fails (the disk).
+    spaces_failing: bool,
 }
 
 /// A record of `kind` in `space`.
@@ -136,7 +138,15 @@ impl World {
             failing: Vec::new(),
             whole_reads: 0,
             server: None,
+            spaces_failing: false,
         };
+        w.boot();
+        w
+    }
+
+    /// The engine opened as the user and the screens started, over the store as it is.
+    fn boot(&mut self) {
+        let w = self;
         w.event(Event::Sync(SyncEvent::Open {
             now: NOW,
             user_id: ME.into(),
@@ -155,7 +165,16 @@ impl World {
         }));
         w.settle();
         w.notes.clear();
-        w
+    }
+
+    /// The app opened again from cold: a new core over the same store (its records and meta).
+    fn cold_start(&mut self) {
+        self.core = Core::with_secrets(Secrets {
+            seed: Zeroizing::new(SEED),
+            master_key: Some(Zeroizing::new(MASTER)),
+        });
+        self.open.clear();
+        self.boot();
     }
 
     fn take(&mut self, requests: Vec<Request>) {
@@ -248,6 +267,11 @@ impl World {
                 }
                 Answer::Put { conflicts: vec![] }
             }
+            StorageOp::GetMeta { key } if self.spaces_failing && key == "spaces" => {
+                Answer::Failed {
+                    message: "disk".into(),
+                }
+            }
             StorageOp::GetMeta { key } => Answer::Meta {
                 value: self.meta.get(key).cloned(),
             },
@@ -259,6 +283,8 @@ impl World {
                 self.meta.insert(key.clone(), value.clone());
                 Answer::Put { conflicts: vec![] }
             }
+            // (A start with kept screens reads the calendars ahead: none here.)
+            StorageOp::Calendars => Answer::Calendars { calendars: vec![] },
             other => panic!("not asked here: {other:?}"),
         }
     }
@@ -4740,41 +4766,11 @@ fn writes_on_a_routine_in_a_list_are_refused_while_the_spaces_cant_be_read() {
     let key = ScreenKey::Routines {
         look: RoutinesLook::default(),
     };
+    // Opened from cold, nothing kept, the stored spaces failing to read: none are known.
+    w.spaces_failing = true;
+    w.cold_start();
     w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
-    // Started again, the stored spaces failing to read: none are known.
-    w.event(Event::Screens(ScreensEvent::Start {
-        now: NOW,
-        zone: "UTC".into(),
-        me: Some(ME.into()),
-        email: None,
-        inbox_name: "Inbox".into(),
-        language: Language::default(),
-        week_starts_on: None,
-        server: None,
-    }));
-    while !w.open.is_empty() {
-        let r = w.open.remove(0);
-        let answer = match &r.effect {
-            Effect::Storage(StorageOp::GetMeta { key }) if key.as_str() == "spaces" => {
-                Answer::Failed {
-                    message: "disk".into(),
-                }
-            }
-            Effect::Storage(op) => w.store(op),
-            Effect::Server(op) => w.serve(op),
-            other => panic!("not a storage request: {other:?}"),
-        };
-        let requests = w.core.resolve_at(r.id.unwrap(), NOW, answer).unwrap();
-        w.take(requests);
-    }
-    let describe = |id: &str| RoutineEvent::Describe {
-        id: id.into(),
-        description: "Around the block".into(),
-        now: NOW,
-    };
-    let errors = |calls: Vec<(Call, Option<String>)>| -> Vec<Option<String>> {
-        calls.into_iter().map(|(_, e)| e).collect()
-    };
+    w.settle();
     // The one in someone's list may be one the user only watches: refused, nothing written.
     let calls = errors(w.routine(describe("h")));
     assert!(
@@ -4787,6 +4783,7 @@ fn writes_on_a_routine_in_a_list_are_refused_while_the_spaces_cant_be_read() {
     // The user's own, in no list, is theirs.
     assert_eq!(errors(w.routine(describe("mine"))), [None]);
     // Shown again, the spaces are read: it's one the user only watches.
+    w.spaces_failing = false;
     w.event(Event::Screens(ScreensEvent::Show { key }));
     w.settle();
     let calls = errors(w.routine(describe("h")));
@@ -4794,6 +4791,154 @@ fn writes_on_a_routine_in_a_list_are_refused_while_the_spaces_cant_be_read() {
         calls
             .iter()
             .any(|e| e.as_deref().is_some_and(|e| e.contains("only watches"))),
+        "{calls:?}"
+    );
+}
+
+fn describe(id: &str) -> RoutineEvent {
+    RoutineEvent::Describe {
+        id: id.into(),
+        description: "Around the block".into(),
+        now: NOW,
+    }
+}
+
+fn errors(calls: Vec<(Call, Option<String>)>) -> Vec<Option<String>> {
+    calls.into_iter().map(|(_, e)| e).collect()
+}
+
+/// The user's own list Garden (`ours`) with routine `h`, a list made since the spaces were
+/// pulled (`fresh`) with `n`, and someone's list the user only watches (`theirs`) with `w`; the
+/// spaces pulled, the Routines page shown.
+fn own_and_watched() -> World {
+    let list = |id: &str, order: &str| {
+        stored(
+            id,
+            id,
+            "list",
+            &json!({ "name": id, "order": order, "forRoutine": true }),
+        )
+    };
+    let mut w = World::over(vec![
+        list("ours", "a1"),
+        stored("h", "ours", "habit", &plain()),
+        list("fresh", "a2"),
+        stored("n", "fresh", "habit", &plain()),
+        list("theirs", "a3"),
+        stored("w", "theirs", "habit", &plain()),
+    ]);
+    w.pulled(&[("ours", "owner", 1), ("theirs", "viewer", 2)]);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Routines {
+            look: RoutinesLook::default(),
+        },
+    }));
+    w.settle();
+    w
+}
+
+/// Opened from cold with the stored spaces failing to read, the Routines page shown.
+fn cold_start_failing(w: &mut World) {
+    w.spaces_failing = true;
+    w.cold_start();
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Routines {
+            look: RoutinesLook::default(),
+        },
+    }));
+    w.settle();
+}
+
+// @feature:habits.watch
+#[test]
+fn a_routine_in_the_users_own_list_works_from_a_cold_start_with_the_spaces_kept() {
+    let mut w = own_and_watched();
+    // Gone to the background: the spaces are kept with the screens.
+    w.event(Event::Screens(ScreensEvent::Keep));
+    w.settle();
+    cold_start_failing(&mut w);
+    // (The engine's own reads work: only the screens' read failed, and they don't read again
+    // while nothing is refused.)
+    w.spaces_failing = false;
+    // The user's own list, and one made since (not among the kept spaces: the user's own), are
+    // theirs: checked in and described as ever.
+    assert_eq!(w.tap("h", TODAY, Tap::Ring), [written()]);
+    assert_eq!(errors(w.routine(describe("h"))), [None]);
+    assert_eq!(w.fields("h")["description"], json!("Around the block"));
+    assert_eq!(errors(w.routine(describe("n"))), [None]);
+    // The kept spaces say whose the watched one is.
+    let calls = errors(w.routine(describe("w")));
+    assert!(
+        calls
+            .iter()
+            .any(|e| e.as_deref().is_some_and(|e| e.contains("only watches"))),
+        "{calls:?}"
+    );
+    assert_eq!(w.tap("w", TODAY, Tap::Ring), [Outcome::Nothing]);
+}
+
+// @feature:habits.watch
+#[test]
+fn a_routine_in_the_users_own_list_waits_from_a_cold_start_without_the_spaces_until_a_retry() {
+    let mut w = own_and_watched();
+    // Nothing kept: whose the lists are isn't known.
+    cold_start_failing(&mut w);
+    // A check-in changes nothing, as on one the user watches (not an error); other writes are
+    // refused.
+    assert_eq!(w.tap("h", TODAY, Tap::Ring), [Outcome::Nothing]);
+    assert_eq!(w.logged("h", TODAY), None);
+    let calls = errors(w.routine(describe("h")));
+    assert!(
+        calls
+            .iter()
+            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+        "{calls:?}"
+    );
+    // The disk works again: a refused write reads the spaces again, so the next one goes through.
+    w.spaces_failing = false;
+    let calls = errors(w.routine(describe("h")));
+    assert!(
+        calls
+            .iter()
+            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+        "{calls:?}"
+    );
+    assert_eq!(errors(w.routine(describe("h"))), [None]);
+    assert_eq!(w.tap("h", TODAY, Tap::Ring), [written()]);
+
+    // Again from cold: a tick reads them again too.
+    cold_start_failing(&mut w);
+    assert_eq!(w.tap("n", TODAY, Tap::Ring), [Outcome::Nothing]);
+    w.spaces_failing = false;
+    w.event(Event::Screens(ScreensEvent::Tick { now: NOW }));
+    w.settle();
+    assert_eq!(w.tap("n", TODAY, Tap::Ring), [written()]);
+}
+
+// @feature:habits.watch
+#[test]
+fn spaces_that_dont_parse_count_as_a_failed_read_and_ask_for_a_sync() {
+    let mut w = own_and_watched();
+    w.meta.insert("spaces".into(), "{not json".into());
+    w.cold_start();
+    w.notes.clear();
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Routines {
+            look: RoutinesLook::default(),
+        },
+    }));
+    w.settle();
+    assert!(
+        w.notes.iter().any(|n| matches!(n, SyncOp::PushSoon)),
+        "{:?}",
+        w.notes
+    );
+    // Not read as no spaces at all (every list the user's own): the watched one isn't writable.
+    let calls = errors(w.routine(describe("w")));
+    assert!(
+        calls
+            .iter()
+            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
         "{calls:?}"
     );
 }

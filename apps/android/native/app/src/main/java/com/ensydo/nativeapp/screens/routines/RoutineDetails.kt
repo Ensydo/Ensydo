@@ -110,7 +110,7 @@ fun RoutineDetails(
         // One only watched has its ⋯ too: Category and Stop watching (`HabitDetail.svelte`).
         Head(model, ink, c, onMenu, onShare.takeUnless { r.watching })
         // @feature:habits.description
-        Description(model.description, describing, onDescribing, onDescribe.takeUnless { r.watching }, c)
+        Description(model.description, model.descriptionMax, describing, onDescribing, onDescribe.takeUnless { r.watching }, c)
         // @feature:habits.details
         when {
             r.watching -> WatchNote(model.owner, c)
@@ -180,14 +180,14 @@ private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, o
  */
 // @feature:habits.description
 @Composable
-private fun Description(text: String, describing: Boolean, onDescribing: (Boolean) -> Unit, onDescribe: ((String) -> Unit)?, c: EnsydoColors) {
+private fun Description(text: String, max: Int, describing: Boolean, onDescribing: (Boolean) -> Unit, onDescribe: ((String) -> Unit)?, c: EnsydoColors) {
     if (describing && onDescribe != null) {
         // As it was when typing started: a synced change doesn't replace what's being typed.
         var draft by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
         Row(Modifier.fillMaxWidth().background(c.foreground.copy(alpha = 0.06f), RoundedCornerShape(EnsydoTokens.radius.control)).padding(horizontal = 4.dp, vertical = 2.dp)) {
             HeadingNameField(
                 draft,
-                { draft = typedUpTo(draft, it.copy(text = it.text.replace('\n', ' ')), DESCRIPTION_MAX) },
+                { draft = typedUpTo(draft, it.copy(text = it.text.replace('\n', ' ')), max) },
                 stringResource(R.string.view_description),
                 "routine-description-input",
                 Type.body,
@@ -211,9 +211,6 @@ private fun Description(text: String, describing: Boolean, onDescribing: (Boolea
         maxLines = 6,
     )
 }
-
-/** The longest description one can type (`routine_editor.rs` `DESCRIPTION_MAX`); a longer one stays. */
-private const val DESCRIPTION_MAX = 500
 
 /**
  * [new] as typed over [old] in a field of at most [max] UTF-16 units, as the web's `maxlength`:
@@ -413,6 +410,7 @@ internal val sampleDetails: RoutineDetailsModel = run {
             onTime = null, rate = 0.25, dueIn = null, turn = null, recent = year.filter { it.date <= "2026-12-16" }.takeLast(14), often = OftenSays.Daily,
         ),
         description = "",
+        descriptionMax = 500,
         archived = false,
         period = null,
         monthDone = 5,
