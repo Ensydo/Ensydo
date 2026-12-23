@@ -52,6 +52,13 @@ together: a target with a space needs them. The list is checked before the emula
 | `finger move <where> [ms]`, `finger up`              | moves it slowly (400 ms), lifts it                                          |
 | `back-start [left\|right] [percent]`                 | Back's gesture from that edge, held after this much of the width (40)       |
 | `back-end release\|cancel`                           | lets it go, or takes it back to the edge first                              |
+| `pinch <where> <from> <to> [ms]`                     | two fingers, from so much of the height apart to so much (percent; 600 ms)  |
+| `actions <name>`                                     | every action the app offers TalkBack, by node, into `actions-<name>.txt`    |
+| `act "<label>"`                                      | runs the first one with this label (`"~Free"`: containing it)               |
+| `talkback on\|off\|next\|previous\|up\|down`         | TalkBack itself, and its flicks (see "TalkBack")                            |
+| `talkback activate\|menu`                            | its double tap; its menu (up, then right)                                   |
+| `talkback touch <where>`                             | one tap: its focus goes to what's under it                                  |
+| `tasks <name>`                                       | the open tasks as the other device has them, into `tasks-<name>.json`       |
 | `back`, `key <NAME>`                                 | the Back button; a key (`ENTER`, `DEL`, …)                                  |
 | `type "<text>"`, `fill <tag> "<text>"`               | types where the focus is; empties a field and fills it. Plain ASCII only    |
 | `see "<text>" [s]`, `wait <ms>`                      | waits for a text; waits                                                     |
@@ -77,6 +84,17 @@ target takes the second match, `@10%,50%` a place inside it. A tap waits up to 1
 `section` (`ensydo --help`); `"task:<title>"` stands for a task's ID: `other done "task:Call the dentist"`.
 
 Animations take their real time: `wait` for one to end before you `shot`.
+
+## TalkBack
+
+`actions` and `act` read and run the actions as TalkBack does, but don't say whether a finger can reach
+them: TalkBack stops only at a node it can focus. For that, `talkback on`, then `talkback next` goes from
+one to the next, its frame shows in `shot`. Its gestures are real touches (`fingers.py`): `tap` and
+`swipe` go past it, straight to the app. `uiautomator` switches TalkBack off while it reads the tree, so
+with it on, `shot` leaves the tree out, and steps point at places (`60%,15%`), not at names.
+
+`tasks` before and after a gesture shows what it wrote: `calendar-touch.steps` checks that way that a
+task held without moving changes nothing.
 
 ## The seeded account
 
