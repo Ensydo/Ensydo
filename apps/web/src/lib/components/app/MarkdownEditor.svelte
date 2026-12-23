@@ -12,7 +12,7 @@
   import { m } from '#lib/i18n.js';
   import { afterMotion, calm } from '#lib/calm.js';
   import { redrawTaskLinks, TaskLinkMarks } from '#lib/task-link-marks.js';
-  import { TrailingLine } from '#lib/trailing-line.js';
+  import { TrailingLine, withoutTrailingLine as withoutKeptLine } from '#lib/trailing-line.js';
   import { LinkTitles } from '#lib/link-title-marks.js';
   import { linkTitlesOn } from '#lib/link-titles.js';
   import { SafeCodeBlock } from '#lib/safe-markdown.js';
@@ -405,7 +405,10 @@
       },
       // Untracked: an effect that sets content must not come to depend on the counter.
       onUpdate: ({ editor }) => {
-        current = editor.getMarkdown();
+        const markdown = editor.getMarkdown();
+        // (The first click adds the empty line below a closing list: nothing written.)
+        if (markdown === current) return;
+        current = markdown;
         // Not for content set from outside (autolinking adds an edit of its own then).
         if (!applying) onchange?.(current);
       },
@@ -425,7 +428,7 @@
     });
     // On every key: only what the key changed is written again.
     const write = markdownWriter(ed.markdown!);
-    ed.getMarkdown = () => write(ed.state.doc);
+    ed.getMarkdown = () => write(withoutKeptLine(ed.state.doc));
     return ed;
   }
 
