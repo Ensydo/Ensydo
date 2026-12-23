@@ -1,8 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The keyboard shortcuts (features keys.*), as the web words them (ShortcutsDialog). -->
 <resources>
     <string name="shortcuts_title">Tastenkürzel</string>
+    <string name="shortcuts_general">Überall</string>
+    <string name="shortcuts_tasks">Aufgaben</string>
+    <string name="shortcuts_task_menu">Im Menü einer Aufgabe und bei der offenen Aufgabe</string>
+    <string name="shortcut_new_task">Neue Aufgabe</string>
+    <string name="shortcut_new_below">Neue Aufgabe unter der Aufgabe unter dem Mauszeiger oder der geöffneten</string>
+    <string name="shortcut_new_in_inbox">Neue Aufgabe in der Inbox</string>
+    <string name="shortcut_new_note">Neue Notiz</string>
+    <string name="shortcut_new_habit">Neue Routine</string>
+    <string name="shortcut_new_section">Neuer Abschnitt am Ende (keine Aufgabe offen)</string>
+    <string name="shortcut_filter">Angezeigte Aufgaben filtern</string>
+    <string name="shortcut_list_view">Liste als Liste zeigen</string>
+    <string name="shortcut_board_view">Liste als Board zeigen</string>
     <string name="shortcut_search">Suchen</string>
     <string name="shortcut_commands">Befehlspalette: suchen, zu etwas gehen und die geöffnete Aufgabe bearbeiten</string>
-    <string name="shortcut_move">Geöffnete Aufgabe in eine Liste verschieben</string>
+    <string name="shortcut_close">Geöffnete oder neue Aufgabe schließen, Auswahl aufheben</string>
+    <string name="shortcut_help">Diese Übersicht anzeigen</string>
     <string name="shortcut_undo">Letzte Änderung rückgängig machen (solange ihr Rückgängig-Knopf zu sehen ist)</string>
+    <string name="shortcut_submit_title">Titel bestätigen</string>
+    <string name="shortcut_add_again">Neue Aufgabe hinzufügen und die nächste darunter schreiben</string>
+    <string name="shortcut_to_description">Vom Titel zur Beschreibung</string>
+    <string name="shortcut_keep_text">Neue Aufgabe: markiertes Wort am Cursor als Text behalten</string>
+    <string name="shortcut_finish">Bearbeitete Aufgabe speichern und schließen</string>
+    <string name="shortcut_complete">Geöffnete Aufgabe erledigen oder wieder öffnen</string>
+    <string name="shortcut_today">Datum der geöffneten Aufgabe auf heute setzen</string>
+    <string name="shortcut_tomorrow">Datum der geöffneten Aufgabe auf morgen setzen</string>
+    <string name="shortcut_priority">Priorität der geöffneten Aufgabe setzen (0 keine, 1 niedrig, 2 mittel, 3 hoch)</string>
+    <string name="shortcut_move">Geöffnete Aufgabe in eine Liste verschieben</string>
+    <string name="add_subtask">Unteraufgabe hinzufügen</string>
+    <string name="comment_add">Kommentar schreiben</string>
+    <string name="attach_drawing">Zeichnung</string>
+    <string name="history_tab">Aktivität</string>
+    <string name="convert_to_note">In Notiz umwandeln</string>
+    <string name="key_delete">Entf</string>
 </resources>

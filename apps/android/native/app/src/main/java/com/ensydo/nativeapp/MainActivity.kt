@@ -43,10 +43,9 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
 import com.ensydo.nativeapp.ui.isDark
-import com.ensydo.nativeapp.ui.isPaletteKey
-import com.ensydo.nativeapp.ui.isSearchKey
-import com.ensydo.nativeapp.ui.keyboardShortcuts
-import com.ensydo.nativeapp.ui.isUndoKey
+import com.ensydo.nativeapp.ui.KeyMap
+import com.ensydo.nativeapp.ui.KeyRouter
+import com.ensydo.nativeapp.ui.LocalKeyRouter
 import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
 import kotlinx.coroutines.Dispatchers
@@ -118,6 +117,7 @@ class MainActivity : ComponentActivity() {
                 LocalDev provides (dev ?: DevState()),
                 LocalMakeRoutine provides makeRoutine,
                 LocalAttachLaunchers provides launchers,
+                LocalKeyRouter provides keys,
             ) {
                 EnsydoTheme(look) {
                     // The cold-start report: the open list is on screen as stored, and a frame has drawn it.
@@ -182,25 +182,18 @@ class MainActivity : ComponentActivity() {
         ViewModelProvider(this)[AppViewModel::class.java].openLink(url, fresh = started)
     }
 
-    // M on a hardware keyboard that no field typed (the web's shortcut): Move to.
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_M && event.hasNoModifiers() && event.repeatCount == 0) {
-            ViewModelProvider(this)[AppViewModel::class.java].moveKey.tryEmit(Unit)
-            return true
-        }
-        if (isPaletteKey(keyCode, event) || isSearchKey(keyCode, event)) {
-            ViewModelProvider(this)[AppViewModel::class.java].paletteKey.tryEmit(Unit)
-            return true
-        }
-        if (isUndoKey(keyCode, event) && ViewModelProvider(this)[AppViewModel::class.java].undoLatest()) return true
-        return super.onKeyDown(keyCode, event)
-    }
+    /** The hardware keyboard's shortcuts (ui/Keys.kt): the keys nothing on screen took (a field types its own). */
+    // @feature:keys.global
+    private val keys = KeyRouter()
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        keys.onKeyDown(event) || super.onKeyDown(keyCode, event)
 
     // The system's list of this app's keyboard shortcuts (Meta+/ or the keyboard's help key).
-    // @feature:search.open-shortcut
+    // @feature:keys.shortcuts-dialog
     override fun onProvideKeyboardShortcuts(data: MutableList<KeyboardShortcutGroup>, menu: Menu?, deviceId: Int) {
         super.onProvideKeyboardShortcuts(data, menu, deviceId)
-        data.add(keyboardShortcuts(this))
+        data.addAll(KeyMap.systemGroups(this))
     }
 
     // The app on screen or off it: the sync poll polls only while it's on (the web's visibility).
