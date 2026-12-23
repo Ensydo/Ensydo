@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -90,10 +93,11 @@ fun subtaskMenuEntry(add: SubtaskAdd): CardMenuEntry =
  * The field at the end of the subtasks' surface: a + and "Add a subtask". Enter adds what's typed
  * and keeps the field, empty, for the next one, so several go in a row; leaving the field adds it
  * too (the web's blur), and closes it when nothing's left and the task still has no subtasks.
+ * While it's written in it stays in sight as the rows above it ([subtasks] of them) grow.
  */
 // @feature:tasks.subtasks
 @Composable
-internal fun SubtaskAddField(add: SubtaskAdd, hasSubtasks: Boolean) {
+internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
     val c = LocalColors.current
     val label = stringResource(R.string.add_subtask)
     // Not saved across a rotation: the blur as the old screen goes has added it already.
@@ -110,6 +114,14 @@ internal fun SubtaskAddField(add: SubtaskAdd, hasSubtasks: Boolean) {
         keyboard?.show()
         add.focus = false
     }
+    // The added row pushes the field down, in a tall card with the keyboard up under its chips.
+    val sight = remember { BringIntoViewRequester() }
+    LaunchedEffect(subtasks) {
+        if (!focused) return@LaunchedEffect
+        // Once the new row has its place.
+        withFrameNanos {}
+        sight.bringIntoView()
+    }
     /** Sends what's typed and empties the field; what it sent. */
     fun addTyped(): String {
         val text = typed
@@ -118,7 +130,7 @@ internal fun SubtaskAddField(add: SubtaskAdd, hasSubtasks: Boolean) {
         return text
     }
     // As far in as the rows' titles: the + in the boxes' place (SubtaskRow's 26), 36 high as the checklist's add field.
-    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.bringIntoViewRequester(sight).fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(width = 26.dp, height = 36.dp), contentAlignment = Alignment.CenterStart) {
             Ico(LucidePaths.Plus, c.primaryText, 16.dp)
         }
@@ -137,7 +149,7 @@ internal fun SubtaskAddField(add: SubtaskAdd, hasSubtasks: Boolean) {
                 .onFocusChanged {
                     // Left: what's typed is added; left empty on a task without subtasks, the field
                     // closes (with something sent it stays, as the new subtask's section comes).
-                    if (focused && !it.isFocused && addTyped().isBlank() && !hasSubtasks) add.open = false
+                    if (focused && !it.isFocused && addTyped().isBlank() && subtasks == 0) add.open = false
                     focused = it.isFocused
                 }
                 .onEnterKey { addTyped() }
