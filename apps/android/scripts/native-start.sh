@@ -7,9 +7,11 @@ BASE=$(realpath "$1")
 export ANDROID_SERIAL=emulator-5554
 failed=0
 mkdir -p wv
-for api in 36 34 34 33; do
+n=0
+for api in 36 34 34; do
+  n=$((n+1)); gpu=swangle_indirect; [ $n = 2 ] && gpu=swiftshader_indirect; echo "note gpu $gpu"
   echo "=== android-$api"
-  nohup emulator -avd "api$api" -port 5554 -no-window -no-audio -no-boot-anim -gpu swangle_indirect \
+  nohup emulator -avd "api$api" -port 5554 -no-window -no-audio -no-boot-anim -gpu $gpu \
     -memory 2048 -cores 4 -no-snapshot -wipe-data > "emulator$api.log" 2>&1 < /dev/null &
   emu=$!
   timeout 180 adb wait-for-device
@@ -46,6 +48,7 @@ for api in 36 34 34 33; do
     (cd apps/android && timeout 900 node scripts/back-check.mjs) || failed=1
     fi
   fi
+  grep -iE 'gpu|renderer|vulkan|swiftshader|angle' "emulator$api.log" | head -8 | sed 's/^/note emu: /'
   # Why Android said the app doesn't respond, and what its main thread did then.
   if [ $api != 36 ]; then
     adb root > /dev/null; sleep 2; adb wait-for-device

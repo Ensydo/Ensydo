@@ -72,7 +72,18 @@ const differs = (a, b) => {
   return d / n;
 };
 let moved = null;
+/** Android's "isn't responding" over the app takes every Back: Wait, as a person would. */
+async function noAnr() {
+  for (let i = 0; i < 3 && sh('dumpsys window | grep mCurrentFocus; true').includes('Not Responding'); i++) {
+    const x = sh('uiautomator dump /sdcard/w.xml > /dev/null 2>&1; cat /sdcard/w.xml; true');
+    const m = /resource-id="android:id\/aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(x);
+    console.log(`note ANR dialog, Wait ${m ? 'tapped' : 'not found'}`);
+    if (m) sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
+    await sleep(2500);
+  }
+}
 async function back(how) {
+  if (!DRY) await noAnr();
   if (DRY) return void (await page.evaluate(() => history.back()));
   if (how === 'key') return void sh('input keyevent KEYCODE_BACK');
   const y = Math.round(H * 0.45);
