@@ -5,10 +5,9 @@
 use indexmap::IndexSet;
 use serde_json::{Value, json};
 
-use super::attachments::slice_u16;
+use super::attachments::file_entry;
 use super::write::{fresh, key_id_for, update_fields};
 use super::{Result, fail, fields_of, iso_string, parse_date, str_field, type_of};
-use crate::file_types::type_by_name;
 use crate::files::encrypt_file;
 use crate::ids::new_id;
 use crate::merge::Obj;
@@ -34,6 +33,9 @@ pub struct CommentValues {
     pub attachments: Option<Obj>,
     /// The comment's ID, chosen ahead.
     pub id: Option<String>,
+    /// Files the caller uploaded under the comment's ID (`id`) itself, streamed: their IDs and
+    /// entries ([`file_entry`]), stamped with the comment like the files it uploads, before them.
+    pub uploaded: Vec<(String, Obj)>,
 }
 
 /// A file of `createComment`'s `values.files`.
@@ -86,7 +88,11 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
         None => new_id(&mut ShellRandom(&engine.shell)),
     };
     let created_at = values.created_at.unwrap_or_else(|| now.to_owned());
-    let mut uploaded = Obj::new();
+    let mut uploaded: Obj = values
+        .uploaded
+        .into_iter()
+        .map(|(id, entry)| (id, Value::Object(entry)))
+        .collect();
     #[expect(clippy::cast_precision_loss, reason = "file sizes stay below 2^53")]
     let total = files.iter().map(|f| f.data.len()).sum::<usize>() as f64;
     let mut before = 0.0;
@@ -113,22 +119,14 @@ pub async fn create_comment_with_files<St: StorageAdapter, T: Transport, Sh: She
         } else {
             created_at.clone()
         };
-        let kind = if file.kind.is_empty() {
-            type_by_name(file.name)
-        } else {
-            file.kind
-        };
-        uploaded.insert(
-            file_id,
-            json!({
-                "name": slice_u16(file.name, 255),
-                "type": slice_u16(kind, 255),
-                "size": file.data.len(),
-                "key": encrypted.key,
-                "addedAt": added_at,
-                "deletedAt": null,
-            }),
+        let entry = file_entry(
+            file.name,
+            file.kind,
+            file.data.len() as u64,
+            &encrypted.key,
+            &added_at,
         );
+        uploaded.insert(file_id, Value::Object(entry));
     }
     let t = engine.now();
     let mut attachments = values.attachments.unwrap_or_default();

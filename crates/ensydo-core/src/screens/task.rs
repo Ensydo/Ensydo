@@ -74,6 +74,9 @@ pub struct Comment {
     pub ago: Option<super::search::Ago>,
     /// How many files it has.
     pub attachments: u32,
+    /// Its files, oldest first, as a task's ([`Attachment`]; `TaskComments.svelte` shows them
+    /// under its text).
+    pub files: Vec<Attachment>,
     /// The code in a link to it: the task's link with `#c-<code>` after it (`comment-links.svelte.ts`
     /// `commentHash`, the last 8 characters of its id as for tasks).
     pub code: String,
@@ -742,6 +745,25 @@ impl ensydo_kernel::activity::ActivityView for Activity<'_> {
     }
 }
 
+/// An attachment of the view's (a task's or a comment's `attachments`).
+fn attachment(a: &Obj) -> Option<Attachment> {
+    let name = text(a, "name").unwrap_or_default();
+    let media_type = text(a, "type").unwrap_or_default();
+    let size = whole(a.get("size"));
+    let kind = attachment::kind_of(&name, &media_type);
+    Some(Attachment {
+        id: text(a, "id")?,
+        kind,
+        group: attachment::group_of(kind),
+        label: attachment::type_label(&name, &media_type),
+        size_word: size.map(attachment::size_word),
+        added_at: text(a, "addedAt"),
+        name,
+        media_type,
+        size,
+    })
+}
+
 fn text(o: &Obj, key: &str) -> Option<String> {
     o.get(key).and_then(Value::as_str).map(str::to_owned)
 }
@@ -1195,29 +1217,12 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
                     edited_at: text(c, "editedAt"),
                     attachments: u32::try_from(objects(c, "attachments").count())
                         .unwrap_or(u32::MAX),
+                    files: objects(c, "attachments").filter_map(attachment).collect(),
                 })
             })
             .collect(),
         draft: String::new(),
-        attachments: objects(t, "attachments")
-            .filter_map(|a| {
-                let name = text(a, "name").unwrap_or_default();
-                let media_type = text(a, "type").unwrap_or_default();
-                let size = whole(a.get("size"));
-                let kind = attachment::kind_of(&name, &media_type);
-                Some(Attachment {
-                    id: text(a, "id")?,
-                    kind,
-                    group: attachment::group_of(kind),
-                    label: attachment::type_label(&name, &media_type),
-                    size_word: size.map(attachment::size_word),
-                    added_at: text(a, "addedAt"),
-                    name,
-                    media_type,
-                    size,
-                })
-            })
-            .collect(),
+        attachments: objects(t, "attachments").filter_map(attachment).collect(),
         repeat,
         next,
         reminders: reminders(t, "reminders", t.get("start"), cx),
