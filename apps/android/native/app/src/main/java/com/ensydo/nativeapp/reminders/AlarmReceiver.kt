@@ -37,6 +37,9 @@ class AlarmReceiver : BroadcastReceiver() {
         /** A reminder swiped away: seen, so other devices drop theirs. */
         const val SEEN = "com.ensydo.nativeapp.REMINDER_SEEN"
 
+        /** Others' news swiped away ([ActivityNotices]): seen, so other devices drop theirs too. */
+        const val ACTIVITY_SEEN = "com.ensydo.nativeapp.ACTIVITY_SEEN"
+
         /** Settings' test reminder, a minute after it was asked for ([Health.testLater]). */
         const val TEST = "com.ensydo.nativeapp.REMINDER_TEST"
 
@@ -45,6 +48,7 @@ class AlarmReceiver : BroadcastReceiver() {
         private const val EXTRA_OCC = "occ"
         private const val EXTRA_AT = "at"
         private const val EXTRA_UNTIL = "until"
+        private const val EXTRA_TOLD = "told"
 
         /** One at a time, in the order they came: an alarm and a tap never arm at once. */
         private val worker = Executors.newSingleThreadExecutor { Thread(it, "ensydo-alarms").apply { isDaemon = true } }
@@ -66,6 +70,10 @@ class AlarmReceiver : BroadcastReceiver() {
                 SEEN -> {
                     val ids = intent.getStringArrayExtra(EXTRA_IDS).orEmpty()
                     if (ids.isNotEmpty()) ReminderActions.run(c, event("seen").put("now", now).put("ids", JSONArray(ids.toList())).put("at", intent.getLongExtra(EXTRA_AT, 0L)))
+                }
+                // @feature:updates.shared-notices
+                ACTIVITY_SEEN -> intent.getStringExtra(EXTRA_TOLD)?.let { told ->
+                    ReminderActions.seen(c, JSONObject().put("feature", "updates").put("event", "seen").put("now", now).put("told", JSONArray(told)))
                 }
                 TEST -> Notices.test(c)
                 // FIRE, a restart, an update, the clock, the zone, the exact-alarm permission.
@@ -91,6 +99,10 @@ class AlarmReceiver : BroadcastReceiver() {
         /** Snooze ([until]: `short` or `morning`, the core's `reminder::Snooze`) on reminder [a]'s notification [code]. */
         fun snooze(c: Context, a: Alarm, until: String, code: Int): PendingIntent =
             broadcast(c, code * 8 + if (until == "morning") 4 else 2, Intent(SNOOZE).putExtra(EXTRA_ID, a.id).putExtra(EXTRA_UNTIL, until))
+
+        /** Others' news on notification [code] swiped away: [told] is where its events are (the core's `Told`s). */
+        fun activitySeen(c: Context, told: JSONArray, code: Int): PendingIntent =
+            broadcast(c, code, Intent(ACTIVITY_SEEN).putExtra(EXTRA_TOLD, told.toString()))
 
         /** Notification [code] (of [ids], due at [at]) swiped away. */
         fun seen(c: Context, ids: List<String>, at: Long, code: Int): PendingIntent =

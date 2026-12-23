@@ -384,7 +384,7 @@ export const FEATURES: Feature[] = [
   { id: 'updates.card-swipe-away', title: 'Swipe away the activity and crash cards', web: 'done', android: 'partial:Ij4MOvRG' },
   { id: 'updates.for-you', title: 'Updates: For you and All activity, missed reminders, Seen up to here', web: 'done', android: 'partial:mRBdsDZS' },
   { id: 'updates.own-devices', title: 'A card says what changed from my other devices', web: 'done', android: 'done' },
-  { id: 'updates.shared-notices', title: 'Notices of assigned, comments, completed or all activity in shared lists', web: 'done', android: 'partial:mRBdsDZS' },
+  { id: 'updates.shared-notices', title: 'Notices of assigned, comments, completed or all activity in shared lists', web: 'done', android: 'done' },
   { id: 'views.anytime', title: 'Anytime: every task without a date', web: 'done', android: 'done' },
   { id: 'views.assigned-to-me', title: 'Assigned to me across shared lists', web: 'done', android: 'done' },
   { id: 'views.browse-favourites', title: 'Choose favourite places in Browse\'s bottom row and swap them', web: 'done', android: 'partial:N9Q2ikU0' },

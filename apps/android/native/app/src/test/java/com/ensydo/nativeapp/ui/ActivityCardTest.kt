@@ -59,6 +59,7 @@ class ActivityCardTest : NotesComposeTest() {
         show()
         rule.onNode(hasTestTag("activity-title") and inSight, useUnmergedTree = true).assertTextContains("Ana commented")
         rule.onNode(hasTestTag("activity-body") and inSight, useUnmergedTree = true).assertTextContains("“Plan the trip”: Booked the train, see you there")
+        rule.onNode(hasTestTag("activity-list") and inSight, useUnmergedTree = true).assertTextContains("Trip")
         tap("activity-open")
         rule.waitForIdle()
         assertEquals(listOf<Pair<String?, String?>>("t-c1" to "l1"), opened)
@@ -72,6 +73,7 @@ class ActivityCardTest : NotesComposeTest() {
         others = ActivityFixtures.summed
         show()
         rule.onNode(hasTestTag("activity-title") and inSight, useUnmergedTree = true).assertTextContains("Ana completed 2 tasks")
+        rule.onNode(hasTestTag("activity-list") and inSight, useUnmergedTree = true).assertTextContains("Trip")
         tap("activity-open")
         rule.waitForIdle()
         assertEquals(listOf<Pair<String?, String?>>(null to "l1"), opened)

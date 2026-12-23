@@ -12,13 +12,16 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.screens.updates.Notice
 import com.ensydo.nativeapp.screens.updates.NoticeWords
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * What others did in shared lists, while the app isn't in view (the web's `ActivityWatch.svelte`
  * `tellAll`, the Capacitor app's ActivityNotice): live news each its own notification, one per
  * task (a burst of comments shows as its latest), on the activity channel; what a catch-up
  * brought late, one quiet summary ("12 updates while you were away") on a channel that doesn't
- * alert, counting what it told before. A tap opens the task (its link, through the app's links).
+ * alert, counting what it told before. A tap opens the task (its link, through the app's links);
+ * a swipe marks its news seen on every device (the web's `notificationclose`).
  * Which and how they read is the core's ([Notice], notices.rs) and [NoticeWords]; this only posts.
  */
 // @feature:updates.shared-notices
@@ -57,6 +60,7 @@ object ActivityNotices {
             val b = builder(c, CHANNEL, NoticeWords.title(r, n), NoticeWords.body(r, n))
                 .setWhen(n.at)
                 .setContentIntent(open(c, n.link, id))
+                .setDeleteIntent(AlarmReceiver.activitySeen(c, told(listOf(n)), id))
             Notices.notify(c, TAG, id, b.build())
         }
         if (late.isNotEmpty()) {
@@ -69,11 +73,19 @@ object ActivityNotices {
             val b = builder(c, QUIET_CHANNEL, NoticeWords.awayTitle(r, count), NoticeWords.awayBody(r, late))
                 .setOnlyAlertOnce(true)
                 .setContentIntent(Notices.open(c, AWAY.hashCode()))
+                .setDeleteIntent(AlarmReceiver.activitySeen(c, told(late), AWAY.hashCode()))
             Notices.notify(c, TAG, AWAY.hashCode(), b.build())
         }
     }
 
-    /** A task opened in the app: its notification goes. */
+    /** Where [events]' records are, for a swipe to mark seen (the core takes each space's furthest). */
+    private fun told(events: List<Notice>): JSONArray {
+        val a = JSONArray()
+        for (n in events) n.told?.let { a.put(JSONObject().put("space", it.space).put("seq", it.seq)) }
+        return a
+    }
+
+    /** A task opened in the app, or its news seen on another device: its notification goes. */
     fun cancel(c: Context, taskId: String) {
         c.getSystemService(NotificationManager::class.java).cancel(TAG, taskId.hashCode())
     }
