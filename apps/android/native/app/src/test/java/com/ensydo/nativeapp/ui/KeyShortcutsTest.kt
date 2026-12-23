@@ -380,13 +380,14 @@ class KeyShortcutsTest {
         show(cmds = commands)
         val shift = KeyEvent.META_SHIFT_ON
         for ((code, meta) in listOf(
+            KeyEvent.KEYCODE_A to 0, KeyEvent.KEYCODE_U to shift, KeyEvent.KEYCODE_A to shift,
             KeyEvent.KEYCODE_X to 0, KeyEvent.KEYCODE_POUND to 0, KeyEvent.KEYCODE_R to 0, KeyEvent.KEYCODE_U to 0,
             KeyEvent.KEYCODE_E to 0, KeyEvent.KEYCODE_W to 0, KeyEvent.KEYCODE_W to shift, KeyEvent.KEYCODE_AT to 0,
             KeyEvent.KEYCODE_P to 0, KeyEvent.KEYCODE_L to shift, KeyEvent.KEYCODE_F to shift, KeyEvent.KEYCODE_N to shift,
             KeyEvent.KEYCODE_FORWARD_DEL to 0,
         )) assertTrue("$code $meta", press(code, meta))
         assertEquals(
-            listOf("checklist", "tag", "comment", "attach", "evening", "when", "deadline", "assignee", "pin", "link", "follow", "convert", "delete").map { "menu $it" },
+            listOf("subtask", "draw", "activity", "checklist", "tag", "comment", "attach", "evening", "when", "deadline", "assignee", "pin", "link", "follow", "convert", "delete").map { "menu $it" },
             calls,
         )
     }
@@ -396,7 +397,7 @@ class KeyShortcutsTest {
     fun menuKeysWithNoTaskOpenOrInAFieldGoOn() {
         show()
         // (Backspace never deletes; with nothing open, Delete and these letters do nothing here.)
-        for (code in listOf(KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_P)) assertFalse(press(code))
+        for (code in listOf(KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_P)) assertFalse(press(code))
         assertEquals(emptyList<String>(), calls)
         ui.card = CardRequest(task, CardOrigin.None)
         compose.onNodeWithTag("field").performClick()
