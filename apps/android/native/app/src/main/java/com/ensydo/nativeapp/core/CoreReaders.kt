@@ -47,6 +47,18 @@ interface CoreReaders {
     fun shareLink(input: String): String? = reading("core.shareLink", "a link to share couldn't be made") { it.shareLink(input) }
 
     /**
+     * Pasted text read as tasks for Settings › Import (`{"text":…,"now":…}`): what it
+     * finds and the lists it can go into.
+     */
+    fun importPasted(input: String): String? = reading("core.importPasted", "pasted text couldn't be read") { it.importPasted(input) }
+
+    /**
+     * A Todoist account read for Settings › Import (`{"data":…,"now":…}`): its lists,
+     * tasks and the names that clash with lists here.
+     */
+    fun importTodoist(input: String): String? = reading("core.importTodoist", "the Todoist account couldn't be read") { it.importTodoist(input) }
+
+    /**
      * The routine editor (`{"op":"start","id":…,"now":…}` or `{"op":"change",
      * "draft":…,"change":…}`); none for a routine that isn't there or that the user
      * only watches.
@@ -88,6 +100,18 @@ interface ScreenReaders {
      * The link to share of a list or task (`{"list":…,"task":…,"server":…}`).
      */
     fun shareLink(input: String): String? = readers?.shareLink(input)
+
+    /**
+     * Pasted text read as tasks for Settings › Import (`{"text":…,"now":…}`): what it
+     * finds and the lists it can go into.
+     */
+    fun importPasted(input: String): String? = readers?.importPasted(input)
+
+    /**
+     * A Todoist account read for Settings › Import (`{"data":…,"now":…}`): its lists,
+     * tasks and the names that clash with lists here.
+     */
+    fun importTodoist(input: String): String? = readers?.importTodoist(input)
 
     /**
      * The routine editor (`{"op":"start","id":…,"now":…}` or `{"op":"change",

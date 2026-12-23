@@ -1,0 +1,116 @@
+package com.ensydo.nativeapp.screens.settings
+
+import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import org.json.JSONObject
+
+/** A row of pasted text's preview (the core's `import::PreviewRow`): a task, its depth, and the section starting above it. */
+@Immutable
+data class PastedRow(
+    val title: String,
+    val depth: Int,
+    val section: String?,
+    val done: Boolean,
+    /** Its start: "YYYY-MM-DD", days from today, whether this year, and "HH:MM". */
+    val date: String?,
+    val days: Long,
+    val thisYear: Boolean,
+    val time: String?,
+    val tags: List<String>,
+    val priority: Int,
+)
+
+/** A list pasted text can go into. */
+@Immutable
+data class ImportTarget(val id: String, val name: String)
+
+/** What pasted text reads as (the core's `import_pasted` reader). */
+@Immutable
+data class PastedPreview(
+    /** A `# heading` above everything: the new list's name, unless one is typed. */
+    val title: String?,
+    val count: Int,
+    val sections: Int,
+    val rows: List<PastedRow>,
+    val lists: List<ImportTarget>,
+) {
+    companion object {
+        fun parse(json: JSONObject): PastedPreview {
+            val rows = json.getJSONArray("rows")
+            val lists = json.getJSONArray("lists")
+            return PastedPreview(
+                title = json.optString("title").takeIf { !json.isNull("title") && it.isNotEmpty() },
+                count = json.getInt("count"),
+                sections = json.getInt("sections"),
+                rows = List(rows.length()) { i ->
+                    val r = rows.getJSONObject(i)
+                    val start = r.optJSONObject("start")
+                    val tags = r.getJSONArray("tags")
+                    PastedRow(
+                        title = r.getString("title"),
+                        depth = r.getInt("depth"),
+                        section = r.optString("section").takeIf { !r.isNull("section") && it.isNotEmpty() },
+                        done = r.getBoolean("done"),
+                        date = start?.getString("date"),
+                        days = start?.getLong("days") ?: 0,
+                        thisYear = start?.getBoolean("thisYear") ?: true,
+                        time = start?.optString("time")?.takeIf { !start.isNull("time") && it.isNotEmpty() },
+                        tags = List(tags.length()) { tags.getString(it) },
+                        priority = r.getInt("priority"),
+                    )
+                },
+                lists = List(lists.length()) { i -> lists.getJSONObject(i).let { ImportTarget(it.getString("id"), it.getString("name")) } },
+            )
+        }
+    }
+}
+
+/** What a Todoist account holds (the core's `import_todoist` reader): its projects and tasks. */
+@Immutable
+data class TodoistFound(val lists: Int, val tasks: Int) {
+    companion object {
+        fun parse(json: JSONObject) = TodoistFound(json.getInt("lists"), json.getInt("tasks"))
+    }
+}
+
+/** The import that runs (the web's `importProgress.current`): which [source], [done] of [total] tasks. */
+@Immutable
+data class ImportRunning(val source: String, val done: Int = 0, val total: Int = 0)
+
+/** How the last import ended (the web's `importProgress.outcome`): what it made, or why it stopped; [into]: the list it went into. */
+@Immutable
+data class ImportEnded(val source: String, val lists: Int, val tasks: Int, val error: String?, val into: String)
+
+/**
+ * The import running and how the last one ended (the web's `import-progress.svelte.ts`), held by
+ * the app (AppViewModel), so it carries on and is still told when Settings was left meanwhile. The
+ * core says how far ([progress]) and when it ended ([end]).
+ */
+class ImportRun {
+    private val _running = MutableStateFlow<ImportRunning?>(null)
+    val running: StateFlow<ImportRunning?> = _running.asStateFlow()
+    private val _ended = MutableStateFlow<ImportEnded?>(null)
+    val ended: StateFlow<ImportEnded?> = _ended.asStateFlow()
+    private var into = ""
+
+    /** [source]'s import was sent: [total] tasks, into the list named [into] (or new lists). */
+    fun start(source: String, total: Int, into: String = "") {
+        this.into = into
+        _ended.value = null
+        _running.value = ImportRunning(source, 0, total)
+    }
+
+    fun progress(done: Int, total: Int) = _running.update { it?.copy(done = done, total = total) }
+
+    fun end(lists: Int, tasks: Int, error: String?) {
+        val was = _running.value ?: return
+        _running.value = null
+        _ended.value = ImportEnded(was.source, lists, tasks, error, into)
+    }
+
+    /** [source]'s last outcome put away (a new read or text). */
+    fun clear(source: String) = _ended.update { it?.takeIf { e -> e.source != source } }
+}
