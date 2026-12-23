@@ -115,14 +115,27 @@ pub fn list_contacts(engine: &SyncEngineJs) -> js_sys::Promise {
 pub fn check_key(engine: &SyncEngineJs, user: &JsValue) -> Result<js_sys::Promise, JsValue> {
     let user = user_in(user)?;
     Ok(run(engine, |e| async move {
-        let c = sharing::check_key(&e, &user).await.map_err(on(&e))?;
-        let status = match c.status {
-            KeyStatus::New => "new",
-            KeyStatus::Known => "known",
-            KeyStatus::Changed => "changed",
-        };
-        object(&[("status", status.into()), ("verified", c.verified.into())])
+        key_check_out(sharing::check_key(&e, &user).await.map_err(on(&e))?)
     }))
+}
+
+/// `peekKey(engine, user)`: `{ status, verified }`, as `checkKey` without taking a key.
+#[wasm_bindgen(js_name = "sharing__peekKey")]
+pub fn peek_key(engine: &SyncEngineJs, user: &JsValue) -> Result<js_sys::Promise, JsValue> {
+    let user = user_in(user)?;
+    Ok(run(engine, |e| async move {
+        key_check_out(sharing::peek_key(&e, &user).await.map_err(on(&e))?)
+    }))
+}
+
+/// `{ status, verified }` of a key check.
+fn key_check_out(c: sharing::KeyCheck) -> Result<JsValue, JsValue> {
+    let status = match c.status {
+        KeyStatus::New => "new",
+        KeyStatus::Known => "known",
+        KeyStatus::Changed => "changed",
+    };
+    object(&[("status", status.into()), ("verified", c.verified.into())])
 }
 
 /// `trustContact(engine, user, verified)`
