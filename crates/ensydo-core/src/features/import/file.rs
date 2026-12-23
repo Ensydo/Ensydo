@@ -1,7 +1,8 @@
 //! Settings › Import from a file (`FileImport.svelte` over `import.ts` `importTickTick`,
 //! `conflicts` and `chosen`): a file another app wrote becomes areas, lists, sections and tasks.
 //! A source only reads a file into [`ImportList`]s ([`parse_file`]: TickTick's backup,
-//! [`super::ticktick`]); everything after that is the same for every source.
+//! [`super::ticktick`]; a Google Takeout, [`super::google`]); everything after that is the same
+//! for every source.
 //!
 //! The shell sends the files picked, each with its name and text ([`InputFile`]; the core does no
 //! IO), as `FileImport.svelte`'s `picked` reads them: each file on its own, their lists together
@@ -26,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::emoji::{key_of, split_emoji};
+use super::google::parse_google_tasks;
 use super::ticktick::parse_ticktick;
 use super::{ImportList, There, fields, fill, is_area, last_order, ms, new_list, str_of, there};
 use crate::boundary::{Effect, SyncOp};
@@ -40,6 +42,9 @@ use crate::screens::zone::Tz;
 pub enum Source {
     /// A TickTick backup (CSV): [`super::ticktick`].
     Ticktick,
+    /// A Google Takeout of Google Tasks: [`super::google`]. The shell sends the zip's JSON
+    /// entries (or the `Tasks.json` picked) as files; the first that is an export is read.
+    Google,
 }
 
 /// Why a file can't be imported (the web's `import_not_ticktick`, `NoTasksError`).
@@ -70,6 +75,7 @@ pub fn parse_file(
     let _ = name;
     let lists = match source {
         Source::Ticktick => parse_ticktick(text, ms(now), tz)?,
+        Source::Google => parse_google_tasks(text, ms(now), tz)?,
     };
     if lists.is_empty() {
         return Err(FileError::NoTasks);
@@ -97,7 +103,10 @@ pub struct FileProblem {
 }
 
 /// `FileImport.svelte` `picked`: each file of `files` read on its own ([`parse_file`]), their
-/// lists together in the files' order, and an error for each file that isn't one.
+/// lists together in the files' order, and an error for each file that isn't one. A Google
+/// Takeout's files are the entries of one zip (`readGoogleTasks`): the first that is a Tasks
+/// export is read, the others left out; when none is, the error names the first file (so the
+/// shell names each entry by the zip it picked).
 #[must_use]
 pub fn parse_files(
     source: Source,
@@ -105,18 +114,33 @@ pub fn parse_files(
     now: i64,
     tz: &Tz,
 ) -> (Vec<ImportList>, Vec<FileProblem>) {
+    if source == Source::Google {
+        let read = files
+            .iter()
+            .find_map(|f| Some((f, parse_google_tasks(&f.text, ms(now), tz).ok()?)));
+        return match (read, files.first()) {
+            (Some((_, lists)), _) if !lists.is_empty() => (lists, Vec::new()),
+            (Some((f, _)), _) => (Vec::new(), vec![problem(f, FileError::NoTasks)]),
+            (None, Some(f)) => (Vec::new(), vec![problem(f, FileError::NotIt)]),
+            (None, None) => (Vec::new(), Vec::new()),
+        };
+    }
     let mut lists = Vec::new();
     let mut problems = Vec::new();
     for f in files {
         match parse_file(source, &f.name, &f.text, now, tz) {
             Ok(found) => lists.extend(found),
-            Err(error) => problems.push(FileProblem {
-                file: f.name.clone(),
-                error,
-            }),
+            Err(error) => problems.push(problem(f, error)),
         }
     }
     (lists, problems)
+}
+
+fn problem(f: &InputFile, error: FileError) -> FileProblem {
+    FileProblem {
+        file: f.name.clone(),
+        error,
+    }
 }
 
 /// What the shell sends to read files.
