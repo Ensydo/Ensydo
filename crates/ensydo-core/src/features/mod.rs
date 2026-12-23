@@ -35,6 +35,8 @@ pub mod shared;
 pub mod sharing;
 pub mod sync;
 #[cfg(feature = "screens")]
+pub mod tips;
+#[cfg(feature = "screens")]
 pub mod updates;
 #[cfg(feature = "screens")]
 pub mod usage;
