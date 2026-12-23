@@ -1,8 +1,16 @@
 diff --git a/index.cjs b/index.cjs
-index 7cf56698d81f7269b6d73c85fdc83ab3a4eecaa7..e23eb2f80746d98c828d655d6a2c1799caf79f7f 100644
+index 7cf56698d81f7269b6d73c85fdc83ab3a4eecaa7..678b6f15dc3310dc09755b7a268cd6022d178fd2 100644
 --- a/index.cjs
 +++ b/index.cjs
-@@ -639,21 +639,9 @@ var CSS_RULES = `
+@@ -288,6 +288,7 @@ var Accessibility = class extends abstract.Plugin {
+     });
+     this.destroy = () => {
+       super.destroy();
++      mutations.clear();
+       hiddenTextElement == null ? void 0 : hiddenTextElement.remove();
+       liveRegionElement == null ? void 0 : liveRegionElement.remove();
+       eventListeners.forEach((unsubscribe) => unsubscribe());
+@@ -639,21 +640,9 @@ var CSS_RULES = `
      transform-origin: var(${CSS_PREFIX}transform-origin) !important;
    }
  
@@ -28,10 +36,18 @@ index 7cf56698d81f7269b6d73c85fdc83ab3a4eecaa7..e23eb2f80746d98c828d655d6a2c1799
      display: none;
      visibility: hidden;
 diff --git a/index.js b/index.js
-index 1cdfc024dba7744a1751427e3ed5620e1a1a4d04..9955910fb1365b4e890469a53cc1db4c54072c33 100644
+index 1cdfc024dba7744a1751427e3ed5620e1a1a4d04..a91d262a7945ee379c35dc2de7ef919d0e1833ce 100644
 --- a/index.js
 +++ b/index.js
-@@ -638,21 +638,9 @@ var CSS_RULES = `
+@@ -287,6 +287,7 @@ var Accessibility = class extends Plugin {
+     });
+     this.destroy = () => {
+       super.destroy();
++      mutations.clear();
+       hiddenTextElement == null ? void 0 : hiddenTextElement.remove();
+       liveRegionElement == null ? void 0 : liveRegionElement.remove();
+       eventListeners.forEach((unsubscribe) => unsubscribe());
+@@ -638,21 +639,9 @@ var CSS_RULES = `
      transform-origin: var(${CSS_PREFIX}transform-origin) !important;
    }
  
