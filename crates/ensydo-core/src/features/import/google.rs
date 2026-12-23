@@ -10,7 +10,7 @@
 //!
 //! The zip is the shell's to unpack (the core does no IO), as `readGoogleTasks` does: it sends
 //! each entry of the zip whose name ends in `.json` (any case: Takeout localises its folder
-//! names, so the content says which is Tasks), in the zip's order, as a file, leaving out an entry
+//! names, so the content says which is Tasks), in the zip's order, as a file named `<zip>/<entry>`, leaving out an entry
 //! larger than [`MAX_JSON`]; a file that isn't a zip (its first bytes aren't `PK\x03\x04`) is sent
 //! as it is. [`super::file::parse_files`] uses the first file that is a Tasks export.
 
