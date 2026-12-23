@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Send a report?" after a crash (apps/web/messages report_*). -->
+<resources>
+    <string name="report_send">Send report</string>
+    <string name="report_title">Send a report?</string>
+    <string name="report_text">Only this error goes to %1$s, so it can be fixed: no tasks, nothing you wrote, not tied to you.</string>
+    <string name="report_whats_in">What’s in it</string>
+    <string name="report_not_now">Not now</string>
+    <string name="report_never">Don’t ask again</string>
+    <string name="report_always_switch">To send them without asking: Settings › Privacy &amp; security › Always send crash reports.</string>
+    <string name="report_sent">Report sent. Thank you!</string>
+    <string name="report_field_message">Error</string>
+    <string name="report_field_where">Where</string>
+    <string name="report_field_screen">Screen</string>
+    <string name="report_field_version">Version</string>
+    <string name="report_field_at">When</string>
+    <string name="report_field_uptime">Open for</string>
+    <string name="report_field_stack">Code lines</string>
+</resources>

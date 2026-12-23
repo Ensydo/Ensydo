@@ -2,7 +2,6 @@ package com.ensydo.nativeapp.ui
 
 import com.ensydo.nativeapp.reminders.ActivityNotices
 import com.ensydo.nativeapp.CardFiles
-import com.ensydo.nativeapp.feedback.Crashes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -1116,8 +1115,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
-        // The app stopped last time: told once, at the top (feedback/Crashes.kt).
-        CrashCardHost(Crashes.card.collectAsState().value, Crashes::dismiss)
+        // The app stopped last time: told once, at the top (feedback/Crashes.kt), with Send report.
+        CrashReportHost(vm, synced, state.session?.server)
         // What others did in shared lists, or the user on another device (updates.shared-notices).
         ActivityCardHost(vm.activity.others.collectAsState().value, vm.activity.own.collectAsState().value, vm.activity::othersGone, vm.activity::ownGone) { task, list ->
             if (task != null) vm.nav.go(Route.Card(task)) else if (list != null) openList(list)
