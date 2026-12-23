@@ -17,6 +17,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -61,7 +62,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.max
 import kotlinx.coroutines.CancellationException
@@ -69,6 +73,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.min
 import kotlin.math.sqrt
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -137,16 +142,22 @@ fun EnsydoSheet(
      * it's gone, [content] is drawn still, so it keeps what it showed ([rememberHeld]). Null: gone at once.
      */
     look: SheetLook? = null,
+    /**
+     * A tall one rests half open first (the web's `detents`), from where it goes all the way up or
+     * closes; Back from all the way up goes to half, as Android's sheets do. A sheet no taller than
+     * half the screen opens whole.
+     */
+    half: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (look == null) {
-        if (visible) SheetWindow(onDismiss, dismissible, null, rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { dismissible || it != SheetValue.Hidden }), content)
+        if (visible) SheetWindow(onDismiss, dismissible, null, rememberModalBottomSheetState(skipPartiallyExpanded = !half, confirmValueChange = { dismissible || it != SheetValue.Hidden }), content)
         return
     }
     var gone by remember { mutableStateOf(!visible) }
     if (!visible && gone) return
     val open by rememberUpdatedState(visible)
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { dismissible || !open || it != SheetValue.Hidden })
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = !half, confirmValueChange = { dismissible || !open || it != SheetValue.Hidden })
     LaunchedEffect(visible) {
         if (visible) {
             gone = false
@@ -177,6 +188,16 @@ fun EnsydoSheet(
 /** Whether the sheet around is riding up or down now: then its place can't follow a height that changes frame by frame. */
 internal val LocalSheetRides = staticCompositionLocalOf { { false } }
 
+/** Up by what of it lies below the window's end: what stands at a sheet's bottom stays in sight while that rests half open. */
+internal fun Modifier.inSight(): Modifier = layout { measurable, constraints ->
+    val p = measurable.measure(constraints)
+    layout(p.width, p.height) {
+        // Read here, so it follows the sheet without a recomposition.
+        val below = coordinates?.let { it.positionInRoot().y + p.height - it.findRootCoordinates().size.height } ?: 0f
+        p.place(0, -below.coerceAtLeast(0f).roundToInt())
+    }
+}
+
 /** [value] while [live], and after that the last one it had then: what a sheet on its way down still shows. */
 @Composable
 internal fun <T> rememberHeld(live: Boolean, value: T): T {
@@ -191,7 +212,8 @@ internal fun <T> rememberHeld(live: Boolean, value: T): T {
 private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, look: SheetLook?, state: SheetState, content: @Composable ColumnScope.() -> Unit) {
     val c = LocalColors.current
     val r = sheetRadius(look)
-    val close = stringResource(R.string.settings_close)
+    // What a tap on the handle does: from half open it opens the sheet all the way.
+    val handles = stringResource(if (state.currentValue == SheetValue.PartiallyExpanded) R.string.details_expand_sheet else R.string.settings_close)
     val handle: @Composable (Modifier) -> Unit = { m ->
         Box(m.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
     }
@@ -208,8 +230,8 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, look: Sheet
         contentColor = c.foreground,
         tonalElevation = 0.dp,
         scrimColor = c.sheetScrim,
-        // The platform's handle is a button that closes the sheet: named, and only where it does.
-        dragHandle = if (dismissible) ({ handle(Modifier.semantics { contentDescription = close }) }) else null,
+        // The platform's handle is a button that opens or closes the sheet: named, and only where it does.
+        dragHandle = if (dismissible) ({ handle(Modifier.semantics { contentDescription = handles }) }) else null,
     ) {
         // The sheet is a window of its own: the root's testTagsAsResourceId doesn't reach it, and
         // the smoke finds the sheet's fields by their tags.

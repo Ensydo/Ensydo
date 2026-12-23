@@ -7,10 +7,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.WhenChip
@@ -349,6 +355,25 @@ open class WhenTest {
         assertEquals(listOf(WhenEdit.Quick("2015-12-18", false), WhenEdit.Quick("2015-12-17", true)), sent)
         // Nothing set yet: nothing to clear.
         assertEquals(0, compose.onAllNodesWithTagCount("when-clear"))
+    }
+
+    /** Material's own swipe: sideways over the days for the next month, back for the one before; its arrows are TalkBack's way. */
+    // @feature:tasks.date-picker-swipe
+    @Test
+    fun aSwipeOverTheDaysTurnsTheMonth() {
+        show(sampleCard)
+        compose.onNodeWithTag("when-calendar").performScrollTo()
+        compose.onNodeWithText("December 2015").assertExists()
+        compose.onNodeWithTag("when-calendar").performTouchInput { swipeLeft(right - 40f, left + 40f, 300) }
+        compose.waitForIdle()
+        compose.onNodeWithText("January 2016").assertExists()
+        compose.onNodeWithTag("when-calendar").performTouchInput { swipeRight(left + 40f, right - 40f, 300) }
+        compose.waitForIdle()
+        compose.onNodeWithText("December 2015").assertExists()
+        assertEquals(emptyList<WhenEdit>(), sent)
+        compose.onNodeWithContentDescription("Change to next month").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("January 2016").assertExists()
     }
 
     // @feature:tasks.due-date
