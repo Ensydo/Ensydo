@@ -76,7 +76,11 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.screens.search.CommandAction
+import com.ensydo.nativeapp.screens.search.CommandsModel
+import com.ensydo.nativeapp.screens.search.CoreCommand
 import com.ensydo.nativeapp.screens.search.CoreTextMatch
 import com.ensydo.nativeapp.screens.search.LocalTextMatch
 import com.ensydo.nativeapp.screens.search.PaletteCommand
@@ -118,6 +122,10 @@ class SearchPick(
     val onGo: (BarChoice) -> Unit = onOpenPlace,
     val onNewTask: () -> Unit = {},
     val onSettings: () -> Unit = {},
+    /** Go to Reminders (a page the bar has no place for). */
+    val onReminders: () -> Unit = {},
+    /** One of the open task's commands (its card's): the app sends the core's event for that task. */
+    val onTask: (CoreCommand) -> Unit = {},
 )
 
 /**
@@ -292,12 +300,16 @@ fun FloatSearch(
     pick: SearchPick,
     recents: Boolean = false,
     places: List<BarChoice> = emptyList(),
+    screens: ScreenSource? = null,
+    task: String? = null,
     onClose: () -> Unit,
 ) {
     DisposableEffect(search) {
         search.hold()
         onDispose { search.release() }
     }
+    // The commands, the open task's ([task], its card's) first: the core's (feature views.command-palette).
+    val commands = screens?.let { rememberCoreScreen(it, CommandsModel.key(task), "commands", CommandsModel::parse).value }
     val state by search.state.collectAsState()
     val chips by search.filters.collectAsState()
     val searches by search.recent.collectAsState()
@@ -319,6 +331,7 @@ fun FloatSearch(
             onSearch = search::restore,
             places = places,
             lastOpen = tasks.lastOpen,
+            commands = commands,
         )
     }
 }
@@ -345,6 +358,7 @@ fun FloatSearchContent(
     onSearch: (RecentSearch) -> Unit = {},
     places: List<BarChoice> = emptyList(),
     lastOpen: String? = null,
+    commands: CommandsModel? = null,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -413,16 +427,18 @@ fun FloatSearchContent(
             // The commands what's typed asks for (none while filtering by a chip), matched off the main thread.
             // @feature:views.command-palette
             val match = LocalTextMatch.current
-            val commands = if (match != null) paletteCommands() else emptyList()
+            val all = if (match != null) paletteCommands(commands) else emptyList()
             val only = match != null && chips.isEmpty() && commandsOnly(field.text)
             // (Paired with the text they're for: the commands of an older text aren't shown.)
-            val matched by produceState("" to emptyList<PaletteCommand>(), commands, field.text, chips.isEmpty(), match) {
-                value = field.text to if (match != null && chips.isEmpty()) foundCommands(commands, field.text, match) else emptyList()
+            val matched by produceState("" to emptyList<PaletteCommand>(), all, field.text, chips.isEmpty(), match) {
+                value = field.text to if (match != null && chips.isEmpty()) foundCommands(all, field.text, match) else emptyList()
             }
             val ready = matched.first == field.text
             val found = if (ready) matched.second else emptyList()
             val shows = !only && model != null && (!model.recent || model.options.isNotEmpty())
-            if (typed && (shows || only && ready || found.isNotEmpty())) {
+            // With nothing typed, the open task's actions on top (Move to is found by typing), as the web's.
+            val taskActions = if (typed || only) emptyList() else all.filter { it.forTask && it.listed }
+            if (typed && (shows || only && ready || found.isNotEmpty()) || taskActions.isNotEmpty()) {
                 Box(
                     Modifier
                         .weight(1f, fill = false)
@@ -434,14 +450,17 @@ fun FloatSearchContent(
                         .testTag("search-results"),
                 ) {
                     SearchResultList(
-                        model = model.takeIf { shows },
+                        model = model.takeIf { shows && typed },
                         commands = found,
+                        taskActions = taskActions,
                         onCommand = { cmd ->
                             close {
                                 when (val a = cmd.action) {
                                     is CommandAction.Place -> pick.onGo(a.place)
+                                    CommandAction.Reminders -> pick.onReminders()
                                     CommandAction.NewTask -> pick.onNewTask()
                                     CommandAction.Settings -> pick.onSettings()
+                                    is CommandAction.Task -> pick.onTask(a.command)
                                 }
                             }
                         },
@@ -580,12 +599,13 @@ fun SearchResultList(
     onPick: (FilterOption) -> Unit,
     commands: List<PaletteCommand> = emptyList(),
     onCommand: (PaletteCommand) -> Unit = {},
+    taskActions: List<PaletteCommand> = emptyList(),
 ) {
     val c = LocalColors.current
     // (While a filter is typed, no commands: only what can follow it.)
     val cmds = if (model?.picking == true) emptyList() else commands
     val nothing = model == null || model.none && model.options.isEmpty() || model.picking && model.options.isEmpty()
-    if (nothing && cmds.isEmpty()) {
+    if (nothing && cmds.isEmpty() && taskActions.isEmpty()) {
         Txt(
             stringResource(R.string.search_none),
             Type.body,
@@ -599,7 +619,13 @@ fun SearchResultList(
     val listsLabel = stringResource(R.string.nav_lists)
     val tasksLabel = stringResource(R.string.tool_tasks)
     val commandsLabel = stringResource(R.string.cmd_group_commands)
+    val taskLabel = stringResource(R.string.cmd_group_task)
     LazyColumn(Modifier.fillMaxWidth()) {
+        // Nothing typed: the open task's actions (the web's "This task").
+        if (taskActions.isNotEmpty()) {
+            heading("task", taskLabel)
+            items(taskActions, key = { "command:" + it.id }) { cmd -> CommandRow(cmd, onRun = { onCommand(cmd) }) }
+        }
         if (model != null) found(model, tagsLabel, listsLabel, tasksLabel, onOpenTask, onOpenList, onTag, onPick)
         if (cmds.isNotEmpty()) {
             heading("commands", commandsLabel)

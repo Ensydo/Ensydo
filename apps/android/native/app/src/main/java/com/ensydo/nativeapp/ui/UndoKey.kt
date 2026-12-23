@@ -11,3 +11,9 @@ import android.view.KeyEvent
 fun isUndoKey(keyCode: Int, event: KeyEvent): Boolean =
     keyCode == KeyEvent.KEYCODE_Z && event.repeatCount == 0 &&
         (event.isCtrlPressed || event.isMetaPressed) && !event.isAltPressed && !event.isShiftPressed
+
+/** Ctrl+K (⌘K) on a hardware keyboard, the web's command palette: search with its commands. */
+// @feature:views.command-palette
+fun isPaletteKey(keyCode: Int, event: KeyEvent): Boolean =
+    keyCode == KeyEvent.KEYCODE_K && event.repeatCount == 0 &&
+        (event.isCtrlPressed || event.isMetaPressed) && !event.isAltPressed && !event.isShiftPressed

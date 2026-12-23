@@ -9,42 +9,79 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.FloatSearchContent
 import com.ensydo.nativeapp.ui.SearchPick
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
 
-/** Search's commands (the web's command palette): typed, the few that match; after `>`, all of them; a tap runs one. */
+/**
+ * Search's commands (the web's command palette), the core's: typed, the few that match (by their
+ * words too); after `>`, all of them; with a task's card open, its actions; a tap runs one.
+ */
 class CommandPaletteComposeTest : NotesComposeTest() {
     // What the core answers while nothing it has matches.
     private val nothing = SearchModel(query = "", tasks = emptyList(), hiddenTasks = 0, lists = emptyList(), tags = emptyList(), hiddenTags = 0, recent = true)
     private val ran = mutableListOf<String>()
     private val sent = mutableListOf<String>()
 
-    // (The core's matcher in Kotlin: every word's letters in order in the label, any case.)
-    private val match = TextMatch { query, title, _ ->
+    // (The core's matcher in Kotlin: every word's letters in order in the label, or in one of the words as written, any case.)
+    private val match = TextMatch { query, title, words ->
         query.lowercase().split(' ').filter { it.isNotEmpty() }.all { w ->
             var at = 0
-            w.all { ch -> title.lowercase().indexOf(ch, at).let { i -> if (i < 0) false else { at = i + 1; true } } }
+            words.any { it.lowercase().contains(w) } ||
+                w.all { ch -> title.lowercase().indexOf(ch, at).let { i -> if (i < 0) false else { at = i + 1; true } } }
         }
     }
 
-    private fun show() = rule.setContent {
+    // The core's commands screen as it answers it (screens/commands.rs), with task "a" open or none.
+    private fun json(task: Boolean): JSONObject {
+        val taskOnes = """
+            {"kind":"complete","done":false,"words":["cmd_complete"]},
+            {"kind":"wontDo","words":["cmd_wontdo"]},
+            {"kind":"date","day":"today","start":{"days":0}},
+            {"kind":"date","day":"tomorrow","start":{"days":1}},
+            {"kind":"date","day":"nextWeek","start":{"days":4}},
+            {"kind":"date","day":"none","start":null},
+            {"kind":"duplicate","words":["cmd_copy"]},
+            {"kind":"priority","level":0},{"kind":"priority","level":1},{"kind":"priority","level":2},{"kind":"priority","level":3},
+            {"kind":"move","listId":"l2","name":"Errands","words":["cmd_move"]},
+        """.takeIf { task }.orEmpty()
+        return JSONObject(
+            """{"screen":"commands","commands":[$taskOnes
+            {"kind":"newTask"},{"kind":"go","place":"inbox","listId":"inbox"},{"kind":"go","place":"today"},
+            {"kind":"go","place":"upcoming"},{"kind":"go","place":"habits"},{"kind":"go","place":"calendar"},
+            {"kind":"go","place":"updates"},{"kind":"go","place":"reminders"},{"kind":"go","place":"activity"},
+            {"kind":"go","place":"completed"},{"kind":"settings"}]}""",
+        )
+    }
+
+    private fun show(task: Boolean = false) = rule.setContent {
         EnsydoTheme {
             CompositionLocalProvider(LocalTextMatch provides match) {
                 FloatSearchContent(
                     "",
                     nothing,
                     emptyList(),
-                    SearchPick({}, {}, onGo = { ran += "go ${it.value}" }, onNewTask = { ran += "new task" }, onSettings = { ran += "settings" }),
+                    SearchPick(
+                        {}, {},
+                        onGo = { ran += "go ${it.value}" },
+                        onNewTask = { ran += "new task" },
+                        onSettings = { ran += "settings" },
+                        onReminders = { ran += "reminders" },
+                        onTask = { ran += "task $it" },
+                    ),
                     onType = { sent += it },
                     onPick = { "" },
                     onUnpick = {},
                     onRemember = {},
                     onClose = {},
                     animate = false,
+                    commands = CommandsModel.parse(json(task)),
                 )
             }
         }
@@ -67,19 +104,20 @@ class CommandPaletteComposeTest : NotesComposeTest() {
 
     // @feature:views.command-palette
     @Test
-    fun aLeadingAngleListsEveryCommand() {
+    fun aLeadingAngleListsEveryCommandTheAppHasAPageFor() {
         show()
         rule.onNodeWithTag("search-input").performTextInput(">")
         shown("new-task")
         // (Nothing for the core to search.)
         assertEquals(listOf(""), sent)
-        // Every one, scrolled to in the results' list.
+        // Every one, scrolled to in the results' list; Updates, Activity and History have no page here.
         val list = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("search-results")))
-        COMMAND_PLACES.forEach { list.performScrollToKey("command:go-${it.value}") }
-        list.performScrollToKey("command:settings")
-        rule.onNodeWithTag("search-command-settings").performClick()
+        listOf("inbox", "today", "upcoming", "habits", "calendar", "reminders").forEach { list.performScrollToKey("command:go-$it") }
+        listOf("updates", "activity", "completed").forEach { rule.onNodeWithTag("search-command-go-$it").assertDoesNotExist() }
+        list.performScrollToKey("command:go-reminders")
+        rule.onNodeWithTag("search-command-go-reminders").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("settings"), ran)
+        assertEquals(listOf("reminders"), ran)
     }
 
     // @feature:views.command-palette
@@ -91,5 +129,75 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("search-input").performTextReplacement("qqqzz")
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("search-command-new-task")).fetchSemanticsNodes().isEmpty() }
         rule.onNodeWithTag("search-results").assertDoesNotExist()
+    }
+
+    // With a task's card open, nothing typed lists its actions (not Move to, found by typing); a
+    // tap runs the core's command for it.
+    // @feature:views.command-palette
+    @Test
+    fun anOpenTasksActionsShowWithNothingTyped() {
+        show(task = true)
+        shown("complete")
+        rule.onNodeWithTag("search-command-move-l2").assertDoesNotExist()
+        rule.onNodeWithTag("search-command-settings").assertDoesNotExist()
+        val list = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("search-results")))
+        list.performScrollToKey("command:priority-3")
+        rule.onNodeWithTag("search-command-priority-3").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("task ${CoreCommand.Priority(3)}"), ran)
+    }
+
+    // A command is found by its more words too ("copy" finds Duplicate), and Move to by typing.
+    // @feature:views.command-palette
+    @Test
+    fun aCommandIsFoundByItsWords() {
+        show(task = true)
+        rule.onNodeWithTag("search-input").performTextInput("copy")
+        shown("duplicate")
+        rule.onNodeWithTag("search-input").performTextReplacement("errands")
+        shown("move-l2")
+        rule.onNodeWithTag("search-command-move-l2").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("task ${CoreCommand.Move("l2", "Errands", listOf("cmd_move"))}"), ran)
+    }
+
+    // What a task command sends: the core's batch event on that task.
+    @Test
+    fun aTaskCommandSendsTheBatchsEvent() {
+        val events = CopyOnWriteArrayList<JSONObject>()
+        val core = object : ScreenSource {
+            override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
+            override fun read(key: String): String? = null
+            override fun send(event: () -> JSONObject) {
+                events.add(event())
+            }
+        }
+        val model = CommandsModel.parse(json(task = true))
+        for (c in model.commands.take(12)) sendTaskCommand(core, "a", c)
+        val shown = events.map { e ->
+            e.getString("event") + " " + e.getJSONArray("ids").getString(0) + listOf("start", "priority", "listId", "series")
+                .filter { e.has(it) }.joinToString("") { " $it=" + e.get(it) }
+        }
+        assertEquals(
+            listOf(
+                "complete a",
+                "wontDo a series=false",
+                "date a start={\"days\":0}",
+                "date a start={\"days\":1}",
+                "date a start={\"days\":4}",
+                "date a start=null",
+                "duplicate a",
+                "priority a priority=0",
+                "priority a priority=1",
+                "priority a priority=2",
+                "priority a priority=3",
+                "move a listId=l2",
+            ),
+            shown,
+        )
+        assertEquals(setOf("batch"), events.map { it.getString("feature") }.toSet())
+        // The app's own commands send nothing.
+        sendTaskCommand(core, "a", CoreCommand.Settings)
+        assertEquals(12, events.size)
     }
 }
