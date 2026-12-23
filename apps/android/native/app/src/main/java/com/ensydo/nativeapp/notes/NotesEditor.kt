@@ -119,6 +119,8 @@ fun NotesEditor(
     onWriting: (Boolean) -> Unit = {},
     /** Counts the changes from elsewhere ([NotesDraft.revision]): only a new one replaces what the editor holds. Null: any new [markdown] it hasn't reported does. */
     revision: Int? = null,
+    /** Counts up for its last line to take the focus, the caret at its end (Tab in the title: the web's `focus('end')`). */
+    focusEnd: Int = 0,
 ) {
     val change by rememberUpdatedState(onChange)
     val state = remember(core) { NotesEditorState(core, markdown, { change(it) }) }
@@ -156,6 +158,7 @@ fun NotesEditor(
             links,
             onHistory = { redo -> if (redo) state.redo() else state.undo() },
             autofocus = autofocus,
+            focusEnd = focusEnd,
             placeholder = placeholder,
             onCopyCells = { cut ->
                 state.copyCells(cut) { text, html ->
@@ -201,6 +204,8 @@ fun NotesEditorContent(
     autofocus: Boolean = false,
     /** Only shown ([NotesView]): text in place of fields, boxes that don't tick, diagrams without Edit. */
     readOnly: Boolean = false,
+    /** Counts up for the last line to take the focus, the caret at its end ([NotesEditor]'s). */
+    focusEnd: Int = 0,
 ) {
     // Fields and their focus requesters are known by their row's path, which stays the same when rows
     // are added above or beside them (an index would hand a new row's request to another cell's field).
@@ -233,6 +238,11 @@ fun NotesEditorContent(
             withFrameNanos { }
         }
     }
+    // Asked to take the focus at its end: the last line's field puts its caret there and takes it.
+    var endPath by remember { mutableStateOf<List<Int>?>(null) }
+    LaunchedEffect(focusEnd) {
+        if (focusEnd > 0) endPath = model.rows.lastOrNull()?.path
+    }
     @Composable
     fun line(i: Int, prev: NoteRow?, gap: Dp) {
         val row = model.rows[i]
@@ -262,6 +272,8 @@ fun NotesEditorContent(
             onPasteCells = onPasteCells,
             onLeaveCells = onLeaveCells,
             readOnly = readOnly,
+            toEnd = endPath == row.path,
+            onEnded = { endPath = null },
             // Only notes that are one plain paragraph say it; the field shows it while it's empty.
             placeholder = placeholder.takeIf {
                 model.rows.size == 1 && row.kind == RowKind.Paragraph && row.marker == NoteMarker.None && row.quote == 0
@@ -453,6 +465,9 @@ internal fun NoteLine(
     onPasteCells: ((String, String?) -> Unit) -> Unit = {},
     onLeaveCells: () -> Unit = {},
     readOnly: Boolean = false,
+    /** Its caret goes to its end and it takes the focus; [onEnded] once it has. */
+    toEnd: Boolean = false,
+    onEnded: () -> Unit = {},
 ) {
     val c = LocalColors.current
     val done = (row.marker as? NoteMarker.Check)?.checked == true
@@ -481,10 +496,10 @@ internal fun NoteLine(
                 }
             } else if (row.kind == RowKind.Code && row.diagram) {
                 DiagramBlock(row.text, index, row.path, opened = caret != null, seq = seq) {
-                    NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onPasteCells, onLeaveCells)
+                    NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onPasteCells, onLeaveCells, toEnd, onEnded)
                 }
             } else {
-                NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onPasteCells, onLeaveCells)
+                NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onPasteCells, onLeaveCells, toEnd, onEnded)
             }
         }
     }
@@ -587,6 +602,8 @@ private fun NoteField(
     onCopyCells: (Boolean) -> Unit,
     onPasteCells: ((String, String?) -> Unit) -> Unit,
     onLeaveCells: () -> Unit,
+    toEnd: Boolean = false,
+    onEnded: () -> Unit = {},
 ) {
     val c = LocalColors.current
     var spans by remember { mutableStateOf(row.spans) }
@@ -627,6 +644,12 @@ private fun NoteField(
             if (same) value.composition else null,
         )
         arrowed = false
+    }
+    LaunchedEffect(toEnd) {
+        if (!toEnd) return@LaunchedEffect
+        value = value.copy(selection = TextRange(value.text.length))
+        focusRequester.requestFocus()
+        onEnded()
     }
     val code = row.kind == RowKind.Code
     val style = NotesLook.style(row, ink, done)

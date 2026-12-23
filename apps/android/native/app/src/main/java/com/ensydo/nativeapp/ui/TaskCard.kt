@@ -43,7 +43,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +65,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -1159,6 +1160,8 @@ private fun CardContent(
     LaunchedEffect(isNew) { if (isNew) focus.requestFocus() }
     // The band's toggle turned the checklist on: its add field takes the focus (the keyboard opens).
     var focusChecklist by remember { mutableStateOf(false) }
+    // Tab in the title: the description's end (the web's `focus('end')`).
+    var notesEnd by remember { mutableIntStateOf(0) }
     val focusManager = LocalFocusManager.current
     val bodyAlpha = Modifier.graphicsLayer { alpha = geo.body }
     val moreLabel = stringResource(R.string.more)
@@ -1280,7 +1283,7 @@ private fun CardContent(
                             focus = focus,
                             onSave = onSave,
                             onSaveAgain = onSaveAgain,
-                            onTab = if (body != null) { { focusManager.moveFocus(FocusDirection.Next) } } else null,
+                            onTab = if (body != null) { { notesEnd++ } } else null,
                             modifier = titleMod,
                             keep = keep,
                             geo = geo,
@@ -1300,6 +1303,7 @@ private fun CardContent(
                             onSettle = onNotesSettle,
                             onWriting = onWriting,
                             revision = notesRevision,
+                            focusEnd = notesEnd,
                             core = notesCore,
                             links = links,
                             // Notes write their own; a task's notes are its description (the web's words for each).
@@ -1581,11 +1585,15 @@ private fun TitleField(
                     .clearAndSetSemantics { testTag = "card-title-row" },
             )
         }
+        // (With its cursor: Alt+Enter keeps the mark there. A title changed elsewhere: at its end.)
+        var field by remember { mutableStateOf(TextFieldValue(title, TextRange(title.length))) }
+        val value = if (field.text == title) field else TextFieldValue(title, TextRange(title.length))
         BasicTextField(
-            value = title,
+            value = value,
             onValueChange = { typed ->
-                val (next, moved) = editTitle(title, typed.replace("\n", " "), pieces)
+                val (next, moved) = editTitle(title, typed.text.replace("\n", " "), pieces)
                 pieces = moved
+                field = typed.copy(text = next)
                 onTitle(next)
             },
             textStyle = Type.cardTitle.copy(color = if (done) c.mutedForeground else c.foreground),
@@ -1613,8 +1621,8 @@ private fun TitleField(
                 .linkTaps(markFinder) { m, _ -> keep?.keepAsText(title.substring(m.start, m.end)) }
                 .focusRequester(focus)
                 // A hardware keyboard's Enter saves as the keyboard's Done does; Shift+Enter in a new task's adds it and the next.
-                // Alt+Enter keeps the last mark as text (the web's at the cursor: here it's where one types on).
-                .enterKeys(isNew, onSave, onSaveAgain, onTab, marks.lastOrNull()?.let { m -> { keep?.keepAsText(title.substring(m.start, m.end)) } })
+                // Alt+Enter keeps the mark at the cursor as text.
+                .enterKeys(isNew, onSave, onSaveAgain, onTab, markAtCursor(marks, value.selection.min)?.let { m -> { keep?.keepAsText(title.substring(m.start, m.end)) } })
                 .testTag(if (isNew) "new-task-input" else "card-title"),
             decorationBox = { inner ->
                 Box {

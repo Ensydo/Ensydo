@@ -278,7 +278,8 @@ class TaskCardNotesTest : NotesComposeTest() {
         await { count("link-menu-open") > 0 }
         rule.onNodeWithTag("link-menu-open").performClick()
         await { rule.mainClock.advanceTimeBy(100); opened.isNotEmpty() }
-        assertEquals(listOf("!Write the report"), renamed)
+        // (Typed at the title's end, where its cursor starts, as on the web.)
+        assertEquals(listOf("Write the report!"), renamed)
         assertEquals(listOf("task-1"), opened)
     }
 
