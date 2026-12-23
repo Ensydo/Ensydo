@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::Cx;
-use super::quick_add::QuickAddInput;
+use super::quick_add::{PICKED_WHEN, QuickAddInput, picked_when};
 use super::task::{TaskCard, card_of};
 use super::when_text::read_when;
 use crate::features::add::{AddedFrom, plan};
@@ -105,6 +105,9 @@ pub struct DraftCard {
     /// read from them), and it shows as a note's card.
     #[serde(default)]
     pub note: bool,
+    /// A date is among the picks: the title's date words stay its words ([`QuickAddInput::picked`]).
+    #[serde(default)]
+    pub picked: bool,
 }
 
 /// The dates' keys a tap in the When picker starts from and keeps (`NewTaskDraft.svelte`
@@ -129,7 +132,12 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
         now,
         edit,
     } = input;
-    let (base, goes, note) = title.map(|t| from_title(view, cx, t)).unwrap_or_default();
+    let (base, goes, note) = title
+        .map(|mut t| {
+            t.input.picked |= picked_when(&picks);
+            from_title(view, cx, t)
+        })
+        .unwrap_or_default();
     let goes = goes.filter(|g| list.as_ref() != Some(g));
     let task = as_task(&base, &picks, list.as_deref());
     let changed = match edit {
@@ -141,9 +149,10 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
                 }
                 edit => changes(&task, &edit, &cx.today),
             };
-            if c.is_some() {
-                // What's shown of the dates is picked now too: the add takes them as a whole.
-                for k in DATES {
+            if c.as_ref().is_some_and(picked_when) {
+                // What's shown of the date is picked now too: the add takes it as a whole. (Only a
+                // deadline or a length picked: the title's date stays the title's.)
+                for k in PICKED_WHEN {
                     if let Some(v) = task.get(k).filter(|_| !picks.contains_key(k)) {
                         picks.insert(k.into(), v.clone());
                     }
@@ -181,6 +190,7 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
     let task = as_task(&base, &picks, list.as_deref());
     DraftCard {
         card: card_of(view, cx, "", &task),
+        picked: picked_when(&picks),
         picks,
         goes,
         note,

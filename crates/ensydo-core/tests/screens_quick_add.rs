@@ -67,6 +67,7 @@ fn input(text: &str, now: i64) -> QuickAddInput {
         ignored: Vec::new(),
         now,
         note: false,
+        picked: false,
     }
 }
 
@@ -194,4 +195,22 @@ fn serializes_camel_case() {
     let i: QuickAddInput =
         serde_json::from_value(json!({"text":"a","ignored":[],"now":1,"note":false})).unwrap();
     assert_eq!(i.now, 1);
+}
+
+/// With a date picked by hand the title's date words stay its words, unmarked; tags, the priority
+/// and a "{fri}" deadline (its mark too) are still read (`NewTaskDraft.svelte` `picked`).
+#[test]
+fn with_a_date_picked_the_titles_date_words_stay() {
+    let mut i = input("lunch friday #work !high {tomorrow}", BERLIN_10AM);
+    i.picked = true;
+    let p = preview(&view(), &cx("Europe/Berlin", "en"), &i);
+    assert_eq!(
+        (p.title.as_str(), p.text.as_str()),
+        ("lunch friday", "lunch friday")
+    );
+    assert!(p.start.is_none() && p.repeat.is_none() && p.matched.is_none());
+    assert_eq!((p.tags, p.priority), (vec!["work".to_owned()], 3));
+    assert_eq!(p.deadline.unwrap().date, "2026-10-12");
+    assert_eq!(p.spans.len(), 1);
+    assert!(p.spans[0].deadline);
 }

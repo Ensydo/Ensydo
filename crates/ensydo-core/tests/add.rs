@@ -283,6 +283,7 @@ fn input(a: &Value, now: i64) -> QuickAddInput {
         ignored: serde_json::from_value(a["ignored"].clone()).unwrap(),
         now,
         note: a["note"].as_bool().unwrap(),
+        picked: false,
     }
 }
 
@@ -385,6 +386,7 @@ fn nothing_typed_is_not_added_and_says_why() {
             ignored: vec![],
             now,
             note: false,
+            picked: false,
         },
         AddedFrom::Today,
         vec![],
@@ -406,6 +408,7 @@ fn a_list_this_device_has_no_key_for_fails_with_the_engines_error() {
             ignored: vec![],
             now,
             note: false,
+            picked: false,
         },
         AddedFrom::List {
             id: "nowhere".into(),
@@ -435,6 +438,7 @@ fn the_event_as_json() {
                 ignored: vec![],
                 now: 1,
                 note: false,
+                picked: false,
             },
             from: AddedFrom::List {
                 id: "l".into(),
@@ -516,6 +520,7 @@ fn two_adds_in_a_row(second: &str, second_is_note: bool) {
         ignored: vec![],
         now,
         note: false,
+        picked: false,
     };
     for text in ["Buy milk", second] {
         w.event(Event::Add(AddEvent::Add {
@@ -567,6 +572,7 @@ fn a_cards_notes_and_checklist_come_along() {
             ignored: vec![],
             now,
             note: false,
+            picked: false,
         },
         from: AddedFrom::Today,
         notebooks: vec![],
@@ -647,6 +653,7 @@ fn a_cards_picks_come_along_over_the_titles_marks() {
             ignored: vec![],
             now,
             note: false,
+            picked: false,
         },
         from: AddedFrom::Today,
         notebooks: vec![],
@@ -660,7 +667,10 @@ fn a_cards_picks_come_along_over_the_titles_marks() {
     let ids = added_ids(&std::mem::take(&mut w.notes));
     assert_eq!(ids.len(), 1);
     let fields = w.records[&ids[0]].payload.clone().unwrap()["fields"].clone();
-    assert_eq!(fields["title"], "Shop");
+    assert_eq!(
+        fields["title"], "Shop tomorrow",
+        "with a date picked, the title's date words stay (`marks.rest`); its tag goes"
+    );
     assert_eq!(
         fields["start"]["date"], "2031-03-04",
         "the picked date, not tomorrow"
@@ -675,6 +685,38 @@ fn a_cards_picks_come_along_over_the_titles_marks() {
     assert_eq!(fields["duration"], 45);
 }
 
+/// Reminders picked for a deadline typed in the title come along; the deadline and the day stay
+/// the title's, and its words go (only a day picked keeps them).
+#[test]
+fn reminders_picked_for_the_titles_deadline_come_along() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    let picks = serde_json::json!({ "deadlineReminders": [1440] });
+    w.event(Event::Add(AddEvent::Add {
+        input: QuickAddInput {
+            text: "Report tomorrow {in 5 days}".into(),
+            ignored: vec![],
+            now,
+            note: false,
+            picked: false,
+        },
+        from: AddedFrom::Today,
+        notebooks: vec![],
+        filter: None,
+        draft: Some(Draft {
+            picks: picks.as_object().unwrap().clone(),
+            ..Draft::default()
+        }),
+    }));
+    w.settle_from(true);
+    let ids = added_ids(&std::mem::take(&mut w.notes));
+    let fields = w.records[&ids[0]].payload.clone().unwrap()["fields"].clone();
+    assert_eq!(fields["title"], "Report");
+    assert!(fields["start"]["date"].is_string());
+    assert!(fields["deadline"]["date"].is_string());
+    assert_eq!(fields["deadlineReminders"], serde_json::json!([1440]));
+}
+
 /// Without picks the title's marks are what the task gets, as quick add's.
 #[test]
 fn a_card_without_picks_takes_the_titles_marks() {
@@ -686,6 +728,7 @@ fn a_card_without_picks_takes_the_titles_marks() {
             ignored: vec![],
             now,
             note: false,
+            picked: false,
         },
         from: AddedFrom::Today,
         notebooks: vec![],
@@ -715,6 +758,7 @@ fn a_task_beside_another_goes_right_next_to_it() {
                 ignored: vec![],
                 now,
                 note: false,
+                picked: false,
             },
             from,
             notebooks: vec![],
@@ -806,6 +850,7 @@ fn beside_in(start: bool, beside: &str, before: bool) -> (Option<String>, String
             ignored: vec![],
             now,
             note: false,
+            picked: false,
         },
         from,
         vec![],
@@ -885,6 +930,7 @@ fn a_task_written_in_pinned_is_pinned() {
                 ignored: vec![],
                 now,
                 note: false,
+                picked: false,
             },
             AddedFrom::List {
                 id: work.into(),

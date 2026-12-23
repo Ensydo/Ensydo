@@ -57,6 +57,9 @@ class QuickMarksTest {
         if (at < 0 || "friday" in kept) emptyList() else listOf(QuickMark(at, at + 6, deadline = false))
     }
 
+    /** What the marks are read by besides the title (a date picked by hand). */
+    private var by by mutableStateOf<Any?>(false)
+
     private fun show() {
         compose.setContent {
             EnsydoTheme {
@@ -70,6 +73,7 @@ class QuickMarksTest {
                             rowRect = { null },
                             onSave = { saved = it to emptyList() },
                             quickMarks = read,
+                            marksBy = by,
                             onSaveNew = { t, kept, _ -> saved = t to kept },
                             onRename = { _, _ -> },
                             onDone = { open = false },
@@ -116,6 +120,19 @@ class QuickMarksTest {
         compose.onNodeWithTag("new-task-input").performImeAction()
         compose.await { saved != null }
         assertEquals("lunch friday" to listOf("friday"), saved)
+    }
+
+    // With a date picked by hand the core reads the title anew: its date words are words then.
+    // @feature:tasks.quick-add-parsing
+    @Test
+    fun aDatePickedReadsTheTitleAgain() {
+        show()
+        compose.onNodeWithTag("new-task-input").performTextInput("lunch friday")
+        compose.waitForIdle()
+        val before = reads.size
+        by = true
+        compose.waitForIdle()
+        assertEquals(listOf("lunch friday" to emptyList<String>()), reads.drop(before))
     }
 
     // @feature:tasks.quick-add-keep-text

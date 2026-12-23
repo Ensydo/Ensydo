@@ -57,6 +57,11 @@ class DraftPicks(
     var note: Boolean by mutableStateOf(note)
         private set
 
+    /** A date is picked by hand: the title's date words stay its words (the core's `picked`). */
+    // @feature:tasks.quick-add-parsing
+    var dated: Boolean by mutableStateOf(false)
+        private set
+
     private sealed interface Step {
         /** A tap (none: the card again, for a new title). */
         class Tap(val edit: JSONObject?) : Step
@@ -135,14 +140,15 @@ class DraftPicks(
                 .toString()
             screens.draftCard(input)?.let { json ->
                 val o = JSONObject(json)
-                Answer(o.getJSONObject("picks").toString(), CardModel.parse(o.getJSONObject("card")), o.optString("goes").takeIf { !o.isNull("goes") && it.isNotEmpty() }, o.optBoolean("note"))
+                Answer(o.getJSONObject("picks").toString(), CardModel.parse(o.getJSONObject("card")), o.optString("goes").takeIf { !o.isNull("goes") && it.isNotEmpty() }, o.optBoolean("note"), o.optBoolean("picked"))
             }
         } ?: return
         picks = out.picks
         card = out.card
         goes = out.goes
+        dated = out.dated
         if (out.note) note = true
     }
 }
 
-private class Answer(val picks: String, val card: CardModel, val goes: String?, val note: Boolean)
+private class Answer(val picks: String, val card: CardModel, val goes: String?, val note: Boolean, val dated: Boolean)

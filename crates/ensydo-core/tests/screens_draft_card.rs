@@ -201,6 +201,7 @@ fn titled(picks: &Obj, text: &str, from: AddedFrom, edit: Option<DraftEdit>) -> 
                     ignored: vec![],
                     now: NOW,
                     note: false,
+                    picked: false,
                 },
                 from,
                 notebooks: vec![],
@@ -328,6 +329,7 @@ fn the_titles_list_shows_where_it_goes() {
                 ignored: vec![],
                 now: NOW,
                 note: false,
+                picked: false,
             },
             from: AddedFrom::List {
                 id: "inbox".into(),
@@ -362,6 +364,7 @@ fn a_notebook_in_the_title_makes_it_a_note() {
                 ignored: vec![],
                 now: NOW,
                 note,
+                picked: false,
             },
             from: AddedFrom::List {
                 id: "inbox".into(),
@@ -424,6 +427,7 @@ fn a_german_title_shows_its_date_and_list() {
                     ignored: vec![],
                     now: NOW,
                     note: false,
+                    picked: false,
                 },
                 from: AddedFrom::Other,
                 notebooks: vec![],
@@ -466,6 +470,7 @@ fn in_a_group_of_a_view_a_task_gets_what_makes_it_belong() {
             ignored: vec![],
             now: NOW,
             note: false,
+            picked: false,
         };
         plan(&view, &cx(), &input, &from, &[], None).unwrap()
     };
@@ -555,4 +560,34 @@ fn a_card_in_a_lists_group_names_that_list() {
     let d = titled(&Obj::new(), "", from, None);
     assert_eq!(d.goes.as_deref(), Some("garden"));
     assert!(d.card.row.start.is_some(), "Today's date");
+}
+
+/// Only a date picked is picked as a whole (`change`'s `picked`): with a deadline picked, the
+/// title's date still follows the title.
+#[test]
+fn a_picked_deadline_leaves_the_titles_date_to_the_title() {
+    let deadline = DraftEdit::When {
+        edit: serde_json::from_value(json!({ "edit": "deadline", "date": "2031-05-05" })).unwrap(),
+    };
+    let d = titled(
+        &Obj::new(),
+        "Shop tomorrow",
+        AddedFrom::Other,
+        Some(deadline),
+    );
+    assert!(!d.picked);
+    assert!(!d.picks.contains_key("start"));
+    assert_eq!(d.picks["deadline"]["date"], "2031-05-05");
+    let shown = |d: &DraftCard| serde_json::to_value(&d.card).unwrap()["when"].clone();
+    let before = shown(&d);
+    // Another day typed: another day shown.
+    let again = titled(&d.picks, "Shop in 5 days", AddedFrom::Other, None);
+    assert_ne!(shown(&again), before);
+    // A day picked: it's that, whatever is typed.
+    let day = DraftEdit::When {
+        edit: serde_json::from_value(json!({ "edit": "start", "date": "2031-03-04" })).unwrap(),
+    };
+    let d = titled(&d.picks, "Shop tomorrow", AddedFrom::Other, Some(day));
+    assert!(d.picked);
+    assert_eq!(d.picks["start"]["date"], "2031-03-04");
 }
