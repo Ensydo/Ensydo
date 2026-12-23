@@ -79,6 +79,7 @@ pub enum Expects {
     /// [`crate::TransferOp::Download`], whose file the shell may fail to read or write
     Transfer,
     /// [`Answer::Passkey`] or [`Answer::PasskeyFailed`]
+    #[cfg(feature = "screens")]
     Passkey,
 }
 
@@ -86,6 +87,13 @@ impl Expects {
     /// Whether `answer` is one this request takes ([`Answer::Failed`] always is).
     #[must_use]
     pub fn fits(self, answer: &Answer) -> bool {
+        #[cfg(feature = "screens")]
+        if self == Self::Passkey {
+            return matches!(
+                answer,
+                Answer::Passkey { .. } | Answer::PasskeyFailed { .. } | Answer::Failed { .. }
+            );
+        }
         matches!(
             (self, answer),
             (_, Answer::Failed { .. })
@@ -99,10 +107,6 @@ impl Expects {
                 | (Self::Transfer, Answer::FileFailed { .. })
                 | (Self::Computed, Answer::Computed(_))
                 | (Self::Chunk, Answer::Chunk { .. })
-                | (
-                    Self::Passkey,
-                    Answer::Passkey { .. } | Answer::PasskeyFailed { .. }
-                )
         )
     }
 }
