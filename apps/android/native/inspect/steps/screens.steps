@@ -1,10 +1,9 @@
-# The screens and sheets the tour leaves out (in English: it taps Upcoming by name).
+# The screens and sheets the tour leaves out, in any language.
 tap nav-slot-1
 wait 1200
 shot today
-tap nav-browse
-wait 800
-tap Upcoming
+# Today's place again opens Upcoming.
+tap nav-slot-1
 wait 1200
 shot upcoming
 tap nav-search
