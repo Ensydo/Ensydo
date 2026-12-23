@@ -22,6 +22,7 @@ use super::params::Ids;
 use crate::auth::create_session;
 use crate::error::ApiError;
 use crate::http::{AppRef, Caller, ClientInfo, JsonBody, no_content};
+use crate::logins;
 use crate::mail::Added;
 
 /// API keys per person at most: api-keys.ts `MAX_API_KEYS`.
@@ -83,13 +84,13 @@ pub(super) struct CreateBody {
     name: schema::Sealed,
 }
 
-/// Keeps a new key for `user` (a person, or an agent of theirs) and emails `notify` about it:
+/// Keeps a new key for `user` (the caller, or an agent of theirs) and emails the caller about it:
 /// `createApiKey`. 409 `conflict` when the id is taken, 409 `too_many_api_keys` past
 /// [`MAX_API_KEYS`] keys of `user`.
 pub(super) async fn add_key(
     state: &AppRef,
     user: Uuid,
-    notify: Uuid,
+    caller: &Caller,
     client: &ClientInfo,
     body: &CreateBody,
 ) -> Result<Response, ApiError> {
@@ -99,9 +100,14 @@ pub(super) async fn add_key(
     body.name.check(1024, "name")?;
     let mut db = state.pool.get().await?;
     let tx = db.transaction().await?;
-    // One at a time per user, so two requests at once can't both pass the limit.
-    tx.execute("select 1 from users where id = $1 for update", &[&user])
-        .await?;
+    // One at a time per user, so two requests at once can't both pass the limit. An agent and its
+    // owner in one order, as an upload takes them.
+    tx.execute(
+        "select 1 from users where id = any($1) order by id for update",
+        &[&vec![user, caller.session.user.id]],
+    )
+    .await?;
+    logins::hold_session(&*tx, caller.session.user.id, caller.session.id).await?;
     let n: i64 = tx
         .query_one(
             "select count(*) as n from api_keys where user_id = $1",
@@ -130,7 +136,12 @@ pub(super) async fn add_key(
     if added.is_empty() {
         return Err(refused(StatusCode::CONFLICT, "conflict"));
     }
-    sign_in_added(state, notify, Added::ApiKey, client.user_agent.as_deref());
+    sign_in_added(
+        state,
+        caller.session.user.id,
+        Added::ApiKey,
+        client.user_agent.as_deref(),
+    );
     Ok((StatusCode::CREATED, Json(json!({ "id": id.to_string() }))).into_response())
 }
 
@@ -141,8 +152,7 @@ pub(super) async fn create(
     client: ClientInfo,
     JsonBody(body): JsonBody<CreateBody>,
 ) -> Result<Response, ApiError> {
-    let user = caller.session.user.id;
-    add_key(&state, user, user, &client, &body).await
+    add_key(&state, caller.session.user.id, &caller, &client, &body).await
 }
 
 /// DELETE /api/api-keys/:id: revokes the key; it and every session made with it end at once.

@@ -85,6 +85,11 @@ struct World {
 }
 
 fn world(url: &str) -> World {
+    world_on(url, one_connection(url))
+}
+
+/// The server on `pool`: more than one connection, for requests that wait for each other.
+fn world_on(url: &str, pool_of_server: Pool) -> World {
     let files = std::env::temp_dir().join(format!("ensydo-sharing-{}", new_id().simple()));
     let files = files.to_str().unwrap().to_owned();
     let env: Env = [
@@ -103,7 +108,7 @@ fn world(url: &str) -> World {
     .collect();
     let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
     let pool = db::connect(url).unwrap();
-    let mut state = AppState::new(config, one_connection(url), "test".into(), 7).unwrap();
+    let mut state = AppState::new(config, pool_of_server, "test".into(), 7).unwrap();
     let (sender, outbox) = MailSender::capture().unwrap();
     state.mail = Some(sender);
     let state = Arc::new(state);
@@ -1434,6 +1439,90 @@ with_db!(
         let ((), a) = tokio::join!(withdrawal, accept);
         assert_eq!(a.status, StatusCode::NOT_FOUND, "{}", a.body);
         assert_eq!(w.groups(&bob).await["groups"], json!([]));
+    }
+);
+
+with_db!(
+    someone_leaving_a_group_leaves_a_list_they_are_just_joining,
+    async |url: String| {
+        let w = world_on(&url, db::connect(&url).unwrap());
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let (group, share) = (new_id(), new_id());
+        let list = w.list(&ann).await;
+        let mut db = w.pool.get().await.unwrap();
+        db.batch_execute(&format!(
+            "insert into groups (id, owner_id) values ('{group}', '{ann}');
+             insert into group_members (group_id, user_id, sealed, sealed_by)
+               values ('{group}', '{ann}', 'A', '{ann}'), ('{group}', '{bob}', 'A', '{ann}');
+             insert into space_groups (space_id, group_id, added_by)
+               values ('{list}', '{group}', '{ann}');
+             insert into space_shares (id, space_id, from_user, to_user, kind, sealed, group_id)
+               values ('{share}', '{list}', '{ann}', '{bob}', 'invite', 'A', '{group}');
+             insert into pending_shares (space_id, from_user, email_enc, email_hmac, via, expires_at)
+               select '{list}', '{ann}', email_enc, email_hmac, 'email', now() + interval '1 day'
+               from users where id = '{bob}'",
+            ann = ann.id,
+            bob = bob.id,
+        ))
+        .await
+        .unwrap();
+        // Bob's Accept waits at its last step: a row it deletes is locked here.
+        let held = db.transaction().await.unwrap();
+        held.execute("select 1 from pending_shares for update", &[])
+            .await
+            .unwrap();
+        let path = format!("/api/shares/{share}/accept");
+        let accept = w.call(&bob, "POST", &path, Some(json!({})));
+        let path = format!("/api/groups/{group}/members/{}", bob.id);
+        let leave = async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            w.call(&ann, "DELETE", &path, Some(json!({}))).await
+        };
+        let release = async {
+            tokio::time::sleep(Duration::from_millis(1000)).await;
+            held.commit().await.unwrap();
+        };
+        let (accepted, left, ()) = tokio::join!(accept, leave, release);
+        assert_eq!(accepted.status, StatusCode::NO_CONTENT, "{}", accepted.body);
+        assert_eq!(left.status, StatusCode::NO_CONTENT, "{}", left.body);
+        assert_eq!(w.member_ids(&ann, list).await, [json!(ann.sid)]);
+    }
+);
+
+with_db!(
+    declining_a_list_waits_for_its_row_first,
+    async |url: String| {
+        let w = world_on(&url, db::connect(&url).unwrap());
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let share = new_id();
+        let list = w.list(&ann).await;
+        let mut db = w.pool.get().await.unwrap();
+        db.batch_execute(&format!(
+            "insert into space_shares (id, space_id, from_user, to_user, kind, sealed)
+         values ('{share}', '{list}', '{ann}', '{bob}', 'invite', 'A')",
+            ann = ann.id,
+            bob = bob.id,
+        ))
+        .await
+        .unwrap();
+        // Someone else changes the list's members: its row first, then its invitations.
+        let held = db.transaction().await.unwrap();
+        held.execute("select 1 from spaces where id = $1 for update", &[&list])
+            .await
+            .unwrap();
+        let path = format!("/api/shares/{share}");
+        let decline = w.call(&bob, "DELETE", &path, None);
+        let change = async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let free = held
+                .execute("select 1 from space_shares for update nowait", &[])
+                .await;
+            held.commit().await.ok();
+            free
+        };
+        let (declined, free) = tokio::join!(decline, change);
+        assert_eq!(free.unwrap(), 1);
+        assert_eq!(declined.status, StatusCode::NO_CONTENT, "{}", declined.body);
     }
 );
 

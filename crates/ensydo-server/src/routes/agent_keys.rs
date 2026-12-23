@@ -54,7 +54,7 @@ pub(super) async fn create(
             return Err(not_found());
         }
     }
-    add_key(&state, agent, owner, &client, &body).await
+    add_key(&state, agent, &caller, &client, &body).await
 }
 
 /// DELETE /api/agents/:id/keys/:key: revokes the key; it and every session made with it end at

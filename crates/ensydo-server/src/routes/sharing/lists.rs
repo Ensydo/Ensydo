@@ -632,6 +632,13 @@ pub(super) async fn decline(
     me: Uuid,
 ) -> Result<(), ApiError> {
     let tx = db.transaction().await?;
+    // The list's row first, as in `accept`.
+    tx.execute(
+        "select 1 from spaces where id = (
+           select space_id from space_shares where id = $1 and to_user = $2) for update",
+        &[&share, &me],
+    )
+    .await?;
     let rows = tx
         .query(
             "delete from space_shares where id = $1 and to_user = $2

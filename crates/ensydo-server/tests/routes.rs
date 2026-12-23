@@ -1578,3 +1578,222 @@ with_db!(an_admin_mails_a_join_invitation, async |url: String| {
     assert_eq!(a.json()["emailed"], json!(true));
     w.mails_to("new@example.com", 1).await;
 });
+
+/// The bytes of a two-step secret as the app shows it.
+fn unbase32(secret: &str) -> Vec<u8> {
+    let (mut bits, mut value, mut out) = (0u32, 0u32, Vec::new());
+    for c in secret.bytes() {
+        let at = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+            .iter()
+            .position(|&x| x == c)
+            .unwrap();
+        value = (value << 5) | u32::try_from(at).unwrap();
+        bits += 5;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(u8::try_from((value >> bits) & 0xff).unwrap());
+        }
+    }
+    out
+}
+
+/// A request whose headers are in and whose body isn't yet.
+struct Held {
+    body: tokio::sync::oneshot::Sender<String>,
+    answer: tokio::task::JoinHandle<(StatusCode, String)>,
+}
+
+/// Sends the headers; returns once the handler waits for the body (so the session check passed).
+async fn hold(w: &World, method: &str, path: &str, cookie: &str) -> Held {
+    let (body, rx) = tokio::sync::oneshot::channel::<String>();
+    let (asked, reading) = tokio::sync::oneshot::channel::<()>();
+    let stream = futures_util::stream::once(async move {
+        asked.send(()).unwrap();
+        Ok::<_, std::io::Error>(rx.await.unwrap())
+    });
+    let req = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("host", "app.test")
+        .header("origin", "http://app.test")
+        .header("content-type", "application/json")
+        .header("cookie", cookie)
+        .body(Body::from_stream(stream))
+        .unwrap();
+    let app = w.app.clone();
+    let answer = tokio::spawn(async move {
+        let res = app.oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        (status, String::from_utf8_lossy(&bytes).into_owned())
+    });
+    reading.await.unwrap();
+    Held { body, answer }
+}
+
+impl Held {
+    async fn send(self, body: &Value) -> (StatusCode, String) {
+        self.body.send(body.to_string()).unwrap();
+        self.answer.await.unwrap()
+    }
+}
+
+/// Signs up at an address proven by an earlier check; the session's cookie.
+async fn signed_up(w: &World, email: &str) -> String {
+    let a = w
+        .post(
+            "/api/auth/password/signup",
+            json!({ "email": email, "password": "correct horse battery" }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    cookie_of(&a.headers)
+}
+
+with_db!(
+    a_request_whose_session_ended_before_its_body_changes_nothing,
+    async |url: String| {
+        let w = world(&url, &[("ENSYDO_EMAILS_VERIFIED", "true")]);
+        let cookie = signed_up(&w, "held@example.com").await;
+        let auth = [("cookie", cookie.clone())];
+        let key = DATA_KEY;
+        let sealed = json!({ "nonce": "AAAA", "ciphertext": "BBBB" });
+        let kem = format!("{}==", "K".repeat(1622));
+        let a = w
+            .call(
+                "POST",
+                "/api/agents",
+                Some(json!({ "publicKey": key, "kemPublicKey": kem })),
+                &auth,
+            )
+            .await;
+        assert_eq!(a.status, StatusCode::CREATED, "{}", a.body);
+        let agent = a.json()["id"].as_str().unwrap().to_owned();
+        let setup = w
+            .call("POST", "/api/two-step/setup", Some(json!({})), &auth)
+            .await;
+        assert_eq!(setup.status, StatusCode::OK, "{}", setup.body);
+        let secret = unbase32(setup.json()["secret"].as_str().unwrap());
+        let step = ensydo_server::two_step::step_of(ensydo_server::two_step::now_ms());
+        let code = ensydo_server::two_step::totp_at(&secret, step);
+        let api_key = |n: u128| {
+            json!({ "id": uuid::Uuid::from_u128(n).to_string(), "auth": key,
+                "sealed": sealed, "name": sealed })
+        };
+        let blob = json!({
+            "v": 2,
+            "passphrase": { "login": true, "nonce": "AAAA", "ciphertext": "BBBB", "labels": 2 },
+            "recovery": { "nonce": "RAAA", "ciphertext": "RBBB" },
+        });
+        let requests = [
+            (
+                "POST",
+                "/api/auth/app-handoff".to_owned(),
+                json!({ "challenge": "c".repeat(43), "state": "s".repeat(16) }),
+            ),
+            ("POST", "/api/api-keys".to_owned(), api_key(1)),
+            ("POST", format!("/api/agents/{agent}/keys"), api_key(2)),
+            (
+                "POST",
+                format!("/api/agents/{agent}/pairing"),
+                json!({ "auth": key, "sealed": sealed }),
+            ),
+            (
+                "POST",
+                "/api/agents".to_owned(),
+                json!({ "publicKey": key, "kemPublicKey": kem }),
+            ),
+            (
+                "PUT",
+                "/api/keys".to_owned(),
+                json!({ "blob": blob, "rev": 0 }),
+            ),
+            (
+                "PUT",
+                "/api/passkeys/AAAA/key".to_owned(),
+                json!({ "key": sealed }),
+            ),
+            (
+                "POST",
+                "/api/two-step/confirm".to_owned(),
+                json!({ "code": code }),
+            ),
+        ];
+        let mut held = Vec::new();
+        for (method, path, body) in &requests {
+            held.push((path, body, hold(&w, method, path, &cookie).await));
+        }
+        let a = w
+            .call("POST", "/api/auth/logout", Some(json!({})), &auth)
+            .await;
+        assert!(a.status.is_success(), "{}", a.body);
+        for (path, body, request) in held {
+            let (status, answer) = request.send(body).await;
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}: {answer}");
+        }
+        let left: i64 = w
+            .pool
+            .get()
+            .await
+            .unwrap()
+            .query_one(
+                "select (select count(*) from sessions) + (select count(*) from api_keys)
+                   + (select count(*) from key_blobs) + (select count(*) from handshakes)
+                   + (select count(*) from totp_factors where confirmed_at is not null)",
+                &[],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(left, 0);
+    }
+);
+
+with_db!(reset_codes_are_counted_on_their_own, async |url: String| {
+    let w = world(&url, &[("ENSYDO_EMAILS_VERIFIED", "true")]);
+    let email = "two@example.com";
+    let auth = [("cookie", signed_up(&w, email).await)];
+    let setup = w
+        .call("POST", "/api/two-step/setup", Some(json!({})), &auth)
+        .await;
+    let secret = unbase32(setup.json()["secret"].as_str().unwrap());
+    let step = ensydo_server::two_step::step_of(ensydo_server::two_step::now_ms());
+    let code = ensydo_server::two_step::totp_at(&secret, step);
+    let a = w
+        .call(
+            "POST",
+            "/api/two-step/confirm",
+            Some(json!({ "code": code })),
+            &auth,
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+    let backup = a.json()["codes"][0].as_str().unwrap().to_owned();
+    // As sign-in counts them: its limit for this account is used up.
+    let user: uuid::Uuid = w
+        .pool
+        .get()
+        .await
+        .unwrap()
+        .query_one("select id from users", &[])
+        .await
+        .unwrap()
+        .get(0);
+    let sign_in =
+        ensydo_server::passwords::LoginThrottle::new(w.state.counter.clone(), "two-step-code");
+    while sign_in.take(&user.to_string()).await.unwrap() {}
+
+    let a = w
+        .post("/api/auth/password/forgot", json!({ "email": email }))
+        .await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    // After the one that says two-step sign-in is on now.
+    let token = reset_token_of(&w.mails_to(email, 2).await.last().unwrap().1);
+    let a = w
+        .post(
+            "/api/auth/password/reset",
+            json!({ "token": token, "email": email, "password": "a new password", "code": backup }),
+        )
+        .await;
+    assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+});
