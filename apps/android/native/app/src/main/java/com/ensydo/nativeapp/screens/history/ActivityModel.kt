@@ -58,6 +58,8 @@ data class ActivityModel(
     val more: Boolean,
     /** Nothing shows: why (`nothing`, `filtered`); null: something does. */
     val empty: String?,
+    /** One task's own history: how many events it has, shown or not; null for every other key. */
+    val total: Int? = null,
 ) {
     companion object {
         /** Parses the core's model; off the main thread ([ActivityViewModel]). */
@@ -91,6 +93,7 @@ data class ActivityModel(
             cards = FeedParse.cards(json.optJSONArray("cards")),
             more = json.optBoolean("more"),
             empty = if (json.has("empty") && !json.isNull("empty")) json.getString("empty") else null,
+            total = if (json.has("total") && !json.isNull("total")) json.getInt("total") else null,
         )
 
         private fun JSONArray?.objects(): List<JSONObject> =

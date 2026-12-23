@@ -15,7 +15,10 @@ import com.ensydo.nativeapp.TaskCalendarModel
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.CardModel
+import com.ensydo.nativeapp.screens.history.ActivityModel
 import com.ensydo.nativeapp.screens.history.TaskActivitySheet
+import com.ensydo.nativeapp.screens.history.taskActivityKey
+import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.BellOff
 import com.ensydo.nativeapp.ui.lucide.CalendarPlus
@@ -50,8 +53,8 @@ class CardActionCalls(
 
 /** [cardActionEntries] with the app's own calls. */
 @Composable
-fun cardActionEntries(vm: AppViewModel, task: TaskRow?, card: CardModel?, canFollow: Boolean): List<CardMenuEntry> =
-    cardActionEntries(task, card, remember(vm) { CardActionCalls.of(vm) }, canFollow)
+fun cardActionEntries(vm: AppViewModel, task: TaskRow?, card: CardModel?, canFollow: Boolean, counting: Boolean = false): List<CardMenuEntry> =
+    cardActionEntries(task, card, remember(vm) { CardActionCalls.of(vm) }, canFollow, counting)
 
 /**
  * The task card's ⋯ entries for what a task does beyond its own fields (the web's TaskMenuBody's
@@ -65,6 +68,11 @@ fun cardActionEntries(
     calls: CardActionCalls,
     /** Its list is shared: Follow is offered (the core's members screen's `canFollow`). */
     canFollow: Boolean = false,
+    /**
+     * The card's ⋯ shows: Activity says how many events the task has, as the web's "Activity (n)".
+     * Counted only then: the core walks every event for it.
+     */
+    counting: Boolean = false,
 ): List<CardMenuEntry> {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -72,10 +80,13 @@ fun cardActionEntries(
     // Its sheet goes with its entry (the card's ⋯ sheet has closed when it opens).
     var activity by remember(task?.id) { mutableStateOf(false) }
     if (task != null && calls.screens != null) TaskActivitySheet(calls.screens, task.id, activity) { activity = false }
+    val counted = calls.screens?.let { s ->
+        rememberCoreScreen(s, task?.id?.takeIf { counting }?.let { taskActivityKey(it, 0) }, "activity", ActivityModel::parse).value?.total
+    }
     if (task == null || card == null) return emptyList()
     val addToCalendar = stringResource(R.string.task_add_to_calendar)
     val follow = stringResource(if (card?.following == true) R.string.unfollow_task else R.string.follow_task)
-    val history = stringResource(R.string.history_tab)
+    val history = if (counted != null && counted > 0) stringResource(R.string.history_task_toggle, counted) else stringResource(R.string.history_tab)
     return buildList {
         // @feature:tasks.add-to-calendar
         if (card.dates?.start != null) {
@@ -98,6 +109,8 @@ fun cardActionEntries(
             val on = card.following
             add(CardMenuEntry("follow", follow, if (on) LucidePaths.BellOff else LucidePaths.Bell) { calls.follow(task.id, !on) })
         }
+        // (Unlike the web it stays at 0: the count comes a frame after ⋯ opens, and a row leaving
+        // the open sheet would move the ones under the finger.)
         if (calls.screens != null) add(CardMenuEntry("activity", history, LucidePaths.History) { activity = true })
     }
 }

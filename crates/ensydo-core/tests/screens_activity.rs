@@ -247,6 +247,7 @@ fn a_tasks_own_history_leaves_out_the_others_and_its_comments() {
     let s = model(&core, &t1);
     assert_eq!(lines(&s), ["t1 completed bob", "t1 created bob"]);
     assert!(s.empty.is_none() && !s.more);
+    assert_eq!(s.total, Some(2));
     // (The shell writes it as `task`.)
     assert_eq!(
         serde_json::to_value(&t1).unwrap(),

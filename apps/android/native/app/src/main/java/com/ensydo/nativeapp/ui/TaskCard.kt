@@ -506,6 +506,8 @@ fun TaskCardOverlay(
     onAssignee: (() -> Unit)? = null,
     /** Other features' entries in ⋯, after Pin ([CardMenuEntry]). */
     moreEntries: List<CardMenuEntry> = emptyList(),
+    /** Its ⋯ opened or closed: [moreEntries] work out what costs something only while it shows. */
+    onMenuShown: (Boolean) -> Unit = {},
     /** Opens already full screen, with no ride (a screenshot of the maximized card). */
     startFull: Boolean = false,
     /** Its dates from the core's task card (the When chip), a new task's from its draft card ([DraftPicks]); null until the core has them. */
@@ -822,6 +824,7 @@ fun TaskCardOverlay(
         add(CardMenuEntry("delete", stringResource(if (task.kind == "note") R.string.delete_note else R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
     }
     val menu = if (moreOpen || keyed.value != null) fullMenu else emptyList()
+    LaunchedEffect(moreOpen) { onMenuShown(moreOpen) }
     // @feature:tasks.detail-actions
     val quick = cardQuick(shown, fullMenu, task?.done == true, facts.priority.takeIf { canPriority }, { priorityOpen = true }, onAssignee, onTags, { asked.comment += 1 }.takeIf { task != null && comments != null })
 
