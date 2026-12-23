@@ -179,7 +179,7 @@ export const FEATURES: Feature[] = [
   { id: 'habits.watch', title: 'Watch someone else\'s routine read-only, file it in a category, stop watching', web: 'done', android: 'done' },
   { id: 'history.activity', title: 'Activity timeline of everything in my lists, filterable by person, list and kind', web: 'done', android: 'gap:mRBdsDZS' },
   { id: 'history.archive', title: 'Archived lists and areas', web: 'done', android: 'done' },
-  { id: 'history.completed', title: 'Completed tasks archive with Won\'t do', web: 'done', android: 'gap:mRBdsDZS' },
+  { id: 'history.completed', title: 'Completed tasks archive with Won\'t do', web: 'done', android: 'done' },
   { id: 'history.drafts', title: 'Drafts of changes kept after a task was deleted or moved elsewhere', web: 'done', android: 'gap:mRBdsDZS' },
   { id: 'history.trash', title: 'Trash of deleted tasks, lists and areas with restore and delete forever', web: 'done', android: 'done' },
   { id: 'import.google-tasks', title: 'Import a Google Takeout of Google Tasks', web: 'done', android: 'gap:fYlVvK8D' },

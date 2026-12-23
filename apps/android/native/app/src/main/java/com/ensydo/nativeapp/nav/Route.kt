@@ -102,8 +102,17 @@ sealed interface Route {
         override val tag = "route-trash"
     }
 
+    /** History's Completed and Won't do (opened from Browse, as the web's History tabs). */
+    data object Completed : History {
+        override val coreKey = """{"screen":"completed"}"""
+        override val tag = "route-completed"
+    }
+
+    /** A page of History (the web's History tool's tabs), opened from Browse's rows. */
+    sealed interface History : Top
+
     /** The Archive or the Trash: a page of lists to restore. */
-    sealed interface Bin : Top {
+    sealed interface Bin : History {
         override val coreKey: String
     }
 

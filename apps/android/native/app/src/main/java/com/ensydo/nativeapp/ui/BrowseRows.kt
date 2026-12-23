@@ -35,6 +35,7 @@ import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.ui.lucide.Archive
+import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
@@ -55,14 +56,14 @@ class BrowseRowsScope(
     val calendar: Boolean,
     /** The Reminders tool shows. */
     val reminders: Boolean,
-    val bin: Route.Bin?,
+    val bin: Route.History?,
     val openArea: String?,
     val view: Route.View?,
     val onOpenInbox: () -> Unit,
     val onOpenList: (String) -> Unit,
     val onOpenCalendar: () -> Unit,
     val onOpenReminders: () -> Unit,
-    val onOpenBin: (Route.Bin) -> Unit,
+    val onOpenBin: (Route.History) -> Unit,
     val onOpenArea: (String) -> Unit,
     val onOpenPlace: (Place) -> Unit,
     val onOpenView: (Route.View) -> Unit,
@@ -371,13 +372,17 @@ private val toolRows: BrowseRows = {
         // The Archive and the Trash, as the web's tools and nav menu have them.
         // @feature:lists.archive
         // @feature:lists.delete
-        for (route in listOf(Route.Archive, Route.Trash)) {
-            val trash = route == Route.Trash
-            val icon = if (trash) LucidePaths.Trash2 else LucidePaths.Archive
+        // @feature:history.completed
+        for (route in listOf(Route.Completed, Route.Archive, Route.Trash)) {
+            val (key, name, icon) = when (route) {
+                Route.Completed -> Triple("tool:completed", R.string.view_completed, LucidePaths.CircleCheck)
+                Route.Trash -> Triple("tool:trash", R.string.view_trash, LucidePaths.Trash2)
+                else -> Triple("tool:archive", R.string.view_archive, LucidePaths.Archive)
+            }
             BrowseRow(
                 ui,
-                if (trash) "tool:trash" else "tool:archive",
-                stringResource(if (trash) R.string.view_trash else R.string.view_archive),
+                key,
+                stringResource(name),
                 { mono -> GlyphMark(ListGlyph.Lucide(icon), mono ?: c.mutedForeground) },
                 0,
                 bin == route,

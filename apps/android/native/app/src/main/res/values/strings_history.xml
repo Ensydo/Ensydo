@@ -10,4 +10,7 @@
         <item quantity="one">Deleted tasks and lists stay here for %d day.</item>
         <item quantity="other">Deleted tasks and lists stay here for %d days.</item>
     </plurals>
+    <string name="wontdo_name">Won’t do</string>
+    <string name="empty_completed">Nothing done yet.</string>
+    <string name="empty_wontdo">Nothing marked won’t do.</string>
 </resources>
