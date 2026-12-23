@@ -101,7 +101,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         shown("go-today")
         // Only what matches.
         rule.onNodeWithTag("search-command-settings").assertDoesNotExist()
-        rule.onNodeWithTag("search-command-go-today").performClick()
+        rule.onNode(hasTestTag("search-command-go-today") and inSight).performClick()
         rule.waitForIdle()
         assertEquals(listOf("go today"), ran)
     }
@@ -119,7 +119,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         listOf("inbox", "today", "upcoming", "habits", "calendar", "updates", "reminders", "completed").forEach { list.performScrollToKey("command:go-$it") }
         rule.onNodeWithTag("search-command-go-activity").assertDoesNotExist()
         list.performScrollToKey("command:go-reminders")
-        rule.onNodeWithTag("search-command-go-reminders").performClick()
+        rule.onNode(hasTestTag("search-command-go-reminders") and inSight).performClick()
         rule.waitForIdle()
         assertEquals(listOf("reminders"), ran)
     }
@@ -132,7 +132,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         shown("new-task")
         val list = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("search-results")))
         list.performScrollToKey("command:go-updates")
-        rule.onNodeWithTag("search-command-go-updates").performClick()
+        rule.onNode(hasTestTag("search-command-go-updates") and inSight).performClick()
         rule.waitForIdle()
         assertEquals(listOf("updates"), ran)
     }
@@ -170,7 +170,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("search-command-settings").assertDoesNotExist()
         val list = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("search-results")))
         list.performScrollToKey("command:priority-3")
-        rule.onNodeWithTag("search-command-priority-3").performClick()
+        rule.onNode(hasTestTag("search-command-priority-3") and inSight).performClick()
         rule.waitForIdle()
         assertEquals(listOf("task ${CoreCommand.Priority(3)}"), ran)
     }
@@ -184,7 +184,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         shown("duplicate")
         rule.onNodeWithTag("search-input").performTextReplacement("errands")
         shown("move-l2")
-        rule.onNodeWithTag("search-command-move-l2").performClick()
+        rule.onNode(hasTestTag("search-command-move-l2") and inSight).performClick()
         rule.waitForIdle()
         assertEquals(listOf("task ${CoreCommand.Move("l2", "Errands", listOf("cmd_move"))}"), ran)
     }
