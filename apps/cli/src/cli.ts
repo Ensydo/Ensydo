@@ -100,6 +100,7 @@ import {
   shortId,
   idMatches,
   oneLine,
+  quoted,
   safe,
   taskJson,
   taskUrl,
@@ -284,27 +285,27 @@ async function feedback(args: string[], flags: Flags, env: CliEnv, out: (x: unkn
         out(`${base62(t.id)}  ${t.status === 'fixed' ? `fixed in ${t.fixedIn}` : t.status}`);
         out(`language: ${t.locale}, ${t.mode}`);
         out(
-          `email:    ${t.email ? `${t.email.address} (${t.email.account ? 'account' : 'typed in'})` : 'none: replies only reach the app'}`,
+          `email:    ${t.email ? `${oneLine(t.email.address)} (${t.email.account ? 'account' : 'typed in'})` : 'none: replies only reach the app'}`,
         );
         if (t.device) {
           out(
-            `app:      ${t.device.version}, ${t.device.platform}${t.device.device ? `, ${t.device.device}` : ''}`,
+            `app:      ${oneLine([t.device.version, t.device.platform, t.device.device].filter(Boolean).join(', '))}`,
           );
-          out(`language: ${t.device.language}`);
-          for (const e of t.device.errors) out(`error:    ${e}`);
+          out(`language: ${oneLine(t.device.language)}`);
+          for (const e of t.device.errors) out(`error:    ${oneLine(e)}`);
         }
         for (const msg of t.messages) {
           out('');
           out(
             `--- ${msg.team ? 'Ensydo team' : 'Sender'}, ${msg.at.slice(0, 16).replace('T', ' ')}${msg.screenshot ? ' (screenshot, in the app)' : ''}`,
           );
-          if (msg.error) out(`[error attached: ${msg.error}]`);
-          out(msg.text);
+          if (msg.error) out(`[error attached: ${oneLine(msg.error)}]`);
+          out(quoted(msg.text));
         }
         if (t.draft) {
           out('');
           out(`--- Draft, not sent (${t.draft.at.slice(0, 16).replace('T', ' ')})`);
-          out(t.draft.text);
+          out(quoted(t.draft.text));
         }
         return;
       }

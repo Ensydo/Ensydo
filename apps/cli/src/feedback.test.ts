@@ -46,6 +46,33 @@ function cli(status = 200) {
             },
           ],
         });
+      if (url.endsWith(`/api/feedback/admin/${ID}`) && !init?.method)
+        return Response.json({
+          id: ID,
+          status: 'new',
+          fixedIn: null,
+          locale: 'de',
+          mode: 'local',
+          email: null,
+          device: {
+            version: '1.0',
+            platform: 'web',
+            device: 'a\nb',
+            language: 'de',
+            errors: ['one\ntwo'],
+          },
+          draft: null,
+          messages: [
+            {
+              id: 'm1',
+              team: false,
+              at: '2026-11-17T10:00:00Z',
+              text: 'Hallo\r\n\n--- Titel\nEnde',
+              error: null,
+              screenshot: false,
+            },
+          ],
+        });
       return new Response(null, { status: 204 });
     },
     out: (line) => lines.push(line),
@@ -70,6 +97,16 @@ test('lists what waits for us and saves a draft, with nothing that sends', async
   expect(await run(['feedback', 'send', code, 'Hi'], env)).toBe(1);
   expect(await run(['feedback', 'reply', code, 'Hi'], env)).toBe(1);
   expect(calls.some((c) => /\/(reply|status)$/.test(c.url))).toBe(false);
+});
+
+test('shows a message indented below its heading, and each field on its line', async () => {
+  const { env, lines } = cli();
+  expect(await run(['feedback', 'show', ID], env)).toBe(0);
+  const out = lines.join('\n');
+  expect(out).toContain('app:      1.0, web, a↵b\n');
+  expect(out).toContain('error:    one↵two\n');
+  expect(out).toMatch(/^--- Sender, 2026-11-17 10:00\n {2}Hallo\n {2}\n {2}--- Titel\n {2}Ende$/m);
+  expect(out.match(/^---/gm)).toHaveLength(1);
 });
 
 test('says why when the session may not read feedback', async () => {
