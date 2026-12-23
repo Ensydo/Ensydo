@@ -198,7 +198,7 @@ internal fun ColumnScope.ResetBody(state: UiState, actions: ResetActions) {
             Note("reset-start-over") {
                 Txt(stringResource(R.string.reset_start_over_list), Type.bodyMedium, c.foreground)
                 for (item in listOf(R.string.reset_start_over_tasks, R.string.reset_start_over_lists, R.string.reset_start_over_files)) {
-                    Txt("•  " + stringResource(item), Type.body, c.mutedForeground, maxLines = 2)
+                    Txt("•  " + stringResource(item), Type.body, c.mutedForeground, maxLines = Int.MAX_VALUE)
                 }
                 Spacer(Modifier.height(4.dp))
                 Txt(stringResource(R.string.reset_start_over_shared), Type.body, c.mutedForeground, maxLines = 4)

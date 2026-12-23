@@ -17,7 +17,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -43,6 +43,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.largestLetters
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.Dispatchers
@@ -148,7 +149,13 @@ fun RecoveryKeyActions(key: RecoveryKey, account: String, onError: (String?) -> 
         uri ?: return@rememberLauncherForActivityResult
         scope.launch { onError(if (writeTo(context, uri) { writeRecoveryPdf(text, it) }) null else pdfFailed) }
     }
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Side by side; one under another with the largest letters, where a third of the width breaks "Download".
+    FlowRow(
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        maxItemsInEachRow = if (largestLetters()) 1 else 3,
+    ) {
         KeyAction(stringResource(if (copied) R.string.action_copied else R.string.action_copy), "rk-copy", Modifier.weight(1f)) {
             val clip = ClipData.newPlainText("", key.value).apply {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

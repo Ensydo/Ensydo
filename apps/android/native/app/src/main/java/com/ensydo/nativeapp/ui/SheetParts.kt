@@ -55,6 +55,7 @@ internal fun SheetTitle(text: String) {
         LocalColors.current.foreground,
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
         align = TextAlign.Center,
+        maxLines = 3,
     )
 }
 
@@ -225,7 +226,7 @@ internal fun PrimaryButton(
         fill = fill,
         pressed = Ok.mix(Color.Black, fill, 0.12f),
     ) {
-        Txt(text, style, c.onPrimary, Modifier.padding(horizontal = 16.dp))
+        Txt(text, style, c.onPrimary, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2, align = wrappedAlign())
     }
 }
 

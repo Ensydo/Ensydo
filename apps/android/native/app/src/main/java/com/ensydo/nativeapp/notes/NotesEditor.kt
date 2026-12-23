@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -670,9 +671,10 @@ private fun NoteField(
     var tapped by remember { mutableStateOf<LinkTap?>(null) }
     Box {
         // Empty notes say what goes here, from what the field shows (typing hides it at once), in the
-        // field's own type so it sits where the text goes; TalkBack hears the field, not this.
-        if (placeholder != null && value.text == SENTINEL.toString()) {
-            BasicText(placeholder, Modifier.testTag("note-placeholder").semantics { hideFromAccessibility() }, style = style.copy(color = c.mutedForeground))
+        // field's own type so it sits where the text goes; TalkBack hears it as the field's name, not this.
+        val hint = placeholder?.takeIf { value.text == SENTINEL.toString() }
+        if (hint != null) {
+            BasicText(hint, Modifier.testTag("note-placeholder").semantics { hideFromAccessibility() }, style = style.copy(color = c.mutedForeground))
         }
         // On a range of cells, the text menu's Paste fills them as Ctrl+V does (the field's own
         // paste would arrive as typing in the head cell).
@@ -780,6 +782,7 @@ private fun NoteField(
                     .focusRequester(focusRequester)
                     .onFocusChanged { onFocus(it.isFocused) }
                     .testTag("notes-row-$index")
+                    .semantics { if (hint != null) contentDescription = hint }
                     .onPreviewKeyEvent { e ->
                         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val at = (value.selection.start - 1).coerceAtLeast(0)

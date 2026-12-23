@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.RecoveryKey
 import com.ensydo.nativeapp.backup.BackupActions
 import com.ensydo.nativeapp.backup.BackupSection
 import com.ensydo.nativeapp.backup.BackupUi
@@ -29,8 +33,12 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.screens.settings.PlanHours
 import com.ensydo.nativeapp.screens.settings.PlanHoursGroup
+import com.ensydo.nativeapp.ui.account.CodesBody
+import com.ensydo.nativeapp.ui.account.NewRecoveryKeyBody
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
+import com.ensydo.nativeapp.ui.account.TwoStepEnd
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
+import com.ensydo.nativeapp.ui.account.RecoveryKeyGroup
 import com.ensydo.nativeapp.ui.dates.WhenContent
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
@@ -103,9 +111,10 @@ class LargeTextTest : NotesComposeTest() {
     // @feature:tasks.due-date
     @Test
     @Config(qualifiers = SMALL_GERMAN, fontScale = 1.3f)
-    fun `the date sheet keeps its tick in German`() {
+    fun `the date sheet keeps its tick in German, and its tiles are whole`() {
         showWhen(WhenPage.Main)
         assertDone("when-done")
+        for (tile in listOf("time", "deadline", "repeat", "reminder")) assertWhole("tile-$tile")
     }
 
     // @feature:tasks.deadline
@@ -186,6 +195,45 @@ class LargeTextTest : NotesComposeTest() {
     fun `the backup's rows are whole in German`() {
         showBackup()
         assertWhole("settings-backup")
+    }
+
+    // @feature:backup.recovery-key-new
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 1.3f)
+    fun `the recovery key's row is whole in German`() {
+        show { RecoveryKeyGroup(NewRecoveryKeyState(), "a@example.com", RecoveryKeyActionsVm(onNew = {}, onSave = {}, onClose = {})) }
+        assertWhole("settings-recovery")
+    }
+
+    // @feature:backup.recovery-key-new
+    @Test
+    fun `a sheet's next step starts at its top`() {
+        var step by mutableStateOf(0)
+        show { Column(Modifier.height(300.dp)) { SheetForm(step) { for (i in 0..9) Box(Modifier.fillMaxWidth().height(100.dp).testTag("$step-$i")) } } }
+        rule.onNodeWithTag("0-9").performScrollTo()
+        rule.runOnIdle { step = 1 }
+        rule.onNodeWithTag("1-0").assertIsDisplayed()
+    }
+
+    // @feature:backup.recovery-key-new
+    @Test
+    fun `the new recovery key and what's said about it are whole`() {
+        val key = RecoveryKey("K7QM-2P4D-9XHV-RT3B-WC8N-JF5A-6EZG-YS1K")
+        show { Column { NewRecoveryKeyBody(NewRecoveryKeyState(key = key), "a@example.com", RecoveryKeyActionsVm(onNew = {}, onSave = {}, onClose = {})) {} } }
+        assertWhole("screen")
+    }
+
+    // @feature:account.two-step
+    @Test
+    fun `the backup codes and what's said about them are whole`() {
+        show { Column { CodesBody(TwoStepEnd.Codes(listOf("4f2k-9q8m", "m9pw-6t4z", "w6ty-3n9d"))) {} } }
+        assertWhole("screen")
+    }
+
+    @Test
+    fun `a limit of lines grows with the letters, a title's or a row's doesn't`() {
+        assertEquals(listOf(1, 2, 7, Int.MAX_VALUE), listOf(1, 2, 3, Int.MAX_VALUE).map { linesAt(it, 2f) })
+        assertEquals(3, linesAt(3, 1f))
     }
 
     // @feature:calendar.plan-hours

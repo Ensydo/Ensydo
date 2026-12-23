@@ -50,8 +50,8 @@ internal fun Group(
     val c = LocalColors.current
     val shape = RoundedCornerShape(Radii.radiusPage)
     Column(modifier.padding(horizontal = 8.dp)) {
-        if (title != null) Row(Modifier.padding(start = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt(title, Type.meta.copy(fontWeight = FontWeights.fontMedium), c.mutedForeground)
+        if (title != null) Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt(title, Type.meta.copy(fontWeight = FontWeights.fontMedium), c.mutedForeground, Modifier.weight(1f, fill = false), maxLines = Int.MAX_VALUE)
             if (scope != null) {
                 Txt(
                     scope,
@@ -106,7 +106,7 @@ internal fun QuietAction(text: String, tag: String, enabled: Boolean = true, mod
             destructive -> c.destructive
             else -> c.foreground
         }
-        Txt(text, Type.rowMedium, color, Modifier.padding(horizontal = 12.dp, vertical = 2.dp), maxLines = 2, align = TextAlign.Center)
+        Txt(text, Type.rowMedium, color, Modifier.padding(horizontal = 12.dp, vertical = 2.dp), maxLines = 2, align = wrappedAlign())
     }
 }
 
@@ -115,10 +115,10 @@ internal fun QuietAction(text: String, tag: String, enabled: Boolean = true, mod
  * label within a word (large text, a long button), the action goes under it.
  */
 @Composable
-internal fun ActionRow(vertical: Dp = 6.dp, label: @Composable () -> Unit, action: @Composable () -> Unit) {
+internal fun ActionRow(modifier: Modifier = Modifier, vertical: Dp = 6.dp, label: @Composable () -> Unit, action: @Composable () -> Unit) {
     Layout(
         contents = listOf(label, action),
-        Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = vertical),
+        modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = vertical),
     ) { (labels, actions), constraints ->
         val text = labels.first()
         val button = actions.first()

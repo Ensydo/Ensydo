@@ -25,6 +25,10 @@ import androidx.compose.ui.unit.dp
 /** From this font size on, what shares a line with its name goes below it. */
 internal const val LARGE_FONT = 1.3f
 
+/** Letters so large that half as many tiles fit beside each other. */
+@Composable
+internal fun largestLetters() = LocalDensity.current.fontScale >= 1.5f
+
 /**
  * A choice of a few (stock M3 segmented buttons, the web's `segmented`): `tag-<option>` each. The
  * parts not chosen sit on the track's quiet fill, the chosen one on `segment-on`, so it stands out

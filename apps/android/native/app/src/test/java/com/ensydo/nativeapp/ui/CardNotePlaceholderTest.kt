@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -88,6 +92,8 @@ class CardNotePlaceholderTest {
         compose.setContent { Card("", empty) }
         compose.awaitNotes()
         compose.onNodeWithTag("note-placeholder").assertExists()
+        // TalkBack names the empty field with it; what's typed takes its place.
+        compose.onNodeWithTag("notes-row-0").assertContentDescriptionEquals("Add a note")
     }
 
     // @feature:tasks.description
@@ -97,6 +103,7 @@ class CardNotePlaceholderTest {
         compose.awaitNotes()
         compose.onNodeWithTag("notes-row-0").performTextInput("C")
         compose.onNodeWithTag("note-placeholder").assertDoesNotExist()
+        compose.onNodeWithTag("notes-row-0").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
     }
 
     @Test

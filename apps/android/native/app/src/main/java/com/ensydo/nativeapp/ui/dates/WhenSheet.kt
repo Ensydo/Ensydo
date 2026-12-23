@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.heading
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.PlanHours
 import com.ensydo.nativeapp.ui.LARGE_FONT
+import com.ensydo.nativeapp.ui.largestLetters
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarArrowRight
@@ -241,6 +242,7 @@ private fun MainPage(
     // The quick starts: Today, This Evening, Tomorrow, next Monday.
     val joined = sheetLook()?.joined == true
     val largest = largestLetters()
+    val large = LocalDensity.current.fontScale >= LARGE_FONT
     if (reader == null || typed.isBlank()) {
         TileRows(m.quick.size, if (largest) 2 else m.quick.size, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp)) { i, shape ->
             val q = m.quick[i]
@@ -270,7 +272,7 @@ private fun MainPage(
     Calendar(selected = m.pickerStart?.date, deadline = false, tag = "when-calendar", today = m.today, start = m.start?.let { m.pickerStart?.date }, due = m.deadlineDue?.date) { onEdit(WhenEdit.Start(it)) }
     val length = m.length.picked?.let { lengthLabel(it) }
     // The start's time and the deadline, then the repeat and the reminders, two by two.
-    TileRows(4, if (largest) 1 else 2, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) { i, shape ->
+    TileRows(4, if (large) 1 else 2, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) { i, shape ->
         if (i == 0) PageTile(
             name = "time",
             ink = c.info,
@@ -417,6 +419,7 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
     val locale = locale()
     val joined = sheetLook()?.joined == true
     val largest = largestLetters()
+    val large = LocalDensity.current.fontScale >= LARGE_FONT
     PageHead(stringResource(R.string.deadline), deadline = true) { show(WhenPage.Main) }
     TileRows(m.deadlineQuick.size, if (largest) 2 else m.deadlineQuick.size, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) { i, shape ->
         val q = m.deadlineQuick[i]
@@ -442,7 +445,7 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
         }
         Txt(text, Type.body, if (m.tone == "late") c.foreground else c.destructive, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp).testTag("deadline-words"))
     }
-    TileRows(2, if (largest) 1 else 2, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) { i, shape ->
+    TileRows(2, if (large) 1 else 2, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) { i, shape ->
         if (i == 0) PageTile(
             name = "deadline-time",
             ink = c.destructive,
@@ -544,10 +547,6 @@ internal fun PageHead(title: String, deadline: Boolean, onBack: () -> Unit) {
         }
     }
 }
-
-/** Letters so large that half as many tiles fit beside each other. */
-@Composable
-private fun largestLetters() = LocalDensity.current.fontScale >= 1.5f
 
 /** [count] tiles, [across] in a row, all as wide (the last row's too); each gets its number and its corners. */
 @Composable
