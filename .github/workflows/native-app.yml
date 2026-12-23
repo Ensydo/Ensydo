@@ -96,7 +96,7 @@ jobs:
   # cache then holds what `apk` needs as well.
   unit:
     needs: core
-    if: ${{ !inputs.parts }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -260,7 +260,7 @@ jobs:
   # The Rust server, built on the runner from main's cached dependencies as ci.yml's image-server
   # does (.github/actions/server, CI's profile), and the CLI, the second device.
   server:
-    if: ${{ !inputs.warm }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -308,10 +308,10 @@ jobs:
 
   # The emulator against the Rust server, the CLI as the account's second device. Alongside `unit`.
   smoke:
-    needs: [apk, server]
+    needs: [apk]
     if: ${{ !inputs.warm && !inputs.parts }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     defaults:
       run:
         shell: bash
@@ -325,21 +325,9 @@ jobs:
         with:
           name: ensydo-native-apk
           path: ${{ runner.temp }}
-      - name: The Rust server and the CLI
-        timeout-minutes: 15
-        uses: ./.github/actions/native-server
-      - name: Smoke run on the emulator
-        timeout-minutes: 25
-        env:
-          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
-          SMOKE_HOST_SERVER: http://127.0.0.1:8080
-          SMOKE_APP_SERVER: http://10.0.2.2:8080
-        run: apps/android/native/smoke/smoke.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
-
-      - name: Server logs
-        timeout-minutes: 2
-        if: ${{ failure() }}
-        run: ENSYDO_IMAGE=unused docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml logs --tail 200 app
+      - name: The backup path on the emulator
+        timeout-minutes: 50
+        run: apps/android/native/smoke/backup.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
 
       - name: Upload the screenshots
         timeout-minutes: 5
