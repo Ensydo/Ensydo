@@ -62,7 +62,7 @@ metadata`, kept current by `rust-lint`'s `native-sees --check`; the Gradle build
   When several agents work at once they push to the branch `next`, and one of them lands it on main
   in batches, as pull requests with the full gate. A push to `next` runs the always-on part, the
   Rust workspace, `kernel-tests` (what the core hands the apps has size caps there), the native
-  app's core and unit tests (no APK, no emulator) and one shard of core e2e specs (`NEXT_SPECS` in
+  app's unit tests and its release APK on the emulator (R8 breaks things no unit test sees) and one shard of core e2e specs (`NEXT_SPECS` in
   `pr-gates.ts`), whatever it changed. One run at a time; pushes that
   wait collapse into the newest, so a green run stands for every commit before it. Its summary
   check is named `next`, not `gate`, and `gh-release.ts` counts only main's pushes.

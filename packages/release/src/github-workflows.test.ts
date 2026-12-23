@@ -271,14 +271,14 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     expect(code).toMatch(
       /^ {2}group: ci-\$\{\{ .* \|\| github\.event_name == 'push' && github\.ref == 'refs\/heads\/next' && 'next' \|\| github\.run_id \}\}\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m,
     );
-    // Without the emulator there, with it everywhere else.
-    expect(job('native')).toMatch(/units: \$\{\{ needs\.plan\.outputs\.next == 'true' \}\}$/m);
+    // With the release APK on the emulator there too: R8 broke the task card on next once, unseen.
+    expect(job('native')).not.toMatch(/^ {4}with:/m);
     const native = read('native-app.yml');
     for (const name of ['apk', 'server', 'smoke'])
       expect(
         jobsOf(native).find((j) => j.startsWith(`  ${name}:`)),
         name,
-      ).toMatch(/^ {4}if: \$\{\{ !inputs\.warm && !inputs\.units(?: && !inputs\.parts)? \}\}$/m);
+      ).toMatch(/^ {4}if: \$\{\{ !inputs\.warm(?: && !inputs\.parts)? \}\}$/m);
     // Its failures count (only `warm`'s don't).
     expect(native.match(/continue-on-error: .*/g)).toEqual([
       'continue-on-error: ${{ inputs.warm == true }}',

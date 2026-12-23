@@ -230,7 +230,7 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(plan([], sel([]), none, { push: true, full: true }).e2e).toBe('all');
   });
 
-  it("next's push: the core specs, the Rust workspace, the kernel's tests, the native app's units, whatever changed (cnQ53ipW)", () => {
+  it("next's push: the core specs, the Rust workspace, the kernel's tests, the native app with its smoke run, whatever changed (cnQ53ipW)", () => {
     const p = plan(['docs/x.md'], sel([]), none, { next: true });
     expect(p).toMatchObject({
       next: true,

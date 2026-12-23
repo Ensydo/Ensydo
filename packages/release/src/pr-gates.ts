@@ -103,7 +103,7 @@ export interface Plan {
   rust: boolean;
   /** The native Android theme against the web CSS (ci.yml `tokens`) */
   tokens: boolean;
-  /** next's fast run (`nextPlan`): the native app without its smoke, e2e without the restart */
+  /** next's fast run (`nextPlan`): e2e without the restart */
   next: boolean;
   /** One line per part: what runs and why */
   why: string[];
@@ -309,7 +309,7 @@ function nextPlan(): Plan {
     next: true,
     why: [
       `e2e: the core specs (${NEXT_SPECS.join(', ')})`,
-      'native app: its core and unit tests, no smoke run',
+      'native app: its unit tests and the release APK on an emulator, always on next',
       'kernel tests, rust: always on next',
       'screenshots, motion, android, tokens: skipped (the pull request to main runs what the diff reaches)',
     ],
