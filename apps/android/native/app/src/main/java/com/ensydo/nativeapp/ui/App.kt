@@ -459,6 +459,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // (A spot of the page before isn't this one's.)
         LaunchedEffect(route) { ui.plus.drop = null }
         ui.dragOff = vm::dragOff
+        ui.endTour = vm::endTour
+        ui.takeTour = vm::takeTour
         // @feature:calendar.add-task
         ui.newTaskAt = { spot ->
             ui.barCard = null

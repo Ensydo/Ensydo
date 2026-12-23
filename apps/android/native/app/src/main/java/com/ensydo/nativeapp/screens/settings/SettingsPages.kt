@@ -51,6 +51,8 @@ class SettingsPageArgs(
     val onWake: (String) -> Unit = {},
     /** Your data's backup (backup/BackupSettings.kt); null: none here (a preview). */
     val backup: (@Composable () -> Unit)? = null,
+    /** Help's Take the tour. */
+    val onTour: () -> Unit = {},
 )
 
 /** A Settings page's rows, added to the page's list. */
