@@ -42,7 +42,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * New list and Edit list (the web's ListEditor): the icon's tile beside the name, and for a new
- * list whether it's a list or a board. [name] is the list's name when editing, null for a new
+ * list whether it's a list, a board or a notebook ([LIST_KINDS]). [name] is the list's name when editing, null for a new
  * list; [color] and [icon] are what it starts with (a new list's colour is the core's
  * `freshColor`). The tile opens the second page, Icon and colour, as the web's phone sheet does;
  * its swatches and what a pick makes of the colour are the core's ([colors]), and the colour is
@@ -70,15 +70,16 @@ fun ListEditBody(
      */
     marked: Boolean? = null,
     /**
+     * [kind]: what a new list shows as, one of [LIST_KINDS] (`list` for an edit or an area).
      * [template]: the template a new list is made from, null for an empty one. [into]: the area it
      * goes in (the Area row's, else [startArea]), null for none (the web's `newList` `into`).
      * [mark]: the switch as saved (the core's Edit `marked`), null where there's none or it wasn't changed.
      */
-    onSave: (name: String, board: Boolean, color: Picked?, icon: Picked?, template: String?, into: String?, mark: Boolean?) -> Unit,
+    onSave: (name: String, kind: String, color: Picked?, icon: Picked?, template: String?, into: String?, mark: Boolean?) -> Unit,
 ) {
     val creating = name == null
     var text by rememberSaveable { mutableStateOf(name.orEmpty()) }
-    var board by rememberSaveable { mutableStateOf(false) }
+    var kind by rememberSaveable { mutableStateOf("list") }
     var colour by rememberSaveable { mutableStateOf(color) }
     var glyph by rememberSaveable { mutableStateOf(icon) }
     var mark by rememberSaveable { mutableStateOf(marked) }
@@ -138,25 +139,31 @@ fun ListEditBody(
         }
         if (creating && !area) {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).segmentTrack()) {
-                val kinds = listOf(false to R.string.layout_list, true to R.string.layout_board)
-                kinds.forEachIndexed { i, (isBoard, label) ->
+                val labels = listOf(R.string.layout_list, R.string.layout_board, R.string.layout_notebook)
+                LIST_KINDS.zip(labels).forEach { (k, label) ->
                     SegmentedButton(
-                        selected = board == isBoard,
+                        selected = kind == k,
                         onClick = {
                             // Picking a kind takes its icon, unless another was chosen already (the web's `pickKind`).
                             val picked = templates.firstOrNull { it.id == template }
-                            if (glyph == startIcon(board, picked, icon)) glyph = startIcon(isBoard, picked, icon)
-                            board = isBoard
+                            if (glyph == startIcon(kind, picked, icon)) glyph = startIcon(k, picked, icon)
+                            kind = k
                         },
                         shape = CircleShape,
-                        modifier = Modifier.testTag(if (isBoard) "list-kind-board" else "list-kind-list"),
+                        modifier = Modifier.testTag("list-kind-$k"),
                         colors = segmentColors(),
                     ) { Text(stringResource(label)) }
                 }
             }
             // What the kind is for (the web's `list-kind-explain`).
             Txt(
-                stringResource(if (board) R.string.list_kind_board_explain else R.string.list_kind_list_explain) + " " +
+                stringResource(
+                    when (kind) {
+                        "board" -> R.string.list_kind_board_explain
+                        "notebook" -> R.string.list_kind_notebook_explain
+                        else -> R.string.list_kind_list_explain
+                    },
+                ) + " " +
                     stringResource(R.string.list_kind_later),
                 Type.meta,
                 LocalColors.current.mutedForeground,
@@ -173,7 +180,7 @@ fun ListEditBody(
                 // Picking one takes its icon and colour, unless others were chosen already (the web's `pickTemplate`).
                 val before = templates.firstOrNull { it.id == template }
                 val next = templates.firstOrNull { it.id == id }
-                if (glyph == startIcon(board, before, icon)) glyph = startIcon(board, next, icon)
+                if (glyph == startIcon(kind, before, icon)) glyph = startIcon(kind, next, icon)
                 if (colour == (before?.color ?: color)) colour = next?.color ?: color
                 template = id
             }
@@ -197,7 +204,7 @@ fun ListEditBody(
         PrimaryButton(stringResource(save), "list-save") {
             // Only what was changed: a list the sheet couldn't read the looks of keeps them, and
             // another device's switch stays as it set it.
-            onSave(text, board, Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template, if (areas.size > 1) into else startArea, mark.takeIf { it != marked })
+            onSave(text, if (creating && !area) kind else "list", Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template, if (areas.size > 1) into else startArea, mark.takeIf { it != marked })
         }
     }
 }
@@ -229,9 +236,15 @@ private fun ListLookPage(
 /** The icon a board starts with (the web's `BOARD_ICON`); a list starts with none, the list's. */
 internal const val BOARD_ICON = "lucide:square-kanban"
 
+/** The icon a notebook starts with (the web's `NOTEBOOK_ICON`). */
+internal const val NOTEBOOK_ICON = "lucide:notebook-pen"
+
+/** What a new list can show as (the web's `ListKind`): a notebook is this device's look of a list (notes.notebook). */
+internal val LIST_KINDS = listOf("list", "board", "notebook")
+
 /** The icon a new list starts with (the web's ListEditor `startIcon`): its template's, else its kind's, else [start]. */
-internal fun startIcon(board: Boolean, template: BrowseTemplate?, start: String?): String? =
-    template?.icon ?: (if (board) BOARD_ICON else null) ?: start
+internal fun startIcon(kind: String, template: BrowseTemplate?, start: String?): String? =
+    template?.icon ?: (when (kind) { "board" -> BOARD_ICON; "notebook" -> NOTEBOOK_ICON; else -> null }) ?: start
 
 /** A colour or icon picked in the sheet ([value] null: none, the default icon). */
 @JvmInline
