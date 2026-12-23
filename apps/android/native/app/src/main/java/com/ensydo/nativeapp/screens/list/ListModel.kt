@@ -154,6 +154,10 @@ data class ListModel(
     val area: Boolean = false,
     /** Its icon as the core gives it (an area's page shows it in its header). */
     val icon: ListGlyph? = null,
+    /** Shared with others: how much of what they do here is told (the core's `notify`: `default`, `all`, `mine`, `off`); null: not shared, no Notifications. */
+    val notify: String? = null,
+    /** Someone else's, shared with the user (the core's `member`): no Archive or Delete. */
+    val member: Boolean = false,
 ) {
     /** Read by windows ([count] and each part's `at` are the core's item indices). */
     val windowed: Boolean get() = count >= 0
@@ -176,6 +180,8 @@ data class ListModel(
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
                 moveTargets = moveTargetsOf(json),
+                notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
+                member = json.optBoolean("member"),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),
@@ -241,6 +247,8 @@ data class ListModel(
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
                 moveTargets = moveTargetsOf(json),
+                notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
+                member = json.optBoolean("member"),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
                 today = json.optString("today"),

@@ -2682,6 +2682,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** A shared list's Notifications: how much of what others do in it is told ([level]: `default`, `all`, `mine` or `off`). */
+    // @feature:lists.notifications
+    fun setNotifyLevel(id: String, level: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "notify").put("now", at).put("id", id).put("level", level) }
+    }
+
     /**
      * The list's or area's Archive, or out of the archive again; [withLists]: an area's lists go to
      * the archive with it (the dialog's answer), else they leave it first.

@@ -54,6 +54,16 @@ class ListModelTest {
         assertTrue(ListModel.parse(screen("section")).moveTargets.isEmpty())
     }
 
+    /** A shared list's Notifications level and whether it's someone else's (the core's `notify`, `member`). */
+    // @feature:lists.notifications
+    @Test
+    fun readsItsNotificationsAndWhoseItIs() {
+        val shared = ListModel.parse(screen("section").put("notify", "mine").put("member", true))
+        assertEquals("mine" to true, shared.notify to shared.member)
+        val own = ListModel.parse(screen("section"))
+        assertEquals(null to false, own.notify to own.member)
+    }
+
     @Test
     fun readsWhetherItsTheInboxOrArchived() {
         val m = ListModel.parse(screen("section", archived = true))

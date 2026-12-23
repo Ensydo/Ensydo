@@ -13,19 +13,33 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The ⋮ card's Export (the web's Copies ▸ Export as JSON / CSV) and its failure's note. */
+/** The ⋮ card's Copy & export (the web's Copies ▸ Duplicate, Export as JSON / CSV) and an export's failure's note. */
 class ExportRowsTest : NotesComposeTest() {
-    // Two rows, worded as the web's, each sending its kind.
-    // @feature:lists.export
+    // Copy & export (the web's list ⋯ `list-copies`): Duplicate, then the two exports, worded as
+    // the web's, each sending its kind.
+    // @feature:lists.export @feature:lists.duplicate @feature:lists.menu
     @Test
-    fun theMenuOffersJsonAndCsv() {
+    fun theMenuOffersACopyJsonAndCsv() {
         val sent = mutableListOf<String>()
-        rule.setContent { EnsydoTheme { Column { ExportRows { sent += it } } } }
+        rule.setContent { EnsydoTheme { Column { ListCopiesRow({ sent += "copy" }) { sent += it } } } }
+        rule.onNodeWithText("Copy & export").performClick()
         rule.onNodeWithText("Export as JSON").assertExists()
         rule.onNodeWithTag("list-export-csv").performClick()
+        rule.onNodeWithText("Copy & export").performClick()
         rule.onNodeWithTag("list-export-json").performClick()
+        rule.onNodeWithText("Copy & export").performClick()
+        rule.onNodeWithTag("list-duplicate").performClick()
         rule.waitForIdle()
-        assertEquals(listOf("csv", "json"), sent)
+        assertEquals(listOf("csv", "json", "copy"), sent)
+    }
+
+    // An archived list has no Duplicate (as on the web), only the exports.
+    @Test
+    fun anArchivedListHasNoCopy() {
+        rule.setContent { EnsydoTheme { Column { ListCopiesRow(null) {} } } }
+        rule.onNodeWithTag("list-copies").performClick()
+        rule.onNodeWithTag("list-export-json").assertExists()
+        assertEquals(0, count("list-duplicate"))
     }
 
     // An export that failed says so (the web's `export_failed`), with nothing to undo.

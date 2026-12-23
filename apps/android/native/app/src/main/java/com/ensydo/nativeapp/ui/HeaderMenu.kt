@@ -31,8 +31,6 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.links.CopyLinkRow
 import com.ensydo.nativeapp.ui.lucide.Archive
-import com.ensydo.nativeapp.ui.lucide.Copy
-import com.ensydo.nativeapp.ui.lucide.FileDown
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.NotebookText
 import com.ensydo.nativeapp.ui.lucide.Pencil
@@ -50,6 +48,18 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
         // @feature:views.page-filter
         PageFilterMenuRow(ui) { ui.headerMenu = null }
         if (ui.viewInMore) MenuRow(LucidePaths.Settings2, stringResource(R.string.view_options), tag = "menu-view-options") { ui.headerMenu = HeaderMenu.View }
+        // The list's own entries in the web's groups (`ListMenuItems.svelte`): Edit and the
+        // description; Share, Copy link, Notifications; Move to area, Copy & export; Archive and
+        // Delete (the owner's). Copy link and Copy & export for the Inbox too.
+        // @feature:lists.menu
+        val shown = ui.listShown?.takeIf { state.spaceId == it.id }
+        val list = shown?.takeIf { !it.inbox }
+        if (list != null) {
+            MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
+                ui.headerMenu = null
+                ui.sheet = SheetKind.EditList
+            }
+        }
         ui.listDescribed?.let { described ->
             MenuRow(
                 LucidePaths.NotebookText,
@@ -60,62 +70,58 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                 ui.describe = System.nanoTime()
             }
         }
-        // A copy right below it, the Inbox's too (not of an archived list, as on the web).
-        // @feature:lists.duplicate
-        val copied = ui.listShown?.takeIf { !it.archived && state.spaceId == it.id }
-        if (copied != null) {
-            val original = when {
-                copied.inbox -> stringResource(R.string.list_inbox)
-                else -> copied.name.ifEmpty { stringResource(R.string.untitled) }
-            }
-            val copyName = stringResource(R.string.list_copy_name, original)
-            MenuRow(LucidePaths.Copy, stringResource(R.string.duplicate), tag = "list-duplicate") {
+        // Share… (the web's list ⋯): inviting people to it; an account's (a local profile has no one to invite).
+        // @feature:share.invite-by-email
+        if (list != null && state.session?.local == false) {
+            ShareListRow {
                 ui.headerMenu = null
-                vm.duplicateList(copied.id, copyName)
-            }
-        }
-        // Export as JSON or CSV, any list's, the Inbox's and an archived one's too (the web's Copies ▸ Export).
-        // @feature:lists.export
-        val exported = ui.listShown?.takeIf { state.spaceId == it.id }
-        if (exported != null) {
-            ExportRows { kind ->
-                ui.headerMenu = null
-                vm.exportList(exported.id, kind)
+                ui.sheet = SheetKind.ShareList
             }
         }
         // Copy link, any list's, the Inbox's too (the web's list ⋯).
         // @feature:views.url-links
-        if (exported != null) CopyLinkRow { ui.headerMenu = null; vm.copyLink(exported.id) }
-        // The list's own entries (the web's list ⋯ menu), on a list but the Inbox.
-        // @feature:lists.menu
-        val list = ui.listShown?.takeIf { !it.inbox && state.spaceId == it.id }
-        if (list != null) {
-            MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
+        if (shown != null) CopyLinkRow { ui.headerMenu = null; vm.copyLink(shown.id) }
+        // A shared list's Notifications: how much of what others do in it is told.
+        // @feature:lists.notifications
+        val notify = list?.notify
+        if (list != null && notify != null) {
+            ListNotifyRow(notify) { level ->
                 ui.headerMenu = null
-                ui.sheet = SheetKind.EditList
+                vm.setNotifyLevel(list.id, level)
             }
-            // Share… (the web's list ⋯): inviting people to it; an account's (a local profile has no one to invite).
-            // @feature:share.invite-by-email
-            if (state.session?.local == false) {
-                ShareListRow {
+        }
+        // Move to area (the web's list ⋯ submenu), archived lists too: the core's choices, each
+        // saying what it asks first (sharing it with a shared area, or whether it stays shared).
+        // @feature:areas.move-list
+        if (list != null && list.moveTargets.isNotEmpty()) {
+            var moving by remember { mutableStateOf(false) }
+            Box {
+                MenuRow(LucidePaths.FolderInput, stringResource(R.string.area_move_to), tag = "list-menu-area") { moving = true }
+                MoveToAreaMenu(moving, list.moveTargets, onDismiss = { moving = false }) { t ->
+                    moving = false
                     ui.headerMenu = null
-                    ui.sheet = SheetKind.ShareList
+                    vm.moveToArea(AreaMove(list.id, t.id, ask = t.ask, listName = list.name, areaName = t.name))
                 }
             }
-            // Move to area (the web's list ⋯ submenu), archived lists too: the core's choices, each
-            // saying what it asks first (sharing it with a shared area, or whether it stays shared).
-            // @feature:areas.move-list
-            if (list.moveTargets.isNotEmpty()) {
-                var moving by remember { mutableStateOf(false) }
-                Box {
-                    MenuRow(LucidePaths.FolderInput, stringResource(R.string.area_move_to), tag = "list-menu-area") { moving = true }
-                    MoveToAreaMenu(moving, list.moveTargets, onDismiss = { moving = false }) { t ->
-                        moving = false
-                        ui.headerMenu = null
-                        vm.moveToArea(AreaMove(list.id, t.id, ask = t.ask, listName = list.name, areaName = t.name))
-                    }
-                }
+        }
+        // Copy & export: a copy right below it, the Inbox's too (not of an archived list, as on
+        // the web), and Export as JSON or CSV, any list's.
+        // @feature:lists.duplicate @feature:lists.export
+        if (shown != null) {
+            val original = when {
+                shown.inbox -> stringResource(R.string.list_inbox)
+                else -> shown.name.ifEmpty { stringResource(R.string.untitled) }
             }
+            val copyName = stringResource(R.string.list_copy_name, original)
+            ListCopiesRow(
+                onDuplicate = if (shown.archived) null else ({ ui.headerMenu = null; vm.duplicateList(shown.id, copyName) }),
+            ) { kind ->
+                ui.headerMenu = null
+                vm.exportList(shown.id, kind)
+            }
+        }
+        // Archive and Delete: the owner's (a list shared with the user is left from its Share sheet).
+        if (list != null && !list.member) {
             MenuRow(
                 LucidePaths.Archive,
                 stringResource(if (list.archived) R.string.unarchive_list else R.string.archive_list),
@@ -137,14 +143,6 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
             subTag = "sync-status",
         ) { vm.sync() }
     }
-}
-
-/** The ⋮ card's Export as JSON and as CSV (the web's `list-export-json`, `list-export-csv`): [onExport] gets `json` or `csv`. */
-// @feature:lists.export
-@Composable
-internal fun ExportRows(onExport: (kind: String) -> Unit) {
-    MenuRow(LucidePaths.FileDown, stringResource(R.string.export_json_as), tag = "list-export-json") { onExport("json") }
-    MenuRow(LucidePaths.FileDown, stringResource(R.string.export_csv_as), tag = "list-export-csv") { onExport("csv") }
 }
 
 /**
