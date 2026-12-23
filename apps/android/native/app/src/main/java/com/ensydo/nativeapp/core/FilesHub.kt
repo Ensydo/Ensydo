@@ -3,15 +3,20 @@ package com.ensydo.nativeapp.core
 import androidx.compose.runtime.Immutable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.selects.select
 
 /**
  * A file on its way to a task or comment: its placeholder in the card (the web's `uploads.svelte.ts`
@@ -123,6 +128,34 @@ class FilesHub {
     /** An opened file no app on this device shows: its card says so, as for a failed open. */
     fun noApp(item: String) {
         ends.tryEmit(FilesNote.Done("open", item, null, null, "failed", NO_APP, null, null, null, null))
+    }
+
+    /** How many times the app's core closed ([coreClosed]): a flow waiting on that core ends with it. */
+    private val closes = MutableStateFlow(0)
+
+    /** The app's core closed (a log-out, a lock): every [flow] waiting on it ends, null. */
+    fun coreClosed() = closes.update { it + 1 }
+
+    /**
+     * Sends a flow's event for [transfer] with [send] and waits for its end (the core's `Done` for
+     * that transfer); null when no core took it ([send] false) or the core closed meanwhile, so
+     * nothing waits for an end that won't come.
+     */
+    suspend fun flow(transfer: String, send: () -> Boolean): FilesNote.Done? = coroutineScope {
+        val core = closes.value
+        val end = async(start = CoroutineStart.UNDISPATCHED) { ended.first { it.transfer == transfer } }
+        val closed = async(start = CoroutineStart.UNDISPATCHED) { closes.first { it != core } }
+        val result = if (send()) {
+            select<FilesNote.Done?> {
+                end.onAwait { it }
+                closed.onAwait { null }
+            }
+        } else {
+            null
+        }
+        end.cancel()
+        closed.cancel()
+        result
     }
 
     /** An upload no core took: its placeholder goes. */
