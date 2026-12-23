@@ -34,6 +34,7 @@ use ensydo_kernel::js::{cmp_text, truthy};
 use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
+use ensydo_kernel::repo::filters::create_filter;
 use ensydo_kernel::repo::lists::{
     create_list, create_section, delete_list, delete_section, update_list, update_section,
 };
@@ -51,6 +52,7 @@ use crate::feature::Effects;
 use crate::features::sharing::{self, Flows};
 use crate::features::sync::host::Bridge;
 use crate::features::sync::{self, Call, Engine};
+use crate::screens::filter_editor;
 
 mod areas;
 mod templates;
@@ -152,6 +154,23 @@ pub enum Event {
         id: String,
         /// Its description.
         description: String,
+    },
+    /// The filter editor's Save (`ListActions.saveFilter`): a new filter after the others (its id
+    /// comes back as `made`), or changes to one: its name (trimmed), icon and rules, those a
+    /// newer client wrote kept. Nothing without a name.
+    SaveFilter {
+        /// The time (ms).
+        now: i64,
+        /// What the editor holds.
+        draft: filter_editor::Draft,
+    },
+    /// A saved filter deleted (`deleteFilter`: `deletedAt`, purged after 30 days); ends with an
+    /// [`Undoable`].
+    TrashFilter {
+        /// The time (ms).
+        now: i64,
+        /// The saved filter.
+        id: String,
     },
     /// Archive (`archived`) or take it out of the archive (`archiveList`, `#archive`). An area
     /// to the archive takes the lists right inside it along (`with_lists`, `confirmArchive(true)`),
@@ -455,6 +474,13 @@ pub enum Toast {
         /// The template's name; empty: the shell's "Untitled".
         name: String,
     },
+    /// `toast_filter_deleted`.
+    FilterDeleted {
+        /// The filter's name; empty: the shell's "Untitled".
+        name: String,
+        /// The filter, whose page the Undo shows again.
+        filter: String,
+    },
     /// `toast_list_duplicated` {count}, with what stayed in the original
     /// (`list_duplicated_left`): its done tasks, comments, files, assignees.
     ListDuplicated {
@@ -488,6 +514,8 @@ enum Target {
     List(String),
     /// A section (`updateSection`).
     Section(String),
+    /// A saved filter (`updateFilter`).
+    Filter(String),
     /// A list a Duplicate made: its Undo trashes it (`deleteList`).
     Copy(String),
     /// A template (`updateTemplate`).
@@ -512,6 +540,8 @@ impl Event {
             | Self::EnsureInbox { now }
             | Self::Edit { now, .. }
             | Self::DescribeFilter { now, .. }
+            | Self::SaveFilter { now, .. }
+            | Self::TrashFilter { now, .. }
             | Self::Archive { now, .. }
             | Self::Trash { now, .. }
             | Self::Duplicate { now, .. }
@@ -607,6 +637,12 @@ pub fn update(
     let (flows, bridge) = (sharing.flows(), host.bridge());
     let made_area = matches!(event, Event::CreateArea { .. });
     let made_inbox = matches!(event, Event::EnsureInbox { .. });
+    let made_filter = matches!(event, Event::SaveFilter { .. });
+    // A new filter goes after the others.
+    let last_filter = (screens.view().filters.last())
+        .and_then(|f| f.get("order"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
     host.run_task(now, fx, move |engine| async move {
         let mut made = None;
         let mut added = None;
@@ -632,6 +668,9 @@ pub fn update(
                         Target::List(id) => update_list(&engine, id, was.clone()).await,
                         Target::Section(id) => update_section(&engine, id, was.clone()).await,
                         Target::Template(id) => update_template(&engine, id, was.clone()).await,
+                        Target::Filter(id) => {
+                            update_fields(&engine, "filter", id, was.clone()).await
+                        }
                         #[expect(
                             clippy::cast_precision_loss,
                             reason = "ms of a date, far below 2^53"
@@ -643,6 +682,7 @@ pub fn update(
                             Target::List(id)
                             | Target::Section(id)
                             | Target::Copy(id)
+                            | Target::Filter(id)
                             | Target::Template(id) => {
                                 wrote.push(id.clone());
                             }
@@ -668,6 +708,7 @@ pub fn update(
                     list: &mut made,
                     section: &mut added,
                     exported: &mut exported,
+                    last_filter,
                 };
                 run(&on, event, (copy, from), export, made, &mut wrote).await
             }
@@ -690,6 +731,7 @@ pub fn update(
             call: Call::Lists {
                 made_area: made_area && made.is_some(),
                 made_inbox: made_inbox && made.is_some(),
+                made_filter: made_filter && made.is_some(),
                 made,
                 added,
                 exported,
@@ -723,6 +765,8 @@ struct Made<'a> {
     list: &'a mut Option<String>,
     section: &'a mut Option<String>,
     exported: &'a mut Option<Exported>,
+    /// The last saved filter's order.
+    last_filter: Option<String>,
 }
 
 /// What an Export takes from the screens: the list's `parent` in the view, the Inbox's name and
@@ -958,6 +1002,51 @@ async fn run(
             .await
             .map_err(err)?;
             wrote.push(id);
+        }
+        Event::SaveFilter { draft, .. } => {
+            let name = draft.name.trim();
+            if name.is_empty() {
+                return Ok(None);
+            }
+            let stored = match &draft.id {
+                Some(id) => fields_of(engine, id, "filter").await?,
+                None => None,
+            };
+            let had = stored.as_ref().and_then(|f| f.get("rules"));
+            let rules = filter_editor::rules(&draft, had.and_then(Value::as_object));
+            let mut values = one("name", Value::String(name.to_owned()));
+            values.insert("icon".into(), or_null(draft.icon));
+            values.insert("rules".into(), Value::Object(rules));
+            if let Some(id) = draft.id {
+                update_fields(engine, "filter", &id, values)
+                    .await
+                    .map_err(err)?;
+                wrote.push(id);
+            } else {
+                let order =
+                    order_between(made.last_filter.as_deref(), None).map_err(|e| e.to_string())?;
+                values.insert("order".into(), Value::String(order));
+                let id = create_filter(engine, &values).await.map_err(err)?;
+                *made.list = Some(id.clone());
+                wrote.push(id);
+            }
+        }
+        Event::TrashFilter { now, id } => {
+            let before = fields_of(engine, &id, "filter").await?;
+            update_fields(
+                engine,
+                "filter",
+                &id,
+                one("deletedAt", Value::String(iso(now)?)),
+            )
+            .await
+            .map_err(err)?;
+            wrote.push(id.clone());
+            if let Some(f) = before {
+                let name = name_of(&f);
+                let undo = vec![(Target::Filter(id.clone()), one("deletedAt", Value::Null))];
+                back = Some((undo, Toast::FilterDeleted { name, filter: id }));
+            }
         }
         Event::Archive {
             now,
@@ -1246,10 +1335,15 @@ fn name_of(fields: &Obj) -> String {
 
 /// A list's fields as stored, none for one that isn't there (or isn't a list).
 async fn list_fields(engine: &Engine, id: &str) -> Result<Option<Obj>, String> {
+    fields_of(engine, id, "list").await
+}
+
+/// The stored fields of the record `id` of type `kind`; `None` when it isn't there.
+async fn fields_of(engine: &Engine, id: &str, kind: &str) -> Result<Option<Obj>, String> {
     let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
     Ok(record.and_then(|r| {
         r.payload
-            .filter(|p| p.get("type").and_then(Value::as_str) == Some("list"))
+            .filter(|p| p.get("type").and_then(Value::as_str) == Some(kind))
             .and_then(|p| p.get("fields").and_then(Value::as_object).cloned())
     }))
 }

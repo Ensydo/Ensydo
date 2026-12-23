@@ -11,6 +11,8 @@ apps/android/native/app/src/test/resources/calendar-month.json
 apps/android/native/app/src/test/resources/calendar-layers.json
 # A routine's day, month, writes and editor as the core gives them (`tests/routine.rs` writes them), byte for byte
 apps/android/native/app/src/test/resources/routine-*.json
+# The saved filter editor (crates/ensydo-core/tests/lists.rs)
+apps/android/native/app/src/test/resources/filter-editor.json
 # Today's and Upcoming's samples with events as the core gives them (`tests/screens_calendars.rs` writes them), byte for byte
 apps/android/native/app/src/test/resources/today-events.json
 apps/android/native/app/src/test/resources/upcoming-events.json

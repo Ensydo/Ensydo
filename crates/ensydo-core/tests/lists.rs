@@ -447,6 +447,7 @@ fn a_new_list_goes_after_the_others_with_its_looks() {
             call: Call::Lists {
                 made_area: false,
                 made_inbox: false,
+                made_filter: false,
                 ..
             },
             ..
@@ -2397,6 +2398,7 @@ fn a_device_without_an_inbox_gets_one() {
         Some(SyncOp::Done {
             call: Call::Lists {
                 made_inbox: true,
+                made_filter: false,
                 made_area: false,
                 ..
             },
@@ -2983,4 +2985,212 @@ fn settings_templates_lists_the_live_ones_in_order_with_their_top_level_tasks() 
         name: "Week".into(),
     });
     assert_eq!(w.screen(&key)["templates"][1]["name"], "Week");
+}
+
+/// The filter editor for `input` (as the shell sends it), as JSON.
+fn filter_editor(w: &World, input: &Value) -> Option<Value> {
+    let input = serde_json::from_value(input.clone()).unwrap();
+    let editor = w.core.filter_editor(input)?;
+    Some(serde_json::to_value(editor).unwrap())
+}
+
+/// `draft` after `change`.
+fn tap(w: &World, draft: &Value, change: &Value) -> Value {
+    filter_editor(
+        w,
+        &json!({ "op": "change", "draft": draft, "change": change }),
+    )
+    .unwrap()
+}
+
+fn save_filter(w: &mut World, draft: &Value) -> Vec<SyncOp> {
+    let e = json!({ "event": "saveFilter", "now": NOON, "draft": draft });
+    w.lists(serde_json::from_value(e).unwrap())
+}
+
+// @feature:views.saved-filters
+#[test]
+fn a_new_filter_is_built_from_taps_and_saved_after_the_others() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true })),
+        list("l1", &json!({ "icon": "emoji:🏡", "color": "green" })),
+        list("made", &json!({ "forRoutine": true })),
+        filter("f1", &json!({ "order": "a5" })),
+    ]);
+    let e = filter_editor(&w, &json!({ "op": "start" })).unwrap();
+    assert_eq!(
+        e["icon"],
+        json!({ "kind": "lucide", "name": "list-filter" })
+    );
+    assert_eq!(e["draft"]["status"], "open");
+    let lists: Vec<&Value> = e["lists"].as_array().unwrap().iter().collect();
+    assert_eq!(lists.len(), 2, "not a routine's: {lists:?}");
+    let home = lists.iter().find(|l| l["id"] == "l1").unwrap();
+    assert_eq!(
+        **home,
+        json!({ "id": "l1", "name": "l1", "inbox": false, "color": "green", "on": false,
+                "icon": { "kind": "emoji", "emoji": "🏡" } })
+    );
+    let mut d = e["draft"].clone();
+    for change in [
+        json!({ "change": "list", "id": "l1" }),
+        json!({ "change": "priority", "priority": 3 }),
+        json!({ "change": "priority", "priority": 2 }),
+        json!({ "change": "priority", "priority": 3 }),
+        json!({ "change": "date", "rule": "start", "date": "overdue" }),
+        json!({ "change": "date", "rule": "deadline", "date": "next7" }),
+        json!({ "change": "status", "status": "all" }),
+        json!({ "change": "icon", "icon": "lucide:star" }),
+        // Me, then Not me.
+        json!({ "change": "assignee", "who": "me" }),
+        json!({ "change": "assignee", "who": "me" }),
+        // Unassigned, Assigned, off.
+        json!({ "change": "assignee", "who": "none" }),
+        json!({ "change": "assignee", "who": "none" }),
+        json!({ "change": "assignee", "who": "none" }),
+    ] {
+        d = tap(&w, &d, &change)["draft"].clone();
+    }
+    let e = tap(&w, &d, &json!({ "change": "status", "status": "open" }));
+    assert_eq!(e["assignees"][0], json!({ "who": "me", "pick": "out" }));
+    assert_eq!(e["assignees"][1], json!({ "who": "none", "pick": null }));
+    assert_eq!(e["start"][0], json!({ "date": "overdue", "on": true }));
+    assert_eq!(e["deadline"][0], json!({ "date": "overdue", "on": false }));
+
+    // Without a name nothing is written.
+    let (made, ids, error) = done(&save_filter(&mut w, &e["draft"]));
+    assert_eq!((made, ids, error), (None, vec![], None));
+
+    let mut draft = e["draft"].clone();
+    draft["name"] = json!("  Mine  ");
+    let notes = save_filter(&mut w, &draft);
+    assert!(matches!(
+        notes.first(),
+        Some(SyncOp::Done {
+            call: Call::Lists {
+                made_filter: true,
+                ..
+            },
+            ..
+        })
+    ));
+    let id = done(&notes).0.unwrap();
+    let f = w.fields(&id);
+    assert_eq!(
+        (&f["name"], &f["icon"]),
+        (&json!("Mine"), &json!("lucide:star"))
+    );
+    assert_eq!(
+        f["rules"],
+        json!({ "lists": ["l1"], "priorities": [2], "assignees": ["!me"],
+                "start": ["overdue"], "deadline": ["next7"] })
+    );
+    assert!(f["order"].as_str().unwrap() > "a5");
+    assert_eq!(w.records[&id].space_id, "u1", "the personal space");
+}
+
+// @feature:views.saved-filters
+#[test]
+fn editing_a_filter_keeps_rules_this_version_doesnt_know() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true })),
+        filter(
+            "f1",
+            &json!({ "icon": "emoji:🎯", "rules": {
+                "tags": ["Home", "gone"], "tagsAll": true, "status": "done",
+                "assignees": ["someone"], "start": ["nextMonth"], "weather": ["rain"],
+            } }),
+        ),
+    ]);
+    assert!(filter_editor(&w, &json!({ "op": "start", "id": "nope" })).is_none());
+    let e = filter_editor(&w, &json!({ "op": "start", "id": "f1" })).unwrap();
+    assert_eq!(e["icon"], json!({ "kind": "emoji", "emoji": "🎯" }));
+    // Tags nothing has any more are offered to let go.
+    assert_eq!(
+        e["tags"],
+        json!([{ "tag": "Home", "on": true }, { "tag": "gone", "on": true }])
+    );
+    assert_eq!(e["asksAll"], true);
+    // By the tag's key, whatever its case.
+    let e = tap(&w, &e["draft"], &json!({ "change": "tag", "tag": "home" }));
+    assert_eq!(e["asksAll"], false);
+    let (made, ids, error) = done(&save_filter(&mut w, &e["draft"]));
+    assert_eq!((made, ids, error), (None, vec!["f1".to_owned()], None));
+    let f = w.fields("f1");
+    assert_eq!(f["name"], "f1");
+    assert_eq!(
+        f["rules"],
+        json!({ "tags": ["gone"], "status": "done", "assignees": ["someone"],
+                "start": ["nextMonth"], "weather": ["rain"] })
+    );
+}
+
+// @feature:views.saved-filters
+#[test]
+fn a_deleted_filter_comes_back_with_undo() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true })),
+        filter("f1", &json!({ "name": "Mine" })),
+    ]);
+    let u = undoable(&w.lists(ListsEvent::TrashFilter {
+        now: NOON,
+        id: "f1".into(),
+    }))
+    .unwrap();
+    assert_eq!(
+        u.toast,
+        Toast::FilterDeleted {
+            name: "Mine".into(),
+            filter: "f1".into(),
+        }
+    );
+    assert!(w.fields("f1")["deletedAt"].is_string());
+    assert!(filter_editor(&w, &json!({ "op": "start", "id": "f1" })).is_none());
+    undo(&mut w, &u);
+    assert!(w.fields("f1")["deletedAt"].is_null());
+}
+
+/// The native app's sample of the editor (`src/test/resources/filter-editor.json`, written anew
+/// with `UPDATE_FIXTURES=1`): a new filter's, and one with rules in every row.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test reads and writes its fixture file"
+)]
+fn the_native_apps_filter_editor_sample_is_the_cores() {
+    let w = world(&[
+        list("inbox", &json!({ "inbox": true })),
+        list(
+            "l1",
+            &json!({ "name": "Home", "color": "teal", "icon": "lucide:house" }),
+        ),
+        list("l2", &json!({ "name": "Groceries", "icon": "emoji:🥕" })),
+        list("l3", &json!({ "name": "" })),
+        filter(
+            "f1",
+            &json!({ "name": "This week", "icon": "lucide:star", "rules": {
+                "tags": ["errand", "phone"], "tagsAll": true, "lists": ["l1"],
+                "priorities": [3, 2], "assignees": ["!me"], "start": ["overdue", "next7"],
+                "deadline": ["none"], "status": "all",
+            } }),
+        ),
+    ]);
+    let json = serde_json::to_string_pretty(&json!({
+        "new": filter_editor(&w, &json!({ "op": "start" })),
+        "edit": filter_editor(&w, &json!({ "op": "start", "id": "f1" })),
+    }))
+    .unwrap()
+        + "\n";
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../apps/android/native/app/src/test/resources/filter-editor.json"
+    );
+    if std::env::var_os("UPDATE_FIXTURES").is_some() {
+        std::fs::write(path, &json).unwrap();
+    }
+    assert_eq!(
+        std::fs::read_to_string(path).unwrap_or_default(),
+        json,
+        "run with UPDATE_FIXTURES=1 to write the sample anew"
+    );
 }

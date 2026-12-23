@@ -1,0 +1,300 @@
+{
+  "new": {
+    "draft": {
+      "name": "",
+      "tags": [],
+      "tagsAll": false,
+      "lists": [],
+      "priorities": [],
+      "assignees": [],
+      "start": [],
+      "deadline": [],
+      "status": "open"
+    },
+    "nameMax": 200,
+    "icon": {
+      "kind": "lucide",
+      "name": "list-filter"
+    },
+    "tags": [],
+    "asksAll": false,
+    "lists": [
+      {
+        "id": "inbox",
+        "name": "Inbox",
+        "inbox": true,
+        "icon": {
+          "kind": "lucide",
+          "name": "inbox"
+        },
+        "color": null,
+        "on": false
+      },
+      {
+        "id": "l1",
+        "name": "Home",
+        "inbox": false,
+        "icon": {
+          "kind": "lucide",
+          "name": "house"
+        },
+        "color": "teal",
+        "on": false
+      },
+      {
+        "id": "l2",
+        "name": "Groceries",
+        "inbox": false,
+        "icon": {
+          "kind": "emoji",
+          "emoji": "🥕"
+        },
+        "color": null,
+        "on": false
+      },
+      {
+        "id": "l3",
+        "name": "",
+        "inbox": false,
+        "icon": {
+          "kind": "lucide",
+          "name": "list"
+        },
+        "color": null,
+        "on": false
+      }
+    ],
+    "start": [
+      {
+        "date": "overdue",
+        "on": false
+      },
+      {
+        "date": "today",
+        "on": false
+      },
+      {
+        "date": "tomorrow",
+        "on": false
+      },
+      {
+        "date": "next7",
+        "on": false
+      },
+      {
+        "date": "later",
+        "on": false
+      },
+      {
+        "date": "any",
+        "on": false
+      },
+      {
+        "date": "none",
+        "on": false
+      }
+    ],
+    "deadline": [
+      {
+        "date": "overdue",
+        "on": false
+      },
+      {
+        "date": "today",
+        "on": false
+      },
+      {
+        "date": "tomorrow",
+        "on": false
+      },
+      {
+        "date": "next7",
+        "on": false
+      },
+      {
+        "date": "later",
+        "on": false
+      },
+      {
+        "date": "any",
+        "on": false
+      },
+      {
+        "date": "none",
+        "on": false
+      }
+    ],
+    "assignees": [
+      {
+        "who": "me",
+        "pick": null
+      },
+      {
+        "who": "none",
+        "pick": null
+      }
+    ]
+  },
+  "edit": {
+    "draft": {
+      "id": "f1",
+      "name": "This week",
+      "icon": "lucide:star",
+      "tags": [
+        "errand",
+        "phone"
+      ],
+      "tagsAll": true,
+      "lists": [
+        "l1"
+      ],
+      "priorities": [
+        3,
+        2
+      ],
+      "assignees": [
+        "!me"
+      ],
+      "start": [
+        "overdue",
+        "next7"
+      ],
+      "deadline": [
+        "none"
+      ],
+      "status": "all"
+    },
+    "nameMax": 200,
+    "icon": {
+      "kind": "lucide",
+      "name": "star"
+    },
+    "tags": [
+      {
+        "tag": "errand",
+        "on": true
+      },
+      {
+        "tag": "phone",
+        "on": true
+      }
+    ],
+    "asksAll": true,
+    "lists": [
+      {
+        "id": "inbox",
+        "name": "Inbox",
+        "inbox": true,
+        "icon": {
+          "kind": "lucide",
+          "name": "inbox"
+        },
+        "color": null,
+        "on": false
+      },
+      {
+        "id": "l1",
+        "name": "Home",
+        "inbox": false,
+        "icon": {
+          "kind": "lucide",
+          "name": "house"
+        },
+        "color": "teal",
+        "on": true
+      },
+      {
+        "id": "l2",
+        "name": "Groceries",
+        "inbox": false,
+        "icon": {
+          "kind": "emoji",
+          "emoji": "🥕"
+        },
+        "color": null,
+        "on": false
+      },
+      {
+        "id": "l3",
+        "name": "",
+        "inbox": false,
+        "icon": {
+          "kind": "lucide",
+          "name": "list"
+        },
+        "color": null,
+        "on": false
+      }
+    ],
+    "start": [
+      {
+        "date": "overdue",
+        "on": true
+      },
+      {
+        "date": "today",
+        "on": false
+      },
+      {
+        "date": "tomorrow",
+        "on": false
+      },
+      {
+        "date": "next7",
+        "on": true
+      },
+      {
+        "date": "later",
+        "on": false
+      },
+      {
+        "date": "any",
+        "on": false
+      },
+      {
+        "date": "none",
+        "on": false
+      }
+    ],
+    "deadline": [
+      {
+        "date": "overdue",
+        "on": false
+      },
+      {
+        "date": "today",
+        "on": false
+      },
+      {
+        "date": "tomorrow",
+        "on": false
+      },
+      {
+        "date": "next7",
+        "on": false
+      },
+      {
+        "date": "later",
+        "on": false
+      },
+      {
+        "date": "any",
+        "on": false
+      },
+      {
+        "date": "none",
+        "on": true
+      }
+    ],
+    "assignees": [
+      {
+        "who": "me",
+        "pick": "out"
+      },
+      {
+        "who": "none",
+        "pick": null
+      }
+    ]
+  }
+}

@@ -197,6 +197,22 @@ impl Screens {
         task_calendar::build(self.view(), cx, input)
     }
 
+    /// The saved filter editor for `input` (`filter_editor`); none for a filter that isn't there.
+    #[must_use]
+    pub fn filter_editor(
+        &self,
+        input: filter_editor::FilterInput,
+    ) -> Option<filter_editor::Editor> {
+        filter_editor::editor(self.view(), &self.known_tags(), input)
+    }
+
+    /// Every tag in use with its colour, kept until a task's tags or the settings change.
+    pub(super) fn known_tags(&self) -> std::rc::Rc<Vec<settings::TagRow>> {
+        std::rc::Rc::clone(self.tags.borrow_mut().get_or_insert_with(|| {
+            std::rc::Rc::new(settings::tag_rows(self.view(), self.settings_fields()))
+        }))
+    }
+
     /// The routine editor for `input` (`routine_editor`), in the started context; none for a
     /// routine that isn't there or that the user only watches.
     #[must_use]

@@ -96,6 +96,7 @@ import com.ensydo.nativeapp.screens.members.AssigneesModel
 import com.ensydo.nativeapp.screens.selection.BatchEvents
 import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.filters.FilterEditorSheet
 import com.ensydo.nativeapp.screens.routines.RoutineEditorSheet
 import com.ensydo.nativeapp.screens.share.ListShareHost
 import com.ensydo.nativeapp.screens.share.PeopleDone
@@ -412,6 +413,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         KeyShortcuts(vm, ui, ::newTask)
 
         ui.openRoutineEditor = vm.routineEditor::open
+        ui.openFilterEditor = vm.filterEditor::open
         ui.openRoutines = { vm.nav.go(Route.Routines) }
         ui.newTask = { newTask() }
         // @feature:capture.quick-add-notification
@@ -1014,6 +1016,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (ready) RevokedHost(state.revoked, barBottom + Bar.height(shape) + 8.dp, onGone = vm::revokedSeen)
 
         RoutineEditorSheet(vm.routineEditor)
+        // @feature:views.saved-filters
+        FilterEditorSheet(vm.filterEditor)
         // A swiped row's dates. (The sheet itself is always here, so it can ride down once the task is let go.)
         val whenId = rowWhen
         val dated = whenId?.let { id ->

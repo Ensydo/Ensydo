@@ -19,6 +19,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.screens.routines.ShareAsks
+import com.ensydo.nativeapp.screens.filters.FilterEditorHost
 import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.smart.ColumnDrop
@@ -659,6 +660,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The routine editor's sheet and its draft, kept over a rotation. */
     val routineEditor = RoutineEditorHost(screens)
+
+    /** The saved filter editor (Browse's New, a filter's ⋮). */
+    val filterEditor = FilterEditorHost(screens)
 
     // Read and written on the main thread only.
     private var state: UiState
@@ -1843,10 +1847,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         syncedOnce.value = true
                     }
                     is SyncNote.Checkin -> screens.checkin(note.call)
-                    // A new list or area opens once it's written, as the web shows it after New list
-                    // or New area: an area its page.
+                    // A new list, area or saved filter opens once it's written, as the web shows it
+                    // after New list, New area or New filter: an area or a filter its page.
                     is SyncNote.ListsDone -> if (note.area) {
                         nav.go(Route.Area(note.made))
+                    } else if (note.filter) {
+                        nav.go(Route.Filter(note.made))
                     } else {
                         open(note.made)
                         nav.go(Route.List(note.made))
@@ -1879,7 +1885,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     }
                     is SyncNote.Ended -> {
                         if (note.call == "reminder") ReminderActions.liveEnded(true)
-                        if (undoing?.answeredBy(note.call, note.undid) == true) undoing = null
+                        undoing?.takeIf { it.answeredBy(note.call, note.undid) }?.let {
+                            undoing = null
+                            // A saved filter back from its Delete shows again, as on the web (once it's there: its page leaves while it isn't).
+                            if (it.filter.isNotEmpty()) nav.go(Route.Filter(it.filter))
+                        }
                         // (a lists call that made no section: an Add section on the Inbox, say)
                         if (note.call == "lists") screens.sectionAdded(null)
                     }
@@ -3078,6 +3088,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("lists", "describeFilter").put("now", at).put("id", id).put("description", description) }
     }
 
+    /** A saved filter's Delete (its ⋮): the Inbox shows, as on the web; the toast's Undo brings it back. */
+    // @feature:views.saved-filters
+    fun trashFilter(id: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "trashFilter").put("now", at).put("id", id) }
+        state.inboxId?.let { open(it) }
+        nav.start(Route.Inbox)
+    }
+
     /**
      * Ticks or unticks a task through the core's `batch` Done and Not done, as the web's `toggle`
      * completes and reopens: a repeating one moves on to its next occurrence and leaves a done
@@ -3350,6 +3370,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         cleared = true
         closeUnclaimed()
         routineEditor.close()
+        filterEditor.close()
         closeDriver()
         alarmsWatch.close()
         todayCountWatch.close()

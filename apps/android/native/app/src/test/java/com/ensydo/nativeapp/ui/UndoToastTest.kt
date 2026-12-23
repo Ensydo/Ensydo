@@ -103,6 +103,16 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("Unpin").assertExists()
     }
 
+    // @feature:views.saved-filters
+    @Test
+    fun aDeletedFilterSaysItsNameAndWhichPageItsUndoShows() {
+        val t = UndoToast.parse(JSONObject("""{"undo":3,"toast":{"kind":"filterDeleted","name":"This week","filter":"f1"}}"""), "lists")!!
+        assertEquals("lists", t.call)
+        assertEquals("f1", t.filter)
+        words(t)
+        rule.onNodeWithText("This week", substring = true).assertExists()
+    }
+
     // @feature:lists.archive
     @Test
     fun aListsArchiveSaysItsNameAndItsUndoGoesToLists() {

@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `templateSaved`, `templateDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `linkCopied`, `linkUnknown`, `startHidden` and `startDone`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `templateSaved`, `templateDeleted`, `filterDeleted`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `linkCopied`, `linkUnknown`, `startHidden` and `startDone`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -58,6 +58,8 @@ data class UndoToast(
     val left: List<String> = emptyList(),
     /** The list its Undo shows again (a Duplicate's original, the core's `of`); empty: none. */
     val show: String = "",
+    /** The saved filter its Undo brings back and shows (`filterDeleted`); empty: none. */
+    val filter: String = "",
     /** A note without an Undo, up for [com.ensydo.nativeapp.ui.NOTE_MS] (the web's `feedback.warn`): the shell's `exportFailed`. */
     val note: Boolean = false,
     /** A removed attachment's item (task or comment) and id (`files`). */
@@ -99,6 +101,7 @@ data class UndoToast(
                 tag = if (t.isNull("tag")) "" else t.optString("tag"),
                 untag = if (t.isNull("untag")) "" else t.optString("untag"),
                 show = t.optString("of"),
+                filter = t.optString("filter"),
                 task = t.optString("task"),
                 left = t.optJSONArray("left")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
             )

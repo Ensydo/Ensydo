@@ -148,6 +148,9 @@ pub enum Call {
         /// or there already): the shell takes it as the Inbox rather than opening it.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         made_inbox: bool,
+        /// `made` is a saved filter's id (the shell opens it).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        made_filter: bool,
         /// The file [`crate::features::lists::Event::Export`] made, for the shell to save; none
         /// when it failed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
