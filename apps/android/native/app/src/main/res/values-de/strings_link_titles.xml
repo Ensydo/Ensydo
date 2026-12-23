@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="link_titles">Titel für Links</string>
+    <string name="link_titles_desc">Ein Link, den du in eine neue Aufgabe oder eine Beschreibung tippst oder einfügst, bekommt den Titel seiner Seite.</string>
+    <string name="link_titles_phone">In dieser App standardmäßig an: Das Handy öffnet die Seite jedes Links, den du hinzufügst, selbst, um ihren Titel zu lesen; die Website sieht also den Aufruf. Nichts geht über deinen Ensydo-Server, und deine Aufgaben bleiben Ende-zu-Ende-verschlüsselt. Schalte den Schalter aus, um das zu beenden.</string>
+</resources>

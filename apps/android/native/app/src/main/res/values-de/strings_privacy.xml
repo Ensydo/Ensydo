@@ -44,7 +44,7 @@
     <string name="privacy_import_title">Importe</string>
     <string name="privacy_import_text">Der Import aus einer anderen App (Einstellungen › Import) läuft auf deinem Gerät. Bei Todoist holt dein Gerät dein Konto direkt von Todoist, mit dem API-Token, das du einfügst; dieser Server sieht weder das Token noch das Gelesene, und das Token wird nicht gespeichert.</string>
     <string name="privacy_link_titles_title">Titel für Links</string>
-    <string name="privacy_link_titles_text">Nur wenn du Titel für Links einschaltest (Einstellungen › Datenschutz): Links, die du im Web tippst, ruft der Server unverschlüsselt ab und gibt nur den Titel der Seite an dein Gerät weiter; gespeichert oder protokolliert wird dabei nichts. Die Android-App ruft sie selbst ab, ohne den Server.</string>
+    <string name="privacy_link_titles_text">Im Web nur, wenn du Titel für Links einschaltest (Einstellungen › Datenschutz): Links, die du dort tippst, ruft der Server unverschlüsselt ab und gibt nur den Titel der Seite an dein Gerät weiter; gespeichert oder protokolliert wird dabei nichts. In dieser App ist Titel für Links standardmäßig an: Das Handy öffnet die Seite jedes Links selbst, um ihren Titel zu lesen, ohne den Server. Der Schalter unter Einstellungen › Datenschutz schaltet es aus.</string>
     <string name="privacy_device_title">Auf deinen Geräten</string>
     <string name="privacy_device_text">Deine Geräte behalten eine verschlüsselte Kopie deiner Daten, damit die App offline funktioniert. Die App öffnet sie ohne Nachfrage, und im Browser liegt ihr Schlüssel daneben. Darum zählen die Verschlüsselung und Displaysperre des Geräts. Abmelden löscht sie von diesem Gerät.</string>
     <string name="privacy_extension_title">Browser-Erweiterung</string>
