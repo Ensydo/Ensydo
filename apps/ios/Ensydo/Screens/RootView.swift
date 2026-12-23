@@ -3,6 +3,7 @@ import SwiftUI
 
 struct RootView: View {
   @Environment(Session.self) private var session
+  @AppStorage(Theme.key) private var theme = Theme.system
 
   var body: some View {
     Group {
@@ -28,6 +29,11 @@ struct RootView: View {
       }
     }
     .tint(Tone.primaryText)
+    .environment(\.locale, Formats.shared.locale)
+    .onChange(of: session.settings.shown.model?.timeFormat, initial: true) { _, format in
+      Formats.shared.time = format ?? "auto"
+    }
+    .onChange(of: theme, initial: true) { theme.apply() }
   }
 }
 

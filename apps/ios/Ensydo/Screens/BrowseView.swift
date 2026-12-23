@@ -6,7 +6,7 @@ struct BrowseView: View {
   @Environment(Session.self) private var session
   @State private var naming = false
   @State private var name = ""
-  @State private var account = false
+  @State private var account = Launch.settings != nil
   @Binding var tab: MainTab
   @Binding var path: [Browse.Place]
 
@@ -80,8 +80,8 @@ struct BrowseView: View {
     } label: {
       HStack(spacing: 10) {
         Face(avatar: browse.me, size: 28)
-        Text(session.server == nil ? "On this phone only" : "Account")
-          .type(Typography.rowSemibold).foregroundStyle(Tone.foreground)
+        Text(session.server == nil ? String(localized: "On this phone only") : session.email ?? String(localized: "Account"))
+          .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
         Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground)
         Spacer(minLength: 0)
       }
@@ -120,6 +120,9 @@ struct BrowseView: View {
     .pageRow()
   }
 
+  /// Counts can be switched off in Settings.
+  private var counts: Bool { session.settings.shown.model?.prefs.showCounts ?? true }
+
   private func row(
     _ name: String, count: Browse.Count? = nil, indent: CGFloat = 0,
     @ViewBuilder mark: () -> some View, action: @escaping () -> Void
@@ -130,11 +133,11 @@ struct BrowseView: View {
         mark
         Text(name).type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
         Spacer(minLength: 0)
-        if let count, count.late > 0 {
+        if counts, let count, count.late > 0 {
           Text("\(count.late)").type(Typography.countLate).foregroundStyle(Tone.destructive)
             .accessibilityLabel("\(count.late) overdue")
         }
-        if let count, count.today > 0 {
+        if counts, let count, count.today > 0 {
           Text("\(count.today)").type(Typography.count).foregroundStyle(Tone.mutedForeground)
             .accessibilityLabel("\(count.today) today")
         }

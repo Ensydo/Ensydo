@@ -60,6 +60,9 @@ enum Launch {
   /// `-list Home -edit YES`: with its name, icon and colour being edited.
   static let edit = UserDefaults.standard.bool(forKey: "edit")
 
+  /// `-tab lists -settings account`: the account sheet, or a page of its settings (`SettingsPage`).
+  static let settings = UserDefaults.standard.string(forKey: "settings")
+
   @MainActor static func session() -> Session {
     if demo || fresh {
       return told { notices in

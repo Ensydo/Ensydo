@@ -481,6 +481,46 @@
         }
       }
     },
+    "%lld open tasks": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld offene Aufgabe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld offene Aufgaben"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld open task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld open tasks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld open tasks copied": {
       "localizations": {
         "de": {
@@ -911,6 +951,26 @@
         }
       }
     },
+    "12-hour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "12 Stunden"
+          }
+        }
+      }
+    },
+    "24-hour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "24 Stunden"
+          }
+        }
+      }
+    },
     "Account": {
       "localizations": {
         "de": {
@@ -977,6 +1037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aufgabe hinzufügen"
+          }
+        }
+      }
+    },
+    "Added when a task without reminders gets a time": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommt dazu, wenn eine Aufgabe ohne Erinnerungen eine Uhrzeit bekommt"
           }
         }
       }
@@ -1081,6 +1151,26 @@
         }
       }
     },
+    "App": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App"
+          }
+        }
+      }
+    },
+    "Appearance": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Darstellung"
+          }
+        }
+      }
+    },
     "Archive": {
       "localizations": {
         "de": {
@@ -1097,6 +1187,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Um %@"
+          }
+        }
+      }
+    },
+    "Automatic": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch"
+          }
+        }
+      }
+    },
+    "Automatic follows this iPhone’s language and region.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch richtet sich nach Sprache und Region dieses iPhones."
           }
         }
       }
@@ -1191,6 +1301,16 @@
         }
       }
     },
+    "Colour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Farbe"
+          }
+        }
+      }
+    },
     "Comments": {
       "localizations": {
         "de": {
@@ -1281,6 +1401,26 @@
         }
       }
     },
+    "Dark": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dunkel"
+          }
+        }
+      }
+    },
+    "Data": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daten"
+          }
+        }
+      }
+    },
     "Date": {
       "localizations": {
         "de": {
@@ -1327,6 +1467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uhrzeit der Frist"
+          }
+        }
+      }
+    },
+    "Default reminder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard-Erinnerung"
           }
         }
       }
@@ -1427,6 +1577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Liste bearbeiten"
+          }
+        }
+      }
+    },
+    "Edit tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag bearbeiten"
           }
         }
       }
@@ -1711,6 +1871,16 @@
         }
       }
     },
+    "Everything is on the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles ist auf dem Server."
+          }
+        }
+      }
+    },
     "Files": {
       "localizations": {
         "de": {
@@ -1901,6 +2071,26 @@
         }
       }
     },
+    "Language": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprache"
+          }
+        }
+      }
+    },
+    "Language & region": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprache & Region"
+          }
+        }
+      }
+    },
     "Last changed": {
       "localizations": {
         "de": {
@@ -1947,6 +2137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Späteste zuerst"
+          }
+        }
+      }
+    },
+    "Light": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hell"
           }
         }
       }
@@ -2077,6 +2277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mittel"
+          }
+        }
+      }
+    },
+    "Monday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Montag"
           }
         }
       }
@@ -2261,6 +2471,16 @@
         }
       }
     },
+    "No tags yet. Add one to a task and it shows up here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Tags. Gib einer Aufgabe einen Tag, dann erscheint er hier."
+          }
+        }
+      }
+    },
     "No tasks found.": {
       "localizations": {
         "de": {
@@ -2321,12 +2541,42 @@
         }
       }
     },
+    "Notification settings on this iPhone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungen auf diesem iPhone einstellen"
+          }
+        }
+      }
+    },
+    "Notifications": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benachrichtigungen"
+          }
+        }
+      }
+    },
     "Number of times": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Anzahl"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus"
           }
         }
       }
@@ -2417,6 +2667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pünktlich"
+          }
+        }
+      }
+    },
+    "One notification with what’s overdue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Benachrichtigung mit allem, was überfällig ist"
           }
         }
       }
@@ -2661,6 +2921,36 @@
         }
       }
     },
+    "Remove tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag entfernen"
+          }
+        }
+      }
+    },
+    "Rename a tag or change its colour. A rename changes it on every task that has it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benenne einen Tag um oder ändere seine Farbe. Beim Umbenennen ändert er sich an jeder Aufgabe, die ihn hat."
+          }
+        }
+      }
+    },
+    "Renaming changes the tag on every task that has it. A name that exists merges the two.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Umbenennen ändert sich der Tag an jeder Aufgabe, die ihn hat. Gibt es den Namen schon, werden beide zusammengeführt."
+          }
+        }
+      }
+    },
     "Reopen": {
       "localizations": {
         "de": {
@@ -2841,6 +3131,16 @@
         }
       }
     },
+    "Settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen"
+          }
+        }
+      }
+    },
     "Share": {
       "localizations": {
         "de": {
@@ -2877,6 +3177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erledigte zeigen"
+          }
+        }
+      }
+    },
+    "Show task counts in Browse": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzahl der Aufgaben in der Übersicht zeigen"
           }
         }
       }
@@ -3011,12 +3321,12 @@
         }
       }
     },
-    "Sync": {
+    "Sunday": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronisierung"
+            "value": "Sonntag"
           }
         }
       }
@@ -3031,16 +3341,6 @@
         }
       }
     },
-    "Synced": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronisiert"
-          }
-        }
-      }
-    },
     "Syncing…": {
       "localizations": {
         "de": {
@@ -3051,12 +3351,112 @@
         }
       }
     },
+    "System": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System"
+          }
+        }
+      }
+    },
     "Tag": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Tag"
+          }
+        }
+      }
+    },
+    "Tag name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Tags"
+          }
+        }
+      }
+    },
+    "Tag removed from %lld tasks": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag von %lld Aufgabe entfernt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag von %lld Aufgaben entfernt"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag removed from %lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag removed from %lld tasks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Tag renamed on %lld tasks": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag an %lld Aufgabe umbenannt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag an %lld Aufgaben umbenannt"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag renamed on %lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Tag renamed on %lld tasks"
+                }
+              }
+            }
           }
         }
       }
@@ -3081,12 +3481,12 @@
         }
       }
     },
-    "Takes your tasks off this phone. They stay in your account.": {
+    "Take “%@” off every task?": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entfernt deine Aufgaben von diesem Handy. In deinem Konto bleiben sie."
+            "value": "„%@“ von allen Aufgaben entfernen?"
           }
         }
       }
@@ -3127,6 +3527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Petrol"
+          }
+        }
+      }
+    },
+    "Text size and animations follow your iPhone’s settings.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Textgröße und Animationen richten sich nach den Einstellungen deines iPhones."
           }
         }
       }
@@ -3211,6 +3621,26 @@
         }
       }
     },
+    "The server learns when a reminder is due, never what it says.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server erfährt, wann eine Erinnerung fällig ist, nie, was darin steht."
+          }
+        }
+      }
+    },
+    "Theme": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Design"
+          }
+        }
+      }
+    },
     "They’re still on this phone. (%@)": {
       "localizations": {
         "de": {
@@ -3257,6 +3687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uhrzeit"
+          }
+        }
+      }
+    },
+    "Time format": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeitformat"
           }
         }
       }
@@ -3421,12 +3861,32 @@
         }
       }
     },
+    "Website": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website"
+          }
+        }
+      }
+    },
     "Week": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Woche"
+          }
+        }
+      }
+    },
+    "Week starts on": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Woche beginnt am"
           }
         }
       }
