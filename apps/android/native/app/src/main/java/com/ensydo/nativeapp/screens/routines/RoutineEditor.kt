@@ -781,7 +781,7 @@ fun RoutineEditorSheet(host: RoutineEditorHost) {
         // (Until the core answers, a frame.)
         val m = model ?: return@EnsydoSheet
         key(o) {
-            RoutineEditor(m, onChange = vm::change, onSave = { name, description -> vm.save(name, description, then = host::close) })
+            RoutineEditor(m, onChange = vm::change, onSave = { name, description -> vm.save(name, description, then = { host.closed(o) }) })
         }
     }
 }
@@ -802,6 +802,11 @@ class RoutineEditorHost(val screens: ScreenSource) {
         close()
         val store = ViewModelStore()
         _open.value = Open(editing, object : ViewModelStoreOwner { override val viewModelStore = store })
+    }
+
+    /** [saved]'s save went through: its sheet closes, not one opened since. */
+    fun closed(saved: Open) {
+        if (_open.value === saved) close()
     }
 
     fun close() {
