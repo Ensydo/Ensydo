@@ -67,6 +67,16 @@ class ViewPageViewModel(
     // @feature:views.smart-board
     fun setLayout(layout: String) = screen.setLayout(layout)
 
+    /** View options' Column width as dragged, till the board has it (a tablet's; phones page through columns). */
+    // @feature:board.column-width
+    val columnWidth: StateFlow<Int?> = screen.columnWidth
+
+    // @feature:board.column-width
+    fun dragColumnWidth(width: Int) = screen.dragColumnWidth(width)
+
+    // @feature:board.column-width
+    fun setColumnWidth(width: Int) = screen.setColumnWidth(width)
+
     /** The board's Completed chip: its completed tasks in its columns or not. */
     // @feature:views.smart-board
     fun showDone(show: Boolean) = screen.showDone(show)

@@ -11,7 +11,7 @@
 
 use ensydo_core::screens::arrange::{GroupKey, Grouping, ViewConfig};
 use ensydo_core::screens::board::{BoardColumn, ColumnKey};
-use ensydo_core::screens::list::{DoneMode, ListLook};
+use ensydo_core::screens::list::{COLUMN_WIDTH, DoneMode, ListLook, MAX_COLUMN_WIDTH};
 use ensydo_core::screens::smart_board::{self, SMART_BOARD_GROUPINGS, SmartBoard, SmartOf};
 use ensydo_core::screens::views::ViewKind;
 use ensydo_core::screens::zone::Tz;
@@ -173,6 +173,41 @@ fn without_a_look_today_is_a_column_per_list_and_upcoming_per_day() {
     assert_eq!(u.options.group, Grouping::Due);
     // No routines but Today's.
     assert!(u.routines.is_empty());
+}
+
+// @feature:views.smart-board
+#[test]
+fn the_boards_columns_are_as_wide_as_its_look_says_else_the_devices() {
+    let f = fixture();
+    let v = view(&f);
+    let cx = cx(f["today"].as_str().unwrap());
+    let width = |look: ListLook| {
+        smart_board::build(&v, &cx, &SmartOf::Upcoming, &look)
+            .unwrap()
+            .options
+            .column_width
+    };
+    assert_eq!(width(ListLook::default()), COLUMN_WIDTH);
+    let device = ListLook {
+        default_column_width: Some(400),
+        ..Default::default()
+    };
+    assert_eq!(width(device.clone()), 400);
+    // The board's own wins, within the range.
+    assert_eq!(
+        width(ListLook {
+            column_width: Some(280),
+            ..device.clone()
+        }),
+        280
+    );
+    assert_eq!(
+        width(ListLook {
+            column_width: Some(9000),
+            ..device
+        }),
+        MAX_COLUMN_WIDTH
+    );
 }
 
 #[test]
