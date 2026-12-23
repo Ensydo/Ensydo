@@ -154,7 +154,7 @@ private fun BinTaskRow(task: BinTask, onRestore: () -> Unit, onPurge: (() -> Uni
     val label = stringResource(R.string.restore_task)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("bin-task-${task.id}")
-            .padding(start = 38.dp, end = 4.dp).heightIn(min = 56.dp), // under the lists' names, past their 20dp mark
+            .padding(start = 38.dp, end = 4.dp).heightIn(min = 56.dp).padding(vertical = 6.dp), // under the lists' names, past their 20dp mark
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
@@ -189,7 +189,7 @@ private fun BinRow(list: BinList, trash: Boolean, onOpen: (() -> Unit)?, onResto
     val body: @Composable () -> Unit = {
         Row(
             // The mark under the headings, the name where a task's title starts.
-            Modifier.padding(start = 8.dp, end = 4.dp).heightIn(min = 56.dp),
+            Modifier.padding(start = 8.dp, end = 4.dp).heightIn(min = 56.dp).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ListMark(inbox = false, color = list.color, glyph = list.icon)
