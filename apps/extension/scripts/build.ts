@@ -133,8 +133,8 @@ const manifest = {
   name: 'Ensydo',
   description: "Saves the page you're on as a task, and shows what's due today.",
   version: version(),
-  // chrome.offscreen (109+), and esbuild builds for chrome120.
-  minimum_chrome_version: '120',
+  // chrome.offscreen (109+), esbuild builds for chrome120, and the app's styles need CSS round().
+  minimum_chrome_version: '125',
   icons: { 16: icon(16), 32: icon(32), 48: icon(48), 128: icon(128) },
   action: {
     default_popup: 'popup.html',
