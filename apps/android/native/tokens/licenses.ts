@@ -35,6 +35,38 @@ export interface Bundled {
   text?: string;
 }
 
+/** Crates that ship no license file: the source file whose header comment is their notice. */
+const NOTICE_IN: Record<string, string> = { qrcodegen: 'src/lib.rs' };
+
+/** A source file's first block comment, without its stars. */
+function headerComment(path: string): string {
+  const comment = /\/\*([\s\S]*?)\*\//.exec(readFileSync(path, 'utf8'))?.[1];
+  if (!comment?.includes('Copyright')) throw new Error(`No copyright notice heading ${path}`);
+  return comment.replace(/^[ \t]*\*[ \t]?/gm, '').trim();
+}
+
+/** The Rust standard library (std, core, alloc): in every build of the core, but in no Cargo tree. */
+function standardLibrary(): Bundled {
+  const toolchain = readFileSync(join(root, 'crates/rust-toolchain.toml'), 'utf8');
+  const version = /^channel = "(.+)"$/m.exec(toolchain)?.[1];
+  if (!version) throw new Error('No channel in crates/rust-toolchain.toml');
+  return {
+    id: 'rust:std',
+    name: 'Rust standard library (std, core, alloc)',
+    version,
+    license: 'MIT OR Apache-2.0',
+    author: 'The Rust Project Contributors',
+    url: 'https://github.com/rust-lang/rust',
+    text: `Copyright (c) The Rust Project Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`,
+  };
+}
+
 /** Where `name` is installed, as Node looks for it from `from`. */
 function find(from: string, name: string): string | undefined {
   for (let dir = from; dir !== dirname(dir); dir = dirname(dir)) {
@@ -118,16 +150,20 @@ export function crateLibraries(pkg = 'ensydo-core-uniffi', targets = TARGETS): B
     .map((p) => {
       const dir = dirname(p.manifest_path);
       const files = readdirSync(dir).filter((f) => FILE.test(f));
-      const text = files
-        .sort()
-        .map((f) => readFileSync(join(dir, f), 'utf8').trim())
-        .join('\n\n');
+      const notice = NOTICE_IN[p.name];
+      const text = notice
+        ? headerComment(join(dir, notice))
+        : files
+            .sort()
+            .map((f) => readFileSync(join(dir, f), 'utf8').trim())
+            .join('\n\n');
+      if (!p.license) throw new Error(`${p.name}@${p.version} names no license`);
       return {
         id: `cargo:${p.name}@${p.version}`,
         name: p.name,
         version: p.version,
         // Cargo's old spelling of OR.
-        license: p.license?.replaceAll('/', ' OR ') ?? 'Unknown',
+        license: p.license.replaceAll('/', ' OR '),
         author: authorOf(p.authors[0]),
         url: p.homepage ?? p.repository ?? undefined,
         text: text || undefined,
@@ -163,7 +199,7 @@ export function aboutLibraries(bundled: Bundled[]): string {
 }
 
 if (import.meta.main) {
-  const all = [...npmLibraries(), ...crateLibraries()];
+  const all = [...npmLibraries(), ...crateLibraries(), standardLibrary()];
   writeFileSync(OUT, aboutLibraries(all));
   console.log(`${all.length} libraries → ${OUT}`);
 }
