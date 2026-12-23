@@ -103,6 +103,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import com.ensydo.nativeapp.screens.bins.Purges
+import com.ensydo.nativeapp.screens.share.SharingDone
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -409,7 +411,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
         // A purge's Undo: it stays in the Trash.
         if (t.call == "purge") {
-            _purging.update { it - t.restore }
+            purges.keep(t.restore)
             _undo.compareAndSet(t, null)
             return
         }
@@ -2107,6 +2109,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         if (note.call == "add") addEnds.ended(null)
                         // @feature:tags.view
                         if (note.call == "batch") tagPageNav.failed(note.undid)
+                        // A Delete forever that failed: back in the Trash, to try again.
+                        // @feature:history.trash
+                        if (note.call == "batch") purges.ended(note.ids)
                         // An Undo that failed stays offered: the core kept it, a second tap tries again.
                         undoing?.takeIf { it.answeredBy(note.call, note.undid) }?.let {
                             _undo.value = it
@@ -2171,6 +2176,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         // The Undo of a rename from the tag's page: the old name's page again.
                         // @feature:tags.view
                         if (note.call == "batch") tagPageNav.ended(note.undid)
+                        // @feature:history.trash
+                        if (note.call == "batch") purges.ended(note.ids)
                         undoing?.takeIf { it.answeredBy(note.call, note.undid) }?.let {
                             undoing = null
                             // A saved filter back from its Delete shows again, as on the web (once it's there: its page leaves while it isn't).
@@ -3550,14 +3557,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("batch", "restore").put("now", at).put("ids", JSONArray().put(id)) }
     }
 
-    private val _purging = MutableStateFlow<Set<String>>(emptySet())
+    /** The Trash's purges and leaves on their way (a toast that goes twice sends once). */
+    private val purges = Purges()
 
-    /** What the Trash deletes for good or leaves once its toast goes: hidden there meanwhile. */
+    /** What the Trash deletes for good or leaves once its toast goes: hidden there meanwhile, and until its write ends. */
     // @feature:history.trash
-    val purging: StateFlow<Set<String>> = _purging.asStateFlow()
-
-    /** The purges already sent, so a toast that goes twice sends once. */
-    private val purged = mutableSetOf<String>()
+    val purging: StateFlow<Set<String>> = purges.hidden
 
     init {
         // A purge's toast another toast took the place of goes through too.
@@ -3566,6 +3571,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             _undo.collect { t ->
                 last?.takeIf { it !== t }?.let(::commitPurge)
                 last = t
+            }
+        }
+        // A Leave's end: the list can be left again, and shows in the Trash again when it failed.
+        viewModelScope.launch(Dispatchers.Default) {
+            screens.checkins.collect { json ->
+                val d = SharingDone.parse(json) ?: return@collect
+                if (d.call == "leave" && d.list != null) purges.ended(listOf(d.list))
             }
         }
     }
@@ -3579,13 +3591,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun purgeLater(kind: String, id: String) {
         if (unlockedAs == null) return
         _undo.value?.let(::commitPurge)
-        _purging.update { it + id }
+        purges.hide(id)
         _undo.value = UndoToast(undo = 0, kind = kind, count = 1, call = "purge", restore = id)
     }
 
     /** A purge's toast went: unless its Undo took it back, the core deletes it for good (the history feature) or leaves it (sharing). */
     private fun commitPurge(t: UndoToast) {
-        if (t.call != "purge" || t.restore !in _purging.value || !purged.add(t.restore)) return
+        if (t.call != "purge" || !purges.send(t.restore)) return
         val at = now()
         val id = t.restore
         driver?.send { purgeEvent(t.kind, id, at) }

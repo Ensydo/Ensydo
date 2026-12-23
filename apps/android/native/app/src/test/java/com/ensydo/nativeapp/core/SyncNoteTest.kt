@@ -72,4 +72,17 @@ class SyncNoteTest {
         val c = read("""{"op":"done","call":{"call":"routineCategory","ids":[]},"error":null}""")
         assertEquals(true, c is SyncNote.Checkin)
     }
+
+    // A Delete forever's end names its records (the core's batch `ids`), so the Trash knows its own reply.
+    // @feature:history.trash
+    @Test
+    fun aBatchEndNamesItsRecords() {
+        assertEquals(
+            SyncNote.Failed("batch", "offline", ids = listOf("t1")),
+            read("""{"op":"done","call":{"call":"batch","ids":["t1"]},"error":"offline"}"""),
+        )
+        assertEquals(SyncNote.Ended("batch", ids = listOf("l1", "t1")), read("""{"op":"done","call":{"call":"batch","ids":["l1","t1"]},"error":null}"""))
+        // Another call's end names none.
+        assertEquals(SyncNote.Failed("lists", "No list l9"), read("""{"op":"done","call":{"call":"lists","ids":["l9"]},"error":"No list l9"}"""))
+    }
 }

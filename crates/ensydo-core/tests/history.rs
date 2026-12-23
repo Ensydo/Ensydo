@@ -373,12 +373,20 @@ fn a_trashed_task_is_deleted_for_good_with_its_comments() {
         now: NOON,
         ids: vec!["t1".into(), "t2".into()],
     });
-    assert_eq!(wrote(&notes), vec!["t1".to_owned()]);
+    // Its end names what it was asked for, so the app knows its own reply.
+    assert_eq!(wrote(&notes), vec!["t1".to_owned(), "t2".to_owned()]);
     assert!(notes.iter().any(|n| matches!(n, SyncOp::PushSoon)));
     assert!(!w.records.contains_key("t1"));
     assert!(!w.records.contains_key("c1"));
     assert!(w.records.contains_key("t2"));
     assert_eq!(trash(&w), (vec!["l2".to_owned()], vec![]));
+    // A purge of what isn't in the trash any more writes nothing, and still ends with its id.
+    let notes = w.history(HistoryEvent::PurgeItems {
+        now: NOON,
+        ids: vec!["t1".into()],
+    });
+    assert_eq!(wrote(&notes), vec!["t1".to_owned()]);
+    assert!(!notes.iter().any(|n| matches!(n, SyncOp::PushSoon)));
 }
 
 // @feature:history.trash
@@ -390,7 +398,8 @@ fn a_trashed_list_is_deleted_for_good_with_its_tasks() {
         now: NOON,
         id: "l1".into(),
     });
-    assert!(wrote(&notes).is_empty());
+    assert_eq!(wrote(&notes), vec!["l1".to_owned()]);
+    assert!(!notes.iter().any(|n| matches!(n, SyncOp::PushSoon)));
     assert!(w.records.contains_key("l1"));
     let notes = w.history(HistoryEvent::PurgeList {
         now: NOON,

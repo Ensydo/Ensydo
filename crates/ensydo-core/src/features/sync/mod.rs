@@ -108,7 +108,7 @@ pub enum Call {
     /// [`crate::features::batch::Event`] (`screens` feature).
     #[cfg(feature = "screens")]
     Batch {
-        /// The records it wrote, also when it failed after some.
+        /// The records it wrote, also when it failed after some; a purge's (`history`) also what it named.
         ids: Vec<String>,
         /// The toast and its Undo, when it wrote (none for an Undo itself).
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -164,7 +164,7 @@ pub enum Call {
         /// the shell says so and offers the list's Share sheet to remove them there.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         unshare: Option<String>,
-        /// The records it wrote, also when it failed after some.
+        /// The records it wrote, also when it failed after some; a purge's (`history`) also what it named.
         ids: Vec<String>,
         /// An Archive's or Delete's toast and the number its Undo sends back.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,7 +176,7 @@ pub enum Call {
     /// [`crate::features::reminder::Event`] (`screens` feature).
     #[cfg(feature = "screens")]
     Reminder {
-        /// The records it wrote, also when it failed after some.
+        /// The records it wrote, also when it failed after some; a purge's (`history`) also what it named.
         ids: Vec<String>,
     },
     /// [`crate::features::reminder::Event::Upload`] (`screens` feature): the server was told the
