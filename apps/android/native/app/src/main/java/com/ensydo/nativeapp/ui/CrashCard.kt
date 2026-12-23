@@ -58,6 +58,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** How long the crash card stays when nothing holds it (crash.svelte.ts `CRASH_TOAST_MS`). */
 const val CRASH_CARD_MS = 6000L
 
+/** How long it stays when it offers Send report (CrashCard.svelte's `REPORT_MS`). */
+const val CRASH_REPORT_MS = 10_000L
+
 /** The card's height on phones and its rim (CrashCard.svelte's `--card-h`, `--rim`). */
 private val CARD_H = 66.dp
 private val RIM = 8.dp
@@ -66,11 +69,12 @@ private val RIM = 8.dp
  * The crash card at the top of the screen (the web's CrashCard.svelte on phones, 8hkzzCvi): that
  * something went wrong and nothing was lost, for [crash] (feedback/Crashes.kt), until its time
  * runs out ([CRASH_CARD_MS], longer when TalkBack asks for it), it's swiped away (up or sideways,
- * [swipeAway]) or closed with its ×; [onGone] then. A finger on it holds its time.
+ * [swipeAway]) or closed with its ×; [onGone] then. A finger on it holds its time. With
+ * [onReport] it offers Send report (feedback/CrashReport.kt), and stays [CRASH_REPORT_MS].
  */
 // @feature:updates.card-swipe-away
 @Composable
-fun BoxScope.CrashCardHost(crash: Long?, onGone: () -> Unit) {
+fun BoxScope.CrashCardHost(crash: Long?, onReport: (() -> Unit)? = null, onGone: () -> Unit) {
     val motion = LocalMotion.current
     val gone by rememberUpdatedState(onGone)
     // The crash it shows, still while it goes.
@@ -79,13 +83,16 @@ fun BoxScope.CrashCardHost(crash: Long?, onGone: () -> Unit) {
     val swipe = remember(last) { SwipeAwayState() }
     val holds = remember(last) { mutableStateMapOf<String, Boolean>() }
     val a11y = LocalAccessibilityManager.current
-    val total = remember(a11y) {
-        a11y?.calculateRecommendedTimeoutMillis(CRASH_CARD_MS, containsIcons = true, containsText = true, containsControls = true)
-            ?: CRASH_CARD_MS
+    val offers = onReport != null
+    val total = remember(a11y, offers) {
+        val ms = if (offers) CRASH_REPORT_MS else CRASH_CARD_MS
+        a11y?.calculateRecommendedTimeoutMillis(ms, containsIcons = true, containsText = true, containsControls = true)
+            ?: ms
     }
     // Its time: runs while nothing holds it, and carries over a hold. (Holds are read as they
     // are, not as last composed: a finger that came just before the time ran out still holds it.)
-    LaunchedEffect(crash) {
+    // (An offer that comes once it shows starts its time over, as the web's.)
+    LaunchedEffect(crash, offers) {
         if (crash == null) return@LaunchedEffect
         var left = total
         while (true) {
@@ -116,6 +123,7 @@ fun BoxScope.CrashCardHost(crash: Long?, onGone: () -> Unit) {
     ) {
         CrashCard(
             onClose = { gone() },
+            onReport = onReport,
             modifier = Modifier.swipeAway(
                 swipe,
                 SwipeOff.Up,
@@ -133,10 +141,10 @@ private fun hold(holds: SnapshotStateMap<String, Boolean>, why: String, on: Bool
 
 /**
  * The card itself: the islands' material (no edge line), a red disc with the warning sign, the
- * words on two lines, and its ×.
+ * words on two lines, Send report when it's offered, and its ×.
  */
 @Composable
-fun CrashCard(onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun CrashCard(onClose: () -> Unit, modifier: Modifier = Modifier, onReport: (() -> Unit)? = null) {
     val c = LocalColors.current
     val close = stringResource(R.string.notice_close)
     Row(
@@ -173,6 +181,7 @@ fun CrashCard(onClose: () -> Unit, modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (onReport != null) QuietAction(stringResource(R.string.report_send), "crash-report", onClick = onReport)
         IconButton(
             onClick = onClose,
             modifier = Modifier.size(CARD_H - RIM * 2).testTag("crash-close").semantics { contentDescription = close },

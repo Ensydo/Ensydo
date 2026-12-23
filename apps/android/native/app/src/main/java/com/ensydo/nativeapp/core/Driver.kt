@@ -59,6 +59,10 @@ sealed interface SyncNote {
     @Immutable
     data class Feedback(val outcome: String) : SyncNote
 
+    /** A crash's report built (`{"call":"report","report":…,"sent":…}`): the report, and whether it went (null: not sent). */
+    @Immutable
+    data class Report(val report: JSONObject?, val sent: Boolean?) : SyncNote
+
     /** The usage statistics' flow ended (`{"call":"usage","ask":…,"choice":…}`): whether to ask now, and what this device chose (null: not asked yet). */
     @Immutable
     data class Usage(val ask: Boolean, val choice: Boolean?) : SyncNote
@@ -866,6 +870,10 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
         val routine = call in ROUTINE_CALLS
         when {
             // Send feedback's end: sent, later or refused (one that couldn't start: later).
+            // A crash's report: built, and sent or not.
+            call == "report" -> op.getJSONObject("call").let { c ->
+                SyncNote.Report(c.optJSONObject("report"), if (c.isNull("sent")) null else c.optBoolean("sent"))
+            }
             call == "feedback" -> SyncNote.Feedback(if (error != null) "later" else op.getJSONObject("call").optString("outcome", "later"))
             // A routine's write that failed: its screen says so (the web's `change_not_saved`).
             error != null && routine -> SyncNote.Checkin(op.getJSONObject("call").put("error", error).toString())
