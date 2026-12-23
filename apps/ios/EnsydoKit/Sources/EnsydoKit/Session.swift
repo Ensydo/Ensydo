@@ -990,6 +990,16 @@ public final class Session {
     }.value
   }
 
+  /// A new task's notes and lines after its checklist button.
+  func draftChecklist(_ input: JSON) async -> DraftChecklist? {
+    guard let driver else { return nil }
+    return await Task.detached(priority: .userInitiated) {
+      driver.draftChecklist(input).flatMap {
+        try? JSONDecoder().decode(DraftChecklist.self, from: Data($0.utf8))
+      }
+    }.value
+  }
+
   /// What `add` would read out of `text`; `picked`: a date was, so its date words stay words.
   public func preview(_ text: String, picked: Bool = false) async -> QuickAdd? {
     guard let driver else { return nil }

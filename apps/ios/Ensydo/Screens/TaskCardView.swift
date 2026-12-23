@@ -16,7 +16,7 @@ final class OpenCard {
   /// Comments begun and not sent, by task.
   @ObservationIgnored var drafts: [String: String] = [:]
   /// A new task written and not added.
-  @ObservationIgnored var unadded: (title: String, rest: NewTask.Draft)?
+  @ObservationIgnored var unadded: [(title: String, rest: NewTask.Draft)] = []
   func open(_ task: TaskRow) { self.task = ID(id: task.id) }
 }
 

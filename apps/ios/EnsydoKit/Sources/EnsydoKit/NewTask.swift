@@ -10,6 +10,16 @@ public struct DraftCard: Sendable, Decodable {
   let picked: Bool
 }
 
+/// A new task's notes and checklist as its button leaves them (screens/draft_card.rs).
+struct DraftChecklist: Sendable, Decodable {
+  struct Line: Sendable, Decodable {
+    let text: String
+    let done: Bool
+  }
+  let body: String
+  let checklist: [Line]
+}
+
 /// A new task's card before it's added: its title as typed, and what's picked on it by hand (a
 /// date, tags, a priority). The core reads the one and keeps the other; this holds its answers and
 /// asks one thing at a time, so a tap starts from the one before it.
@@ -17,7 +27,7 @@ public struct DraftCard: Sendable, Decodable {
 @Observable
 public final class NewTask {
   /// What goes with the title when it's added (features/add.rs `Draft`).
-  public struct Draft: Sendable {
+  public struct Draft: Hashable, Sendable {
     public struct Line: Hashable, Sendable, Identifiable {
       public let id: UUID
       public var text: String
@@ -25,6 +35,10 @@ public final class NewTask {
       public init(_ text: String) {
         id = UUID()
         self.text = text
+      }
+      init(_ line: DraftChecklist.Line) {
+        self.init(line.text)
+        done = line.done
       }
     }
     public var notes = ""
@@ -43,10 +57,14 @@ public final class NewTask {
         || checklist && lines.contains { !$0.text.allSatisfy(\.isWhitespace) }
     }
 
+    var linesJSON: JSON {
+      .array(lines.map { ["text": .string($0.text), "done": .bool($0.done)] })
+    }
+
     var json: JSON {
       [
         "body": .string(notes), "checklistMode": .bool(checklist),
-        "checklist": .array(lines.map { ["text": .string($0.text), "done": .bool($0.done)] }),
+        "checklist": linesJSON,
         "picks": picks, "unnamed": .string(unnamed),
       ]
     }
@@ -91,6 +109,22 @@ public final class NewTask {
 
   public func pick(_ edit: Edit) { next { await $0.ask(edit) } }
 
+  /// The checklist button: on, the notes' checkbox lines become the checklist's; off, its lines go
+  /// to the notes, so nothing written is lost. Nil when the core can't say.
+  public func switched(_ draft: Draft) async -> Draft? {
+    let input: JSON = [
+      "on": .bool(!draft.checklist), "body": .string(draft.notes), "checklist": draft.linesJSON,
+    ]
+    guard let answer = await session.draftChecklist(input) else { return nil }
+    var next = draft
+    next.checklist.toggle()
+    next.notes = answer.body
+    // The lines that were there stay the same ones.
+    let had = next.checklist ? draft.lines : []
+    next.lines = had + answer.checklist.dropFirst(had.count).map(Draft.Line.init)
+    return next
+  }
+
   /// The picks go too: the next task starts with none. Returns those of this one, every tap before
   /// this answered.
   public func take() async -> JSON {
@@ -103,10 +137,12 @@ public final class NewTask {
     return taken
   }
 
-  /// After a failed add: what was taken, unless something new was picked.
+  /// After a failed add: what was taken, but for what was picked anew since.
   public func restore(_ taken: JSON) {
     next {
-      if $0.picks == .object([:]) { $0.picks = taken }
+      if case .object(let old) = taken, case .object(let new) = $0.picks {
+        $0.picks = .object(old.merging(new) { $1 })
+      }
       await $0.ask(nil)
     }
   }
