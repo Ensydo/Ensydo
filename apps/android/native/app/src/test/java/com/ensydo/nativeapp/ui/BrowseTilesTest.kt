@@ -18,6 +18,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -27,7 +28,7 @@ class BrowseTilesTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private var tiles by mutableStateOf<BrowseTiles?>(null)
 
-    private fun show(shape: BarShape = BarShape.Beside) = rule.setContent {
+    private fun show(shape: BarShape = BarShape.Five) = rule.setContent {
         EnsydoTheme {
             CompositionLocalProvider(LocalBarShape provides shape) {
                 val scope = rememberCoroutineScope()
@@ -65,7 +66,7 @@ class BrowseTilesTest : NotesComposeTest() {
     @Test
     fun withoutTheNewNavigationTheyAreRowsWithoutALine() {
         tiles = BrowseTiles(0, 0, 0)
-        show(BarShape.Above)
+        show(BarShape.Own)
         rule.onNodeWithTag("browse-routines").assertIsDisplayed()
         rule.onNodeWithText("Start your first", substring = true).assertDoesNotExist()
     }
@@ -78,12 +79,13 @@ class BrowseTilesTest : NotesComposeTest() {
         assertNull(BrowseTiles.parse(JSONObject(none)).next)
     }
 
-    /** Routines opens from Today and the calendar from Upcoming: those places stay lit. */
+    /** Routines lights its place also when opened from Today, the calendar Upcoming's. */
     // @feature:views.phone-bar
     @Test
     fun theirPagesLightThePlaceTheyBelongTo() {
-        assertEquals("today", BarTrial.placeOf(Route.Routines))
-        assertEquals("upcoming", BarTrial.placeOf(Route.Calendar))
-        assertNull(BarTrial.placeOf(Route.Today))
+        assertEquals("habits", BarTrial.placeOf(listOf(Route.Today, Route.Routines)))
+        assertEquals("upcoming", BarTrial.placeOf(listOf(Route.Calendar)))
+        assertNull(BarTrial.placeOf(listOf(Route.Today)))
+        assertTrue(BarTrial.PLACES.all { shownPlace(barRoute(it)!!, inboxId = null) == it.value })
     }
 }

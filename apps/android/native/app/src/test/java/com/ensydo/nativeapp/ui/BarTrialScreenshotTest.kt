@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 class BarTrialScreenshotTest {
     private fun capture(name: String, hold: Boolean = false) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            CompositionLocalProvider(LocalBarShape provides BarShape.Beside, LocalPageSearch provides {}) {
+            CompositionLocalProvider(LocalBarShape provides BarShape.Five, LocalPageSearch provides {}) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     val scope = rememberCoroutineScope()
                     val ui = remember { Chrome().apply { holdMenu = hold } }

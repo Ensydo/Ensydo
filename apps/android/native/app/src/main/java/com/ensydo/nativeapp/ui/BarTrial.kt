@@ -6,8 +6,8 @@ import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
 
 /**
- * The bottom bar trial ([DevSwitches.BarTrial]): Inbox, Today, Upcoming and Browse, the same for
- * everyone, with the + beside the pill ([BarShape.Beside]); with it the way the owner picked to
+ * The bottom bar trial ([DevSwitches.BarTrial]): Inbox, Today, Upcoming, Routines and
+ * Browse, the same for everyone ([BarShape.Five]); with it the way the owner picked to
  * Routines and the calendar (j8hF0ROI): circles in Today, a week and the calendar in Upcoming,
  * two tiles in Browse. Search is in every page's header
  * ([LocalPageSearch]) and at the top of Browse. Only here, not in the core: its bar screen has the
@@ -18,12 +18,16 @@ object BarTrial {
         BarChoice("inbox", ChoiceKind.Inbox),
         BarChoice("today", ChoiceKind.View),
         BarChoice("upcoming", ChoiceKind.View),
+        BarChoice("habits", ChoiceKind.Tool),
     )
 
-    /** The place lit on a page that belongs to one without being it: Routines opens from Today, the calendar from Upcoming. */
-    fun placeOf(route: Route): String? = when (route) {
-        Route.Routines -> "today"
-        Route.Calendar -> "upcoming"
+    /**
+     * The place lit where the page's own one isn't the stack's first: Routines opened from Today's
+     * circles (back returns there), and the calendar, which belongs to Upcoming.
+     */
+    fun placeOf(stack: List<Route>): String? = when {
+        stack.last() == Route.Routines -> "habits"
+        stack.first() == Route.Calendar -> "upcoming"
         else -> null
     }
 }
