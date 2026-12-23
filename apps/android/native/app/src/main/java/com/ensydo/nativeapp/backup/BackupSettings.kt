@@ -37,6 +37,7 @@ import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -68,6 +69,10 @@ data class BackupUi(
     val done: Long? = null,
     /** Records the last one left out: they couldn't be read (`writeBackup`'s `skipped`). */
     val skipped: Int = 0,
+    /** Attachments the last one left out: they couldn't be fetched. */
+    val missing: Int = 0,
+    /** Backups take the attachments along (on unless turned off; the web's `backupFiles`). */
+    val withFiles: Boolean = true,
 )
 
 /** Restoring a backup (RestoreBackup.svelte): its sheet, the file picked, the core's answer. */
@@ -86,8 +91,8 @@ data class RestoreUi(
     val error: String? = null,
     /** A merge's outcome. */
     val result: AccountNote.Restored? = null,
-    /** The picked backup's attachments, which this app doesn't restore yet: said in the result. */
-    val filesLeft: Int = 0,
+    /** Its attachments that couldn't be uploaded (offline, the quota): restoring again tries them again. */
+    val filesFailed: Int = 0,
 )
 
 /** What Your data's backup sends to the view model. */
@@ -98,6 +103,8 @@ class BackupActions(
     val onDownload: (Uri) -> Unit,
     /** Restore from backup's sheet opens (merged into this profile). */
     val onRestore: () -> Unit,
+    /** Include attachments switched. */
+    val onWithFiles: (Boolean) -> Unit,
     /** The new key's form: saving it typed again, closing it. */
     val key: RecoveryKeyActionsVm,
 )
@@ -157,9 +164,19 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
                     enabled = !backup.running && !recovery.busy && !(local && backup.recoveryKnown == null),
                 ) { if (needsKey) actions.onNewKey(KeyFor.Download) else save.launch(backupName()) }
             }
+            // @feature:backup.include-attachments
+            SwitchRow(
+                stringResource(R.string.backup_with_files),
+                backup.withFiles,
+                "backup-files",
+                desc = stringResource(R.string.backup_with_files_desc),
+                enabled = !backup.running,
+                onToggle = actions.onWithFiles,
+            )
         }
         backup.done?.let { Line(stringResource(R.string.backup_done, Formatter.formatShortFileSize(context, it)), c.mutedForeground, "backup-done") }
         if (backup.done != null && backup.skipped > 0) Line(stringResource(R.string.backup_skipped, backup.skipped), c.destructive, "backup-skipped")
+        if (backup.done != null && backup.missing > 0) Line(stringResource(R.string.backup_missing, backup.missing), c.destructive, "backup-missing")
         if (backup.failed || (backup.keyFor != null && recovery.key == null && recovery.error != null)) {
             Line(stringResource(R.string.backup_failed), c.destructive, "backup-failed")
         }
@@ -258,8 +275,8 @@ internal fun ColumnScope.RestoreBody(restore: RestoreUi, actions: RestoreActions
         Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("restore-result")) {
             Txt(stringResource(R.string.backup_restored, r.restored), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
             if (r.skipped > 0) Txt(stringResource(R.string.backup_restored_skipped, r.skipped), Type.meta, c.mutedForeground, maxLines = 3)
-            if (restore.filesLeft > 0) {
-                Txt(stringResource(R.string.backup_restored_no_files, restore.filesLeft), Type.meta, c.destructive, Modifier.testTag("restore-no-files"), maxLines = 4)
+            if (restore.filesFailed > 0) {
+                Txt(stringResource(R.string.backup_restored_files_failed, restore.filesFailed), Type.meta, c.destructive, Modifier.testTag("restore-files-failed"), maxLines = 3)
             }
         }
     }

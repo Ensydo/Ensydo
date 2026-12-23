@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.core
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.backup.BackupZip
 import org.json.JSONObject
 
 /**
@@ -36,6 +37,12 @@ sealed interface FilesNote {
         val size: Long?,
         /** For `replaced`: the attachment whose place the edited one ([id]) took. */
         val old: String? = null,
+        /** For `backupFiles`: the attachments to zip (each this device's `<id>.kept`), and how many couldn't be had. */
+        val backupFiles: List<BackupZip.FileEntry> = emptyList(),
+        val missing: Int = 0,
+        /** For `backupFileRestored`: kept for a restored task, and uploaded. */
+        val kept: Boolean = false,
+        val uploaded: Boolean = false,
     ) : FilesNote {
         override fun toString() = "Done($call, $outcome, $code)"
     }
@@ -58,6 +65,12 @@ sealed interface FilesNote {
                     kind = result.optString("kind").ifEmpty { null },
                     size = if (result.has("size")) result.getLong("size") else null,
                     old = call.optString("id").takeIf { result.getString("outcome") == "replaced" },
+                    backupFiles = result.optJSONArray("files")?.let { a ->
+                        (0 until a.length()).map { a.getJSONObject(it).let { f -> BackupZip.FileEntry(f.getString("space"), f.getString("id"), f.getString("item")) } }
+                    } ?: emptyList(),
+                    missing = result.optInt("missing"),
+                    kept = result.optBoolean("kept"),
+                    uploaded = result.optBoolean("uploaded"),
                 )
             }
             else -> null

@@ -103,5 +103,9 @@ class AccountResultTest {
         assertEquals(AccountNote.BackupWritten(records = 12, skipped = 1), read("""{"outcome":"backupWritten","records":12,"skipped":1}"""))
         assertEquals(AccountNote.BackupOpened, read("""{"outcome":"backupOpened"}"""))
         assertEquals(AccountNote.Restored(restored = 3, unchanged = 2, skipped = 0), read("""{"outcome":"restored","restored":3,"unchanged":2,"skipped":0}"""))
+        assertEquals(
+            AccountNote.Restored(restored = 1, unchanged = 0, skipped = 0, spaces = mapOf("a" to "b"), items = mapOf("c" to "d")),
+            read("""{"outcome":"restored","restored":1,"unchanged":0,"skipped":0,"spaces":{"a":"b"},"items":{"c":"d"}}"""),
+        )
     }
 }

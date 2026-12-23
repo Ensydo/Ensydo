@@ -1517,6 +1517,14 @@ thread, through `Effect::Transfer(TransferOp)`, and the core seals or opens one 
   profile (Delete everything). Start syncing (moving a local profile into an account, the web's
   `moveFilesLeft`) isn't on Android yet (a1jkqT0O): it will upload these files from
   `"<id>.local"`.
+- **A backup's attachments** (native only, `screens`): `BackupFiles { transfer, fetch }` lists
+  every attachment's kept copy for the shell to zip (`Outcome::BackupFiles { files, missing }`),
+  downloading into `"<transfer>.sealed"` and keeping the ones it has none of when `fetch` (an
+  account; after a download with no answer the rest count as missing). `RestoreBackupFile
+  { transfer, space, id, item, upload, spaces, items }` takes one the shell unzipped into
+  `"<transfer>.sealed"`: to the list and task they became (the account's `Restored` maps), only
+  if that task is in that list here (else discarded), kept, and with `upload` sent up from the
+  kept copy (409: there already); `Outcome::BackupFileRestored { kept, uploaded }`.
 - **`Cancel { transfer }`** ends at once with `Outcome::Cancelled` (idempotent; an unknown
   transfer is fine). The transfer's own flow checks a flag, kept in `files::State` while the
   flow runs, before every request and after every answer; it discards its temporaries and ends

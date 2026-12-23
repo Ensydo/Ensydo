@@ -24,6 +24,9 @@ class BackupZipTest {
     private val manifest = File(dir, "m.json")
     private val records = File(dir, "r.msgpack")
     private val zip = File(dir, "b.zip")
+    private val U1 = "00000000-0000-4000-8000-000000000001"
+    private val U2 = "00000000-0000-4000-8000-000000000002"
+    private val U3 = "00000000-0000-4000-8000-000000000003"
     private val m = """{"format":"ensydo-backup"}""".toByteArray()
     private val r = ByteArray(5000) { (it * 7).toByte() }
 
@@ -39,7 +42,7 @@ class BackupZipTest {
         manifest.writeBytes(m)
         records.writeBytes(r)
         val out = ByteArrayOutputStream()
-        val size = BackupZip.write(out, manifest, records, 1_797_332_400_000L)
+        val size = BackupZip.write(out, manifest, records, 1_797_332_400_000L).bytes
         assertEquals(out.size().toLong(), size)
         BackupZip.copyIn(ByteArrayInputStream(out.toByteArray()), zip)
         assertEquals(0, read())
@@ -50,7 +53,7 @@ class BackupZipTest {
     @Test
     fun theWebsZipWithItsSizesAfterEachEntryAndAttachmentsAfterTheRecordsReads() {
         zip.writeBytes(Zip().add("backup.json", m, descriptor = true).add("records.msgpack", r, descriptor = true).add("files/s/i/a", byteArrayOf(1, 2), descriptor = true).bytes())
-        // Its attachments are counted: this app doesn't restore them yet, and says so.
+        // Its attachments are counted.
         assertEquals(1, read())
         assertArrayEquals(m, File(dir, "out-m").readBytes())
         assertArrayEquals(r, File(dir, "out-r").readBytes())
@@ -73,16 +76,55 @@ class BackupZipTest {
         assertArrayEquals(byteArrayOf(9, 9, 9), picked.readBytes())
         // Something that isn't a whole backup isn't copied either.
         assertThrows(IOException::class.java) {
-            BackupZip.writeVia(temp, { picked.outputStream() }) { out -> out.write(m); m.size.toLong() }
+            BackupZip.writeVia(temp, { picked.outputStream() }) { out -> out.write(m); BackupZip.Written(m.size.toLong(), 0, 0) }
         }
         assertArrayEquals(byteArrayOf(9, 9, 9), picked.readBytes())
         assertFalse(temp.exists())
         // A complete one goes in, and reads back.
-        val size = BackupZip.writeVia(temp, { picked.outputStream() }) { BackupZip.write(it, manifest, records, 1_797_332_400_000L) }
-        assertEquals(picked.length(), size)
+        val written = BackupZip.writeVia(temp, { picked.outputStream() }) { BackupZip.write(it, manifest, records, 1_797_332_400_000L) }
+        assertEquals(picked.length(), written.bytes)
         assertFalse(temp.exists())
         assertEquals(0, BackupZip.read(picked, File(dir, "out-m"), File(dir, "out-r")))
         assertArrayEquals(r, File(dir, "out-r").readBytes())
+    }
+
+    // @feature:backup.include-attachments
+    @Test
+    fun attachmentsGoInAfterTheRecordsAndComeBackOut() {
+        manifest.writeBytes(m)
+        records.writeBytes(r)
+        val a = BackupZip.FileEntry(U1, U2, U3)
+        val b = BackupZip.FileEntry(U1, U3, U2)
+        val fa = File(dir, "a.kept").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val out = ByteArrayOutputStream()
+        // b's file is gone by the time it's zipped: left out, counted.
+        val written = BackupZip.write(out, manifest, records, 1_797_332_400_000L, listOf(a to fa, b to File(dir, "gone.kept")))
+        assertEquals(BackupZip.Written(out.size().toLong(), files = 1, missing = 1), written)
+        BackupZip.copyIn(ByteArrayInputStream(out.toByteArray()), zip)
+        read()
+        assertEquals(listOf(a), BackupZip.files(zip))
+        val to = File(dir, "x.sealed")
+        BackupZip.extractFile(zip, a, to)
+        assertArrayEquals(byteArrayOf(1, 2, 3), to.readBytes())
+        assertThrows(BackupZip.NotABackup::class.java) { BackupZip.extractFile(zip, b, to) }
+    }
+
+    // @feature:backup.include-attachments
+    @Test
+    fun onlyFilesWithThreeIdsAreAttachments() {
+        zip.writeBytes(
+            Zip().add("backup.json", m).add("records.msgpack", r)
+                .add("files/$U1/$U2/$U3", byteArrayOf(1))
+                .add("files/$U1/$U2", byteArrayOf(2))
+                .add("files/$U1/$U2/$U3/x", byteArrayOf(3))
+                .add("files/$U1/$U2/NOT-AN-ID", byteArrayOf(4))
+                .add("files/00000000-0000-4000-8000-00000000000A/$U2/$U3", byteArrayOf(5))
+                .add("notes.txt", byteArrayOf(6))
+                .bytes(),
+        )
+        read()
+        assertEquals(listOf(BackupZip.FileEntry(U1, U2, U3)), BackupZip.files(zip))
+        assertEquals(null, BackupZip.fileEntry("files/../$U2/$U3"))
     }
 
     @Test

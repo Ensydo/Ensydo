@@ -216,6 +216,9 @@ class Transfers(
         /** The app's temporaries' directory (the cache's `transfers/`; `res/xml/file_paths.xml` shares only it). */
         fun dirOf(context: android.content.Context) = File(context.applicationContext.cacheDir, "transfers")
 
+        /** The sealed copies' directory (`<id>.kept`, the cache's `kept/`). */
+        fun keptOf(context: android.content.Context) = File(context.applicationContext.cacheDir, "kept")
+
         /** A bare file name of the core's: not a picked file, not a path out of the directory. */
         internal fun isBare(name: String) = !isPicked(name) && name.isNotEmpty() && '/' !in name && '\\' !in name && name != "." && name != ".."
 
@@ -227,7 +230,7 @@ class Transfers(
         /** The app's: temporaries in the cache's `transfers/`, kept sealed copies in `kept/`, a local profile's files in [localOf], picked files through the content resolver. */
         fun of(context: android.content.Context, net: TransferNet): Transfers {
             val app = context.applicationContext
-            return Transfers(dirOf(app), File(app.cacheDir, "kept"), net, localOf(app)) { uri ->
+            return Transfers(dirOf(app), keptOf(app), net, localOf(app)) { uri ->
                 app.contentResolver.openInputStream(android.net.Uri.parse(uri))
             }
         }
