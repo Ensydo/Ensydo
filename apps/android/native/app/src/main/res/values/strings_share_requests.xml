@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Share requests (ShareRequests.svelte): words from apps/web/messages. -->
+<resources>
+    <string name="share_request_title">%1$s wants to share a list with you</string>
+    <string name="share_request_joining">Joining %1$s\'s list…</string>
+    <string name="share_request_joining_desc">It arrives once one of %1$s\'s devices is online.</string>
+    <!-- No web wording: the web accepts the request it showed, so it is never refused. -->
+    <string name="share_request_changed">Who asks or their key changed since this was shown: check it again before you accept.</string>
+</resources>
