@@ -73,7 +73,8 @@ class KeptDraftScreenshotTest {
                 }
             }
         }
-        compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("draft-restored")).fetchSemanticsNodes().isNotEmpty() }
+        // The first test of the class composes the whole card cold, which takes longer than 5 s on a loaded CI runner.
+        compose.waitUntil(20_000) { compose.onAllNodes(hasTestTag("draft-restored"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("screenshots/$name.png")
     }
