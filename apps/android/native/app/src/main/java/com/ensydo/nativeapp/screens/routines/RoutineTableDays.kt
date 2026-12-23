@@ -7,13 +7,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
@@ -31,8 +34,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -61,9 +64,6 @@ private val GAP = COLUMN - DAY
 /** The days beside the names in [width] (`tableDays`' fit): at least 5. */
 internal fun daysFitting(width: Dp): Int = ((width - NAME_ROOM) / COLUMN).toInt().coerceAtLeast(5)
 
-/** The days that fit beside the names in [width], Auto's: 5 to 14. */
-internal fun daysThatFit(width: Dp): Int = daysFitting(width).coerceAtMost(14)
-
 /** The table's [days] (today the last) and how many of them [shown]; the rest are moved into view sideways. */
 @Immutable
 internal data class TableDays(val days: Int, val shown: Int) {
@@ -88,15 +88,16 @@ internal fun tableDays(choice: RoutinesDays, days: Int, width: Dp): TableDays {
 /**
  * How far the table's day windows are moved (`daysPan`): [shift] px towards earlier days, 0 with
  * today at the right edge, at most [max]. One for the header and every row, so they move together;
- * read in their layers, so a move redraws them without composing or allocating.
+ * read in their layers, so a move redraws them without composing or allocating. [column] is a
+ * day's column in px: what [saver] keeps it in, so a rotation keeps the same days in view.
  */
 @Stable
-internal class DaysPan {
-    var shift by mutableFloatStateOf(0f)
+internal class DaysPan(private val column: Float, start: Float = 0f) {
+    var shift by mutableFloatStateOf(start)
         private set
 
-    /** The columns that don't fit, in px. */
-    var max by mutableFloatStateOf(0f)
+    /** The columns that don't fit, in px; until [reach] says, any (a window draws only as far as its own days go: [within]). */
+    var max by mutableFloatStateOf(Float.POSITIVE_INFINITY)
         private set
 
     /** A sideways drag: right (positive) goes to earlier days, as a scroller does. */
@@ -106,54 +107,110 @@ internal class DaysPan {
         shift = (shift + dx).coerceIn(0f, max)
     }
 
-    /** A new reach: what's still in it stays (a wider page), [restart] goes back to today (another choice). */
-    fun reach(px: Float, restart: Boolean) {
+    /** A new reach (a wider page, a rotation): what's still in it stays. */
+    fun reach(px: Float) {
         max = px.coerceAtLeast(0f)
-        shift = if (restart) 0f else shift.coerceIn(0f, max)
+        shift = shift.coerceIn(0f, max)
+    }
+
+    /** The shift as far as [reach] px go: what a window draws, so a reach not set yet never shows. */
+    fun within(reach: Float) = shift.coerceIn(0f, reach.coerceAtLeast(0f))
+
+    /** The whole columns moved, as far as [reach] px go. */
+    fun columns(reach: Float) = (within(reach) / column).toInt()
+
+    companion object {
+        /** Kept in columns. */
+        fun saver(column: Float) = Saver<DaysPan, Float>(save = { it.shift / column }, restore = { DaysPan(column, it * column) })
     }
 }
 
 /**
- * A row's days, or the header's, in the table's window: [content] lays out all of [table]'s days,
- * today at the window's right edge; more than fit move sideways with [pan] (a swipe on them; a
- * vertical one scrolls the page, and the system's back gesture keeps the screen's edge). TalkBack
- * gets Earlier days and Later days, a window's worth at a time.
+ * The table's pan for the Days [choice] (another starts again at today), kept over a rotation;
+ * [reach] (px) is set before the frame is drawn.
+ */
+@Composable
+internal fun rememberDaysPan(choice: Any?, reach: Float): DaysPan {
+    val column = with(LocalDensity.current) { COLUMN.toPx() }
+    val pan = rememberSaveable(choice, column, saver = DaysPan.saver(column)) { DaysPan(column) }
+    SideEffect { pan.reach(reach) }
+    return pan
+}
+
+/** The px [table]'s days that don't fit take. */
+@Composable
+private fun reachOf(table: TableDays): Float = with(LocalDensity.current) { COLUMN.toPx() } * (table.days - table.shown)
+
+/** Columns composed beyond each side of the window, so a move shows no gap before they're composed again. */
+private const val MARGIN = 2
+
+/**
+ * A row's days, or the header's, in the table's window: [day] draws the day `back` days back
+ * (today 0), today at the window's right edge; more than fit move sideways with [pan] (a swipe on
+ * them; a vertical one scrolls the page, and the system's back gesture keeps the screen's edge).
+ * Only the days in view and a few beside them are composed, again as a column is crossed. TalkBack
+ * moves them with [daysActions], on a node it can focus.
  */
 // @feature:habits.table-swipe-days
 @Composable
-internal fun DaysWindow(table: TableDays, pan: DaysPan?, tag: String = "routine-days-window", content: @Composable RowScope.() -> Unit) {
-    val days = @Composable {
-        Row(horizontalArrangement = Arrangement.spacedBy(GAP), content = content)
-    }
+internal fun DaysWindow(table: TableDays, pan: DaysPan?, tag: String = "routine-days-window", day: @Composable (back: Int) -> Unit) {
     if (pan == null || !table.pans) {
         Box(Modifier.width(table.window).sideways(), contentAlignment = Alignment.CenterEnd) {
-            Box(Modifier.wrapContentWidth(Alignment.End, unbounded = true)) { days() }
+            Box(Modifier.wrapContentWidth(Alignment.End, unbounded = true)) { Days(table.days - 1, 0, day) }
         }
         return
     }
-    val page = with(LocalDensity.current) { COLUMN.toPx() } * table.shown
-    val earlier = stringResource(R.string.routines_days_earlier)
-    val later = stringResource(R.string.routines_days_later)
-    // Composed again only at the ends, not at every move.
-    val canEarlier by remember(pan) { derivedStateOf { pan.shift < pan.max } }
-    val canLater by remember(pan) { derivedStateOf { pan.shift > 0f } }
+    val reach = reachOf(table)
+    // Composed again per column crossed, not at every move.
+    val at by remember(pan, reach) { derivedStateOf { pan.columns(reach) } }
     Box(
         Modifier
             .width(table.window)
             .sideways()
             .draggable(pan.drag, Orientation.Horizontal)
-            .semantics {
-                customActions = listOfNotNull(
-                    if (canEarlier) CustomAccessibilityAction(earlier) { pan.by(page); true } else null,
-                    if (canLater) CustomAccessibilityAction(later) { pan.by(-page); true } else null,
-                )
-            }
             .testTag(tag),
         contentAlignment = Alignment.CenterEnd,
     ) {
-        Box(Modifier.wrapContentWidth(Alignment.End, unbounded = true).graphicsLayer { translationX = pan.shift }) { days() }
+        Box(Modifier.wrapContentWidth(Alignment.End, unbounded = true).graphicsLayer { translationX = pan.within(reach) }) {
+            Days(minOf(table.days - 1, at + table.shown + MARGIN), maxOf(0, at - MARGIN), day)
+        }
     }
 }
+
+/** The days [to] back to [from] back, oldest first: [from]'s right edge [from] columns left of the window's. */
+@Composable
+private fun Days(to: Int, from: Int, day: @Composable (back: Int) -> Unit) {
+    Row(Modifier.padding(end = COLUMN * from), horizontalArrangement = Arrangement.spacedBy(GAP)) {
+        for (back in to downTo from) key(back) { day(back) }
+    }
+}
+
+/**
+ * TalkBack's Earlier days and Later days, a window's worth at a time, for a node it can focus (a
+ * row's name: the window itself is no stop); none while the days fit.
+ */
+// @feature:habits.table-swipe-days
+@Composable
+internal fun daysActions(table: TableDays, pan: DaysPan?): List<CustomAccessibilityAction> {
+    if (pan == null || !table.pans) return emptyList()
+    val reach = reachOf(table)
+    val page = with(LocalDensity.current) { COLUMN.toPx() } * table.shown
+    val earlier = stringResource(R.string.routines_days_earlier)
+    val later = stringResource(R.string.routines_days_later)
+    // Composed again only at the ends, not at every move.
+    val canEarlier by remember(pan, reach) { derivedStateOf { pan.within(reach) < reach } }
+    val canLater by remember(pan, reach) { derivedStateOf { pan.within(reach) > 0f } }
+    return remember(pan, page, earlier, later, canEarlier, canLater) {
+        listOfNotNull(
+            if (canEarlier) CustomAccessibilityAction(earlier) { pan.by(page); true } else null,
+            if (canLater) CustomAccessibilityAction(later) { pan.by(-page); true } else null,
+        )
+    }
+}
+
+/** A row's day's date, for tests: which day a mark is, wherever it's laid. */
+internal val DayDate = SemanticsPropertyKey<String>("DayDate")
+internal var SemanticsPropertyReceiver.dayDate by DayDate
 
 /**
  * Clipped sideways only: rings above and below still show. A layer's clip, so the days laid out
