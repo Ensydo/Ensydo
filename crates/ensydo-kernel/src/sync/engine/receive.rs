@@ -2,6 +2,7 @@
 //! (`decryptAll`), merging into what's stored (`mergeStored`, `mergeIncoming`), records a move
 //! left behind (`checkMoves`, `keepForMoved`) and the versions kept pending (`retryPending`).
 
+use crate::sorted::CollectSorted as _;
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -341,19 +342,20 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             return Ok(());
         }
         // Key records first: everything else needs them.
-        let mut ordered: Vec<&ServerRecord> = records.iter().collect();
-        ordered.sort_by_key(|r| r.key_id != "master");
+        let (mut ordered, others): (Vec<&ServerRecord>, Vec<&ServerRecord>) =
+            records.iter().partition(|r| r.key_id == "master");
+        ordered.extend(others);
         let purging: BTreeSet<String> = self
             .queue::<QueuedPurge>(meta::PURGES)
             .await?
             .into_iter()
             .map(|p| p.purge.id)
-            .collect();
+            .collect_set();
         let deleting: BTreeSet<String> = self
             .queue::<String>(meta::SPACE_DELETES)
             .await?
             .into_iter()
-            .collect();
+            .collect_set();
         // Deleted here, and the server doesn't know yet: don't bring it back.
         let wanted: Vec<&ServerRecord> = ordered
             .iter()
@@ -395,7 +397,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .await?
             .into_iter()
             .map(|b| (b.id.clone(), b))
-            .collect();
+            .collect_map();
         let newer: Vec<&ServerRecord> = records
             .iter()
             .filter(|r| {
@@ -418,7 +420,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .into_iter()
             .filter(|k| k.local != Some(true))
             .map(|k| k.id)
-            .collect();
+            .collect_set();
         let mut kept: Vec<Rescued> = Vec::new();
         let mut seen: BTreeMap<String, Obj> = BTreeMap::new();
         for (r, payload) in newer.iter().zip(payloads) {
@@ -466,7 +468,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .iter()
             .filter(|r| !unread.contains(&r.id))
             .map(|r| (r.id.clone(), r.seq))
-            .collect();
+            .collect_map();
         self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
             list.into_iter()
                 .map(|b| match seqs.get(&b.id) {
@@ -587,7 +589,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             .await?
                             .into_iter()
                             .map(|s| (s.id, s.kind))
-                            .collect(),
+                            .collect_map(),
                     );
                 }
                 // Only where the server lists a profile: never a list's records (tD53bfvE).
@@ -691,7 +693,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .await?
             .into_iter()
             .map(|s| (s.id, s.kind))
-            .collect();
+            .collect_map();
         for (r, reason) in fresh {
             self.st()
                 .told_unreadable

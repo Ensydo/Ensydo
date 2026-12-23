@@ -1,6 +1,7 @@
 //! Port of the push side of the TS core's `sync/engine.ts`: `push`, forgetting records moved
 //! off legacy IDs, choosing and encrypting what goes out, and handling the server's answer.
 
+use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_types::protocol::{
@@ -91,7 +92,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .into_iter()
             .flatten()
             .map(|r| (r.id.clone(), r))
-            .collect();
+            .collect_map();
         let mut ready: Vec<Forget> = queue
             .into_iter()
             .filter(|f| match &f.to {
@@ -142,7 +143,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .iter()
                 .map(|f| f.id.as_str())
                 .chain(res.conflicts.iter().map(|c| c.id.as_str()))
-                .collect();
+                .collect_set();
             self.update_queue::<Forget>(meta::FORGETS, |q| {
                 q.into_iter()
                     .filter(|f| !done.contains(f.id.as_str()))
@@ -248,7 +249,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let mut newest: BTreeMap<String, Option<String>> = BTreeMap::new();
             // Comments' tasks and habit records' habits, for their trash mark.
             let dirty_by_id: BTreeMap<&str, &LocalRecord> =
-                dirty.iter().map(|r| (r.id.as_str(), r)).collect();
+                dirty.iter().map(|r| (r.id.as_str(), r)).collect_map();
             for local in &dirty {
                 if self.held(&local.space_id) || !targets.writable(&local.space_id) {
                     continue;
@@ -426,7 +427,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if st.refused.is_empty() {
             return;
         }
-        let revs: BTreeMap<&str, u64> = dirty.iter().map(|r| (r.id.as_str(), r.rev)).collect();
+        let revs: BTreeMap<&str, u64> = dirty.iter().map(|r| (r.id.as_str(), r.rev)).collect_map();
         st.refused.retain(|id, (rev, at)| {
             revs.get(id.as_str()) == Some(rev) && (0..REFUSED_MS).contains(&now.saturating_sub(*at))
         });
@@ -487,7 +488,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
         }
         let sent: BTreeMap<&str, &(PushRecord, LocalRecord)> =
-            batch.iter().map(|b| (b.0.id.as_str(), b)).collect();
+            batch.iter().map(|b| (b.0.id.as_str(), b)).collect_map();
         let seqs: IndexMap<String, u64> =
             res.accepted.iter().map(|a| (a.id.clone(), a.seq)).collect();
         // The merge bases, worked out before the transaction (`mergeBase` inside it in TS).
@@ -548,7 +549,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if early.is_empty() {
             return Ok(());
         }
-        let ids: BTreeSet<&str> = early.iter().map(|b| b.id.as_str()).collect();
+        let ids: BTreeSet<&str> = early.iter().map(|b| b.id.as_str()).collect_set();
         self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
             list.into_iter()
                 .map(|b| match seqs.get(&b.id) {

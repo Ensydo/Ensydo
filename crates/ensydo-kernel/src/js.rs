@@ -6,6 +6,7 @@
 //! they were set, as in JS. JS also puts array-index keys (`"9"`, `"2024"`) first in any object,
 //! in numeric order: [`js_order`] does that to an object the kernel builds.
 
+use crate::sorted::CollectSorted as _;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -87,7 +88,9 @@ impl Ord for ByValue<'_> {
             // Whatever order their keys are in.
             (Value::Object(a), Value::Object(b)) => {
                 fn by_key(o: &Map<String, Value>) -> BTreeMap<&str, ByValue<'_>> {
-                    o.iter().map(|(k, v)| (k.as_str(), ByValue(v))).collect()
+                    o.iter()
+                        .map(|(k, v)| (k.as_str(), ByValue(v)))
+                        .collect_map()
                 }
                 a.len()
                     .cmp(&b.len())

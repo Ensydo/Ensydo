@@ -4,6 +4,7 @@
 //! where it moved ([`rejoin_moved`], [`move_comment`]), which the engine runs after a sync step
 //! found what a move left behind.
 
+use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Value, json};
@@ -582,11 +583,21 @@ fn copies_of<'r>(
     if let Some(here) = by_id.get(item).copied() {
         found.push(here);
         for id in former_ids(here) {
-            found.extend(copies.get(id).into_iter().flatten().copied());
+            if let Some(more) = copies.get(id) {
+                found.extend_from_slice(more);
+            }
         }
     }
-    let before = found.iter().flat_map(|r| former_ids(r));
-    found.iter().map(|r| r.id.as_str()).chain(before).collect()
+    let mut ids: Vec<&str> = Vec::new();
+    for r in &found {
+        ids.push(&r.id);
+    }
+    for r in &found {
+        for id in former_ids(r) {
+            ids.push(id);
+        }
+    }
+    ids
 }
 
 /// The IDs a task had before it was moved (`formerIds`).
@@ -666,8 +677,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Ok(());
     }
     let all = engine.storage.all().await?;
-    let here: BTreeSet<&str> = all.iter().map(|r| r.id.as_str()).collect();
-    let by_id: BTreeMap<&str, &LocalRecord> = all.iter().map(|r| (r.id.as_str(), r)).collect();
+    let here: BTreeSet<&str> = all.iter().map(|r| r.id.as_str()).collect_set();
+    let by_id: BTreeMap<&str, &LocalRecord> = all.iter().map(|r| (r.id.as_str(), r)).collect_map();
     // The live task each former ID went to; of two (moved at once on two devices), the same one
     // on every device.
     let mut moved_to: BTreeMap<String, &LocalRecord> = BTreeMap::new();
@@ -681,11 +692,13 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             continue;
         };
         for id in former.iter().filter_map(Value::as_str) {
-            copies.entry(id.to_owned()).or_default().push(r);
+            // Kept in order while they come in: the only sort of records here would cost 7 KB of WASM.
+            let to = copies.entry(id.to_owned()).or_default();
+            let at = to.partition_point(|x| cmp_utf16(&x.id, &r.id).is_le());
+            to.insert(at, r);
         }
     }
-    for (id, to) in &mut copies {
-        to.sort_by(|a, b| cmp_utf16(&a.id, &b.id));
+    for (id, to) in &copies {
         moved_to.extend(to.first().map(|first| (id.clone(), *first)));
     }
     let roles: BTreeMap<String, SpaceRole> = engine
@@ -693,7 +706,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         .await?
         .into_iter()
         .map(|s| (s.id, s.role))
-        .collect();
+        .collect_map();
     // A list the server doesn't know (not synced yet) is this user's own.
     let writable = |s: &str| roles.get(s) != Some(&SpaceRole::Viewer);
 
@@ -785,7 +798,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
         c.insert("parent".into(), Value::Null);
         update_item(engine, &r.id, c).await?;
     }
-    let is_cut: BTreeSet<&str> = cut.iter().map(|r| r.id.as_str()).collect();
+    let is_cut: BTreeSet<&str> = cut.iter().map(|r| r.id.as_str()).collect_set();
 
     for r in &all {
         if is_cut.contains(r.id.as_str()) {

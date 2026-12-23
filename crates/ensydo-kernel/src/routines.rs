@@ -6,6 +6,7 @@
 //! Tests: `packages/kernel/test/routines.test.ts`, `view.test.ts`, `habits-shared.test.ts` (on the
 //! shim); `#[cfg(test)]` below.
 
+use crate::sorted::sort_shared;
 use std::collections::BTreeMap;
 
 use indexmap::IndexMap;
@@ -87,7 +88,7 @@ fn unique_sorted(days: &Value) -> Value {
         Value::Number(n) => number_to_string(n.as_f64().unwrap_or(f64::NAN)),
         other => other.to_string(),
     };
-    out.sort_by(|a, b| cmp_utf16(&key(a), &key(b)));
+    sort_shared(&mut out, |a, b| cmp_utf16(&key(a), &key(b)));
     Value::Array(out)
 }
 

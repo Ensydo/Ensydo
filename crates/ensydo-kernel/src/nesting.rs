@@ -13,6 +13,7 @@
 //!
 //! Tests: `nesting-remove.test.ts`, `view-links.test.ts`, `members.test.ts` on the WASM shim.
 
+use crate::sorted::CollectSorted as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -428,7 +429,7 @@ async fn share_with<S: Sharer>(
         .unwrap_or_default()
         .into_iter()
         .map(|p| p.id)
-        .collect();
+        .collect_set();
     let through = groups_of_parent(s, &list.id, parent).await;
     for p in people {
         if p.id == s.me() || already.contains(&p.id) || !sealable(p) {
@@ -2025,7 +2026,7 @@ pub async fn fold_areas<S: Sharer>(s: &S, local: bool, view: Option<ViewData>) -
                 .unwrap_or_default()
                 .into_iter()
                 .map(|p| p.id)
-                .collect();
+                .collect_set();
             let holds = [a.from.clone()];
             for p in &people {
                 if already.contains(&p.id) || !sealable(p) {

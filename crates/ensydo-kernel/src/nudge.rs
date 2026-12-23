@@ -2,6 +2,7 @@
 //! records (overdue tasks, chores past due, Do routines behind), and when it comes. Times are ms;
 //! the host's zone comes in as a [`Zone`]. Tests: `nudge.test.ts` on the shim, and below.
 
+use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use indexmap::IndexMap;
@@ -228,7 +229,7 @@ fn type_of(p: &Obj) -> Option<&str> {
 /// `candidates(records, watched)`
 #[must_use]
 pub fn candidates(records: &[HabitRecord<'_>], watched: &BTreeSet<String>) -> Candidates {
-    let mut closed: BTreeSet<&str> = watched.iter().map(String::as_str).collect();
+    let mut closed: BTreeSet<&str> = watched.iter().map(String::as_str).collect_set();
     for r in records {
         if let Some(p) = r.payload
             && type_of(p) == Some("list")
