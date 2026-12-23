@@ -93,7 +93,9 @@ The native Android app does the same in the core (`crates/ensydo-core/src/featur
 `screens` feature only): its choice, ID, unsent days and first day in the store's meta
 (`usageStats`, cleared with the store at a logout), `/api/me`'s `usageStats` asked once a start,
 and the report sent with `ServerOp::Fetch`'s `anonymous` flag, which the shell sends without the
-session's token. The same body, with `platform: "android"`. So far it notes only `active` and has
+session's token. The same body, with `platform: "android"`. Nothing it read is written back across
+a wait for the server: a report's answer is applied to the meta as it is then, only while it holds
+the same choice and ID and the store wasn't cleared, so a no or a logout meanwhile stays. So far it notes only `active` and has
 no Settings switch yet.
 
 ## Funnel and the daily stats report
