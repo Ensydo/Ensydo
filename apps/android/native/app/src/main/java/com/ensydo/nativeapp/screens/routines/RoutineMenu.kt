@@ -178,7 +178,7 @@ fun RoutineLeaveDialog(name: String, watched: Boolean, owner: String?, onDismiss
         title = { Text(stringResource(if (watched) R.string.unwatch_title else R.string.leave_title, shown)) },
         text = { Text(if (owner != null) stringResource(R.string.unwatch_desc, owner) else stringResource(R.string.unwatch_desc_owner)) },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
         },
         confirmButton = {
             TextButton(onClick = onLeave, modifier = Modifier.testTag("routine-leave-yes")) {

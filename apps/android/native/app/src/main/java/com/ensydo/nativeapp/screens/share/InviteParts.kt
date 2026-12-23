@@ -149,7 +149,7 @@ fun InviteAskDialog(ask: InviteAsk, onYes: () -> Unit, onNo: () -> Unit, tag: St
         },
         dismissButton = {
             TextButton(onClick = onNo, modifier = Modifier.testTag("$tag-ask-no")) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(R.string.action_cancel), color = c.foreground)
             }
         },
         confirmButton = {

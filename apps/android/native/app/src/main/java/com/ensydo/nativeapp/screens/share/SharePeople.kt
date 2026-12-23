@@ -444,7 +444,7 @@ fun PeopleAskDialog(ask: PeopleAsk, people: SharePeople, name: String, area: Boo
         title = { Text(title) },
         text = { Text(text) },
         dismissButton = {
-            TextButton(onClick = onNo, modifier = Modifier.testTag("share-people-ask-no")) { Text(stringResource(R.string.action_cancel)) }
+            TextButton(onClick = onNo, modifier = Modifier.testTag("share-people-ask-no")) { Text(stringResource(R.string.action_cancel), color = LocalColors.current.foreground) }
         },
         confirmButton = {
             TextButton(onClick = onYes, modifier = Modifier.testTag("share-people-ask-yes")) {
