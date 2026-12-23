@@ -22,6 +22,9 @@ deshalb kannst du sie ruhig in einem Cloud-Ordner aufbewahren.
 - **In der Desktop-App:** Sicherungen landen einmal am Tag in `Documents/Ensydo backups` (oder
   einem Ordner deiner Wahl), und es bleibt je eine für jeden der letzten 7 Tage und der letzten 4
   Wochen.
+- Beide löschen nur alte Sicherungen, die sie selbst für dasselbe Konto gemacht haben. Andere im
+  Ordner bleiben, bis du sie löschst, zum Beispiel die von einem anderen Gerät, von einer älteren
+  Version der App oder von vor einer Neuinstallation.
 - **Im Browser:** **Herunterladen** neben **Verschlüsselte Sicherungsdatei** speichert eine,
   wann immer du willst. Der Browser macht sie nicht von allein.
 

@@ -45,7 +45,7 @@ async function backup() {
   const name = `ensydo-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.zip`;
   await page.evaluate(async (name) => {
     const f = window.ensydoDesktop.backupFolder;
-    const { handle } = await f.create({ name });
+    const { handle } = await f.create({ name, owner: 'probe' });
     await f.write({ handle, data: btoa('backup') });
     await f.close({ handle });
   }, name);
