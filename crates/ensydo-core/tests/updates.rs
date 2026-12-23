@@ -14,6 +14,7 @@ use ensydo_core::features::sync::Call;
 use ensydo_core::features::sync::Event as SyncEvent;
 use ensydo_core::features::updates::Event as UpdatesEvent;
 use ensydo_core::screens::feed::Said;
+use ensydo_core::screens::notices::Told;
 use ensydo_core::screens::updates::UpdatesScreen;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
@@ -391,6 +392,43 @@ fn others_news_is_new_until_for_you_is_looked_at() {
     let notes = w.run(Event::Updates(UpdatesEvent::Look {
         now: NOON + 6000,
         spaces: vec!["l1".into()],
+    }));
+    assert!(!notes.iter().any(|n| matches!(n, SyncOp::PushSoon)));
+}
+
+/// A notification of others' news swiped away: its events seen up to their seq, on every device
+/// (the seen mark alone; For you's dots stay), and a mark already that far writes nothing.
+// @feature:updates.shared-notices
+#[test]
+fn a_notice_swiped_away_is_seen() {
+    let mut w = world();
+    let e: Event =
+        serde_json::from_value(json!({ "feature": "updates", "event": "seen", "now": NOON,
+               "told": [{ "space": "l1", "seq": 5 }, { "space": "l1", "seq": 3 }] }))
+        .unwrap();
+    let notes = w.run(e);
+    let id_key = derive_id_key(&MASTER).unwrap();
+    let seen = record_ids::seen(id_key.as_slice(), "l1", None).unwrap();
+    let looked = record_ids::looked(id_key.as_slice(), "l1", None).unwrap();
+    match notes.first() {
+        Some(SyncOp::Done {
+            call: Call::Batch { ids, .. },
+            error: None,
+        }) => assert_eq!(ids, &vec![seen.clone()]),
+        other => panic!("no clean Done: {other:?}"),
+    }
+    assert!(notes.iter().any(|n| matches!(n, SyncOp::PushSoon)));
+    assert_eq!(
+        w.records[&seen].payload.as_ref().unwrap()["fields"]["seq"],
+        json!(5)
+    );
+    assert!(!w.records.contains_key(&looked));
+    let notes = w.run(Event::Updates(UpdatesEvent::Seen {
+        now: NOON + 1,
+        told: vec![Told {
+            space: "l1".into(),
+            seq: 4,
+        }],
     }));
     assert!(!notes.iter().any(|n| matches!(n, SyncOp::PushSoon)));
 }

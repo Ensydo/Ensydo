@@ -62,17 +62,6 @@ fn incoming(n: usize, stamp: &str) -> ServerRecord {
 
 /// [`incoming`] with `more` fields.
 fn incoming_with(n: usize, stamp: &str, more: &[(&str, Value)]) -> ServerRecord {
-    struct Counter(u8);
-    impl Random for Counter {
-        fn fill(&mut self, dest: &mut [u8]) {
-            for b in dest {
-                self.0 = self.0.wrapping_add(1);
-                *b = self.0;
-            }
-        }
-    }
-    let id = format!("r{n:04}");
-    let base = obj(json!({"type": "item", "schema": 4, "t": stamp, "fields": {}}));
     let mut fields = vec![
         ("title".into(), Some(json!(format!("Task {n}")))),
         ("order".into(), Some(json!(format!("a{n:04}")))),
@@ -85,17 +74,39 @@ fn incoming_with(n: usize, stamp: &str, more: &[(&str, Value)]) -> ServerRecord 
         fields.retain(|(f, _): &(String, Option<Value>)| f != k);
         fields.push(((*k).to_owned(), Some(v.clone())));
     }
-    let payload = set_fields(&base, &fields, &mut |_| stamp.to_owned()).unwrap();
+    let id = format!("r{n:04}");
+    incoming_record(&id, "item", stamp, &fields, u64::try_from(n).unwrap() + 1)
+}
+
+/// A record of type `kind` with `fields`, as the server hands it over at `seq`.
+fn incoming_record(
+    id: &str,
+    kind: &str,
+    stamp: &str,
+    fields: &[(String, Option<Value>)],
+    seq: u64,
+) -> ServerRecord {
+    struct Counter(u8);
+    impl Random for Counter {
+        fn fill(&mut self, dest: &mut [u8]) {
+            for b in dest {
+                self.0 = self.0.wrapping_add(1);
+                *b = self.0;
+            }
+        }
+    }
+    let base = obj(json!({"type": kind, "schema": 4, "t": stamp, "fields": {}}));
+    let payload = set_fields(&base, fields, &mut |_| stamp.to_owned()).unwrap();
     let address = RecordAddress {
         space_id: USER,
-        id: &id,
+        id,
         key_id: "master",
     };
     ServerRecord {
         space_id: USER.into(),
-        id: id.clone(),
+        id: id.to_owned(),
         key_id: "master".into(),
-        seq: u64::try_from(n).unwrap() + 1,
+        seq,
         ciphertext: encrypt_json(&mut Counter(0), &address, &*MASTER, &Value::Object(payload))
             .unwrap(),
         trashed: None,
@@ -646,6 +657,8 @@ fn others_news_is_told_once() {
     assert_eq!(e.by.as_ref().map(|b| b.id.as_str()), Some("ana"));
     assert!(e.live);
     assert!(e.link.contains("/t/"), "{}", e.link);
+    let list = e.list.as_ref().unwrap();
+    assert_eq!((list.id.as_str(), list.mark.inbox), (USER, true));
     assert_eq!(n.summary, None);
 
     s.update(Event::Screens(screens::Event::NoticesTold {
@@ -682,6 +695,39 @@ fn several_at_once_are_summed_up() {
     assert_eq!(summary.count, 2);
     assert_eq!(summary.task_ids, ["r0001", "r0002"]);
     assert_eq!(summary.list_id.as_deref(), Some(USER));
+    assert_eq!(summary.list.map(|l| l.id).as_deref(), Some(USER));
+}
+
+/// mRBdsDZS (updates.shared-notices, the web's `retractSeen`): a notice told here is taken back
+/// once the user has seen it on another device, that is once a seen mark past it syncs in.
+#[test]
+fn a_notice_seen_elsewhere_is_taken_back() {
+    let mut s = Shell::new();
+    s.past_first_sync();
+    let at = T0 + 60_000;
+    let assigned = [("assignee", json!(USER)), ("assignedBy", json!("ana"))];
+    let mut r = incoming_with(1, &stamp_at("anadevice1", at), &assigned);
+    r.seq = 10;
+    s.pull(at, vec![r]);
+    let key = notices(&s.core).events[0].key.clone();
+    s.update(Event::Screens(screens::Event::NoticesTold {
+        keys: vec![key],
+    }));
+    assert_eq!(notices(&s.core).retract, Vec::<String>::new());
+
+    let later = T0 + 90_000;
+    let seen = [
+        ("space".to_owned(), Some(json!(USER))),
+        ("seq".to_owned(), Some(json!(10))),
+    ];
+    let mark = incoming_record("m0001", "seen", &stamp_at("remote0001", later), &seen, 11);
+    s.pull(later, vec![mark]);
+    assert_eq!(notices(&s.core).retract, ["r0001"]);
+    // Taken back once: the next pull doesn't say it again.
+    let mut r = incoming(2, &stamp_at("remote0001", later + 1));
+    r.seq = 12;
+    s.pull(later + 1, vec![r]);
+    assert_eq!(notices(&s.core).retract, Vec::<String>::new());
 }
 
 /// A new device's first sync is catch-up: nothing in it is told.

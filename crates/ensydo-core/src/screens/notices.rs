@@ -25,8 +25,9 @@ use serde_json::Value;
 
 use super::Cx;
 use super::arrange::plain_title;
-use super::feed::{Detail, FeedPerson, Said, Say};
+use super::feed::{Detail, FeedList, FeedPerson, Said, Say, list_said};
 use super::members::person_of;
+use super::search::ListMark;
 use crate::features::account::devices::{DeviceName, device_name};
 
 /// A record whose task the view doesn't have yet waits this long, then it's dropped (ms).
@@ -64,6 +65,10 @@ pub(super) struct NoticeState {
     pub(super) opened: f64,
     /// The time of the last [`NoticeState::follow`] (ms): what's live is as of it.
     now: f64,
+    /// Told events' tasks and where their records are: taken back once seen (`retractSeen`).
+    posted: VecDeque<(String, Told)>,
+    /// Tasks whose told news was all seen since (on another device, or For you's look).
+    retract: Vec<String>,
 }
 
 /// Who did it, as the feed names them.
@@ -108,6 +113,9 @@ pub struct Notice {
     pub cancelled: bool,
     /// Its list.
     pub list_id: String,
+    /// The list, as the card names it under its news; none when the view hasn't it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<FeedList>,
     /// Its task.
     pub task_id: String,
     /// Who; none: "Someone".
@@ -144,6 +152,9 @@ pub struct Summary {
     /// Their list, when they're all in one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub list_id: Option<String>,
+    /// That list, when the view has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list: Option<FeedList>,
     /// Their tasks, each once.
     pub task_ids: Vec<String>,
 }
@@ -221,6 +232,20 @@ pub struct Notices {
     /// The own card, until it goes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub own: Option<OwnCard>,
+    /// Tasks whose notification goes: all its news was seen since (on another device too).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retract: Vec<String>,
+}
+
+/// The list a notice is in (`ActivityCard.svelte`'s `list`); none when the view hasn't it.
+fn list_of(view: &ViewData, id: &str) -> Option<FeedList> {
+    view.all_lists.get(id)?;
+    Some(FeedList {
+        id: id.to_owned(),
+        name: list_said(view, Some(id)).0.unwrap_or_default(),
+        mark: ListMark::of(view, id),
+        trashed: view.trashed_lists.iter().any(|t| t == id),
+    })
 }
 
 /// [`ensydo_kernel::activity::ActivityView`] over the view.
@@ -296,7 +321,9 @@ impl NoticeState {
             return false;
         }
         let ready: Vec<Received> = ready.into_iter().map(|(r, _)| r).collect();
-        let mut changed = false;
+        // (What was taken back is said once.)
+        let mut changed = !self.retract.is_empty();
+        self.retract.clear();
         if let Some(me) = cx.me.as_deref() {
             let events = activity_from(
                 &ready,
@@ -317,6 +344,22 @@ impl NoticeState {
                 self.told.push_back(key);
                 if self.told.len() > TOLD_MAX {
                     self.told.pop_front();
+                }
+                if let (Some(task), Some(space), Some(seq)) = (
+                    str_of(&e, "itemId"),
+                    space,
+                    e.get("seq").and_then(Value::as_u64),
+                ) {
+                    self.posted.push_back((
+                        task.to_owned(),
+                        Told {
+                            space: space.to_owned(),
+                            seq,
+                        },
+                    ));
+                    if self.posted.len() > TOLD_MAX {
+                        self.posted.pop_front();
+                    }
                 }
                 self.events.push(e);
                 changed = true;
@@ -356,9 +399,34 @@ impl NoticeState {
         changed
     }
 
-    /// Records wait for the view.
+    /// Records wait for the view, or told news may be seen since.
     pub(super) fn waiting(&self) -> bool {
-        !self.queue.is_empty()
+        !self.queue.is_empty() || !self.posted.is_empty()
+    }
+
+    /// `retractSeen`: the tasks whose told news is all seen now (a seen mark synced in from
+    /// another device, or this one's) go into [`Notices::retract`]; whether that changed.
+    pub(super) fn retract_seen(&mut self, view: &ViewData) -> bool {
+        let seen = |space: &str| view.seen.get(space).and_then(Value::as_f64);
+        #[expect(clippy::cast_precision_loss, reason = "a sync's seq, < 2^53")]
+        let is = |t: &Told| is_seen(Some(&t.space), Some(t.seq as f64), seen);
+        // Each task's: all of its seen.
+        let mut all: std::collections::BTreeMap<&str, bool> = std::collections::BTreeMap::new();
+        for (task, t) in &self.posted {
+            let seen = is(t);
+            all.entry(task).and_modify(|a| *a &= seen).or_insert(seen);
+        }
+        let gone: BTreeSet<String> = all
+            .into_iter()
+            .filter(|(_, seen)| *seen)
+            .map(|(task, _)| task.to_owned())
+            .collect();
+        if gone.is_empty() {
+            return false;
+        }
+        self.posted.retain(|(task, _)| !gone.contains(task));
+        self.retract = gone.into_iter().collect();
+        true
     }
 
     /// The shell told these events: they go.
@@ -400,6 +468,7 @@ impl NoticeState {
             events,
             summary,
             own: own_card(view, cx, &self.own, self.own_round),
+            retract: self.retract.clone(),
         }
     }
 }
@@ -445,6 +514,7 @@ fn notice(view: &ViewData, cx: &Cx, e: &Value, now: f64) -> Notice {
         key: str_of(e, "key").unwrap_or("").to_owned(),
         cancelled: truthy(e.get("cancelled")),
         list_id: str_of(e, "listId").unwrap_or("").to_owned(),
+        list: str_of(e, "listId").and_then(|id| list_of(view, id)),
         by: str_of(e, "by").map(|id| person(view, cx, id)),
         subject,
         line,
@@ -479,6 +549,7 @@ fn summarize(events: &[Notice]) -> Option<Summary> {
         count: u32::try_from(events.len()).unwrap_or(u32::MAX),
         by: if one_by { first.by.clone() } else { None },
         list_id: one_list.then(|| first.list_id.clone()),
+        list: one_list.then(|| first.list.clone()).flatten(),
         task_ids: ids,
     })
 }
