@@ -64,6 +64,7 @@ pub(super) fn fallback_cx(now: i64) -> Cx {
         week_start: 1,
         email: None,
         people: ListPeople::default(),
+        emails: Arc::default(),
     }
 }
 

@@ -1159,6 +1159,37 @@ fn a_screen_that_tells_lists_apart_by_role_reads_the_spaces() {
     }
 }
 
+/// Search is a new screen per letter typed: it reads the spaces once, not on every letter.
+#[test]
+fn search_reads_the_spaces_once_not_per_letter() {
+    let search = |query: &str| ScreenKey::Search {
+        query: query.into(),
+        opened: Vec::new(),
+    };
+    let spaces_asked = |out: &_| {
+        asked(out)
+            .into_iter()
+            .find(|(_, op)| matches!(op, StorageOp::GetMeta { key } if key == "spaces"))
+            .map(|(id, _)| id)
+    };
+    let mut core = loaded();
+    let out = core.update(ev(screens::Event::Show { key: search("p") }));
+    let id = spaces_asked(&out).expect("the first letter reads the spaces");
+    core.resolve(
+        id,
+        Answer::Meta {
+            value: Some(
+                json!([{ "id": "l1", "kind": "list", "role": "editor", "members": 2 }]).to_string(),
+            ),
+        },
+    )
+    .unwrap();
+    for query in ["pl", "plu", "plum"] {
+        let out = core.update(ev(screens::Event::Show { key: search(query) }));
+        assert_eq!(spaces_asked(&out), None, "{query}");
+    }
+}
+
 /// A card's files are read for search by a member who may change the task: its own files and the
 /// user's own comments', once the spaces say so; a viewer's device leaves them.
 #[test]

@@ -55,6 +55,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 week_start: s.shell_week_start,
                 email,
                 people: ListPeople::default(),
+                emails: Arc::new(s.emails.clone()),
             });
             s.generation = s.generation.wrapping_add(1);
             s.loaded = false;
@@ -187,7 +188,9 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             }
             let screen = s.compute(&key);
             s.held_in.remove(&key);
-            let spaces = needs_spaces(&key);
+            // Search is a new key per letter typed: it reads the spaces once, a sync reads them again.
+            let spaces =
+                needs_spaces(&key) && !(matches!(key, ScreenKey::Search { .. }) && s.spaces_read);
             let plan = key == ScreenKey::CalendarPlan;
             let drafts = key == ScreenKey::Drafts;
             if s.shown.get(&key) != Some(&screen) {

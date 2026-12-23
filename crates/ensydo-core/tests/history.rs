@@ -769,3 +769,205 @@ fn a_list_whose_someone_stays_unnamed_is_asked_once() {
 fn a_failed_ask_for_whom_they_cant_name_isnt_repeated() {
     asked_once_for_whom_they_cant_name(Value::Null);
 }
+
+/// 0mn7OSZk: a world opened as `u1` with list `l1`, which they share with `u2` (`dana.lee@…`, no
+/// profile, so no profile name), and `task` in it with Dana's comment "Called the plumber".
+fn dana_world(task: &Value) -> World {
+    let records = vec![
+        record(
+            "l1",
+            "l1",
+            "list",
+            &json!({ "name": "Home", "order": "a0" }),
+        ),
+        record("t5", "l1", "item", task),
+        record(
+            "c5",
+            "l1",
+            "comment",
+            &json!({ "item": "t5", "body": "Called the plumber", "author": "u2",
+                     "createdAt": TRASHED }),
+        ),
+    ];
+    let spaces = json!([
+        { "id": "u1", "kind": "personal", "role": "owner", "members": 1 },
+        { "id": "l1", "kind": "list", "role": "owner", "members": 2 },
+    ]);
+    let start =
+        json!({ "zone": "Europe/Berlin", "language": { "language": "en", "dayFirst": true } });
+    let mut w = World::new("u1", NOON, &records, &json!("unset"), Some(&start), &spaces);
+    w.members = json!({
+        "members": [
+            { "id": "u1", "email": "me@example.com", "publicKey": "", "role": "owner" },
+            { "id": "u2", "email": "dana.lee@example.com", "publicKey": "", "role": "editor" },
+        ],
+        "invited": [],
+    });
+    w
+}
+
+impl World {
+    /// Reads the stored spaces, as the app's first screens do: the card asks only for a list
+    /// they say is shared (and a list with a task assigned to someone else is asked then).
+    fn read_spaces(&mut self) {
+        self.show(&ScreenKey::Alarms);
+        self.hide(&ScreenKey::Alarms);
+    }
+
+    /// Shows `key` (and answers what that asks); its model as JSON.
+    fn show(&mut self, key: &ScreenKey) -> Value {
+        self.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+        self.settle();
+        self.screen(key)
+    }
+
+    /// Hides `key`.
+    fn hide(&mut self, key: &ScreenKey) {
+        self.event(Event::Screens(ScreensEvent::Hide { key: key.clone() }));
+        self.settle();
+    }
+
+    /// Shown screen `key` as the shell reads it (with its rows' people).
+    fn shell(&self, key: &ScreenKey) -> Value {
+        serde_json::from_str(&self.core.screens().shell_json(key).unwrap().unwrap()).unwrap()
+    }
+}
+
+fn task_key() -> ScreenKey {
+    ScreenKey::Task { id: "t5".into() }
+}
+
+fn search_key(query: &str) -> ScreenKey {
+    ScreenKey::Search {
+        query: query.into(),
+        opened: Vec::new(),
+    }
+}
+
+/// A task nobody is assigned: only who wrote its comment is unknown.
+fn unassigned() -> Value {
+    json!({ "title": "Paint the fence", "listId": "l1", "order": "a0" })
+}
+
+/// 0mn7OSZk: the card names Dana, who wrote a comment and has no profile name, by her address
+/// (TaskComments.svelte's `nameOf(author, email)`), as the Share sheet does: it asks who's in
+/// `l1` (once), not "Someone".
+// @feature:comments.add
+#[test]
+fn a_comment_names_its_author_by_their_address() {
+    let mut w = dana_world(&unassigned());
+    w.read_spaces();
+    assert!(w.asked.is_empty(), "{:?}", w.asked);
+    let s = w.show(&task_key());
+    assert_eq!(s["comments"][0]["author"], json!("u2"), "{s}");
+    assert_eq!(s["comments"][0]["name"], json!("dana.lee"), "{s}");
+    assert_eq!(w.asked, ["l1"]);
+}
+
+/// 0mn7OSZk: Search names Dana, who has no profile name, by her address: as the author of the
+/// comment a task is found by, and among the people `@` offers (the members of the user's lists,
+/// `SearchDialog.svelte`'s `people`); `l1` is asked for once.
+// @feature:search.filters
+#[test]
+fn search_names_someone_without_a_profile_name_by_their_address() {
+    let mut w = dana_world(&unassigned());
+    let s = w.show(&search_key("plumber"));
+    let context = &s["tasks"][0]["context"];
+    assert_eq!(context["source"]["author"], json!("u2"), "{s}");
+    assert_eq!(context["source"]["name"], json!("dana.lee"), "{s}");
+    assert_eq!(w.asked, ["l1"]);
+
+    let mut w = dana_world(&unassigned());
+    let s = w.show(&search_key("@"));
+    let dana = s["options"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["token"] == "@u2")
+        .cloned();
+    assert_eq!(
+        dana.map(|o| o["name"].clone()),
+        Some(json!("dana.lee")),
+        "{s}"
+    );
+    assert_eq!(w.asked, ["l1"]);
+    // Picked, it's a filter: her tasks.
+    let s = w.show(&search_key("@u2 "));
+    assert_eq!(s["filters"][0]["name"], json!("dana.lee"), "{s}");
+}
+
+/// 0mn7OSZk: the card, a row and the list's assignee filter name Dana, the task's assignee, who
+/// has no profile name, by her address, as the Share sheet does.
+// @feature:tasks.assign
+#[test]
+fn an_assignee_without_a_profile_name_is_named_by_their_address() {
+    let assigned = json!({ "title": "Fix the tap", "listId": "l1", "order": "a0",
+                           "assignee": "u2" });
+    let mut w = dana_world(&assigned);
+    w.read_spaces();
+    let s = w.show(&task_key());
+    assert_eq!(s["assignee"]["id"], json!("u2"), "{s}");
+    assert_eq!(s["assignee"]["name"], json!("dana.lee"), "{s}");
+    assert_eq!(s["comments"][0]["name"], json!("dana.lee"), "{s}");
+
+    let list = ScreenKey::List {
+        id: "l1".into(),
+        look: Default::default(),
+    };
+    let s = w.show(&list);
+    let dana = s["filters"]["assignees"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == "u2")
+        .cloned();
+    assert_eq!(
+        dana.map(|p| p["name"].clone()),
+        Some(json!("dana.lee")),
+        "{s}"
+    );
+    let s = w.shell(&list);
+    assert_eq!(s["rowPeople"]["u2"]["name"], json!("dana.lee"), "{s}");
+    assert_eq!(w.asked, ["l1"]);
+}
+
+/// 0mn7OSZk: shown and hidden again and again, the card, the list and Search ask who's in `l1`
+/// once a run to name Dana: whether the answer names her (`members`) or not (she left).
+fn asked_once_by_the_card_the_list_and_search(members: Option<Value>) {
+    let mut w = dana_world(&unassigned());
+    if let Some(members) = members {
+        w.members = members;
+    }
+    w.read_spaces();
+    let list = ScreenKey::List {
+        id: "l1".into(),
+        look: Default::default(),
+    };
+    for _ in 0..3 {
+        for key in [
+            task_key(),
+            list.clone(),
+            search_key("plumber"),
+            search_key("@"),
+        ] {
+            w.show(&key);
+            w.hide(&key);
+        }
+    }
+    assert_eq!(w.asked, ["l1"]);
+}
+
+// @feature:comments.add
+#[test]
+fn the_card_the_list_and_search_ask_for_a_list_once() {
+    asked_once_by_the_card_the_list_and_search(None);
+}
+
+// @feature:comments.add
+#[test]
+fn the_card_the_list_and_search_ask_once_for_someone_who_left() {
+    asked_once_by_the_card_the_list_and_search(Some(json!({
+        "members": [{ "id": "u1", "email": "me@example.com", "publicKey": "", "role": "owner" }],
+        "invited": [],
+    })));
+}
