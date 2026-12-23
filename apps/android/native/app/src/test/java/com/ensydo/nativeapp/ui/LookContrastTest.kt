@@ -2,7 +2,11 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import com.ensydo.nativeapp.ui.tokens.DarkPages
+import com.ensydo.nativeapp.ui.tokens.LightPages
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -29,7 +33,7 @@ class LookContrastTest {
 
     @Test
     fun `text on a group reads in every colour`() = each { theme, c, name, tone ->
-        for (look in listOf("A", "B", "C")) {
+        for (look in DevSwitches.ListGroups.options) {
             val t = GroupLook.named(look)!!.tint(tone, c)
             for ((ground, fill, on) in listOf(Triple("rows", t.fill, t.colors), Triple("selected", t.strong, t.strongColors))) {
                 for ((ink, color) in mapOf("title" to on.foreground, "details" to on.rowDetails, "muted" to on.mutedForeground, "late" to on.lateText, "today" to on.todayText)) {
@@ -45,6 +49,16 @@ class LookContrastTest {
             see("$look $theme hint", name, t.hint, t.cap, 4.5f)
             see("$look $theme heading icon", name, t.icon(tone), t.cap, 3f)
             t.ink?.let { see("$look $theme heading", name, it, t.cap, 4.5f) }
+        }
+    }
+
+    /** What the owner asked for (2026-12-23): an item's surface is lighter than what it lies on, in every theme. */
+    @Test
+    fun `an item is lighter than the page or sheet under it`() {
+        for (dark in listOf(false, true)) for (page in (if (dark) DarkPages else LightPages).keys + null) {
+            val c = EnsydoColors(dark, page)
+            assertTrue("page $page $dark", c.greyPage.item.luminance() > c.greyPage.background.luminance())
+            assertTrue("sheet $page $dark", c.greySheet.item.luminance() > c.greySheet.popover.luminance())
         }
     }
 

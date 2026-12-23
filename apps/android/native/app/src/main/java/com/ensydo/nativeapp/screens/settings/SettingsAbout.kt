@@ -34,8 +34,7 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LinkRow
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.OutlineAction
-import com.ensydo.nativeapp.ui.Rule
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -83,7 +82,7 @@ internal fun LazyListScope.about(version: String, onLink: (SettingsLink) -> Unit
             // The launcher icon: its background colour and foreground, as the web's icon.svg.
             val shape = RoundedCornerShape(Radii.radiusCard)
             Box(
-                Modifier.size(64.dp).clip(shape).background(colorResource(R.color.ic_launcher_background)).border(1.dp, c.outline, shape),
+                Modifier.size(64.dp).clip(shape).background(colorResource(R.color.ic_launcher_background)),
             ) {
                 Image(painterResource(R.drawable.ic_launcher_foreground_ensydo), null, Modifier.fillMaxSize())
             }
@@ -101,21 +100,17 @@ internal fun LazyListScope.about(version: String, onLink: (SettingsLink) -> Unit
         Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("about-links")) {
             // @feature:settings.about
             LinkRow(stringResource(R.string.about_website), "ensydo.com", "about-website", LucidePaths.Globe) { onLink(SettingsLink.Website) }
-            Rule()
             // @feature:settings.about
             LinkRow(stringResource(R.string.about_guide), "ensydo.com/guide", "about-guide", LucidePaths.BookOpen) { onLink(SettingsLink.Guide) }
-            Rule()
             // @feature:settings.about
             LinkRow(stringResource(R.string.about_source), stringResource(R.string.about_source_desc), "about-source", LucidePaths.Code) {
                 onLink(SettingsLink.Source)
             }
-            Rule()
             // The apps are on the website's download page (the web's Apps & devices went there).
             // @feature:settings.get-apps
             LinkRow(stringResource(R.string.settings_get_apps), stringResource(R.string.settings_get_apps_desc), "settings-get-apps", LucidePaths.MonitorSmartphone) {
                 onLink(SettingsLink.Apps)
             }
-            Rule()
             // @feature:settings.about
             LinkRow(stringResource(R.string.about_rate), "play.google.com", "about-rate", LucidePaths.Star) { onLink(SettingsLink.Rate) }
         }
@@ -159,7 +154,6 @@ internal fun LazyListScope.help(synced: SettingsModel?, onSync: (String, Any) ->
             SwitchRow(stringResource(R.string.settings_tips), synced.tips, "settings-tips", stringResource(R.string.settings_tips_desc)) {
                 onSync("tips", it)
             }
-            Rule()
             val label = stringResource(if (reset) R.string.settings_tips_reset_done else R.string.settings_tips_reset)
             Row(
                 Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp),
@@ -168,7 +162,7 @@ internal fun LazyListScope.help(synced: SettingsModel?, onSync: (String, Any) ->
             ) {
                 Txt(label, Type.row, c.foreground, Modifier.weight(1f).testTag("settings-reset-tips-label"), maxLines = 2)
                 // @feature:settings.tips-reset
-                OutlineAction(stringResource(R.string.tips_reset_go), "settings-reset-tips", enabled = !reset) {
+                QuietAction(stringResource(R.string.tips_reset_go), "settings-reset-tips", enabled = !reset) {
                     reset = true
                     onResetTips()
                 }

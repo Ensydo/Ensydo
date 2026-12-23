@@ -118,7 +118,7 @@ import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.screens.list.partTone
 import com.ensydo.nativeapp.ui.Grounded
 import com.ensydo.nativeapp.ui.GroupHead
-import com.ensydo.nativeapp.ui.LocalGroupLook
+import com.ensydo.nativeapp.ui.GroupedPage
 import com.ensydo.nativeapp.ui.PageGroups
 import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.groupGlide
@@ -306,7 +306,7 @@ fun TodayContent(
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
     val rowDrag = todayDrag(listState, ready, onDrop, { dragging }, { dragging = it })
-    CompositionLocalProvider(LocalGroupLook provides groups?.look) { Page(
+    GroupedPage(groups) { Page(
         head,
         ui,
         listState,

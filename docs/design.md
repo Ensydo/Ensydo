@@ -29,6 +29,15 @@ so the next round starts from it.
 
 - **No lines, almost at any cost.** No hairlines under headers, sticky headings or bars; separate by
   space and surface, not rules.
+- **No outlines round groups and controls either** (2026-12-23, the native app's Settings). Good: a
+  white group on a grey page, its rows apart by space. Bad: a white group on a white page, held
+  together by a hairline frame with a line between its rows.
+- **An item with its own surface is lighter than what it lies on** (2026-12-23): white on a grey page
+  or sheet in light mode, a lighter grey than the page in dark mode. Never a grey item on white.
+- **Colour sparingly, in the whole app** (2026-12-23): it's for what means something (a list's or
+  area's icon, today, overdue, a priority, delete, the one main action). Good: a menu with icons in
+  the text colour and only Delete in red. Bad: a menu whose every action has its own coloured tile.
+  Not a licence to strip character: weights, rhythm and those colours stay (see "Clean is not bland").
 - **Solid surfaces.** No blur or glass. No decorative backdrops (glows, aurora washes, gradients put
   there to make an effect visible): they look cheap.
 - **Radius by level, concentric when nested.** Floating islands, cards, controls and small bits each
