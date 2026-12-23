@@ -1,0 +1,126 @@
+package com.ensydo.nativeapp
+
+import com.ensydo.shared.Vault
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+import java.util.concurrent.Executors
+import javax.crypto.KeyGenerator
+
+/**
+ * What's kept of a new task given up (the web's kept-draft.svelte.test.ts): kept for the next one,
+ * saved as it's written, gone once added; in a file sealed with this phone's key, so a new process
+ * (the app killed in the background) starts the next new task with it.
+ */
+// @feature:tasks.draft-kept
+@RunWith(RobolectricTestRunner::class)
+class KeptDraftsTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var file: File
+
+    @Before
+    fun setUp() {
+        Vault.testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        file = File.createTempFile("kept", "draft").also { it.delete() }
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        io.close()
+        file.delete()
+        Vault.testKey = null
+    }
+
+    private val parcel = KeptDraft(
+        "Pick up the parcel",
+        ignored = listOf("tomorrow"),
+        body = "At the post office",
+        checklistMode = true,
+        lines = listOf(DraftLine("d0", "ID card"), DraftLine("d1", "Slip", done = true)),
+        picks = """{"priority":2}""",
+        list = "inbox",
+    )
+
+    /** The file's thread: one, so a task queued after the writes runs once they're done. */
+    private val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+
+    private fun store() = KeptDrafts({ file }, scope, io)
+
+    /** Every write (or read) asked for so far is done. */
+    private fun written() = runBlocking { withContext(io) {} }
+
+    /** A new process: what the file holds, once read. */
+    private fun reopened(): KeptDraft? {
+        val s = store()
+        s.load()
+        written()
+        return s.value.value
+    }
+
+    @Test
+    fun keptForTheNextOneAndInANewProcess() {
+        val s = store()
+        s.keep(parcel)
+        assertEquals(parcel, s.value.value)
+        written()
+        // Sealed: nothing of it in the clear.
+        val stored = file.readText()
+        assertTrue(Vault.isSealed(stored))
+        assertFalse(stored.contains("parcel"))
+        val back = reopened()!!
+        assertTrue(back.sameText(parcel))
+        assertEquals(parcel.picks, back.picks)
+        assertEquals("inbox", back.list)
+    }
+
+    @Test
+    fun nothingWrittenKeepsNothing() {
+        val s = store()
+        s.keep(parcel)
+        s.keep(KeptDraft("  "))
+        assertNull(s.value.value)
+        written()
+        assertFalse(file.exists())
+    }
+
+    // Saved as it's written: killed with the card open, the next start begins with it (GtVBqv8a).
+    @Test
+    fun savedAsItsWrittenWithoutGivingUpWhatsKept() {
+        val s = store()
+        s.keep(KeptDraft("Older"))
+        s.save(parcel)
+        // What's kept for cards opened meanwhile stays.
+        assertEquals("Older", s.value.value?.title)
+        written()
+        assertEquals(parcel.title, reopened()?.title)
+        // Added: the file holds what's kept again.
+        s.release()
+        written()
+        assertEquals("Older", reopened()?.title)
+        s.forget()
+        written()
+        assertNull(reopened())
+    }
+
+    @Test
+    fun aFileThatDoesNotReadIsNothing() {
+        file.writeText("not sealed, not JSON")
+        assertNull(reopened())
+        assertNull(KeptDraft.read("{"))
+    }
+}

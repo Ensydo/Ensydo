@@ -100,6 +100,7 @@ import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CheckLine
 import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.NewTaskDraft
+import com.ensydo.nativeapp.KeptDraft
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.R
@@ -515,6 +516,8 @@ fun TaskCardOverlay(
     attachments: (@Composable (Modifier) -> Unit)? = null,
     /** Its comments, under the subtasks (an existing task's only): [CardCommentsSection], drawn with the modifier given. */
     comments: (@Composable (Modifier) -> Unit)? = null,
+    /** A new task's: what's kept of new tasks given up (KeptDraftCard.kt). */
+    kept: KeptDraftCard? = null,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -565,6 +568,28 @@ fun TaskCardOverlay(
     if (!isNew && body != null) notes.take(body, checklist.on)
     val saveNotes = { md: String -> if (task != null) onBody(task, md) }
     SaveNotes(notes, saveNotes)
+    var bodyBlank by remember { mutableStateOf(true) }
+
+    // @feature:tasks.draft-kept
+    // What's written, kept as it's written and when the card is given up (KeptDraftCard.kt).
+    val keptNow = { KeptDraft(title, keep?.kept?.toList().orEmpty(), notes.pending ?: notes.latest ?: "", draftMode, draftOpen + draftDone) }
+    fun keptFill(d: KeptDraft?) {
+        title = d?.title.orEmpty()
+        keep?.kept?.run { clear(); addAll(d?.ignored.orEmpty()) }
+        draftMode = d?.checklistMode == true
+        draftOpen.clear()
+        draftDone.clear()
+        d?.lines?.forEach { (if (it.done) draftDone else draftOpen) += it.copy(id = "d${draftCount++}") }
+        // (Shown at once, whatever the editor holds.)
+        notes.handOver()
+        notes.take(d?.body.orEmpty(), Any())
+        bodyBlank = d?.body.isNullOrBlank()
+    }
+    KeptDraftEffects(kept, keptNow, ::keptFill)
+    suspend fun keptGiveUp() {
+        notesSettled[0]?.invoke()
+        kept?.giveUp(keptNow())
+    }
 
     // An existing task keeps a changed title (an emptied one keeps its old).
     fun commit() {
@@ -581,6 +606,7 @@ fun TaskCardOverlay(
         // Its notes and checklist come along (NewTaskDraft.svelte's `submit`).
         val draft = NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)
         onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty(), draft) ?: onSave(t)
+        kept?.added()
     }
 
     /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. */
@@ -602,6 +628,7 @@ fun TaskCardOverlay(
         scope.launch {
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
             if (task == null && !leaving) addNew()
+            if (task == null) keptGiveUp()
             // Its row: there once the list has the task (a frame or two after the add) and between
             // the app bar and the + or the bar (not under one), else the card goes back into the +.
             val top = statusInsets.getTop(density) + 56f * px
@@ -677,7 +704,6 @@ fun TaskCardOverlay(
     val voice = if (task == null) rememberVoiceInput() else null
     LaunchedEffect(shut) { if (shut) close() }
     LaunchedEffect(voice) { if (req.listen) voice?.asked = true }
-    var bodyBlank by remember { mutableStateOf(true) }
 
     // @feature:tasks.add-again
     // Shift+Enter (AddAgain.kt): added, and the next card follows; nothing typed: it closes.
@@ -685,7 +711,7 @@ fun TaskCardOverlay(
     fun addAgain() = again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() }, { close() }) {
         notesSettled[0]?.invoke()
         notes.flush()?.let(saveNotes)
-        Triple(title.trim(), keep?.kept?.toList().orEmpty(), NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)).takeIf { it.first.isNotEmpty() }
+        Triple(title.trim(), keep?.kept?.toList().orEmpty(), NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)).takeIf { it.first.isNotEmpty() }?.also { kept?.added() }
     }
 
     var moreOpen by remember { mutableStateOf(startMore) }
@@ -926,7 +952,7 @@ fun TaskCardOverlay(
                     title = title,
                     onTitle = { title = it },
                     // A new task's notes start empty, as the web's draft's.
-                    body = if (isNew) "" else notes.shown,
+                    body = if (isNew) notes.shown ?: "" else notes.shown,
                     onBody = {
                         notes.typed(it)
                         bodyBlank = it.isBlank()
@@ -1017,6 +1043,7 @@ fun TaskCardOverlay(
                     },
                     comments = if (isNew) null else comments,
                     asked = asked,
+                    onRestart = kept?.takeIf { it.restoredAs != null }?.let { k -> { k.startEmpty(::keptFill) } },
                 )
             },
         ) { ms, cons ->
@@ -1170,6 +1197,8 @@ private fun CardContent(
     comments: (@Composable (Modifier) -> Unit)?,
     /** What ⋯ asks of the card itself. */
     asked: CardAsked = remember { CardAsked() },
+    /** A new task restored from the one given up last time, untouched: its chip starts empty instead. */
+    onRestart: (() -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -1186,7 +1215,7 @@ private fun CardContent(
     val noteLabel = stringResource(R.string.note)
     val checkLabel = stringResource(if (done) R.string.mark_not_done else R.string.mark_done)
     val jump = remember(scroll) { CommentsJump { scroll.value } }
-    val chips = !facts.isEmpty
+    val chips = !facts.isEmpty || onRestart != null
     val density = LocalDensity.current
     val sticky = remember(scroll, density) { CardScroll(scroll, density) }
     val intoView = remember(sticky, density, chips) { CardIntoView(sticky, density, chips) }
@@ -1366,6 +1395,7 @@ private fun CardContent(
                 onAssignee = onAssignee,
                 onPriority = onPriorityChip,
                 onComments = comments?.let { { jump.asked++ } },
+                onRestart = onRestart,
             )
         }
         // The band (TaskDetailFooter): 60 tall in its own shade out to the card's edges, the
