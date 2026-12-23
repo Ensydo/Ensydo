@@ -1,0 +1,79 @@
+# Headings, grounds without outlines and Plan's free stretches (UDPRrLfh, gu2BJ9B8): sections with a
+# short and a long name, folded and with the menu open, Today, Upcoming, the calendar's Plan and
+# search's filters; then the same in the dark and in large text.
+other add "Compare three offers" --list Groceries --section "Everything we still need for the long weekend at the lake with the children"
+wait 2500
+shot inbox
+tap nav-browse
+wait 900
+tap ~Groceries
+wait 1500
+shot list
+tap "Section menu"
+wait 1000
+shot section-menu
+back
+wait 800
+tap "Fridge"
+wait 1000
+shot folded
+theme dark
+wait 2500
+shot list-dark
+font 1.5
+wait 2500
+shot list-dark-large
+theme light
+wait 2500
+shot list-large
+font 2.0
+wait 2500
+shot list-largest
+font 1.0
+wait 2500
+tap nav-browse
+wait 900
+tap ~Today
+wait 1500
+shot today
+font 1.5
+wait 2500
+shot today-large
+theme dark
+wait 2500
+shot today-dark-large
+font 1.0
+wait 2500
+shot today-dark
+tap nav-browse
+wait 900
+tap ~Upcoming
+wait 1500
+shot upcoming-dark
+theme light
+wait 2500
+shot upcoming
+tap nav-browse
+wait 900
+tap browse-calendar
+wait 1500
+tap calendar-plan
+wait 1500
+shot plan
+theme dark
+wait 2500
+shot plan-dark
+theme light
+wait 2500
+tap calendar-plan-done
+wait 900
+tap nav-search
+wait 1200
+tap search-field
+wait 900
+type "is:open web"
+wait 1500
+shot search-filters
+theme dark
+wait 2500
+shot search-filters-dark

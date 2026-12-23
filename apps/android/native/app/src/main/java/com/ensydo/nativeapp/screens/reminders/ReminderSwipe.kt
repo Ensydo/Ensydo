@@ -90,27 +90,29 @@ internal fun MissedSwipe(m: MissedReminder, actions: ReminderActions, content: @
     // Moved, it stays in its own column (the web's overflow-hidden): it slides under its edge.
     Box(Modifier.fillMaxWidth().clipToBounds()) {
         // Behind the row, at its end: what the swipe lays open (`reminder-swipe-actions`).
-        Row(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .padding(vertical = 2.dp)
-                .onSizeChanged { width = it.width }
-                // Not seen while the row covers it.
-                .alpha(if (moved) 1f else 0f)
-                .testTag("reminder-swipe-actions"),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (canSeen) {
-                SwipeButton(seen, LucidePaths.Eye, c.muted, c.foreground, "reminder-swipe-seen", enabled = open) {
-                    actions.onSeen(listOf(m))
-                    close()
+        // (In a box of the row's size: a list gives its items no height to fill.)
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+            Row(
+                Modifier
+                    .fillMaxHeight()
+                    .padding(vertical = 2.dp)
+                    .onSizeChanged { width = it.width }
+                    // Not seen while the row covers it.
+                    .alpha(if (moved) 1f else 0f)
+                    .testTag("reminder-swipe-actions"),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (canSeen) {
+                    SwipeButton(seen, LucidePaths.Eye, c.muted, c.foreground, "reminder-swipe-seen", enabled = open) {
+                        actions.onSeen(listOf(m))
+                        close()
+                    }
                 }
-            }
-            if (canSnooze) {
-                SwipeButton(snooze, LucidePaths.AlarmClock, c.primary, c.onPrimary, "reminder-swipe-snooze", enabled = open) {
-                    actions.onSnooze(r)
-                    close()
+                if (canSnooze) {
+                    SwipeButton(snooze, LucidePaths.AlarmClock, c.primary, c.onPrimary, "reminder-swipe-snooze", enabled = open) {
+                        actions.onSnooze(r)
+                        close()
+                    }
                 }
             }
         }

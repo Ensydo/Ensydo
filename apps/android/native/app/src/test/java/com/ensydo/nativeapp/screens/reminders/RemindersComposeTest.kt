@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -25,6 +26,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import org.json.JSONObject
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -136,6 +138,8 @@ class RemindersComposeTest : NotesComposeTest() {
         show()
         swipe("t1", -600f)
         rule.waitForIdle()
+        // As tall as the row, not only as its icon and word.
+        rule.onAllNodesWithTag("reminder-swipe-seen")[0].assertHeightIsAtLeast(44.dp)
         rule.onAllNodesWithTag("reminder-swipe-seen")[0].assertIsDisplayed().performClick()
         await { seen().size == 1 }
         assertEquals("t1", seen().single().getJSONArray("ids").getString(0))
