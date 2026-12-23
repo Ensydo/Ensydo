@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.groups
 
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -153,7 +154,11 @@ class GroupsComposeTest : NotesComposeTest() {
         tap("group-withdraw")
         await { screens.events("remove").isNotEmpty() }
         assertEquals(family.people[2].id, screens.events("remove").single().getString("user"))
-        tap("group-pending-withdraw")
+        // The page is busy until the remove's end arrives (on another thread): a tap before that
+        // lands on a disabled button. Wait for it enabled, and tap in the same match.
+        val withdraw = hasTestTag("group-pending-withdraw") and isEnabled() and inSight
+        await { rule.onAllNodes(withdraw, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(withdraw, useUnmergedTree = true)[0].performClick()
         await { screens.events("withdrawPending").isNotEmpty() }
         assertEquals(family.pending[0].id, screens.events("withdrawPending").single().getString("pending"))
     }
