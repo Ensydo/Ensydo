@@ -15,6 +15,8 @@
 //! Laid out as a board (`AreaBoardView.svelte`, owXoeCwF): [`build_board`], the area's own
 //! routines first, then a column per list with that list's sections inside.
 
+use std::collections::BTreeSet;
+
 use ensydo_kernel::areas::{AreaList, area_groups};
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::tasks::{self, Obj, list_rows};
@@ -26,7 +28,11 @@ use super::Cx;
 use super::arrange::{Grouping, ViewConfig};
 use super::board::{self, BoardColumn, ColumnKey};
 use super::browse::{ListIcon, listed_lists};
-use super::list::{DoneMode, Layout, ListLook, ListOptions, ListRow, Section, text};
+use super::list::{
+    DoneMode, Layout, ListLook, ListOptions, ListPart, ListRow, ListScreen, PartHead, Section,
+    describe, routines_in, text,
+};
+use super::list_filter::filters_of;
 use super::routine_move::{role_in, shared_in};
 use super::row::Rows;
 
@@ -142,7 +148,7 @@ pub struct AreaPart {
 }
 
 /// Whether list `id` is an area (a live one, archived or not): its page, empty when archived.
-fn is_area(view: &ViewData, id: &str) -> bool {
+pub(super) fn is_area(view: &ViewData, id: &str) -> bool {
     view.all_lists.get(id).is_some_and(|l| {
         l.fields.get("kind").and_then(serde_json::Value::as_str) == Some("area")
             && !truthy(l.fields.get("deletedAt"))
@@ -273,68 +279,9 @@ pub(super) fn build_with(
             .and_then(|p| view.tasks.get(p.as_str()))
             .is_some_and(|p| !truthy(p.get("completedAt")))
     };
-    let mut done_total = 0usize;
     let all = listed(view, spaces);
-    let lists = members(view, &all, spaces, id)?
-        .into_iter()
-        .filter_map(|l| view.all_lists.get(&l.id).map(|list| (l, list)))
-        .map(|(l, list)| {
-            let mut open: Vec<&Obj> = list.open.iter().filter_map(|t| view.tasks.get(t)).collect();
-            let done_sub: Vec<&Obj> = list
-                .done
-                .iter()
-                .filter_map(|t| view.tasks.get(t))
-                .filter(|t| under_open(t))
-                .collect();
-            done_total += done_sub.len();
-            if shown {
-                open.extend(done_sub);
-            }
-            // `!t.parent`: an empty parent is none.
-            let top_level = |t: &Obj| text(t, "parent").is_none_or(|p| p.is_empty());
-            // Each top-level task with its subtasks under it (`list_rows` with no sections), in
-            // the list's order: pinned ones keep their place (the page doesn't pin apart). Completed
-            // subtasks (while shown) go under their open parents.
-            let mut tops: Vec<(usize, Vec<tasks::ListRow>)> = Vec::new();
-            for r in list_rows(&[], &open) {
-                if r.depth == 0 {
-                    tops.push((r.task, Vec::new()));
-                }
-                if let Some((_, block)) = tops.last_mut() {
-                    block.push(r);
-                }
-            }
-            tops.retain(|(i, _)| open.get(*i).is_some_and(|t| top_level(t)));
-            tops.sort_by_key(|(i, _)| *i);
-            let count = tops
-                .iter()
-                .filter(|(i, _)| open.get(*i).is_some_and(|t| !truthy(t.get("completedAt"))))
-                .count();
-            let laid = tops
-                .into_iter()
-                .flat_map(|(_, block)| block)
-                .filter_map(|r| {
-                    Some(ListRow {
-                        section: None,
-                        pinned: false,
-                        depth: r.depth,
-                        apart: None,
-                        task: rows.row(open.get(r.task)?),
-                        plus: false,
-                        description: None,
-                    })
-                })
-                .collect();
-            AreaPart {
-                id: l.id.clone(),
-                name: l.name.clone(),
-                icon: ListIcon::of(stored(&list.fields, "icon").as_deref(), false),
-                color: stored(&list.fields, "color"),
-                open: u32::try_from(count).unwrap_or(u32::MAX),
-                rows: laid,
-            }
-        })
-        .collect();
+    let (lists, mut done_total) =
+        list_parts(rows, view, &members(view, &all, spaces, id)?, shown, None);
     let area = view.all_lists.get(id)?;
     let (_, layout, options) = arranged(&area.fields, look);
     // The area's own completed tasks (`listDone`), in the order the list keeps them.
@@ -384,6 +331,174 @@ pub(super) fn build_with(
         done_total: u32::try_from(done_total).unwrap_or(u32::MAX),
         done,
     })
+}
+
+/// The parts of `members` (an area's lists) on the area's page: each list's open top-level tasks
+/// in the list's order, each followed by its open subtasks and, while completed tasks show
+/// (`shown`), its completed ones; with `keep`, only the tasks it holds (the page filter's).
+/// Also how many completed subtasks of open tasks the lists have (`doneSubtasks`), whatever shows.
+fn list_parts(
+    rows: &Rows<'_>,
+    view: &ViewData,
+    members: &[&AreaList],
+    shown: bool,
+    keep: Option<&BTreeSet<&str>>,
+) -> (Vec<AreaPart>, usize) {
+    // A completed task whose parent is open (`doneSubtasks`).
+    let under_open = |t: &Obj| {
+        text(t, "parent")
+            .filter(|p| !p.is_empty())
+            .and_then(|p| view.tasks.get(p.as_str()))
+            .is_some_and(|p| !truthy(p.get("completedAt")))
+    };
+    let kept = |t: &&Obj| {
+        keep.is_none_or(|k| {
+            t.get("id")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|i| k.contains(i))
+        })
+    };
+    let mut done_total = 0usize;
+    let parts = members
+        .iter()
+        .filter_map(|l| view.all_lists.get(&l.id).map(|list| (l, list)))
+        .map(|(l, list)| {
+            let mut open: Vec<&Obj> = list.open.iter().filter_map(|t| view.tasks.get(t)).collect();
+            let done_sub: Vec<&Obj> = list
+                .done
+                .iter()
+                .filter_map(|t| view.tasks.get(t))
+                .filter(|t| under_open(t))
+                .collect();
+            done_total += done_sub.len();
+            if shown {
+                open.extend(done_sub);
+            }
+            // `!t.parent`: an empty parent is none.
+            let top_level = |t: &Obj| text(t, "parent").is_none_or(|p| p.is_empty());
+            // The heading counts them all, whatever the filter hides (`top.length`).
+            let count = open
+                .iter()
+                .filter(|t| top_level(t) && !truthy(t.get("completedAt")))
+                .count();
+            open.retain(kept);
+            // Each top-level task with its subtasks under it (`list_rows` with no sections), in
+            // the list's order: pinned ones keep their place (the page doesn't pin apart). Completed
+            // subtasks (while shown) go under their open parents.
+            let mut tops: Vec<(usize, Vec<tasks::ListRow>)> = Vec::new();
+            for r in list_rows(&[], &open) {
+                if r.depth == 0 {
+                    tops.push((r.task, Vec::new()));
+                }
+                if let Some((_, block)) = tops.last_mut() {
+                    block.push(r);
+                }
+            }
+            tops.retain(|(i, _)| open.get(*i).is_some_and(|t| top_level(t)));
+            tops.sort_by_key(|(i, _)| *i);
+            let laid = tops
+                .into_iter()
+                .flat_map(|(_, block)| block)
+                .filter_map(|r| {
+                    Some(ListRow {
+                        section: None,
+                        pinned: false,
+                        depth: r.depth,
+                        apart: None,
+                        task: rows.row(open.get(r.task)?),
+                        plus: false,
+                        description: None,
+                    })
+                })
+                .collect();
+            AreaPart {
+                id: l.id.clone(),
+                name: l.name.clone(),
+                icon: ListIcon::of(stored(&list.fields, "icon").as_deref(), false),
+                color: stored(&list.fields, "color"),
+                open: u32::try_from(count).unwrap_or(u32::MAX),
+                rows: laid,
+            }
+        })
+        .collect();
+    (parts, done_total)
+}
+
+/// An area's page in the List layout (`ListView.svelte` / `SectionListView.svelte` with an area
+/// shown, then `SublistSections.svelte`): the area's own list screen `l` (its own tasks as its
+/// View options group them, its routines above them) gets a part per list of the area after
+/// them, before the Completed section (key `list:<id>`, [`PartHead::Sublist`]; the rows as
+/// [`list_parts`] lays them out, which no drop takes). The filter chips offer what the area and
+/// its lists hold, and filter both (`model.filterable`); the Completed chip counts the lists'
+/// completed subtasks too (`doneSubtasks`). Nothing for a list that isn't an area.
+pub(super) fn add_lists(
+    l: &mut ListScreen,
+    rows: &Rows<'_>,
+    view: &ViewData,
+    spaces: &[SpaceInfo],
+    look: &ListLook,
+    me: Option<&str>,
+) {
+    let Some(area) = view.all_lists.get(&l.id).filter(|_| is_area(view, &l.id)) else {
+        return;
+    };
+    l.area = true;
+    let all = listed(view, spaces);
+    let Some(members) = members(view, &all, spaces, &l.id) else {
+        return;
+    };
+    if members.is_empty() {
+        return;
+    }
+    let shown = l.options.done_mode != DoneMode::Off;
+    let tasks_of =
+        |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|t| view.tasks.get(t)).collect() };
+    let mut filterable = tasks_of(&area.open);
+    if shown {
+        filterable.extend(tasks_of(&area.done));
+    }
+    for m in &members {
+        if let Some(list) = view.all_lists.get(&m.id) {
+            filterable.extend(tasks_of(&list.open));
+            if shown {
+                filterable.extend(tasks_of(&list.done));
+            }
+        }
+    }
+    let filter = look.filter.clone().unwrap_or_default();
+    l.filters = filters_of(view, me, &filter, &filterable, routines_in(view, &l.id));
+    let keep = (!filter.is_empty()).then(|| filter.shown(view, &filterable));
+    let (parts, done_sub) = list_parts(rows, view, &members, shown, keep.as_ref());
+    l.done_subtasks = l
+        .done_subtasks
+        .saturating_add(u32::try_from(done_sub).unwrap_or(u32::MAX));
+    let at = l
+        .parts
+        .iter()
+        .position(|p| p.head == Some(PartHead::Completed))
+        .unwrap_or(l.parts.len());
+    let notes = l.options.notes;
+    let added: Vec<ListPart> = parts
+        .into_iter()
+        .map(|p| {
+            let mut rows = p.rows;
+            if notes {
+                describe(&mut rows, view);
+            }
+            ListPart {
+                key: format!("list:{}", p.id),
+                head: Some(PartHead::Sublist {
+                    id: p.id,
+                    name: p.name,
+                    icon: p.icon,
+                    color: p.color,
+                }),
+                rows,
+                open: p.open,
+            }
+        })
+        .collect();
+    l.parts.splice(at..at, added);
 }
 
 /// Area `id`'s board (`AreaBoardView.svelte`); `None` when it isn't an area (or is gone).
