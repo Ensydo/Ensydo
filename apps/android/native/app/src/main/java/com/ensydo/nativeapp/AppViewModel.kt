@@ -580,6 +580,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The attachments' transfers under way and how they ended. */
     val files = FilesHub()
 
+    // @feature:tasks.draft-kept
+    /** The new task given up last, for the next one (KeptDrafts.kt): on this device, sealed. */
+    val keptDrafts = KeptDrafts({ getApplication<Application>().noBackupFilesDir.resolve(KeptDrafts.FILE) }, viewModelScope).also { it.load() }
+
     /** A task's attachment writes (attach, cancel, remove, restore). */
     val attachments by lazy {
         val app = getApplication<Application>()
@@ -1547,6 +1551,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // The photos and scans whose upload never succeeded: plaintext of the account that's gone.
         attachments.forget()
         commentFiles.forget()
+        keptDrafts.forget()
         val app = getApplication<Application>()
         viewModelScope.launch(Dispatchers.IO) {
             // A local profile's goes with its store (above), after it.

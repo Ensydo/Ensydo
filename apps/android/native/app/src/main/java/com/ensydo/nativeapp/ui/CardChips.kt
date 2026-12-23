@@ -30,12 +30,14 @@ import com.ensydo.nativeapp.WhenChip
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.History
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.MessageSquare
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Tag
+import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
@@ -58,6 +60,8 @@ fun CardChips(
     onPriority: (() -> Unit)? = null,
     /** The comments chip: to the first new one, else to the field to write in (the web's `jumpToComments`). */
     onComments: (() -> Unit)? = null,
+    /** A new task restored from the one given up last time: its chip, which starts empty instead. */
+    onRestart: (() -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val words = currentRowWords()
@@ -69,6 +73,15 @@ fun CardChips(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // @feature:tasks.draft-kept
+        // Restored from the new task given up last time: a tap starts empty instead.
+        onRestart?.let { restart ->
+            Chip(c.fillQuiet, "draft-restored", restart, stringResource(R.string.draft_restored_drop)) {
+                Ico(LucidePaths.History, c.mutedForeground, icon)
+                Txt(stringResource(R.string.draft_restored), Type.body, c.foreground)
+                Ico(LucidePaths.X, c.mutedForeground, icon)
+            }
+        }
         facts.whenChip?.let { w ->
             // Its colours are fixed whatever the accent: red when late, blue when it starts today.
             val (fg, bg) = when (facts.tone) {

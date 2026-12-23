@@ -68,6 +68,9 @@ class DraftPicks(
 
         /** Everything before it is answered. */
         class Settle(val done: CompletableDeferred<String>) : Step
+
+        /** Picks to start from instead (a kept draft's, or none): the card again from them. */
+        class Restore(val picks: String) : Step
     }
 
     // One at a time, in the order tapped: each starts from the last answer's picks.
@@ -82,6 +85,10 @@ class DraftPicks(
                 when (step) {
                     is Step.Tap -> apply(step.edit)
                     is Step.Settle -> step.done.complete(picks)
+                    is Step.Restore -> {
+                        picks = step.picks
+                        apply(null)
+                    }
                 }
             }
         }
@@ -113,6 +120,15 @@ class DraftPicks(
         val done = CompletableDeferred<String>()
         if (steps.trySend(Step.Settle(done)).isFailure) return picks
         return done.await()
+    }
+
+    /**
+     * Starts again from [picks] (the core's JSON as [settled] gave it: a kept draft's, or "{}" for
+     * none), after the taps before it.
+     */
+    // @feature:tasks.draft-kept
+    fun restore(picks: String) {
+        steps.trySend(Step.Restore(picks))
     }
 
     /** The card has gone: what's queued is still answered, then nothing more. */
