@@ -75,11 +75,18 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
             Some(engine) => run(&engine, &event).await,
             None => Err("the engine isn't open".to_owned()),
         };
-        let (wrote, error) = match done {
+        // A purge's end names what it was asked for too, so the shell knows its own reply (one
+        // that failed shows in the Trash again; a purge of something no longer there ends too).
+        let (mut wrote, error) = match done {
             Ok(wrote) => (wrote, None),
             Err(e) => (Vec::new(), Some(e)),
         };
-        let pushes = !wrote.is_empty();
+        let pushes = !wrote.is_empty() && error.is_none();
+        for id in named(&event) {
+            if !wrote.contains(id) {
+                wrote.push(id.clone());
+            }
+        }
         let mut out = vec![Effect::Sync(SyncOp::Done {
             call: Call::Batch {
                 ids: wrote,
@@ -93,6 +100,15 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
         }
         out
     });
+}
+
+/// The records a purge names (none for a draft's Restore or Let go).
+fn named(event: &Event) -> &[String] {
+    match event {
+        Event::PurgeItems { ids, .. } => ids,
+        Event::PurgeList { id, .. } => std::slice::from_ref(id),
+        Event::RestoreDraft { .. } | Event::LetGoDraft { .. } => &[],
+    }
 }
 
 /// Record `id` is in the trash (its `deletedAt` set), of type `kind`.

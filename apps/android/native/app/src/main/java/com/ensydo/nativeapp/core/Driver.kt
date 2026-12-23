@@ -45,9 +45,9 @@ sealed interface SyncNote {
     @Immutable
     data class LeftOut(val code: String) : SyncNote
 
-    /** A call (`open`, `sync`, `write`, `add`) ended with an error: the engine's, no content. */
+    /** A call (`open`, `sync`, `write`, `add`) ended with an error: the engine's, no content; a batch's names its records ([ids]). */
     @Immutable
-    data class Failed(val call: String, val error: String, val undid: Long? = null) : SyncNote
+    data class Failed(val call: String, val error: String, val undid: Long? = null, val ids: List<String> = emptyList()) : SyncNote
 
     @Immutable
     data class Warn(val message: String) : SyncNote
@@ -96,9 +96,9 @@ sealed interface SyncNote {
     @Immutable
     data class UnshareFailed(val list: String, val error: String) : SyncNote
 
-    /** Another call (`open`, `reminder`, …) ended without an error; an Undo's names its number ([undid]). */
+    /** Another call (`open`, `reminder`, …) ended without an error; an Undo's names its number ([undid]), a batch its records ([ids]). */
     @Immutable
-    data class Ended(val call: String, val undid: Long? = null) : SyncNote
+    data class Ended(val call: String, val undid: Long? = null, val ids: List<String> = emptyList()) : SyncNote
 
     data object Other : SyncNote
 }
@@ -834,7 +834,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             // A Stop sharing that failed: the list moved, its people stay.
             error != null && call == "lists" && op.getJSONObject("call").optString("unshare").isNotEmpty() ->
                 SyncNote.UnshareFailed(op.getJSONObject("call").getString("unshare"), error)
-            error != null -> SyncNote.Failed(call, error, undid)
+            error != null -> SyncNote.Failed(call, error, undid, batchIds(op))
             call == "add" -> op.getJSONObject("call").let { c -> if (c.isNull("id")) SyncNote.WriteDone else SyncNote.Added(c.getString("id")) }
             call == "write" -> SyncNote.WriteDone
             call == "sync" -> SyncNote.Synced
@@ -851,7 +851,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
                     ?: SyncNote.Ended(call, undid)
             }
             call == "batch" -> UndoToast.parse(op.getJSONObject("call").optJSONObject("undo"), call)
-                ?.let(SyncNote::Undoable) ?: SyncNote.Ended(call, undid)
+                ?.let(SyncNote::Undoable) ?: SyncNote.Ended(call, undid, batchIds(op))
             call.isNotEmpty() -> SyncNote.Ended(call)
             else -> SyncNote.Other
         }
@@ -861,6 +861,13 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
     "leftOut" -> SyncNote.LeftOut(op.optString("code"))
     "warn" -> SyncNote.Warn(op.optString("message"))
     else -> SyncNote.Other
+}
+
+/** The records a batch call names (its `ids`), none for another call. */
+private fun batchIds(op: JSONObject): List<String> {
+    val call = op.optJSONObject("call")?.takeIf { it.optString("call") == "batch" } ?: return emptyList()
+    val ids = call.optJSONArray("ids") ?: return emptyList()
+    return List(ids.length()) { ids.getString(it) }
 }
 
 /** The routines' calls: their ends go to the routine screens ([SyncNote.Checkin]). */
