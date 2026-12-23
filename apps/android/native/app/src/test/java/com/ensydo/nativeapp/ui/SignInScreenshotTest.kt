@@ -33,6 +33,11 @@ class SignInScreenshotTest {
     @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi")
     fun wrongPasswordInGerman() = capture("signin-error-de-dark") { SignInBody(state.copy(signInError = "invalid_credentials")) { _, _, _ -> } }
 
+    /** "Create account" on a server that takes none without an invitation. */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun inviteOnly() = capture("signin-invite-only-light") { SignInBody(state.copy(signInError = "invite_only"), onPasskey = {}) { _, _, _ -> } }
+
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun twoStep() = capture("signin-two-step-light") { TwoStepBody(state, {}, {}) }

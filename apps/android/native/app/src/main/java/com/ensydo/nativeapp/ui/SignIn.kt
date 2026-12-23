@@ -51,6 +51,19 @@ internal fun SignInError(code: String?, signUp: Boolean = false, backup: Boolean
     )
 }
 
+/** Why "Create account" went back to signing in: the server takes no new accounts, or only with an invitation. */
+private val NO_SIGN_UP = setOf("invite_only", "signup_disabled")
+
+/** [NO_SIGN_UP] in words: how this server is, not something done wrong, so quiet as on the web. */
+@Composable
+private fun NoSignUp(code: String) = Txt(
+    signUpMessage(code).orEmpty(),
+    Type.xs,
+    LocalColors.current.mutedForeground,
+    Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-no-signup"),
+    maxLines = 4,
+)
+
 /** The second step: the code from the authenticator app, or a backup code. */
 @Composable
 internal fun ColumnScope.TwoStepBody(state: UiState, onSubmit: (String) -> Unit, onBack: () -> Unit) {
@@ -162,7 +175,7 @@ internal fun ColumnScope.SignInBody(
             maxLines = 3,
         )
     }
-    SignInError(state.signInError, signUp = up)
+    if (!up && state.signInError in NO_SIGN_UP) NoSignUp(state.signInError!!) else SignInError(state.signInError, signUp = up)
     val ready = !state.signingIn && server.isNotBlank() && email.isNotBlank() && password.isNotEmpty()
     // @feature:account.privacy-note
     // The privacy note, from under Create account or the sign-in's Privacy link.
