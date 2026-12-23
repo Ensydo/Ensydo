@@ -48,6 +48,12 @@ class CalendarScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("calendar-month-dark")
 
+    /** At twice the text: the day numbers and today's circle grow, the date stays in the today icon. */
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 2f)
+    fun largeText() = capture("calendar-month-font2-light")
+
     // @feature:calendar.views
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
