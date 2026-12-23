@@ -384,6 +384,9 @@ pub mod meta {
     pub const RESCUED: &str = "rescued";
     /// `META_MOVE_BASES`
     pub const MOVE_BASES: &str = "moveBases";
+    /// What to look at for what a move left behind (`State::moves_to_check`), until that look
+    /// went through: an app closed before it looks with its next sync (7CcmDopG).
+    pub const MOVES_TO_CHECK: &str = "movesToCheck";
     /// `META_FILES_AFTER_RESTART`
     pub const FILES_AFTER_RESTART: &str = "filesAfterRestart";
     /// `META_FILES_TO_CHECK`
