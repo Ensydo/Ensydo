@@ -12,9 +12,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONException
@@ -41,25 +44,34 @@ class CalendarViewModel(
     val range: StateFlow<CalendarRange?> = _range.asStateFlow()
 
     // @feature:calendar.pinch-zoom
-    private val _zoom = MutableStateFlow(store.knownZoom() ?: HOUR.value)
+    // The store's (one for the app: every calendar screen shows the same zoom), else this one's.
+    private val zooms: MutableStateFlow<Float?> = store.zooms ?: MutableStateFlow(null)
 
     /** The time grid's hour in dp as pinched on this device (the web's `ensydo:calendar-phone-zoom`): read with [range]. */
-    val zoom: StateFlow<Float> = _zoom.asStateFlow()
+    val zoom: StateFlow<Float> = zooms.map { it ?: HOUR.value }.stateIn(viewModelScope, SharingStarted.Eagerly, zooms.value ?: HOUR.value)
+
+    // Whether the app is on screen: the clock's ticks wait while it isn't.
+    private val shown = MutableStateFlow(true)
 
     init {
-        if (_range.value == null) {
+        if (_range.value == null || zooms.value == null) {
             viewModelScope.launch(Dispatchers.IO) {
-                store.zoom()?.let { _zoom.value = it }
+                store.zoom()?.let { zooms.compareAndSet(null, it) }
                 _range.compareAndSet(null, store.range() ?: CalendarRange.Month)
             }
         }
     }
 
-    /** A pinch ended at [hour] dp an hour: kept for the next time the calendar opens. */
+    /** A pinch ended at [hour] dp an hour: shown by every calendar screen, and kept for the next time the calendar opens. */
     // @feature:calendar.pinch-zoom
     fun keepZoom(hour: Float) {
-        _zoom.value = hour
+        zooms.value = hour
         viewModelScope.launch(Dispatchers.IO) { store.saveZoom(hour) }
+    }
+
+    /** The app went off screen ([on] false) or came back: no tick while it's away, and one at once when it's back if one came due. */
+    fun shown(on: Boolean) {
+        shown.value = on
     }
 
     /** The view picked in the view menu: kept for the next time the calendar opens. */
@@ -209,7 +221,8 @@ class CalendarViewModel(
         }
         // When the day the core named ends, a `tick`, so today moves on (as Today's view model does).
         val tick = viewModelScope.launch {
-            state.map { (it as? ScreenState.Ready)?.model?.let(nextDayAt) }.distinctUntilChanged().collectLatest { at ->
+            val due = state.map { (it as? ScreenState.Ready)?.model?.let(nextDayAt) }.distinctUntilChanged()
+            due.combine(shown) { at, on -> at.takeIf { on } }.distinctUntilChanged().collectLatest { at ->
                 if (at == null) return@collectLatest
                 delay((at - System.currentTimeMillis()).coerceAtLeast(0) + TICK_LATE_MS)
                 val now = System.currentTimeMillis()
@@ -245,8 +258,8 @@ interface CalendarRangeStore {
     /** The hours' zoom kept (dp an hour), or null for none. Reads storage: never on the main thread. */
     fun zoom(): Float? = null
 
-    /** The zoom kept, when it's known without reading storage. */
-    fun knownZoom(): Float? = null
+    /** The zoom as the app shows it now, for every calendar screen (null: not read yet); none: each view model has its own. */
+    val zooms: MutableStateFlow<Float?>? get() = null
 
     fun saveZoom(hour: Float) = Unit
 
@@ -272,12 +285,12 @@ interface CalendarRangeStore {
                 prefs.edit().putString(KEY, range.tag).apply()
             }
 
-            override fun zoom() = prefs.getFloat(ZOOM, 0f).takeIf { it > 0f }.also { lastZoom = it }
+            override fun zoom() = prefs.getFloat(ZOOM, 0f).takeIf { it > 0f }
 
-            override fun knownZoom() = lastZoom
+            override val zooms get() = shownZoom
 
             override fun saveZoom(hour: Float) {
-                lastZoom = hour
+                shownZoom.value = hour
                 prefs.edit().putFloat(ZOOM, hour).apply()
             }
         }
@@ -285,9 +298,8 @@ interface CalendarRangeStore {
         private const val KEY = "range"
         private const val ZOOM = "zoom"
 
-        /** The hours' zoom in this process. */
-        @Volatile
-        private var lastZoom: Float? = null
+        /** The hours' zoom in this process, which every calendar screen shows. */
+        private val shownZoom = MutableStateFlow<Float?>(null)
 
         /** The calendar's view in this process (a new calendar screen's view model starts with it). */
         @Volatile

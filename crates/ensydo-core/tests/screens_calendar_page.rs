@@ -142,9 +142,20 @@ fn loaded(records: Vec<LocalRecord>, sunday: bool) -> Core {
 
 /// [loaded], with this feed in the calendar's kept file.
 fn loaded_from(records: Vec<LocalRecord>, sunday: bool, feed: String, email: Option<&str>) -> Core {
+    loaded_at(NOON, records, sunday, feed, email)
+}
+
+/// [`loaded_from`] with the clock at [now].
+fn loaded_at(
+    now: i64,
+    records: Vec<LocalRecord>,
+    sunday: bool,
+    feed: String,
+    email: Option<&str>,
+) -> Core {
     let mut core = Core::new();
     let out = core.update(Event::Screens(screens::Event::Start {
-        now: NOON,
+        now,
         zone: "Europe/Berlin".into(),
         me: Some("u1".into()),
         inbox_name: "Inbox".into(),
@@ -1369,17 +1380,36 @@ fn plan_off_wakes_nothing() {
 #[test]
 fn plan_from_10_31_starts_at_11_00() {
     // The reviewer's case: at 10:31 the stretches start at 11:00 (not 10:30, in the past).
-    let mut core = loaded_from(plan_records(), false, plan_feed(), None);
+    let mut core = loaded_at(NOON - 89 * MINUTE, plan_records(), false, plan_feed(), None);
     core.update(Event::Screens(screens::Event::Show {
         key: ScreenKey::CalendarPlan,
     }));
-    tick(&mut core, NOON - 89 * MINUTE);
     let d = days(&mut core, Some("2026-12-15"), 3);
     assert_eq!(
         plan_of(&d, "2026-12-15").unwrap().1,
         vec![(660, 780), (870, 1020)]
     );
     assert_eq!(d.plan_moves_at, Some(NOON - 59 * MINUTE));
+}
+
+// @feature:calendar.plan-mode
+#[test]
+fn plan_moving_works_out_only_the_runs_of_days() {
+    let mut core = loaded_from(plan_records(), false, plan_feed(), None);
+    core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::CalendarPlan,
+    }));
+    let run = ScreenKey::CalendarDays {
+        from: Some("2026-12-15".into()),
+        count: 3,
+    };
+    days(&mut core, Some("2026-12-15"), 3);
+    // 12:01: the stretches move; the month shown beside them (and To schedule) are left alone.
+    let out = core.update(Event::Screens(screens::Event::Tick { now: NOON + MINUTE }));
+    let told = told(&out);
+    assert!(told.contains(&run), "{told:?}");
+    assert!(!told.contains(&key(None)), "{told:?}");
+    assert!(!told.contains(&ScreenKey::CalendarPlan), "{told:?}");
 }
 
 fn to_schedule(core: &mut Core) -> screens::calendar_plan::CalendarPlan {

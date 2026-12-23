@@ -165,17 +165,27 @@ internal fun DaysGrid(
         if (model.days.any { it.today }) now().let { (it.hour * 60 + it.minute - 90).coerceAtLeast(0) } else 7 * 60
     }
     // @feature:calendar.plan-mode
-    // TalkBack: the free stretches (drawn, not nodes) as the hours' actions: while a task waits,
-    // it goes to one's start; else To schedule opens for it.
+    // TalkBack: a day's free stretches (drawn, not nodes) as its head's actions: while a task
+    // waits, it goes to one's start; else To schedule opens for it.
     val placing = plan?.state?.placing != null
-    val stretches = if (plan?.showing == true) model.days.flatMap { d -> d.plan?.gaps.orEmpty().map { d to it } } else emptyList()
-    val stretchLabels = stretches.map { (d, g) ->
+    val stretches = model.days.map { d ->
         val name = "${weekdayName(d.weekday)} ${d.day}"
-        if (placing) stringResource(R.string.calendar_place_at, clock(g.start), name)
-        else stringResource(R.string.calendar_plan_free, clock(g.start), clock(g.end), name)
+        val ui = plan?.takeIf { it.showing } ?: return@map emptyList()
+        d.plan?.gaps.orEmpty().map { g ->
+            val label = if (placing) stringResource(R.string.calendar_place_at, clock(g.start), name)
+            else stringResource(R.string.calendar_plan_free, clock(g.start), clock(g.end), name)
+            CustomAccessibilityAction(label) {
+                if (ui.placeAt(d.date, g.start) != true) ui.openSlot(d.date, g.start)
+                true
+            }
+        }
     }
     // @feature:calendar.pinch-zoom
     val zoom = LocalCalendarZoom.current ?: remember { CalendarZoom() }
+    // Read here, so a pinch's frame composes the grid again (its labels, lines, blocks and the now
+    // line at the new height). Not deferred to layout and drawing on purpose: a pinch is a short
+    // gesture over at most three days' blocks, and the hour labels thin out with the zoom
+    // (`step`), which composition decides.
     val hour = zoom.hour
     // (For the gestures, which outlive a zoom.)
     val hourAt = rememberUpdatedState(hour)
@@ -211,7 +221,7 @@ internal fun DaysGrid(
     CompositionLocalProvider(LocalHour provides hour) { Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
         Column(Modifier.fillMaxSize().testTag("calendar-days")) {
             Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = EDGE)) {
-                for (day in model.days) DayHead(day, model.routines, Modifier.weight(1f))
+                model.days.forEachIndexed { i, day -> DayHead(day, model.routines, Modifier.weight(1f), stretches[i]) }
             }
             AllDay(
                 model,
@@ -235,14 +245,17 @@ internal fun DaysGrid(
                 // All 24 hours on screen at the least (the web's `minHour`).
                 val least = ((maxHeight - bottom) / 24).value
                 SideEffect { zoom.min = least }
-                Box(Modifier.fillMaxWidth().pinchHours(zoom, scroll).verticalScroll(scroll).padding(bottom = bottom)) {
+                val anchor = remember { PinchAnchor() }
+                // TalkBack zooms from an hour's label (a node it can focus; the scroller isn't one).
+                val zooming = zoomActions(zoom, scroll, anchor)
+                Box(Modifier.fillMaxWidth().pinchHours(zoom, scroll, anchor).verticalScroll(scroll).padding(bottom = bottom)) {
                     Box(Modifier.fillMaxWidth().height(hour * 24)) {
                         for (h in step until 24 step step) {
                             Txt(
                                 hourLabel(h),
                                 Type.micro,
                                 c.mutedForeground,
-                                Modifier.width(GUTTER - 6.dp).offset(y = hour * h - 7.dp),
+                                Modifier.width(GUTTER - 6.dp).offset(y = hour * h - 7.dp).semantics { customActions = zooming }.testTag("calendar-hour-label"),
                                 align = TextAlign.End,
                             )
                         }
@@ -288,16 +301,6 @@ internal fun DaysGrid(
                                         makingEnd[0] += by.y / hourAt.value.toPx() * 60
                                         // (Equal: no new frame for a move within the quarter hour.)
                                         making = making?.copy(end = shown(makingEnd[0].roundToInt()), moved = true)
-                                    }
-                                }
-                                .semantics {
-                                    if (stretches.isNotEmpty()) {
-                                        customActions = stretches.mapIndexed { k, (d, g) ->
-                                            CustomAccessibilityAction(stretchLabels[k]) {
-                                                if (plan?.placeAt(d.date, g.start) != true) plan?.openSlot(d.date, g.start)
-                                                true
-                                            }
-                                        }
                                     }
                                 }
                                 .testTag("calendar-hours")
@@ -453,7 +456,7 @@ private fun NowLine(now: () -> LocalTime, modifier: Modifier) {
 }
 
 @Composable
-private fun DayHead(day: DaysDay, routines: List<RingRoutine>, modifier: Modifier) {
+private fun DayHead(day: DaysDay, routines: List<RingRoutine>, modifier: Modifier, stretches: List<CustomAccessibilityAction> = emptyList()) {
     val c = LocalColors.current
     // @feature:calendar.plan-mode
     // A task waiting to be placed: the day's head puts it there, all day.
@@ -469,7 +472,10 @@ private fun DayHead(day: DaysDay, routines: List<RingRoutine>, modifier: Modifie
             } else {
                 Modifier
             },
-        ).padding(vertical = 4.dp),
+        ).then(
+            // Plan mode: its free stretches, on the day read as one (TalkBack focuses it).
+            if (stretches.isNotEmpty()) Modifier.semantics(mergeDescendants = true) { customActions = stretches } else Modifier,
+        ).testTag("calendar-day-head").padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Txt(weekdayName(day.weekday), Type.micro, if (day.today) c.today else c.mutedForeground)

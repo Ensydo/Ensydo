@@ -1,17 +1,30 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -30,18 +43,26 @@ import kotlin.math.abs
 
 private fun days() = CalendarDaysModel.parse(JSONObject(CalendarZoomTest::class.java.getResource("/calendar-days.json")!!.readText()))
 
-/** 3 days from the core's sample at 10:00, the hours zoomed by [zoom]. */
+/** 3 days from the core's sample at 10:00, the hours zoomed by [zoom], [height] tall; a held block let go to [onMove]. */
 @Composable
-private fun Zoomed(zoom: CalendarZoom) = EnsydoTheme {
+private fun Zoomed(
+    zoom: CalendarZoom,
+    pager: PagerState = rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+    height: Dp? = null,
+    onMove: (String, String, Int?) -> Unit = { _, _, _ -> },
+) = EnsydoTheme {
     val model = days()
     CompositionLocalProvider(LocalCalendarZoom provides zoom) {
-        CalendarContent(
-            rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
-            monthOf = { ScreenState.Loading },
-            range = CalendarRange.ThreeDays,
-            now = { java.time.LocalTime.of(10, 0) },
-            daysOf = { from -> if (from == null || from == model.from) ScreenState.Ready(model) else ScreenState.Loading },
-        )
+        Box(if (height != null) Modifier.height(height) else Modifier) {
+            CalendarContent(
+                pager,
+                monthOf = { ScreenState.Loading },
+                range = CalendarRange.ThreeDays,
+                now = { java.time.LocalTime.of(10, 0) },
+                daysOf = { from -> if (from == null || from == model.from) ScreenState.Ready(model) else ScreenState.Loading },
+                onMove = onMove,
+            )
+        }
     }
 }
 
@@ -118,10 +139,78 @@ class CalendarZoomTest {
 
     // @feature:calendar.pinch-zoom
     @Test
+    fun aPinchSidewaysLeavesThePageWhereItIs() {
+        lateinit var pager: PagerState
+        compose.setContent {
+            pager = rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES }
+            Zoomed(zoom, pager)
+        }
+        compose.waitForIdle()
+        compose.onNode(scroller).performTouchInput {
+            pinch(center - Offset(20f, 0f), center - Offset(300f, 0f), center + Offset(20f, 0f), center + Offset(60f, 0f))
+        }
+        compose.waitForIdle()
+        assertEquals(CALENDAR_CENTRE, pager.currentPage)
+        assertEquals(0f, pager.currentPageOffsetFraction, 0.001f)
+    }
+
+    // @feature:calendar.pinch-zoom
+    @Test
+    fun aSecondFingerCancelsABlocksDrag() {
+        val moves = mutableListOf<Triple<String, String, Int?>>()
+        compose.setContent { Zoomed(zoom, onMove = { id, d, m -> moves += Triple(id, d, m) }) }
+        compose.waitForIdle()
+        val block = compose.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText("Release"))).onFirst()
+        val hour = with(compose.density) { HOUR.toPx() }
+        block.performTouchInput {
+            down(0, Offset(width / 2f, height / 4f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(0, Offset(0f, hour / 2))
+            // A second finger: a pinch now, the block isn't moved.
+            down(1, Offset(width / 2f, height / 4f + hour))
+            moveBy(0, Offset(0f, -hour / 2))
+            moveBy(1, Offset(0f, hour))
+            up(1)
+            moveBy(0, Offset(0f, hour))
+            up(0)
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<Triple<String, String, Int?>>(), moves)
+    }
+
+    // @feature:calendar.pinch-zoom
+    @Test
+    fun aPinchAtTheMostLeavesTheScrollAlone() {
+        val most = CalendarZoom(ZOOM_MAX)
+        var height by mutableStateOf<Dp?>(null)
+        compose.setContent { Zoomed(most, height = height) }
+        compose.waitForIdle()
+        // Apart at the most: nothing grows.
+        compose.onNode(scroller).performTouchInput {
+            pinch(center - Offset(0f, 40f), center - Offset(0f, 300f), center + Offset(0f, 40f), center + Offset(0f, 300f))
+        }
+        compose.waitForIdle()
+        assertEquals(ZOOM_MAX, most.hour.value, 0.01f)
+        compose.onNode(scroller).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        fun scrolled() = compose.onNode(scroller).fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        val after = scrolled()
+        assertTrue(after > 0f)
+        // Laid out again (the window's height changes): the scroll stays where the finger left it.
+        height = 700.dp
+        compose.waitForIdle()
+        assertEquals(after, scrolled(), 1f)
+    }
+
+    // @feature:calendar.pinch-zoom
+    @Test
     fun talkBackZoomsInAndOut() {
         compose.setContent { Zoomed(zoom) }
         compose.waitForIdle()
-        val actions = compose.onNode(scroller).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        // On the hour labels: nodes TalkBack focuses (the scroller isn't one).
+        val label = compose.onAllNodes(hasTestTag("calendar-hour-label"), useUnmergedTree = true).fetchSemanticsNodes().first()
+        assertTrue(label.talkBackFocuses())
+        val actions = label.config[SemanticsActions.CustomActions]
         assertEquals(listOf("Zoom in", "Zoom out"), actions.map { it.label })
         compose.runOnIdle { actions[0].action() }
         compose.waitForIdle()
