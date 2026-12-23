@@ -26,7 +26,7 @@ tap dev-sheets-A
 wait 600
 tap nav-slot-0
 wait 1200
-tap "row:Call the dentist"
+tap "row:Team lunch"
 wait 1200
 tap detail-more
 wait 1200
@@ -48,7 +48,7 @@ tap when-chip
 wait 1200
 shot a-when
 record start a-when-pages
-tap "Deadline"
+tap tile-deadline
 wait 1200
 back
 wait 1000
@@ -74,7 +74,7 @@ tap dev-sheets-B
 wait 600
 tap nav-slot-0
 wait 1200
-tap "row:Call the dentist"
+tap "row:Team lunch"
 wait 1200
 tap detail-more
 wait 1200
@@ -96,7 +96,7 @@ tap when-chip
 wait 1200
 shot b-when
 record start b-when-pages
-tap "Deadline"
+tap tile-deadline
 wait 1200
 back
 wait 1000
@@ -122,7 +122,7 @@ tap dev-sheets-C
 wait 600
 tap nav-slot-0
 wait 1200
-tap "row:Call the dentist"
+tap "row:Team lunch"
 wait 1200
 tap detail-more
 wait 1200
@@ -144,7 +144,7 @@ tap when-chip
 wait 1200
 shot c-when
 record start c-when-pages
-tap "Deadline"
+tap tile-deadline
 wait 1200
 back
 wait 1000
