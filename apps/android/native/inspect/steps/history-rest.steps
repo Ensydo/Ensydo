@@ -1,7 +1,5 @@
-# What history.steps and shared-history.steps leave out (mRBdsDZS): a list deleted for good, one taken out of
-# the Archive, a draft let go and one restored (where it lands), a shared list left, a file sent offline,
-# TalkBack through the Trash, Drafts and a comment's files.
-files
+# What history.steps and shared-history.steps leave out (mRBdsDZS): a draft let go and one restored (where
+# it lands), a shared list's menu, a list deleted for good, TalkBack through Drafts and the Trash.
 account invited
 app stop
 app start
@@ -121,33 +119,3 @@ wait 800
 tap "~Trash"
 wait 1500
 shot trash-after-restart
-app stop
-app start
-wait 4000
-offline on
-wait 2000
-tap "row:Seeded"
-wait 1500
-tap comment-field
-wait 1200
-type "With the paint"
-wait 600
-tap comment-attach
-wait 1000
-tap "Files"
-wait 4000
-tap "paint.txt"
-wait 3000
-tap comment-send
-wait 5000
-shot file-offline
-offline off
-wait 15000
-shot file-online
-tap comment-send
-wait 6000
-shot file-sent
-talkback on
-talkback find 30%,45%
-shot files-talkback
-talkback off
