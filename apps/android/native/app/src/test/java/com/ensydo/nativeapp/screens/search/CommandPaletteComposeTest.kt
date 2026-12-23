@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import com.ensydo.nativeapp.notes.await
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -75,6 +76,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
                         onSettings = { ran += "settings" },
                         onReminders = { ran += "reminders" },
                         onUpdates = { ran += "updates" },
+                        onCompleted = { ran += "completed" },
                         onTask = { ran += "task $it" },
                     ),
                     onType = { sent += it },
@@ -112,10 +114,10 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         shown("new-task")
         // (Nothing for the core to search.)
         assertEquals(listOf(""), sent)
-        // Every one, scrolled to in the results' list; Activity and History have no page here.
+        // Every one, scrolled to in the results' list; Activity has no page here.
         val list = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("search-results")))
-        listOf("inbox", "today", "upcoming", "habits", "calendar", "updates", "reminders").forEach { list.performScrollToKey("command:go-$it") }
-        listOf("activity", "completed").forEach { rule.onNodeWithTag("search-command-go-$it").assertDoesNotExist() }
+        listOf("inbox", "today", "upcoming", "habits", "calendar", "updates", "reminders", "completed").forEach { list.performScrollToKey("command:go-$it") }
+        rule.onNodeWithTag("search-command-go-activity").assertDoesNotExist()
         list.performScrollToKey("command:go-reminders")
         rule.onNodeWithTag("search-command-go-reminders").performClick()
         rule.waitForIdle()
@@ -132,6 +134,17 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("search-command-go-updates").performClick()
         rule.waitForIdle()
         assertEquals(listOf("updates"), ran)
+    }
+
+    // @feature:views.command-palette
+    @Test
+    fun goToCompletedOpensIt() {
+        show()
+        rule.onNodeWithTag("search-input").performTextInput(">compl")
+        shown("go-completed")
+        rule.onNode(hasTestTag("search-command-go-completed") and inSight).performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("completed"), ran)
     }
 
     // @feature:views.command-palette
