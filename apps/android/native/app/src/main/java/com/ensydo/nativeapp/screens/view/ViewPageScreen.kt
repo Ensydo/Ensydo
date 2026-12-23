@@ -89,6 +89,7 @@ import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowArrives
 import com.ensydo.nativeapp.ui.rowLeaves
+import com.ensydo.nativeapp.ui.LayoutKeys
 
 /** A tag's page head: the tag's name (without its #, as the web's heading) by the tag icon. */
 @Composable
@@ -166,6 +167,8 @@ fun ViewPageScreen(
     DisposableEffect(ui) { onDispose { ui.listDescribed = null } }
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
+    // @feature:keys.layout
+    LayoutKeys(ui, vm::setLayout)
     // The view as a board (View options' Layout, Sk7dTdLv): the core's columns in place of the list.
     // @feature:views.smart-board
     val boardState by vm.board.collectAsState()

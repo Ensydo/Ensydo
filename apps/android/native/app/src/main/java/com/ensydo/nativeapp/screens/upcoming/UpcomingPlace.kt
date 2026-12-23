@@ -108,7 +108,7 @@ fun UpcomingPlace(
                     }
                 }
             }
-            CalendarScreen(calendar, onAdd, onOpenTask, switcher = switcher, onRoutine = onRoutine, openAt = day)
+            CalendarScreen(calendar, onAdd, onOpenTask, switcher = switcher, onRoutine = onRoutine, openAt = day, keys = ui.keys)
             // A day opened from the list: Back goes back to it.
             BackHandler(enabled = day != null) {
                 day = null

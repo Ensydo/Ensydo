@@ -152,6 +152,7 @@ import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowArrives
 import com.ensydo.nativeapp.ui.rowLeaves
+import com.ensydo.nativeapp.ui.LayoutKeys
 import com.ensydo.nativeapp.core.StartMarks
 
 /** A section heading's height; the sticky heading is placed by it. */
@@ -218,6 +219,8 @@ fun ListPageScreen(
     // @feature:views.page-filter
     val shownModel = (state as? ScreenState.Ready)?.model
     val pageFilter = rememberPageFilter(ui, look?.filter?.query.orEmpty(), vm::setQuery, available = shownModel?.board != true, slow = shownModel?.windowed == true)
+    // @feature:keys.layout
+    LayoutKeys(ui, vm::setLayout)
     Box(Modifier.fillMaxSize()) {
     ListContent(
         state = state,
