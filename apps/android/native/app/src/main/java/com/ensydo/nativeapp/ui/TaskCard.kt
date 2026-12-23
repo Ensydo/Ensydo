@@ -702,7 +702,7 @@ fun TaskCardOverlay(
             add(CardMenuEntry("unnest", stringResource(R.string.unnest_task), LucidePaths.ListIndentDecrease) { onUnnest(task) })
         }
         addAll(moreEntries)
-        addAll(cardMoreDetail(shown, checklist, { onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
+        addAll(cardMoreDetail(shown, dates, onWhen, checklist, { onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
             add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks) {
