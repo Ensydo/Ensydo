@@ -96,6 +96,18 @@ class CardNotePlaceholderTest {
         compose.onNodeWithTag("notes-row-0").assertContentDescriptionEquals("Add a note")
     }
 
+    // TalkBack says a pane's name as it opens, and again whenever it changes: not at every letter.
+    @Test
+    fun theCardIsNamedAfterItsTaskAsItOpens() {
+        compose.setContent { Card("", empty) }
+        compose.awaitNotes()
+        val pane = SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Nothing set")
+        compose.onNode(pane).assertExists()
+        compose.onNodeWithTag("card-title").performTextInput("!")
+        compose.waitForIdle()
+        compose.onNode(pane).assertExists()
+    }
+
     // @feature:tasks.description
     @Test
     fun typingHidesItAtOnce() {
