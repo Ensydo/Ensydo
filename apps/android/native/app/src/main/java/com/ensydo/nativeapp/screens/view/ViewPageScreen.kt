@@ -131,9 +131,9 @@ fun viewEmpty(kind: Route.ViewKind): String =
 
 /**
  * A view from its view model: the screen's state in, taps out. [tag] is the route's testTag. A
- * saved filter's writes its description with [onDescribe]. [smart]: Anytime's, Someday's or a
- * tag's, with View options (a board too, Sk7dTdLv) and the Completed chip (its look is this
- * device's, 4jaNp1Lu); a saved filter's has neither.
+ * saved filter's writes its description with [onDescribe]. [smart]: Anytime's, Someday's, a
+ * tag's or a saved filter's, with View options (a board too, Sk7dTdLv) and the Completed chip (its
+ * look is this device's, 4jaNp1Lu).
  */
 // @feature:tags.view
 @Composable
@@ -169,6 +169,8 @@ fun ViewPageScreen(
     val boardOn = smart && devOn(DevSwitches.SmartBoard)
     LaunchedEffect(vm, boardOn) { vm.allowBoard(boardOn) }
     val asBoard = vm.showsBoard.collectAsState().value
+    // A saved filter deleted elsewhere while it shows as a board: the page leaves too.
+    LaunchedEffect(boardState, asBoard, below) { if (asBoard && !below && boardState is ScreenState.Missing) onMissing() }
     Box(Modifier.fillMaxSize()) {
         if (asBoard) {
             SmartBoardPage(
