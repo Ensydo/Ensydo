@@ -41,6 +41,8 @@ class AttachActions(
     private val ready: suspend () -> Unit = {},
     /** The taken files' work, one at a time and in order, off the main thread. */
     private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+    /** Files picked for a task's comment ([CommentFiles.itemOf]): they wait in its composer, with whether some couldn't be read. */
+    private val forComment: (task: String, files: List<PickedFile>, unreadable: Boolean) -> Unit = { _, _, _ -> },
     /** Sends an event to the core; false when there's no core to take it (signed out, closing). */
     private val send: (() -> JSONObject) -> Boolean,
 ) {
@@ -143,6 +145,12 @@ class AttachActions(
             val kind = if (photos) TakenFiles.Pending.Kind.Photos else TakenFiles.Pending.Kind.Files
             val item = taken.taken(kind)?.item ?: return@launch
             if (uris.isEmpty()) return@launch
+            // @feature:comments.add
+            // For a comment: they wait in its composer until it's sent.
+            CommentFiles.taskOf(item)?.let { task ->
+                val files = uris.mapNotNull { uri -> describe(uri)?.let { (name, size) -> PickedFile(uri.toString(), name, size, resolver.getType(uri).orEmpty()) } }
+                return@launch forComment(task, files, files.size < uris.size)
+            }
             ready()
             attach(item, uris, now)
         }

@@ -25,6 +25,8 @@ data class CardComment(
     val author: CardAssignee,
     /** The code in a link to it: the task's link with `#c-<code>` after it. */
     val code: String = "",
+    /** Its files, oldest first (the core's `Attachment`s, as a task's). */
+    val files: List<CardAttachment> = emptyList(),
 ) {
     companion object {
         fun parse(j: JSONObject): CardComment = CardComment(
@@ -36,6 +38,7 @@ data class CardComment(
             unread = j.optBoolean("unread"),
             author = CardAssignee.of(j.text("author").orEmpty(), j.optString("name"), j.optBoolean("own"), j.getJSONObject("avatar")),
             code = j.optString("code"),
+            files = CardAttachment.parseList(j.optJSONArray("files")),
         )
     }
 }

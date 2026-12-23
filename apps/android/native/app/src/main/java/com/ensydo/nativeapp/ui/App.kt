@@ -62,6 +62,7 @@ import com.ensydo.nativeapp.nav.listRoute
 import com.ensydo.nativeapp.nav.shown
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardComments
+import com.ensydo.nativeapp.CommentFilesState
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.tickAtDayEnd
@@ -898,7 +899,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         { modifier ->
                             val drafts by vm.commentDrafts.collectAsState()
                             val aim by vm.links.aim.collectAsState()
-                            val actions = remember(task.id, cardList) {
+                            // @feature:comments.add
+                            val picked by vm.commentFiles.pending.collectAsState()
+                            val opening by vm.viewer.opening.collectAsState()
+                            val launchers = LocalAttachLaunchers.current
+                            val actions = remember(task.id, cardList, launchers) {
                                 CommentActions(
                                     onDraft = { vm.keepCommentDraft(task.id, it) },
                                     onSend = { vm.addComment(task.id, it) },
@@ -907,11 +912,16 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                     onRead = { vm.markCommentsRead(task.id, it) },
                                     onCopyLink = { code -> vm.copyCommentLink(cardList.orEmpty(), task.id, code) },
                                     onAimed = vm.links::aimed,
+                                    files = commentFileActions(vm, task.id, launchers),
                                 )
                             }
                             val comments = card?.comments ?: CardComments()
                             // (What's typed here since the app started, else what the device kept.)
-                            CardCommentsSection(task.id, comments, drafts[task.id] ?: comments.draft, actions, notesCore, modifier, aim)
+                            CardCommentsSection(
+                                task.id, comments, drafts[task.id] ?: comments.draft, actions, notesCore, modifier, aim,
+                                files = picked[task.id] ?: CommentFilesState(),
+                                opening = remember(opening) { opening.values.mapTo(HashSet()) { it.id } },
+                            )
                         }
                     },
                     // Its own card, in this one's place.

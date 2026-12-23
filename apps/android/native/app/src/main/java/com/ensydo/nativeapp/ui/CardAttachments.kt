@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.R
@@ -94,8 +96,9 @@ fun CardAttachments(
     }
 }
 
+/** A file's row: its badge (a spinner while it [opening]), its name ([onOpen]), its size, its ✕ ([onRemove]). A comment's files too. */
 @Composable
-private fun AttachmentRow(a: CardAttachment, opening: Boolean, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?) {
+internal fun AttachmentRow(a: CardAttachment, opening: Boolean, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?) {
     val c = LocalColors.current
     val open = stringResource(if (opening) R.string.attachment_opening else R.string.attachment_open, a.name)
     Row(
@@ -271,6 +274,11 @@ fun CardAttachButton(
     taking: AttachTaking,
     modifier: Modifier = Modifier,
     sources: AttachSources = AttachSources(),
+    /** The button's test tag (a comment's composer has its own). */
+    tag: String = "detail-attach",
+    /** Its tap's size and its icon's: the card band's; a comment's composer has its buttons' size. */
+    size: DpSize = DpSize(40.dp, 44.dp),
+    icon: Dp = 22.dp,
 ) {
     val c = LocalColors.current
     var open by remember { mutableStateOf(false) }
@@ -278,12 +286,12 @@ fun CardAttachButton(
     Box(modifier) {
         Box(
             Modifier
-                .size(width = 40.dp, height = 44.dp)
+                .size(size)
                 .tap { open = true }
-                .testTag("detail-attach")
+                .testTag(tag)
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
-        ) { Ico(LucidePaths.Paperclip, c.mutedForeground, 22.dp) }
+        ) { Ico(LucidePaths.Paperclip, c.mutedForeground, icon) }
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
@@ -354,20 +362,23 @@ fun rememberAttachErrors(ended: SharedFlow<FilesNote.Done>, item: String): List<
     return errors
 }
 
+/** What a failed attach says for the core's code (a string resource; a comment's files' too); null for a cancel. */
+internal fun attachFailedWord(code: String?): Int? = when (code) {
+    "cancelled" -> null
+    "quota", "too_large", "too_many_files" -> R.string.attachment_too_big
+    "no_access" -> R.string.attachment_no_access
+    "unreachable" -> R.string.attachment_offline
+    // @feature:attachments.camera-scan
+    FilesHub.SCAN_FAILED -> R.string.attach_scan_failed
+    FilesHub.CAMERA_FAILED -> R.string.attach_camera_failed
+    else -> R.string.attachment_failed
+}
+
 /** What a failed attach or open says (a string resource); null for what says nothing. */
 internal fun attachErrorWord(e: FilesNote.Done): Int? {
     if (e.outcome != "failed") return null
     return when (e.call) {
-        "attach" -> when (e.code) {
-            "cancelled" -> null
-            "quota", "too_large", "too_many_files" -> R.string.attachment_too_big
-            "no_access" -> R.string.attachment_no_access
-            "unreachable" -> R.string.attachment_offline
-            // @feature:attachments.camera-scan
-            FilesHub.SCAN_FAILED -> R.string.attach_scan_failed
-            FilesHub.CAMERA_FAILED -> R.string.attach_camera_failed
-            else -> R.string.attachment_failed
-        }
+        "attach" -> attachFailedWord(e.code)
         // @feature:attachments.viewer
         "open" -> when (e.code) {
             "cancelled" -> null
