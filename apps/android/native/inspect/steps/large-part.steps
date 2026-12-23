@@ -132,8 +132,9 @@ type "Ask for"
 type " three"
 wait 800
 profile stop
-back
-wait 600
-back
-wait 1000
+aim new-task-save
+profile start save-{}
+tap +0%,+0%
+wait 2000
+profile stop
 shot end-{}
