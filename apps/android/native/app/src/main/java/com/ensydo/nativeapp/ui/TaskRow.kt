@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -26,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +86,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Rows under it are on a page that mixes lists (a smart view's board): [TaskRow]'s `tinted` (the web's `model.mixed`). */
+val LocalMixedLists = staticCompositionLocalOf { false }
+
 /**
  * A task row (TaskRow.svelte at phone width): 8 dp sides and the density's top/bottom ([LocalRowDensity], 7 dp at Normal) inside the scroller's
  * 8 dp, a 19 dp box in a 30 dp line, 11 dp gap, the 16/22 title cut after [lines] lines and its
@@ -108,6 +115,8 @@ fun TaskRow(
     plusGroup: PlusGroup? = null,
     /** Under its parent, indented by whoever lays it out. */
     sub: Boolean = depth > 0,
+    /** A page that mixes lists (Today, Upcoming, a view, an area): the bar of the list's colour at its start, where the list asks for it. */
+    tinted: Boolean = LocalMixedLists.current,
 ) {
     val takesPlus = plus || plusGroup != null && !task.done
     val c = LocalColors.current
@@ -239,6 +248,21 @@ fun TaskRow(
             .then(if (ground != null) Modifier.padding(start = GROUP_PAD + 24.dp * depth, end = GROUP_PAD, top = GROUP_AIR, bottom = GROUP_AIR).then(bounds) else Modifier)
             .padding(start = 8.dp, end = 8.dp, top = rowDensity.top, bottom = rowDensity.bottom),
     ) {
+        // The list's colour at the row's start, on pages that mix lists (TaskRow.svelte's `list-tint`,
+        // `tintOf`), where the list's "Show the list colour on its tasks" asks for it.
+        // @feature:lists.color-on-tasks
+        val tint = task.tint
+        if (tinted && tint != null) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .wrapContentWidth(Alignment.Start)
+                    .offset(x = (-8).dp)
+                    .width(3.dp)
+                    .background(c.tint(tint), CircleShape)
+                    .testTag("list-tint"),
+            )
+        }
         // As tall as the title's first line with its 4 dp above and below, so the boxes stand level with it at any font size.
         // (Large sizes don't grow evenly: Compose scales the line with its text's size, not on its own.)
         val firstLine = with(LocalDensity.current) { Type.rowTitle.run { fontSize.toDp() * (lineHeight.value / fontSize.value) } } + 8.dp

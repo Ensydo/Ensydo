@@ -199,7 +199,7 @@ export const FEATURES: Feature[] = [
   { id: 'keys.task-menu-keys', title: 'Letter keys for subtask, checklist, tag, comment, attach, pin, link, duplicate, won\'t do, follow, delete', web: 'done', android: 'gap:VfQ2A22M' },
   { id: 'keys.title-fields', title: 'Enter confirms title, Tab goes to description, Ctrl+Enter saves, Alt+Enter keeps text', web: 'done', android: 'gap:VfQ2A22M' },
   { id: 'lists.archive', title: 'Archive a list and take it out of the archive', web: 'done', android: 'done' },
-  { id: 'lists.color-on-tasks', title: 'Show the list colour on its tasks in mixed views (per list option)', web: 'done', android: 'gap:YAFjltcK' },
+  { id: 'lists.color-on-tasks', title: 'Show the list colour on its tasks in mixed views (per list option)', web: 'done', android: 'done' },
   // The notebook kind waits for Android's notebook look (notes.notebook).
   { id: 'lists.create', title: 'Create a list with a name, colour and icon; choose list, board or notebook', web: 'done', android: 'partial:mRBdsDZS', ios: 'partial:K5EMCfye' },
   { id: 'lists.delete', title: 'Delete a list to the trash, and restore it', web: 'done', android: 'done' },

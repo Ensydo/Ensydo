@@ -2668,7 +2668,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Edit list's Save: its name, and its colour and icon when they were changed (null in them: none, the default icon); the core keeps what it isn't given. */
-    fun editList(id: String, name: String, color: Picked?, icon: Picked?) {
+    fun editList(id: String, name: String, color: Picked?, icon: Picked?, marked: Boolean? = null) {
         if (unlockedAs == null) return
         val clean = name.trim()
         val at = now()
@@ -2676,6 +2676,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             event("lists", "edit").put("now", at).put("id", id).put("name", clean).apply {
                 if (color != null) put("color", color.value ?: JSONObject.NULL)
                 if (icon != null) put("icon", icon.value ?: JSONObject.NULL)
+                // The switch "Show the list colour on its tasks": the core makes the tint of it.
+                if (marked != null) put("marked", marked)
             }
         }
     }

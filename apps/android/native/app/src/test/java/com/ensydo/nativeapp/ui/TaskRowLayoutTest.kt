@@ -38,10 +38,10 @@ class TaskRowLayoutTest : NotesComposeTest() {
         `when` = RowWhen(false, start, "date", "plain", repeat = true, calendar = false, bell = true, left = null),
     )
 
-    private fun show(task: TaskRow, width: Int = 396) = rule.setContent {
+    private fun show(task: TaskRow, width: Int = 396, tinted: Boolean = false) = rule.setContent {
         EnsydoTheme {
             Box(Modifier.width(width.dp)) {
-                TaskRow(task, remember { Chrome() }, onOpen = {}, onCheck = { _, _ -> }, showList = true)
+                TaskRow(task, remember { Chrome() }, onOpen = {}, onCheck = { _, _ -> }, showList = true, tinted = tinted)
             }
         }
     }
@@ -125,6 +125,30 @@ class TaskRowLayoutTest : NotesComposeTest() {
         parts.zipWithNext { a, b -> assertTrue("in order, nothing overlaps", a.right <= b.left) }
         assertTrue("inside the row", parts.last().right <= at("task-t1").right)
         assertTrue("each still shows", parts.all { it.width > 30f * rule.density.density })
+    }
+
+    /** On a page that mixes lists, a list that asks for it shows its colour at the row's start, inside the row and left of the box. */
+    // @feature:lists.color-on-tasks
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun aMixedPageShowsTheListsColourAtTheRowsStart() {
+        show(full.copy(tint = "teal"), tinted = true)
+        val bar = at("list-tint")
+        val row = at("task-t1")
+        assertTrue("at the row's start", bar.left >= row.left - 1f && bar.right <= at("check-t1").left)
+        assertTrue("inside the row's height", bar.top > row.top && bar.bottom < row.bottom)
+    }
+
+    @Test
+    fun aListsOwnPageOrAListWithoutTheTintHasNoBar() {
+        show(full.copy(tint = "teal"), tinted = false)
+        rule.onNodeWithTag("list-tint", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun noTintNoBar() {
+        show(full, tinted = true)
+        rule.onNodeWithTag("list-tint", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

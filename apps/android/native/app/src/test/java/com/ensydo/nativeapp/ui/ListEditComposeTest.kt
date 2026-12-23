@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -18,6 +20,7 @@ class ListEditComposeTest : NotesComposeTest() {
     private val changed = mutableListOf<Pair<Boolean, Boolean>>()
     private val templated = mutableListOf<String?>()
     private val placed = mutableListOf<String?>()
+    private val marks = mutableListOf<Boolean?>()
 
     private fun show(
         name: String?,
@@ -26,10 +29,12 @@ class ListEditComposeTest : NotesComposeTest() {
         templates: List<BrowseTemplate> = emptyList(),
         areas: List<BrowseArea> = emptyList(),
         startArea: String? = null,
+        marked: Boolean? = null,
     ) {
         rule.setContent {
             EnsydoTheme {
-                ListEditBody(name, color, icon, FakeColorPicker, templates = templates, areas = areas, startArea = startArea) { n, board, c, i, t, into ->
+                ListEditBody(name, color, icon, FakeColorPicker, templates = templates, areas = areas, startArea = startArea, marked = marked) { n, board, c, i, t, into, mark ->
+                    marks += mark
                     saved += n to board
                     looks += c?.value to i?.value
                     changed += (c != null) to (i != null)
@@ -186,6 +191,33 @@ class ListEditComposeTest : NotesComposeTest() {
         assertEquals(0, count("list-area"))
         rule.onNodeWithTag("list-save").performClick()
         assertEquals(listOf<String?>("a1"), placed)
+    }
+
+    /** Edit list's "Show the list colour on its tasks": starts as the list has it, Save hands it on; a new list has none. */
+    // @feature:lists.color-on-tasks
+    @Test
+    fun editListMarksItsTasksWithItsColour() {
+        show("Garden", color = "teal", marked = false)
+        rule.onNodeWithTag("list-mark-tasks").assertIsOff().performClick()
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<Boolean?>(true), marks)
+    }
+
+    @Test
+    fun withoutAColourTheSwitchIsOffAndANewListHasNone() {
+        show("Garden", color = null, marked = false)
+        rule.onNodeWithTag("list-mark-tasks").assertIsNotEnabled()
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<Boolean?>(false), marks)
+    }
+
+    @Test
+    fun aNewListHasNoSwitch() {
+        show(null)
+        rule.onNodeWithTag("list-mark-tasks").assertDoesNotExist()
+        rule.onNodeWithTag("list-name").performTextInput("Groceries")
+        rule.onNodeWithTag("list-save").performClick()
+        assertEquals(listOf<Boolean?>(null), marks)
     }
 
     /** The areas New list offers: the user's own, not Shared with you, a legacy heading or another's. */

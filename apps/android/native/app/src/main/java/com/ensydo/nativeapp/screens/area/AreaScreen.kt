@@ -37,6 +37,7 @@ import com.ensydo.nativeapp.screens.routines.Taps
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.HeaderCard
 import com.ensydo.nativeapp.ui.HeaderMenu
+import com.ensydo.nativeapp.ui.LocalMixedLists
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.listHead
@@ -73,8 +74,10 @@ fun AreaScreen(
     LaunchedEffect(state, below) { if (!below && state is ScreenState.Missing) onMissing() }
     val model = (state as? ScreenState.Ready)?.model
     val head = listHead(model?.name?.ifEmpty { stringResource(R.string.untitled) } ?: "", model?.icon, model?.color)
+    // Its lists' tasks carry their list's colour where the list asks.
+    // @feature:lists.color-on-tasks
     if (model?.board != true) {
-        CompositionLocalProvider(LocalOpenList provides onOpenList) {
+        CompositionLocalProvider(LocalOpenList provides onOpenList, LocalMixedLists provides true) {
             ListPageScreen(list, ui, head, Route.Area.TAG, listState, onOpenTask, onCheck, onDrop = onDrop, routines = routines, local = local)
         }
         return
