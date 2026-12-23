@@ -448,11 +448,13 @@ PY
     special) . "$INSPECT/special.sh" ;;
     pulled) # what the app saved under Downloads
       mkdir -p "$OUT/pulled-$1" && adb pull /sdcard/Download/. "$OUT/pulled-$1" > /dev/null && ls -l "$OUT/pulled-$1" ;;
-    offline) # no network at all, and back
+    offline) # no network at all, and back; airplane mode leaves adb's tunnel (sign_in), so that goes too
       if [ "$1" = on ]; then
-        device cmd connectivity airplane-mode enable
+        device cmd connectivity airplane-mode enable && adb reverse --remove-all
       else
-        device cmd connectivity airplane-mode disable
+        device cmd connectivity airplane-mode disable || return 1
+        [ -z "${app_server##http://127.0.0.1:*}" ] || return 0
+        adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
       fi ;;
     files) # what the pickers offer: a picture in the gallery, a file under Downloads
       local shared
