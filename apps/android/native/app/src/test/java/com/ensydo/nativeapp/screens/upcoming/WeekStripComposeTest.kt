@@ -71,7 +71,7 @@ class WeekStripComposeTest : NotesComposeTest() {
 
     /** What TalkBack says for a day (the comma after the weekday depends on the locale data's version). */
     private fun said(date: String): String =
-        day(date).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single().replace("day, ", "day ")
+        day(date).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single().replace(Regex("(?<!To)day, "), "day ")
 
     private fun tap(date: String) {
         day(date).performClick()
@@ -88,6 +88,8 @@ class WeekStripComposeTest : NotesComposeTest() {
         assertEquals("Monday 14 December, 1 item", said("2026-12-14"))
         assertEquals("Wednesday 16 December, 12 items", said("2026-12-16"))
         assertEquals("Thursday 17 December, Nothing planned", said("2026-12-17"))
+        // Today's blue isn't all that says it.
+        assertTrue(said("2026-12-15"), said("2026-12-15").startsWith("Today, Tuesday 15 December"))
         day("2026-12-15").assertIsSelected()
     }
 
@@ -200,6 +202,19 @@ class WeekStripComposeTest : NotesComposeTest() {
         assertEquals(0, count("upcoming-month"))
         assertEquals(week, height())
         day("2026-12-15").assertIsDisplayed()
+    }
+
+    // Most phones' density isn't a whole number: what each row rounds up mustn't push the last one's dots out.
+    // @feature:views.upcoming
+    @Test
+    @Config(qualifiers = "en-rGB-w412dp-h915dp-420dpi")
+    fun the_months_last_row_isnt_cut_off() {
+        page()
+        grip().performClick()
+        rule.waitForIdle()
+        val last = rule.onNodeWithTag("upcoming-day-2026-12-31").getUnclippedBoundsInRoot().bottom
+        val end = rule.onNodeWithTag("upcoming-week-days", useUnmergedTree = true).getUnclippedBoundsInRoot().bottom
+        assertTrue("the last row ends at $last, the strip's days at $end", last <= end + 0.1.dp)
     }
 
     // @feature:views.upcoming
