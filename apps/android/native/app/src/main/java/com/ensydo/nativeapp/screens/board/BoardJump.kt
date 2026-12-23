@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -78,12 +79,16 @@ fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = 
     val seen = animateFloatAsState(if (shows || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "board-jump")
     val scope = rememberCoroutineScope()
     val there by remember { derivedStateOf { seen.value > 0f } }
+    // The board as it is now: a tap that lands after it changed goes by it, not the menu's.
+    val now by rememberUpdatedState(board)
     if (!there) return
     // To a column: in one move to the middle, where a swipe's snap leaves it ([center]); to the
-    // first or the last: to the board's end.
+    // first or the last: to the board's end. Nothing while the row isn't laid out (it left the
+    // screen) or past its end.
     fun go(index: Int, center: Boolean) {
         open = false
         val info = state.layoutInfo
+        if (index !in 0 until info.totalItemsCount) return
         val size = info.visibleItemsInfo.firstOrNull { it.index == index }?.size ?: info.visibleItemsInfo.firstOrNull()?.size
         // (An item's offset 0 is at the row's padding.)
         val offset = if (center && size != null) -((info.viewportSize.width - size) / 2 - info.beforeContentPadding) else 0
@@ -109,12 +114,17 @@ fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = 
         ) {
             board.columns.forEachIndexed { i, col ->
                 val index = columnIndex(board, i)
+                // (By its key on the board as it is when tapped: a column that's gone since does nothing.)
+                fun goTo() {
+                    val at = now.columns.indexOfFirst { it.key == col.key }
+                    if (at < 0) open = false else go(columnIndex(now, at), center = true)
+                }
                 val name = col.head?.let { if (it is PartHead.Section) it.name.ifEmpty { untitled } else headingText(it) } ?: noSection
                 val on = index == here
                 DropdownMenuItem(
                     text = { Txt(name, if (on) Type.rowSemibold else Type.row, c.foreground) },
                     trailingIcon = { Txt(col.count.toString(), Type.count, c.mutedForeground) },
-                    onClick = { go(index, center = true) },
+                    onClick = { goTo() },
                     modifier = Modifier
                         .height(44.dp)
                         .testTag("jump-column-${col.key}")
