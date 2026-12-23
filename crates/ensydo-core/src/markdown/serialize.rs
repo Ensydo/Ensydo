@@ -462,18 +462,26 @@ fn escape_at(line: &str, item: bool, below: bool, start: bool) -> Option<usize> 
     if item && start && js_trim(text) == "|" {
         return Some(indent);
     }
+    let end = marker_end(line)?;
+    let word = line.get(indent..end)?;
+    // (Read as text: a number first in an item, else the item's `marked_text`, and any but 1 below
+    // a paragraph's line.)
+    if (item && start) || (!item && below && word.trim_start_matches('0') != "1") {
+        return None;
+    }
+    Some(end)
+}
+
+/// Where the marker of a list a line starts with ends, before its `.` or `)`.
+fn marker_end(line: &str) -> Option<usize> {
+    let text = line.trim_start_matches(is_js_space);
     let marker = text
         .find(|c: char| !c.is_ascii_alphanumeric())
         .unwrap_or(text.len());
     let (word, rest) = text.split_at_checked(marker)?;
-    if !is_marker(word) || !rest.strip_prefix(['.', ')']).is_some_and(ends) {
-        return None;
-    }
-    // (Read as text: a number first in an item, and any but 1 below a paragraph's line.)
-    if (item && start) || (!item && below && word.trim_start_matches('0') != "1") {
-        return None;
-    }
-    Some(indent + marker)
+    let after = rest.strip_prefix(['.', ')'])?;
+    (is_marker(word) && (after.is_empty() || after.starts_with(is_js_space)))
+        .then_some(line.len() - text.len() + marker)
 }
 
 /// `MARKER`: a number, one or two letters, or a run of roman ones.
@@ -610,13 +618,27 @@ fn render_list_item(node: &Node, parent: Option<&Node>, index: usize, level: usi
         let rest = output.strip_prefix(prefix.as_str()).unwrap_or("");
         format!("{prefix}{NBSP_ENTITY}{rest}")
     };
-    let numbered = parent.is_some_and(|p| p.kind == "bulletList") && node.content.len() == 1;
-    let output = if numbered {
+    let output = if parent.is_none_or(|p| p.kind != "bulletList") {
+        output
+    } else if node.content.len() == 1 {
         numbered_lines(output)
     } else {
-        output
+        marked_text(output)
     };
     keep_in_item(node, output, index, level)
+}
+
+/// `markedText`: with something below its text, a bulleted item's "24. May" or "A. Smith" is read as
+/// a list, and the number or letter was gone: it gets its backslash.
+fn marked_text(markdown: String) -> String {
+    // (Without the spaces before it, which moved the item's text away from what's below.)
+    let item = markdown.strip_prefix("- ").unwrap_or("");
+    let text = item.trim_start_matches(|c| c != '\n' && is_js_space(c));
+    let at = marker_end(text.split('\n').next().unwrap_or(""));
+    match at.and_then(|at| text.split_at_checked(at)) {
+        Some((marker, rest)) => format!("- {marker}\\{rest}"),
+        None => markdown,
+    }
 }
 
 /// `^\d+`, a backslash if `escaped`, and `[.)](\s|$)`: how long the number is, and its sign.

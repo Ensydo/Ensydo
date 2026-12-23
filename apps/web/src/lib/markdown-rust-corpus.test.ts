@@ -82,6 +82,7 @@ const samples = [
   '- 1. milk\n\n- [x] eggs',
   // Lines that only look like a list or a heading (6oMzaW6t).
   ...['- 1. a\n  1. b', '- 1. a\n\n  2. b\n- c', '- 1. milk\n\n  1. x\n- y'],
+  ...['- 24\\. Dez\n  - a', '- S\\. 12\n  1. a', '- 2\\) b\n  - [ ] a', '- 1\\. a\n\n  b'],
   'Dr. Who at 5\nNr. 5\n\nMo. 5 pm',
   'A. Smith\nM. Jones\nC. Brown',
   'a. x\nb. y\n\nk. z',
