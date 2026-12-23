@@ -60,6 +60,15 @@ object ReminderActions {
      */
     val appWaiting = java.util.concurrent.atomic.AtomicInteger()
 
+    /**
+     * Raised while a reminder's action waits for [gate]: a background sync holding it ends early
+     * too, so a notification's Done isn't kept waiting behind a pull past its receiver's time.
+     */
+    val actionWaiting = java.util.concurrent.atomic.AtomicInteger()
+
+    /** How long a notification's action waits for [gate] before it leaves the write to [ReminderWork] (it's on disk). */
+    private const val GATE_WAIT_MS = 3_000L
+
     /** The app's core, while it's open: an action goes there. */
     interface Live {
         /**
@@ -78,6 +87,8 @@ object ReminderActions {
     /** Runs [event] (`{"feature":"reminder",…}`); off the main thread, blocking until it's written. */
     fun run(c: Context, event: JSONObject) {
         OffMain.check("ReminderActions.run")
+        // The receiver's time, from the tap on.
+        val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
         // On disk before anything else, then the next alarm from what's kept, then the job that
         // writes it should this process die before it's written.
         val entry = try {
@@ -93,34 +104,60 @@ object ReminderActions {
             if (l != null) {
                 l.reminder(event)
             } else {
-                gate.withLock { runCatching { alone(c, listOf(null to event)) } }
+                actionWaiting.incrementAndGet()
+                gate.withLock {
+                    actionWaiting.decrementAndGet()
+                    runCatching { alone(c, listOf(null to event), deadline) }
+                }
                 Notices.arm(c)
             }
             return
         }
         ReminderWork.later(c)
-        write(c)
+        write(c, deadline)
     }
 
     /**
      * Writes what's waiting ([PendingActions]): to the app's core when it's open, else with a core
-     * of its own. True when nothing is left to try again later.
+     * of its own. True when nothing is left to try again later. With a [deadline] (a
+     * notification's receiver, [System.nanoTime]) it waits for [gate] only [GATE_WAIT_MS] and
+     * leaves the rest to [ReminderWork]; without, it waits as long as the gate is held. Either
+     * way a background sync holding the gate ends early ([actionWaiting]).
      */
-    fun write(c: Context): Boolean {
+    fun write(c: Context, deadline: Long? = null): Boolean {
         OffMain.check("ReminderActions.write")
         if (toLive(c)) return true
-        val wrote = gate.withLock {
-            // The app may have opened while this waited.
-            if (toLive(c)) return true
-            // Another run may have written them meanwhile.
-            val waiting = PendingActions.all(c)
-            if (waiting.isEmpty()) return true
-            try {
-                alone(c, waiting.map { it.qid to it.event })
-            } catch (e: Exception) {
-                Log.w(TAG, "a reminder's action failed: ${e::class.simpleName}")
-                false
+        actionWaiting.incrementAndGet()
+        val locked = try {
+            if (deadline == null) {
+                gate.lock()
+                true
+            } else {
+                gate.tryLock(minOf(GATE_WAIT_MS * 1_000_000, deadline - System.nanoTime()), TimeUnit.NANOSECONDS)
             }
+        } finally {
+            actionWaiting.decrementAndGet()
+        }
+        if (!locked) {
+            // Kept on disk: the job writes it.
+            Log.w(TAG, "a reminder's action waits for the job: the store is busy")
+            return false
+        }
+        val wrote = try {
+            when {
+                // The app may have opened while this waited.
+                toLive(c) -> return true
+                // Another run may have written them meanwhile.
+                PendingActions.all(c).isEmpty() -> return true
+                else -> try {
+                    alone(c, PendingActions.all(c).map { it.qid to it.event }, deadline ?: (System.nanoTime() + BUDGET_MS * 1_000_000))
+                } catch (e: Exception) {
+                    Log.w(TAG, "a reminder's action failed: ${e::class.simpleName}")
+                    false
+                }
+            }
+        } finally {
+            gate.unlock()
         }
         Notices.arm(c)
         return wrote && PendingActions.all(c).isEmpty()
@@ -167,7 +204,7 @@ object ReminderActions {
     private val disk = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "ensydo-actions").apply { isDaemon = true } }
 
     /** What the core said, as the steps wait for it; a wait ends early once [stop] says so. */
-    internal class Notes(private val deadline: Long, private val stop: () -> Boolean = { false }) : DriverListener {
+    internal class Notes(private val deadline: Long, val stop: () -> Boolean = { false }) : DriverListener {
         val queue = LinkedBlockingQueue<Any>()
 
         override fun onSync(note: SyncNote) {
@@ -201,8 +238,7 @@ object ReminderActions {
      * ([PendingActions], by its qid; null: not kept) once written; false when it couldn't write
      * them all (signed out, not unlocked, no engine, a failure or the time up): the rest waits.
      */
-    private fun alone(c: Context, events: List<Pair<String?, JSONObject>>): Boolean {
-        val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
+    private fun alone(c: Context, events: List<Pair<String?, JSONObject>>, deadline: Long): Boolean {
         // Signed out: nothing to write to.
         val session = DeviceKeys(c).session() ?: return false
         val notes = Notes(deadline)
@@ -230,7 +266,8 @@ object ReminderActions {
             notes.await(PUSH_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
             return all
         } finally {
-            d.close()
+            // Closed before the gate lets go: never two cores over the store.
+            d.closeAndWait()
         }
     }
 
@@ -249,10 +286,10 @@ object ReminderActions {
         val ready = try {
             ready(c, d, session, notes)
         } catch (e: Exception) {
-            d.close()
+            d.closeAndWait()
             throw e
         }
-        if (!ready) d.close()
+        if (!ready) d.closeAndWait()
         return d.takeIf { ready }
     }
 
@@ -280,10 +317,14 @@ object ReminderActions {
         alarms(d, deadline)?.let { AlarmBook.save(c, it) }
     }
 
-    /** The core's alarms screen once it has worked them out (within a step and [deadline]); null when it didn't. */
-    internal fun alarms(d: Driver, deadline: Long): String? {
+    /**
+     * The core's alarms screen once it has worked them out (within a step and [deadline]); null
+     * when it didn't, or once [stop] says so.
+     */
+    internal fun alarms(d: Driver, deadline: Long, stop: () -> Boolean = { false }): String? {
         val until = minOf(System.nanoTime() + STEP_MS * 1_000_000, deadline)
         while (System.nanoTime() < until) {
+            if (stop()) return null
             val json = d.screen(AlarmsModel.KEY)
             if (json != null && AlarmsModel.parse(JSONObject(json)) != null) return json
             Thread.sleep(POLL_MS)

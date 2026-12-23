@@ -369,6 +369,22 @@ class Driver(
         }
     }
 
+    /**
+     * [close], then waits until the store is really closed ([STORE_CLOSE_MS] at most, and a
+     * little for the core's step running now): for a core opened beside the app's, under
+     * [com.ensydo.nativeapp.reminders.ReminderActions.gate], which must not let the gate go while
+     * its store is still open (the app would open the same file). Off the main thread; true once
+     * it closed.
+     */
+    fun closeAndWait(): Boolean {
+        OffMain.check("Driver.closeAndWait")
+        close()
+        return storeClosed.await(STORE_CLOSE_MS + CLOSE_SLACK_MS)
+    }
+
+    /** Ends once [closeWhenStored] closed the store. */
+    private val storeClosed = StoreClosed()
+
     /** On the core's thread: closes once no storage request is open, else looks again after the answers queued meanwhile. */
     private fun closeWhenStored(until: Long) {
         OffMain.check("Driver.close")
@@ -379,10 +395,14 @@ class Driver(
         }
         // An answer that arrives after this finds the core gone and is dropped.
         closed = true
-        storing.shutdown()
-        store.close()
-        core.close()
-        thread.shutdown()
+        try {
+            storing.shutdown()
+            store.close()
+            core.close()
+        } finally {
+            storeClosed.done()
+            thread.shutdown()
+        }
     }
 
     /** Storage requests asked and not yet resolved. */
@@ -767,6 +787,9 @@ class Driver(
         /** How long closing waits for the storage requests still open, and how often it looks. */
         private const val STORE_CLOSE_MS = 5_000L
         private const val CLOSE_POLL_MS = 5L
+
+        /** [closeAndWait]'s wait past [STORE_CLOSE_MS]: the core's step that runs while it's asked. */
+        private const val CLOSE_SLACK_MS = 2_000L
         private const val ANSWER_DONE = """{"answer":"done"}"""
 
         /** Browse's screen key: the places, the Inbox among them. */
