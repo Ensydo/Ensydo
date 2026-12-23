@@ -7,7 +7,7 @@ BASE=$(realpath "$1")
 export ANDROID_SERIAL=emulator-5554
 failed=0
 mkdir -p wv
-for api in 36 34 35 33; do
+for api in 36 34 34 34 34; do
   echo "=== android-$api"
   nohup emulator -avd "api$api" -port 5554 -no-window -no-audio -no-boot-anim -gpu swangle_indirect \
     -memory 2048 -cores 4 -no-snapshot -wipe-data > "emulator$api.log" 2>&1 < /dev/null &
@@ -45,6 +45,17 @@ for api in 36 34 35 33; do
     adb install -r -g "$BASE" || failed=1
     (cd apps/android && timeout 900 node scripts/back-check.mjs) || failed=1
     fi
+  fi
+  # Why Android said the app doesn't respond, and what its main thread did then.
+  if [ $api != 36 ]; then
+    adb root > /dev/null; sleep 2; adb wait-for-device
+    adb logcat -d -b events | grep -E "am_anr|am_proc_start.*ensydo|am_kill.*ensydo" | sed 's/^/note events: /' | tail
+    for tag in data_app_anr system_app_anr system_server_anr; do adb shell dumpsys dropbox --print $tag > anr.txt 2>/dev/null
+      echo "note $tag: $(grep -c "^Subject" anr.txt) subjects"
+      grep -E "^(Process|Subject|Package|Load|CPU usage|ErrorId|Foreground)|TOTAL|% [0-9]+/|cpu=|avg10" anr.txt | head -40 | sed 's/^/note anr: /'
+      grep -nE '^"main" prio' anr.txt | head -3 | cut -d: -f1 | while read -r n; do sed -n "$n,$((n+45))p" anr.txt | sed 's/^/note main: /'; echo "note main: ----"; done
+      grep -E '^"(CrRendererMain|Chrome_InProcGpuThread|RenderThread|hwuiTask0|CapacitorPlugins|JavaBridge)' -A14 anr.txt | head -60 | sed 's/^/note thread: /'
+    done
   fi
   adb emu kill > /dev/null 2>&1; for _ in $(seq 20); do kill -0 $emu 2>/dev/null || break; sleep 1; done; kill -9 $emu 2>/dev/null
   sleep 3
