@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -117,10 +118,13 @@ internal fun FeedbackScreenshot(shot: FeedbackShot?, enabled: Boolean, onBusy: (
                 pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }
         } else {
-            val picture by produceState<ImageBitmap?>(null, shot.sent) {
-                val read = withContext(Dispatchers.IO) { thumbnail(shot.sent) }
-                // The phone cleared the cache: it can't go any more.
-                if (read == null) { failed = true; changed(null) } else value = read
+            // (Per copy: the one before never shows for this one, without what's now black.)
+            val picture by key(shot.sent) {
+                produceState<ImageBitmap?>(null) {
+                    val read = withContext(Dispatchers.IO) { thumbnail(shot.sent) }
+                    // The phone cleared the cache: it can't go any more.
+                    if (read == null) { failed = true; changed(null) } else value = read
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val name = stringResource(R.string.feedback_screenshot)
@@ -131,7 +135,7 @@ internal fun FeedbackScreenshot(shot: FeedbackShot?, enabled: Boolean, onBusy: (
                     shape = RoundedCornerShape(EnsydoTokens.radius.control),
                     fill = c.fillQuiet,
                 ) {
-                    picture?.let { Image(it, null, Modifier.height(THUMB).widthIn(max = 160.dp), contentScale = ContentScale.Fit) }
+                    picture?.let { Image(it, null, Modifier.height(THUMB).widthIn(max = 160.dp).testTag("feedback-screenshot-picture"), contentScale = ContentScale.Fit) }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuietAction(stringResource(R.string.feedback_redact), "feedback-redact", enabled = enabled && !busy) { editing = true }
