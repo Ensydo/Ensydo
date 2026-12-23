@@ -385,7 +385,9 @@ private fun RowBody(task: Task, showList: Boolean, lines: Int, description: Stri
     val c = LocalColors.current
     val words = currentRowWords()
     val described = description != null
-    val items = remember(task, showList, words, c, described, shows) { rowDetails(task, showList, words, c, described, shows) }
+    // @feature:attachments.upload-progress
+    val coming = rowUpload(task.id)
+    val items = remember(task, showList, words, c, described, shows, coming) { rowDetails(task, showList, words, c, described, shows, coming) }
     val untitled = task.title.isBlank()
     val untitledWord = stringResource(R.string.untitled)
     // Its links as their text, a link to a task as its chip (the web's TitleText.svelte).
@@ -469,14 +471,14 @@ private sealed interface Detail {
     /** Who it's assigned to: their face. */
     data class Who(val person: CardAssignee) : Detail
     /** The marks at the end: icons only. */
-    data class Marks(val comments: Int, val unread: Int, val attachments: Boolean, val notes: Boolean) : Detail
+    data class Marks(val comments: Int, val unread: Int, val attachments: Boolean, val notes: Boolean, val coming: Float? = null) : Detail
 }
 
 /**
  * What a row's details show, in the web's order (TaskRow.svelte `meta`), from the core's row:
  * which date, its tone and icons are the core's `when`; Kotlin only words and colours them.
  */
-private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: EnsydoColors, described: Boolean, shows: RowShows): List<Detail> {
+private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: EnsydoColors, described: Boolean, shows: RowShows, coming: Float? = null): List<Detail> {
     val out = ArrayList<Detail>(5)
     task.`when`?.takeIf { shows.date }?.let { w ->
         val color = when (w.tone) {
@@ -503,8 +505,8 @@ private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: Ensydo
     task.who?.takeIf { shows.people }?.let { out += Detail.Who(it) }
     if (!shows.counts) return out
     // (The notes' mark says it has a description: not while it shows.)
-    val marks = Detail.Marks(task.comments, task.unread, task.attachments > 0, task.hasNotes && !described)
-    if (marks.comments > 0 || marks.unread > 0 || marks.attachments || marks.notes) out += marks
+    val marks = Detail.Marks(task.comments, task.unread, task.attachments > 0, task.hasNotes && !described, coming)
+    if (marks.comments > 0 || marks.unread > 0 || marks.attachments || marks.notes || coming != null) out += marks
     return out
 }
 
@@ -619,9 +621,11 @@ private fun RowDetails(items: List<Detail>) {
                         gap()
                         Ico(LucidePaths.MessageSquare, quiet.copy(alpha = c.detailIcon), 12.dp, modifier = said(pluralStringResource(R.plurals.comments_badge, item.comments, item.comments)))
                     }
-                    if (item.attachments) {
+                    if (item.attachments || item.coming != null) {
                         gap()
                         Ico(LucidePaths.File, quiet.copy(alpha = c.detailIcon), 12.dp, modifier = said(stringResource(R.string.attachments)))
+                        // Files still on their way (the card closed before they were up).
+                        item.coming?.let { Spacer(Modifier.width(2.dp)); RowUploadRing(it, quiet) }
                     }
                     if (item.notes) {
                         gap()

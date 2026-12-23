@@ -97,6 +97,7 @@ export const FEATURES: Feature[] = [
   // Android reads text files, drawings and PDFs' own text (Android 15, or an updated 12 to 14). Left: OCR of pictures
   // and scanned pages; what another device read is found.
   { id: 'attachments.text-search', title: 'Search finds words inside attached PDFs, text files and OCR-read pictures', web: 'done', android: 'partial:m6z6i52m' },
+  // Android: each file's bar on the card, the comment's send, and the row's ring once the card is closed (c0Z8SoSs). Left: a picture showing from its own bytes while it uploads (hb4sVXgG), which waits for the card's picture tiles (its attachments are rows).
   { id: 'attachments.upload-progress', title: 'See upload progress for a task or comment', web: 'done', android: 'partial:F5Jo95EE' },
   // Android left to build: the PDF card's first-page preview and page count; the video tile's frame and
   // length; audio playing inline in the task with a waveform and tap-to-seek.
