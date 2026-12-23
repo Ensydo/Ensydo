@@ -4,7 +4,8 @@ import type { LocalRecord } from '../sync/storage';
 /**
  * A copy made by a move (`copy`) with the changes in `kept` that weren't synced, a version of
  * the record it was copied from: what's newer there than its last synced version (`synced`,
- * whose `t` is the newest time it had: mergeBase), as fresh edits, so they win everywhere.
+ * whose `t` is the newest time it had: mergeBase), stamped just after the copy's newest value; the
+ * clock is asked only where that isn't an HLC time.
  *
  * A value of the copy no newer than the move (`formerIds`' time: when the copy was made) is one
  * the move took along (with the time it was written: movedPayload), so a change from `kept` wins

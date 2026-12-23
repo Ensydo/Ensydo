@@ -4,17 +4,18 @@
 //! where it moved ([`rejoin_moved`], [`move_comment`]), which the engine runs after a sync step
 //! found what a move left behind.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde_json::{Value, json};
 
+use crate::hlc::{format_hlc, parse_hlc};
 use crate::js::{canonical_json, cmp_utf16};
 use crate::keys::moved_record_id;
 use crate::legacy_labels::old_moved_id;
 use crate::merge::merge_payloads;
 use crate::merge::{
-    MERGE_STRATEGIES, MergeError, Obj, Strategy, merge_base, merge_entry, merge_text, set_fields,
-    time_of,
+    MERGE_STRATEGIES, MergeError, Obj, Strategy, max_t, merge_base, merge_entry, merge_text,
+    set_fields, time_of,
 };
 use crate::repo::items::{CopyIds, NoMoved, move_tree, update_item};
 use crate::repo::write::{key_id_for, update_fields};
@@ -175,6 +176,22 @@ fn set_by_move(is_item: bool, name: &str) -> bool {
     }
 }
 
+/// When a change written at `written` counts as made in a copy whose newest time is `newest`: one
+/// step after both, by the device that wrote it. `None` where a time isn't an HLC's.
+fn brought_at(written: &str, newest: &str) -> Option<String> {
+    let last = if cmp_utf16(written, newest).is_gt() {
+        written
+    } else {
+        newest
+    };
+    let mut at = parse_hlc(last).ok()?;
+    if let Ok(by) = parse_hlc(written) {
+        at.device = by.device;
+    }
+    at.tick();
+    Some(format_hlc(&at))
+}
+
 /// The oldest time of a payload's values (entries aside, which have their own). In a copy whose
 /// values were all stamped when it was made, that's the stamp: nothing in it is older.
 fn oldest(p: &Obj) -> String {
@@ -189,8 +206,15 @@ fn oldest(p: &Obj) -> String {
 
 /// `mergeIntoMoved`: a copy made by a move (`copy`) with the changes in `kept` that weren't
 /// synced, a version of the record it was copied from: what's newer there than its last synced
-/// version (`synced`, whose `t` is the newest time it had), as fresh edits from `clock`, so they
-/// win everywhere. `None` when there's nothing to bring (TS returns `copy` itself then).
+/// version (`synced`, whose `t` is the newest time it had). `None` when there's nothing to bring (TS
+/// returns `copy` itself then).
+///
+/// What's brought over is stamped just after the newest time in the copy ([`brought_at`]), not with
+/// this device's clock: every device that brings the same change over to the same copy makes the
+/// same record. With a time of each device's own, a text nobody touched since looked newer than a
+/// line another device had added to it meanwhile, which was then lost (PRGjCC2M). Not with the time
+/// it was written either: older than the rest of the copy, it was taken for synced or for a value
+/// the move stamped, and lost with the next move.
 ///
 /// The newer value wins, as in any merge: a copy keeps the times its values were written (iTyjV347),
 /// so what's in `kept` and newer than the copy's is what the move didn't take along, whatever
@@ -229,6 +253,9 @@ pub fn merge_into_moved(
     let (copy_fields, kept_fields) = (fields(copy), fields(kept));
     let base_fields = base.map(fields);
     let mut changes: Vec<(String, Option<Value>)> = Vec::new();
+    let newest = max_t(copy)?;
+    // The times of the changes other than entries', in their order; `None`: this device's.
+    let mut times: VecDeque<Option<String>> = VecDeque::new();
     for (name, value) in &kept_fields {
         if set_by_move(is_item, name) {
             continue;
@@ -287,12 +314,19 @@ pub fn merge_into_moved(
         }
         if differs(Some(&next), theirs) {
             changes.push((name.clone(), Some(next)));
+            times.push_back(brought_at(&time, &newest));
         }
     }
     if changes.is_empty() {
         return Ok(None);
     }
-    set_fields(copy, &changes, clock).map(Some)
+    let mut at = |previous: &str| {
+        times
+            .pop_front()
+            .flatten()
+            .unwrap_or_else(|| clock(previous))
+    };
+    set_fields(copy, &changes, &mut at).map(Some)
 }
 
 /// `movedIds(engine)`: the ID of a record's copy under another task (`movedRecordId`), or the one
@@ -416,10 +450,12 @@ async fn merge_kept<St: StorageAdapter, T: Transport, Sh: Shell>(
                 let Some(cur) = cur.filter(|c| type_of(c) == kind) else {
                     return Err(fail(format!("No {kind} {}", to.id)));
                 };
-                Ok(
-                    merge_into_moved(cur, &ready, kept.synced.as_ref(), &mut next)?
-                        .unwrap_or_else(|| cur.clone()),
-                )
+                let merged = merge_into_moved(cur, &ready, kept.synced.as_ref(), &mut next)?
+                    .unwrap_or_else(|| cur.clone());
+                // The time computed for it may be ahead of the clock here (`brought_at`): an edit
+                // made next would get one older than the copy's, and be taken for synced.
+                engine.hlc_receive(&max_t(&merged)?)?;
+                Ok(merged)
             },
             true,
         )
@@ -1000,6 +1036,43 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(field(&merged, "title"), Some(&json!("mine")));
+    }
+
+    #[test]
+    fn what_is_brought_over_is_stamped_just_after_the_copy() {
+        let at = |wall: u64, device: &str| {
+            format_hlc(&crate::hlc::HlcParts {
+                wall,
+                counter: 0,
+                device: device.to_owned(),
+            })
+        };
+        let synced = payload(json!({ "title": "a" }), &at(1, "x"), json!({}));
+        let kept = payload(
+            json!({ "title": "mine", "body": "one" }),
+            &at(1, "x"),
+            json!({ "title": at(3, "b"), "body": at(9, "b") }),
+        );
+        for body in [None, Some(""), Some("two")] {
+            let mut fields = json!({ "title": "a", "formerIds": ["old"] });
+            if let Some(body) = body {
+                fields["body"] = json!(body);
+            }
+            let ts = json!({ "formerIds": at(5, "x"), "body": at(2, "x") });
+            let copy = payload(fields, &at(1, "x"), ts);
+            // Whatever this device's clock says.
+            let merged = merge_into_moved(&copy, &kept, Some(&synced), &mut |_| {
+                panic!("the clock isn't asked")
+            })
+            .unwrap()
+            .unwrap();
+            // After all of the copy, or after when it was written: by who wrote it.
+            assert_eq!(
+                time_of(&merged, "title"),
+                at(5, "b").replace("000b", "001b")
+            );
+            assert_eq!(time_of(&merged, "body"), at(9, "b").replace("000b", "001b"));
+        }
     }
 
     #[test]
