@@ -22,7 +22,7 @@
     <string name="groups_name">Group name</string>
     <string name="groups_rename">Rename</string>
     <string name="groups_shared">Shared with this group</string>
-    <string name="groups_shared_none">Nothing yet. Share an area or list with “Everyone in %1$s” from its Share dialog.</string>
+    <string name="groups_shared_none">Nothing yet. In the web app, share an area or list with “Everyone in %1$s” from its Share dialog.</string>
     <string name="groups_leave">Leave group</string>
     <string name="groups_leave_title">Leave %1$s?</string>
     <string name="groups_leave_desc">You leave what you have only through %1$s.</string>
