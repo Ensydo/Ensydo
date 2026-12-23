@@ -214,7 +214,8 @@ fun RoutinesContent(
         // @feature:habits.table-swipe-days
         // Table: its days and how many fit; the rest pan, header and rows together (another choice starts at today).
         val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, maxWidth - 16.dp) }
-        val pan = rememberDaysPan(model?.daysChoice, with(LocalDensity.current) { COLUMN.toPx() } * ((table?.days ?: 0) - (table?.shown ?: 0)))
+        val column = with(LocalDensity.current) { COLUMN.toPx() }
+        val pan = rememberDaysPan(model?.daysChoice?.core, table?.let { column * (it.days - it.shown) })
         Page(head, ui, listState, Modifier.testTag(Route.Routines.tag), onView = onView, viewMenu = viewMenu, onLayers = onLayers) {
             if (!none) item(key = "subtitle", contentType = "subtitle") {
                 Txt(
