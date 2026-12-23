@@ -138,6 +138,8 @@ fun CalendarScreen(
     openAt: String? = null,
     /** Where its hardware keys go (the page's [Chrome.keys]); null: none (a preview). */
     keys: KeyTargets? = null,
+    /** Plan's bar came up (true) or went, the calendar with it: it lies where the + is. */
+    onPlanBar: (Boolean) -> Unit = {},
 ) {
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
     // The view chosen last (kept on the device); known at once but for the first open after the
@@ -207,6 +209,7 @@ fun CalendarScreen(
         onRoutine = onRoutine,
         plan = plan,
         planOf = { heldPlan(vm, planState.on || planState.sheet || planState.placing != null) },
+        onPlanBar = onPlanBar,
     )
 }
 
@@ -309,6 +312,8 @@ fun CalendarContent(
     plan: PlanUi? = null,
     /** To schedule while Plan is on or its sheet is open. */
     planOf: @Composable () -> ScreenState<CalendarPlanModel>? = { null },
+    /** Plan's bar came up (true) or went, the calendar with it: it lies where the + is. */
+    onPlanBar: (Boolean) -> Unit = {},
 ) {
     // The event whose details are open, and whether the layers' sheet is (kept across a rotation).
     var event by rememberSaveable { mutableStateOf<String?>(null) }
@@ -318,6 +323,11 @@ fun CalendarContent(
             CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, switcher, statusInset) { layers = true }
             if (plan != null) {
                 // @feature:calendar.plan-mode
+                val barUp by rememberUpdatedState(onPlanBar)
+                DisposableEffect(plan.showing) {
+                    barUp(plan.showing)
+                    onDispose { barUp(false) }
+                }
                 val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val toSchedule = planOf()
                 PlanBars(plan, (toSchedule as? ScreenState.Ready)?.model?.count, Modifier.align(Alignment.BottomCenter).padding(bottom = nav + BAR_ROOM + 8.dp))

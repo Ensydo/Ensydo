@@ -27,6 +27,7 @@ fun RouteScope.calendarRoutes() {
                 onOpen = onOpenTask,
                 onRoutine = onRoutine,
                 keys = ui.keys,
+                onPlanBar = { ui.barOverPlus = it },
             )
         }
     }

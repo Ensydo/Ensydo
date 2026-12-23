@@ -102,6 +102,20 @@ class PlanTest {
 
     // @feature:calendar.plan-mode
     @Test
+    fun thePlusMakesRoomWhilePlansBarIsUp() {
+        val state = PlanState()
+        val bar = mutableListOf<Boolean>()
+        compose.setContent { PlanDays(planDays(), CalendarRange.ThreeDays, state, onPlanBar = { bar += it }) }
+        compose.onNodeWithTag("calendar-plan").performClick()
+        compose.waitForIdle()
+        assertEquals(true, bar.last())
+        compose.onNodeWithTag("calendar-plan-done").performClick()
+        compose.waitForIdle()
+        assertEquals(false, bar.last())
+    }
+
+    // @feature:calendar.plan-mode
+    @Test
     fun aFreeStretchInScheduleTakesTheTaskPicked() {
         val state = PlanState(on = true)
         compose.setContent { PlanDays(planSchedule(), CalendarRange.Schedule, state, onPlace = { id, d, m -> placed += Triple(id, d, m) }) }
@@ -161,6 +175,7 @@ internal fun PlanDays(
     state: PlanState,
     onPlace: (String, String, Int?) -> Unit = { _, _, _ -> },
     switcher: ViewSwitcher? = null,
+    onPlanBar: (Boolean) -> Unit = {},
 ) = EnsydoTheme { CompositionLocalProvider(LocalPageSearch provides {}) {
     val plan = remember(state) { PlanUi(state, onPlace) {} }
     CalendarContent(
@@ -172,6 +187,7 @@ internal fun PlanDays(
         plan = plan,
         planOf = { ScreenState.Ready(toSchedule()) },
         switcher = switcher,
+        onPlanBar = onPlanBar,
     )
 } }
 
