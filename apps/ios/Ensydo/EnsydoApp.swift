@@ -55,6 +55,9 @@ enum Launch {
   /// `-tab search -search "web"`: with that typed.
   static let search = UserDefaults.standard.string(forKey: "search")
 
+  /// `-list Home -view YES`: with its view options open.
+  static let view = UserDefaults.standard.bool(forKey: "view")
+
   @MainActor static func session() -> Session {
     if demo || fresh {
       return told { notices in

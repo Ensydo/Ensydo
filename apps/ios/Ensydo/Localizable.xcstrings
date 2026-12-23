@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ (copy)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (Kopie)"
+          }
+        }
+      }
+    },
     "%@ after": {
       "localizations": {
         "de": {
@@ -971,6 +981,16 @@
         }
       }
     },
+    "All": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle"
+          }
+        }
+      }
+    },
     "All day": {
       "localizations": {
         "de": {
@@ -1001,6 +1021,26 @@
         }
       }
     },
+    "Amber": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bernstein"
+          }
+        }
+      }
+    },
+    "Archive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivieren"
+          }
+        }
+      }
+    },
     "At %@": {
       "localizations": {
         "de": {
@@ -1017,6 +1057,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zurück zu Notizen"
+          }
+        }
+      }
+    },
+    "Blue": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blau"
           }
         }
       }
@@ -1047,6 +1097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Server ist nicht erreichbar."
+          }
+        }
+      }
+    },
+    "Changed: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geändert: %@"
           }
         }
       }
@@ -1141,12 +1201,32 @@
         }
       }
     },
+    "Cyan": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cyan"
+          }
+        }
+      }
+    },
     "Daily": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Täglich"
+          }
+        }
+      }
+    },
+    "Date": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum"
           }
         }
       }
@@ -1261,6 +1341,36 @@
         }
       }
     },
+    "Duration": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dauer"
+          }
+        }
+      }
+    },
+    "Earliest first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Früheste zuerst"
+          }
+        }
+      }
+    },
+    "Edit list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste bearbeiten"
+          }
+        }
+      }
+    },
     "Edits the notes": {
       "localizations": {
         "de": {
@@ -1277,6 +1387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "E-Mail"
+          }
+        }
+      }
+    },
+    "Emerald": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smaragd"
           }
         }
       }
@@ -1521,6 +1641,16 @@
         }
       }
     },
+    "Everyone in %@ will see “%@” and its tasks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle in %1$@ sehen dann „%2$@“ und ihre Aufgaben."
+          }
+        }
+      }
+    },
     "Files": {
       "localizations": {
         "de": {
@@ -1551,12 +1681,52 @@
         }
       }
     },
+    "Gray": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grau"
+          }
+        }
+      }
+    },
+    "Green": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grün"
+          }
+        }
+      }
+    },
+    "Group": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppieren"
+          }
+        }
+      }
+    },
     "High": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Hoch"
+          }
+        }
+      }
+    },
+    "Highest first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Höchste zuerst"
           }
         }
       }
@@ -1601,6 +1771,16 @@
         }
       }
     },
+    "Indigo": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Indigo"
+          }
+        }
+      }
+    },
     "It was deleted, here or on another device.": {
       "localizations": {
         "de": {
@@ -1617,6 +1797,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Punkt"
+          }
+        }
+      }
+    },
+    "It’s shared because it’s in %@. If you move it out, you can keep sharing it with the same people or keep it just for you.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie ist geteilt, weil sie in %@ liegt. Wenn du sie verschiebst, kannst du sie weiter mit denselben Leuten teilen oder nur für dich behalten."
+          }
+        }
+      }
+    },
+    "Keep sharing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geteilt lassen"
+          }
+        }
+      }
+    },
+    "Last changed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt geändert"
           }
         }
       }
@@ -1647,6 +1857,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Später"
+          }
+        }
+      }
+    },
+    "Latest first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Späteste zuerst"
+          }
+        }
+      }
+    },
+    "Lime": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Limette"
           }
         }
       }
@@ -1711,12 +1941,52 @@
         }
       }
     },
+    "Lowest first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niedrigste zuerst"
+          }
+        }
+      }
+    },
+    "Magenta": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Magenta"
+          }
+        }
+      }
+    },
     "Make a checklist": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Checkliste daraus machen"
+          }
+        }
+      }
+    },
+    "Manual": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manuell"
+          }
+        }
+      }
+    },
+    "Mauve": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Malve"
           }
         }
       }
@@ -1771,6 +2041,16 @@
         }
       }
     },
+    "Move to area": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Bereich verschieben"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "de": {
@@ -1811,6 +2091,16 @@
         }
       }
     },
+    "Newest first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neueste zuerst"
+          }
+        }
+      }
+    },
     "Next month": {
       "localizations": {
         "de": {
@@ -1827,6 +2117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nächste Woche"
+          }
+        }
+      }
+    },
+    "No colour": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Farbe"
           }
         }
       }
@@ -1961,6 +2261,16 @@
         }
       }
     },
+    "Oldest first": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Älteste zuerst"
+          }
+        }
+      }
+    },
     "On %@": {
       "localizations": {
         "de": {
@@ -2037,6 +2347,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Offen"
+          }
+        }
+      }
+    },
+    "Orange": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Orange"
+          }
+        }
+      }
+    },
+    "Order": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reihenfolge"
           }
         }
       }
@@ -2121,6 +2451,16 @@
         }
       }
     },
+    "Pink": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pink"
+          }
+        }
+      }
+    },
     "Pinned": {
       "localizations": {
         "de": {
@@ -2151,12 +2491,32 @@
         }
       }
     },
+    "Purple": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lila"
+          }
+        }
+      }
+    },
     "Recent tasks": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Zuletzt geöffnete Aufgaben"
+          }
+        }
+      }
+    },
+    "Red": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rot"
           }
         }
       }
@@ -2261,6 +2621,26 @@
         }
       }
     },
+    "Reset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurücksetzen"
+          }
+        }
+      }
+    },
+    "Rose": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rosé"
+          }
+        }
+      }
+    },
     "Routine": {
       "localizations": {
         "de": {
@@ -2281,12 +2661,62 @@
         }
       }
     },
+    "Sage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salbei"
+          }
+        }
+      }
+    },
+    "Same as your defaults": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie deine Vorgaben"
+          }
+        }
+      }
+    },
+    "Sand": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sand"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speichern"
+          }
+        }
+      }
+    },
     "Search": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Suchen"
+          }
+        }
+      }
+    },
+    "Section": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschnitt"
           }
         }
       }
@@ -2321,12 +2751,62 @@
         }
       }
     },
+    "Share": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teilen"
+          }
+        }
+      }
+    },
+    "Share “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ teilen?"
+          }
+        }
+      }
+    },
     "Shared with you": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Mit dir geteilt"
+          }
+        }
+      }
+    },
+    "Show completed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erledigte zeigen"
+          }
+        }
+      }
+    },
+    "Sky": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Himmelblau"
+          }
+        }
+      }
+    },
+    "Slate": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schiefer"
           }
         }
       }
@@ -2371,6 +2851,16 @@
         }
       }
     },
+    "Sort": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sortieren"
+          }
+        }
+      }
+    },
     "Start anew": {
       "localizations": {
         "de": {
@@ -2397,6 +2887,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Status"
+          }
+        }
+      }
+    },
+    "Stop sharing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr teilen"
+          }
+        }
+      }
+    },
+    "Stop sharing “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ nicht mehr teilen?"
           }
         }
       }
@@ -2471,6 +2981,16 @@
         }
       }
     },
+    "Take out of the archive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus dem Archiv holen"
+          }
+        }
+      }
+    },
     "Takes your tasks off this phone. They stay in your account.": {
       "localizations": {
         "de": {
@@ -2507,6 +3027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hier erscheinen Aufgaben mit einem Datum."
+          }
+        }
+      }
+    },
+    "Teal": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petrol"
           }
         }
       }
@@ -2651,6 +3181,16 @@
         }
       }
     },
+    "Title lines": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titelzeilen"
+          }
+        }
+      }
+    },
     "Today": {
       "localizations": {
         "de": {
@@ -2761,6 +3301,36 @@
         }
       }
     },
+    "Use for new lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für neue Listen nehmen"
+          }
+        }
+      }
+    },
+    "View": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ansicht"
+          }
+        }
+      }
+    },
+    "Violet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Violett"
+          }
+        }
+      }
+    },
     "Week": {
       "localizations": {
         "de": {
@@ -2857,6 +3427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jährlich"
+          }
+        }
+      }
+    },
+    "Yellow": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelb"
           }
         }
       }
@@ -2993,6 +3573,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "gestern"
+          }
+        }
+      }
+    },
+    "“%@” archived": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ archiviert"
+          }
+        }
+      }
+    },
+    "“%@” is back from the archive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ aus dem Archiv geholt"
+          }
+        }
+      }
+    },
+    "“%@” moved to the trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ in den Papierkorb verschoben"
           }
         }
       }

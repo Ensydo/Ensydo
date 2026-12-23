@@ -33,6 +33,10 @@ public struct Undoable: Hashable, Sendable {
   /// Where moved tasks went: a list's name, unless it's the Inbox.
   public let list: String?
   public let inbox: Bool
+  /// The list archived or deleted.
+  public let name: String?
+  /// To the archive, not out of it.
+  public let archived: Bool
 
   init?(call: JSON) {
     guard let u = call["undo"]?.present, let undo = u["undo"]?.int, let toast = u["toast"],
@@ -45,6 +49,8 @@ public struct Undoable: Hashable, Sendable {
     movedOn = toast["movedOn"]?.bool ?? false
     list = toast["list"]?.string
     inbox = toast["inbox"]?.bool ?? false
+    name = toast["name"]?.string
+    archived = toast["archived"]?.bool ?? false
   }
 }
 
@@ -57,6 +63,8 @@ public enum WhenEdit: Hashable, Sendable {
   case deadline(String?)
   /// `18:00`; nil: all day.
   case time(String?, ofDeadline: Bool)
+  /// All day, and no length.
+  case clearTime
   case someday
   /// Every date taken away.
   case clear
@@ -77,6 +85,7 @@ public enum WhenEdit: Hashable, Sendable {
     case .deadline(let date): ["edit": "deadline", "date": JSON(date)]
     case .time(let time, let ofDeadline):
       ["edit": "time", "which": Self.which(ofDeadline), "time": JSON(time)]
+    case .clearTime: ["edit": "clearTime"]
     case .someday: ["edit": "someday"]
     case .clear: ["edit": "clear"]
     case .repeat(let change): ["edit": "repeat", "change": .object(change.fields)]
@@ -947,6 +956,33 @@ public final class Session {
     guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
     await shown { $0.areas.contains { $0.lists.contains { $0.id == made } } }
     return made
+  }
+
+  public func editList(_ id: String, name: String, color: String?) {
+    send("lists", "edit", ["id": .string(id), "name": .string(name), "color": JSON(color)])
+  }
+  /// To the archive, or out of it.
+  public func archiveList(_ id: String, _ archived: Bool = true) {
+    send("lists", "archive", ["id": .string(id), "archived": .bool(archived)])
+  }
+  /// With its tasks to the trash.
+  public func trashList(_ id: String) { send("lists", "trash", ["id": .string(id)]) }
+
+  /// `stop`: whoever had it through the area it leaves doesn't any more.
+  public func moveList(_ id: String, toArea area: String, stop: Bool = false) {
+    send(
+      "lists", "moveToArea", ["id": .string(id), "area": .string(area), "stop": .bool(stop)])
+  }
+
+  /// A copy with its sections and open tasks, right after it; its id.
+  public func duplicateList(_ id: String, name: String) async -> String? {
+    let end = await run(
+      [
+        "feature": "lists", "event": "duplicate", "now": now, "id": .string(id),
+        "name": .string(name),
+      ], call: "lists")
+    guard case .done(let call, nil) = end else { return nil }
+    return call["made"]?.string
   }
 
   /// The app came back on screen, or the day turned: dates are told anew.

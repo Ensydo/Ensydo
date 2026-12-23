@@ -2,7 +2,7 @@
 
 Part of [the architecture](../architecture.md).
 
-`apps/ios`: a native app in SwiftUI over the Rust core (`crates/ensydo-core-uniffi`), as the native Android app is one in Compose. It's a first version that runs in the simulator: local mode or an account with sync, Today, Upcoming, the lists, one list, the task card, ticking off with Undo, quick add. It's not in a release and not signed. How to build it: [apps/ios/README.md](../../apps/ios/README.md).
+`apps/ios`: a native app in SwiftUI over the Rust core (`crates/ensydo-core-uniffi`), as the native Android app is one in Compose. It's a first version that runs in the simulator: local mode or an account with sync, Today, Upcoming, the lists, one list, the task card with its When sheet, search, ticking off with Undo, quick add. It looks like the Android app, except where iOS has its own way (sheets, menus, back swipe). It's not in a release and not signed. How to build it: [apps/ios/README.md](../../apps/ios/README.md).
 
 ## The parts
 
@@ -10,6 +10,7 @@ Part of [the architecture](../architecture.md).
 - **`EnsydoKit`:** a Swift package without any UI, so its tests run the real core on Linux too.
   - `Driver.swift` is the driver loop ([the contract](../../crates/docs/core-pattern.md)): `update` gives requests, each is carried out and answered once with `resolve`. The core runs on one serial queue, the store's requests on another (`SqliteStore.carryOut`, sealed SQLite from `ensydo-store-sqlite`, whose rows go straight back to the core without passing through Swift), a server's through `Transport`. In local mode that's `NoServer`, which answers "offline".
   - `Screens.swift`: `ScreenModel` holds one screen as the core tells it (Today, Browse, a list), decoded off the main thread. A view shows it with `.task { await model.run() }`; the screen is open in the core for as long as the view is there, and is read again when the core says that it changed.
+  - `Listing.swift` is a list's screen with how this device shows it (sort, group, title lines, completed). The choices are kept in `UserDefaults`, per list and as the default for the others; what they come to is the core's work.
   - `Session.swift`: the app's state (opening, welcome, open, failed) and what a user can do. Every change is a core event ([DR-2](../decisions/2026-12-21-every-user-change-is-a-core-event.md)); Swift builds no records.
 - **`Ensydo`:** the app. System navigation, sheets and Dynamic Type; colours, type, corners, sizes and motion from Android's `Tokens.kt` and `Theme.kt`, which come from the web's CSS (`scripts/tokens.ts` writes `Look/Tokens.swift`; type grows with Dynamic Type, `Look/Type.swift`); Lucide icons from the shapes Android ships.
 
