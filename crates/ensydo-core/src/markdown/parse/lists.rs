@@ -538,15 +538,15 @@ fn starts_table(line: &str, next: Option<&&str>) -> bool {
         })
 }
 
-/// `listGoesOn`: whether another item comes before the next blank line, from `index` on.
-fn list_goes_on(lines: &mut Lines<'_>, mut index: usize) -> bool {
+/// `listGoesOn`: where another item comes before the next blank line, from `index` on.
+fn list_goes_on(lines: &mut Lines<'_>, mut index: usize) -> Option<usize> {
     while let Some(line) = lines.get(index).filter(|l| !l.trim().is_empty()) {
         if ordered_line(line).is_some() {
-            return true;
+            return Some(index);
         }
         index += 1;
     }
-    false
+    None
 }
 
 /// A fence's marks and what is after them, for a line that starts one (or ends one).
@@ -606,6 +606,8 @@ fn collect_ordered<'a>(lines: &mut Lines<'a>) -> (Vec<OrderedItem<'a>>, usize) {
         let mut next = index + 1;
         let mut saw_blank = false;
         let mut fence: Option<&str> = None;
+        // Up to which line it's known that another item comes: a long quote is looked through once.
+        let mut goes_on_to = 0;
         while let Some(line) = lines.get(next) {
             let white = indent_of(line);
             if !(fence.is_some() && white >= column) && ordered_line(line).is_some() {
@@ -633,11 +635,14 @@ fn collect_ordered<'a>(lines: &mut Lines<'a>) -> (Vec<OrderedItem<'a>>, usize) {
                 raw.push(line);
                 content_lines.push(line.get(from..).unwrap_or(""));
             } else {
-                if saw_blank
-                    || interrupts_lazy(line)
-                    || (line.starts_with('>') && !list_goes_on(lines, next))
-                {
+                if saw_blank || interrupts_lazy(line) {
                     break;
+                }
+                if line.starts_with('>') && next > goes_on_to {
+                    match list_goes_on(lines, next) {
+                        Some(item) => goes_on_to = item,
+                        None => break,
+                    }
                 }
                 raw.push(line);
                 content_lines.push(line);

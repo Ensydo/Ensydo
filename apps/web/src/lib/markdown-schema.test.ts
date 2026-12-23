@@ -148,6 +148,24 @@ describe('a description whose edit changed more than was typed (EAlziNGt)', () =
     );
   });
 
+  it('keeps the steps after a quote of any length under a step', () => {
+    // (Tiptap reads a list 64 lines at a time.)
+    for (const lines of [1, 61, 62, 63, 64, 126, 127, 500]) {
+      const [list, ...more] = manager.parse(`1. a\n${'> b\n'.repeat(lines)}2. c`).content!;
+      expect([list!.content!.length, more.length], `${lines}`).toEqual([2, 0]);
+      const last = manager.parse(`1. a\n${'> b\n'.repeat(lines)}\nc`).content!;
+      expect(last.map((n) => n.type)).toEqual(['orderedList', 'blockquote', 'paragraph']);
+    }
+  });
+
+  it('looks through a very long quote under a step once', () => {
+    const long = `1. a\n${'> b\n'.repeat(30_000)}2. c`;
+    const start = performance.now();
+    expect(manager.parse(long).content).toHaveLength(1);
+    // (Some hundredths of a second; looked through from each of its lines on, 9 s.)
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+
   it('keeps a table right under a numbered item', () => {
     const out = settled('1. a\n   | A | B |\n   | --- | --- |\n   | 1 | 2 |');
     expect(JSON.stringify(manager.parse(out))).toContain('"type":"table"');
