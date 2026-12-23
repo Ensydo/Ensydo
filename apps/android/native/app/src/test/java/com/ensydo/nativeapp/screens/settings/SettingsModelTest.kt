@@ -20,7 +20,7 @@ class SettingsModelTest {
                 """"notifyAssigned":true,"notifyComments":true,"notifyCompleted":true,"notifyAll":false,"notifyOwnDevices":true,""" +
                 """"detailActions":["due"],"tips":false,"tipsSeen":{},"askReports":false,"alwaysReports":true,"lightBackground":"paper","darkBackground":"graphite"},""" +
                 """"notify":{"reminders":[],"reminder":null,"nudges":[],"nudge":{"days":"off","time":null},"streaks":[],"streak":null},""" +
-                """"reminderWords":{"choices":[],"picked":null},""" +
+                """"reminderWords":{"choices":[],"picked":null},"detailOptions":[],"detailShown":["due","checklist"],""" +
                 """"held":["showCounts","swipeRight"],"accent":"ensydo","timeFormat":"12","dateFormat":"ymd","weekStart":"mon",""" +
                 """"swipeOptions":["select","delete","none"],""" +
                 """"swipes":{"task":{"right":"delete","left":"none"},"note":{"right":"delete","left":"none"}},"tags":[],""" +
@@ -106,7 +106,8 @@ class SettingsModelTest {
                 """"notify":{"reminders":[null,0,-60],"reminder":-45,"nudges":[{"days":"off","time":null},{"days":"weekdays","time":"07:00"}],""" +
                 """"nudge":{"days":"daily","time":"06:15"},"streaks":[null,"12:00"],"streak":null},""" +
                 """"reminderWords":{"choices":[null,{"kind":"onTime","amount":0,"unit":"minute","time":null},""" +
-                """{"kind":"before","amount":1,"unit":"hour","time":null}],"picked":{"kind":"before","amount":45,"unit":"minute","time":null}}}""",
+                """{"kind":"before","amount":1,"unit":"hour","time":null}],"picked":{"kind":"before","amount":45,"unit":"minute","time":null}},""" +
+                """"detailOptions":[],"detailShown":[]}""",
         )
         val m = SettingsModel.parse(json)
         assertEquals(listOf(false, true, false, true, false), listOf(m.notifyAssigned, m.notifyComments, m.notifyCompleted, m.notifyAll, m.notifyOwnDevices))
