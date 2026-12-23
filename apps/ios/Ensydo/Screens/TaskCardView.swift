@@ -35,6 +35,9 @@ struct TaskCardView: View {
   @State private var splitting = false
   @State private var comment = ""
   @State private var dating: WhenPage?
+  @State private var tagging = false
+  /// Won't do was picked for one that repeats: just this one or all?
+  @State private var giving = false
   /// The heights of what it says and of its band: the sheet opens as tall as both.
   @State private var text: CGFloat = 300
   @State private var foot: CGFloat = 112
@@ -93,6 +96,7 @@ struct TaskCardView: View {
       if focus != .title { title = new.row.title }
       if focus != .notes { notes = new.body }
       if old == nil, let page = Launch.when.flatMap(WhenPage.init) { dating = page }
+      if old == nil, Launch.tags { tagging = true }
     }
     // Deleted, here or on another device.
     .onChange(of: gone, initial: true) { if gone { dismiss() } }
@@ -118,6 +122,16 @@ struct TaskCardView: View {
     }
     .sheet(item: $dating) { which in
       if let card = model.shown.model { WhenSheet(card: card, first: which) }
+    }
+    .sheet(isPresented: $tagging) { TagSheet(task: id, hub: session.hub) }
+    .confirmationDialog(
+      "Won’t do “\(model.shown.model?.row.title ?? "")”?", isPresented: $giving,
+      titleVisibility: .visible
+    ) {
+      Button("Just this one") { leave { session.wontDo([id]) } }
+      Button("Stop repeating") { leave { session.wontDo([id], series: true) } }
+    } message: {
+      Text("Skip just this one (it moves on to the next) or stop the whole series?")
     }
   }
 
@@ -235,8 +249,11 @@ struct TaskCardView: View {
         .accessibilityLabel("Unpin")
       }
       if !card.row.tags.isEmpty {
-        CardChip(
-          icon: .tag, text: card.row.tags.joined(separator: ", "), iconColor: Tone.mutedForeground)
+        Button { tag() } label: {
+          CardChip(
+            icon: .tag, text: card.row.tags.joined(separator: ", "), iconColor: Tone.mutedForeground)
+        }
+        .accessibilityIdentifier("tags")
       }
       if !card.comments.isEmpty {
         let unread = card.comments.contains(where: \.unread)
@@ -251,6 +268,21 @@ struct TaskCardView: View {
       }
     }
     .buttonStyle(.plain)
+  }
+
+  private func tag() {
+    save(focus)
+    focus = nil
+    tagging = true
+  }
+
+  /// What's typed is kept, then this, and the card closes.
+  private func leave(_ act: () -> Void) {
+    save(focus)
+    addLine()
+    addSubtask()
+    act()
+    dismiss()
   }
 
   private func plan(_ page: WhenPage) {
@@ -508,9 +540,16 @@ struct TaskCardView: View {
   }
 
   @ViewBuilder private func more(_ card: TaskCard) -> some View {
+    if !card.row.isNote {
+      Button(card.row.done ? "Reopen" : "Done", systemImage: card.row.done ? "arrow.uturn.backward" : "checkmark") {
+        leave { card.row.done ? session.reopen([card.id]) : session.complete([card.id]) }
+      }
+    }
     Button(card.row.pinned ? "Unpin" : "Pin", systemImage: card.row.pinned ? "pin.slash" : "pin") {
       session.pin([card.id])
     }
+    Menu("Move", systemImage: "folder") { places(card) }
+    Button("Tags", systemImage: "tag") { tag() }
     if !card.row.isNote {
       Menu("Priority", systemImage: "flag") { priorities(card) }
       Button("Deadline", systemImage: "hourglass") { plan(.deadline) }
@@ -524,7 +563,21 @@ struct TaskCardView: View {
       }
     }
     Button("Duplicate", systemImage: "plus.square.on.square") { session.duplicate([card.id]) }
+    if let link = session.link(to: card.code) {
+      Button("Copy link", systemImage: "link") { UIPasteboard.general.url = link }
+    }
     Divider()
+    if card.skip {
+      Button("Skip this one", systemImage: "forward.end") {
+        save(focus)
+        session.skip([card.id])
+      }
+    }
+    if card.wontDo {
+      Button("Won’t do", systemImage: "circle.slash") {
+        if card.wontDoAsks { giving = true } else { leave { session.wontDo([card.id]) } }
+      }
+    }
     Button("Delete", systemImage: "trash", role: .destructive) {
       newLine = ""
       subtask = ""

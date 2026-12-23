@@ -811,6 +811,46 @@
         }
       }
     },
+    "%lld tasks won’t be done": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Nicht gemacht"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgaben nicht gemacht"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Won’t do"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks won’t be done"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld times left": {
       "localizations": {
         "de": {
@@ -1031,12 +1071,32 @@
         }
       }
     },
+    "Add tag": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tag hinzufügen"
+          }
+        }
+      }
+    },
     "Add task": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Aufgabe hinzufügen"
+          }
+        }
+      }
+    },
+    "Add “%@”": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ hinzufügen"
           }
         }
       }
@@ -1347,6 +1407,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erledigt"
+          }
+        }
+      }
+    },
+    "Copy link": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link kopieren"
           }
         }
       }
@@ -2061,6 +2131,16 @@
         }
       }
     },
+    "Just this one": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur diesen"
+          }
+        }
+      }
+    },
     "Keep sharing": {
       "localizations": {
         "de": {
@@ -2317,6 +2397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mehr"
+          }
+        }
+      }
+    },
+    "Move": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschieben"
           }
         }
       }
@@ -3191,6 +3281,36 @@
         }
       }
     },
+    "Skip just this one (it moves on to the next) or stop the whole series?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur dieses Mal nicht machen (weiter zum nächsten) oder die ganze Serie?"
+          }
+        }
+      }
+    },
+    "Skip this one": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen überspringen"
+          }
+        }
+      }
+    },
+    "Skipped. Next: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersprungen. Als Nächstes: %@"
+          }
+        }
+      }
+    },
     "Sky": {
       "localizations": {
         "de": {
@@ -3287,6 +3407,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Status"
+          }
+        }
+      }
+    },
+    "Stop repeating": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht mehr wiederholen"
           }
         }
       }
@@ -3961,6 +4091,36 @@
         }
       }
     },
+    "Won’t do": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht machen"
+          }
+        }
+      }
+    },
+    "Won’t do “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ verwerfen?"
+          }
+        }
+      }
+    },
+    "Won’t do. Next: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gemacht. Als Nächstes: %@"
+          }
+        }
+      }
+    },
     "Year": {
       "localizations": {
         "de": {
@@ -4123,6 +4283,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Done"
+          }
+        }
+      }
+    },
+    "soon": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bald"
           }
         }
       }

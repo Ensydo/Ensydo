@@ -247,6 +247,12 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
     public let name: String
   }
   public let row: TaskRow
+  /// What stands for it in its link (`/t/<code>`).
+  public let code: String
+  /// What its menu offers: Won't do (which asks first, for one that repeats) and Skip this one.
+  public let wontDo: Bool
+  public let wontDoAsks: Bool
+  public let skip: Bool
   /// The notes, as Markdown.
   public let body: String
   public let checklist: [CheckItem]
@@ -595,6 +601,25 @@ public struct QuickAdd: Hashable, Sendable, Decodable {
   public let listId: String?
   /// What to mark in the field.
   public let spans: [Span]
+}
+
+/// The tag sheet: the tags there are and what a tap on each does.
+public struct TagPicker: Hashable, Sendable, Decodable {
+  public struct Row: Hashable, Sendable, Decodable, Identifiable {
+    public let tag: String
+    public let color: String
+    public let on: Bool
+    /// A tap adds it, or takes it off; nil: the task has no room for more.
+    public let add: Bool?
+    public var id: String { tag }
+  }
+  /// Those on when the sheet opened: asked for again, they stay on top.
+  public let first: [String]
+  public let rows: [Row]
+  /// What's typed, as a tag.
+  public let typed: String
+  /// It's no tag yet.
+  public let canCreate: Bool
 }
 
 /// The synced settings this app has a page for.

@@ -60,6 +60,8 @@ enum Launch {
   /// `-list Home -edit YES`: with its name, icon and colour being edited.
   static let edit = UserDefaults.standard.bool(forKey: "edit")
 
+  /// `-card <title> -tags YES`: its tag sheet.
+  static let tags = UserDefaults.standard.bool(forKey: "tags")
   /// `-tab lists -settings account`: the account sheet, or a page of its settings (`SettingsPage`).
   static let settings = UserDefaults.standard.string(forKey: "settings")
 

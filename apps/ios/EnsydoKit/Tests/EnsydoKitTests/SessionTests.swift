@@ -61,6 +61,48 @@ struct SessionTests {
     #expect(list.parts.flatMap(\.rows).map(\.task.title) == ["Look into a standing desk"])
   }
 
+  @Test func aTaskIsTaggedSkippedAndGivenUp() async throws {
+    let s = try await started()
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    await s.add("Water the plants every day #home", from: .other)
+    let list = try await screen(s, .list(inbox.id), as: ListScreen.self) { !$0.parts.isEmpty }
+    let id = try #require(list.parts.flatMap(\.rows).first).task.id
+
+    let opened = try await screen(s, .tags(of: id, "", first: nil), as: TagPicker.self) { _ in true }
+    #expect(opened.first == ["home"])
+    #expect(opened.rows.first?.on == true)
+    let typed = try await screen(s, .tags(of: id, "gar den", first: ["home"]), as: TagPicker.self) { _ in
+      true
+    }
+    #expect(typed.typed == "gar-den")
+    #expect(typed.canCreate)
+
+    // The sheet shows the change while it's open: its key is the core's own.
+    let finder = TagFinder(id, s.hub)
+    let running = Task { await finder.run("") }
+    s.tag([id], "garden", add: true)
+    await until { finder.found?.rows.contains { $0.tag == "garden" && $0.on } == true }
+    #expect(finder.found?.rows.contains { $0.tag == "garden" && $0.on } == true)
+    running.cancel()
+
+    let card = try await screen(s, .task(id), as: TaskCard.self) { $0.row.tags.count == 2 }
+    #expect(card.skip)
+    #expect(card.wontDoAsks)
+    #expect(!card.code.isEmpty)
+    #expect(s.link(to: card.code) == nil, "a local task has no address")
+    let was = card.when.chip?.start?.date
+    s.skip([id])
+    await until { s.undoable?.kind == "skipped" }
+    #expect(s.undoable?.next != nil)
+    let next = try await screen(s, .task(id), as: TaskCard.self) { $0.when.chip?.start?.date != was }
+    #expect(!next.row.done)
+
+    s.wontDo([id], series: true)
+    let ended = try await screen(s, .task(id), as: TaskCard.self) { $0.row.done }
+    #expect(ended.row.cancelled)
+    #expect(!ended.wontDo)
+  }
+
   @Test func theSettingsAndTheTagsChange() async throws {
     let s = try await started()
     await s.add("Call the plumber #home", from: .other)
