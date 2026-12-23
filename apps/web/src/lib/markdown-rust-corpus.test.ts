@@ -14,6 +14,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { markdownParser } from './markdown-parser.js';
 import { markdownSchema } from './markdown-schema.js';
+import { LINES, PLACES } from './markdown-typed-lines.js';
 import { SafeCodeBlock } from './safe-markdown.js';
 
 const file = `${cwd()}/../../crates/ensydo-core/fixtures/markdown/corpus.json`;
@@ -287,6 +288,14 @@ function generated(): string[] {
   );
 }
 
+/** What people type (markdown-typed.test.ts), as the editor saves it: every line, each in one place. */
+function typed(): string[] {
+  const places = Object.values(PLACES);
+  return LINES.map((line, i) =>
+    manager.serialize({ type: 'doc', content: places[(i * 7) % places.length]!(line) }),
+  );
+}
+
 type Entry = { md: string; doc: unknown; out: string };
 
 /** A description read by the editor and written back, as an edit of it does */
@@ -301,7 +310,7 @@ function entry(md: string): Entry | null {
   return { md, doc, out: manager.serialize(doc) };
 }
 
-const read = [...new Set([...samples, ...generated()])]
+const read = [...new Set([...samples, ...generated(), ...typed()])]
   .map(entry)
   .filter((e): e is Entry => e !== null);
 /** And what Tiptap wrote, read again: a note the web saved must read the same on Android. */

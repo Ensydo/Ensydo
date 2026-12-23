@@ -183,7 +183,22 @@ export function replaceMarks(
 }
 
 /**
- * Text without the backslash the editor puts before a sign that would start a block: "24\. Dec",
- * "\- x" (6oMzaW6t)
+ * The signs with a backslash as characters nothing looks for: "24\. Dec" and "a\_b" have no marks
+ * in them. `asRead` makes them signs again.
  */
-export const withoutEscapes = (text: string): string => text.replace(/\\(?=[-+#=.)])/g, '');
+export const hideEscapes = (text: string): string =>
+  text.replace(/\\([!-/:-@[-`{-~])/g, (_, sign: string) =>
+    String.fromCharCode(HIDDEN + sign.charCodeAt(0)),
+  );
+const HIDDEN = 0xe000;
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', nbsp: '\u00a0', '#32': ' ' };
+
+/**
+ * What's left of a line of Markdown without its marks as it reads: the signs `hideEscapes` hid,
+ * and the ones the editor writes in words ("Milk &amp; eggs", 6oMzaW6t)
+ */
+export const asRead = (text: string): string =>
+  text
+    .replace(/<\/?(?:strong|em)>/g, '')
+    .replace(/&(amp|lt|gt|nbsp|#32);/g, (_, name: string) => ENTITIES[name]!)
+    .replace(/[\ue021-\ue07e]/g, (sign) => String.fromCharCode(sign.charCodeAt(0) - HIDDEN));
