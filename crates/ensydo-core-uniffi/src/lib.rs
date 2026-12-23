@@ -15,6 +15,7 @@ use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_types::parts::{from_parts, to_parts};
 use zeroize::Zeroizing;
 
+mod fuzzy;
 mod markdown;
 mod storage_key;
 pub use markdown::{
