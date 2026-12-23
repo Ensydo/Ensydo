@@ -14,3 +14,10 @@ extension XCUIElement {
     XCTFail("typed, but it never got into the field")
   }
 }
+
+extension XCUIApplication {
+  /// A field that grows with its text: a text view to the tests, or a text field, as iOS likes.
+  @MainActor func field(_ id: String) -> XCUIElement {
+    descendants(matching: .any).matching(identifier: id).firstMatch
+  }
+}

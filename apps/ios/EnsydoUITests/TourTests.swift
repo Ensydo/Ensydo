@@ -41,7 +41,7 @@ nonisolated final class TourTests: XCTestCase {
 
     // A task typed with its day and tag lands on Today.
     app.buttons["add"].firstMatch.tap()
-    let field = app.textViews["new task"]
+    let field = app.field("new task")
     see(field, "quick add")
     field.enter("Water the tomatoes tonight #garden")
     look(1.2)
@@ -95,9 +95,9 @@ nonisolated final class TourTests: XCTestCase {
     let title = "Kept \(Int.random(in: 1000...9999))"
     see(app.buttons["add"].firstMatch, "Today")
     app.buttons["add"].firstMatch.tap()
-    see(app.textViews["new task"], "quick add")
-    app.textViews["new task"].enter(title)
-    app.textViews["new task"].typeText("\n")
+    see(app.field("new task"), "quick add")
+    app.field("new task").enter(title)
+    app.field("new task").typeText("\n")
     see(app.buttons["check \(title)"], "the new task")
     app.terminate()
     app = launch()
@@ -121,7 +121,7 @@ nonisolated final class TourTests: XCTestCase {
     }
     let c = Calendar.current.dateComponents([.hour, .minute], from: at)
     app.buttons["add"].firstMatch.tap()
-    let field = app.textViews["new task"]
+    let field = app.field("new task")
     see(field, "quick add")
     field.enter(String(format: "Call Grandma %02d:%02d", c.hour!, c.minute!))
     app.buttons["add it"].tap()
