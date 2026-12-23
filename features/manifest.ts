@@ -284,7 +284,8 @@ export const FEATURES: Feature[] = [
   { id: 'settings.privacy-security', title: 'Privacy & security: sign-in, passkeys, devices, diagnostics, usage statistics, crash reports, link titles', web: 'done', android: 'done' },
   { id: 'settings.profile', title: 'Profile section in Settings', web: 'done', android: 'done' },
   { id: 'settings.reset-app', title: 'Reset app from the loading screen keeps data and login', web: 'done', android: 'n/a:web only: it drops the service worker and caches, which this app has none of (its code ships in the APK)' },
-  { id: 'settings.sections-nav', title: 'Settings sections, search and drill-in on phones, linkable by URL', web: 'done', android: 'partial:FBi7xRUQ' },
+  // Android: search finds every setting the app shows except Send diagnostics and usage statistics (they show only once the server's answer is in), and a found setting opens scrolled into view without the web's flash
+  { id: 'settings.sections-nav', title: 'Settings sections, search and drill-in on phones, linkable by URL', web: 'done', android: 'done' },
   { id: 'settings.sidebar-counts', title: 'Show task counts and list progress in the sidebar', web: 'done', android: 'done' },
   { id: 'settings.support', title: 'Support Ensydo row and toggle', web: 'done', android: 'n/a:this app is the Play build, where the web hides Support too (billing.sells is false: no links to pay)' },
   { id: 'settings.swipe-actions', title: 'Choose what swiping right and left does on a task', web: 'done', android: 'done' },
