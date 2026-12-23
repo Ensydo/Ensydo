@@ -315,6 +315,33 @@ function plain(view: View) {
 const SEEDS = Array.from({ length: 40 }, (_, i) => i + 1);
 
 describe('ViewBuilder', () => {
+  it('shows a large account at once as it does record by record (zQK6zDIE)', () => {
+    // More than cross at once, with records that have no content yet, one where a batch ends.
+    const list = LISTS[0]!;
+    const records = Array.from({ length: 450 }, (_, i) =>
+      rec(
+        uuid(1000 + i),
+        list,
+        i % 50 === 49
+          ? null
+          : {
+              type: 'item',
+              schema: 4,
+              t,
+              fields: { title: f(`Täsk "${i}" \u2028 🌱`), order: f(`a${i}`), note: f('') },
+            },
+      ),
+    );
+    const whole = new ViewBuilder().reset(records);
+    const steps = new ViewBuilder();
+    for (const r of records) steps.stage([r]);
+    const single = steps.update([]);
+    expect(whole.tasks.size).toBe(441);
+    expect([...whole.tasks]).toEqual([...single.tasks]);
+    expect(whole.lists).toEqual(single.lists);
+    expect(whole.tasks.get(uuid(1200))?.title).toBe('Täsk "200" \u2028 🌱');
+  });
+
   it('hands back the same view for records it has as they are (jwrTKxzX)', () => {
     const r = random(7);
     const builder = new ViewBuilder();
