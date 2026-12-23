@@ -178,11 +178,12 @@ data class ChipBar(val filters: ListFilters, val doneCount: Int, val mode: DoneM
     val any: Boolean get() = doneChip || filters.kinds.isNotEmpty() || filters.assignees.isNotEmpty() || filters.tags.isNotEmpty()
 }
 
-/** What the filter bar's taps do, and the session's choice they change ([filter]). */
+/** What the filter bar's taps do, and the session's choice they change ([filter]). [onTags]: the Tags sheet is open or not (the model has every tag only while it is). */
 @Immutable
 class ChipTaps(
     val filter: ListFilter = ListFilter(),
     val onCycleDone: () -> Unit = {},
     val onReset: () -> Unit = {},
     val onFilter: ((ListFilter) -> ListFilter) -> Unit = {},
+    val onTags: (Boolean) -> Unit = {},
 )

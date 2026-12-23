@@ -71,8 +71,8 @@ class ListViewModel(
     /** The list's board (the core's board screen), read only while the list is laid out as one ([ListModel.board]). */
     val board: StateFlow<ScreenState<BoardModel>> = _board.asStateFlow()
 
-    /** The key shown now and the window asked of it (the core's items, from to before to). */
-    private class Asked(val key: String, val from: Int, val to: Int)
+    /** The key shown now and the window asked of it (the core's items, from to before to; `allTags`: the Tags sheet is open). */
+    private class Asked(val key: String, val from: Int, val to: Int, val allTags: Boolean = false)
 
     /** Set for a new key (the look's thread) and moved by [window] (the main thread) only while that key is current. */
     private val asked = AtomicReference<Asked?>(null)
@@ -132,7 +132,7 @@ class ListViewModel(
                 // Asked before it's shown, so the core's first model is a window already: around
                 // the rows of the last look (a new look keeps the page where it was scrolled).
                 val last = asked.get()
-                val first = Asked(key, last?.from ?: 0, last?.to ?: FIRST)
+                val first = Asked(key, last?.from ?: 0, last?.to ?: FIRST, last?.allTags == true)
                 asked.set(first)
                 send(first)
                 val watch = screens.watch(key) { changes.update { it + 1 } }
@@ -230,13 +230,27 @@ class ListViewModel(
         // (One far wider than the screen, read to find a task in, isn't kept: every change would write it all.)
         val wide = minOf(count, a.to) - a.from > hi - lo + WIDE
         if (!wide && a.from <= maxOf(0, lo - SLACK) && a.to >= minOf(count, hi + SLACK)) return
-        val next = Asked(a.key, maxOf(0, lo - AROUND), hi + AROUND)
+        val next = Asked(a.key, maxOf(0, lo - AROUND), hi + AROUND, a.allTags)
         // A new look's key came meanwhile: this was the old one's (the new key reads around it).
         if (asked.compareAndSet(a, next)) send(next)
     }
 
+    /**
+     * The Tags chip's sheet opened or closed ([open]): the core's model has every tag its filter
+     * offers only while it's open, else the first few and the chosen ones.
+     */
+    // @feature:tags.filter
+    fun allTags(open: Boolean) {
+        while (true) {
+            val a = asked.get() ?: return
+            if (a.allTags == open) return
+            val next = Asked(a.key, a.from, a.to, open)
+            if (asked.compareAndSet(a, next)) return send(next)
+        }
+    }
+
     private fun send(a: Asked) {
-        screens.send { listWindow(a.key, a.from, a.to) }
+        screens.send { listWindow(a.key, a.from, a.to, a.allTags) }
     }
 
     /** Sets the look and keeps it on the device (the defaults are kept apart, once for every list). */
@@ -350,10 +364,10 @@ class ListViewModel(
 /** The first window: a phone's screens of rows, and some. */
 private const val FIRST = 60
 
-/** Asks for the items [from] to before [to] of the list [key]; before it's shown, so its first model is a window already. */
-internal fun listWindow(key: String, from: Int = 0, to: Int = FIRST): JSONObject =
+/** Asks for the items [from] to before [to] of the long screen [key], and with [allTags] every tag its filter offers; before it's shown, so its first model is a window already. */
+internal fun listWindow(key: String, from: Int = 0, to: Int = FIRST, allTags: Boolean = false): JSONObject =
     JSONObject().put("feature", "screens").put("event", "window")
-        .put("key", JSONObject(key)).put("from", from).put("to", to)
+        .put("key", JSONObject(key)).put("from", from).put("to", to).put("allTags", allTags)
 
 /** How far past the rows shown a window reads, and how close they may come to its edge. */
 private const val AROUND = 40

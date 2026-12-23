@@ -22,10 +22,12 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -156,6 +158,13 @@ internal fun FilterBar(
         }
     }
 
+    if (sheet == FilterSheet.Tags) {
+        val onTags by rememberUpdatedState(taps.onTags)
+        DisposableEffect(Unit) {
+            onTags(true)
+            onDispose { onTags(false) }
+        }
+    }
     val close = { sheet = null }
     EnsydoSheet(visible = sheet == FilterSheet.Kinds && f.kinds.isNotEmpty(), onDismiss = close) {
         val kinds = f.kinds.map { it.kind }
@@ -192,10 +201,10 @@ internal fun FilterBar(
 
 /** A smart view's [ChipTaps], from its view model: made anew only when the session's choice changes. */
 @Composable
-internal fun rememberChipTaps(look: StateFlow<ListLook?>, onCycleDone: () -> Unit, onReset: () -> Unit, onFilter: ((ListFilter) -> ListFilter) -> Unit): ChipTaps {
+internal fun rememberChipTaps(look: StateFlow<ListLook?>, onCycleDone: () -> Unit, onReset: () -> Unit, onFilter: ((ListFilter) -> ListFilter) -> Unit, onTags: (Boolean) -> Unit): ChipTaps {
     val filter = look.collectAsState().value?.filter ?: ListFilter()
     // (The taps are the view model's own: the same for as long as [look] is.)
-    return remember(look, filter) { ChipTaps(filter, onCycleDone, onReset, onFilter) }
+    return remember(look, filter) { ChipTaps(filter, onCycleDone, onReset, onFilter, onTags) }
 }
 
 /** "work +2": the first chosen option and how many more. */

@@ -9,6 +9,7 @@ import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.ViewConfig
+import com.ensydo.nativeapp.screens.list.listWindow
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -85,8 +86,8 @@ class LookedScreen<T : Any>(
     /** What's typed in the page filter, kept apart so a keystroke before the look is read isn't lost. */
     @Volatile private var typed = ""
 
-    /** The key shown now and the window asked of it (the core's items, from to before to). */
-    private class Asked(val key: String, val from: Int, val to: Int)
+    /** The key shown now and the window asked of it (the core's items, from to before to; `allTags`: the Tags sheet is open). */
+    private class Asked(val key: String, val from: Int, val to: Int, val allTags: Boolean = false)
 
     /** Set for a new key (the look's thread) and moved by [window] (the main thread) only while that key is current. */
     private val asked = AtomicReference<Asked?>(null)
@@ -104,7 +105,7 @@ class LookedScreen<T : Any>(
                     return@collectLatest
                 }
                 val last = asked.get()
-                val first = Asked(key, last?.from ?: 0, last?.to ?: FIRST)
+                val first = Asked(key, last?.from ?: 0, last?.to ?: FIRST, last?.allTags == true)
                 asked.set(first)
                 send(first)
                 val changes = MutableStateFlow(0L)
@@ -194,16 +195,27 @@ class LookedScreen<T : Any>(
         val a = asked.get() ?: return
         val n = ((_state.value as? ScreenState.Ready)?.model?.let(count) ?: return).coerceAtLeast(0)
         if (a.from <= maxOf(0, lo - SLACK) && a.to >= minOf(n, hi + SLACK)) return
-        val next = Asked(a.key, maxOf(0, lo - AROUND), hi + AROUND)
+        val next = Asked(a.key, maxOf(0, lo - AROUND), hi + AROUND, a.allTags)
         // A new look's key came meanwhile: this was the old one's (the new key reads around it).
         if (asked.compareAndSet(a, next)) send(next)
     }
 
-    private fun send(a: Asked) {
-        screens.send {
-            JSONObject().put("feature", "screens").put("event", "window")
-                .put("key", JSONObject(a.key)).put("from", a.from).put("to", a.to)
+    /**
+     * The Tags chip's sheet opened or closed ([open]): the core's model has every tag its filter
+     * offers only while it's open, else the first few and the chosen ones.
+     */
+    // @feature:tags.filter
+    fun allTags(open: Boolean) {
+        while (true) {
+            val a = asked.get() ?: return
+            if (a.allTags == open) return
+            val next = Asked(a.key, a.from, a.to, open)
+            if (asked.compareAndSet(a, next)) return send(next)
         }
+    }
+
+    private fun send(a: Asked) {
+        screens.send { listWindow(a.key, a.from, a.to, a.allTags) }
     }
 
     /** Sets the look and keeps it on the device (without its filter: the session's). */
