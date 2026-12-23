@@ -765,6 +765,11 @@ export async function bootStage(app: {
               : row(scenario.task);
       while (!ready() && performance.now() - start < 15_000)
         await new Promise((r) => setTimeout(r, 50));
+      // The rows in sight drawn before the list is scrolled: until then each has a one-line row's
+      // height (content-visibility, layout.css). Scrolled in the frame they came in, those above
+      // kept it, scrolled a frame later they had their own: the list started at one of two places.
+      if (scenario.rowAt || scenario.scrollBy || scenario.scrollToEnd)
+        await settled(titleOf, { still: 10, timeout: 5000 });
       if (scenario.rowAt)
         row(scenario.task)?.scrollIntoView({ block: scenario.rowAt, behavior: 'instant' });
       if (scenario.scrollBy) {
