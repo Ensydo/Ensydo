@@ -1,5 +1,6 @@
 # + dragged into the rows (tasks.add-drag-plus): between two tasks, a note, the edges, the Inbox and
-# Cancel targets, then Today and Upcoming, and the same with the new navigation's bar.
+# Cancel targets, then Today and Upcoming, and the list again with the new navigation's bar.
+# A drag moves to places on the screen: looking a row up by name takes so long that + counts as held.
 tap nav-browse
 wait 900
 swipe 50%,70% 50%,15%
@@ -8,34 +9,36 @@ tap "~Website relaunch"
 wait 1500
 record start list
 finger down new-task
-finger move "row:Pick the header picture@40%,5%" 900
+finger move 35%,56% 900
 wait 700
 finger up
 wait 1200
 type "Ask for three drafts"
-key ENTER
+wait 500
+tap new-task-save
 wait 1800
 finger down new-task
-finger move "row:Pick the header picture@90%,95%" 900
+finger move 85%,37% 900
 wait 700
 finger up
 wait 1200
 type "Colours that worked"
-key ENTER
+wait 500
+tap new-task-save
 wait 1800
 record stop
 shot list-added
 finger down new-task
-finger move "row:Pick the header picture@40%,95%" 900
+finger move 35%,56% 900
 wait 500
 shot held-task
-finger move "row:Pick the header picture@90%,95%" 500
+finger move 85%,56% 500
 wait 400
 shot held-note
-finger move add-drop-inbox 700
+finger move 50%,94% 700
 wait 400
 shot held-inbox
-finger move add-drop-cancel 700
+finger move 87%,85% 700
 wait 400
 shot held-cancel
 finger up
@@ -43,34 +46,34 @@ wait 900
 shot cancelled
 record start edges
 finger down new-task
-finger move 40%,84% 900
+finger move 40%,82% 900
 wait 2500
 finger move 40%,50% 500
 wait 700
-finger move 40%,16% 700
+finger move 40%,14% 700
 wait 2000
 finger move 40%,50% 500
-finger move add-drop-inbox 700
+finger move 50%,94% 700
 wait 400
 finger up
 wait 1200
 type "From the Inbox target"
-key ENTER
+wait 500
+tap new-task-save
 wait 1500
 record stop
-tap nav-browse
-wait 900
+shot inbox-added
 tap ~Today
 wait 1500
 record start today
 finger down new-task
-finger move "row:Call the dentist@40%,95%" 900
+finger move 35%,45% 900
 wait 700
 finger up
 wait 1500
 type "Bring the X-rays"
 wait 600
-key ENTER
+tap new-task-save
 wait 1800
 record stop
 shot today-added
@@ -78,14 +81,67 @@ tap nav-browse
 wait 900
 tap ~Upcoming
 wait 1500
+shot upcoming
 finger down new-task
-finger move "row:Book the train to Hamburg@40%,95%" 900
+finger move 35%,50% 900
 wait 500
 shot upcoming-held
 finger up
 wait 1500
 shot upcoming-card
 type "Print the tickets"
-key ENTER
+wait 500
+tap new-task-save
 wait 1800
 shot upcoming-added
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+tap dev-bar-trial
+wait 800
+tap nav-browse
+wait 1200
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1500
+record start new-bar
+finger down new-task
+finger move 35%,56% 900
+wait 900
+finger up
+wait 1200
+type "One more with the new bar"
+wait 500
+tap new-task-save
+wait 1800
+record stop
+finger down new-task
+finger move 85%,37% 900
+wait 500
+shot new-bar-held
+finger move 87%,85% 700
+wait 400
+shot new-bar-cancel
+finger up
+wait 900
+shot new-bar
