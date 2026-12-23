@@ -2,28 +2,27 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.list.PartHead
+import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
 
 /** Where + let go in a list adds its task (the core's add `Place`). */
@@ -42,86 +41,185 @@ sealed interface PlusSpot {
     data object End : PlusSpot
 }
 
-/**
- * + dragged into a list (the web's phone `add.drag`): the task it would add goes to [spot]. Beside
- * a row, its line is at [lineY], from [left] to [right] (px in the root); onto a heading or an
- * empty list, [box] is lit.
- */
+/** + dragged into a list (the web's phone `add.drag`): it would add at [spot], a note while the finger is over New note's share of the outline. */
 @Immutable
-data class PlusDrop(val spot: PlusSpot, val lineY: Float, val left: Float, val right: Float, val box: Rect? = null) {
-    val beside: Beside? get() = (spot as? PlusSpot.Next)?.beside
+data class PlusDrop(val spot: PlusSpot, val note: Boolean = false)
+
+/** A target beside the list while + is dragged. */
+enum class PlusOver { Inbox, Cancel }
+
+/** New task's share of the outline, the rest is New note's (the web's `TASK_SHARE`). */
+internal const val TASK_SHARE = 0.68f
+
+/** The room the rows make for the outline, which is as tall as a row. */
+internal const val PLUS_ROOM_DP = 52f
+
+/** How near +'s place the finger cancels, and how far it goes before that ends (dp; the web's). */
+private const val HOME_IN = 12f
+private const val HOME_OUT = 28f
+
+/** How near an edge the list scrolls, and how near +'s place it doesn't (dp). */
+private const val EDGE = 72f
+private const val HOME_STILL = 48f
+
+/** + while it's dragged: the finger, and what letting go would do. */
+@Stable
+class PlusDrag {
+    /** The finger (the root's px); null: + isn't dragged. */
+    var at by mutableStateOf<Offset?>(null)
+
+    /** How far + has followed the finger from its place (px). */
+    var follow by mutableStateOf(Offset.Zero)
+
+    /** Where in the list it would add (null: nowhere there). */
+    var drop by mutableStateOf<PlusDrop?>(null)
+
+    /** The target the finger is over instead. */
+    var over by mutableStateOf<PlusOver?>(null)
+
+    /** Px per dp. */
+    internal var px = 1f
+
+    /** +'s own place, and the Inbox target's (null: there's none). */
+    internal var home = Rect.Zero
+    internal var inbox: Rect? = null
+
+    /** Where the rows are clear of the header (px in the root), and the page's width. */
+    internal var top = 0f
+    internal var width = 0f
+
+    /** The finger has been away from +'s place: back there, it cancels. */
+    internal var away = false
+
+    /** The finger has been over the list, above the bar. */
+    internal var inList = false
+}
+
+/** The spots of the rows ([rows], each task's bounds in the root) and headings ([heads]) on screen, with the height each parts the rows at. [subs]: the subtasks' rows; a new task goes below those right under its task. */
+internal fun plusSpots(rows: Map<String, Rect>, heads: Map<PlusSpot, Rect> = emptyMap(), subs: Map<String, Rect> = emptyMap()): Map<PlusSpot, Float> {
+    val out = LinkedHashMap<PlusSpot, Float>()
+    val under = subs.values.filter { it.height > 2f }
+    for ((id, r) in rows) {
+        out[PlusSpot.Next(Beside(id, before = true))] = r.top
+        var below = r.bottom
+        while (true) below = under.firstOrNull { abs(it.top - below) < 1f }?.bottom ?: break
+        out[PlusSpot.Next(Beside(id, before = false))] = below
+    }
+    for ((spot, r) in heads) out[spot] = r.bottom
+    return out
 }
 
 /**
- * Where + let go at [at] (the root's px) adds a task, among the rows on screen ([rows], each
- * task's bounds in the root) and the headings and empty lists ([heads]): onto a heading, in its
- * group; by a row, above it when the finger is in its top half, else below it; between them, the
- * nearest. Null: nothing on screen takes it.
+ * The spot nearest [y] (the root's px, where the rows are without the room they make). Only those
+ * from [top] to [bottom] count, unless there's none. Null: nothing on screen takes it.
  */
-fun plusDropAt(rows: Map<String, Rect>, at: Offset, heads: Map<PlusSpot, Rect> = emptyMap()): PlusDrop? {
-    fun far(r: Rect) = when {
-        at.y < r.top -> r.top - at.y
-        at.y > r.bottom -> at.y - r.bottom
-        else -> 0f
-    }
-    val head = heads.entries.minByOrNull { far(it.value) }
-    val row = rows.entries.minByOrNull { far(it.value) }
-    if (head != null && (row == null || far(head.value) <= far(row.value))) {
-        val r = head.value
-        return PlusDrop(head.key, r.bottom, r.left, r.right, r)
-    }
-    val (id, r) = row?.toPair() ?: return null
-    val before = at.y < r.center.y
-    return PlusDrop(PlusSpot.Next(Beside(id, before)), if (before) r.top else r.bottom, r.left, r.right)
+internal fun plusSpotAt(spots: Map<PlusSpot, Float>, y: Float, top: Float = Float.NEGATIVE_INFINITY, bottom: Float = Float.POSITIVE_INFINITY): PlusSpot? {
+    val seen = spots.filterValues { it in top..bottom }.ifEmpty { spots }
+    return seen.minByOrNull { abs(it.value - y) }?.key
 }
 
-/** The new task's card + let go on [spot] opens. */
-internal fun cardAt(spot: PlusSpot): CardRequest = when (spot) {
-    is PlusSpot.Next -> CardRequest(null, CardOrigin.None, beside = spot.beside)
-    is PlusSpot.Section -> CardRequest(null, CardOrigin.None, section = spot.id)
-    PlusSpot.Pinned -> CardRequest(null, CardOrigin.None, pinned = true)
-    PlusSpot.End -> CardRequest(null, CardOrigin.None)
+/** The new task's (or [note]'s) card + let go on [spot] opens. */
+internal fun cardAt(spot: PlusSpot, note: Boolean = false): CardRequest = when (spot) {
+    is PlusSpot.Next -> CardRequest(null, CardOrigin.None, beside = spot.beside, note = note)
+    is PlusSpot.Section -> CardRequest(null, CardOrigin.None, section = spot.id, note = note)
+    PlusSpot.Pinned -> CardRequest(null, CardOrigin.None, pinned = true, note = note)
+    PlusSpot.End -> CardRequest(null, CardOrigin.None, note = note)
 }
 
-/** + can be dragged into the rows of [route] (a list's); let go there, a new task's card opens at the spot. */
+/** + can be dragged into the rows of [route] (a list's); let go there, a new task's or note's card opens at the spot; on the Inbox target, one for the Inbox. */
 internal fun Chrome.plusDropsOn(route: Route) {
     plusDrops = route == Route.Inbox || route is Route.List
-    onPlusDrop = { spot ->
+    plusToInbox = route != Route.Inbox
+    onPlusDrop = { drop ->
         barCard = null
         cardTaskId = null
-        card = cardAt(spot)
+        card = drop?.let { cardAt(it.spot, it.note) } ?: CardRequest(null, CardOrigin.None, inbox = true)
     }
 }
 
-/**
- * + dragged by [ch] (in +'s [plus] coordinates, pressed at [down]): + follows the finger; while
- * the finger is above +'s place, the spot nearest it ([Chrome.plusBounds], [Chrome.plusHeads]);
- * below, none.
- */
-internal fun Chrome.plusMoved(ch: PointerInputChange, plus: LayoutCoordinates?, down: Offset) {
+/** + dragged by [ch] (in +'s [plus] coordinates, pressed at [down]): + follows the finger, and the rows part at the spot nearest it. */
+internal fun Chrome.plusMoved(ch: PointerInputChange, plus: LayoutCoordinates?, down: Offset, px: Float) {
     ch.consume()
-    plusFollow = ch.position - down
-    val root = plus?.localToRoot(ch.position) ?: ch.position
-    val top = plus?.boundsInRoot()?.top ?: 0f
-    plusDrop = if (root.y < top) plusDropAt(plusBounds, root, plusHeads) else null
+    val drag = this.plus
+    if (drag.at == null) {
+        drag.home = plus?.boundsInRoot() ?: Rect.Zero
+        drag.px = px
+        drag.away = false
+        drag.inList = false
+    }
+    drag.follow = ch.position - down
+    drag.at = plus?.localToRoot(ch.position) ?: ch.position
+    plusAim()
 }
 
-/** + let go: after a drag ([moved]) over a spot, its card opens there; true when it did. */
-internal fun Chrome.plusLetGo(moved: Boolean): Boolean {
-    val drop = plusDrop
+/** What letting go would do with the finger where it is (again while the list scrolls under it). */
+internal fun Chrome.plusAim() {
+    val d = plus
+    val p = d.at ?: return
+    val home = d.home.inflate((if (d.away && d.over != PlusOver.Cancel) HOME_IN else HOME_OUT) * d.px).contains(p)
+    if (!home) d.away = true
+    if (!home && p.y < d.home.top) d.inList = true
+    d.over = when {
+        home -> PlusOver.Cancel.takeIf { d.away }
+        d.inbox?.inflate(8f * d.px)?.contains(p) == true -> PlusOver.Inbox
+        else -> null
+    }
+    // (On its way along the bar to the Inbox, the rows stay put.)
+    if (home || d.over != null || !d.inList) {
+        d.drop = null
+        return
+    }
+    val spots = plusSpots(plusBounds, plusHeads, subBounds)
+    // The rows below the gap show lower than they are: over the gap, the spot stays.
+    val room = PLUS_ROOM_DP * d.px
+    val gap = d.drop?.let { spots[it.spot] }
+    val y = when {
+        gap == null || p.y <= gap -> p.y
+        p.y < gap + room -> gap
+        else -> p.y - room
+    }
+    val spot = plusSpotAt(spots, y, d.top, d.home.bottom)
+    // At the same height (below one row, above the next) nothing changes.
+    val kept = d.drop?.spot?.takeIf { spot != null && gap != null && abs(gap - spots.getValue(spot)) < 1f }
+    d.drop = (kept ?: spot)?.let { PlusDrop(it, note = p.x > d.width * TASK_SHARE) }
+}
+
+/** How fast the list scrolls under + (-1 up to 1 down): faster nearer the header or the bar, not by +'s own place. */
+internal fun Chrome.plusScroll(): Float {
+    val d = plus
+    val p = d.at ?: return 0f
+    if (d.over != null || !d.inList) return 0f
+    val edge = EDGE * d.px
+    if (p.y < d.top + edge) return -((d.top + edge - p.y) / edge).coerceAtMost(1f)
+    val from = d.home.bottom - edge
+    if (p.y <= from || d.home.inflate(HOME_STILL * d.px).contains(p)) return 0f
+    return ((p.y - from) / edge).coerceAtMost(1f)
+}
+
+/**
+ * + let go after a drag: its card opens for the spot or the Inbox, or nothing on Cancel. False
+ * when it wasn't dragged, or to nowhere (back before it had left, along the bar): a tap then, so
+ * a drag never does nothing.
+ */
+internal fun Chrome.plusLetGo(): Boolean {
+    val dragged = plus.at != null
+    val drop = plus.drop
+    val over = plus.over
     plusEnd()
-    if (!moved || drop == null) return false
-    onPlusDrop(drop.spot)
+    if (!dragged || over == null && drop == null) return false
+    if (over != PlusOver.Cancel) onPlusDrop(drop)
     return true
 }
 
 /** + let go or the gesture ended: no spot, and + goes back to its place. */
 internal fun Chrome.plusEnd() {
-    plusDrop = null
-    plusFollow = Offset.Zero
+    plus.at = null
+    plus.drop = null
+    plus.over = null
+    plus.follow = Offset.Zero
 }
 
-/** + under the finger while it's dragged ([Chrome.plusFollow]); let go, it glides back. */
+/** + under the finger while it's dragged ([PlusDrag.follow]); let go, it glides back. */
 // @feature:tasks.add-drag-plus
 @Composable
 internal fun Modifier.plusFollows(ui: Chrome): Modifier {
@@ -129,7 +227,7 @@ internal fun Modifier.plusFollows(ui: Chrome): Modifier {
     val at = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     val back = LocalMotion.current.tween<Offset>(EnsydoTokens.duration.move, easing = Ease.Out)
     LaunchedEffect(ui, back) {
-        snapshotFlow { ui.plusFollow }.collectLatest { to -> if (to != Offset.Zero) at.snapTo(to) else at.animateTo(Offset.Zero, back) }
+        snapshotFlow { ui.plus.follow }.collectLatest { to -> if (to != Offset.Zero) at.snapTo(to) else at.animateTo(Offset.Zero, back) }
     }
     return graphicsLayer {
         val o = at.value
@@ -138,43 +236,26 @@ internal fun Modifier.plusFollows(ui: Chrome): Modifier {
     }
 }
 
-/** This heading or empty list takes + dragged onto it ([spot]; null: not one that does). */
+/** This heading or empty list takes + dragged onto it ([spot]; null: not one that does): the rows part below it, or [above] it. */
 // @feature:tasks.add-drag-plus
 @Composable
-internal fun Modifier.plusTarget(ui: Chrome, spot: PlusSpot?): Modifier {
+internal fun Modifier.plusTarget(ui: Chrome, spot: PlusSpot?, above: Boolean = false): Modifier {
     spot ?: return this
     DisposableEffect(ui, spot) { onDispose { ui.plusHeads.remove(spot) } }
-    return onGloballyPositioned { ui.plusHeads[spot] = it.boundsInRoot() }
-}
-
-/** Where + dragged into the list would add its task, while it's dragged there: a line, or the heading lit. */
-// @feature:tasks.add-drag-plus
-@Composable
-fun PlusDropLine(drop: PlusDrop?) {
-    drop ?: return
-    val c = LocalColors.current
-    Canvas(Modifier.fillMaxSize().testTag("plus-drop")) {
-        val w = 2.dp.toPx()
-        val box = drop.box
-        if (box != null) {
-            val r = 10.dp.toPx()
-            drawRoundRect(c.primary, box.topLeft, box.size, CornerRadius(r), style = Stroke(w))
-            return@Canvas
-        }
-        val r = 4.dp.toPx()
-        val x0 = drop.left + 12.dp.toPx()
-        drawCircle(c.primary, r, Offset(x0, drop.lineY))
-        drawLine(c.primary, Offset(x0, drop.lineY), Offset(drop.right - 12.dp.toPx(), drop.lineY), w)
+    return onGloballyPositioned {
+        val r = it.boundsInRoot()
+        ui.plusHeads[spot] = if (above) r.copy(bottom = r.top) else r
     }
 }
 
 /**
- * The spot a list's heading is, for + dragged onto it: Pinned's; a section's end where the core
- * says its heading takes + (it shows no rows) or it's [folded] (a section with rows shown takes +
- * beside them: added at its end, the task could land far below the heading); no other group's.
+ * The spot a list's heading is, for + dragged onto it: Pinned's while it's [folded] (else the end
+ * of its rows is); a section's end where the core says its heading takes + (it shows no rows) or
+ * it's folded (a section with rows shown takes + beside them: added at its end, the task could
+ * land far below the heading); no other group's.
  */
 internal fun plusSpotOf(head: PartHead?, folded: Boolean = false): PlusSpot? = when (head) {
     is PartHead.Section -> PlusSpot.Section(head.id).takeIf { head.plus || folded }
-    PartHead.Pinned -> PlusSpot.Pinned
+    PartHead.Pinned -> PlusSpot.Pinned.takeIf { folded }
     else -> null
 }

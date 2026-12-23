@@ -714,7 +714,7 @@ private fun LazyListScope.list(
         )
     }
     if (isEmpty(model)) {
-        item(key = "empty") { Box(Modifier.plusTarget(ui, PlusSpot.End)) { com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox) } }
+        item(key = "empty") { Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) { com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox) } }
     }
     var bare = false
     for (part in model.parts) {
@@ -764,10 +764,11 @@ private fun LazyListScope.list(
                     // Subtasks sit under their parent, indented (in a group: the row's content only).
                     modifier = if (groups == null) Modifier.padding(start = INDENT * row.depth) else Modifier,
                     depth = if (groups == null) 0 else row.depth,
+                    sub = row.depth > 0,
                 )
             } }
         }
-        if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(Modifier.dropShift("after:" + part.key, gap).height(PINNED_GAP)) }
+        if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(Modifier.dropShift("after:" + part.key, gap).plusTarget(ui, PlusSpot.Pinned.takeIf { !isFolded }, above = true).fillMaxWidth().height(PINNED_GAP)) }
     }
 }
 
