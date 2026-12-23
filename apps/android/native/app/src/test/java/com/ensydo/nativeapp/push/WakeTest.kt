@@ -502,4 +502,20 @@ class WakeTest {
     }
 
     private val realOpen = BackgroundSync.open
+
+    @Test
+    fun automaticKeepsItsDistributorWhenASecondIsInstalledAndTheRegistrationWentAway() {
+        sync()
+        endpoint("https://push.example/up/1")
+        sync()
+        // Another push app installed later; then a log-out lets the registration (and the saved one) go.
+        installed = listOf(ntfy, sunup)
+        offMain { Wake.loggedOut(c) }
+        assertNull(saved)
+        connector.clear()
+        sync()
+        // Automatic goes on with the one it had, not silently none.
+        assertEquals(listOf("save $ntfy", "register BVapid"), connector)
+        assertEquals(ntfy, state()!!.distributor!!.id)
+    }
 }
