@@ -74,6 +74,7 @@ class CommandPaletteComposeTest : NotesComposeTest() {
                         onNewTask = { ran += "new task" },
                         onSettings = { ran += "settings" },
                         onReminders = { ran += "reminders" },
+                        onUpdates = { ran += "updates" },
                         onTask = { ran += "task $it" },
                     ),
                     onType = { sent += it },
@@ -111,14 +112,26 @@ class CommandPaletteComposeTest : NotesComposeTest() {
         shown("new-task")
         // (Nothing for the core to search.)
         assertEquals(listOf(""), sent)
-        // Every one, scrolled to in the results' list; Updates, Activity and History have no page here.
+        // Every one, scrolled to in the results' list; Activity and History have no page here.
         val list = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("search-results")))
-        listOf("inbox", "today", "upcoming", "habits", "calendar", "reminders").forEach { list.performScrollToKey("command:go-$it") }
-        listOf("updates", "activity", "completed").forEach { rule.onNodeWithTag("search-command-go-$it").assertDoesNotExist() }
+        listOf("inbox", "today", "upcoming", "habits", "calendar", "updates", "reminders").forEach { list.performScrollToKey("command:go-$it") }
+        listOf("activity", "completed").forEach { rule.onNodeWithTag("search-command-go-$it").assertDoesNotExist() }
         list.performScrollToKey("command:go-reminders")
         rule.onNodeWithTag("search-command-go-reminders").performClick()
         rule.waitForIdle()
         assertEquals(listOf("reminders"), ran)
+    }
+
+    // @feature:views.command-palette
+    @Test
+    fun goToUpdatesOpensUpdates() {
+        show()
+        rule.onNodeWithTag("search-input").performTextInput(">")
+        val list = rule.onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("search-results")))
+        list.performScrollToKey("command:go-updates")
+        rule.onNodeWithTag("search-command-go-updates").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("updates"), ran)
     }
 
     // @feature:views.command-palette
