@@ -89,7 +89,8 @@ data class SmartBoardModel(
 /**
  * A card let go on a smart view's board (the core's batch `dropColumn`): task [id] out of column
  * [from] at [slot] (its part the key of the column it went in, its place among that one's cards
- * when it has one), on board [of] (the core's keys, as JSON).
+ * when it has one), on board [of] (the core's keys, as JSON); [with]: the other selected tasks
+ * dragged along with it (the web's `#groupDroppedMany`).
  */
 @Immutable
-data class ColumnDrop(val id: String, val from: String, val slot: DropSlot, val of: String?)
+data class ColumnDrop(val id: String, val from: String, val slot: DropSlot, val of: String?, val with: List<String> = emptyList())

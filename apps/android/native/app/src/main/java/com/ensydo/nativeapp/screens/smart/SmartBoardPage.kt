@@ -22,6 +22,7 @@ import com.ensydo.nativeapp.screens.list.PageFilter
 import com.ensydo.nativeapp.screens.list.underHead
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.LocalRowSelection
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PageLoading
@@ -66,6 +67,8 @@ fun SmartBoardPage(
     val insetPx = with(LocalDensity.current) { pageInset().roundToPx() }
     // The row of columns, kept here for the jump menu (phones only, as the web's).
     val boardState = rememberLazyListState()
+    // The tasks selected: a drag of one of them takes them all.
+    val picked = LocalRowSelection.current.picked
     Box(Modifier.fillMaxSize()) {
         Page(
             head,
@@ -107,11 +110,13 @@ fun SmartBoardPage(
                                 state = boardState,
                                 // The board's own width, else this device's (phones page through the columns).
                                 columnWidth = columnWidth ?: model.board.options.columnWidth,
-                                // A card let go in a column: the slot's part is that column's key.
+                                // A card let go in a column: the slot's part is that column's key; a
+                                // selected one takes the others selected along.
                                 onDrop = onDropColumn?.let { drop ->
                                     { id, slot ->
                                         val from = model.board.columns.firstOrNull { c -> c.cards.any { it.id == id } }?.group
-                                        if (from != null) drop(ColumnDrop(id, from, slot, model.of))
+                                        val with = if (id in picked) picked.filter { it != id } else emptyList()
+                                        if (from != null) drop(ColumnDrop(id, from, slot, model.of, with))
                                     }
                                 },
                                 modifier = Modifier.fillParentMaxHeight().layout { m, k ->
