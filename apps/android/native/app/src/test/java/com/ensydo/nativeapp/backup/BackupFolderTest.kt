@@ -7,7 +7,7 @@ import org.junit.Test
 /** Which backups in the folder go after a new one: only this install's, never the last complete one. */
 // @feature:backup.auto-folder
 class BackupFolderTest {
-    private fun made(id: String, done: Boolean = true, complete: Boolean = true) = Made(id, 0, done, complete)
+    private fun made(id: String, written: Boolean = true, complete: Boolean = true) = Made(id, 0, written, complete)
 
     @Test
     fun theFirstBackupDeletesNothingItDidntMake() {
@@ -22,7 +22,7 @@ class BackupFolderTest {
 
     @Test
     fun aRunCutOffHalfWayIsDeletedByTheNext() {
-        val made = listOf(made("a"), made("cut", done = false), made("new"))
+        val made = listOf(made("a"), made("cut", written = false), made("new"))
         assertEquals(listOf("cut"), BackupFolder.toDrop(made, "new"))
     }
 
