@@ -139,7 +139,7 @@ fun UpcomingScreen(
     onCheck: (TaskRow, Boolean) -> Unit,
     onDropDay: ((id: String, day: Any) -> Unit)? = null,
     listState: LazyListState = rememberLazyListState(),
-    headerStart: (@Composable () -> Unit)? = null,
+    switcher: (@Composable () -> Unit)? = null,
     strip: StripSource? = null,
 ) {
     val state by vm.state.collectAsState()
@@ -165,7 +165,7 @@ fun UpcomingScreen(
             state, ui, listState, onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },
             onView = { ui.headerMenu = HeaderMenu.View },
             onCycleDone = vm::cycleDone,
-            headerStart = headerStart,
+            switcher = switcher,
             strip = strip,
             pageFilter = pageFilter,
         )
@@ -200,9 +200,9 @@ fun UpcomingContent(
     onView: (() -> Unit)? = null,
     /** The Completed chip's tap. */
     onCycleDone: () -> Unit = {},
-    /** In the header left of search ([UpcomingPlace]'s switch): the header stays put then ([PagePin]). */
-    headerStart: (@Composable () -> Unit)? = null,
-    /** With [headerStart]: the week under the header ([WeekStrip]), from these days. */
+    /** Under the header ([UpcomingPlace]'s switch): the header stays put then ([PagePin]). */
+    switcher: (@Composable () -> Unit)? = null,
+    /** With [switcher]: the week under it ([WeekStrip]), from these days. */
     strip: StripSource? = null,
     /** The page filter (⋮'s Filter tasks): its field under the title while it's open. */
     pageFilter: PageFilter? = null,
@@ -212,11 +212,11 @@ fun UpcomingContent(
         stringResource(R.string.view_upcoming),
         LucidePaths.CalendarRange,
         c.red500,
-        // (The week strip says what the page is, and the subtitle would run into the switch beside the title.)
-        subtitle = if (headerStart == null) stringResource(R.string.view_upcoming_subtitle) else null,
+        // (The switch and the week strip say what the page is.)
+        subtitle = if (switcher == null) stringResource(R.string.view_upcoming_subtitle) else null,
     )
-    // On a narrow phone the switch would cut the title to a few letters: View options go into ⋮ there.
-    val tight = onView != null && headerStart != null && titleTight(head.title)
+    // Where large text would cut the title: View options go into ⋮ there.
+    val tight = onView != null && switcher != null && titleTight(head.title)
     if (tight) {
         DisposableEffect(ui) {
             ui.viewInMore = true
@@ -241,7 +241,7 @@ fun UpcomingContent(
     }
     val density = LocalDensity.current
     // Under a header that stays put, the rows' own top; else what the pill leaves free.
-    val pinned = headerStart != null
+    val pinned = switcher != null
     val inset = if (pinned) 0.dp else pageInset()
     val line = if (pinned) PINNED_LINE else pageLine()
     val insetPx = with(density) { inset.roundToPx() }
@@ -472,10 +472,11 @@ fun UpcomingContent(
             Modifier.testTag(Route.Upcoming.tag).onGloballyPositioned { if (!pinned) listTop = it.positionInRoot().y },
             flat = headerLook(),
             onView = onView.takeIf { !tight },
-            pin = headerStart?.let { start ->
-                PagePin(start) {
+            pin = switcher?.let { switch ->
+                PagePin {
                     // Its bottom is the rows' top, where a dragged one's finger is measured from.
-                    Box(Modifier.fillMaxWidth().onGloballyPositioned { listTop = it.positionInRoot().y + it.size.height }) {
+                    Column(Modifier.fillMaxWidth().onGloballyPositioned { listTop = it.positionInRoot().y + it.size.height }) {
+                        switch()
                         if (strip != null) WeekStrip(strip, selected, ready?.today, ::pick)
                     }
                 }
@@ -505,7 +506,7 @@ fun UpcomingContent(
     }
 }
 
-/** Whether [title] is wider than what the switch, search, View options and ⋮ leave of the header. */
+/** Whether [title] is wider than what search, View options and ⋮ leave of the header. */
 @Composable
 private fun titleTight(title: String): Boolean {
     val density = LocalDensity.current
@@ -517,8 +518,8 @@ private fun titleTight(title: String): Boolean {
     }
 }
 
-/** What Upcoming's header holds beside its title: its insets and icon (52), the switch (100), three buttons (132). */
-private val HEADER_TAKEN = 284.dp
+/** What Upcoming's header holds beside its title: its insets and icon (52), three buttons (132). */
+private val HEADER_TAKEN = 184.dp
 
 /** The part of [model] task [id]'s row is in, null when it isn't read. */
 private fun partOf(model: UpcomingModel, id: String): String? =

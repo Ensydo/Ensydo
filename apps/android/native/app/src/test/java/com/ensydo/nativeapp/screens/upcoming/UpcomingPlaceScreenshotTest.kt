@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.calendar.CalendarContent
 import com.ensydo.nativeapp.screens.calendar.CalendarModel
+import com.ensydo.nativeapp.screens.calendar.CalendarRange
+import com.ensydo.nativeapp.screens.calendar.ViewSwitcher
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
@@ -31,15 +33,15 @@ class UpcomingPlaceScreenshotTest {
     private val month = CalendarModel.parse(JSONObject(javaClass.getResource("/calendar-month.json")!!.readText()))
 
     private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme {
+        EnsydoTheme { CompositionLocalProvider(LocalPageSearch provides {}) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 CalendarContent(
                     rememberPagerState(initialPage = STRIP_CENTRE) { STRIP_PAGES },
                     monthOf = { if (it == null) ScreenState.Ready(month) else ScreenState.Loading },
-                    headerStart = { PartSwitch(UpcomingPart.Calendar) {} },
+                    switcher = ViewSwitcher(listOf(CalendarRange.Month)) { shown, _ -> ViewSwitch(shown) {} },
                 )
             }
-        }
+        } }
     }
 
     private fun list(name: String) = captureRoboImage("screenshots/$name.png") {
@@ -52,7 +54,7 @@ class UpcomingPlaceScreenshotTest {
                     {},
                     { _, _ -> },
                     onView = {},
-                    headerStart = { PartSwitch(UpcomingPart.Tasks) {} },
+                    switcher = { ViewSwitch(null) {} },
                     strip = remember { StripFixture.source() },
                 )
             }
@@ -88,13 +90,13 @@ class UpcomingPlaceScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun monthDark() = month("upcoming-month-dark")
 
-    // A small phone with large text: the title shortens, the switch and the icons stay, the days grow.
+    // A small phone with large text: the switch and the days grow.
     // @feature:views.upcoming
     @Test
     @Config(qualifiers = "w360dp-h740dp-xxhdpi", fontScale = 1.5f)
     fun weekLargeText() = list("upcoming-week-large-text")
 
-    // The tightest header: the switch, search, View options and more beside the German title.
+    // A narrow phone in German: the title, the buttons and the switch all fit.
     // @feature:views.upcoming
     @Test
     @Config(qualifiers = "de-w360dp-h740dp-xxhdpi")

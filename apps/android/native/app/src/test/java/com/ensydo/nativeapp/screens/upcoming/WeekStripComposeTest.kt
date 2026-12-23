@@ -44,7 +44,7 @@ class WeekStripComposeTest : NotesComposeTest() {
     private val ui = Chrome()
 
     private fun page(strip: Boolean = true) {
-        val switch: @Composable () -> Unit = { PartSwitch(UpcomingPart.Tasks) {} }
+        val switch: @Composable () -> Unit = { ViewSwitch(null) {} }
         rule.setContent {
             backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             EnsydoTheme {
@@ -58,7 +58,7 @@ class WeekStripComposeTest : NotesComposeTest() {
                         {},
                         { _, _ -> },
                         onView = {},
-                        headerStart = if (strip) switch else null,
+                        switcher = if (strip) switch else null,
                         strip = if (strip) source else null,
                     )
                 }
@@ -254,8 +254,8 @@ class WeekStripComposeTest : NotesComposeTest() {
 
     // @feature:views.upcoming
     @Test
-    @Config(qualifiers = "de-w360dp-h740dp-xhdpi")
-    fun on_a_narrow_phone_the_title_stays_whole_and_view_options_move_into_more() {
+    @Config(qualifiers = "de-w360dp-h740dp-xhdpi", fontScale = 2f)
+    fun with_large_text_the_title_stays_whole_and_view_options_move_into_more() {
         page()
         rule.onNodeWithTag("view-options").assertDoesNotExist()
         assertTrue(ui.viewInMore)
@@ -263,6 +263,7 @@ class WeekStripComposeTest : NotesComposeTest() {
 
     // @feature:views.upcoming
     @Test
+    @Config(qualifiers = "de-w360dp-h740dp-xhdpi")
     fun with_room_view_options_stay_in_the_header() {
         page()
         rule.onNodeWithTag("view-options").assertIsDisplayed()
