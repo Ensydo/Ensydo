@@ -35,7 +35,7 @@ on:
         options: [en, de]
         default: en
       tasks:
-        description: This many more tasks in the seeded account (2000, 20000), for `frames` and `profile`
+        description: This many more tasks in the seeded account (2000, 18000), for `frames` and `profile`
         default: ''
       run:
         description: ID of an earlier run of this workflow whose APK and server to use (empty builds them)
