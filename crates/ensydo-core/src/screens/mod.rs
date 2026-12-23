@@ -40,6 +40,7 @@ pub mod calendar_page;
 pub mod calendar_rings;
 pub mod calendars;
 pub mod colors;
+pub mod commands;
 mod cx;
 pub mod delete_account;
 pub mod draft_card;
@@ -471,6 +472,13 @@ pub enum ScreenKey {
         #[serde(default)]
         sections: BTreeMap<String, settings::SectionWords>,
     },
+    /// The command palette's commands ([`commands`]), with task `task` open (none: no task).
+    /// Another task opened is a new key: hide the old one.
+    Commands {
+        /// The open task.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        task: Option<String>,
+    },
     /// The tasks selected for a bulk action, in the order picked ([`selection`]). Selecting or
     /// unselecting one is a new key: hide the old one.
     Selection {
@@ -668,6 +676,8 @@ pub enum Screen {
     Start(Box<start::StartScreen>),
     /// [`ScreenKey::SettingsSearch`].
     SettingsSearch(Box<settings::SettingsHits>),
+    /// [`ScreenKey::Commands`].
+    Commands(Box<commands::Commands>),
     /// [`ScreenKey::Selection`].
     Selection(Box<selection::Selection>),
     /// [`ScreenKey::TagPicker`].
@@ -1151,6 +1161,9 @@ impl Screens {
             ScreenKey::Search { query, opened } => {
                 Screen::Search(Box::new(search::build_from(&rows, v, cx, query, opened)))
             }
+            ScreenKey::Commands { task } => {
+                Screen::Commands(Box::new(commands::build(v, cx, task.as_deref())))
+            }
             ScreenKey::Selection { ids } => {
                 Screen::Selection(Box::new(selection::build(v, cx, ids)))
             }
@@ -1270,6 +1283,7 @@ impl Screens {
                         .and_then(|p| p.get("fields"))
                         .is_some_and(|f| ensydo_kernel::js::truthy(f.get("snoozedUntil")))
             }),
+            ScreenKey::Commands { task } => any(&|t| commands::concerns(task.as_deref(), t)),
             ScreenKey::Selection { ids } => any(&|t| selection::concerns(ids, t)),
             ScreenKey::TagPicker { ids, .. } => any(&|t| tag_picker::concerns(ids, t)),
             ScreenKey::Calendar { month } => {
