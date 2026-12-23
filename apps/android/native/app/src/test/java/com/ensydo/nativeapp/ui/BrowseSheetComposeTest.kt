@@ -34,8 +34,8 @@ class BrowseSheetComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private lateinit var sheet: BarCardState
 
-    private fun app(progress: ListProgress? = null, state: UiState = BrowseSheetScreenshotTest.SAMPLE) = rule.setContent {
-        EnsydoTheme {
+    private fun app(progress: ListProgress? = null, state: UiState = BrowseSheetScreenshotTest.SAMPLE, notesView: Boolean = true) = rule.setContent {
+        EnsydoTheme(Appearance(notesView = notesView)) {
             val scope = rememberCoroutineScope()
             val cards = remember { BarCardState(scope).apply { browseH = 3000f }.also { sheet = it } }
             BrowseCard(
@@ -157,5 +157,23 @@ class BrowseSheetComposeTest : NotesComposeTest() {
     fun withoutTheSettingNoListHasAPie() {
         app()
         rule.onAllNodesWithTag("list-progress", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** Browse lists the Notes view while Settings' switch is on, and leaves it out when it's off (the web's nav.svelte.ts). */
+    // @feature:settings.notes-view
+    @Test
+    fun theNotesViewFollowsTheSetting() {
+        app()
+        rule.onNodeWithTag("browse-rows").performScrollToNode(hasTestTag("place:notes"))
+        rule.onAllNodesWithTag("place:notes").assertCountEquals(1)
+    }
+
+    // @feature:settings.notes-view
+    @Test
+    fun withTheSettingOffBrowseLeavesNotesOut() {
+        app(notesView = false)
+        // The lazy rows have no such row to scroll to, however far down.
+        assertTrue(runCatching { rule.onNodeWithTag("browse-rows").performScrollToNode(hasTestTag("place:notes")) }.isFailure)
+        rule.onAllNodesWithTag("place:notes").assertCountEquals(0)
     }
 }

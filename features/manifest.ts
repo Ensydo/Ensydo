@@ -273,7 +273,7 @@ export const FEATURES: Feature[] = [
   { id: 'settings.language', title: 'Choose language: system, English, Deutsch', web: 'done', android: 'done' },
   { id: 'settings.licenses', title: 'See licenses of open-source packages', web: 'done', android: 'partial:FBi7xRUQ' },
   { id: 'settings.local-delete', title: 'Delete everything on this device', web: 'done', android: 'done' },
-  { id: 'settings.notes-view', title: 'Show or hide the Notes view', web: 'done', android: 'partial:mRBdsDZS' },
+  { id: 'settings.notes-view', title: 'Show or hide the Notes view', web: 'done', android: 'done' },
   { id: 'settings.notifications', title: 'Notification preferences: this device, test, default reminder, overdue digest, streak, shared activity, own devices', web: 'done', android: 'done' },
   { id: 'settings.privacy-security', title: 'Privacy & security: sign-in, passkeys, devices, diagnostics, usage statistics, crash reports, link titles', web: 'done', android: 'partial:FBi7xRUQ' },
   { id: 'settings.profile', title: 'Profile section in Settings', web: 'done', android: 'gap:FBi7xRUQ' },
