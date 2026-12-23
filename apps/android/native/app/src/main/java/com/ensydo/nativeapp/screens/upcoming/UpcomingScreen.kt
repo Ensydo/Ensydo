@@ -116,6 +116,7 @@ import com.ensydo.nativeapp.ui.GroupedPage
 import com.ensydo.nativeapp.ui.PageGroups
 import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.groupGlide
+import com.ensydo.nativeapp.ui.rememberUnfolded
 import com.ensydo.nativeapp.ui.groupPlace
 import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.pageInset
@@ -273,6 +274,7 @@ fun UpcomingContent(
     val insetPx = with(density) { inset.roundToPx() }
     // The section under the pill names itself there (C3b, 3KkysFsI): only its key is read here.
     val linePx = with(density) { line.roundToPx() }
+    val scheduleOpened = rememberUnfolded(scheduleFolded)
     val starts = remember(model, scheduleFolded) { model?.let { headStarts(it, scheduleFolded) }.orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
@@ -511,7 +513,7 @@ fun UpcomingContent(
                 if (model.chips.any) {
                     item(key = "filter-bar", contentType = "filter-bar") { FilterBar(model.chips, chips) }
                 }
-                schedule(model.events, now, onOpenEvent, groups, scheduleFolded, onFoldSchedule)
+                schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
                 upcoming(model, ui, onOpenTask, onCheck, groups, gap, emptyDay?.let { UpcomingModel.dayKey(it) })
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
@@ -556,10 +558,10 @@ internal fun daySlots(model: UpcomingModel, from: String, items: List<LaidOut>):
  * then each day with events under its own heading, as one item each.
  */
 // @feature:calendars.events-in-today
-private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (String) -> Unit, groups: PageGroups?, folded: Boolean, onFold: (() -> Unit)?) {
+private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (String) -> Unit, groups: PageGroups?, folded: Boolean, unfolded: Boolean, onFold: (() -> Unit)?) {
     if (events.count == 0) return
     item(key = "head:schedule", contentType = "head") {
-        Column {
+        Column(groupGlide()) {
             Spacer(Modifier.height(groups?.look?.between ?: SECTION_GAP))
             // (In groups each day is one, so this heading stands on the page over them.)
             HeadingRow(
@@ -575,7 +577,7 @@ private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (
     if (folded) return
     events.days.forEachIndexed { i, d ->
         item(key = "schedule:" + d.date, contentType = "schedule-day") {
-            Box(Modifier.padding(top = if (i > 0) DAY_GAP else 0.dp)) {
+            Box(groupGlide(unfolded = unfolded).padding(top = if (i > 0) DAY_GAP else 0.dp)) {
                 // Only today's day reads the clock: a minute's tick redraws it alone.
                 val clock = if (d.days == 0L) now ?: minuteClock() else null
                 ScheduleDayView(d.date, d.days, d.events.chips, d.events.rows, clock, onOpen, groups)
@@ -605,9 +607,9 @@ private fun LazyListScope.upcoming(
     for (part in model.parts) {
         val h = part.head
         if (h != null) {
-            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups, gap.landing.value).dropShift("gap:" + part.key, gap).height(groups?.look?.between ?: SECTION_GAP)) }
+            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("gap:" + part.key, gap).height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap)) {
+                Box(groupGlide(gap.landing.value).dropShift("head:" + part.key, gap)) {
                     GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
                         // (In the heading's item, so the rows' indices stay as the core's.)
                         Column {

@@ -150,6 +150,7 @@ import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowArrives
+import com.ensydo.nativeapp.ui.rememberUnfolded
 import com.ensydo.nativeapp.ui.rowLeaves
 import com.ensydo.nativeapp.ui.LayoutKeys
 import com.ensydo.nativeapp.core.StartMarks
@@ -364,6 +365,7 @@ fun ListContent(
     // view model to read around them (a walk over the parts, not the rows; on a scroll's frame).
     val shownModel by rememberUpdatedState(model)
     val shownFolded by rememberUpdatedState(folded)
+    val unfolded = rememberUnfolded(folded)
     LaunchedEffect(listState) {
         snapshotFlow {
             // (Not while a task is looked for all over the list: [RevealTask].)
@@ -614,7 +616,7 @@ fun ListContent(
                             )
                         }
                     } else {
-                        list(model, folded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, groups, overDone, offerDone = !draggingDone && (dragging != null || (landing != null && landing === shownModel)))
+                        list(model, folded, unfolded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, groups, overDone, offerDone = !draggingDone && (dragging != null || (landing != null && landing === shownModel)))
                     }
                 } else if (state is ScreenState.Loading) {
                     // No frame from the core yet: a spinner, not an empty list (SMWFkjgF).
@@ -720,6 +722,8 @@ internal fun ListNotes(
 private fun LazyListScope.list(
     model: ListModel,
     folded: Set<String>,
+    /** Those just opened ([rememberUnfolded]). */
+    unfolded: Set<String>,
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
@@ -737,7 +741,7 @@ private fun LazyListScope.list(
 ) {
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
-    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, groups, ROUTINES_GROUP, above = groups?.look?.between ?: SECTION_GAP) {
+    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, groups, ROUTINES_GROUP, above = groups?.look?.between ?: SECTION_GAP, unfolded = routinesKey in unfolded) {
         val add = routineTaps.add
         HeadingRow(
             stringResource(R.string.list_habits),
@@ -752,7 +756,7 @@ private fun LazyListScope.list(
         )
     }
     // The first tasks have no heading: room, so they don't read as routines (as after Pinned).
-    if (gapAfterRoutines(model)) item(key = "after:routines", contentType = "gap") { Spacer(groupGlide(groups).height(groups?.look?.between ?: PINNED_GAP)) }
+    if (gapAfterRoutines(model)) item(key = "after:routines", contentType = "gap") { Spacer(groupGlide().height(groups?.look?.between ?: PINNED_GAP)) }
     if (isEmpty(model)) {
         item(key = "empty") {
             Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) {
@@ -766,10 +770,10 @@ private fun LazyListScope.list(
         val isFolded = isFolded(model, part, folded)
         val above = groups?.look?.let { if (bare) it.afterBare else it.between } ?: SECTION_GAP
         bare = part.head != null && (isFolded || part.rows.isEmpty())
-        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(groups, gap.landing.value).dropShift("gap:" + part.key, gap).height(above)) }
+        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("gap:" + part.key, gap).height(above)) }
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head, isFolded))) {
+                Box(groupGlide(gap.landing.value).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head, isFolded))) {
                     GroupHead(groups, part.key, alone = isFolded || part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
                         PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key).litOver(part.key, overDone))
                     }
@@ -791,7 +795,7 @@ private fun LazyListScope.list(
                 inset = INDENT * row.depth,
                 modifier = Modifier
                     .animateItem(
-                        fadeInSpec = rowArrives(ui, row.task.id),
+                        fadeInSpec = rowArrives(ui, row.task.id, foldKey(model, part) in unfolded),
                         placementSpec = if (gap.landing.value) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out),
                         fadeOutSpec = rowLeaves(groups, gap.landing.value),
                     )
@@ -818,7 +822,7 @@ private fun LazyListScope.list(
                 )
             } }
         }
-        if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(Modifier.dropShift("after:" + part.key, gap).plusTarget(ui, PlusSpot.Pinned.takeIf { !isFolded }, above = true).fillMaxWidth().height(PINNED_GAP)) }
+        if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("after:" + part.key, gap).plusTarget(ui, PlusSpot.Pinned.takeIf { !isFolded }, above = true).fillMaxWidth().height(PINNED_GAP)) }
     }
     if (offerDone && offersDone(model)) {
         item(key = "gap:$DONE", contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
