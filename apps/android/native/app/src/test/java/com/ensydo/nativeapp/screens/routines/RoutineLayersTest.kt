@@ -192,6 +192,25 @@ class RoutineLayersTapsTest {
         assertFalse(vm.row("list:home", shown = false).shown)
     }
 
+    // @feature:habits.sidebar
+    @Test
+    fun tapsWhileWaitingTapsRunStayInOrder() {
+        val core = Core().also { this.core = it }
+        val vm = RoutinesViewModel(core).also { this.vm = it }
+        val mine = vm.row("mine")
+        // Solo and unsolo Only me in quick turns, while the models of the last taps come on the
+        // core's side: a tap that comes as a waiting one is sent mustn't overtake it. An odd
+        // number of taps: soloed at the end.
+        repeat(41) {
+            vm.solo(mine)
+            if (it % 3 == 0) Thread.sleep(1)
+        }
+        waitFor { vm.look.value?.solo?.takeIf { it == listOf("mine") } }
+        Thread.sleep(200)
+        assertEquals(listOf("mine"), vm.look.value?.solo)
+        assertTrue(vm.row("mine").soloed)
+    }
+
     // @feature:habits.page
     @Test
     fun allRoutinesShowsARoutinesRowsThatAreOff() {

@@ -182,7 +182,8 @@ pub enum Event {
     },
     /// Sets routine `id`'s description, typed in place in its details (`HabitDetail.svelte`'s
     /// `RoutineDescription`, the ⋯ menu's Add description; `habits.svelte.ts` `describe`): one
-    /// line, at most [`routine_editor::DESCRIPTION_MAX`] characters. The same text writes
+    /// line, as typed (the apps stop typing past [`routine_editor::DESCRIPTION_MAX`]; a longer
+    /// one isn't cut). The same text writes
     /// nothing; a routine the user only watches is refused. Done tells [`Call::RoutineSaved`].
     Describe {
         /// The habit's id.
@@ -659,6 +660,14 @@ pub fn update(
         outcome,
         written,
     };
+    // Whose list it's in isn't known (the spaces couldn't be read): it may be someone else's.
+    if shown.is_some_and(|h| screens.watch_unknown(h)) {
+        fx.tell(Effect::Sync(SyncOp::Done {
+            call: call(None, Vec::new(), &inputs),
+            error: Some(UNKNOWN.to_owned()),
+        }));
+        return;
+    }
     // Someone else's routine the user only watches: theirs to check off.
     if watching {
         fx.tell(Effect::Sync(SyncOp::Done {
@@ -829,7 +838,7 @@ fn set_routine(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
-    if let Some(why) = refused(shown, set) {
+    if let Some(why) = refused(shown, set).or_else(|| unknown(screens, shown)) {
         fx.tell(Effect::Sync(SyncOp::Done {
             call: Call::RoutineSet {
                 id,
@@ -1276,16 +1285,17 @@ fn describe(
         .iter()
         .chain(&view.archived_habits)
         .find(|h| h.get("id").and_then(Value::as_str) == Some(id.as_str()));
-    let text: String = routine_editor::one_line(description)
-        .chars()
-        .take(routine_editor::DESCRIPTION_MAX)
-        .collect();
+    // Not cut to the field's length: the apps only stop typing past it (`maxlength`), and a
+    // longer one from elsewhere stays as it is.
+    let text: String = routine_editor::one_line(description);
     let call = |id: String, written: Vec<String>| Call::RoutineSaved {
         id: Some(id),
         created: false,
         written,
     };
-    if let Some(why) = refused(shown, Set::Archived { archived: false }) {
+    if let Some(why) =
+        refused(shown, Set::Archived { archived: false }).or_else(|| unknown(screens, shown))
+    {
         fx.tell(Effect::Sync(SyncOp::Done {
             call: call(id, Vec::new()),
             error: Some(why.to_owned()),
@@ -1495,7 +1505,9 @@ fn save_routine(
     let list = draft.list.clone().filter(|_| at.in_list);
     let why = match (&changes, shown) {
         (None, _) => Some("a routine needs a name"),
-        (_, Some(shown)) => refused(shown, Set::Archived { archived: false }),
+        (_, Some(shown)) => {
+            refused(shown, Set::Archived { archived: false }).or_else(|| unknown(screens, shown))
+        }
         (Some(_), None) => None,
     };
     let call = |id: Option<String>, written: Vec<String>| Call::RoutineSaved {
@@ -1593,7 +1605,8 @@ fn move_routine(
                 .iter()
                 .any(|(id, _)| id == l)
     };
-    let why = move_refused(shown, m.list.as_deref().map(|l| (l, offered(l))), &m.mode);
+    let why = move_refused(shown, m.list.as_deref().map(|l| (l, offered(l))), &m.mode)
+        .or_else(|| unknown(screens, shown));
     let list_name = m
         .list
         .as_deref()
@@ -1846,6 +1859,7 @@ fn share_routine(
         _ if !matches!(sh.mode.as_str(), "together" | "each") => Some("no such mode"),
         None => Some("no such routine"),
         Some(w) if w.model.watching => Some("a routine the user only watches"),
+        Some(_) if unknown(screens, shown).is_some() => Some(UNKNOWN),
         Some(w) if !w.model.ready => Some("its list's people aren't known yet"),
         Some(w) if sh.widen && w.model.widen.is_none() => {
             Some("adding to all of its list isn't offered")
@@ -2286,6 +2300,15 @@ async fn write_save(
 /// Why [`Event::Set`] can't change `shown` (the routine as the screens have it): someone else's
 /// routine the user only watches is theirs to change, and one that isn't there can't be (a
 /// deleted one's Undo aside: it's gone from the screens, still in storage).
+/// Why a write on a routine is refused while whose list it's in isn't known.
+const UNKNOWN: &str = "whose list the routine is in isn't known yet";
+
+/// [`UNKNOWN`] for routine `shown` while it may be one the user only watches
+/// ([`Screens::watch_unknown`]).
+fn unknown(screens: &Screens, shown: Option<&Obj>) -> Option<&'static str> {
+    shown.filter(|h| screens.watch_unknown(h)).map(|_| UNKNOWN)
+}
+
 fn refused(shown: Option<&Obj>, set: Set) -> Option<&'static str> {
     match shown {
         Some(h) if ensydo_kernel::js::truthy(h.get("watching")) => {

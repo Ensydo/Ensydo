@@ -30,7 +30,8 @@ use super::task::RepeatFacts;
 
 type Obj = Map<String, Value>;
 
-/// The longest description the editor takes (`routine-description.ts` `DESCRIPTION_MAX`).
+/// The longest description the fields let one type (`routine-description.ts` `DESCRIPTION_MAX`):
+/// a longer one from elsewhere is kept, not cut.
 pub const DESCRIPTION_MAX: usize = 500;
 
 /// The units How much offers (`routines.ts` `AMOUNT_UNITS`), in the panel's order.
@@ -1697,11 +1698,9 @@ pub fn changes(d: &Draft, at: &Setting) -> Option<Obj> {
     c.insert("name".into(), name.into());
     c.insert(
         "description".into(),
-        one_line(&d.description)
-            .chars()
-            .take(DESCRIPTION_MAX)
-            .collect::<String>()
-            .into(),
+        // Not cut: the field stops typing past DESCRIPTION_MAX, and a longer one from
+        // elsewhere stays as it is (`routine-description.ts`: "the record takes more").
+        one_line(&d.description).into(),
     );
     c.insert("icon".into(), d.icon.clone().into());
     c.insert("color".into(), d.color.clone().into());

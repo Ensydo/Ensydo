@@ -3,15 +3,19 @@ package com.ensydo.nativeapp.screens.routines
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.SheetField
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -83,5 +87,35 @@ class RoutineDescriptionTest : NotesComposeTest() {
         assertEquals(2, rows.size)
         assertEquals(true, rows[0].startsWith("list:"))
         assertEquals("cat:", rows[1])
+    }
+
+    // @feature:habits.description
+    @Test
+    fun typingStopsAtTheLimitButALongerDescriptionIsntCut() {
+        // As the web's maxlength: what's typed past it is left off, a paste cut to the room left.
+        assertEquals("abcd", typedUpTo("abc", "abcd", 4))
+        assertEquals("abcd", typedUpTo("abcd", "abcde", 4))
+        assertEquals("abXd", typedUpTo("abd", "abXYZd", 4))
+        // Not half a surrogate pair (UTF-16 units, as the web counts).
+        assertEquals("abc", typedUpTo("abc", "abc\uD83D\uDE00", 4))
+        // Longer already (from elsewhere): kept, typing more stops, deleting works.
+        val long = "x".repeat(600)
+        assertEquals(long, typedUpTo(long, long + "y", 500))
+        assertEquals(long.dropLast(1), typedUpTo(long, long.dropLast(1), 500))
+        assertEquals("y" + long.drop(1), typedUpTo(long, "y" + long.drop(1), 500))
+        // The cursor goes after what went in.
+        val v = typedUpTo(TextFieldValue("abd", TextRange(2)), TextFieldValue("abXYZd", TextRange(5)), 4)
+        assertEquals("abXd", v.text)
+        assertEquals(TextRange(3), v.selection)
+    }
+
+    // @feature:habits.description
+    @Test
+    fun anUnlabelledFieldSaysWhatItsForAfterWhatsTyped() {
+        rule.setContent { EnsydoTheme { SheetField(null, "Walk", {}, "field", description = "Description") } }
+        val config = rule.onNodeWithTag("field").fetchSemanticsNode().config
+        // What's typed is the field's text; what it's for comes with it, after it.
+        assertEquals("Walk", config[SemanticsProperties.EditableText].text)
+        assertEquals(listOf("Description"), config[SemanticsProperties.Text].map { it.text })
     }
 }
