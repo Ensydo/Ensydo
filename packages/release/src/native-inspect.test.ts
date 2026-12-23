@@ -54,6 +54,8 @@ describe('the inspection steps', () => {
     'fill card-title "Milk & eggs"',
     'type "$(id)"',
     'other login',
+    'guest login',
+    'offline',
     'account old',
     'frames start',
     'profile stop now',

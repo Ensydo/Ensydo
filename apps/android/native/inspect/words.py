@@ -61,6 +61,9 @@ VERBS = {
     "turn": [(r"side|upright",)],
     "app": [(r"start|stop|home|compile",)],
     "other": [(CLI, ...)],
+    "guest": [(CLI, ...)],
+    "offline": [(r"on|off",)],
+    "files": [()],
     "account": [(r"invited|new",)],
 }
 
