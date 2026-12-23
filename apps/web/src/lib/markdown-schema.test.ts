@@ -210,6 +210,63 @@ describe('a description whose edit changed more than was typed (EAlziNGt)', () =
   });
 });
 
+describe('a line that only looks like a list or a heading (6oMzaW6t)', () => {
+  type Json = { type: string; text?: string; attrs?: object; content?: Json[] };
+  const text = (value: string): Json => ({ type: 'text', text: value });
+  const p = (...content: Json[]): Json => ({ type: 'paragraph', content });
+  const br: Json = { type: 'hardBreak' };
+  const list = (type: string, item: string, ...content: Json[]): Json => ({
+    type,
+    content: [{ type: item, content }],
+  });
+  /** What stands where, whatever its attributes */
+  const shape = (node: Json): string =>
+    `${node.type}${node.text ?? ''}(${(node.content ?? []).map(shape).join()})`;
+
+  it('reads an abbreviation at the start of a line as text', () => {
+    for (const line of ['Dr. Who at 5', 'Nr. 5', 'Mo. 5 pm', 'Mr. Smith\nMs. Jones'])
+      expect(shape(manager.parse(line) as Json), line).toBe(
+        shape({ type: 'doc', content: [p(text(line))] }),
+      );
+  });
+
+  it('keeps the initials of names under each other', () => {
+    const names = kept('A. Smith\nM. Jones\nC. Brown');
+    for (const name of ['A. Smith', 'M. Jones', 'C. Brown']) expect(names).toContain(name);
+  });
+
+  it('still reads a list of letters or numerals', () => {
+    for (const md of ['a. x\nb. y\nc. z', 'i. x\nii. y\niii. z', 'A) x\nB) y'])
+      expect((manager.parse(md) as Json).content?.map((n) => n.content?.length)).toEqual([
+        md.split('\n').length,
+      ]);
+  });
+
+  const places: Record<string, (line: string) => Json> = {
+    'a paragraph': (line) => p(text(line)),
+    'the line below another': (line) => p(text(`A\n${line}`)),
+    'the line after a break': (line) => p(text('A'), br, text(line)),
+    'a quote': (line) => ({ type: 'blockquote', content: [p(text(line))] }),
+    'a bullet': (line) => list('bulletList', 'listItem', p(text(line))),
+    'a numbered item': (line) => list('orderedList', 'listItem', p(text(line))),
+    'a checkbox': (line) => list('taskList', 'taskItem', p(text(line))),
+    "a bullet's second line": (line) => list('bulletList', 'listItem', p(text(`A\n${line}`))),
+    "a checkbox's line after a break": (line) =>
+      list('taskList', 'taskItem', p(text('A'), br, text(line))),
+    "a bullet's second paragraph": (line) =>
+      list('bulletList', 'listItem', p(text('A')), p(text(line))),
+  };
+  it.each(Object.entries(places))('keeps it as text in %s', (_, place) => {
+    const lines = ['# x', '#', '#x', '- x', '-', '+ x', '1. x', '24. Dec', '1) x', '2.'];
+    lines.push('---', '===', '- - -', 'a. x', 'z. B. so', 'iv. x', 'Dr. Who', '- [ ] x');
+    for (const line of lines) {
+      const doc = { type: 'doc', content: [place(line)] };
+      const md = manager.serialize(doc);
+      expect(shape(manager.parse(md) as Json), md).toBe(shape(doc));
+    }
+  });
+});
+
 describe("an editor's Markdown parser", () => {
   // Tiptap's own way adds them to the one parser every editor shares, for good (tPOajhXZ).
   it('has its own rules only, however many editors were opened before', () => {

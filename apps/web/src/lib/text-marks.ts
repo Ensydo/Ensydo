@@ -181,3 +181,9 @@ export function replaceMarks(
   }
   return out + text.slice(last);
 }
+
+/**
+ * Text without the backslash the editor puts before a sign that would start a block: "24\. Dec",
+ * "\- x" (6oMzaW6t)
+ */
+export const withoutEscapes = (text: string): string => text.replace(/\\(?=[-+#=.)])/g, '');

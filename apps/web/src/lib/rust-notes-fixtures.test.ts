@@ -85,6 +85,7 @@ const BODIES = [
   '  \t indented\r\nwindows line\r\n nbsp sep',
   'emoji 🎉 **🎉** _é_ and ä*b*c',
   '# \n- \n> \n1. \n',
+  '24\\. Dec\n\\- x and \\# y\nz\\. B. \\+ and \\= and \\*',
   '*x* or *y* and _a_ and _b_ and `a` and `bc` and **a** and **b** and *a*b*',
 ];
 

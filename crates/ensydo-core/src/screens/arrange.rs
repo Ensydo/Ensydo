@@ -410,6 +410,20 @@ pub fn plain_title(title: &str) -> String {
     out
 }
 
+/// `withoutEscapes`: text without the backslash the editor puts before a sign that would start a
+/// block: `24\. Dec`, `\- x` (6oMzaW6t).
+pub(super) fn without_escapes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let escape = c == '\\' && chars.peek().is_some_and(|next| "-+#=.)".contains(*next));
+        if !escape {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Whether an address starts as one the app opens (`safeHref`).
 fn opens(address: &str) -> bool {
     ["http://", "https://", "mailto:", "www."].iter().any(|p| {

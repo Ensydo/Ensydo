@@ -290,7 +290,71 @@ fn render_paragraph(node: &Node, parent: Option<&Node>, index: usize, level: usi
             String::new()
         };
     }
-    render_children(node, &node.content, "", level)
+    let text = render_children(node, &node.content, "", level);
+    match parent.map_or("", |p| p.kind.as_str()) {
+        // (A cell's text, which the table writes as its own child, starts no block.)
+        "table" => text,
+        kind => plain_lines(&text, matches!(kind, "listItem" | "taskItem"), index == 0),
+    }
+}
+
+/// `plainLines`: a paragraph's Markdown whose lines stay text: one that starts like a heading or a
+/// list, or is a rule or an underline, gets a backslash there (6oMzaW6t).
+fn plain_lines(markdown: &str, item: bool, first: bool) -> String {
+    let lines: Vec<String> = markdown
+        .split('\n')
+        .enumerate()
+        .map(|(i, line)| {
+            escape_at(line, item, i > 0, first && i == 0)
+                .and_then(|at| line.split_at_checked(at))
+                .map_or_else(
+                    || line.to_owned(),
+                    |(before, rest)| format!("{before}\\{rest}"),
+                )
+        })
+        .collect();
+    lines.join("\n")
+}
+
+/// Where a paragraph's line needs its backslash. `below`: it has a line above it; `start`: it is
+/// the first of its item.
+fn escape_at(line: &str, item: bool, below: bool, start: bool) -> Option<usize> {
+    let text = line.trim_start_matches(is_js_space);
+    let indent = line.len() - text.len();
+    let ends = |rest: &str| rest.is_empty() || rest.starts_with(is_js_space);
+    let only = |sign: char| {
+        let run = text.trim_end_matches(is_js_space);
+        !run.is_empty() && run.chars().all(|c| c == sign)
+    };
+    let hashes = text.chars().take_while(|c| *c == '#').count();
+    let sign = text.strip_prefix(['-', '+']).is_some_and(ends)
+        || only('-')
+        || ((1..=6).contains(&hashes) && text.get(hashes..).is_some_and(ends));
+    // (An underline, and in an item a "#tag", are something only below another line.)
+    if sign || (below && (only('=') || (item && hashes > 0))) {
+        return Some(indent);
+    }
+    let marker = text
+        .find(|c: char| !c.is_ascii_alphanumeric())
+        .unwrap_or(text.len());
+    let (word, rest) = text.split_at_checked(marker)?;
+    if !is_marker(word) || !rest.strip_prefix(['.', ')']).is_some_and(ends) {
+        return None;
+    }
+    // (Read as text: a number first in an item, and any but 1 below a paragraph's line.)
+    if (item && start) || (!item && below && word != "1") {
+        return None;
+    }
+    Some(indent + marker)
+}
+
+/// `MARKER`: a number, one or two letters, or a run of roman ones.
+fn is_marker(word: &str) -> bool {
+    let all = |set: fn(char) -> bool| word.chars().all(set);
+    let one_case = all(|c| c.is_ascii_lowercase()) || all(|c| c.is_ascii_uppercase());
+    !word.is_empty()
+        && (all(|c| c.is_ascii_digit())
+            || (one_case && (word.len() <= 2 || all(|c| "ivxlcdmIVXLCDM".contains(c)))))
 }
 
 /// `MarkdownHeading.renderMarkdown`: `#`s by its level, a space, its inline content. One with a

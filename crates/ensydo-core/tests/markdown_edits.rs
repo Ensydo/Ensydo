@@ -546,7 +546,8 @@ fn an_undo_is_made_only_at_the_caret_the_rule_left() {
     let (doc, caret) = apply(&doc, &start, &space).unwrap();
     assert_eq!(caret.path, vec![0, 0, 0]);
     let (undone, _) = apply(&doc, &caret, &Edit::Backspace).unwrap();
-    assert_eq!(serialize(&undone), "- ");
+    // The text "- ", which would be a list again without its backslash (6oMzaW6t).
+    assert_eq!(serialize(&undone), r"\- ");
     // Backspace with the caret in another textblock (the empty line below the list) is that
     // textblock's: it joins the list, the rule stays.
     let below = Caret {

@@ -340,7 +340,10 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   next edit of a description then deleted or moved text (EAlziNGt, `markdown-schema.test.ts`):
   items further left than the first one were dropped, an item's lines were cut one column short,
   so code in it moved with every write, a numbered line in that code was the next item, a table
-  right below was text, and a quote right below the last item went into it. The Rust port
+  right below was text, and a quote right below the last item went into it. "Dr. Who" and other
+  words that are no numeral started a list too, and names under each other ("A. Smith", "M. Jones")
+  were one, so the word or the initials were lost (6oMzaW6t); a letter or numeral now goes on a
+  list only when it's the next one. The Rust port
   (`crates/ensydo-core/src/markdown/parse/lists.rs`) reads them the same way. Drop it if upstream's
   `ordered-list/utils.ts` does all of it (3.35.3 doesn't).
   Its numbered lists and checklists also ask the lexer before they read a list inside a list

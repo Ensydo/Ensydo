@@ -1,5 +1,5 @@
 import { plainTitle } from './links';
-import { anyAddress, replaceLinks, replaceMarks } from './text-marks';
+import { anyAddress, replaceLinks, replaceMarks, withoutEscapes } from './text-marks';
 
 const SIGNS = ['**', '__', '*', '_', '~~', '`'];
 
@@ -21,8 +21,8 @@ export function notePreview(body: string, lines = 2): string[] {
       { loose: true, pictures: 'only', address: anyAddress() },
       (label) => label,
     );
-    const line = plainTitle(
-      replaceMarks(pictures, { signs: SIGNS, long: true }, (inside) => inside),
+    const line = withoutEscapes(
+      plainTitle(replaceMarks(pictures, { signs: SIGNS, long: true }, (inside) => inside)),
     ).trim();
     if (line) out.push(line);
   }

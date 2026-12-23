@@ -28,6 +28,7 @@ use serde_json::Value;
 pub use crate::ago::{Ago, AgoUnit, ago};
 
 use super::Cx;
+use super::arrange::without_escapes;
 use super::browse::ListIcon;
 use super::calendars::Calendars;
 use super::row::{Rows, TaskRow};
@@ -526,7 +527,7 @@ fn plain_markdown(md: &str) -> String {
         .replace("__", "")
         .replace("~~", "")
         .replace('`', "");
-    let emphasised = unemphasise(&plain.chars().collect::<Vec<_>>());
+    let emphasised = without_escapes(&unemphasise(&plain.chars().collect::<Vec<_>>()));
     emphasised.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -1057,6 +1058,7 @@ mod tests {
         assert_eq!(plain_markdown("snake_case stays"), "snake_case stays");
         assert_eq!(plain_markdown("\t- buy milk"), "buy milk");
         assert_eq!(plain_markdown("- [x]done"), "[x]done");
+        assert_eq!(plain_markdown("24\\. Dec\n\\- x\n\\# y"), "24. Dec - x # y");
     }
 
     #[test]

@@ -35,5 +35,7 @@ describe('search hits', () => {
     expect(plainMarkdown('# Plan\n- [ ] **book** the [venue](https://x.test)\n> _soon_')).toBe(
       'Plan book the venue soon',
     );
+    // What the editor escapes, so it doesn't become a list (6oMzaW6t).
+    expect(plainMarkdown('24\\. Dec\n\\- x\n\\# y')).toBe('24. Dec - x # y');
   });
 });
