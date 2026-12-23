@@ -228,8 +228,8 @@ pub struct SearchRow {
 
 /// `search.ts` `ROWS`, in its order, the ones a native app has a setting for: without those only a
 /// signed-in or local web app shows (its `when`; a native app deletes everything on the device
-/// signed in too), and those the native apps don't have yet (the task's detail actions).
-pub const SEARCH_ROWS: [(&str, &str, &str); 22] = [
+/// signed in too), and the usage statistics, which the native apps don't have yet.
+pub const SEARCH_ROWS: [(&str, &str, &str); 23] = [
     ("general", "settings_language", "locale"),
     ("general", "settings_time_format", "24h 12h am pm clock"),
     ("general", "settings_date_format", ""),
@@ -244,6 +244,7 @@ pub const SEARCH_ROWS: [(&str, &str, &str); 22] = [
     ("appearance", "settings_notes_view", "sidebar"),
     ("appearance", "settings_swipe_right", "gesture swipe"),
     ("appearance", "settings_swipe_left", "gesture swipe"),
+    ("appearance", "settings_detail_actions", "buttons task"),
     ("notifications", "default_reminder", "alarm alert"),
     ("notifications", "nudge_setting", "late"),
     ("notifications", "settings_activity", "shared"),

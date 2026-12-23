@@ -133,6 +133,7 @@ private fun searchLabel(name: String): Int? = when (name) {
     "settings_notes_view" -> R.string.settings_notes_view
     "settings_swipe_right" -> R.string.settings_swipe_right
     "settings_swipe_left" -> R.string.settings_swipe_left
+    "settings_detail_actions" -> R.string.settings_detail_actions
     "default_reminder" -> R.string.default_reminder
     "nudge_setting" -> R.string.nudge_setting
     "settings_activity" -> R.string.settings_activity

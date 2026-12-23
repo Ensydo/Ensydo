@@ -52,7 +52,9 @@ internal fun sectionsSample(): SettingsModel {
             SearchEntry("appearance", "settings_theme", "dark mode light night"),
             SearchEntry("appearance", "settings_text_size", "font bigger zoom"),
             SearchEntry("appearance", "settings_notes_view", "sidebar"),
+            SearchEntry("appearance", "settings_detail_actions", "buttons task"),
             SearchEntry("data", "settings_backup", "restore copy"),
+            SearchEntry("data", "settings_export", "download json"),
             SearchEntry("notifications", "default_reminder", "alarm alert"),
             SearchEntry("about", "settings_get_apps", "android desktop download"),
         ),
@@ -214,7 +216,7 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
 
     // @feature:settings.sections-nav
     @Test
-    fun searchFindsTheNotesViewAndBackup() {
+    fun searchFindsTheNotesViewDetailButtonsBackupAndExport() {
         val core = SearchCore()
         home(core = core)
         rule.onNodeWithTag("settings-search").performTextInput("notes")
@@ -222,6 +224,8 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         val labels = core.keys.last().getJSONObject("labels")
         assertEquals("Notes view", labels.getString("settings_notes_view"))
         assertEquals("Backup", labels.getString("settings_backup"))
+        assertEquals("Buttons in task details", labels.getString("settings_detail_actions"))
+        assertEquals("Export", labels.getString("settings_export"))
     }
 
     // @feature:settings.sections-nav
