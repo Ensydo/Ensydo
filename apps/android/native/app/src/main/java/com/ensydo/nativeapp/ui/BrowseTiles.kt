@@ -29,7 +29,7 @@ import com.ensydo.nativeapp.ui.lucide.Repeat
 
 /**
  * Routines and Calendar as two tiles side by side, each with a line of what's in it today
- * ([DevSwitches.BarTrial]; j8hF0ROI): they aren't in the bar, so Browse says why to go there.
+ * ([DevSwitches.BarTrial]; j8hF0ROI): Browse says why to go there.
  */
 // @feature:habits.page @feature:calendar.views
 internal val tilesRow: BrowseRows = {

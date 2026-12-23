@@ -126,20 +126,20 @@ fun Modifier.pickable(picks: PickRegistry, key: String): Modifier {
     return this.onGloballyPositioned { picks.rects[key] = it.boundsInRoot() }
 }
 
-/** Where the + is: above the pill's right end, or (the bar trial, [BarTrial]) beside it. */
-enum class BarShape { Above, Beside }
+/** Which bar it is: with the user's own places, or the new navigation's five ([BarTrial]), a little wider and lower. */
+enum class BarShape { Own, Five }
 
-/** The bar's shape, for what keeps clear of the + too: the jump menu, a new task's card. */
-val LocalBarShape = staticCompositionLocalOf { BarShape.Above }
+/** The bar's shape, for what keeps clear of it and its + too: the jump menu, a new task's card. */
+val LocalBarShape = staticCompositionLocalOf { BarShape.Own }
 
-/** Bar geometry (MobileNav.svelte; with the + beside it, the bar trial's own), in dp. */
+/** Bar geometry (MobileNav.svelte; the new navigation's own), in dp: the pill, and the + above its right end. */
 object Bar {
-    /** From the screen's sides; beside the +, as far as the pages' own margins. */
-    fun edge(shape: BarShape): Dp = if (shape == BarShape.Beside) 16.dp else 22.dp
+    /** From the screen's sides; in the new navigation, as far as the pages' own margins. */
+    fun edge(shape: BarShape): Dp = if (shape == BarShape.Five) 16.dp else 22.dp
 
-    fun height(shape: BarShape): Dp = if (shape == BarShape.Beside) 62.dp else 66.dp
+    fun height(shape: BarShape): Dp = if (shape == BarShape.Five) 62.dp else 66.dp
 
-    fun plus(shape: BarShape): Dp = if (shape == BarShape.Beside) 56.dp else 60.dp
+    fun plus(shape: BarShape): Dp = if (shape == BarShape.Five) 56.dp else 60.dp
 
     /** A button's height and its capsule's, [inset] inside the pill. */
     fun button(shape: BarShape): Dp = height(shape) - inset * 2
@@ -149,17 +149,11 @@ object Bar {
     val cardMargin = 12.dp
     val cardPad = 6.dp
 
-    /** Between the pill and the + beside it. */
-    val gap = 10.dp
-
-    /** The pill's distance from the screen's right edge. */
-    fun pillEnd(shape: BarShape): Dp = edge(shape) + if (shape == BarShape.Beside) plus(shape) + gap else 0.dp
-
-    /** The +'s bottom above the pill's: level with its middle beside it. */
-    fun plusRise(shape: BarShape): Dp = if (shape == BarShape.Beside) (height(shape) - plus(shape)) / 2 else height(shape) + plusLift
+    /** The +'s bottom above the pill's. */
+    fun plusRise(shape: BarShape): Dp = height(shape) + plusLift
 
     /** The top of the bar with its +, above the pill's bottom. */
-    fun top(shape: BarShape): Dp = if (shape == BarShape.Beside) height(shape) else height(shape) + plusLift + plus(shape)
+    fun top(shape: BarShape): Dp = plusRise(shape) + plus(shape)
 
     @Composable
     fun bottom(): Dp = max(22.dp, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp)
@@ -351,7 +345,6 @@ fun BarLayer(
         val h = constraints.maxHeight.toFloat()
         val px = density.density
         val edge = Bar.edge(barShape).value * px
-        val pillEnd = Bar.pillEnd(barShape).value * px
         val pillH = Bar.height(barShape).value * px
         val bottomPx = barBottom.value * px
         val pillTop = h - bottomPx - pillH
@@ -365,7 +358,7 @@ fun BarLayer(
         cards.halfPx = min(h - status - 16f * px, max(h * 0.6f, 440f * px)) - cards.padPx
         cards.tallPx = max(cards.halfPx, h - status - 8f * px - cards.padPx)
         val sheet = cards.shown == BarCard.Browse
-        ui.picks.guard = if (sheet) Rect(0f, pillTop - (if (barShape == BarShape.Above) Bar.plusLift.value * px else 0f), w, h) else Rect.Zero
+        ui.picks.guard = if (sheet) Rect(0f, pillTop - Bar.plusLift.value * px, w, h) else Rect.Zero
 
         // Scrim under the bar cards and the hold menu; a tap on it closes them.
         val hold by animateFloatAsState(
@@ -398,7 +391,7 @@ fun BarLayer(
             Canvas(Modifier.fillMaxSize()) {
                 // (Browse is a sheet of its own, below: the pill stays a pill under it.)
                 val m = if (sheet) 0f else cards.e
-                val r = morphRect(cards, w, edge, pillEnd, pillTop, pillBottom, px)
+                val r = morphRect(cards, w, edge, pillTop, pillBottom, px)
                 val radius = lerpF(pillH / 2f, 26f * px, m)
                 drawShadowLayers(c.shadowIsland, r.topLeft, r.size, radius)
                 drawRoundRect(
@@ -423,7 +416,7 @@ fun BarLayer(
                         .fillMaxSize()
                         .graphicsLayer {
                             clip = true
-                            shape = RectShape(morphRect(cards, w, edge, pillEnd, pillTop, pillBottom, px), lerpF(pillH / 2f, 26f * px, cards.e))
+                            shape = RectShape(morphRect(cards, w, edge, pillTop, pillBottom, px), lerpF(pillH / 2f, 26f * px, cards.e))
                         },
                 ) {
                     Box(
@@ -459,7 +452,7 @@ fun BarLayer(
                 places = places,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = Bar.edge(barShape), end = Bar.pillEnd(barShape), bottom = barBottom)
+                    .padding(start = Bar.edge(barShape), end = Bar.edge(barShape), bottom = barBottom)
                     .fillMaxWidth()
                     .height(Bar.height(barShape)),
                 onPlace = onPlace,
@@ -517,14 +510,14 @@ fun BarLayer(
     }
 }
 
-private fun morphRect(cards: BarCardState, w: Float, edge: Float, pillEnd: Float, pillTop: Float, pillBottom: Float, px: Float): Rect {
+private fun morphRect(cards: BarCardState, w: Float, edge: Float, pillTop: Float, pillBottom: Float, px: Float): Rect {
     // Browse doesn't grow out of the pill: it's a sheet of its own.
-    if (cards.shown == BarCard.Browse) return Rect(edge, pillTop, w - pillEnd, pillBottom)
+    if (cards.shown == BarCard.Browse) return Rect(edge, pillTop, w - edge, pillBottom)
     val e = cards.e
     val wp = (e / 0.45f).coerceIn(0f, 1f)
     val left = lerpF(edge, Bar.cardMargin.value * px, wp)
     val full = if (cards.shown == null) 0f else cards.heightNow + cards.padPx
-    val right = lerpF(pillEnd, Bar.cardMargin.value * px, wp)
+    val right = lerpF(edge, Bar.cardMargin.value * px, wp)
     return Rect(left, pillTop - full * e, w - right, pillBottom)
 }
 
@@ -975,7 +968,7 @@ private fun BarButton(
 }
 
 /**
- * The + (FAB): 60 dp (56 beside the pill), the brand's solid blue with a 2 % white top, a 1 px rim, a near shadow and a
+ * The + (FAB): 60 dp (56 in the new navigation), the brand's solid blue with a 2 % white top, a 1 px rim, a near shadow and a
  * far brand-tinted one (faded out while a card shows). Pressed: scale 1.06 and 3 dp up, tick().
  * Tap: a new task's card; hold 450 ms: the hold menu; then slide onto a row and let go picks it.
  */
@@ -1071,7 +1064,7 @@ private fun PlusButton(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
-            drawShadowLayers(c.shadowPlus, Offset.Zero, size, r, alpha = shadow)
+            drawShadowLayers(if (barShape == BarShape.Five) c.shadowPlusShort else c.shadowPlus, Offset.Zero, size, r, alpha = shadow)
             drawCircle(Brush.verticalGradient(listOf(top, c.primary)), radius = r)
             drawCircle(c.ppLine, radius = r - 0.5f, style = Stroke(1f))
         }

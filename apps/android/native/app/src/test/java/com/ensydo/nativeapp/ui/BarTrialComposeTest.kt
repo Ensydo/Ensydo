@@ -23,7 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-/** The bar trial: three fixed places and Browse, the + beside them with its tap and hold. */
+/** The bar trial: four fixed places and Browse, the + above them with its tap and hold. */
 class BarTrialComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private val picked = mutableListOf<String>()
@@ -32,7 +32,7 @@ class BarTrialComposeTest : NotesComposeTest() {
 
     private fun show(fixed: Boolean = true) = rule.setContent {
         EnsydoTheme {
-            CompositionLocalProvider(LocalBarShape provides BarShape.Beside) {
+            CompositionLocalProvider(LocalBarShape provides BarShape.Five) {
                 Box(Modifier.fillMaxSize()) {
                     val scope = rememberCoroutineScope()
                     BarLayer(
@@ -59,16 +59,19 @@ class BarTrialComposeTest : NotesComposeTest() {
 
     // @feature:views.phone-bar
     @Test
-    fun fourPlacesWithThePlusBesideThem() {
+    fun fivePlacesWithThePlusAboveThem() {
         show()
-        val slots = listOf("nav-slot-0", "nav-slot-1", "nav-slot-2", "nav-browse").map(::bounds)
+        val slots = listOf("nav-slot-0", "nav-slot-1", "nav-slot-2", "nav-slot-3", "nav-browse").map(::bounds)
         slots.zipWithNext { a, b -> assertTrue("in a row", a.center.x < b.center.x) }
         val plus = bounds("new-task")
-        assertTrue("right of Browse", plus.left > slots.last().right)
-        assertEquals("level with the pill", slots.last().center.y, plus.center.y, 2f)
+        assertTrue("above the bar", plus.bottom < slots.last().top)
+        // (The slots are [Bar.inset] inside the pill.)
+        val px = rule.density.density
+        assertEquals("clear of the pill", Bar.plusLift.value * px, slots.last().top - Bar.inset.value * px - plus.bottom, 2f)
+        assertTrue("over Browse, at the bar's end", plus.center.x > slots[3].right)
         rule.onNodeWithTag("nav-search").assertDoesNotExist()
-        for (i in 0..2) rule.onNodeWithTag("nav-slot-$i").performClick()
-        assertEquals(listOf("inbox", "today", "upcoming"), opened)
+        for (i in 0..3) rule.onNodeWithTag("nav-slot-$i").performClick()
+        assertEquals(listOf("inbox", "today", "upcoming", "habits"), opened)
         rule.onNodeWithTag("nav-browse").performClick()
         assertEquals(BarCard.Browse, ui.barCard)
     }
@@ -78,8 +81,8 @@ class BarTrialComposeTest : NotesComposeTest() {
     @Config(qualifiers = "de-w360dp-h740dp-xxhdpi", fontScale = 2f)
     fun largeTextKeepsTheNamesWholeAndApart() {
         show()
-        val names = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag("nav-browse") or hasTestTag("nav-slot-0") or hasTestTag("nav-slot-1") or hasTestTag("nav-slot-2")), useUnmergedTree = true).fetchSemanticsNodes()
-        assertEquals(4, names.size)
+        val names = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult) and hasAnyAncestor(hasTestTag("nav-browse") or hasTestTag("nav-slot-0") or hasTestTag("nav-slot-1") or hasTestTag("nav-slot-2") or hasTestTag("nav-slot-3")), useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(5, names.size)
         val drawn = names.map { n ->
             val out = mutableListOf<TextLayoutResult>()
             n.config[SemanticsActions.GetTextLayoutResult].action!!(out)

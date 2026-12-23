@@ -132,7 +132,7 @@ fun EnsydoApp(vm: AppViewModel) {
         if (state.phase != Phase.Starting) CompositionLocalProvider(
             LocalMoveKey provides vm.moveKey,
             LocalInvitations provides invitations,
-            LocalBarShape provides if (devOn(DevSwitches.BarTrial)) BarShape.Beside else BarShape.Above,
+            LocalBarShape provides if (devOn(DevSwitches.BarTrial)) BarShape.Five else BarShape.Own,
         ) { Screens(vm, state) }
     }
 }
@@ -146,7 +146,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val c = LocalColors.current
     val density = LocalDensity.current
     val shape = LocalBarShape.current
-    val trial = shape == BarShape.Beside
+    val trial = shape == BarShape.Five
     val scope = rememberCoroutineScope()
     val ui = remember { Chrome() }
     val cards = remember { BarCardState(scope) }
@@ -493,14 +493,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             )
             val barSink by animateFloatAsState(if (ui.card != null) 1f else 0f, motion.tween(EnsydoTokens.duration.sink, easing = LinearEasing), label = "barSink")
             // The lit place: the card's button, else the place the stack's first route shows
-            // (Upcoming: Today's place when it came from there, else an Upcoming place).
+            // (Upcoming: Today's place when it came from there, else an Upcoming place; the new navigation's: [BarTrial.placeOf]).
             // @feature:views.phone-bar
             val current = when (ui.barCard) {
                 BarCard.Browse -> places.size
                 BarCard.Search -> places.indexOfFirst { it.kind == ChoiceKind.Search }.takeIf { it >= 0 }
                 BarCard.Places -> ui.slotPicking
                 null -> {
-                    val shown = if (stack.first() == Route.Upcoming && cycledToUpcoming) "today" else (if (trial) BarTrial.placeOf(stack.first()) else null) ?: shownPlace(stack.first(), state.inboxId)
+                    val shown = if (stack.first() == Route.Upcoming && cycledToUpcoming) "today" else (if (trial) BarTrial.placeOf(stack) else null) ?: shownPlace(stack.first(), state.inboxId)
                     // (Today's place, cycled, is drawn as Upcoming but still Today's.)
                     places.indexOfFirst { it.isPlace(shown) }.takeIf { it >= 0 }
                 }
@@ -545,7 +545,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             state = state,
                             ui = ui,
                             cards = cards,
-                            place = place,
+                            place = if (trial && stack.last() == Route.Routines) Place.Routines else place,
                             onOpenInbox = { openPlace(Place.Inbox) },
                             calendar = stack.first() == Route.Calendar,
                             onOpenCalendar = {
