@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.calendar
 
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,7 +61,7 @@ class CalendarNavTest {
     private val days = mutableListOf<String>()
     private val shown = mutableListOf<LayerChanges>()
 
-    private fun show(headerStart: @Composable RowScope.() -> Unit = {}) = compose.setContent {
+    private fun show(switcher: ViewSwitcher? = null) = compose.setContent {
         EnsydoTheme {
             CalendarContent(
                 rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
@@ -79,7 +78,7 @@ class CalendarNavTest {
                 layersOf = { ScreenState.Ready(layers) },
                 onLayers = { shown += it },
                 onDay = { days += it },
-                headerStart = headerStart,
+                switcher = switcher,
             )
         }
     }
@@ -168,11 +167,23 @@ class CalendarNavTest {
 
     // @feature:calendar.views
     @Test
-    fun aHostsControlsSitInTheHeaderBeforeTheViewMenu() {
-        show { androidx.compose.material3.Text("List", androidx.compose.ui.Modifier.testTag("host-switch")) }
+    fun aHostsSwitchTakesTheViewsAndTheMenuKeepsWhatsShown() {
+        lateinit var pick: (CalendarRange) -> Unit
+        show(ViewSwitcher(listOf(CalendarRange.Week, CalendarRange.Month)) { shown, onPick ->
+            pick = onPick
+            androidx.compose.material3.Text(shown.tag, androidx.compose.ui.Modifier.testTag("host-switch"))
+        })
         val host = compose.onNodeWithTag("host-switch").fetchSemanticsNode().boundsInRoot
         val menu = compose.onNodeWithTag("calendar-view").fetchSemanticsNode().boundsInRoot
-        assertTrue(host.right <= menu.left && host.center.y in menu.top..menu.bottom)
+        assertTrue("under the header", host.top >= menu.bottom)
+        compose.onNodeWithTag("calendar-view").performClick()
+        compose.onNodeWithTag("calendar-view-week").assertDoesNotExist()
+        compose.onNodeWithTag("calendar-show-completed").performClick()
+        assertEquals(listOf(LayerChanges(emptyList(), listOf("completed"))), shown)
+        compose.runOnIdle { pick(CalendarRange.Week) }
+        compose.waitForIdle()
+        assertEquals(CalendarRange.Week, range)
+        compose.onAllNodesWithTag("calendar-days").onFirst().assertExists()
     }
 
     // @feature:calendar.views

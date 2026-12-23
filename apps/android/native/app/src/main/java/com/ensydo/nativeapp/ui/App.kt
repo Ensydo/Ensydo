@@ -329,8 +329,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val px = density.density
         val barBottom = Bar.bottom()
         val plusCenter = Offset(
-            w - (Bar.edge.value + Bar.plus.value / 2f) * px,
-            h - (barBottom + Bar.plusRise(shape) + Bar.plus / 2).value * px,
+            w - (Bar.edge(shape).value + Bar.plus(shape).value / 2f) * px,
+            h - (barBottom + Bar.plusRise(shape) + Bar.plus(shape) / 2).value * px,
         )
 
         fun newTask() {
@@ -888,7 +888,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // The last bulk action's toast with its Undo, above the bar.
         val undoToast by vm.undoToast.collectAsState()
-        if (ready) UndoHost(undoToast, barBottom + Bar.height + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
+        if (ready) UndoHost(undoToast, barBottom + Bar.height(shape) + 8.dp, onUndo = vm::undo, onGone = vm::undoGone)
         // A list's Export: the system's picker asks where its file goes.
         // @feature:lists.export
         // @feature:areas.share-confirm
@@ -898,7 +898,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ExportSaver(exportAsk, onAsked = vm::exportAsked, onPicked = vm::saveExport)
         // @feature:account.forgot-password
         // What a password reset ended besides the sessions, once signed in.
-        if (ready) RevokedHost(state.revoked, barBottom + Bar.height + 8.dp, onGone = vm::revokedSeen)
+        if (ready) RevokedHost(state.revoked, barBottom + Bar.height(shape) + 8.dp, onGone = vm::revokedSeen)
 
         RoutineEditorSheet(vm.routineEditor)
         // A swiped row's dates. (The sheet itself is always here, so it can ride down once the task is let go.)

@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -43,6 +42,7 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.EllipsisVertical
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import androidx.compose.runtime.Composable
@@ -108,6 +108,12 @@ enum class CalendarRange(val count: Int, val label: Int, val tag: String) {
     Month(0, R.string.calendar_month, "month"),
 }
 
+/**
+ * A host's own switch between views, under the header in place of the view menu's: the [views] it
+ * offers, and [content] drawing it for the one shown (Day too: a day opened from the month).
+ */
+class ViewSwitcher(val views: List<CalendarRange>, val content: @Composable (shown: CalendarRange, onPick: (CalendarRange) -> Unit) -> Unit)
+
 /** The calendar from its view model: a page per month or run of days, swiped sideways, today's in the middle. */
 // @feature:calendar.views
 @Composable
@@ -115,8 +121,8 @@ fun CalendarScreen(
     vm: CalendarViewModel,
     onAdd: (CalendarSpot) -> Unit = {},
     onOpen: (TaskRow) -> Unit = {},
-    /** Drawn in the header row before the view menu (a host's own controls). */
-    headerStart: @Composable RowScope.() -> Unit = {},
+    /** The host's switch between views, in place of the view menu's. */
+    switcher: ViewSwitcher? = null,
     /** False: the host keeps the status bar's room, so the header doesn't add it. */
     statusInset: Boolean = true,
     onRoutine: (id: String, date: String, ring: Boolean) -> Unit = { _, _, _ -> },
@@ -126,7 +132,9 @@ fun CalendarScreen(
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
     // The view chosen last (kept on the device); known at once but for the first open after the
     // app started, when nothing is drawn until it's read.
-    val chosen = vm.range.collectAsState().value ?: return
+    val kept = vm.range.collectAsState().value ?: return
+    // One a host's switch doesn't offer (Day or Schedule, chosen before): its first.
+    val chosen = if (switcher == null || kept in switcher.views) kept else switcher.views.first()
     var anchor by rememberSaveable { mutableStateOf(openAt) }
     // A day opened from the month: Day at it, not the calendar's view; Back goes to the month again.
     var peeking by rememberSaveable { mutableStateOf(openAt != null) }
@@ -142,9 +150,12 @@ fun CalendarScreen(
         range = range,
         anchor = anchor,
         onRange = {
+            // By a host's switch from a day opened in the month back to the month: where it was, as Back.
+            if (switcher == null || !peeking || it != chosen) {
+                vm.choose(it)
+                anchor = null
+            }
             peeking = false
-            vm.choose(it)
-            anchor = null
         },
         onAnchor = { anchor = it },
         onDay = { day ->
@@ -160,7 +171,7 @@ fun CalendarScreen(
         onMakeTask = vm::makeTask,
         layersOf = { heldLayers(vm) },
         onLayers = vm::layers,
-        headerStart = headerStart,
+        switcher = switcher,
         statusInset = statusInset,
         onCheck = vm::setDone,
         onRoutine = onRoutine,
@@ -252,8 +263,8 @@ fun CalendarContent(
     onLayers: (LayerChanges) -> Unit = {},
     /** A day tapped in the month: that day, in Day. */
     onDay: (String) -> Unit = {},
-    /** Drawn in the header row before the view menu (a host's own controls). */
-    headerStart: @Composable RowScope.() -> Unit = {},
+    /** The host's switch between views, in place of the view menu's. */
+    switcher: ViewSwitcher? = null,
     /** False: the host keeps the status bar's room, so the header doesn't add it. */
     statusInset: Boolean = true,
     /** A task's checkbox in the Schedule: its id and whether it's now done. */
@@ -265,7 +276,7 @@ fun CalendarContent(
     var event by rememberSaveable { mutableStateOf<String?>(null) }
     var layers by rememberSaveable { mutableStateOf(false) }
     CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck, LocalRoutineTap provides onRoutine) {
-        CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, headerStart, statusInset) { layers = true }
+        CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, switcher, statusInset) { layers = true }
     }
     EventSheet(event, eventOf, onMakeTask) { event = null }
     LayersSheet(layers, layersOf, onLayers) { layers = false }
@@ -341,7 +352,7 @@ private fun CalendarPages(
     onDay: (String) -> Unit,
     layersOf: @Composable () -> ScreenState<CalendarLayersModel>,
     onShow: (LayerChanges) -> Unit,
-    headerStart: @Composable RowScope.() -> Unit,
+    switcher: ViewSwitcher?,
     statusInset: Boolean,
     onLayers: () -> Unit,
 ) {
@@ -364,9 +375,21 @@ private fun CalendarPages(
     val today = centre?.today ?: centreDays?.today
     var picking by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.background).testTag(Route.Calendar.tag)) {
+        val pick = { r: CalendarRange ->
+            onRange(r)
+            scope.launch { pager.scrollToPage(CENTRE) }
+            Unit
+        }
         // The month (a tap goes to a date), then the view menu and Today (the web's phone header; the view menu also opens what it shows; Plan isn't built yet).
         Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = status + 10.dp, bottom = 10.dp),
+            // (With a host's switch, the page header's own measures: the switch stays put between the host's pages.)
+            Modifier.fillMaxWidth().then(
+                if (switcher == null) {
+                    Modifier.padding(start = 12.dp, end = 4.dp, top = status + 10.dp, bottom = 10.dp)
+                } else {
+                    Modifier.padding(start = 8.dp, end = 4.dp, top = status + 12.dp, bottom = 8.dp).height(44.dp)
+                },
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val shown = (keyAt(pager.currentPage) ?: centre?.month ?: centreDays?.from)?.take(7)
@@ -387,11 +410,7 @@ private fun CalendarPages(
                     Ico(LucidePaths.Search, c.foreground, 20.dp)
                 }
             }
-            headerStart()
-            ViewMenu(range, layersOf, onShow, onLayers) { r ->
-                onRange(r)
-                scope.launch { pager.scrollToPage(CENTRE) }
-            }
+            if (switcher == null) ViewMenu(range, layersOf, onShow, onLayers, onPick = pick)
             if (today != null) {
                 val label = stringResource(R.string.calendar_go_today)
                 // A stock Material 3 icon button (ui/Material.kt styles it from the web's tokens).
@@ -409,7 +428,9 @@ private fun CalendarPages(
                     TodayIcon(today.takeLast(2).trimStart('0'), c.foreground)
                 }
             }
+            if (switcher != null) ViewMenu(range, layersOf, onShow, onLayers, onPick = null)
         }
+        switcher?.content?.invoke(range, pick)
         HorizontalPager(
             state = pager,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -461,7 +482,8 @@ private fun CalendarPages(
 /**
  * The view menu (the web's phone one): Schedule, Day, 3 days, Week, Month, then Show completed and
  * Show declined (switched as the layers are, read from the layers' screen while it's open) and what
- * it shows; a stock M3 menu.
+ * it shows; a stock M3 menu. Without [onPick] (a host's switch has the views) it's the header's ⋮,
+ * with only what's shown.
  */
 @Composable
 private fun ViewMenu(
@@ -469,7 +491,7 @@ private fun ViewMenu(
     layersOf: @Composable () -> ScreenState<CalendarLayersModel>,
     onShow: (LayerChanges) -> Unit,
     onLayers: () -> Unit,
-    onPick: (CalendarRange) -> Unit,
+    onPick: ((CalendarRange) -> Unit)?,
 ) {
     val c = LocalColors.current
     var open by remember { mutableStateOf(false) }
@@ -492,16 +514,16 @@ private fun ViewMenu(
         }
         pending = emptySet()
     }
-    val label = stringResource(R.string.calendar_view_menu)
+    val label = stringResource(if (onPick != null) R.string.calendar_view_menu else R.string.more)
     Box {
         IconButton(
             onClick = { open = true },
             modifier = Modifier.testTag("calendar-view").semantics { contentDescription = label },
         ) {
-            Ico(LucidePaths.CalendarRange, c.foreground, 20.dp)
+            Ico(if (onPick != null) LucidePaths.CalendarRange else LucidePaths.EllipsisVertical, c.foreground, 20.dp)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.popover) {
-            for (r in CalendarRange.entries) {
+            if (onPick != null) for (r in CalendarRange.entries) {
                 DropdownMenuItem(
                     text = { Txt(stringResource(r.label), Type.row, c.foreground) },
                     onClick = {
@@ -516,7 +538,7 @@ private fun ViewMenu(
                     modifier = Modifier.testTag("calendar-view-${r.tag}"),
                 )
             }
-            HorizontalDivider(color = c.border)
+            if (onPick != null) HorizontalDivider(color = c.border)
             if (open) {
                 // @feature:calendar.layers
                 for ((key, label, on) in listOf(
