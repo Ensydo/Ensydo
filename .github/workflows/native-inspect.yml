@@ -93,6 +93,27 @@ jobs:
           path: ${{ runner.temp }}/before
           run-id: ${{ inputs.compare }}
           github-token: ${{ github.token }}
+      # Throwaway: the APK release.yml built (its run ID in `compare`), test-signed here.
+      - name: Download the release's APK
+        if: ${{ inputs.what == 'steps' && inputs.compare != '' }}
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-native-unsigned
+          path: ${{ runner.temp }}/release
+          run-id: ${{ inputs.compare }}
+          github-token: ${{ github.token }}
+      - name: Sign it with a test key
+        if: ${{ inputs.what == 'steps' && inputs.compare != '' }}
+        run: |
+          cd "$RUNNER_TEMP/release"
+          sha256sum ./*.apk | tee "$RUNNER_TEMP/release.txt"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$JAVA_HOME_21_X64/bin/keytool" -genkeypair -keystore k.jks -storepass throwaway -keypass throwaway -alias k -keyalg RSA -validity 30 -dname CN=test
+          "$tools/zipalign" -f -P 16 4 ./*.apk aligned.out
+          "$tools/apksigner" sign --ks k.jks --ks-pass pass:throwaway --key-pass pass:throwaway --out "$RUNNER_TEMP/ensydo-native.apk" aligned.out
+          "$tools/aapt2" dump badging "$RUNNER_TEMP/ensydo-native.apk" | head -1 | tee -a "$RUNNER_TEMP/release.txt"
+          mkdir -p "$RUNNER_TEMP/inspect" && cp "$RUNNER_TEMP/release.txt" "$RUNNER_TEMP/inspect/"
       - name: The Rust server and the CLI
         timeout-minutes: 15
         uses: ./.github/actions/native-server
