@@ -568,6 +568,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         }
                     },
                     browse = {
+                        // @feature:views.browse-favourites
+                        // (Remembered: Browse's rows are, on what they draw with.)
+                        val favourites = remember(bar.favourites, bar.choices, shown, barPlaces) {
+                            BrowseFavourites(bar.favourites, bar.choices, shown, open = { goTo(it) }, set = barPlaces::favourite)
+                        }
                         BrowseCard(
                             state = state,
                             ui = ui,
@@ -598,6 +603,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             openFilter = (stack.first() as? Route.Filter)?.id,
                             progress = listProgress.value,
                             tiles = tiles.value,
+                            favourites = favourites.takeIf { trial },
                             onOpenFilter = { id ->
                                 ui.barCard = null
                                 ui.headerMenu = null

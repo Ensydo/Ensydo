@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -23,9 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -47,6 +51,7 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
@@ -95,6 +100,8 @@ fun BrowseCard(
     tiles: BrowseTiles? = null,
     /** The areas' ⋯ (an area's heading opens its menu); null: no menus. */
     areas: AreaMenus? = null,
+    /** The user's favourite places, a row above the lists (the new navigation's); null: none. */
+    favourites: BrowseFavourites? = null,
     /** The search field: search lifts over the screen. */
     onOpenSearch: () -> Unit = {},
 ) {
@@ -140,8 +147,8 @@ fun BrowseCard(
             .testTag("browse"),
     ) {
         // Remembered, so the rows' lambdas stay the same until what they use changes.
-        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress, tiles) {
-            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress, tiles)
+        val rows = remember(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress, tiles, favourites) {
+            BrowseRowsScope(state, ui, place, calendar, reminders, bin, openArea, view, onOpenInbox, onOpenList, onOpenCalendar, onOpenReminders, onOpenBin, onOpenArea, onOpenPlace, onOpenView, areas, openFilter, onOpenFilter, progress, tiles, favourites)
         }
         // The head: the sheet's grip, the account and the bell, search, the tools. It drags the
         // sheet; a gap sets each part apart.
@@ -172,18 +179,30 @@ fun BrowseCard(
             Spacer(Modifier.height(14.dp))
             if (LocalBarShape.current == BarShape.Five) rows.tilesRow() else for (row in browseHeadRows) rows.row()
         }
+        // A favourite held and "Change" picked: the places to pick from stand in for the lists.
+        var picking by remember { mutableStateOf<BarChoice?>(null) }
+        val pickScroll = rememberScrollState()
+        LaunchedEffect(picking) { pickScroll.scrollTo(0) }
+        val was = picking.takeIf { favourites != null }
+        if (was != null) BackHandler { picking = null }
+        val shownScroll = if (was != null) pickScroll else scroll
         Column(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .nestedScroll(connection)
-                .edgeScroll(ui.picks, scroll)
-                .verticalScroll(scroll)
+                .edgeScroll(ui.picks, shownScroll)
+                .verticalScroll(shownScroll)
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp)
                 .padding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues())
                 .padding(bottom = 8.dp),
         ) {
-            for (row in browseRows) rows.row()
+            if (was != null && favourites != null) {
+                FavouritePicker(favourites, ui, was) { picking = null }
+            } else {
+                favourites?.let { f -> FavouritesRow(f) { picking = it } }
+                for (row in browseRows) rows.row()
+            }
         }
     }
 }
@@ -285,6 +304,8 @@ internal fun BrowseRow(
     tag: String? = null,
     /** At the row's end, after its numbers (a list's pie), in the lit row's ink ([mono]). */
     end: (@Composable (mono: Color?) -> Unit)? = null,
+    /** What holding it does (its menu: [FavouriteHold]). */
+    onHold: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -302,6 +323,8 @@ internal fun BrowseRow(
         fill = fill,
         pressed = if (lit) c.foreground else c.accent,
         contentAlignment = Alignment.CenterStart,
+        onHold = onHold,
+        holdLabel = if (onHold != null) stringResource(R.string.favourite_hold) else null,
     ) {
         Row(Modifier.padding(start = BrowseEdge.START + indent, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             mark(if (lit) c.background else null)

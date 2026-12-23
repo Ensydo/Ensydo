@@ -1,12 +1,13 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,6 +19,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
+import com.ensydo.nativeapp.screens.bar.BarRow
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.screens.view.viewHead
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
@@ -136,43 +138,46 @@ internal fun PlaceMark(choice: BarChoice, mono: Color?) {
 
 /**
  * The place picker (MobileNavMenu's `slot` card): a bar place held, every place it can open in
- * the core's order and groups (a hairline between them), areas that aren't places as headings,
- * lists a step in under their area; [now] (what the place opens) lit. Browse's rows, so a finger
+ * the core's order ([PlaceRows]); [now] (what the place opens) lit. Browse's rows, so a finger
  * slid up from the held place picks one ([PickRegistry], `slot-pick:<value>`); a tap does too.
  */
 // @feature:views.phone-bar
 @Composable
 fun PlacePicker(model: BarModel, ui: Chrome, now: BarChoice?, onPick: (String) -> Unit) {
     val c = LocalColors.current
-    val rows = model.choices
     val scroll = rememberScrollState()
     val most = (LocalConfiguration.current.screenHeightDp * 0.5f).dp
     Column(Modifier.fillMaxWidth().testTag("place-picker")) {
         Txt(stringResource(R.string.nav_slot_opens), Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 10.dp, bottom = 6.dp))
         Column(Modifier.fillMaxWidth().heightIn(max = most).edgeScroll(ui.picks, scroll).verticalScroll(scroll).padding(bottom = 6.dp)) {
-            rows.forEachIndexed { n, row ->
-                if (n > 0 && row.group != rows[n - 1].group) {
-                    HorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 4.dp).testTag("place-picker-rule"), color = c.border)
-                }
-                val choice = row.choice
-                val heading = row.heading
-                if (choice != null) {
-                    BrowseRow(
-                        ui,
-                        "slot-pick:${choice.value}",
-                        placeLabel(choice),
-                        { mono -> PlaceMark(choice, mono) },
-                        0,
-                        current = now != null && now.isPlace(choice.value),
-                        indent = if (row.depth > 0) 16.dp else 0.dp,
-                        tag = "slot-pick:${choice.value}",
-                    ) { onPick(choice.value) }
-                } else if (heading != null) {
-                    val name = heading.name?.ifEmpty { stringResource(R.string.untitled) }
-                        ?: stringResource(if (heading.shared) R.string.area_shared_with_you else R.string.area_default)
-                    Txt(name, Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp))
-                }
-            }
+            PlaceRows(model.choices, ui, now, onPick)
+        }
+    }
+}
+
+/** Places to pick from, in the core's groups (a gap between them): areas that aren't places as headings, lists a step in under their area. */
+@Composable
+internal fun PlaceRows(rows: List<BarRow>, ui: Chrome, now: BarChoice?, onPick: (String) -> Unit) {
+    val c = LocalColors.current
+    rows.forEachIndexed { n, row ->
+        if (n > 0 && row.group != rows[n - 1].group) Spacer(Modifier.height(12.dp))
+        val choice = row.choice
+        val heading = row.heading
+        if (choice != null) {
+            BrowseRow(
+                ui,
+                "slot-pick:${choice.value}",
+                placeLabel(choice),
+                { mono -> PlaceMark(choice, mono) },
+                0,
+                current = now != null && now.isPlace(choice.value),
+                indent = if (row.depth > 0) 16.dp else 0.dp,
+                tag = "slot-pick:${choice.value}",
+            ) { onPick(choice.value) }
+        } else if (heading != null) {
+            val name = heading.name?.ifEmpty { stringResource(R.string.untitled) }
+                ?: stringResource(if (heading.shared) R.string.area_shared_with_you else R.string.area_default)
+            Txt(name, Type.label, c.mutedForeground, Modifier.padding(start = 14.dp, top = 10.dp, bottom = 4.dp))
         }
     }
 }

@@ -42,6 +42,9 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
     /** The places opened last on this device, newest first; null until read. */
     private val recent = MutableStateFlow<List<String>?>(null)
 
+    /** Browse's favourite places as this device stores them; null until read. */
+    private val favourites = MutableStateFlow<List<String>?>(null)
+
     /** The place shown, as the bar's places name it (null: none of them). */
     private val current = MutableStateFlow<String?>(null)
 
@@ -54,8 +57,9 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
             recent.compareAndSet(null, store.loadRecent())
             remember()
         }
+        viewModelScope.launch(Dispatchers.IO) { favourites.compareAndSet(null, store.loadFavourites()) }
         viewModelScope.launch(Dispatchers.Default) {
-            combine(_slots.filterNotNull(), recent.filterNotNull(), current) { s, r, c -> s to BarModel.key(s, r, c) }
+            combine(_slots.filterNotNull(), recent.filterNotNull(), current, favourites.filterNotNull()) { s, r, c, f -> s to BarModel.key(s, r, c, f) }
                 .distinctUntilChanged { a, b -> a.second == b.second }
                 .collectLatest { (keyed, key) ->
                 val changes = Channel<Unit>(Channel.CONFLATED)
@@ -94,6 +98,13 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
         // (update retries when the load or another place lands at once.)
         val next = recent.updateAndGet { it?.let { r -> BarModel.remember(r, id) } } ?: return
         viewModelScope.launch(saving) { store.saveRecent(next) }
+    }
+
+    /** Browse's favourite [was] becomes [value] ([BarModel.withFavourite]: null adds, or takes out). */
+    // @feature:views.browse-favourites
+    fun favourite(was: String?, value: String?) {
+        val next = favourites.updateAndGet { it?.let { f -> BarModel.withFavourite(f, was, value) } } ?: return
+        viewModelScope.launch(saving) { store.saveFavourites(next) }
     }
 
     /** Place [i] opens [value] from now on: the one that held it gets place [i]'s (the core's `with_slot`). */

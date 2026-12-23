@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.testTag
 import com.ensydo.nativeapp.ui.tokens.Radii
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -166,6 +167,9 @@ fun PressBox(
     pressed: Color = LocalColors.current.accent,
     contentAlignment: Alignment = Alignment.Center,
     enabled: Boolean = true,
+    /** What holding it does, and its name for TalkBack. */
+    onHold: (() -> Unit)? = null,
+    holdLabel: String? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -174,7 +178,13 @@ fun PressBox(
         modifier
             .clip(shape)
             .background(if (down) pressed else fill)
-            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+            .then(
+                if (onHold == null) {
+                    Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier.combinedClickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onClick)
+                },
+            ),
         contentAlignment = contentAlignment,
         content = content,
     )

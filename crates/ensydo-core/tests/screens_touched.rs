@@ -175,6 +175,7 @@ fn shown() -> Vec<ScreenKey> {
             opens: vec!["assigned".into(), "filter".into()],
             recent: vec!["list2".into()],
             current: None,
+            favourites: Vec::new(),
         },
         ScreenKey::ListProgress,
         ScreenKey::Tiles,

@@ -1132,6 +1132,7 @@ fn a_screen_that_tells_lists_apart_by_role_reads_the_spaces() {
             opens: vec![],
             recent: vec![],
             current: None,
+            favourites: Vec::new(),
         },
     ];
     for key in keys {

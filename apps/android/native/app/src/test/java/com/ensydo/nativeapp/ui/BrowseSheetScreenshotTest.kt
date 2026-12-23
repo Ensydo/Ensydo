@@ -15,10 +15,13 @@ import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.BrowseSmart
 import com.ensydo.nativeapp.core.BrowseTiles
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.core.NextEvent
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.ui.lucide.BookOpen
+import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Sprout
 import com.ensydo.nativeapp.ui.lucide.Target
@@ -33,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BrowseSheetScreenshotTest {
-    private fun capture(name: String, state: UiState = SAMPLE, progress: ListProgress? = null, tiles: BrowseTiles? = null) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, state: UiState = SAMPLE, progress: ListProgress? = null, tiles: BrowseTiles? = null, favourites: BrowseFavourites? = null) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme { CompositionLocalProvider(LocalBarShape provides if (tiles != null) BarShape.Five else BarShape.Own) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 val scope = rememberCoroutineScope()
@@ -56,7 +59,7 @@ class BrowseSheetScreenshotTest {
                     onSearchAgain = {},
                     onNewTask = {},
                     onHoldPick = {},
-                    browse = { BrowseCard(state, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}, progress = progress, tiles = tiles) },
+                    browse = { BrowseCard(state, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}, progress = progress, tiles = tiles, favourites = favourites) },
                     search = {},
                 )
             }
@@ -134,7 +137,30 @@ class BrowseSheetScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
     fun tilesLarge() = capture("browse-tiles-large", tiles = TILES)
 
+    /** Browse's favourites, four and all five of them, and at large text, three across. */
+    // @feature:views.browse-favourites
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun favouritesLight() = capture("browse-favourites-light", tiles = TILES, favourites = BrowseFavourites(FAVOURITES.take(4)))
+
+    // @feature:views.browse-favourites
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun favouritesDark() = capture("browse-favourites-dark", tiles = TILES, favourites = BrowseFavourites(FAVOURITES))
+
+    // @feature:views.browse-favourites
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun favouritesLarge() = capture("browse-favourites-large", tiles = TILES, favourites = BrowseFavourites(FAVOURITES))
+
     companion object {
+        private val FAVOURITES = listOf(
+            BarChoice("groceries", ChoiceKind.List, "Groceries", ListGlyph.Lucide(LucidePaths.List), "green"),
+            BarChoice("work", ChoiceKind.List, "Work projects", ListGlyph.Lucide(LucidePaths.Target), "purple"),
+            BarChoice("house", ChoiceKind.Area, "House", ListGlyph.Lucide(LucidePaths.Sofa)),
+            BarChoice("someday", ChoiceKind.View),
+            BarChoice("garden", ChoiceKind.List, "Garden", ListGlyph.Lucide(LucidePaths.Sprout), "teal"),
+        )
         private val TILES = BrowseTiles(4, 3, 1, calendars = true, next = NextEvent("Lunch", 12 * 60))
         private val PROGRESS = ListProgress(mapOf("groceries" to 0, "home" to 30, "work" to 65, "reading" to 100, "garden" to 8))
 

@@ -426,6 +426,7 @@ fn opening(tasks: usize) -> Opening {
             opens: Vec::new(),
             recent: Vec::new(),
             current: Some(format!("list{i}")),
+            favourites: Vec::new(),
         };
         core.update(ev(screens::Event::Show { key: key.clone() }));
         core.update(ev(screens::Event::Hide { key }));
