@@ -1343,6 +1343,137 @@ fn exporting_a_list_not_shown_fails_with_no_file() {
     );
 }
 
+/// A record of the user's own space (`u1`), of `kind`.
+fn own(id: &str, kind: &str, fields: &Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: "u1".into(),
+        key_id: "master".into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "00000000100aadev1", "fields": fields })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+// @feature:backup.export-json
+#[test]
+fn export_all_writes_every_list_and_habit_as_one_json_file_and_writes_nothing() {
+    let mut w = world(&[
+        list("inbox", &json!({ "inbox": true, "order": "a0" })),
+        list("a1", &json!({ "name": "Work", "order": "a1" })),
+        list(
+            "old",
+            &json!({ "order": "a2", "archivedAt": "2026-12-01T00:00:00.000Z" }),
+        ),
+        list(
+            "bin",
+            &json!({ "order": "a3", "deletedAt": "2026-12-02T00:00:00.000Z" }),
+        ),
+        list("routine", &json!({ "order": "a4", "forRoutine": true })),
+        item("t1", "a1", &json!({ "title": "Open" })),
+        item(
+            "t2",
+            "a1",
+            &json!({ "completedAt": "2026-08-01T00:00:00.000Z" }),
+        ),
+        item("t3", "bin", &json!({})),
+        item("t4", "routine", &json!({})),
+        own(
+            "c1",
+            "habitCategory",
+            &json!({ "name": "Health", "order": "a0" }),
+        ),
+        own(
+            "h1",
+            "habit",
+            &json!({
+                "name": "Walk", "goal": { "per": "day", "count": 1 }, "order": "a0",
+                "startDate": "2026-12-01",
+            }),
+        ),
+        own(
+            "p1",
+            "habitPrefs",
+            &json!({ "habit": "h1", "category": "c1" }),
+        ),
+        own(
+            "h2",
+            "habit",
+            &json!({
+                "name": "Old", "goal": { "per": "day", "count": 1 }, "order": "a1",
+                "startDate": "2026-01-01",
+            }),
+        ),
+        own(
+            "p2",
+            "habitPrefs",
+            &json!({ "habit": "h2", "archivedAt": "2026-06-01T00:00:00.000Z" }),
+        ),
+    ]);
+    let notes = w.lists(ListsEvent::ExportAll { now: NOON });
+    let (made, ids, error) = done(&notes);
+    assert_eq!((made, ids.is_empty(), error), (None, true, None));
+    assert!(!notes.contains(&SyncOp::PushSoon));
+    assert_eq!(export_of(&notes), Some(ExportKind::Json));
+    let file = exported(&notes).unwrap();
+    assert_eq!(file.kind, ExportKind::Json);
+    assert_eq!(file.name, "ensydo-2026-12-16.json");
+    assert!(file.text.ends_with("}\n"));
+    let data: Value = serde_json::from_str(&file.text).unwrap();
+    assert_eq!(
+        (&data["format"], &data["scope"], &data["exportedAt"]),
+        (
+            &json!("ensydo-export"),
+            &json!("all"),
+            &json!("2026-12-16T11:00:00.000Z")
+        )
+    );
+    // Archived and trashed lists too, not the routine's.
+    let lists: Vec<_> = data["lists"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(lists, ["inbox", "a1", "old", "bin"]);
+    let tasks: Vec<_> = data["lists"][1]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(tasks, ["t1", "t2"]);
+    assert_eq!(data["lists"][3]["tasks"][0]["id"], "t3");
+    // Every habit, archived ones too, with its category's name.
+    let habits: Vec<_> = data["habits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| {
+            (
+                h["id"].clone(),
+                h["category"].clone(),
+                h["archivedAt"].is_null(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        habits,
+        vec![
+            (json!("h1"), json!("Health"), true),
+            (json!("h2"), json!(null), false),
+        ]
+    );
+    // The shell's JSON for the event.
+    let e: ListsEvent = serde_json::from_value(json!({ "event": "exportAll", "now": 1 })).unwrap();
+    assert_eq!(e, ListsEvent::ExportAll { now: 1 });
+}
+
 #[test]
 fn a_create_or_an_edit_offers_no_undo_and_the_toast_reads_as_json() {
     let mut w = world(&[list("l1", &json!({}))]);

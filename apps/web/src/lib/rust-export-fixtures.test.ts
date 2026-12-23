@@ -2,13 +2,23 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
 import { normalize, project, type LocalRecord } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
-import { exportName, exportOneList, fileSafe, repeatText, toCsv, toJson } from './export';
+import {
+  exportAll,
+  exportName,
+  exportOneList,
+  fileSafe,
+  repeatText,
+  toCsv,
+  toJson,
+} from './export';
 
 /**
  * Vectors for the Rust kernel's export (`crates/ensydo-kernel/src/export.rs`,
  * `tests/export.rs`): the web's real `exportOneList` + `toJson`, `toCsv` and `exportName` for
  * each list of these records (open, done, won't do and trashed tasks, notes, quoting, repeats,
- * an empty list, the Inbox), and `fileSafe` and `repeatText` on their own.
+ * an empty list, the Inbox), and `fileSafe` and `repeatText` on their own; and `exportAll` of
+ * these records with `MORE` (a list in the trash, one made for a routine that's left out, habits
+ * with a category, archived or not) as everything's export.
  *
  * After changing any of them: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-export` in
  * `apps/web`, then `pnpm format` (this test compares the file's values).
@@ -163,6 +173,56 @@ const RECORDS = [
   item('T11', 'L3', { title: 'Only trashed', deletedAt: '2026-12-01T00:00:00Z' }),
 ];
 
+/** Added for everything's export (`exportAll`) only */
+const MORE = [
+  list('LT', { name: 'Binned', order: 'a6', deletedAt: '2026-12-05T00:00:00.000Z' }),
+  item('T12', 'LT', { title: 'In a binned list' }),
+  list('LR', { name: 'Morning', order: 'a7', forRoutine: true }),
+  item('T13', 'LR', { title: 'Stretch' }),
+  record('cat1', 'me', { type: 'habitCategory', fields: { name: 'Health', order: 'a0' } }),
+  record('H1', 'me', {
+    type: 'habit',
+    fields: {
+      name: 'Walk, "daily"',
+      description: 'Out **every** day',
+      icon: 'footprints',
+      color: 'blue',
+      goal: { per: 'day', count: 1 },
+      order: 'a0',
+      startDate: '2026-12-01',
+    },
+  }),
+  record('H1-prefs', 'me', {
+    type: 'habitPrefs',
+    fields: { habit: 'H1', reminders: ['08:00'], category: 'cat1' },
+  }),
+  record('H1-log', 'me', {
+    type: 'habitLog',
+    fields: {
+      habit: 'H1',
+      user: 'me',
+      year: 2026,
+      days: {
+        '2026-12-15': { t, fields: { count: 1 } },
+        '2026-12-16': { t, fields: { count: 0, skipped: true } },
+      },
+    },
+  }),
+  record('H2', 'me', {
+    type: 'habit',
+    fields: {
+      name: 'Old habit',
+      goal: { per: 'week', count: 3 },
+      order: 'a1',
+      startDate: '2026-01-01',
+    },
+  }),
+  record('H2-prefs', 'me', {
+    type: 'habitPrefs',
+    fields: { habit: 'H2', category: 'nope', archivedAt: '2026-06-01T00:00:00.000Z' },
+  }),
+];
+
 /** Names `fileSafe` must clean as the web does */
 const NAMES = [
   '',
@@ -190,9 +250,9 @@ const REPEATS = [
 ];
 
 describe('export.fixture.json', () => {
-  it('holds one list exported as the web exports it', () => {
-    const view = project(
-      RECORDS.map(
+  const local = (records: typeof RECORDS) =>
+    project(
+      records.map(
         (r) =>
           ({
             ...r,
@@ -206,6 +266,9 @@ describe('export.fixture.json', () => {
       ),
       { inboxName: () => INBOX },
     );
+
+  it('holds each list and everything exported as the web exports them', () => {
+    const view = local(RECORDS);
     const now = new Date(NOW);
     const lists = [...view.lists, ...view.archivedLists, ...view.trashedLists].map((l) => ({
       id: l.id,
@@ -213,6 +276,8 @@ describe('export.fixture.json', () => {
       csv: toCsv(l),
       name: exportName(l.name, now),
     }));
+    const all = local([...RECORDS, ...MORE]);
+    const everything = toJson(exportAll(all, now));
     const data = JSON.parse(
       JSON.stringify({
         now: NOW,
@@ -221,9 +286,19 @@ describe('export.fixture.json', () => {
         lists,
         names: NAMES.map((name) => ({ name, safe: fileSafe(name) })),
         repeats: REPEATS.map((repeat) => ({ repeat, text: repeatText(repeat as never) })),
+        all: { more: MORE, json: everything, name: exportName('ensydo', now) },
       }),
     ) as unknown;
     expect(lists.map((l) => l.id)).toEqual(['inbox', 'L1', 'E', 'A', 'L3', 'L2']);
+    const exported = JSON.parse(everything) as {
+      lists: { id: string }[];
+      habits: { id: string; category: string | null; archivedAt: string | null }[];
+    };
+    expect(exported.lists.map((l) => l.id)).toEqual(['inbox', 'L1', 'E', 'A', 'L3', 'L2', 'LT']);
+    expect(exported.habits.map((h) => [h.id, h.category, !!h.archivedAt])).toEqual([
+      ['H1', 'Health', false],
+      ['H2', null, true],
+    ]);
     if (update) writeFileSync(file, `${JSON.stringify(data, null, 2)}\n`);
     const text = readFileSync(file, 'utf8');
     expect(JSON.parse(text)).toEqual(data);
