@@ -13,6 +13,7 @@ use serde_json::{Number, Value};
 
 use super::Cx;
 use super::attachment;
+use super::length::{self, Length};
 use super::members;
 use super::row::{DateFact, Progress, TaskRow, date_fact, fact_on, task_row};
 
@@ -379,6 +380,8 @@ pub struct Picker {
     pub week: Vec<i64>,
     /// The repeat page's facts, none without a repeat.
     pub repeat: Option<RepeatFacts>,
+    /// How long it takes: the Time page's Duration, from the start it works from.
+    pub length: Length,
 }
 
 /// A repeat rule as the repeat page shows it (`repeat-summary.ts`).
@@ -461,8 +464,6 @@ pub struct WhenChip {
     pub bell: bool,
 }
 
-const DAY_MIN: u64 = 24 * 60;
-
 /// [`WhenChip`] of `t` on `today`.
 fn when_chip(t: &Obj, today: &str) -> Option<WhenChip> {
     if t.get("kind").and_then(Value::as_str) == Some("note") {
@@ -475,23 +476,15 @@ fn when_chip(t: &Obj, today: &str) -> Option<WhenChip> {
         return None;
     }
     let duration = whole(t.get("duration")).filter(|d| *d > 0);
-    let ends = match (start.as_ref().and_then(|s| s.time.as_deref()), duration) {
-        (Some(time), Some(d)) => time.split_once(':').and_then(|(h, m)| {
-            let at = h.parse::<u64>().ok()? * 60 + m.parse::<u64>().ok()?;
-            let end = (at + d % DAY_MIN) % DAY_MIN;
-            Some(format!("{:02}:{:02}", end / 60, end % 60))
-        }),
-        _ => None,
-    };
-    let last_day = match (&start, duration) {
-        (Some(s), Some(d)) if s.time.is_none() && d > DAY_MIN => {
-            let span = i64::try_from(d.div_ceil(DAY_MIN)).unwrap_or(i64::MAX) - 1;
-            ensydo_kernel::habits::shift_date(&s.date, span)
-                .ok()
-                .and_then(|last| fact_on(&last, None, today))
-        }
-        _ => None,
-    };
+    let time = start.as_ref().and_then(|s| s.time.as_deref());
+    let ends = time
+        .zip(duration)
+        .and_then(|(time, d)| length::ends_at(time, d));
+    let last_day = start
+        .as_ref()
+        .filter(|s| s.time.is_none())
+        .zip(duration)
+        .and_then(|(s, d)| length::last_day(&s.date, d, today));
     let left = deadline
         .as_ref()
         .map(|d| d.days)
@@ -991,6 +984,7 @@ pub(crate) fn picker(t: &Obj, cx: &Cx) -> Picker {
         .and_then(Value::as_object)
         .map(|r| repeat_facts(r, start_date.as_deref().unwrap_or(today), today));
     Picker {
+        length: length::length(start.as_ref(), whole(t.get("duration")), today),
         start: start.map(Value::Object),
         draft,
         quick,

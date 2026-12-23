@@ -937,7 +937,7 @@ async fn add(
 
 /// What was picked on a new task's card on its values, as `NewTaskDraft.svelte`'s `shown` has
 /// them: a picked date (or Someday) for the title's, with its repeat, This Evening and reminders;
-/// a picked deadline for the title's; a picked priority and assignee; the picked tags with the
+/// a picked deadline for the title's; a picked length, priority and assignee; the picked tags with the
 /// title's.
 fn with_picks(plan: &mut Plan, picks: &Obj) {
     let picked = |k: &str| picks.get(k).cloned();
@@ -964,7 +964,7 @@ fn with_picks(plan: &mut Plan, picks: &Obj) {
             picked("deadlineReminders").unwrap_or(json!([])),
         );
     }
-    for k in ["priority", "assignee"] {
+    for k in ["duration", "priority", "assignee"] {
         if let Some(v) = picked(k) {
             plan.values.insert(k.into(), v);
         }

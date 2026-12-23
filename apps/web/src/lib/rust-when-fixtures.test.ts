@@ -2,7 +2,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
 import { monthEnd, withLast, type Due, type RepeatRule } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
-import { addDays, nextMonday, nextWeekday } from './dates';
+import {
+  addDays,
+  DAY_DURATIONS,
+  durationLabel,
+  nextMonday,
+  nextWeekday,
+  parseDuration,
+} from './dates';
 import {
   isWorkdays,
   monthDay,
@@ -20,7 +27,8 @@ import {
  * `nextWeekday` and `nextMonday`, and what `DueEditor.svelte` and `RepeatPanel.svelte` hand
  * their `onchange` for each tap, which lives in Svelte and is followed below (`setStart`,
  * `quick`, `setTime`, `setDeadline`, `removeDeadline`, `setSomeday`, `clear`, the repeat page's
- * changes and the month's end, and the draft start brought along).
+ * changes and the month's end, the lengths and the Start time chip's ×, and the draft start
+ * brought along), `parseDuration` and `durationLabel`.
  *
  * After changing any of them: `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-when` in `apps/web`
  * (this test compares the file as `JSON.stringify` writes it).
@@ -36,6 +44,7 @@ type Task = {
   repeat: RepeatRule | null;
   someday: boolean;
   evening: boolean;
+  duration?: number | null;
 };
 type Changes = Record<string, unknown>;
 type RepeatEdit =
@@ -53,6 +62,9 @@ type Edit =
   | { edit: 'start'; date: string }
   | { edit: 'quick'; date: string; evening: boolean }
   | { edit: 'time'; which: 'start' | 'deadline'; time: string | null }
+  | { edit: 'length'; minutes: number | null }
+  | { edit: 'lengthTyped'; text: string }
+  | { edit: 'clearTime' }
   | { edit: 'deadline'; date: string | null }
   | { edit: 'someday' }
   | { edit: 'clear' }
@@ -140,6 +152,22 @@ function changes(task: Task, e: Edit, today: string): Changes | undefined {
           : { start: next, ...(one ? { reminders: one } : {}) };
       break;
     }
+    case 'length':
+      c = { duration: e.minutes };
+      break;
+    case 'lengthTyped': {
+      const d = parseDuration(e.text);
+      if (!d) return undefined;
+      c = { duration: d };
+      break;
+    }
+    case 'clearTime':
+      // (The chip's `clear`: two changes, one after the other; here one with both.)
+      c = {
+        ...(start?.time ? changes(task, { edit: 'time', which: 'start', time: null }, today) : {}),
+        duration: null,
+      };
+      break;
     case 'deadline':
       c =
         e.date === null
@@ -191,6 +219,8 @@ const TASKS: Record<string, Task> = {
   someday: { ...base, someday: true },
   allDay: { ...base, start: { date: '2026-12-20', time: null }, reminders: [540] },
   timed: { ...base, start: { date: '2026-12-17', time: '14:30' }, reminders: [0, -15] },
+  lasting: { ...base, start: { date: '2026-12-17', time: '23:30' }, duration: 45 },
+  days: { ...base, start: { date: '2026-12-30', time: null }, duration: 3 * 24 * 60 },
   evening: { ...base, start: { date: '2026-12-17', time: null }, evening: true },
   deadline: {
     ...base,
@@ -227,6 +257,12 @@ const EDITS: Edit[] = [
   { edit: 'time', which: 'start', time: null },
   { edit: 'time', which: 'deadline', time: '23:59' },
   { edit: 'time', which: 'deadline', time: null },
+  { edit: 'length', minutes: 45 },
+  { edit: 'length', minutes: DAY_DURATIONS[0]! },
+  { edit: 'length', minutes: null },
+  { edit: 'lengthTyped', text: '1h 15m' },
+  { edit: 'lengthTyped', text: 'long' },
+  { edit: 'clearTime' },
   { edit: 'deadline', date: '2026-12-31' },
   { edit: 'deadline', date: null },
   { edit: 'someday' },
@@ -257,6 +293,22 @@ const RULES = Object.values(TASKS)
   .filter((r): r is RepeatRule => !!r);
 const STARTS = ['2026-12-17', '2027-01-31', '2027-02-28', '2028-02-29', '2026-12-20'];
 
+/** Lengths as typed, readable and not. */
+const TYPED = [
+  ...['75', ' 75 ', '5', '4', '0', '007', '1:15', '01:05', '0:04', '123:00', '1:5', ':30', '99:99'],
+  ...['1h', '1 h', '1h15', '1h 15m', '1h15min', '1 hr 5', '2 hrs', '1 hour 1 minute', '2 Hours'],
+  ...['1.5h', '1,5 h', '1.25 std.', '1.h', '.5h', '1.5', '1,5', '1.2.3h', '0.01h', '2 Stunden'],
+  ...['1 std.30', '1 std 30 minuten', '1 Stunde', '20 min', '20 mins', '20 m', '20minutes'],
+  ...['3 days', '3d', '1 day', '2 Tage', '1 tag', '1.5 days', '366 d', '367 d', '3 days 2h'],
+  ...['', ' ', 'h', 'min', 'long', '15 x', '1h 2h', '1h m', '1 h .5', '-5', '1h -5', '1h 5 m 3'],
+  ...['527040', '527041', '99999999999999999999999', '9999999999999999h', '1 2', '1m 2', '１５'],
+];
+const LENGTHS = [
+  ...[1, 5, 15, 45, 59, 60, 61, 75, 90, 120, 180, 24 * 60, 25 * 60],
+  ...DAY_DURATIONS,
+  2 * 24 * 60 + 30,
+];
+
 describe('the When picker for the Rust core', () => {
   it('matches the committed vectors', () => {
     const edits = Object.entries(TASKS).flatMap(([name, task]) =>
@@ -281,8 +333,10 @@ describe('the When picker for the Rust core', () => {
       monday: nextMonday(today),
       friday: nextWeekday(5, addDays(today, 1)),
     }));
+    const typed = TYPED.map((text) => ({ text, minutes: parseDuration(text) }));
+    const lengths = LENGTHS.map((minutes) => ({ minutes, label: durationLabel(minutes) }));
     const now = JSON.parse(
-      JSON.stringify({ today: TODAY, tasks: TASKS, edits, rules, weeks }),
+      JSON.stringify({ today: TODAY, tasks: TASKS, edits, rules, weeks, typed, lengths }),
     ) as unknown;
     if (update) writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
     const text = readFileSync(file, 'utf8');

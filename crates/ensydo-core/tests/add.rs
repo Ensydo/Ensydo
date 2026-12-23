@@ -639,6 +639,7 @@ fn a_cards_picks_come_along_over_the_titles_marks() {
         "tags": ["work"],
         "priority": 3,
         "assignee": "someone",
+        "duration": 45,
     });
     w.event(Event::Add(AddEvent::Add {
         input: QuickAddInput {
@@ -671,6 +672,7 @@ fn a_cards_picks_come_along_over_the_titles_marks() {
     assert_eq!(fields["tags"], serde_json::json!(["work", "home"]));
     assert_eq!(fields["priority"], 3);
     assert_eq!(fields["assignee"], "someone");
+    assert_eq!(fields["duration"], 45);
 }
 
 /// Without picks the title's marks are what the task gets, as quick add's.

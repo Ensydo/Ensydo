@@ -91,7 +91,7 @@ pub enum DraftEdit {
 #[serde(rename_all = "camelCase")]
 pub struct DraftCard {
     /// What's picked by hand (`start`, `someday`, `evening`, `repeat`, `reminders`, `deadline`,
-    /// `deadlineReminders`, `tags`, `priority`, `assignee`): a date tapped brings along the rest
+    /// `deadlineReminders`, `duration`, `tags`, `priority`, `assignee`): a date tapped brings along the rest
     /// of what's shown of the dates, which it started from. The shell keeps it as it is and
     /// hands it back.
     pub picks: Obj,
@@ -188,7 +188,7 @@ pub fn build(view: &ViewData, cx: &Cx, input: DraftInput) -> DraftCard {
 }
 
 /// What the title and the screen give the task, as the add reads them ([`plan`]): its dates,
-/// tags and priority, the list it goes to, and whether it's a note ([`DraftCard::note`]). A
+/// length, tags and priority, the list it goes to, and whether it's a note ([`DraftCard::note`]). A
 /// blank title gives only the screen's (Today's date, Someday).
 fn from_title(view: &ViewData, cx: &Cx, t: Title) -> (Obj, Option<String>, bool) {
     let mut input = t.input;
@@ -207,7 +207,9 @@ fn from_title(view: &ViewData, cx: &Cx, t: Title) -> (Obj, Option<String>, bool)
     let mut base: Obj = plan
         .values
         .into_iter()
-        .filter(|(k, _)| DATES.contains(&k.as_str()) || k == "tags" || k == "priority")
+        .filter(|(k, _)| {
+            DATES.contains(&k.as_str()) || matches!(k.as_str(), "duration" | "tags" | "priority")
+        })
         .collect();
     base.insert("someday".into(), json!(plan.someday));
     (base, goes, note)

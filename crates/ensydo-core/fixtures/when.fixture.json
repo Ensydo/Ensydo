@@ -43,6 +43,32 @@
       "someday": false,
       "evening": false
     },
+    "lasting": {
+      "start": {
+        "date": "2026-12-17",
+        "time": "23:30"
+      },
+      "deadline": null,
+      "reminders": [],
+      "deadlineReminders": [],
+      "repeat": null,
+      "someday": false,
+      "evening": false,
+      "duration": 45
+    },
+    "days": {
+      "start": {
+        "date": "2026-12-30",
+        "time": null
+      },
+      "deadline": null,
+      "reminders": [],
+      "deadlineReminders": [],
+      "repeat": null,
+      "someday": false,
+      "evening": false,
+      "duration": 4320
+    },
     "evening": {
       "start": {
         "date": "2026-12-17",
@@ -250,6 +276,88 @@
           "date": "2026-12-17",
           "time": null
         }
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": 45
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": 2880
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": null
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": 75
+      }
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "none",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": null
       }
     },
     {
@@ -768,6 +876,63 @@
           "date": "2026-12-17",
           "time": null
         }
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "duration": 45
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "duration": 2880
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "duration": 75
+      }
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "someday",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "duration": null
       }
     },
     {
@@ -1257,6 +1422,63 @@
     {
       "task": "allDay",
       "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "duration": 45
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "duration": 2880
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "duration": 75
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "allDay",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "allDay",
+      "edit": {
         "edit": "deadline",
         "date": "2026-12-31"
       },
@@ -1741,6 +1963,68 @@
     {
       "task": "timed",
       "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "duration": 45
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "duration": 2880
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "duration": 75
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "timed",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "reminders": [540],
+        "duration": null
+      }
+    },
+    {
+      "task": "timed",
+      "edit": {
         "edit": "deadline",
         "date": "2026-12-31"
       },
@@ -2119,6 +2403,1090 @@
       "changes": null
     },
     {
+      "task": "lasting",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": "23:30"
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "23:30"
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": "23:30"
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "duration": 45
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "duration": 2880
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "duration": 75
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "duration": null
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "repeat": null
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "lasting",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "start",
+        "date": "2026-12-24"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-24",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-17",
+        "evening": true
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "evening": true
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "quick",
+        "date": "2026-12-21",
+        "evening": false
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-21",
+          "time": null
+        },
+        "someday": false,
+        "evening": false
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": "09:15"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-30",
+          "time": "09:15"
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "time",
+        "which": "start",
+        "time": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-30",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": "23:59"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": "23:59"
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "time",
+        "which": "deadline",
+        "time": null
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-17",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "duration": 45
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "duration": 2880
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "duration": 75
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "deadline",
+        "date": "2026-12-31"
+      },
+      "changes": {
+        "deadline": {
+          "date": "2026-12-31",
+          "time": null
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "deadline",
+        "date": null
+      },
+      "changes": {
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "someday"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": true
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "clear"
+      },
+      "changes": {
+        "start": null,
+        "reminders": [],
+        "repeat": null,
+        "someday": false,
+        "deadline": null,
+        "deadlineReminders": []
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "none"
+        }
+      },
+      "changes": {
+        "repeat": null
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "day"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "week"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "month"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "monthly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "unit",
+          "unit": "year"
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "yearly",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": true
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "weekly",
+          "interval": 1,
+          "days": [1, 2, 3, 4, 5]
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "daily",
+          "workdays": false
+        }
+      },
+      "changes": {
+        "repeat": {
+          "freq": "daily",
+          "interval": 1
+        }
+      }
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 3
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 4
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "day",
+          "day": 6
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "last",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": 1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "step",
+          "by": -1
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "fromDone",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "never"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "date"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "end",
+          "end": "count"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "until",
+          "date": "2027-06-30"
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 0
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 7
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "left",
+          "count": 10000
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": true
+        }
+      },
+      "changes": null
+    },
+    {
+      "task": "days",
+      "edit": {
+        "edit": "repeat",
+        "change": {
+          "edit": "paused",
+          "on": false
+        }
+      },
+      "changes": null
+    },
+    {
       "task": "evening",
       "edit": {
         "edit": "start",
@@ -2219,6 +3587,63 @@
           "date": "2026-12-17",
           "time": null
         }
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "duration": 45
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "duration": 2880
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "duration": 75
+      }
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "evening",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "duration": null
       }
     },
     {
@@ -2703,6 +4128,88 @@
           "time": null
         },
         "deadlineReminders": [540]
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": 45
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": 2880
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": null
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": 75
+      }
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "deadline",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": null
       }
     },
     {
@@ -3221,6 +4728,63 @@
           "date": "2026-12-17",
           "time": null
         }
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "duration": 45
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "duration": 2880
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "duration": 75
+      }
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "weekly",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "duration": null
       }
     },
     {
@@ -3835,6 +5399,67 @@
     {
       "task": "workdays",
       "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "duration": 45
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "duration": 2880
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "duration": 75
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "workdays",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-18",
+          "time": null
+        },
+        "duration": null
+      }
+    },
+    {
+      "task": "workdays",
+      "edit": {
         "edit": "deadline",
         "date": "2026-12-31"
       },
@@ -4435,6 +6060,63 @@
           "date": "2026-12-17",
           "time": null
         }
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "duration": 45
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "duration": 2880
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "duration": 75
+      }
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "monthly",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "duration": null
       }
     },
     {
@@ -5057,6 +6739,63 @@
     {
       "task": "monthEnd",
       "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "duration": 45
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "duration": 2880
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "duration": 75
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "duration": null
+      }
+    },
+    {
+      "task": "monthEnd",
+      "edit": {
         "edit": "deadline",
         "date": "2026-12-31"
       },
@@ -5655,6 +7394,88 @@
           "date": "2026-12-17",
           "time": null
         }
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "length",
+        "minutes": 45
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": 45
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "length",
+        "minutes": 2880
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": 2880
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "length",
+        "minutes": null
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": null
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "1h 15m"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": 75
+      }
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "lengthTyped",
+        "text": "long"
+      },
+      "changes": null
+    },
+    {
+      "task": "yearly",
+      "edit": {
+        "edit": "clearTime"
+      },
+      "changes": {
+        "start": {
+          "date": "2026-12-17",
+          "time": null
+        },
+        "someday": false,
+        "duration": null
       }
     },
     {
@@ -8619,6 +10440,350 @@
       "today": "2026-12-30",
       "monday": "2027-01-04",
       "friday": "2027-01-01"
+    }
+  ],
+  "typed": [
+    {
+      "text": "75",
+      "minutes": 75
+    },
+    {
+      "text": " 75 ",
+      "minutes": 75
+    },
+    {
+      "text": "5",
+      "minutes": 5
+    },
+    {
+      "text": "4",
+      "minutes": null
+    },
+    {
+      "text": "0",
+      "minutes": null
+    },
+    {
+      "text": "007",
+      "minutes": 7
+    },
+    {
+      "text": "1:15",
+      "minutes": 75
+    },
+    {
+      "text": "01:05",
+      "minutes": 65
+    },
+    {
+      "text": "0:04",
+      "minutes": null
+    },
+    {
+      "text": "123:00",
+      "minutes": null
+    },
+    {
+      "text": "1:5",
+      "minutes": null
+    },
+    {
+      "text": ":30",
+      "minutes": null
+    },
+    {
+      "text": "99:99",
+      "minutes": 6039
+    },
+    {
+      "text": "1h",
+      "minutes": 60
+    },
+    {
+      "text": "1 h",
+      "minutes": 60
+    },
+    {
+      "text": "1h15",
+      "minutes": null
+    },
+    {
+      "text": "1h 15m",
+      "minutes": 75
+    },
+    {
+      "text": "1h15min",
+      "minutes": 75
+    },
+    {
+      "text": "1 hr 5",
+      "minutes": null
+    },
+    {
+      "text": "2 hrs",
+      "minutes": 120
+    },
+    {
+      "text": "1 hour 1 minute",
+      "minutes": 61
+    },
+    {
+      "text": "2 Hours",
+      "minutes": 120
+    },
+    {
+      "text": "1.5h",
+      "minutes": 90
+    },
+    {
+      "text": "1,5 h",
+      "minutes": 90
+    },
+    {
+      "text": "1.25 std.",
+      "minutes": 75
+    },
+    {
+      "text": "1.h",
+      "minutes": null
+    },
+    {
+      "text": ".5h",
+      "minutes": null
+    },
+    {
+      "text": "1.5",
+      "minutes": null
+    },
+    {
+      "text": "1,5",
+      "minutes": null
+    },
+    {
+      "text": "1.2.3h",
+      "minutes": null
+    },
+    {
+      "text": "0.01h",
+      "minutes": null
+    },
+    {
+      "text": "2 Stunden",
+      "minutes": 120
+    },
+    {
+      "text": "1 std.30",
+      "minutes": null
+    },
+    {
+      "text": "1 std 30 minuten",
+      "minutes": 90
+    },
+    {
+      "text": "1 Stunde",
+      "minutes": 60
+    },
+    {
+      "text": "20 min",
+      "minutes": 20
+    },
+    {
+      "text": "20 mins",
+      "minutes": 20
+    },
+    {
+      "text": "20 m",
+      "minutes": 20
+    },
+    {
+      "text": "20minutes",
+      "minutes": 20
+    },
+    {
+      "text": "3 days",
+      "minutes": 4320
+    },
+    {
+      "text": "3d",
+      "minutes": 4320
+    },
+    {
+      "text": "1 day",
+      "minutes": 1440
+    },
+    {
+      "text": "2 Tage",
+      "minutes": 2880
+    },
+    {
+      "text": "1 tag",
+      "minutes": 1440
+    },
+    {
+      "text": "1.5 days",
+      "minutes": null
+    },
+    {
+      "text": "366 d",
+      "minutes": 527040
+    },
+    {
+      "text": "367 d",
+      "minutes": null
+    },
+    {
+      "text": "3 days 2h",
+      "minutes": null
+    },
+    {
+      "text": "",
+      "minutes": null
+    },
+    {
+      "text": " ",
+      "minutes": null
+    },
+    {
+      "text": "h",
+      "minutes": null
+    },
+    {
+      "text": "min",
+      "minutes": null
+    },
+    {
+      "text": "long",
+      "minutes": null
+    },
+    {
+      "text": "15 x",
+      "minutes": null
+    },
+    {
+      "text": "1h 2h",
+      "minutes": null
+    },
+    {
+      "text": "1h m",
+      "minutes": null
+    },
+    {
+      "text": "1 h .5",
+      "minutes": null
+    },
+    {
+      "text": "-5",
+      "minutes": null
+    },
+    {
+      "text": "1h -5",
+      "minutes": null
+    },
+    {
+      "text": "1h 5 m 3",
+      "minutes": null
+    },
+    {
+      "text": "527040",
+      "minutes": 527040
+    },
+    {
+      "text": "527041",
+      "minutes": null
+    },
+    {
+      "text": "99999999999999999999999",
+      "minutes": null
+    },
+    {
+      "text": "9999999999999999h",
+      "minutes": null
+    },
+    {
+      "text": "1 2",
+      "minutes": null
+    },
+    {
+      "text": "1m 2",
+      "minutes": null
+    },
+    {
+      "text": "１５",
+      "minutes": null
+    }
+  ],
+  "lengths": [
+    {
+      "minutes": 1,
+      "label": "1 min"
+    },
+    {
+      "minutes": 5,
+      "label": "5 min"
+    },
+    {
+      "minutes": 15,
+      "label": "15 min"
+    },
+    {
+      "minutes": 45,
+      "label": "45 min"
+    },
+    {
+      "minutes": 59,
+      "label": "59 min"
+    },
+    {
+      "minutes": 60,
+      "label": "1 h"
+    },
+    {
+      "minutes": 61,
+      "label": "1 h 1 min"
+    },
+    {
+      "minutes": 75,
+      "label": "1 h 15 min"
+    },
+    {
+      "minutes": 90,
+      "label": "1 h 30 min"
+    },
+    {
+      "minutes": 120,
+      "label": "2 h"
+    },
+    {
+      "minutes": 180,
+      "label": "3 h"
+    },
+    {
+      "minutes": 1440,
+      "label": "24 h"
+    },
+    {
+      "minutes": 1500,
+      "label": "25 h"
+    },
+    {
+      "minutes": 2880,
+      "label": "2 days"
+    },
+    {
+      "minutes": 4320,
+      "label": "3 days"
+    },
+    {
+      "minutes": 7200,
+      "label": "5 days"
+    },
+    {
+      "minutes": 10080,
+      "label": "7 days"
+    },
+    {
+      "minutes": 2910,
+      "label": "48 h 30 min"
     }
   ]
 }
