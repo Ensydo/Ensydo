@@ -294,13 +294,14 @@ export const FEATURES: Feature[] = [
   { id: 'share.assign', title: 'Assign tasks to members; Assigned to me collects them', web: 'done', android: 'done' },
   { id: 'share.groups', title: 'Share with everyone in a group of family or friends', web: 'done', android: 'done' },
   { id: 'share.invitations', title: 'See invitations as a banner and in the sidebar, accept or decline', web: 'done', android: 'done' },
-  // Android (m6z6i52m): accepting and declining is share.invitations. The core's instance info has no invite mode or discovery yet, so the no-account text is always the email one, an invitation by email always reads "Invited · waiting for them to join" and suggestions show whatever the discovery setting; contacts are matched by address only (the core's contacts carry no names); an unconfirmed email is told, not confirmed in the sheet (the web's ConfirmEmail).
-  { id: 'share.invite', title: 'Share a list or area by email; invited people accept or decline', web: 'done', android: 'partial:m6z6i52m' },
-  { id: 'share.invite-by-email', title: 'Email an invitation link to someone without an account', web: 'done', android: 'partial:m6z6i52m' },
+  // Android (m6z6i52m): accepting and declining is share.invitations.
+  { id: 'share.invite', title: 'Share a list or area by email; invited people accept or decline', web: 'done', android: 'done' },
+  { id: 'share.invite-by-email', title: 'Email an invitation link to someone without an account', web: 'done', android: 'done' },
   { id: 'share.leave', title: 'Leave a shared list', web: 'done', android: 'done' },
   { id: 'share.live', title: 'Changes by others appear live', web: 'done', android: 'done' },
   { id: 'share.members', title: 'Owner removes members or hands over ownership; members leave a list', web: 'done', android: 'done' },
   { id: 'share.name-prompt', title: 'Asked for a name before accepting an invitation if I have none', web: 'done', android: 'done' },
+  // Android (m6z6i52m): a routine's (and a group's) invitation by email still words every server as the email kind; the core's NoAccount carries the server's invite mode, which only the list's Share sheet reads yet.
   { id: 'share.routines', title: 'Share routines with people', web: 'done', android: 'done' },
   { id: 'share.security-code', title: 'Compare security codes and get warned when a person\'s key changes', web: 'done', android: 'done' },
   { id: 'share.trust-new-key', title: 'Trust a changed key and invite anyway', web: 'done', android: 'done' },

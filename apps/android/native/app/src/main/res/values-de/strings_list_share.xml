@@ -13,4 +13,10 @@
     <string name="share_confirm_email_first">Bestätige zuerst deine E-Mail-Adresse</string>
     <string name="share_new_no_mail">Dieser Server kann keine E-Mails senden. Schick der Person seine Adresse zum Anmelden und lade sie danach noch einmal ein:</string>
     <string name="share_new_copied">Kopiert</string>
+    <string name="share_no_user">Niemand mit dieser E-Mail nutzt diesen Server (die Person muss die App einmal geöffnet haben).</string>
+    <string name="share_new_admin">Admin bitten, %1$s einzuladen</string>
+    <string name="share_new_admin_desc">Auf diesem Server kommt man nur mit Einladung rein: Der Admin entscheidet. Sobald die Person dabei ist, bekommt sie die Einladung zur Liste von selbst.</string>
+    <string name="share_request_invite">%1$s einladen</string>
+    <string name="share_request_invite_desc">Die Person bekommt eine Einladung. Sobald sie annimmt, siehst du sie hier.</string>
+    <string name="share_pending_waiting">Wartet auf Zusage</string>
 </resources>
