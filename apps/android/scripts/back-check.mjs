@@ -30,7 +30,7 @@ const until = async (f, ms = 15000) => {
 let page, browser, W, H, version = 'dry run';
 if (DRY) {
   browser = await chromium.launch();
-  const ctx = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 860 } });
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 860 } });
   page = await ctx.newPage();
   await page.goto(DRY);
 } else {
@@ -94,14 +94,14 @@ const today = () => page.evaluate(() => document.querySelector('h1')?.textConten
 async function openPlaces() {
   await until(async () => {
     if ((await page.getByTestId('fab-places').getAttribute('aria-expanded')) !== 'true')
-      await page.getByTestId('fab-places').tap();
+      await page.getByTestId('fab-places').click();
     await sleep(700);
     return (await count(places)) > 0;
   });
 }
 async function view(name) {
   await openPlaces();
-  await places.getByTestId('all-lists-box').getByRole('link', { name: new RegExp(`^${name}`) }).first().tap();
+  await places.getByTestId('all-lists-box').getByRole('link', { name: new RegExp(`^${name}`) }).first().click();
   await until(async () => (await today()) === name && !(await count(places)));
 }
 
@@ -125,13 +125,13 @@ async function layer(name, how, open, isOpen, path) {
 }
 
 try {
-  await page.getByTestId('start-go').tap();
+  await page.getByTestId('start-go').click();
   await until(async () => (await today()) === 'Inbox');
   await sleep(2500);
   const skip = page.getByRole('button', { name: 'Skip' });
-  if (await skip.count()) await skip.first().tap();
+  if (await skip.count()) await skip.first().click();
   await sleep(800);
-  await page.getByTestId('fab-add').tap();
+  await page.getByTestId('fab-add').click();
   await until(() => page.evaluate(() => !!document.activeElement?.closest('input, textarea, [contenteditable]')));
   await page.keyboard.insertText('Buy stamps');
   await page.keyboard.press('Enter');
@@ -147,7 +147,7 @@ try {
   for (const how of DRY ? ['key'] : ['key', 'gesture']) {
     const inbox = await at();
     await layer('the open task card', how, async () => {
-      await page.getByText('Buy stamps').filter({ visible: true }).first().tap();
+      await page.getByText('Buy stamps').filter({ visible: true }).first().click();
       await until(async () => (await count(card)) > 0);
       await sleep(600);
       await page.evaluate(() => document.activeElement?.blur());
@@ -155,15 +155,15 @@ try {
     await layer('Browse', how, openPlaces, async () => (await count(places)) > 0, inbox);
     const openSheet = async () => {
       await openPlaces();
-      await places.getByTestId('sidebar-account').tap();
+      await places.getByTestId('sidebar-account').click();
     };
     await layer('the account sheet', how, openSheet, async () => (await count(sheet)) > 0);
     for (let i = 0; i < 2 && (await count(places)); i++) { await back('key'); await sleep(900); }
     // Settings, a page in it, then Back twice.
     await openSheet();
-    await sheet.getByText('Settings', { exact: true }).first().tap();
+    await sheet.getByText('Settings', { exact: true }).first().click();
     await until(async () => (await count(settings)) > 0);
-    await layer('a page of Settings', how, () => page.getByRole('tab', { name: 'About' }).tap(),
+    await layer('a page of Settings', how, () => page.getByRole('tab', { name: 'About' }).click(),
       async () => (await settings.first().textContent())?.trim() === 'About');
     await layer('Settings', how, async () => {}, async () => (await count(settings)) > 0);
     for (let i = 0; i < 2 && ((await count(sheet)) || (await count(places))); i++) { await back('key'); await sleep(900); }
