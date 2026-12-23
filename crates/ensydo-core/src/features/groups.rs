@@ -1014,7 +1014,7 @@ async fn invite(
 ) -> Result<Outcome, Failure> {
     // The lists shared with the group must be on the server first (the web's `syncNow`).
     s.engine.sync().await.map_err(|e| engine_failure(&e))?;
-    let Some(user) = user_for(s, email).await? else {
+    let sharing::Found::User(user) = user_for(s, email).await? else {
         return Ok(Outcome::NoAccount {
             email: email.to_lowercase(),
         });

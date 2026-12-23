@@ -78,3 +78,102 @@ fn sharing_before_the_engine_is_open_fails() {
         )]
     );
 }
+
+/// What the share sheet reads of `/api/instance` (ShareDialog's `discovery`, ShareInviteNew's
+/// `mode`): `discovery ?? true`, and `shareInvites` as the server words it.
+#[cfg(feature = "screens")]
+#[test]
+fn the_instance_says_how_people_are_found_and_invited() {
+    use ensydo_core::features::sharing::{InviteMode, invite_modes};
+    let modes = |v: serde_json::Value| invite_modes(Some(&v));
+    assert_eq!(
+        modes(json!({"discovery": false, "shareInvites": "admin"})),
+        (false, InviteMode::Admin)
+    );
+    assert_eq!(
+        modes(json!({"shareInvites": "email"})),
+        (true, InviteMode::Email)
+    );
+    assert_eq!(
+        modes(json!({"discovery": true, "shareInvites": null})),
+        (true, InviteMode::NoMail)
+    );
+    // An older server says nothing; one that can't be asked finds people.
+    assert_eq!(modes(json!({})), (true, InviteMode::Unknown));
+    assert_eq!(invite_modes(None), (true, InviteMode::Unknown));
+}
+
+/// A contact is named as `app.nameOf(userId, email)`: their profile's name, else the address's.
+#[cfg(feature = "screens")]
+#[test]
+fn contacts_are_named_from_their_profiles() {
+    use ensydo_core::features::sharing::contact_name;
+    use ensydo_core::screens::members::profile_names;
+    use ensydo_kernel::view::ViewData;
+    let mut view = ViewData::default();
+    view.profile_spaces.insert("u1".into(), json!("p1"));
+    view.profile_spaces.insert("u2".into(), json!("p2"));
+    view.profiles.insert(
+        "p1".into(),
+        json!({"name": "Ada Lovelace"}).as_object().unwrap().clone(),
+    );
+    let names = profile_names(&view);
+    assert_eq!(names.get("u1").map(String::as_str), Some("Ada Lovelace"));
+    assert_eq!(names.get("u2").map(String::as_str), Some(""));
+    assert_eq!(
+        contact_name(names.get("u1").map(String::as_str), "ada@example.com"),
+        "Ada Lovelace"
+    );
+    assert_eq!(
+        contact_name(names.get("u2").map(String::as_str), "bob@example.com"),
+        "bob"
+    );
+    assert_eq!(contact_name(None, "carol@example.com"), "carol");
+}
+
+/// The contacts' end as the share sheet reads it: names, discovery and the invite mode.
+#[cfg(feature = "screens")]
+#[test]
+fn contacts_notification_shape() {
+    use ensydo_core::features::sharing::{ContactInfo, InviteMode};
+    let op = SharingOp::Done {
+        call: Call::Contacts,
+        result: Outcome::Contacts {
+            contacts: vec![ContactInfo {
+                user_id: "u2".into(),
+                email: "ada@example.com".into(),
+                key_epoch: 1,
+                name: "Ada".into(),
+            }],
+            discovery: false,
+            invites: InviteMode::NoMail,
+        },
+    };
+    assert_eq!(
+        serde_json::to_value(&op).unwrap(),
+        json!({"op":"done","call":{"call":"contacts"},
+               "result":{"outcome":"contacts","contacts":[{"userId":"u2","email":"ada@example.com",
+               "keyEpoch":1,"name":"Ada"}],"discovery":false,"invites":"noMail"}})
+    );
+}
+
+/// Each address nobody has here is answered with how the server finds and invites people as it
+/// said for that address: a server that couldn't be asked once is asked again the next time.
+#[cfg(feature = "screens")]
+#[test]
+fn no_account_carries_the_servers_modes() {
+    use ensydo_core::features::sharing::{InviteMode, no_account};
+    let info = json!({"discovery": false, "shareInvites": "email"});
+    assert_eq!(
+        no_account("Ada@Example.com", Some(&info)),
+        Outcome::NoAccount {
+            email: "ada@example.com".into(),
+            discovery: false,
+            invites: InviteMode::Email,
+        }
+    );
+    assert_eq!(
+        serde_json::to_value(no_account("b@c", None)).unwrap(),
+        json!({"outcome":"noAccount","email":"b@c","discovery":true,"invites":"unknown"})
+    );
+}
