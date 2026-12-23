@@ -30,10 +30,15 @@ export function hiddenTrailingLine({ doc, selection }: EditorState): number | nu
   return at === null || selection.to > at ? null : at;
 }
 
-/** The doc without that line, as it's written: the line comes with the first click, no edit */
+/**
+ * The doc without that line, as it's written: the line comes with the first click, no edit. One
+ * comes below a closing heading too, where it shows.
+ */
 export function withoutTrailingLine(doc: Node): Node {
-  const at = trailingLine(doc);
-  return at === null ? doc : doc.cut(0, at);
+  const last = doc.lastChild;
+  if (doc.childCount < 2 || last?.type.name !== 'paragraph' || last.content.size) return doc;
+  if (doc.child(doc.childCount - 2).type.name === 'paragraph') return doc;
+  return doc.cut(0, doc.content.size - last.nodeSize);
 }
 
 export const TrailingLine = Extension.create({
