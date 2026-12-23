@@ -26,6 +26,14 @@ enum class InviteMode {
     Unknown,
 }
 
+/** The core's `InviteMode` (`email`, `admin`, `noMail`; anything else: not said). */
+internal fun inviteMode(m: String): InviteMode = when (m) {
+    "email" -> InviteMode.Email
+    "admin" -> InviteMode.Admin
+    "noMail" -> InviteMode.NoMail
+    else -> InviteMode.Unknown
+}
+
 /** How an invitation went out: to an account ([Account]), by email ([Email]), or as a request to the server's admins ([Admin]). */
 enum class SentVia { Account, Email, Admin }
 
@@ -106,12 +114,7 @@ data class SharingDone(val call: String, val list: String?, val email: String?, 
             else -> Outcome.Other
         }
 
-        private fun mode(m: String): InviteMode = when (m) {
-            "email" -> InviteMode.Email
-            "admin" -> InviteMode.Admin
-            "noMail" -> InviteMode.NoMail
-            else -> InviteMode.Unknown
-        }
+        private fun mode(m: String): InviteMode = inviteMode(m)
 
         private fun str(o: JSONObject, key: String): String? = if (o.has(key) && !o.isNull(key)) o.getString(key) else null
     }

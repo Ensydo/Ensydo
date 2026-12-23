@@ -179,6 +179,7 @@ fun EnsydoApp(vm: AppViewModel) {
             LocalUploads provides vm.files.uploads,
             LocalShareRequests provides shareRequests,
             LocalBarShape provides if (devOn(DevSwitches.BarTrial)) BarShape.Five else BarShape.Own,
+            com.ensydo.nativeapp.screens.share.LocalServerAddress provides state.session?.server,
         ) { Screens(vm, state) }
     }
 }

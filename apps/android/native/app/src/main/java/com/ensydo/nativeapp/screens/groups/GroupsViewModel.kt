@@ -8,6 +8,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenViewModel
 import com.ensydo.nativeapp.screens.share.Contact
 import com.ensydo.nativeapp.screens.share.InviteAsk
+import com.ensydo.nativeapp.screens.share.InviteMode
 import com.ensydo.nativeapp.screens.share.SharingDone
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -174,7 +175,9 @@ class GroupsViewModel(screens: ScreenSource) : ScreenViewModel<GroupsModel>(scre
                 o is GroupsDone.Outcome.Failed -> idle.copy(error = errorOf(o))
                 o is GroupsDone.Outcome.Created -> idle.copy(created = s.created + 1)
                 o is GroupsDone.Outcome.Owned -> idle.copy(leaving = o.lists)
-                o is GroupsDone.Outcome.NoAccount -> idle.copy(ask = InviteAsk.NoAccount(o.email))
+                // As the server invites (ShareInviteNew.svelte); one that can't email: its address to pass on.
+                o is GroupsDone.Outcome.NoAccount && o.invites == InviteMode.NoMail -> idle.copy(noMail = o.email)
+                o is GroupsDone.Outcome.NoAccount -> idle.copy(ask = InviteAsk.NoAccount(o.email, o.invites, o.discovery))
                 o is GroupsDone.Outcome.KeyChanged -> idle.copy(ask = InviteAsk.KeyChanged(o.email ?: invited.orEmpty(), o.fingerprint))
                 o is GroupsDone.Outcome.NoMail -> idle.copy(noMail = invited)
                 o is GroupsDone.Outcome.Invited || o is GroupsDone.Outcome.InvitedByEmail -> idle.copy(sent = s.sent + 1)

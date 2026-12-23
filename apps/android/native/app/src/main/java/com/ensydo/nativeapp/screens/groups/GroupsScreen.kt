@@ -351,7 +351,7 @@ fun GroupContent(state: ScreenState<GroupsModel>, id: String, ui: GroupsUi, acti
             LeaveDialog(groupName, group.ownerName, owned, onLeave = { actions.leave(group.id, it) }, onCancel = actions::closeLeave)
         }
         ui.ask?.let { a ->
-            InviteAskDialog(a, onYes = { actions.answer(group.id, true) }, onNo = { actions.answer(group.id, false) }, tag = "group-invite", newDesc = R.string.groups_new_email_desc)
+            InviteAskDialog(a, onYes = { actions.answer(group.id, true) }, onNo = { actions.answer(group.id, false) }, tag = "group-invite", newDesc = R.string.groups_new_email_desc, adminDesc = R.string.groups_new_admin_desc)
         }
     } }
 }
@@ -507,7 +507,13 @@ private fun Invite(group: GroupItem, ui: GroupsUi, actions: GroupsActions, serve
             }
         }
     }
-    ui.noMail?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { NoMail(server, tag = "group-invite") } }
+    // Nobody with that address, and the server can't email (ShareInviteNew.svelte): its address to pass on.
+    ui.noMail?.let { address ->
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Txt(stringResource(R.string.share_new_none, address), Type.body, c.foreground, Modifier.testTag("group-invite-none"), maxLines = 3)
+            NoMail(server, tag = "group-invite")
+        }
+    }
 }
 
 /** A contact to invite with one tap. */
