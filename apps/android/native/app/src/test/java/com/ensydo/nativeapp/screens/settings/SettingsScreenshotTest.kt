@@ -37,11 +37,12 @@ class SettingsScreenshotTest {
         language: LanguageChoice? = null,
         device: DeviceNotify = DeviceNotify(),
         page: String = "appearance",
+        linkTitles: Boolean? = null,
     ) =
         captureRoboImage("screenshots/$name.png") {
             EnsydoTheme(look) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                    SettingsContent(look, synced, remember { Chrome() }, {}, language = language, device = device, page = page, version = "1.42.0")
+                    SettingsContent(look, synced, remember { Chrome() }, {}, language = language, device = device, page = page, version = "1.42.0", linkTitles = linkTitles)
                 }
             }
         }
@@ -104,6 +105,17 @@ class SettingsScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun light() = capture("settings-light")
+
+    // Privacy's Titles for links on this phone: on by default, its note says what the phone does.
+    // @feature:tasks.link-titles
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun linkTitles() = capture("settings-privacy-link-titles", page = "privacy", linkTitles = true)
+
+    // @feature:tasks.link-titles
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun linkTitlesDark() = capture("settings-privacy-link-titles-dark", page = "privacy", linkTitles = true)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
