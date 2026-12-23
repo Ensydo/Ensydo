@@ -907,8 +907,9 @@ says what was tapped, never the change: `ring` (the web's `tapPlan`), `slip` and
 answers to what the ring asks), `tableDay` (a day of the Routines page's table), the Add sheet's
 `by`, `set`, `all` and `skipDay`, the details' `less` and `skip`, `credit` (the Change of "Done
 by you") and `undo` (a toast's, with the change the toast gave). Check-ins run on the engine first
-in first out, as adds do, and each reads the habit as stored (`habit_of`) when it runs, so taps in
-a row each see the one before (the web's `withTaps`). The change comes from
+in first out, as adds do, and each reads the habit as stored when it runs (`habit_of`; its logs by
+the store's index, `StorageOp::HabitLogs`), so taps in a row each see the one before (the web's
+`withTaps`). The change comes from
 `screens/routine_taps.rs` (`tapChange`, `cycleDay`, `dayTap`, `tapPlan`, `turnAfter`, and the
 components' minus, skips and slip note, checked against `fixtures/routine-taps.fixture.json`
 from `apps/web/src/lib/rust-routine-taps-fixtures.test.ts` by `tests/routine_taps.rs`) and is

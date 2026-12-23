@@ -982,3 +982,74 @@ fn finds_items_by_their_tags() {
     drop(s);
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A habit's logs by the same index: only that habit's, moved and removed with the record; a
+/// file whose index is from before it had them gets it built again on open.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the store's file, in a directory of its own"
+)]
+fn finds_a_habits_logs() {
+    let dir = std::env::temp_dir().join(format!("ensydo-store-logs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("store.db");
+    let path = path.to_str().unwrap();
+    let log = |id: &str, habit: &str| {
+        let mut r = record(id, "L", item(json!({ "habit": habit, "year": 2026 })));
+        r.payload
+            .as_mut()
+            .unwrap()
+            .insert("type".into(), json!("habitLog"));
+        r
+    };
+    let s = file(path);
+    store(
+        &s,
+        &[
+            log("run-1", "run"),
+            log("run-2", "run"),
+            log("read-1", "read"),
+            // Not a log, though it names the habit, and a tag spelled like it.
+            record("t", "L", item(json!({ "habit": "run", "tags": ["run"] }))),
+        ],
+    );
+    let found = |s: &SqliteStore, habit: &str| -> Vec<String> {
+        let op = StorageOp::HabitLogs {
+            space_id: "L".into(),
+            habit: habit.into(),
+        };
+        let Answer::Records { records } = s.answer(op) else {
+            unreachable!()
+        };
+        ids(&records).into_iter().map(Into::into).collect()
+    };
+    assert_eq!(found(&s, "run"), ["run-1", "run-2"]);
+    assert_eq!(found(&s, "read"), ["read-1"]);
+    s.remove(&strings(&["run-1"])).unwrap();
+    assert_eq!(found(&s, "run"), ["run-2"]);
+    drop(s);
+
+    // A file whose index has the tags alone, complete as the version before knew it.
+    let db = rusqlite::Connection::open(path).unwrap();
+    db.execute_batch(
+        "delete from record_tags where id in ('', '2', 'run-2', 'read-1');
+         insert into record_tags (tag, id) values ('', '');",
+    )
+    .unwrap();
+    let left: i64 = db
+        .query_row(
+            "select count(*) from record_tags where id like 'r%'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(left, 0);
+    drop(db);
+    let s = file(path);
+    assert_eq!(found(&s, "run"), ["run-2"]);
+    assert_eq!(s.tagged("run").unwrap().len(), 1);
+    drop(s);
+    std::fs::remove_dir_all(&dir).unwrap();
+}

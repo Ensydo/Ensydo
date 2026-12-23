@@ -122,6 +122,15 @@ pub enum StorageOp {
         /// The tag.
         tag: String,
     },
+    /// The habitLogs of habit `habit` in space `space_id`: what a check-in reads. A superset is
+    /// fine (the core checks each record), so a store without an index of them may answer the
+    /// whole space. Answer: [`Answer::Records`].
+    HabitLogs {
+        /// The habit's space.
+        space_id: String,
+        /// The habit's id.
+        habit: String,
+    },
     /// Records with local changes and a payload (`dirty`). Answer: [`Answer::Records`].
     Dirty,
     /// Records with a server version waiting (`pending`). Answer: [`Answer::Records`].
@@ -222,8 +231,8 @@ pub struct CachedCalendar {
 
 impl StorageOp {
     /// Whether the op only reads (`GetMany`, `All`, `Versions`, `BySpace`, `ListRecords`,
-    /// `ChildrenOf`, `Tagged`, `Dirty`, `Pending`, `GetMeta`, `Calendars`): a shell may answer it on a second
-    /// connection.
+    /// `ChildrenOf`, `Tagged`, `HabitLogs`, `Dirty`, `Pending`, `GetMeta`, `Calendars`): a shell
+    /// may answer it on a second connection.
     #[must_use]
     pub const fn is_read(&self) -> bool {
         match self {
@@ -234,6 +243,7 @@ impl StorageOp {
             | Self::ListRecords
             | Self::ChildrenOf { .. }
             | Self::Tagged { .. }
+            | Self::HabitLogs { .. }
             | Self::Dirty
             | Self::Pending
             | Self::GetMeta { .. }
