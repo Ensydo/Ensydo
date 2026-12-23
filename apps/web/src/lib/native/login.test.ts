@@ -87,13 +87,16 @@ describe("the app's sign-in with the browser's session", () => {
     expect(takeHandedKey()).toBeNull();
   });
 
-  it("signs in without a key that isn't the account's: the app asks to unlock", async () => {
+  it.each([
+    ["a key that isn't the account's", true],
+    ["a key it can't check", false],
+  ])('signs in without %s: the app asks to unlock', async (_, named) => {
     const { state, publicKey } = await start();
     const masterKey = crypto.getRandomValues(new Uint8Array(32));
     const sealed = await sealForDevice(masterKey, LINK, publicKey);
     const other = (await deriveIdentity(crypto.getRandomValues(new Uint8Array(32)))).publicKey;
     routes.set('/api/auth/app-token', () => ({ token: 't' }));
-    routes.set(`/api/links/${LINK}`, () => ({ sealed, identity: other }));
+    routes.set(`/api/links/${LINK}`, () => (named ? { sealed, identity: other } : { sealed }));
     expect(
       await finishLogin(`com.ensydo.app://auth?code=c&link=${LINK}&state=${state}`),
     ).toBeNull();

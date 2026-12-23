@@ -117,9 +117,8 @@ async function fetchHandedKey(id: string, key: NonNullable<Pending['key']>) {
     if (!state.sealed) return null;
     const pair = { publicKey: key.publicKey, secretKey: await fromBase64(key.secretKey) };
     const masterKey = await openFromDevice(state.sealed, id, pair);
-    // The sharing key derived from it must be the account's: else it isn't this account's key.
-    if (state.identity && (await deriveIdentity(masterKey)).publicKey !== state.identity)
-      return null;
+    // The sharing key derived from it must be the account's: else, or without one, the app asks.
+    if ((await deriveIdentity(masterKey)).publicKey !== state.identity) return null;
     return masterKey;
   } catch {
     return null;
