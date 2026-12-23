@@ -117,6 +117,7 @@ import com.ensydo.nativeapp.screens.area.areaRoutes
 import com.ensydo.nativeapp.screens.bins.binRoutes
 import com.ensydo.nativeapp.screens.calendar.calendarRoutes
 import com.ensydo.nativeapp.screens.card.cardRoutes
+import com.ensydo.nativeapp.screens.history.DraftsModel
 import com.ensydo.nativeapp.screens.history.historyRoutes
 import com.ensydo.nativeapp.screens.list.listRoutes
 import com.ensydo.nativeapp.screens.reminders.remindersRoutes
@@ -523,6 +524,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // Browse's Routines and Calendar tiles; the next event's start moves on to the one after it.
         val tiles = rememberCoreScreen(vm.screens, if (trial) BrowseTiles.KEY else null, "tiles", BrowseTiles::parse)
         LaunchedEffect(tiles) { tickAtDayEnd(vm.screens, snapshotFlow { tiles.value?.nextChangeAt }) }
+        // History's Drafts row in Browse, once this device kept some.
+        val keptDrafts = rememberCoreScreen(vm.screens, Route.Drafts.coreKey, "drafts", DraftsModel::any)
         val membersKey = remember(bulkList) { bulkList?.let(AssigneesModel::key) }
         val people by rememberCoreScreen(vm.screens, membersKey, "members", AssigneesModel::parse)
         if (ready && !route.fullScreen && bulk != null) {
@@ -668,6 +671,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             openFilter = (shown as? Route.Filter)?.id,
                             progress = listProgress.value,
                             tiles = tiles.value,
+                            drafts = keptDrafts.value == true,
                             favourites = favourites.takeIf { trial },
                             onOpenFilter = { id ->
                                 ui.barCard = null
