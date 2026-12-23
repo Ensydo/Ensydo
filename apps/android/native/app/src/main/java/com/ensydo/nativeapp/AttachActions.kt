@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.core.TakenFiles
 import com.ensydo.nativeapp.core.Upload
 import java.io.File
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +40,10 @@ class AttachActions(
     private val copyTo: (file: File, to: Uri) -> Boolean = { _, _ -> false },
     /** Waits until a core can take events (a capture's result may come in while the app is starting again); returns at once when it can. */
     private val ready: suspend () -> Unit = {},
+    /** The files on new tasks' cards, attached once the task is added. */
+    private val drafts: DraftFiles = DraftFiles(),
+    /** Files picked or taken for a new task's card that has gone meanwhile (the app was made anew behind the camera): a task of their own in [account], never in another, so none is lost. */
+    private val homeless: (account: String, files: List<DraftFile>, now: Long) -> Unit = { _, _, _ -> },
     /** The taken files' work, one at a time and in order, off the main thread. */
     private val io: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
     /** Files picked for a task's comment ([CommentFiles.itemOf]): they wait in its composer, with whether some couldn't be read. */
@@ -50,7 +55,93 @@ class AttachActions(
     /** Attaches the picked [uris] to [item] (a task or comment), in the order picked. */
     fun attach(item: String, uris: List<Uri>, now: Long) {
         if (uris.isEmpty()) return
+        if (DraftFiles.isKey(item)) return stage(item, uris, now)
         scope.launch(Dispatchers.IO) { uris.forEachIndexed { i, uri -> attachOne(item, uri, now, i) } }
+    }
+
+    // @feature:tasks.add-card-picks
+    /** The picked [uris] go on the new task's card of [key]. */
+    private fun stage(key: String, uris: List<Uri>, now: Long) {
+        scope.launch(io) {
+            val read = uris.mapNotNull { uri ->
+                val (name, size) = describe(uri) ?: return@mapNotNull null.also { files.unreadable(key) }
+                DraftFile(files.transferName(), uri, name, size, resolver.getType(uri).orEmpty())
+            }
+            if (read.isNotEmpty() && !drafts.add(key, read)) late(key, read, now)
+        }
+    }
+
+    /** The taken [file] goes on the new task's card of [key]. */
+    private fun stageTaken(key: String, file: File, now: Long) {
+        val staged = listOf(staged(file) ?: return files.unreadable(key))
+        if (!drafts.add(key, staged)) late(key, staged, now)
+    }
+
+    /** [staged] files that came once their card had closed: to its task, or away with it, as it closed. */
+    private fun late(key: String, staged: List<DraftFile>, now: Long) {
+        when (val how = drafts.closed(key)) {
+            is DraftFiles.Closed.Adding -> scope.launch {
+                val task = how.task.await()
+                if (task != null) attachStaged(task, staged, now) else rehome(key, staged, now)
+            }
+            is DraftFiles.Closed.Moved -> if (!drafts.add(how.to, staged)) late(how.to, staged, now)
+            DraftFiles.Closed.ThrownAway -> staged.forEach(::discardStaged)
+            // Gone, or an earlier run's: the app was made anew behind the camera.
+            DraftFiles.Closed.Gone, null -> rehome(key, staged, now)
+        }
+    }
+
+    /** The taken [file] as a new task's card holds it; null when it can't be shared. */
+    private fun staged(file: File): DraftFile? =
+        runCatching { share(file) }.getOrNull()?.let { DraftFile(files.transferName(), it, file.name, file.length(), mimeOf(file.name), file.path) }
+
+    /** The taken files on their way to a task of their own: each once, though the start's sweep finds them too. */
+    private val homing = ConcurrentHashMap.newKeySet<String>()
+
+    /** The uploads of new tasks' files: their card has closed, so a failure is said in a toast ([stagedFailed]). */
+    private val fromCards = ConcurrentHashMap.newKeySet<String>()
+
+    /** The [staged] files of a new task's card attach to it, now added as [task], in the order picked. */
+    fun attachStaged(task: String, staged: List<DraftFile>, now: Long) {
+        scope.launch(io) {
+            staged.forEachIndexed { i, f ->
+                val file = f.path?.let(taken::own)
+                if (file != null) {
+                    taken.assign(file, task)
+                    attachTaken(task, file, now, i, fromCard = true)
+                } else {
+                    sendAttach(task, f.uri, f.name, f.size, f.type, now, i, null, fromCard = true)
+                }
+            }
+        }
+    }
+
+    /** The toast for a new task's file that didn't attach ([e]: an attach's end), as the web warns (`#attach`); null for any other end. */
+    fun stagedFailed(e: FilesNote.Done): UndoToast? {
+        if (e.call != "attach" || e.transfer == null || !fromCards.remove(e.transfer) || e.outcome != "failed" || e.code == "cancelled") return null
+        return UndoToast(undo = toasts.incrementAndGet(), kind = "attachFailed", count = 1, call = "files", item = e.item.orEmpty(), code = e.code.orEmpty(), note = true)
+    }
+
+    /** File [id]'s ✕ on the new task's card of [key]: a photo or scan taken for it is deleted. */
+    fun unstage(key: String, id: String) {
+        drafts.remove(key, id)?.let(::discardStaged)
+    }
+
+    /** The new task's card of [key] was thrown away, with the photos and scans taken for it. */
+    fun throwAway(key: String) = drafts.close(key, DraftFiles.Closed.ThrownAway).forEach(::discardStaged)
+
+    /** The new task's card of [key] has gone, neither added nor thrown away (the app's screen was made anew): its files get a task of their own. */
+    fun letGo(key: String, now: Long) = rehome(key, drafts.close(key, DraftFiles.Closed.Gone), now)
+
+    /** The [staged] files of [key]'s card, whose task wasn't added, get a task of their own, in the account the card was opened in. */
+    fun rehome(key: String, staged: List<DraftFile>, now: Long) {
+        val mine = staged.filter { it.path == null || homing.add(it.path) }
+        if (mine.isNotEmpty()) homeless(DraftFiles.accountOf(key), mine, now)
+    }
+
+    private fun discardStaged(f: DraftFile) {
+        val path = f.path ?: return
+        scope.launch(io) { taken.own(path)?.let(taken::discard) }
     }
 
     // @feature:attachments.camera-scan
@@ -165,7 +256,15 @@ class AttachActions(
             taken.sweep(now - DAY)
             // Not the photo the camera app may still be writing for a capture under way.
             val writing = taken.pending()?.path
-            taken.leftovers(except = writing).forEach { (file, item) -> files.keep(KeptFile(file.path, item, file.name)) }
+            // Taken for a new task that was never added: a task for each card's (one of this run sees to its own).
+            val cards = LinkedHashMap<String, MutableList<DraftFile>>()
+            taken.leftovers(except = writing).forEach { (file, item) ->
+                when {
+                    !DraftFiles.isKey(item) -> files.keep(KeptFile(file.path, item, file.name))
+                    !drafts.knows(item) -> staged(file)?.let { cards.getOrPut(item, ::mutableListOf).add(it) }
+                }
+            }
+            cards.forEach { (key, left) -> rehome(key, left, now) }
         }
     }
 
@@ -175,6 +274,7 @@ class AttachActions(
      */
     fun forget() {
         files.kept.value.forEach { files.unkeep(it.path) }
+        drafts.forget()
         scope.launch(io) { taken.forget() }
     }
 
@@ -223,7 +323,8 @@ class AttachActions(
      * A taken file: attached as a picked one, deleted only once it's attached. When it isn't (the
      * upload failed, there's no server or no core) it's kept, and its card offers to try again.
      */
-    private fun attachTaken(item: String, file: File, now: Long) {
+    private fun attachTaken(item: String, file: File, now: Long, i: Int = 0, fromCard: Boolean = false) {
+        if (DraftFiles.isKey(item)) return stageTaken(item, file, now)
         // Not a file that's gone meanwhile (discarded): no row for it.
         val keep = { scope.launch(io) { if (file.isFile) files.keep(KeptFile(file.path, item, file.name)) } }
         val uri = runCatching { share(file) }.getOrNull()
@@ -233,9 +334,9 @@ class AttachActions(
             return
         }
         val size = file.length()
-        sendAttach(item, uri, file.name, size, mimeOf(file.name), now, 0) { attached ->
+        sendAttach(item, uri, file.name, size, mimeOf(file.name), now, i, fromCard = fromCard, after = { attached ->
             if (attached) scope.launch(io) { taken.discard(file) } else keep()
-        }
+        })
     }
 
     /** Sends one picked file's attach (the [i]th picked). On the IO thread. */
@@ -245,9 +346,10 @@ class AttachActions(
     }
 
     /** Sends a file's attach (the [i]th picked at [now]); [after] runs once it has ended (with whether it was attached), or when no core took it. */
-    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((Boolean) -> Unit)?) {
+    private fun sendAttach(item: String, uri: Uri, name: String, size: Long, kind: String, now: Long, i: Int, after: ((Boolean) -> Unit)?, fromCard: Boolean = false) {
         val transfer = files.transferName()
         if (after != null) files.whenEnded(transfer, after)
+        if (fromCard) fromCards.add(transfer)
         // Its placeholder at once: uploads finish in any order, the files keep the order they were picked in.
         files.started(Upload(transfer, item, name))
         val addedAt = Instant.ofEpochMilli(now + i).toString()

@@ -509,10 +509,12 @@ fun TaskCardOverlay(
     checklist: CardChecklist = CardChecklist(),
     /** A tap on the checklist or the band's toggle: the core's `checklist` event. */
     onChecklist: (Task, ChecklistTap) -> Unit = { _, _ -> },
-    /** The band's attach button, before ⋯ (CardAttachments.kt; none on a new task's card). */
+    /** The band's attach button, before ⋯ (CardAttachments.kt). */
     attachButton: (@Composable () -> Unit)? = null,
     /** Its files, under the subtasks (CardAttachments.kt). */
     attachments: (@Composable (Modifier) -> Unit)? = null,
+    /** How many files a new task's card holds ([com.ensydo.nativeapp.DraftFiles]). */
+    draftFiles: Int = 0,
     /** Its comments, under the subtasks (an existing task's only): [CardCommentsSection], drawn with the modifier given. */
     comments: (@Composable (Modifier) -> Unit)? = null,
     /** A new task's: what's kept of new tasks given up (KeptDraftCard.kt). */
@@ -579,14 +581,19 @@ fun TaskCardOverlay(
         if (task != null && t.isNotEmpty() && t != task.title) onRename(task, t)
     }
 
-    /** Adds a new task, once its notes have caught up with what's typed in them; returns once it's sent. */
-    suspend fun addNew() {
+    // Without a title, but with something else on it, it's added as "Unnamed task" (the web's `submit`).
+    val unnamed = if (isNew) stringResource(if (req.note) R.string.unnamed_note else R.string.unnamed_task) else ""
+    fun draftNow() = NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone, files = draftFiles, unnamed = unnamed)
+
+    /** Adds a new task, once its notes have caught up with what's typed in them; returns once it's sent, or false: there's nothing on it. */
+    suspend fun addNew(): Boolean {
         notesSettled[0]?.invoke()
         val t = title.trim()
-        if (t.isEmpty()) return
-        // Its notes and checklist come along (NewTaskDraft.svelte's `submit`).
-        val draft = NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)
+        // Its notes, checklist and files come along (NewTaskDraft.svelte's `submit`).
+        val draft = draftNow()
+        if (t.isEmpty() && !draft.filled) return false
         onSaveNew?.invoke(t, keep?.kept?.toList().orEmpty(), draft) ?: onSave(t)
+        return true
     }
 
     /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. [add]: a new one's ✓ (else it's kept). */
@@ -595,7 +602,7 @@ fun TaskCardOverlay(
         geo.stop()
         // A new task confirmed from the +: its id is listened for before it's added, so the card
         // can close into its row once that's on screen.
-        val adding = if (task == null && awaitAdded != null && add && title.isNotBlank() && geo.m < 0.5f && geo.ty < 1f) {
+        val adding = if (task == null && awaitAdded != null && add && (title.isNotBlank() || draftNow().filled) && geo.m < 0.5f && geo.ty < 1f) {
             scope.async(start = CoroutineStart.UNDISPATCHED) { awaitAdded() }
         } else {
             null
@@ -607,8 +614,8 @@ fun TaskCardOverlay(
         val row = if (leaving) null else task?.let { rowRect(it.id) }
         scope.launch {
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
-            if (task == null && add) addNew()
-            if (task == null) kept?.closed(notesSettled[0], added = add && title.isNotBlank())
+            val sent = task == null && add && addNew()
+            if (task == null) kept?.closed(notesSettled[0], added = sent)
             // Its row: there once the list has the task (a frame or two after the add) and between
             // the app bar and the + or the bar (not under one), else the card goes back into the +.
             val top = statusInsets.getTop(density) + 56f * px
@@ -691,7 +698,7 @@ fun TaskCardOverlay(
     fun addAgain() = again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() }, { close(add = true) }) {
         notesSettled[0]?.invoke()
         notes.flush()?.let(saveNotes)
-        Triple(title.trim(), keep?.kept?.toList().orEmpty(), NewTaskDraft(notes.latest ?: "", draftMode, draftOpen + draftDone)).takeIf { it.first.isNotEmpty() }?.also { kept?.added() }
+        Triple(title.trim(), keep?.kept?.toList().orEmpty(), draftNow()).takeIf { it.first.isNotEmpty() }?.also { kept?.added() }
     }
 
     var moreOpen by remember { mutableStateOf(startMore) }
@@ -940,7 +947,7 @@ fun TaskCardOverlay(
                     onWriting = { notes.writing = it },
                     notesRevision = notes.revision,
                     // (A description written: ✓ adds it as an unnamed task, the mic gives way.)
-                    voice = if (bodyBlank) voice else voice?.takeIf { it.listening },
+                    voice = if (bodyBlank && !draftNow().filled) voice else voice?.takeIf { it.listening },
                     isNote = task?.kind == "note" || (isNew && req.note),
                     notesCore = notesCore,
                     onNotesSettle = { notesSettled[0] = it },
@@ -978,8 +985,8 @@ fun TaskCardOverlay(
                     // Through the close, so its title and notes are saved first (the web's edit.flush()).
                     onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
                     checklist = if (isNew) draftChecklist(draftMode, draftOpen, draftDone) else checklist,
-                    attachButton = if (isNew) null else attachButton,
-                    attachments = if (isNew) null else attachments,
+                    attachButton = attachButton,
+                    attachments = attachments,
                     onChecklist = { tap ->
                         if (task == null) {
                             // A new task's: kept on the card until it's added (the web's draft).

@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import com.ensydo.nativeapp.reminders.ActivityNotices
+import com.ensydo.nativeapp.CardFiles
 import com.ensydo.nativeapp.feedback.Crashes
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
@@ -754,8 +755,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // on the app's scope, so taps still queued when ✓ closes the card are answered first.
                 val picks = remember { if (req.task == null) DraftPicks(vm.screens, cardList, vm.addedFrom(req.section, req.at, req.beside, req.pinned, req.inbox), scope, note = req.note) else null }
                 DisposableEffect(picks) { onDispose { picks?.close() } }
+                // @feature:tasks.add-card-picks
+                // Its files, held until it's added; given up, they're kept with it for the next one.
+                val stage = remember { if (req.task == null) vm.openDraftFiles() else null }
+                val staged = stage?.let { key -> remember(key) { vm.draftFiles.of(key) }.collectAsState(emptyList()).value }.orEmpty()
+                LaunchedEffect(staged) { picks?.files(staged) }
                 // @feature:tasks.draft-kept
-                val kept = remember { if (req.task == null) KeptDraftCard(vm.keptDrafts, cardList, picks, ownStart = req.listen) else null }
+                val kept = remember { if (req.task == null) KeptDraftCard(vm.keptDrafts, cardList, picks, ownStart = req.listen, files = stage?.let { CardFiles(it, vm.draftFiles, vm.attachments) }) else null }
                 // @feature:tasks.quick-add-parsing
                 // Its title sent it into a notebook: a note's card from now on (the same card).
                 LaunchedEffect(picks?.note) { if (picks?.note == true && !req.note && ui.card?.nonce == req.nonce) ui.card = req.copy(note = true) }
@@ -805,11 +811,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned, req.inbox)
                         } else {
                             // (In the app's scope: the task is added even if the card goes first.)
-                            scope.launch { vm.addTask(title, req.section, req.at, kept, draft.copy(picks = picks.settled()), req.note, req.beside, req.pinned, req.inbox) }.join()
+                            scope.launch {
+                                val settled = draft.copy(picks = picks.settled())
+                                vm.addWithFiles(stage) { vm.addTask(title, req.section, req.at, kept, settled, req.note, req.beside, req.pinned, req.inbox) }
+                            }.join()
                         }
                     },
                     // @feature:tasks.add-again
-                    onAddAgain = vm.addAgain(ui, req, route == Route.Inbox || route is Route.List, scope, picks),
+                    onAddAgain = vm.addAgain(ui, req, route == Route.Inbox || route is Route.List, scope, picks, stage),
                     awaitAdded = { vm.addEnds.next() },
                     onRename = { task, title -> vm.setTitle(task.id, title, task.listId) },
                     body = body,
@@ -870,19 +879,20 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     checklist = card?.checklist ?: CardChecklist(),
                     onChecklist = { task, tap -> vm.checklist(task.id, tap) },
                     onQuickDay = req.task?.let { task -> { d -> vm.editWhen(task.id, WhenEdit.Quick(d.date, d.kind == "evening")) } },
-                    attachFrom = req.task?.let { task ->
+                    draftFiles = staged.size,
+                    attachFrom = (req.task?.id ?: stage)?.let { item ->
                         val launchers = LocalAttachLaunchers.current
-                        val taking = remember(task.id, launchers) { launchers?.taking(task.id) }
+                        val taking = remember(item, launchers) { launchers?.taking(item) }
                         val sources by vm.attachSources.collectAsState()
                         taking?.let { attachEntries(it, sources) }
                     }.orEmpty(),
                     // @feature:attachments.add
-                    attachButton = req.task?.let { task ->
+                    attachButton = (req.task?.id ?: stage)?.let { item ->
                         {
                             // @feature:attachments.camera-scan
                             // The activity's launchers: their results come back even when the card is gone (AttachLaunchers).
                             val launchers = LocalAttachLaunchers.current
-                            val taking = remember(task.id, launchers) { launchers?.taking(task.id) }
+                            val taking = remember(item, launchers) { launchers?.taking(item) }
                             val sources by vm.attachSources.collectAsState()
                             if (taking != null) CardAttachButton(taking, sources = sources)
                         }
@@ -908,6 +918,18 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 onRetry = { k -> vm.attachments.retry(k.path, System.currentTimeMillis()) },
                                 onSave = LocalAttachLaunchers.current?.let { l -> l::save },
                                 onDiscard = { k -> vm.attachments.discard(k.path) },
+                            )
+                        }
+                    } ?: stage?.let { key ->
+                        // @feature:tasks.add-card-picks
+                        { m ->
+                            CardAttachments(
+                                picks?.card?.attachments.orEmpty(),
+                                emptyList(),
+                                onOpen = null,
+                                onRemove = { a -> vm.attachments.unstage(key, a.id) },
+                                modifier = m,
+                                errors = rememberAttachErrors(vm.files.ended, key),
                             )
                         }
                     },

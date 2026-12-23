@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a new task without a title is called when something else is on its card; the web's messages of the same name. -->
+<resources>
+    <string name="unnamed_task">Unbenannte Aufgabe</string>
+    <string name="unnamed_note">Unbenannte Notiz</string>
+</resources>

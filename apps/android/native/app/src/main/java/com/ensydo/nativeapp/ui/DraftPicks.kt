@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import com.ensydo.nativeapp.AddFrom
+import com.ensydo.nativeapp.DraftFile
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,7 @@ class DraftPicks(
 
     @Volatile private var title = ""
     @Volatile private var ignored: List<String> = emptyList()
+    @Volatile private var files: List<DraftFile> = emptyList()
 
     init {
         scope.launch {
@@ -100,6 +102,14 @@ class DraftPicks(
         if (text == title && kept == ignored) return
         title = text
         ignored = kept
+        steps.trySend(Step.Tap(null))
+    }
+
+    /** The files on the card, in the order picked: its rows ([card]'s attachments) are the core's. */
+    // @feature:tasks.add-card-picks
+    fun files(picked: List<DraftFile>) {
+        if (picked == files) return
+        files = picked
         steps.trySend(Step.Tap(null))
     }
 
@@ -146,12 +156,14 @@ class DraftPicks(
         val text = title
         val kept = ignored
         val asNote = note
+        val held = files
         val out = withContext(Dispatchers.Default) {
             val input = JSONObject()
                 .put("picks", JSONObject(given))
                 .put("title", JSONObject().put("input", JSONObject().put("text", text).put("ignored", JSONArray(kept)).put("now", at).put("note", asNote)).put("from", from.json()))
                 .put("list", list ?: JSONObject.NULL)
                 .put("now", at)
+                .put("files", JSONArray().apply { held.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("type", it.type).put("size", it.size)) } })
                 .apply { if (edit != null) put("edit", edit) }
                 .toString()
             screens.draftCard(input)?.let { json ->

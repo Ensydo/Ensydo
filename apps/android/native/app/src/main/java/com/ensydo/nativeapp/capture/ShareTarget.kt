@@ -36,10 +36,15 @@ class ShareTarget(
 ) {
     private val turns = Mutex()
 
-    fun take(s: SharedIn) {
+    /**
+     * Saves [s]; its files attach as [files] does it (a photo the app took itself goes its own way: [com.ensydo.nativeapp.AttachActions.attachStaged]).
+     * [mine]: whether the account now unlocked is the one it's for (else nothing is saved). [show]: its card opens.
+     */
+    fun take(s: SharedIn, mine: () -> Boolean = { true }, show: Boolean = true, files: (task: String) -> Unit = { task -> if (s.files.isNotEmpty()) attach(task, s.files, s.at) }) {
         scope.launch {
             turns.withLock {
                 ready()
+                if (!mine()) return@withLock
                 val names = withContext(Dispatchers.IO) { s.files.map(::nameOf) }
                 // The id of this add, as the core ends it (adds end in the order sent).
                 val id = async(start = CoroutineStart.UNDISPATCHED) { addEnds.next() }
@@ -58,8 +63,8 @@ class ShareTarget(
                     Log.w(TAG, "a share wasn't saved")
                     return@withLock
                 }
-                if (s.files.isNotEmpty()) attach(task, s.files, s.at)
-                open(task)
+                files(task)
+                if (show) open(task)
             }
         }
     }

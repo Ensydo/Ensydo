@@ -121,12 +121,12 @@ internal suspend fun nextCard(req: CardRequest, ends: AddEnds, send: () -> Boole
  * added it, for a task right below it ([nextCard]). Null where tasks don't chain (Enter's close).
  */
 // @feature:tasks.add-again
-internal fun AppViewModel.addAgain(ui: Chrome, req: CardRequest, inList: Boolean, scope: CoroutineScope, picks: DraftPicks?): AddNew? {
+internal fun AppViewModel.addAgain(ui: Chrome, req: CardRequest, inList: Boolean, scope: CoroutineScope, picks: DraftPicks?, filesKey: String? = null): AddNew? {
     if (req.note || req.at != null || req.inbox || !inList) return null
     return { title, kept, draft ->
         scope.launch {
             val d = draft.copy(picks = picks?.settled() ?: draft.picks)
-            val next = nextCard(req, addEnds) { addTask(title, req.section, null, kept, d, beside = req.beside, pinned = req.pinned) }
+            val next = nextCard(req, addEnds) { addWithFiles(filesKey) { addTask(title, req.section, null, kept, d, beside = req.beside, pinned = req.pinned) } }
             // (Still this card: else it was closed or another opened meanwhile.)
             if (ui.card?.nonce == req.nonce) ui.card = next
         }

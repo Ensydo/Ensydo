@@ -579,7 +579,7 @@ fn a_cards_notes_and_checklist_come_along() {
         from: AddedFrom::Today,
         notebooks: vec![],
         filter: None,
-        draft: Some(Draft {
+        draft: Some(Box::new(Draft {
             body: "For the weekend".into(),
             checklist_mode: true,
             checklist: ["Oat milk", "  ", "Bread"]
@@ -590,7 +590,7 @@ fn a_cards_notes_and_checklist_come_along() {
                 })
                 .collect(),
             ..Draft::default()
-        }),
+        })),
     }));
     w.settle_from(true);
     let ids = added_ids(&std::mem::take(&mut w.notes));
@@ -660,10 +660,10 @@ fn a_cards_picks_come_along_over_the_titles_marks() {
         from: AddedFrom::Today,
         notebooks: vec![],
         filter: None,
-        draft: Some(Draft {
+        draft: Some(Box::new(Draft {
             picks: picks.as_object().unwrap().clone(),
             ..Draft::default()
-        }),
+        })),
     }));
     w.settle_from(true);
     let ids = added_ids(&std::mem::take(&mut w.notes));
@@ -705,10 +705,10 @@ fn reminders_picked_for_the_titles_deadline_come_along() {
         from: AddedFrom::Today,
         notebooks: vec![],
         filter: None,
-        draft: Some(Draft {
+        draft: Some(Box::new(Draft {
             picks: picks.as_object().unwrap().clone(),
             ..Draft::default()
-        }),
+        })),
     }));
     w.settle_from(true);
     let ids = added_ids(&std::mem::take(&mut w.notes));
@@ -735,7 +735,7 @@ fn a_card_without_picks_takes_the_titles_marks() {
         from: AddedFrom::Today,
         notebooks: vec![],
         filter: None,
-        draft: Some(Draft::default()),
+        draft: Some(Box::default()),
     }));
     w.settle_from(true);
     let ids = added_ids(&std::mem::take(&mut w.notes));
@@ -1294,4 +1294,72 @@ fn a_note_or_a_deleted_task_gets_no_subtask() {
     assert!(subtask_ids(&notes).is_empty(), "{notes:?}");
     assert!(!notes.contains(&SyncOp::PushSoon), "{notes:?}");
     assert_eq!(w.records.len(), before);
+}
+
+/// Without a title it's added as "Unnamed task" when something else is written: a description,
+/// checklist lines or files (`filled`, qTu0DKlU); else nothing is.
+#[test]
+fn a_card_without_a_title_is_added_when_something_is_written() {
+    let titles = |draft: Draft| -> Vec<String> {
+        let (mut w, c) = world_of("one-after-another");
+        w.event(Event::Add(AddEvent::Add {
+            input: QuickAddInput {
+                text: "  ".into(),
+                ignored: vec![],
+                now: c["now"].as_i64().unwrap(),
+                note: false,
+                picked: false,
+            },
+            from: AddedFrom::Today,
+            notebooks: vec![],
+            filter: None,
+            draft: Some(Box::new(draft)),
+        }));
+        w.settle_from(true);
+        let notes = std::mem::take(&mut w.notes);
+        // Refused as an empty title is: nothing added.
+        if notes.iter().any(
+            |n| matches!(n, SyncOp::Done { error: Some(e), .. } if e == "nothing to add: no title"),
+        ) {
+            return vec![];
+        }
+        added_ids(&notes)
+            .iter()
+            .map(|id| {
+                let p = w.records[id].payload.clone().unwrap();
+                p["fields"]["title"].as_str().unwrap().to_owned()
+            })
+            .collect()
+    };
+    let unnamed = || Draft {
+        // (Its words aren't read: no date, no tag.)
+        unnamed: "Unnamed #task today".into(),
+        ..Draft::default()
+    };
+    let line = |text: &str| Draft {
+        checklist_mode: true,
+        checklist: vec![DraftLine {
+            text: text.into(),
+            done: false,
+        }],
+        ..unnamed()
+    };
+    let named = ["Unnamed #task today"];
+    assert_eq!(
+        titles(Draft {
+            files: 1,
+            ..unnamed()
+        }),
+        named
+    );
+    assert_eq!(
+        titles(Draft {
+            body: "Bring it".into(),
+            ..unnamed()
+        }),
+        named
+    );
+    assert_eq!(titles(line("Milk")), named);
+    assert!(titles(line(" ")).is_empty());
+    assert!(titles(unnamed()).is_empty());
 }

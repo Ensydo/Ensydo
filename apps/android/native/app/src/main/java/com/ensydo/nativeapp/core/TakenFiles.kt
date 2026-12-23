@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -62,6 +63,16 @@ class TakenFiles(dirOf: () -> File) {
         return runCatching { File(own.parentFile, ITEM).readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
+    /** Taken file [file] is now for [item] (a new task's card's, once the task is added). Replaced as a whole: never a photo without its task. */
+    fun assign(file: File, item: String) {
+        val own = own(file.path) ?: return
+        val next = File(own.parentFile, NEXT_ITEM)
+        runCatching {
+            next.writeText(item)
+            Files.move(next.toPath(), File(own.parentFile, ITEM).toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        }.onFailure { next.delete() }
+    }
+
     /**
      * Deletes a taken file and its folder (nothing when it's gone or isn't one). Only once its
      * upload has succeeded, or when it holds nothing (the camera left without a photo).
@@ -105,7 +116,7 @@ class TakenFiles(dirOf: () -> File) {
     private fun folders(): List<File> = dir.listFiles()?.filter { it.isDirectory }.orEmpty()
 
     /** The photo or scan in [folder]; null when there's none. */
-    private fun takenIn(folder: File): File? = folder.listFiles()?.firstOrNull { it.isFile && it.name != ITEM }
+    private fun takenIn(folder: File): File? = folder.listFiles()?.firstOrNull { it.isFile && it.name != ITEM && it.name != NEXT_ITEM }
 
     /**
      * The capture under way: what the camera, the scanner or a picker was started for. Kept on
@@ -142,6 +153,9 @@ class TakenFiles(dirOf: () -> File) {
     companion object {
         /** Next to a taken file: the task or comment it's for. */
         private const val ITEM = ".item"
+        
+        /** [ITEM] while it's written anew ([assign]). */
+        private const val NEXT_ITEM = "$ITEM.new"
 
         /** In the folder: the capture under way. */
         private const val PENDING = ".pending"

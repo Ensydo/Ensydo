@@ -321,7 +321,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.activity', title: 'See a task\'s own activity history', web: 'done', android: 'gap:hkuvXXNi' },
   { id: 'tasks.add', title: 'Add a task to a list, Inbox or view with the add row, header + or phone +', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.add-again', title: 'Keep adding tasks one after another (Shift+Enter) in order', web: 'done', android: 'done', ios: 'done' },
-  { id: 'tasks.add-card-picks', title: 'Set a new task\'s date, tags, priority, assignee and files on its card before adding it', web: 'done', android: 'partial:Eg4Ckg3E' },
+  { id: 'tasks.add-card-picks', title: 'Set a new task\'s date, tags, priority, assignee and files on its card before adding it', web: 'done', android: 'done' },
   { id: 'tasks.add-drag-plus', title: 'Drag + into a list, section, day, pinned group or calendar slot to add exactly there', web: 'done', android: 'done' },
   { id: 'tasks.add-hold-menu', title: 'Hold + to choose Task, Note, Routine, Section', web: 'done', android: 'done' },
   { id: 'tasks.add-to-calendar', title: 'Add a task to another calendar app or download it as .ics', web: 'done', android: 'done' },

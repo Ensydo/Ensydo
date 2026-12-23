@@ -29,7 +29,7 @@ class NewTaskCardTest : NotesComposeTest() {
     private val again = mutableListOf<String>()
     private var closed = false
 
-    private fun show(chains: Boolean = false, note: Boolean = false) = rule.setContent {
+    private fun show(chains: Boolean = false, note: Boolean = false, files: Int = 0) = rule.setContent {
         EnsydoTheme {
             TaskCardOverlay(
                 req = CardRequest(null, CardOrigin.Plus(Offset(360f, 800f)), note = note),
@@ -44,6 +44,7 @@ class NewTaskCardTest : NotesComposeTest() {
                 onDone = { closed = true },
                 onCheckOff = {},
                 onUncheck = {},
+                draftFiles = files,
             )
         }
     }
@@ -65,7 +66,7 @@ class NewTaskCardTest : NotesComposeTest() {
         rule.onNodeWithTag("new-task-save").performClick()
         await { added.isNotEmpty() }
         assertEquals(
-            listOf("Shop" to NewTaskDraft("md1", true, listOf(DraftLine("d1", "Bread"), DraftLine("d0", "Oat milk", true)))),
+            listOf("Shop" to NewTaskDraft("md1", true, listOf(DraftLine("d1", "Bread"), DraftLine("d0", "Oat milk", true)), unnamed = "Unnamed task")),
             added,
         )
     }
@@ -135,5 +136,43 @@ class NewTaskCardTest : NotesComposeTest() {
         show(note = true)
         await { count("notes-row-0") > 0 }
         rule.onNodeWithText("Write your note…").assertExists()
+    }
+
+    // Files on it but no title: added as "Unnamed task" (the web's `submit`), a note as "Unnamed note".
+    // @feature:tasks.add-card-picks
+    @Test
+    fun filesWithoutATitleAreAdded() {
+        show(note = true, files = 2)
+        await { count("new-task-input") > 0 }
+        rule.onNodeWithTag("new-task-save").performClick()
+        await { added.isNotEmpty() }
+        val (title, draft) = added.single()
+        assertEquals("", title)
+        assertEquals(2, draft.files)
+        assertEquals("Unnamed note", draft.unnamed)
+    }
+
+    // With nothing on it at all, Enter only closes it.
+    // @feature:tasks.add-card-picks
+    @Test
+    fun anEmptyCardAddsNothing() {
+        show()
+        await { count("new-task-input") > 0 }
+        rule.onNodeWithTag("new-task-input").performImeAction()
+        await { closed }
+        assertEquals(emptyList<Pair<String, NewTaskDraft>>(), added)
+    }
+
+    // ✓ twice while its card closes: added once.
+    // @feature:tasks.add-card-picks
+    @Test
+    fun savedTwiceItsAddedOnce() {
+        show(files = 1)
+        await { count("new-task-input") > 0 }
+        rule.mainClock.autoAdvance = false
+        repeat(2) { rule.onNodeWithTag("new-task-save").performClick() }
+        rule.mainClock.autoAdvance = true
+        await { closed }
+        assertEquals(1, added.size)
     }
 }
