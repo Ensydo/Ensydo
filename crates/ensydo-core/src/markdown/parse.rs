@@ -57,6 +57,9 @@ const PART: usize = 64;
 #[derive(Clone, Copy)]
 struct Nest<'b> {
     depth: usize,
+    /// Where in the text a list also starts right below a line of text: everywhere in an item, in a
+    /// quote from the first line without its mark on, if that is one.
+    lists_from: Option<usize>,
     /// The bytes that addresses given for links once may still take where they're used:
     /// `pulldown-cmark` counts them for each part it's given.
     links: &'b Cell<usize>,
@@ -66,6 +69,7 @@ impl Nest<'_> {
     fn deeper(self, by: usize) -> Self {
         Self {
             depth: self.depth + by,
+            lists_from: None,
             ..self
         }
     }
@@ -114,6 +118,7 @@ pub(super) fn read(markdown: &str) -> (String, Node, Vec<Piece>) {
     let links = Cell::new(text.len().max(MAX_LINKED));
     let nest = Nest {
         depth: 0,
+        lists_from: None,
         links: &links,
     };
     let blocks = lex(text, nest);
@@ -821,9 +826,9 @@ impl<'a, 'b> Reader<'a, 'b> {
                 out.push(self.bare_line(&line).shifted(part.from));
                 return Some((line.end + 1).min(self.src.len()));
             }
-            let table = matches!(event, Event::Start(Tag::Paragraph))
-                && table_start(self.src, &range).is_some();
-            if start >= open && !table {
+            let cut = matches!(event, Event::Start(Tag::Paragraph))
+                && (table_start(self.src, &range).is_some() || self.list_start(&range).is_some());
+            if start >= open && !cut {
                 return Some(open.max(covered));
             }
             for blk in self.block().unwrap_or_default() {
@@ -920,7 +925,29 @@ impl<'a, 'b> Reader<'a, 'b> {
         self.paragraph_from(from, to, range)
     }
 
+    /// Where a list starts below the first line of a paragraph (see `lists_from`).
+    fn list_start(&self, range: &Range<usize>) -> Option<usize> {
+        let lists_from = self.nest.lists_from.filter(|_| self.depth == 0)?;
+        let mut at = range.start;
+        let mut lines = slice(self.src, range.clone()).split_inclusive('\n');
+        at += lines.next()?.len();
+        lines.find_map(|line| {
+            let start = at;
+            at += line.len();
+            let list = start >= lists_from && lists::may_be_ordered(line.trim_end_matches('\n'));
+            list.then_some(start)
+        })
+    }
+
     fn paragraph_from(&self, from: usize, to: usize, range: &Range<usize>) -> Vec<Blk> {
+        if let Some(at) = self.list_start(range) {
+            let own = range.start..trim_end_of(self.src, &(range.start..at), false);
+            let content = inline_text(slice(self.src, own.clone()), self.level(), self.nbsp);
+            let node = Node::new("paragraph").with_content(content);
+            let mut blk = self.blk(Kind::Paragraph, vec![node], &own);
+            blk.cut = Some(at);
+            return vec![blk];
+        }
         let mut events = self.events.get(from..to).unwrap_or(&[]);
         let mut range = range.clone();
         let full_end = range.end;
@@ -984,15 +1011,58 @@ impl<'a, 'b> Reader<'a, 'b> {
         if self.level().full() {
             return self.too_deep(range);
         }
-        let before = self.indent.take();
-        self.depth += 1;
-        let kids = self.blocks();
-        self.depth -= 1;
-        self.indent = before;
-        self.end_tag();
-        let content = assemble(self.src, &kids, true, true, &mut vec![]);
+        // The first line without the quote's mark.
+        let lazy = Cell::new(None);
+        let text = self.relexed(range, |at, line| {
+            let own = quoted(line);
+            if own.is_none() && lazy.get().is_none() {
+                lazy.set(Some((at, lists::may_be_ordered(line))));
+            }
+            own.unwrap_or(line)
+        });
+        let content = if let Some(text) = text {
+            self.skip();
+            let lists_from = lazy
+                .get()
+                .filter(|(_, list)| *list)
+                .map(|(at, _)| text.split_inclusive('\n').take(at).map(str::len).sum());
+            let nest = Nest {
+                lists_from,
+                ..self.nest.deeper(1)
+            };
+            let kids = lex(&text, nest);
+            assemble(&text, &kids, true, true, &mut vec![])
+        } else {
+            let before = self.indent.take();
+            self.depth += 1;
+            let kids = self.blocks();
+            self.depth -= 1;
+            self.indent = before;
+            self.end_tag();
+            assemble(self.src, &kids, true, true, &mut vec![])
+        };
         let node = Node::new("blockquote").with_content(content);
         self.blk(Kind::Quote, vec![node], range)
+    }
+
+    /// The text of a container at the top, without its marks, when a numbered or lettered list may be
+    /// in it: CommonMark reads fewer of them ("a. x"), so it's read on its own, where the lists'
+    /// tokenizers get their turn.
+    fn relexed(&self, range: &Range<usize>, line: impl Fn(usize, &str) -> &str) -> Option<String> {
+        if self.depth > 0 {
+            return None;
+        }
+        let text = slice(self.src, line_start(self.src, range.start)..range.end);
+        let lines: Vec<&str> = text
+            .trim_end()
+            .split('\n')
+            .enumerate()
+            .map(|(at, l)| line(at, l))
+            .collect();
+        let found = lines
+            .iter()
+            .any(|line| lists::may_be_ordered(unmarked(line)));
+        found.then(|| lines.join("\n"))
     }
 
     fn code(&mut self, range: &Range<usize>, kind: &CodeBlockKind<'_>) -> Blk {
@@ -1238,7 +1308,10 @@ impl<'a, 'b> Reader<'a, 'b> {
     /// The column an item's text starts at.
     fn item_column(&self, at: usize) -> usize {
         let begin = line_start(self.src, at);
+        // (An indented item after the first one may start with its indentation.)
         let rest = slice(self.src, at..self.src.len());
+        let at = at + rest.len() - rest.trim_start_matches(' ').len();
+        let rest = rest.trim_start_matches(' ');
         let marker = rest.chars().take_while(char::is_ascii_digit).count() + 1;
         let after = rest.get(marker..).unwrap_or("");
         let spaces = after.chars().take_while(|c| *c == ' ').count();
@@ -1262,12 +1335,38 @@ impl<'a, 'b> Reader<'a, 'b> {
                 Event::TaskListMarker(on) => Some(*on),
                 _ => None,
             });
-        let before = self.indent.replace(self.item_column(range.start));
-        self.depth += 1;
-        let kids = self.blocks();
-        self.depth -= 1;
-        self.indent = before;
-        self.end_tag();
+        let column = self.item_column(range.start);
+        // (The tokenizers read the item of a number at the top, and a checklist's but for one that
+        // goes on from bullets.)
+        let text = if ordered {
+            None
+        } else {
+            self.relexed(range, |at, line| {
+                let white = line.bytes().take_while(|b| *b == b' ').count();
+                let line = line.get(if at == 0 { column } else { white.min(column) }..);
+                let line = line.unwrap_or("");
+                match marker {
+                    Some(_) if at == 0 => line.get(3..).unwrap_or("").trim_start(),
+                    _ => line,
+                }
+            })
+        };
+        let kids = if let Some(text) = &text {
+            self.skip();
+            let item = Nest {
+                lists_from: Some(0),
+                ..self.nest.deeper(1)
+            };
+            lex(text, item)
+        } else {
+            let before = self.indent.replace(column);
+            self.depth += 1;
+            let kids = self.blocks();
+            self.depth -= 1;
+            self.indent = before;
+            self.end_tag();
+            kids
+        };
         // The last item of a list has no white space at its end (`marked` trims it).
         let is_last = matches!(self.events.get(self.pos), Some((Event::End(_), _)));
         let raw_end = if is_last {
@@ -1287,8 +1386,12 @@ impl<'a, 'b> Reader<'a, 'b> {
         } else {
             kids
         };
-        let kids = self.item_blocks(kids, ordered || task, range);
-        let mut content = assemble(self.src, &kids, true, !task, &mut vec![]);
+        let (src, own) = match &text {
+            Some(text) => (text.as_str(), 0..text.len()),
+            None => (self.src, range.clone()),
+        };
+        let kids = self.item_blocks(src, kids, ordered || task, &own);
+        let mut content = assemble(src, &kids, true, !task, &mut vec![]);
         if !task {
             trim_last_paragraph(&mut content);
         }
@@ -1314,11 +1417,17 @@ impl<'a, 'b> Reader<'a, 'b> {
 
     /// The first block of an item, as `marked` and Tiptap's tokenizers make it: a heading is the
     /// item's paragraph; after a number or a checkbox the rest of the line is text, never a block.
-    fn item_blocks(&self, mut kids: Vec<Blk>, text_first: bool, item: &Range<usize>) -> Vec<Blk> {
+    fn item_blocks(
+        &self,
+        src: &str,
+        mut kids: Vec<Blk>,
+        text_first: bool,
+        item: &Range<usize>,
+    ) -> Vec<Blk> {
         let Some(first) = kids.first() else {
             return kids;
         };
-        let same_line = !slice(self.src, item.start..first.raw_start).contains('\n');
+        let same_line = !slice(src, item.start..first.raw_start).contains('\n');
         if !same_line {
             return kids;
         }
@@ -1342,11 +1451,11 @@ impl<'a, 'b> Reader<'a, 'b> {
         if literal && let Some(blk) = kids.first_mut() {
             let from = blk.raw_start;
             let to = if only_ordered {
-                trim_end_of(self.src, item, false)
+                trim_end_of(src, item, false)
             } else {
                 blk.end
             };
-            let content = self.literal(from, to);
+            let content = self.literal(src, from, to);
             blk.nodes = vec![Node::new("paragraph").with_content(content)];
             blk.kind = Kind::Paragraph;
         }
@@ -1355,9 +1464,9 @@ impl<'a, 'b> Reader<'a, 'b> {
 
     /// Text that looks like a block but isn't one, as inline content: `marked` reads it with
     /// `tokenizeInline`.
-    fn literal(&self, from: usize, to: usize) -> Vec<Node> {
-        let text = slice(self.src, from..to);
-        let column = from - line_start(self.src, from);
+    fn literal(&self, src: &str, from: usize, to: usize) -> Vec<Node> {
+        let text = slice(src, from..to);
+        let column = from - line_start(src, from);
         let mut lines = text.split('\n');
         let mut out = lines.next().unwrap_or("").to_owned();
         for line in lines {
@@ -1367,6 +1476,23 @@ impl<'a, 'b> Reader<'a, 'b> {
         }
         inline_text(out.trim_end(), self.level(), self.nbsp)
     }
+}
+
+/// A line without the marks of the quotes and bullets it starts with.
+fn unmarked(line: &str) -> &str {
+    let mut rest = line.trim_start_matches([' ', '\t', '>']);
+    while let Some(inner) = rest.strip_prefix(['-', '*', '+'])
+        && inner.starts_with([' ', '\t'])
+    {
+        rest = inner.trim_start_matches([' ', '\t', '>']);
+    }
+    rest
+}
+
+/// A quote's line without its mark.
+fn quoted(line: &str) -> Option<&str> {
+    let rest = line.trim_start_matches([' ', '\t']).strip_prefix('>')?;
+    Some(rest.strip_prefix([' ', '\t']).unwrap_or(rest))
 }
 
 /// The line of a bulleted list's marker at `at` that has only spaces after it, without its end.
@@ -1592,6 +1718,9 @@ mod tests {
             "1. [ ] ".repeat(500),
             "> - ".repeat(2000),
             "- > ".repeat(2000),
+            format!("{}x\na. y", "- ".repeat(2000)),
+            format!("{}x\na. y", "> - ".repeat(2000)),
+            format!("{}x\n  a. y", "- [ ] ".repeat(500)),
         ];
         let mut bullets = String::new();
         let mut ordered = String::new();
@@ -1657,6 +1786,16 @@ mod tests {
                 "- ".repeat(50_000),
                 "\u{a0}\n".repeat(30_000)
             ),
+            // Lists right below a line of text in a quote, a bullet and a checkbox.
+            "> a. x\n".repeat(10_000),
+            "> x\n> a. x\n".repeat(10_000),
+            "- x\n  a. y\n".repeat(10_000),
+            format!("- x\n{}", "  a. y\n".repeat(20_000)),
+            format!("- x\n{}", "  a. y\n\n  z\n".repeat(5000)),
+            format!("- x\n{}", "  z\n  7. y\n  > q\n".repeat(5000)),
+            format!("- [ ] x\n{}", "  z\n  a. y\n\n".repeat(5000)),
+            format!("{}x\n{}", "- ".repeat(50_000), "a. y\n".repeat(20_000)),
+            format!("{}x\n{}", "> ".repeat(15_000), "a. y\n".repeat(20_000)),
             // Words with many places an address can start at.
             "\\_".repeat(100_000),
             "a_".repeat(100_000),
