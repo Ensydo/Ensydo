@@ -10,7 +10,8 @@
 # Steps: the CLI signs up and adds a task; the app signs in (its keys come from the account's key
 # blob, then live in the Keystore) and shows that task; the app adds one and ticks the CLI's, and the
 # CLI sees both; the CLI adds another, and the app's next cold start, timed to the list painted,
-# shows it; a reminder fires with the app's process gone, and its Done reaches the CLI; the app
+# shows it; a reminder fires with the app's process gone, and its Done reaches the CLI; files on a
+# card (attachments.sh: recordings played, pictures pasted, 30 photos scrolled and measured); the app
 # logs out from the account sheet.
 set -euo pipefail
 APK=$1
@@ -179,6 +180,12 @@ if adb shell dumpsys notification --noredact | grep -qF "android.title=String (R
   echo "the reminder's notification stayed after Done" >&2
   exit 1
 fi
+
+# 5b. Files on a card (attachments.sh): a voice memo and an .mp3 play with their waveforms, a picture
+# another app copied pastes into the card and a comment, and a card of 30 photos scrolls, measured.
+# shellcheck source=attachments.sh
+. "$SMOKE/attachments.sh"
+attachments
 
 # 6. Log out from the account sheet (Browse's head): the start screen comes back. Just after its
 # cold start the app may still hold changes the server hasn't got: then "Log out anyway?" asks,
