@@ -4,6 +4,7 @@
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
 use ensydo_core::screens::Cx;
+use ensydo_core::screens::length::{Length, length_word};
 use ensydo_core::screens::list::{self, ListScreen};
 use ensydo_core::screens::task;
 use ensydo_core::screens::zone::Tz;
@@ -507,6 +508,37 @@ fn card_picker_offers_the_webs_days_and_a_draft_start() {
     // Someday: no draft.
     let someday = card(&card_view(&json!({ "someday": true }), vec![]));
     assert!(someday.picker.start.is_none() && !someday.picker.draft);
+}
+
+#[test]
+fn card_picker_offers_the_lengths_the_start_can_have() {
+    let length = |fields: Value| card(&card_view(&fields, vec![])).picker.length;
+    let minutes = |l: &Length| l.choices.iter().map(|c| c.minutes).collect::<Vec<_>>();
+    // At a time: minutes and hours, and when it ends (past midnight here).
+    let timed =
+        length(json!({ "start": { "date": "2026-12-15", "time": "23:30" }, "duration": 45 }));
+    assert_eq!(minutes(&timed), [15, 30, 45, 60, 120, 180]);
+    let on: Vec<_> = timed.choices.iter().filter(|c| c.on).collect();
+    assert_eq!(on.len(), 1);
+    assert_eq!((on[0].minutes, on[0].word), (45, length_word(45)));
+    assert_eq!(timed.picked, Some(length_word(45)));
+    assert!(!timed.other && timed.last_day.is_none());
+    assert_eq!(timed.ends.as_deref(), Some("00:15"));
+    // One that isn't offered is the Custom tile's.
+    let custom =
+        length(json!({ "start": { "date": "2026-12-15", "time": "09:00" }, "duration": 75 }));
+    assert!(custom.other && custom.choices.iter().all(|c| !c.on));
+    // All day: days, and the last one.
+    let days = length(json!({ "start": { "date": "2026-12-30", "time": null }, "duration": 4320 }));
+    assert_eq!(minutes(&days), [2880, 4320, 7200, 10080]);
+    assert_eq!(days.last_day.unwrap().date, "2027-01-01");
+    assert!(days.ends.is_none());
+    // A length left from a time since taken away isn't one.
+    let left = length(json!({ "start": { "date": "2026-12-15", "time": null }, "duration": 60 }));
+    assert!(left.picked.is_none() && !left.other && left.last_day.is_none());
+    // No start: today's draft; Someday: nothing to choose.
+    assert_eq!(length(json!({})).from.unwrap().date, "2026-12-15");
+    assert_eq!(length(json!({ "someday": true })), Length::default());
 }
 
 #[test]

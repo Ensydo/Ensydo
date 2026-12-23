@@ -89,4 +89,20 @@ class WhenScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun reminderTiles() = capture("when-reminder-tile-light", WhenPage.Main, reminderCard)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun duration() = capture("when-duration-light", WhenPage.Time, lastingCard)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun durationDays() = capture("when-duration-days-dark", WhenPage.Time, daysCard)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun durationTile() = capture("when-duration-tile-light", WhenPage.Main, lastingCard)
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun durationLargeText() = capture("when-duration-large-text-light", WhenPage.Time, daysCard)
 }
