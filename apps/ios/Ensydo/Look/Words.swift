@@ -37,8 +37,9 @@ enum Words {
   static func length(_ length: TaskCard.Length.Word) -> String {
     let whole = Duration.seconds(
       ((length.days * 24 + length.hours) * 60 + length.minutes) * 60)
-    return whole.formatted(
-      .units(allowed: length.days > 0 ? [.days] : [.hours, .minutes], width: .abbreviated))
+    let units: Set<Duration.UnitsFormatStyle.Unit> =
+      length.days > 0 ? [.days] : [.hours, .minutes]
+    return whole.formatted(.units(allowed: units, width: .abbreviated))
   }
 
   /// "Tomorrow, 12:30".
