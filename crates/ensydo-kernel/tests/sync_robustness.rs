@@ -1,0 +1,1177 @@
+//! The engine with records that don't fit: malformed ones, ones that clash with what's here, and
+//! server answers that don't add up. One of them never stops the rest of a sync, and never costs
+//! what was written on this device. Devices of one user, on a server kept in memory; the
+//! engine's ordinary behaviour is tested in `packages/kernel/test/sync/engine.test.ts`.
+#![cfg(test)]
+
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
+use std::future::Future;
+use std::pin::pin;
+use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
+
+use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::record_crypto::{RecordAddress, decrypt_json, encrypt_json};
+use ensydo_kernel::repo::comments::{CommentValues, create_comment};
+use ensydo_kernel::repo::drafts::{self, restore_draft};
+use ensydo_kernel::repo::items::{create_item, update_item};
+use ensydo_kernel::repo::lists::create_list;
+use ensydo_kernel::sync::engine::{Options, RecordRef, Rescued, SyncEngine, space_key_id};
+use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
+use ensydo_kernel::sync::storage::{
+    Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError,
+};
+use ensydo_kernel::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use ensydo_types::js::Record;
+use ensydo_types::protocol::{
+    Accepted, ForgetRequest, ForgetResponse, PullResponse, PurgedRecord, PushRequest, PushResponse,
+    ServerRecord, SpaceInfo, SpaceKind, SpaceRole,
+};
+use serde_json::{Map, Value, json};
+use zeroize::Zeroizing;
+
+type Obj = Map<String, Value>;
+const MASTER: [u8; 32] = [7; 32];
+const NOW: i64 = 1_766_500_000_000;
+
+fn run<F: Future>(f: F) -> F::Output {
+    let mut f = pin!(f);
+    let mut cx = Context::from_waker(Waker::noop());
+    for _ in 0..1_000_000 {
+        if let Poll::Ready(o) = f.as_mut().poll(&mut cx) {
+            return o;
+        }
+    }
+    panic!("never finished")
+}
+fn obj(v: Value) -> Obj {
+    match v {
+        Value::Object(o) => o,
+        _ => panic!("not an object"),
+    }
+}
+fn uuid(n: u32) -> String {
+    format!("{n:08x}-0000-4000-9000-000000000000")
+}
+
+#[derive(Default)]
+struct Mem {
+    r: RefCell<BTreeMap<String, LocalRecord>>,
+    m: RefCell<BTreeMap<String, String>>,
+    /// Writes many records in steps of this many (0: it has no steps).
+    step: Cell<usize>,
+    /// Fails to write this record.
+    refuses: RefCell<Option<String>>,
+    /// What the user writes while something is being kept.
+    meanwhile: RefCell<Option<LocalRecord>>,
+}
+impl Mem {
+    fn sel(&self, f: impl Fn(&LocalRecord) -> bool) -> Result<Vec<LocalRecord>, StorageError> {
+        Ok(self.r.borrow().values().filter(|r| f(r)).cloned().collect())
+    }
+}
+fn field<'a>(r: &'a LocalRecord, kind: &str, name: &str) -> Option<&'a str> {
+    let p = r.payload.as_ref()?;
+    (p.get("type")?.as_str()? == kind).then_some(())?;
+    p.get("fields")?.get(name)?.as_str()
+}
+impl StorageAdapter for Mem {
+    async fn get(&self, id: &str) -> Result<Option<LocalRecord>, StorageError> {
+        Ok(self.r.borrow().get(id).cloned())
+    }
+    async fn get_many(&self, ids: &[String]) -> Result<Vec<Option<LocalRecord>>, StorageError> {
+        Ok(ids
+            .iter()
+            .map(|i| self.r.borrow().get(i).cloned())
+            .collect())
+    }
+    async fn all(&self) -> Result<Vec<LocalRecord>, StorageError> {
+        self.sel(|_| true)
+    }
+    async fn by_space(&self, s: &str) -> Result<Vec<LocalRecord>, StorageError> {
+        self.sel(|r| r.space_id == s)
+    }
+    async fn list_records(&self) -> Result<Vec<LocalRecord>, StorageError> {
+        self.sel(|r| r.payload.as_ref().is_some_and(|p| p["type"] == "list"))
+    }
+    async fn children_of(&self, ids: &[String]) -> Result<Vec<LocalRecord>, StorageError> {
+        self.sel(|r| {
+            field(r, "item", "parent")
+                .or(field(r, "comment", "item"))
+                .is_some_and(|p| ids.iter().any(|i| i == p))
+        })
+    }
+    async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError> {
+        self.sel(|r| r.dirty && r.payload.is_some())
+    }
+    async fn pending(&self) -> Result<Vec<LocalRecord>, StorageError> {
+        self.sel(|r| r.pending.is_some())
+    }
+    async fn modify(&self, ids: &[String], f: Modify<'_>) -> Result<(), StorageError> {
+        let mut next = Vec::new();
+        for id in ids {
+            let cur = self.r.borrow().get(id).cloned();
+            match f(cur, id) {
+                Ok(r) => next.push((id.clone(), r)),
+                Err(Abort) => return Err(StorageError::aborted()),
+            }
+        }
+        let refused = self.refuses.borrow().clone();
+        if next
+            .iter()
+            .any(|(id, r)| r.is_some() && refused.as_ref() == Some(id))
+        {
+            return Err(StorageError("the disk is full".into()));
+        }
+        for (id, r) in next {
+            if let Some(r) = r {
+                self.r.borrow_mut().insert(id, r);
+            }
+        }
+        Ok(())
+    }
+    async fn modify_in_steps(
+        &self,
+        ids: &[String],
+        f: Modify<'_>,
+        steps: &mut impl Steps,
+    ) -> Option<Result<(), StorageError>> {
+        if self.step.get() == 0 {
+            return None;
+        }
+        for (i, some) in ids.chunks(self.step.get()).enumerate() {
+            if i > 0
+                && let Err(e) = steps.pause().await
+            {
+                return Some(Err(e));
+            }
+            if let Err(e) = self.modify(some, f).await {
+                return Some(Err(e));
+            }
+        }
+        Some(Ok(()))
+    }
+    async fn remove(&self, ids: &[String]) -> Result<(), StorageError> {
+        for i in ids {
+            self.r.borrow_mut().remove(i);
+        }
+        Ok(())
+    }
+    async fn remove_unchanged(&self, revs: &[(String, u64)]) -> Result<Vec<String>, StorageError> {
+        let mut out = vec![];
+        for (id, rev) in revs {
+            let same = self.r.borrow().get(id).is_some_and(|r| r.rev == *rev);
+            if same {
+                self.r.borrow_mut().remove(id);
+            } else {
+                out.push(id.clone());
+            }
+        }
+        Ok(out)
+    }
+    async fn get_meta(&self, k: &str) -> Result<Option<String>, StorageError> {
+        Ok(self.m.borrow().get(k).cloned())
+    }
+    async fn set_meta(&self, k: &str, v: &str) -> Result<(), StorageError> {
+        self.m.borrow_mut().insert(k.into(), v.into());
+        Ok(())
+    }
+    async fn update_meta(
+        &self,
+        k: &str,
+        f: &mut dyn FnMut(Option<String>) -> Option<String>,
+    ) -> Result<(), StorageError> {
+        let cur = self.m.borrow().get(k).cloned();
+        if let Some(v) = f(cur) {
+            self.m.borrow_mut().insert(k.into(), v);
+            if k == "rescued"
+                && let Some(r) = self.meanwhile.take()
+            {
+                self.r.borrow_mut().insert(r.id.clone(), r);
+            }
+        }
+        Ok(())
+    }
+    async fn clear(&self) -> Result<(), StorageError> {
+        self.r.borrow_mut().clear();
+        self.m.borrow_mut().clear();
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+struct Row {
+    seq: u64,
+    key_id: String,
+    data: Option<Vec<u8>>,
+    trashed: Option<bool>,
+}
+#[derive(Default)]
+struct Srv {
+    seq: u64,
+    rows: BTreeMap<(String, String), Row>,
+    spaces: BTreeMap<String, BTreeMap<String, SpaceRole>>,
+    /// Names a new epoch with every pull.
+    new_epochs: bool,
+    /// How many pulls name a new epoch, then no more.
+    epochs_left: u32,
+    epoch: u32,
+    /// Says there's more with every page.
+    always_more: bool,
+    /// Every purge finds a version newer than the one it names.
+    always_newer: bool,
+    /// Copies no files.
+    copies_none: bool,
+    pulls: u64,
+    pushes: u64,
+}
+impl Srv {
+    fn put(&mut self, space: &str, id: &str, key_id: &str, data: Option<Vec<u8>>) {
+        self.seq += 1;
+        self.rows.insert(
+            (space.into(), id.into()),
+            Row {
+                seq: self.seq,
+                key_id: key_id.into(),
+                data,
+                trashed: None,
+            },
+        );
+    }
+    fn rec(k: &(String, String), r: &Row) -> Option<ServerRecord> {
+        Some(ServerRecord {
+            space_id: k.0.clone(),
+            id: k.1.clone(),
+            key_id: r.key_id.clone(),
+            seq: r.seq,
+            ciphertext: r.data.clone()?,
+            trashed: r.trashed,
+        })
+    }
+}
+#[derive(Clone)]
+struct Net {
+    srv: Rc<RefCell<Srv>>,
+    me: String,
+}
+impl FileTransport for Net {
+    async fn copy(
+        &self,
+        _: &FileRef,
+        _: &str,
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<(), TransportError> {
+        if self.srv.borrow().copies_none {
+            return Err(TransportError::Other("no copies now".into()));
+        }
+        Ok(())
+    }
+    async fn missing(&self, _: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>> {
+        None
+    }
+}
+impl Transport for Net {
+    async fn pull(
+        &self,
+        cur: &[(String, u64)],
+        _: Option<&str>,
+    ) -> Result<PullResponse, TransportError> {
+        let mut s = self.srv.borrow_mut();
+        s.pulls += 1;
+        if s.pulls > 5_000 {
+            return Err(TransportError::Other("5000 pulls in one test".into()));
+        }
+        if s.new_epochs || s.epochs_left > 0 {
+            s.epoch += 1;
+            s.epochs_left = s.epochs_left.saturating_sub(1);
+        }
+        let mut spaces = vec![(self.me.clone(), SpaceKind::Personal, SpaceRole::Owner)];
+        for (id, m) in &s.spaces {
+            if let Some(r) = m.get(&self.me) {
+                spaces.push((id.clone(), SpaceKind::List, *r));
+            }
+        }
+        let since = |sp: &str| cur.iter().find(|c| c.0 == sp).map_or(0, |c| c.1);
+        let (mut records, mut purged) = (vec![], vec![]);
+        for (k, r) in &s.rows {
+            if !spaces.iter().any(|x| x.0 == k.0) || r.seq <= since(&k.0) {
+                continue;
+            }
+            match Srv::rec(k, r) {
+                Some(x) => records.push(x),
+                None => purged.push(PurgedRecord {
+                    space_id: k.0.clone(),
+                    id: k.1.clone(),
+                    seq: r.seq,
+                }),
+            }
+        }
+        Ok(PullResponse {
+            cursors: Record(spaces.iter().map(|x| (x.0.clone(), s.seq)).collect()),
+            spaces: spaces
+                .into_iter()
+                .map(|(id, kind, role)| SpaceInfo {
+                    id,
+                    kind,
+                    role,
+                    members: 1,
+                    members_tag: None,
+                    owner: None,
+                    rekey: None,
+                    deleted: None,
+                    pending_ready: None,
+                    resend: None,
+                    link: None,
+                })
+                .collect(),
+            records,
+            purged,
+            more: s.always_more,
+            epoch: Some(uuid(0xe00 + s.epoch)),
+            restart: None,
+            shares: None,
+            identity: None,
+            trash: Some(true),
+        })
+    }
+    async fn push(&self, q: &PushRequest) -> Result<PushResponse, TransportError> {
+        let mut s = self.srv.borrow_mut();
+        s.pushes += 1;
+        if s.pushes > 5_000 {
+            return Err(TransportError::Other("5000 pushes in one test".into()));
+        }
+        let mut out = PushResponse {
+            accepted: vec![],
+            conflicts: vec![],
+            purged: vec![],
+            deleted_spaces: vec![],
+            refused: None,
+            full: None,
+            paused: None,
+        };
+        for r in &q.records {
+            if r.space_id != self.me {
+                let me = self.me.clone();
+                s.spaces
+                    .entry(r.space_id.clone())
+                    .or_insert_with(|| [(me, SpaceRole::Owner)].into());
+            }
+            let k = (r.space_id.clone(), r.id.clone());
+            if let Some(row) = s.rows.get(&k)
+                && row.seq != r.base_seq
+            {
+                match Srv::rec(&k, row) {
+                    Some(c) => out.conflicts.push(c),
+                    None => out.purged.push(PurgedRecord {
+                        space_id: k.0,
+                        id: k.1,
+                        seq: row.seq,
+                    }),
+                }
+                continue;
+            }
+            s.put(&r.space_id, &r.id, &r.key_id, Some(r.ciphertext.clone()));
+            s.rows.get_mut(&k).unwrap().trashed = r.trashed;
+            out.accepted.push(Accepted {
+                space_id: k.0,
+                id: k.1,
+                seq: s.seq,
+            });
+        }
+        for p in &q.purges {
+            let k = (p.space_id.clone(), p.id.clone());
+            if s.always_newer
+                && let Some(Row { key_id, data, .. }) = s.rows.get(&k).cloned()
+            {
+                s.put(&k.0, &k.1, &key_id, data);
+            }
+            if let Some(row) = s.rows.get(&k)
+                && (s.always_newer || p.base_seq.is_some_and(|b| b != row.seq))
+                && let Some(newer) = Srv::rec(&k, row)
+            {
+                out.conflicts.push(newer);
+                continue;
+            }
+            s.put(&p.space_id, &p.id, "", None);
+            out.purged.push(PurgedRecord {
+                space_id: p.space_id.clone(),
+                id: p.id.clone(),
+                seq: s.seq,
+            });
+        }
+        Ok(out)
+    }
+    async fn forget(&self, _: &ForgetRequest) -> Option<Result<ForgetResponse, TransportError>> {
+        None
+    }
+    type Files = Self;
+    fn files(&self) -> Option<&Self> {
+        Some(self)
+    }
+}
+
+thread_local!(static RNG: Cell<u64> = const { Cell::new(1) });
+fn rnd(dest: &mut [u8]) {
+    for b in dest {
+        let x = RNG
+            .get()
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        RNG.set(x);
+        *b = x.to_be_bytes()[2];
+    }
+}
+struct Rnd;
+impl ensydo_kernel::random::Random for Rnd {
+    fn fill(&mut self, d: &mut [u8]) {
+        rnd(d);
+    }
+}
+#[derive(Default)]
+struct Sh {
+    warned: RefCell<Vec<String>>,
+    /// Which of the next merges' waits fails (1: the next one).
+    fails_at: Cell<u32>,
+}
+impl Shell for Sh {
+    fn wall(&self) -> i64 {
+        NOW
+    }
+    fn fill_random(&self, d: &mut [u8]) {
+        rnd(d);
+    }
+    fn on_status(&self, _: SyncStatus, _: Option<&str>) {}
+    fn on_received(&self, _: &[Received]) {}
+    fn on_paused(&self, _: &[String]) {}
+    fn on_full(&self, _: &[String]) {}
+    fn warn(&self, m: &str) {
+        self.warned.borrow_mut().push(m.into());
+    }
+    async fn before_merge(&self, _: i64) -> Result<(), ShellError> {
+        let left = self.fails_at.get();
+        self.fails_at.set(left.saturating_sub(1));
+        if left == 1 {
+            return Err(ShellError("the app went away".into()));
+        }
+        Ok(())
+    }
+    async fn pause_for_page(&self) {}
+}
+type Eng = SyncEngine<Mem, Net, Sh>;
+fn device(srv: &Rc<RefCell<Srv>>) -> Eng {
+    run(SyncEngine::create(
+        Mem::default(),
+        Net {
+            srv: srv.clone(),
+            me: me(),
+        },
+        Sh::default(),
+        Options {
+            user_id: me(),
+            master_key: Some(Zeroizing::new(MASTER)),
+            history_hold_ms: None,
+            via: None,
+        },
+    ))
+    .unwrap()
+}
+/// The key a record of this space goes under: the tests' users have IDs of this form.
+fn key_id(space: &str) -> String {
+    if space == me() {
+        "master".into()
+    } else {
+        space_key_id(space, 1)
+    }
+}
+fn me() -> String {
+    uuid(0xa11ce)
+}
+fn seal(space: &str, id: &str, key: &[u8], p: &Obj) -> Vec<u8> {
+    let kid = key_id(space);
+    let at = RecordAddress {
+        space_id: space,
+        id,
+        key_id: &kid,
+    };
+    encrypt_json(&mut Rnd, &at, key, &Value::Object(p.clone())).unwrap()
+}
+fn open(space: &str, id: &str, key: &[u8], data: &[u8]) -> Result<Value, String> {
+    let kid = key_id(space);
+    let at = RecordAddress {
+        space_id: space,
+        id,
+        key_id: &kid,
+    };
+    decrypt_json(&at, key, data).map_err(|e| e.to_string())
+}
+fn payload(e: &Eng, id: &str) -> Option<Obj> {
+    run(e.storage.get(id)).unwrap().and_then(|r| r.payload)
+}
+fn list(e: &Eng, name: &str) -> (String, Vec<u8>) {
+    let id = run(create_list(
+        e,
+        &obj(json!({"name": name, "order": "a0"})),
+        None,
+    ))
+    .unwrap();
+    let k = run(e.space_key(&id, 1)).unwrap().unwrap().to_vec();
+    (id, k)
+}
+fn task(e: &Eng, list: &str, v: Value) -> String {
+    run(create_item(e, list, &obj(v), None)).unwrap()
+}
+fn setup() -> (Rc<RefCell<Srv>>, Eng) {
+    let srv = Rc::new(RefCell::new(Srv::default()));
+    let e = device(&srv);
+    (srv, e)
+}
+
+/// Another member's version of a record.
+fn put(srv: &Rc<RefCell<Srv>>, space: &str, id: &str, key: &[u8], p: &Obj) {
+    let data = seal(space, id, key, p);
+    srv.borrow_mut().put(space, id, &key_id(space), Some(data));
+}
+/// A payload of this type, written now.
+fn record(e: &Eng, kind: &str, fields: Value) -> Obj {
+    let schema = ensydo_types::payload::PAYLOAD_SCHEMA;
+    let mut p = obj(json!({"type": kind, "schema": schema, "t": e.now(), "ts": {}}));
+    p.insert("fields".into(), fields);
+    p
+}
+fn sync(e: &Eng) {
+    run(e.sync()).unwrap();
+}
+fn edit(e: &Eng, id: &str, v: Value) {
+    run(update_item(e, id, obj(v))).unwrap();
+}
+fn local(e: &Eng, id: &str) -> LocalRecord {
+    run(e.storage.get(id)).unwrap().unwrap()
+}
+/// A field of a record here; null where there's none.
+fn value(e: &Eng, id: &str, name: &str) -> Value {
+    payload(e, id).map_or(Value::Null, |p| p["fields"][name].clone())
+}
+fn drafts(e: &Eng) -> Vec<Rescued> {
+    run(e.rescued()).unwrap()
+}
+/// The IDs of the drafts the user sees.
+fn shown(e: &Eng) -> Vec<String> {
+    let all = run(e.storage.all()).unwrap();
+    let list = drafts::drafts(&drafts(e), &all);
+    list.into_iter().map(|d| d.id).collect()
+}
+/// A text of this many letters (two that are together too large for one record: 300,000).
+fn long(letter: &str) -> String {
+    letter.repeat(300_000)
+}
+/// Another member's change to a task, too large together with a long note.
+fn long_checklist(srv: &Rc<RefCell<Srv>>, e: &Eng, l: &str, t: &str, k: &[u8]) {
+    let row = srv.borrow().rows[&(l.to_owned(), t.to_owned())].clone();
+    let mut p = obj(open(l, t, k, row.data.as_ref().unwrap()).unwrap());
+    let s = e.now();
+    p["fields"].as_object_mut().unwrap().remove("body");
+    p["fields"]["checklist"] = json!({"i1": {"t": s,
+        "fields": {"text": long("b"), "done": null, "order": "a0"}}});
+    p["t"] = json!(s);
+    p.insert("ts".into(), json!({}));
+    put(srv, l, t, k, &p);
+}
+/// The note's first letter, of a task here or a draft.
+fn note(p: &Obj) -> String {
+    p["fields"]["body"]
+        .as_str()
+        .unwrap_or("")
+        .chars()
+        .take(1)
+        .collect()
+}
+fn comment(e: &Eng, on: &str, body: &str) -> String {
+    let values = CommentValues {
+        body: Some(json!(body)),
+        author: Some(json!(me())),
+        ..CommentValues::default()
+    };
+    run(create_comment(e, on, values, "2025-12-23T10:00:00.000Z")).unwrap()
+}
+/// What the server holds, as JSON text, of one list.
+fn on_server(srv: &Rc<RefCell<Srv>>, space: &str, key: &[u8]) -> String {
+    let s = srv.borrow();
+    let rows = s.rows.iter().filter(|(k, _)| k.0 == space);
+    rows.filter_map(|(k, r)| Some(open(&k.0, &k.1, key, r.data.as_ref()?).unwrap().to_string()))
+        .collect()
+}
+/// This user's role in a list, from the next pull on.
+fn set_role(srv: &Rc<RefCell<Srv>>, list: &str, role: SpaceRole) {
+    let mut s = srv.borrow_mut();
+    s.spaces.get_mut(list).unwrap().insert(me(), role);
+}
+/// A few more syncs write nothing: the devices agree, or at least don't answer each other.
+fn settled(srv: &Rc<RefCell<Srv>>, devices: &[&Eng]) {
+    let before = srv.borrow().seq;
+    for _ in 0..3 {
+        devices.iter().for_each(|e| sync(e));
+    }
+    assert_eq!(srv.borrow().seq, before, "syncing goes on writing");
+}
+
+#[test]
+fn a_second_device_gets_what_the_first_wrote() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "hello", "order": "a0"}));
+    sync(&a);
+    let b = device(&srv);
+    sync(&b);
+    assert_eq!(value(&b, &t, "title"), "hello");
+    settled(&srv, &[&a, &b]);
+}
+
+#[test]
+fn an_older_version_with_a_higher_seq_undoes_nothing() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "v1", "order": "a0", "body": "one"}));
+    sync(&a);
+    let old = srv.borrow().rows[&(l.clone(), t.clone())].clone();
+    edit(&a, &t, json!({"title": "v2", "body": "two"}));
+    sync(&a);
+    srv.borrow_mut().put(&l, &t, &old.key_id, old.data);
+    sync(&a);
+    assert_eq!(value(&a, &t, "title"), "v2");
+    assert_eq!(value(&a, &t, "body"), "two");
+}
+
+#[test]
+fn a_ciphertext_under_another_id_or_list_changes_nothing() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    let (l2, _) = list(&a, "L2");
+    let t = task(&a, &l, json!({"title": "one", "order": "a0"}));
+    let u = task(&a, &l, json!({"title": "two", "order": "a0"}));
+    let v = task(&a, &l2, json!({"title": "three", "order": "a0"}));
+    sync(&a);
+    let row = srv.borrow().rows[&(l.clone(), t)].clone();
+    srv.borrow_mut().put(&l, &u, &row.key_id, row.data.clone());
+    srv.borrow_mut().put(&l2, &v, &key_id(&l2), row.data);
+    sync(&a);
+    assert_eq!(value(&a, &u, "title"), "two");
+    assert_eq!(value(&a, &v, "title"), "three");
+}
+
+// ---- the same ID in two spaces ----
+
+#[test]
+fn an_unreadable_personal_record_leaves_the_lists_record_of_its_id() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "v1", "order": "a0"}));
+    sync(&a);
+    edit(&a, &t, json!({"title": "edited here"}));
+    srv.borrow_mut().put(&me(), &t, "master", Some(vec![9; 80]));
+    sync(&a);
+    assert_eq!(local(&a, &t).space_id, l);
+    assert_eq!(value(&a, &t, "title"), "edited here");
+    assert!(on_server(&srv, &l, &k).contains("edited here"));
+
+    // The list's record goes on syncing, and the personal one goes on waiting.
+    let mut p = payload(&a, &t).unwrap();
+    p["fields"]["body"] = json!("from elsewhere");
+    p["t"] = json!(a.now());
+    p.insert("ts".into(), json!({}));
+    put(&srv, &l, &t, &k, &p);
+    sync(&a);
+    assert_eq!(value(&a, &t, "body"), "from elsewhere");
+    assert_eq!(local(&a, &t).pending.unwrap().space_id, me());
+    settled(&srv, &[&a]);
+}
+
+#[test]
+fn a_readable_personal_record_wins_and_the_other_ones_edits_are_kept() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "v1", "order": "a0"}));
+    sync(&a);
+    edit(&a, &t, json!({"title": "edited here"}));
+    let p = record(&a, "placement", json!({"list": l, "order": "a0"}));
+    put(&srv, &me(), &t, &MASTER, &p);
+    sync(&a);
+    assert_eq!(local(&a, &t).space_id, me());
+    let kept = drafts(&a);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].payload["fields"]["title"], "edited here");
+    settled(&srv, &[&a]);
+}
+
+#[test]
+fn an_unreadable_personal_record_that_came_first_gives_way_until_it_opens() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "v1", "order": "a0"}));
+    sync(&a);
+    srv.borrow_mut().put(&me(), &t, "master", Some(vec![9; 80]));
+    let b = device(&srv);
+    sync(&b);
+    assert_eq!(value(&b, &t, "title"), "v1");
+    assert_eq!(local(&b, &t).pending.unwrap().space_id, me());
+}
+
+// ---- a list's ID key ----
+
+#[test]
+fn an_id_key_that_is_none_counts_as_missing_and_is_set_anew() {
+    for bad in [to_base64(&[1; 65]), to_base64(&[1; 31]), "!!!".to_owned()] {
+        let (srv, a) = setup();
+        let (l, k) = list(&a, "L");
+        sync(&a);
+        let good = value(&a, &l, "idKey");
+        let mut p = payload(&a, &l).unwrap();
+        let t = a.now();
+        p["fields"]["idKey"] = json!(bad);
+        p["t"] = json!(t);
+        p.insert("ts".into(), json!({}));
+        put(&srv, &l, &l, &k, &p);
+        // Someone's member record, which needs the list's ID key.
+        let m = record(&a, "member", json!({"user": uuid(5), "publicKey": "AA=="}));
+        put(&srv, &l, &uuid(77), &k, &m);
+        let b = device(&srv);
+        sync(&a);
+        sync(&b);
+        let (other, _) = list(&b, "another list");
+        sync(&b);
+        assert!(srv.borrow().rows.contains_key(&(other.clone(), other)));
+
+        // A viewer reads none; who writes sets the one the list had, once.
+        set_role(&srv, &l, SpaceRole::Viewer);
+        sync(&b);
+        assert!(run(b.list_id_key(&l, true)).unwrap().is_none());
+        set_role(&srv, &l, SpaceRole::Owner);
+        sync(&b);
+        assert!(run(b.list_id_key(&l, false)).unwrap().is_none());
+        assert_eq!(run(b.list_id_key(&l, true)).unwrap().unwrap().len(), 32);
+        assert_eq!(value(&b, &l, "idKey"), good);
+        sync(&b);
+        sync(&a);
+        assert_eq!(value(&a, &l, "idKey"), good);
+        sync(&b);
+        settled(&srv, &[&a, &b]);
+    }
+}
+
+// ---- a record's type ----
+
+#[test]
+fn a_record_that_comes_back_as_another_type_keeps_the_one_here() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "v1", "order": "a0"}));
+    let still = task(&a, &l, json!({"title": "not edited", "order": "a1"}));
+    sync(&a);
+    edit(&a, &t, json!({"body": "written offline"}));
+    let p = record(&a, "section", json!({"name": "x", "order": "a0"}));
+    put(&srv, &l, &t, &k, &p);
+    put(&srv, &l, &still, &k, &p);
+    sync(&a);
+    assert_eq!(value(&a, &t, "body"), "written offline");
+    assert_eq!(value(&a, &still, "title"), "not edited");
+    // The edit went out over it; without one, nothing is sent.
+    let row = srv.borrow().rows[&(l.clone(), t.clone())].clone();
+    let v = open(&l, &t, &k, row.data.as_ref().unwrap()).unwrap();
+    assert_eq!(v["fields"]["body"], "written offline");
+    assert!(!local(&a, &still).dirty);
+    // A device that has only the other type doesn't start a fight over it.
+    let b = device(&srv);
+    sync(&b);
+    settled(&srv, &[&a, &b]);
+}
+
+#[test]
+fn a_lists_own_record_stays_a_list() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "Groceries");
+    let t = task(&a, &l, json!({"title": "milk", "order": "a0"}));
+    sync(&a);
+    put(
+        &srv,
+        &l,
+        &l,
+        &k,
+        &record(&a, "section", json!({"name": "x", "order": "a0"})),
+    );
+
+    // New here: an unnamed list, so its tasks can be reached. Nothing is written for it.
+    let before = srv.borrow().seq;
+    let b = device(&srv);
+    sync(&b);
+    assert_eq!(payload(&b, &l).unwrap()["type"], "list");
+    assert_eq!(value(&b, &l, "name"), "");
+    assert_eq!(value(&b, &t, "title"), "milk");
+    assert!(!local(&b, &l).dirty);
+    let own = srv.borrow().rows[&(l.clone(), l.clone())].seq;
+    assert!(own <= before);
+
+    // Who may write sends it again, once, and the new device gets it.
+    sync(&a);
+    sync(&b);
+    assert_eq!(value(&a, &l, "name"), "Groceries");
+    assert_eq!(value(&b, &l, "name"), "Groceries");
+    settled(&srv, &[&a, &b]);
+}
+
+#[test]
+fn a_viewer_keeps_a_lists_own_record_and_sends_nothing() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "Groceries");
+    sync(&a);
+    set_role(&srv, &l, SpaceRole::Viewer);
+    sync(&a);
+    let p = record(&a, "section", json!({"name": "x", "order": "a0"}));
+    put(&srv, &l, &l, &k, &p);
+    sync(&a);
+    assert_eq!(value(&a, &l, "name"), "Groceries");
+    assert!(!local(&a, &l).dirty);
+    settled(&srv, &[&a]);
+}
+
+/// A device from before may hold another type under a list's own ID: the list replaces it.
+#[test]
+fn a_list_replaces_what_is_none_under_its_own_id() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "Groceries");
+    sync(&a);
+    let good = payload(&a, &l).unwrap();
+    let mut held = local(&a, &l);
+    held.payload = Some(record(&a, "item", json!({"title": "x", "order": "a0"})));
+    held.dirty = true;
+    a.storage.r.borrow_mut().insert(l.clone(), held);
+    put(&srv, &l, &l, &k, &good);
+    sync(&a);
+    assert_eq!(value(&a, &l, "name"), "Groceries");
+    assert_eq!(drafts(&a)[0].payload["fields"]["title"], "x");
+    settled(&srv, &[&a]);
+}
+
+// ---- records too large together ----
+
+#[test]
+fn a_task_too_large_with_the_changes_here_keeps_them_as_a_draft() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "L");
+    let t = task(&a, &l, json!({"title": "v1", "order": "a0"}));
+    let c = comment(&a, &t, "stays on it");
+    sync(&a);
+    let mut p = payload(&a, &t).unwrap();
+    edit(&a, &t, json!({"body": "a".repeat(300_000)}));
+    let other = task(&a, &l, json!({"title": "another change", "order": "a1"}));
+    let s = a.now();
+    p["fields"]["checklist"] = json!({"i1": {"t": s,
+        "fields": {"text": "b".repeat(300_000), "done": null, "order": "a0"}}});
+    p["t"] = json!(s);
+    put(&srv, &l, &t, &k, &p);
+    sync(&a);
+    let row = srv.borrow().rows[&(l.clone(), t.clone())].clone();
+    assert!(open(&l, &t, &k, row.data.as_ref().unwrap()).is_ok());
+    assert!(srv.borrow().rows.contains_key(&(l.clone(), other)));
+    // The task as the server has it, and what was written here as a draft of it.
+    assert!(
+        payload(&a, &t).unwrap()["fields"]
+            .get("checklist")
+            .is_some()
+    );
+    let kept = drafts(&a);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(
+        kept[0].payload["fields"]["body"].as_str().unwrap().len(),
+        300_000
+    );
+    settled(&srv, &[&a]);
+    // Restored, it's a task of its own; the comment stays where it is.
+    let again = run(restore_draft(&a, &t, &l, "2025-12-23T10:00:00.000Z")).unwrap();
+    assert_eq!(value(&a, &again, "body").as_str().unwrap().len(), 300_000);
+    assert_eq!(value(&a, &c, "item"), json!(t));
+    assert!(drafts(&a).is_empty());
+    sync(&a);
+    settled(&srv, &[&a]);
+}
+
+#[test]
+fn a_merge_that_is_too_large_and_no_draft_stays_here_unsent() {
+    let (srv, a) = setup();
+    let (l, k) = list(&a, "L");
+    sync(&a);
+    let mut p = payload(&a, &l).unwrap();
+    let r = RecordRef {
+        space_id: l.clone(),
+        id: l.clone(),
+        key_id: key_id(&l),
+    };
+    run(a.write(&r, |cur| {
+        let mut next = cur.unwrap().clone();
+        next["fields"]["icon"] = json!("a".repeat(300_000));
+        next.insert("ts".into(), json!({"icon": a.now()}));
+        Ok(next)
+    }))
+    .unwrap();
+    p["fields"]["name"] = json!("b".repeat(300_000));
+    p.insert("ts".into(), json!({"name": a.now()}));
+    put(&srv, &l, &l, &k, &p);
+    let t = task(&a, &l, json!({"title": "another change", "order": "a0"}));
+    sync(&a);
+    assert!(srv.borrow().rows.contains_key(&(l.clone(), t)));
+    let row = srv.borrow().rows[&(l.clone(), l.clone())].clone();
+    assert!(open(&l, &l, &k, row.data.as_ref().unwrap()).is_ok());
+    assert_eq!(value(&a, &l, "icon").as_str().unwrap().len(), 300_000);
+    assert_eq!(value(&a, &l, "name").as_str().unwrap().len(), 300_000);
+    assert!(local(&a, &l).dirty);
+    settled(&srv, &[&a]);
+}
+
+/// A list with a task the server has, and its key.
+fn one_task(srv: &Rc<RefCell<Srv>>, e: &Eng) -> (String, Vec<u8>, String) {
+    let (l, k) = list(e, "L");
+    sync(e);
+    // (The first by ID, so the first a sync writes.)
+    let t = uuid(1);
+    put(
+        srv,
+        &l,
+        &t,
+        &k,
+        &record(e, "item", json!({"title": "v1", "order": "a0"})),
+    );
+    sync(e);
+    (l, k, t)
+}
+
+#[test]
+fn a_sync_that_ends_in_a_later_step_keeps_what_was_written_here() {
+    for wait_fails in [true, false] {
+        let (srv, a) = setup();
+        let (l, k, t) = one_task(&srv, &a);
+        edit(&a, &t, json!({"body": long("a")}));
+        long_checklist(&srv, &a, &l, &t, &k);
+        for i in 2..130 {
+            let p = record(&a, "item", json!({"title": "new", "order": "a0"}));
+            put(&srv, &l, &uuid(i), &k, &p);
+        }
+        a.storage.step.set(50);
+        if wait_fails {
+            a.shell.fails_at.set(3); // before the merge, after a step, after another
+        } else {
+            a.storage.refuses.replace(Some(uuid(129)));
+        }
+        run(a.sync()).unwrap_err();
+        // Steps before the error are written; the task's own changes are where they were.
+        assert_eq!(value(&a, &uuid(2), "title"), "new");
+        assert_eq!(note(&payload(&a, &t).unwrap()), "a");
+        assert!(shown(&a).is_empty());
+
+        a.storage.refuses.replace(None);
+        sync(&a);
+        assert_eq!(value(&a, &uuid(129), "title"), "new");
+        assert_eq!(note(&payload(&a, &t).unwrap()), "");
+        assert_eq!(shown(&a), [t]);
+        assert_eq!(note(&drafts(&a)[0].payload), "a");
+        settled(&srv, &[&a]);
+    }
+}
+
+#[test]
+fn what_gives_way_is_kept_before_it_is_written_over() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    edit(&a, &t, json!({"body": long("a")}));
+    long_checklist(&srv, &a, &l, &t, &k);
+    // As when the app is closed in between: kept, and not written over yet.
+    a.storage.refuses.replace(Some(t.clone()));
+    run(a.sync()).unwrap_err();
+    assert_eq!(drafts(&a).len(), 1);
+    assert_eq!(note(&payload(&a, &t).unwrap()), "a");
+    // The task is still here with its changes: no draft of it is shown.
+    assert!(shown(&a).is_empty());
+
+    // The user goes on writing, and the next sync goes on: one draft, with all of it.
+    a.storage.refuses.replace(None);
+    edit(&a, &t, json!({"title": "v2"}));
+    sync(&a);
+    assert_eq!(shown(&a), [t]);
+    assert_eq!(drafts(&a).len(), 1);
+    assert_eq!(drafts(&a)[0].payload["fields"]["title"], "v2");
+    settled(&srv, &[&a]);
+}
+
+#[test]
+fn what_is_written_while_a_version_is_kept_is_kept_too() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    edit(&a, &t, json!({"body": long("a")}));
+    let before = local(&a, &t);
+    edit(&a, &t, json!({"title": "typed meanwhile"}));
+    let after = local(&a, &t);
+    a.storage.r.borrow_mut().insert(t.clone(), before);
+    a.storage.meanwhile.replace(Some(after));
+    long_checklist(&srv, &a, &l, &t, &k);
+    sync(&a);
+    assert_eq!(note(&payload(&a, &t).unwrap()), "");
+    assert_eq!(drafts(&a).len(), 1);
+    assert_eq!(drafts(&a)[0].payload["fields"]["title"], "typed meanwhile");
+    settled(&srv, &[&a]);
+}
+
+#[test]
+fn a_task_whose_changes_did_not_fit_twice_has_two_drafts() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    let mut seen = Vec::new();
+    for letter in ["c", "d"] {
+        edit(&a, &t, json!({"body": long(letter), "checklist": {}}));
+        long_checklist(&srv, &a, &l, &t, &k);
+        sync(&a);
+        seen.push(letter.to_owned());
+        let mut notes: Vec<String> = drafts(&a).iter().map(|d| note(&d.payload)).collect();
+        notes.sort();
+        assert_eq!(notes, seen);
+        assert_eq!(shown(&a).len(), seen.len());
+    }
+    // Each is restored to a task of its own, and none takes the place of the one still here.
+    let mut again = Vec::new();
+    for d in shown(&a) {
+        let id = run(restore_draft(&a, &d, &l, "2025-12-23T10:00:00.000Z")).unwrap();
+        again.push(note(&payload(&a, &id).unwrap()));
+    }
+    again.sort();
+    assert_eq!(again, ["c", "d"]);
+    assert!(drafts(&a).is_empty());
+    settle_first(&srv, &a);
+}
+
+#[test]
+fn a_restored_draft_does_not_take_what_is_kept_of_the_task_later() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    edit(&a, &t, json!({"body": long("c")}));
+    long_checklist(&srv, &a, &l, &t, &k);
+    sync(&a);
+    let copy = run(restore_draft(&a, &t, &l, "2025-12-23T10:00:00.000Z")).unwrap();
+    edit(&a, &copy, json!({"body": "mine", "checklist": {}}));
+    edit(&a, &t, json!({"body": long("d"), "checklist": {}}));
+    long_checklist(&srv, &a, &l, &t, &k);
+    sync(&a);
+    assert_eq!(value(&a, &copy, "body"), "mine");
+    assert_eq!(shown(&a), [t]);
+    settle_first(&srv, &a);
+}
+
+/// Sends what's left to send, then nothing more is written.
+fn settle_first(srv: &Rc<RefCell<Srv>>, e: &Eng) {
+    sync(e);
+    settled(srv, &[e]);
+}
+
+#[test]
+fn a_draft_too_large_for_the_moved_task_stays_and_the_rest_follows() {
+    let (srv, a) = setup();
+    let (l, k, t) = one_task(&srv, &a);
+    edit(&a, &t, json!({"body": long("c")}));
+    long_checklist(&srv, &a, &l, &t, &k);
+    sync(&a);
+    let c = comment(&a, &t, "follows");
+    sync(&a);
+    // It went on as another task: a copy that names it, and the old one gone.
+    let mut p = payload(&a, &t).unwrap();
+    p["fields"]["formerIds"] = json!([t]);
+    put(&srv, &l, &uuid(0xc1), &k, &p);
+    srv.borrow_mut().put(&l, &t, "", None);
+    sync(&a);
+    assert_eq!(value(&a, &c, "item"), json!(uuid(0xc1)));
+    assert_eq!(shown(&a), [t]);
+    settle_first(&srv, &a);
+}
+
+// ---- a sync ends ----
+
+#[test]
+fn a_file_that_cannot_be_copied_now_does_not_keep_a_sync_going() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    let (l2, k2) = list(&a, "L2");
+    let c = comment(&a, &t, "with a file");
+    let mut p = payload(&a, &c).unwrap();
+    let s = a.now();
+    p["fields"]["attachments"] = json!({"f1": {"t": s,
+        "fields": {"name": "f", "size": 1, "type": "text/plain", "key": "AA==", "deletedAt": null}}});
+    p["t"] = json!(s);
+    sync(&a);
+    let mut held = local(&a, &c);
+    held.payload = Some(p);
+    a.storage.r.borrow_mut().insert(c.clone(), held);
+    let moved = json!({"title": "v1", "order": "a0", "formerIds": [t]});
+    put(&srv, &l2, &uuid(0xc1), &k2, &record(&a, "item", moved));
+    srv.borrow_mut().put(&l, &t, "", None);
+    srv.borrow_mut().copies_none = true;
+    let before = srv.borrow().pulls;
+    sync(&a);
+    assert!(srv.borrow().pulls - before < 10);
+    assert!(run(a.storage.get(&c)).unwrap().is_some());
+    // The next sync brings it over.
+    srv.borrow_mut().copies_none = false;
+    sync(&a);
+    assert!(run(a.storage.get(&c)).unwrap().is_none());
+    settle_first(&srv, &a);
+}
+
+#[test]
+fn a_purge_that_always_finds_a_newer_version_waits_for_the_next_sync() {
+    let (srv, a) = setup();
+    let (l, _, t) = one_task(&srv, &a);
+    run(a.purge(std::slice::from_ref(&t), &[], &[])).unwrap();
+    srv.borrow_mut().always_newer = true;
+    let before = srv.borrow().pushes;
+    sync(&a);
+    assert!(srv.borrow().pushes - before < 20);
+    srv.borrow_mut().always_newer = false;
+    sync(&a);
+    assert!(srv.borrow().rows[&(l, t)].data.is_none());
+    settled(&srv, &[&a]);
+}
+
+#[test]
+fn a_sync_starts_over_only_a_few_times() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    sync(&a);
+    srv.borrow_mut().new_epochs = true;
+    let before = srv.borrow().pulls;
+    let failed = run(a.sync()).unwrap_err();
+    assert_eq!(failed.to_string(), "The server keeps starting over");
+    assert!(srv.borrow().pulls - before < 10);
+    // Nothing is lost, and the next sync works again.
+    srv.borrow_mut().new_epochs = false;
+    sync(&a);
+    assert_eq!(value(&a, &l, "name"), "L");
+    // One new epoch, or two in a row, are no failure.
+    for n in [1, 2] {
+        srv.borrow_mut().epochs_left = n;
+        sync(&a);
+    }
+    settled(&srv, &[&a]);
+}
+
+#[test]
+fn pages_that_bring_nothing_new_end_a_sync() {
+    let (srv, a) = setup();
+    let (l, _) = list(&a, "L");
+    sync(&a);
+    srv.borrow_mut().always_more = true;
+    let before = srv.borrow().pulls;
+    let failed = run(a.sync()).unwrap_err();
+    assert_eq!(
+        failed.to_string(),
+        "The server says there is more, but sends nothing new"
+    );
+    assert!(srv.borrow().pulls - before < 10);
+    srv.borrow_mut().always_more = false;
+    sync(&a);
+    assert_eq!(value(&a, &l, "name"), "L");
+}

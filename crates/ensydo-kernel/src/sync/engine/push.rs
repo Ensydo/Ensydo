@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_types::protocol::{
-    ForgetRecord, ForgetRequest, MAX_CIPHERTEXT_BYTES, MAX_PUSH_BYTES, MAX_PUSH_RECORDS,
-    PushRecord, PushRequest, SpaceRole,
+    ForgetRecord, ForgetRequest, MAX_CIPHERTEXT_BYTES, MAX_PAYLOAD_BYTES, MAX_PUSH_BYTES,
+    MAX_PUSH_RECORDS, PushRecord, PushRequest, SpaceRole,
 };
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -14,6 +14,7 @@ use super::{
     EngineError, Forget, MAX_PUSH_ROUNDS, MoveBase, QueuedPurge, Result, SyncEngine, meta,
     parse_key_id,
 };
+use crate::js::stringify_fields;
 use crate::merge::merge_base;
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::sync::shell::{Shell, ShellRandom};
@@ -379,6 +380,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let Some(key) = self.key_for(key_id).await? else {
             return Ok(None); // list key not known yet; retried later
         };
+        // What readers refuse (record_crypto.rs): a merge can be larger than each side was.
+        let size = r.payload.as_ref().map_or(0, |p| stringify_fields(p).len());
+        if size > MAX_PAYLOAD_BYTES {
+            self.shell
+                .warn(&format!("record {} is too large to push", r.id));
+            return Ok(None);
+        }
         let payload = r.payload.clone().map_or(Value::Null, Value::Object);
         let address = RecordAddress {
             space_id: &r.space_id,
