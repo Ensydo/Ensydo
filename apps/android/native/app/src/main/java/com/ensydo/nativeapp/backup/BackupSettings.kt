@@ -78,6 +78,8 @@ data class BackupUi(
     val withFiles: Boolean = true,
     /** The folder the daily backups go to; null: none picked. */
     val folder: BackupFolder.Folder? = null,
+    /** The folder picked that the app can't write to any more (deleted, its access taken away): its name; the row says so. */
+    val lost: String? = null,
     /** The folder's last backup. */
     val last: BackupFolder.Last? = null,
     /** The folder was looked up (until then its row waits). */
@@ -239,12 +241,16 @@ private fun FolderRow(backup: BackupUi, actions: BackupActions) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) actions.onFolder(uri) }
     val folder = backup.folder
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("backup-folder"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Txt(
-            if (folder != null) stringResource(R.string.backup_folder_name, folder.name) else stringResource(R.string.backup_folder_none),
-            Type.row,
-            c.foreground,
-            maxLines = 2,
-        )
+        if (backup.lost != null) {
+            Txt(stringResource(R.string.backup_folder_lost, backup.lost), Type.row, c.destructive, Modifier.testTag("backup-folder-lost"), maxLines = 5)
+        } else {
+            Txt(
+                if (folder != null) stringResource(R.string.backup_folder_name, folder.name) else stringResource(R.string.backup_folder_none),
+                Type.row,
+                c.foreground,
+                maxLines = 2,
+            )
+        }
         if (folder != null && backup.last != null) {
             val date = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
                 .format(Instant.ofEpochMilli(backup.last.at).atZone(ZoneId.systemDefault()))

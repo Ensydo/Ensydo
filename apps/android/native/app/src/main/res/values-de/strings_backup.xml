@@ -43,4 +43,8 @@
     <string name="backup_stop">Nicht mehr sichern</string>
     <string name="backup_now">Jetzt sichern</string>
     <string name="backup_last">Letzte Sicherung: %1$s, %2$s</string>
+    <string name="channel_backup">Sicherungen</string>
+    <string name="backup_lost_title">Sicherungen angehalten</string>
+    <string name="backup_lost_body">Die App kann keine Sicherungen mehr im Ordner %1$s ablegen: Er wurde gelöscht, oder der Zugriff der App darauf wurde entzogen. Wähle unter „Sicherung“ in den Einstellungen wieder einen Ordner.</string>
+    <string name="backup_folder_lost">Die App kann keine Sicherungen mehr in %1$s ablegen: Der Ordner wurde gelöscht, oder der Zugriff der App darauf wurde entzogen. Wähle wieder einen Ordner.</string>
 </resources>

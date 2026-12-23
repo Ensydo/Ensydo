@@ -27,6 +27,8 @@ object BackupFolder {
     private const val KEY_TREE = "tree"
     private const val KEY_LAST = "last"
     private const val KEY_OWNER = "owner"
+    private const val KEY_NAME = "name"
+    private const val KEY_TOLD = "lost-told"
     private const val MADE = "made:"
     private const val MIME = "application/zip"
 
@@ -50,6 +52,32 @@ object BackupFolder {
     private fun held(c: Context, uri: Uri) = c.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
 
     fun folder(c: Context, owner: String): Folder? = tree(c, owner)?.let { Folder(it.toString(), name(c, it)) }
+
+    /**
+     * The name of the folder [owner] picked when the app can't write there any more: its permission
+     * withdrawn (a provider signed out, the app's access taken away) or the folder deleted. Null
+     * when none is picked or it's there. Such a folder gets no backups until one is picked again.
+     */
+    fun lost(c: Context, owner: String): String? {
+        if (prefs(c).getString(KEY_OWNER, null) != owner) return null
+        val uri = prefs(c).getString(KEY_TREE, null)?.let(Uri::parse) ?: return null
+        if (held(c, uri) && reachable(c, uri)) return null
+        return prefs(c).getString(KEY_NAME, null) ?: uri.lastPathSegment ?: uri.toString()
+    }
+
+    /** Whether the user was told that [lost]'s folder is gone (once per folder, until one is picked). */
+    fun toldLost(c: Context): Boolean = prefs(c).getString(KEY_TOLD, null).let { it != null && it == prefs(c).getString(KEY_TREE, null) }
+
+    fun setToldLost(c: Context) {
+        prefs(c).edit().putString(KEY_TOLD, prefs(c).getString(KEY_TREE, null)).apply()
+    }
+
+    /** The folder still answers: a provider throws (or answers nothing) for one that was deleted. */
+    private fun reachable(c: Context, tree: Uri): Boolean = try {
+        c.contentResolver.query(root(tree), arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { true } ?: false
+    } catch (_: Exception) {
+        false
+    }
 
     private fun name(c: Context, tree: Uri): String {
         try {
@@ -88,14 +116,14 @@ object BackupFolder {
         }
         // The last backup was another account's.
         if (prefs(c).getString(KEY_OWNER, null) != owner) e.remove(KEY_LAST)
-        e.putString(KEY_OWNER, owner).commit()
-        return folder(c, owner)
+        e.putString(KEY_OWNER, owner).remove(KEY_TOLD).commit()
+        return folder(c, owner)?.also { prefs(c).edit().putString(KEY_NAME, it.name).apply() }
     }
 
     /** No more backups to a folder (Stop backing up, a log-out): the permission let go, the last backup and the lists forgotten. */
     fun forget(c: Context) {
         release(c, prefs(c).getString(KEY_TREE, null))
-        val e = prefs(c).edit().remove(KEY_TREE).remove(KEY_LAST).remove(KEY_OWNER)
+        val e = prefs(c).edit().remove(KEY_TREE).remove(KEY_LAST).remove(KEY_OWNER).remove(KEY_NAME).remove(KEY_TOLD)
         for (k in madeKeys(c)) e.remove(k)
         e.apply()
     }

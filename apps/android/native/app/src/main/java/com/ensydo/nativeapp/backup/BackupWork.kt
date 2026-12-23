@@ -46,6 +46,12 @@ object BackupRun {
     fun run(c: Context, stopped: () -> Boolean): Outcome {
         OffMain.check("BackupRun.run")
         val s = DeviceKeys(c).session() ?: return Outcome.Skipped
+        // A folder deleted or out of reach: the user is told (once), nothing is written or deleted.
+        BackupFolder.lost(c, s.userId)?.let {
+            Log.w(TAG, "the backup folder can't be reached")
+            BackupNotice.lost(c, it)
+            return Outcome.Skipped
+        }
         // Only into the folder this account or profile picked.
         if (!BackupFolder.due(c, s.userId)) return Outcome.Skipped
         val deadline = System.nanoTime() + BUDGET_MS * 1_000_000

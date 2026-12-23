@@ -156,6 +156,24 @@ class BackupComposeTest : NotesComposeTest() {
 
     // @feature:backup.auto-folder
     @Test
+    fun aFolderOutOfReachSaysSoAndOffersToChooseAgain() {
+        rule.setContent { EnsydoTheme { BackupSection(BackupUi(folderRead = true, lost = "Backups"), NewRecoveryKeyState(), local = false, actions) } }
+        rule.onNode(hasTestTag("backup-folder-lost") and inSight).assertExists()
+        rule.onNodeWithText("No folder chosen yet.").assertDoesNotExist()
+        tap("backup-choose-folder")
+    }
+
+    // @feature:backup.auto-folder
+    @Test
+    fun aDeletedFolderThatStillHasItsAccessSaysSoToo() {
+        val gone = BackupUi(folderRead = true, folder = BackupFolder.Folder("content://tree/backups", "Backups"), lost = "Backups")
+        rule.setContent { EnsydoTheme { BackupSection(gone, NewRecoveryKeyState(), local = false, actions) } }
+        rule.onNode(hasTestTag("backup-folder-lost") and inSight).assertExists()
+        rule.onNodeWithText("Folder: Backups").assertDoesNotExist()
+    }
+
+    // @feature:backup.auto-folder
+    @Test
     fun aLocalProfileWithoutItsKeyHasNoFolderYet() {
         rule.setContent { EnsydoTheme { BackupSection(BackupUi(folderRead = true, recoveryKnown = false), NewRecoveryKeyState(), local = true, actions) } }
         assertEquals(0, count("backup-folder"))
