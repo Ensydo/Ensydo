@@ -106,7 +106,9 @@ app start
 wait 2000
 tap new-task
 wait 1500
-type "Order the paint for the hall and the stairs and ask whether the green comes in a smaller tin too"
+# (In two: one longer than ten seconds is cut off.)
+type "Order the paint for the hall and the stairs "
+type "and ask whether the green comes in a smaller tin too"
 wait 800
 shot new-typed
 tap "More"
