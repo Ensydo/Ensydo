@@ -98,6 +98,13 @@ a wait for the server: a report's answer is applied to the meta as it is then, o
 the same choice and ID and the store wasn't cleared, so a no or a logout meanwhile stays. So far it notes only `active` and has
 no Settings switch yet.
 
+Send feedback in the native Android app goes through the core too (`features/feedback.rs`,
+`screens` only): the web's new thread, field by field, with no screenshot (the app has no
+redaction for one) and no client errors (it keeps no log of them), to the server that takes
+feedback (the app's default server) whatever server or local mode it uses. Signed in there, the
+session goes along; otherwise `ServerOp::Fetch`'s `server` sends it to that server without the
+session. The reply key is in the store's meta (`feedbackKey`, cleared at a logout).
+
 ## Funnel and the daily stats report
 
 Nothing new is collected for it: once a day each server instance logs one line

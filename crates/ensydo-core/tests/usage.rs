@@ -143,6 +143,7 @@ impl World {
             headers,
             body,
             anonymous,
+            ..
         } = op
         else {
             panic!("not a fetch: {op:?}")
