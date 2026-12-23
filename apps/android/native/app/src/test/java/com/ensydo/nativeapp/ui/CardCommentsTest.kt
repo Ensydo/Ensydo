@@ -5,7 +5,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.foundation.background
@@ -19,6 +19,7 @@ import com.ensydo.nativeapp.CardComments
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.notes.awaitNotes
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
@@ -140,8 +141,8 @@ class CardCommentsTest {
         compose.onNodeWithTag("comment-c1").assertIsDisplayed()
         compose.onNode(field).assertIsNotFocused()
         compose.onNodeWithTag("comments-jump").performClick()
-        compose.waitForIdle()
-        compose.onNode(field).assertIsFocused()
+        // The tap makes a new field, which shows (and takes the focus) once the core has opened it.
+        compose.await { compose.onAllNodes(field and isFocused()).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** The comment field's own line (the notes above have one too). */
