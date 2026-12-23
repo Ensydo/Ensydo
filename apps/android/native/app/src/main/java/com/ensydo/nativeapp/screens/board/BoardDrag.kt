@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.ui.ListDrop
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -62,14 +63,19 @@ class BoardDrag {
         grip = at - cardTopLeft
     }
 
+    /** The finger is off the board (on Quick edit, or Browse): nothing is dropped on it. */
+    var away by mutableStateOf(false)
+
     fun clear() {
         card = null
         from = null
+        away = false
     }
 
     /** The column under the finger, its slot; null where nothing is dropped (a group's column, the Completed one, between columns). */
     fun slot(): BoardSlot? {
         val lifted = card ?: return null
+        if (away) return null
         val column = columns.firstOrNull { c -> bounds[c.key]?.let { finger.x in it.left..it.right } == true } ?: return null
         val top = bounds[column.key]?.top ?: return null
         // A smart view's board: the slot's part is the column's key; another column takes it only
@@ -132,7 +138,9 @@ fun Modifier.boardDrag(
     onLift: () -> Unit,
     onDrop: (id: String, slot: DropSlot) -> Unit,
     hold: () -> ((String) -> Unit)? = { null },
-): Modifier = pointerInput(drag) {
+    /** Quick edit and Browse's lists, which take the card off the board (tasks.quick-edit, tasks.move). */
+    listDrop: ListDrop? = null,
+): Modifier = pointerInput(drag, listDrop) {
     val slop = viewConfiguration.touchSlop
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -151,7 +159,9 @@ fun Modifier.boardDrag(
         if (column.part == null && column.group == null) return@awaitEachGesture
         drag.lift(hit.first, column.key, at, hit.second)
         onLift()
+        listDrop?.start(hit.first.id)
         var moved = false
+        var ended = false
         try {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -161,6 +171,7 @@ fun Modifier.boardDrag(
                 event.changes.forEach { it.consume() }
                 drag.finger = origin() + change.position
                 if ((change.position - down.position).getDistance() > slop) moved = true
+                drag.away = listDrop?.move(drag.finger) == true
                 if (!change.pressed) {
                     val card = drag.card
                     // Let go still: the hold's selection.
@@ -169,11 +180,14 @@ fun Modifier.boardDrag(
                         break
                     }
                     val slot = if (cancelled) null else drag.slot()
-                    if (slot != null && card != null) onDrop(card.id, slot.slot)
+                    ended = true
+                    val took = listDrop?.end(!cancelled && card != null) == true
+                    if (!took && slot != null && card != null) onDrop(card.id, slot.slot)
                     break
                 }
             }
         } finally {
+            if (!ended) listDrop?.end(false)
             drag.clear()
         }
     }

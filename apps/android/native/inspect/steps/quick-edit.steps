@@ -1,0 +1,16 @@
+# Quick edit (tasks.quick-edit): a task picked up and dragged onto Quick edit above the bar, held
+# there until it opens, and let go on High.
+record start quick-edit
+finger down "row:Water the plants"
+wait 700
+finger move +0%,+5% 400
+finger move quick-edit 900
+wait 600
+shot quick-open
+finger move quick-p3 600
+wait 300
+shot quick-over
+finger up
+wait 1500
+record stop
+shot after-quick
