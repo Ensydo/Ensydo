@@ -13,10 +13,13 @@
 
 use deadpool_postgres::Pool;
 use ensydo_server::auth::create_password_user;
+use ensydo_server::config::FilesConfig;
 use ensydo_server::data_key::DataKey;
 use ensydo_server::db;
-use ensydo_server::jobs::{self, SERVER_TRASH_DAYS, TrashPurged};
-use ensydo_server::sync::{Growth, RecordQuota};
+use ensydo_server::files::{Files, Upload, clean_up_files, put_file};
+use ensydo_server::jobs::{self, TRASH_DAYS, TrashPurged};
+use ensydo_server::sync::{Growth, RecordQuota, push};
+use ensydo_types::protocol::{PushRecord, PushRequest, PushResponse};
 use uuid::Uuid;
 
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -128,6 +131,58 @@ impl Db {
         .await;
     }
 
+    /// Puts a record in the trash `ago` before now (an interval), whatever it was before.
+    async fn trashed(&self, space: Uuid, id: Uuid, ago: &str) {
+        let n = self
+            .exec(
+                "update records set trashed_at = now() - $3::text::interval
+                 where space_id = $1 and id = $2",
+                &[&space, &id, &ago],
+            )
+            .await;
+        assert_eq!(n, 1);
+    }
+
+    /// What a device of `user` pushes for a record on top of `base`, in the trash or out of it.
+    async fn push(
+        &self,
+        user: Uuid,
+        (space, id): (Uuid, Uuid),
+        base: u64,
+        trashed: Option<bool>,
+        anew: Option<bool>,
+    ) -> PushResponse {
+        let req = PushRequest {
+            protocol: None,
+            records: vec![PushRecord {
+                space_id: space.to_string(),
+                id: id.to_string(),
+                key_id: format!("{space}:1"),
+                ciphertext: vec![3, 1, 2],
+                base_seq: base,
+                create_only: None,
+                trashed,
+                trashed_anew: anew,
+            }],
+            purges: vec![],
+            delete_spaces: vec![],
+        };
+        let mut db = self.pool.get().await.unwrap();
+        push(&mut db, user, &req, &RecordQuota::default(), 100)
+            .await
+            .unwrap_or_else(|_| panic!("push"))
+    }
+
+    /// Which of these still have their content.
+    async fn left(&self, ids: &[Uuid]) -> Vec<bool> {
+        let mut left = Vec::new();
+        for id in ids {
+            let sql = "select count(*) from records where id = $1 and ciphertext is not null";
+            left.push(self.int(sql, &[id]).await == 1);
+        }
+        left
+    }
+
     async fn usage(&self, space: Uuid) -> (i64, i64) {
         let row = self
             .pool
@@ -170,17 +225,17 @@ fn now_ms() -> i64 {
 }
 
 #[tokio::test]
-async fn trash_purge_deletes_lists_and_tombstones_records_past_the_margin() {
+async fn trash_purge_deletes_lists_and_tombstones_records_past_30_days() {
     let Some(db) = Db::new().await else { return };
     let owner = db.user("purge@example.com").await;
     let personal = db.space("personal", owner, 10).await;
-    let old = SERVER_TRASH_DAYS + 1;
+    let old = TRASH_DAYS + 1;
     let (gone1, gone2, gone3) = (new_id(), new_id(), new_id());
     let (recent, kept) = (new_id(), new_id());
     db.record(personal, gone1, 1, 10, Some(old)).await;
     db.record(personal, gone2, 2, 10, Some(old)).await;
     db.record(personal, gone3, 3, 10, Some(old)).await;
-    db.record(personal, recent, 4, 10, Some(SERVER_TRASH_DAYS - 1))
+    db.record(personal, recent, 4, 10, Some(TRASH_DAYS - 1))
         .await;
     db.record(personal, kept, 5, 10, None).await;
     // A list whose own record is trashed: all of it goes; another one stays.
@@ -188,8 +243,7 @@ async fn trash_purge_deletes_lists_and_tombstones_records_past_the_margin() {
     db.record(list, list, 1, 7, Some(old)).await;
     db.record(list, new_id(), 2, 7, None).await;
     let other = db.space("list", owner, 1).await;
-    db.record(other, other, 1, 7, Some(SERVER_TRASH_DAYS - 1))
-        .await;
+    db.record(other, other, 1, 7, Some(TRASH_DAYS - 1)).await;
 
     // Batches of 2: the loop goes round more than once.
     let n = jobs::purge_trash(&db.pool, now_ms(), 2).await.unwrap();
@@ -270,6 +324,211 @@ async fn trash_purge_deletes_lists_and_tombstones_records_past_the_margin() {
             records: 1
         }
     );
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn trash_goes_after_30_days_to_the_minute() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let personal = db.space("personal", ann, 10).await;
+    let ages = [
+        "29 days",
+        "29 days 23 hours 59 minutes",
+        "30 days 1 minute",
+        "31 days",
+    ];
+    let (mut tasks, mut lists) = (Vec::new(), Vec::new());
+    for (n, ago) in ages.into_iter().enumerate() {
+        let (task, seq) = (new_id(), i64::try_from(n).unwrap() + 1);
+        db.record(personal, task, seq, 10, None).await;
+        db.trashed(personal, task, ago).await;
+        tasks.push(task);
+        let list = db.space("list", ann, 2).await;
+        db.record(list, list, 1, 10, None).await;
+        db.trashed(list, list, ago).await;
+        // In use to the last: it goes with its list all the same, as the apps do it.
+        db.record(list, new_id(), 2, 10, None).await;
+        lists.push(list);
+    }
+    let n = jobs::purge_trash(&db.pool, now_ms(), 500).await.unwrap();
+    assert_eq!(
+        n,
+        TrashPurged {
+            lists: 2,
+            records: 2
+        }
+    );
+    assert_eq!(db.left(&tasks).await, [true, true, false, false]);
+    assert_eq!(db.left(&lists).await, [true, true, false, false]);
+    for (list, records) in lists.iter().zip([2, 2, 0, 0]) {
+        assert_eq!(db.usage(*list).await.0, records);
+    }
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn what_was_taken_out_of_the_trash_in_time_stays() {
+    let Some(db) = Db::new().await else { return };
+    let (ann, bob) = (
+        db.user("ann@example.com").await,
+        db.user("bob@example.com").await,
+    );
+    let list = db.space("list", ann, 0).await;
+    db.exec(
+        "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+        &[&list, &bob],
+    )
+    .await;
+    let (restored, by_editor, anew, edited, kept) =
+        (new_id(), new_id(), new_id(), new_id(), new_id());
+    let all = [list, restored, by_editor, anew, edited, kept];
+    let mut seqs = Vec::new();
+    for id in all {
+        let res = db.push(ann, (list, id), 0, None, None).await;
+        seqs.push(res.accepted[0].seq);
+    }
+    // A minute before they'd go, all but `kept` in the trash.
+    for id in [list, restored, by_editor, anew, edited] {
+        db.trashed(list, id, "29 days 23 hours 59 minutes").await;
+    }
+    let trashed = Some(true);
+    for (user, n, mark, again) in [
+        // The list and a task taken out by its owner, a task by an editor.
+        (ann, 0, None, None),
+        (ann, 1, None, None),
+        (bob, 2, None, None),
+        // Taken out and put back in between two syncs, and one edited in the trash.
+        (bob, 3, trashed, trashed),
+        (bob, 4, trashed, None),
+    ] {
+        let res = db.push(user, (list, all[n]), seqs[n], mark, again).await;
+        assert_eq!(res.accepted.len(), 1, "{n}");
+        seqs[n] = res.accepted[0].seq;
+    }
+    let tomorrow = now_ms() + DAY_MS;
+    let n = jobs::purge_trash(&db.pool, tomorrow, 500).await.unwrap();
+    assert_eq!(
+        n,
+        TrashPurged {
+            lists: 0,
+            records: 1
+        }
+    );
+    assert_eq!(db.left(&all).await, [true, true, true, true, false, true]);
+    let members = "select count(*) from space_members where space_id = $1";
+    assert_eq!(db.int(members, &[&list]).await, 2, "still shared");
+    // Restored on a device that was offline for weeks: too late, so the server refuses it and
+    // the device keeps its own copy (restored-list.test.ts, purged-restore.test.ts).
+    let late = db.push(ann, (list, edited), seqs[4], None, None).await;
+    assert!(late.accepted.is_empty());
+    assert_eq!(late.purged.len(), 1);
+    assert_eq!(late.purged[0].id, edited.to_string());
+    // Back in the trash, the list's 30 days start then.
+    db.push(ann, (list, list), seqs[0], trashed, None).await;
+    let almost = now_ms() + TRASH_DAYS * DAY_MS - 60_000;
+    let n = jobs::purge_trash(&db.pool, almost, 500).await.unwrap();
+    assert_eq!(n.lists, 0);
+    let n = jobs::purge_trash(&db.pool, almost + 120_000, 500)
+        .await
+        .unwrap();
+    assert_eq!(n.lists, 1);
+    db.finish().await;
+}
+
+/// The hourly job itself. After a restored dump nothing goes before devices had time to push what
+/// they took out of the trash since the dump.
+#[tokio::test]
+async fn the_trash_waits_for_devices_after_a_restored_dump() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let own = db.space("personal", ann, 1).await;
+    let old = new_id();
+    db.exec(
+        "insert into records (id, space_id, seq, key_id, ciphertext, trashed_at)
+         values ($1, $2, 1, 'k', '\\x01', now() - interval '31 days')",
+        &[&old, &own],
+    )
+    .await;
+    let none = TrashPurged::default();
+    // The dump has no epoch: the job runs before any device has pulled.
+    assert_eq!(db.int("select count(*) from sync_epoch", &[]).await, 0);
+    assert_eq!(jobs::empty_trash(&db.pool).await.unwrap(), none);
+    let began = "update sync_epoch set created_at = now() - $1::text::interval";
+    db.exec(began, &[&"2 days 23 hours"]).await;
+    assert_eq!(jobs::empty_trash(&db.pool).await.unwrap(), none);
+    db.exec(began, &[&"3 days 1 minute"]).await;
+    assert_eq!(
+        jobs::empty_trash(&db.pool).await.unwrap(),
+        TrashPurged {
+            lists: 0,
+            records: 1
+        }
+    );
+    db.finish().await;
+}
+
+#[tokio::test]
+async fn attachments_stay_as_long_as_their_task() {
+    let Some(db) = Db::new().await else { return };
+    let ann = db.user("ann@example.com").await;
+    let list = db.space("list", ann, 5).await;
+    let gone = db.space("list", ann, 5).await;
+    let dir = std::path::PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("j-{}", new_id()));
+    let files = Files::new(FilesConfig {
+        dir: dir.to_str().unwrap().to_owned(),
+        s3: None,
+        max_file_bytes: 1000,
+        quota_bytes: 10_000,
+        trial_quota_bytes: None,
+        max_files: None,
+        max_lists: None,
+    })
+    .unwrap();
+    db.record(gone, gone, 1, 10, None).await;
+    db.trashed(gone, gone, "30 days 1 minute").await;
+    let mut ids = Vec::new();
+    for (n, (space, ago)) in [
+        (list, "29 days 23 hours 59 minutes"),
+        (list, "30 days 1 minute"),
+        (gone, "1 day"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (task, id) = (new_id(), new_id());
+        db.record(space, task, i64::try_from(n).unwrap() + 2, 10, None)
+            .await;
+        db.trashed(space, task, ago).await;
+        let up = Upload {
+            space,
+            id,
+            item: task,
+            user: ann,
+            length: None,
+        };
+        put_file(&db.pool, &files, up, axum::body::Body::from("sealed"))
+            .await
+            .unwrap();
+        ids.push((space, id));
+    }
+    db.exec(
+        "update files set created_at = now() - interval '40 days'",
+        &[],
+    )
+    .await;
+    let mut conn = db.pool.get().await.unwrap();
+    let stored = || {
+        ids.iter()
+            .map(|(space, id)| dir.join(space.to_string()).join(id.to_string()).exists())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(clean_up_files(&mut conn, &files, 24).await.unwrap(), 0);
+    jobs::purge_trash(&db.pool, now_ms(), 500).await.unwrap();
+    assert_eq!(clean_up_files(&mut conn, &files, 24).await.unwrap(), 2);
+    assert_eq!(stored(), [true, false, false]);
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
     db.finish().await;
 }
 
