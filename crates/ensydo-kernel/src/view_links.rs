@@ -657,6 +657,12 @@ fn flag(link: &Obj, name: &str) -> bool {
     crate::repo::truthy(link.get(name))
 }
 
+/// Whether a link's time is up.
+fn expired(link: &Obj, now: f64) -> bool {
+    let expires = text(link, "expiresAt");
+    !expires.is_empty() && parse_date(expires) <= now
+}
+
 /// `createViewLink`: makes a list's link (the owner, online) and returns its token and secret
 /// for [`view_link_url`]. `expires_at`: ISO, or `None` for never.
 ///
@@ -670,6 +676,18 @@ pub async fn create_view_link<S: LinkSharer>(
 ) -> Result<(String, String), EngineError> {
     if !owns_list(s, list_id).await? {
         return Err(fail("Only the owner makes a link to the list"));
+    }
+    // The one before is gone but got no new key version yet: first that, as `maintain_one` does.
+    if let Some(before) = view_link_of(s.engine(), list_id).await?
+        && !flag(&before, "rekeyed")
+    {
+        #[expect(clippy::cast_precision_loss, reason = "a time in ms")]
+        let now = s.engine().shell.wall() as f64;
+        if !flag(&before, "off") && expired(&before, now) {
+            turn_off_view_link(s, list_id).await?;
+        } else if flag(&before, "off") || !s.link_exists(list_id).await? {
+            gone_from_server(s, list_id).await?;
+        }
     }
     let NewViewLink {
         link,
@@ -821,14 +839,10 @@ async fn maintain_one<S: LinkSharer>(
     if off && flag(&link, "rekeyed") {
         return Ok(false);
     }
-    let expires = link
-        .get("expiresAt")
-        .and_then(Value::as_str)
-        .filter(|e| !e.is_empty());
     if off {
         s.rotate_list_key(&space.id).await?;
         write_link(s.engine(), &space.id, &[("rekeyed", json!(true))]).await?;
-    } else if expires.is_some_and(|e| parse_date(e) <= now) {
+    } else if expired(&link, now) {
         turn_off_view_link(s, &space.id).await?;
     } else if space.link.is_none() && !s.link_exists(&space.id).await? {
         // Turned off on another device, expired by the server's clock, a turn-off here that
